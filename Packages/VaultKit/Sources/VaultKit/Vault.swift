@@ -153,7 +153,15 @@ public struct Vault: Sendable {
             current += "/" + part
             if FileKind.of(path: current) == .symbolicLink { throw VaultError.symbolicLink(path) }
         }
-        return URL(fileURLWithPath: current)
+        // Defense in depth: whatever the validation above let through, the final path must lie strictly below
+        // the vault root, compared by whole components of the standardized path.
+        let result = URL(fileURLWithPath: current)
+        let rootComponents = VaultPath.components(rootURL.standardizedFileURL.path)
+        let resultComponents = VaultPath.components(result.standardizedFileURL.path)
+        guard resultComponents.count > rootComponents.count,
+            zip(rootComponents, resultComponents).allSatisfy({ $0.unicodeScalars.elementsEqual($1.unicodeScalars) })
+        else { throw VaultError.invalidPath(path) }
+        return result
     }
 
     /// Relative path of a file URL inside the vault, or `nil` when it lies outside.
@@ -170,6 +178,21 @@ public struct Vault: Sendable {
 /// Kind of a file system item as seen by `lstat` (links are not followed).
 enum FileKind: Equatable {
     case file, directory, symbolicLink, other, missing
+
+    /// Like ``of(path:)``, but an item that cannot be inspected (anything but "does not exist") is an error
+    /// instead of being treated as present.
+    static func inspect(path: String) throws -> FileKind {
+        do {
+            _ = try FileManager.default.attributesOfItem(atPath: path)
+        } catch {
+            let code = (error as NSError).code
+            if code == NSFileNoSuchFileError || code == NSFileReadNoSuchFileError || code == Int(ENOENT) {
+                return .missing
+            }
+            throw VaultError.io(path, error)
+        }
+        return of(path: path)
+    }
 
     static func of(path: String) -> FileKind {
         let attributes: [FileAttributeKey: Any]

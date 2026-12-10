@@ -177,6 +177,7 @@ extension Vault {
         let source = try url(for: path)
         guard FileKind.of(path: source.path) != .missing else { throw VaultError.notFound(path) }
         let parts = try VaultPath.validatedComponents(path)
+        try requireUsableTrash()
         let target = try trashTarget(for: parts)
         let destination = try resolve(target, allowTrash: true)
         try createFolders(for: destination.deletingLastPathComponent())
@@ -190,9 +191,14 @@ extension Vault {
         var parts = original
         var index = 0
         var counter = 2
+        var attempts = 0
         while index < parts.count {
+            attempts += 1
+            guard attempts <= Self.maximumTrashAttempts else {
+                throw VaultError.noFreeName(original.joined(separator: "/"))
+            }
             let candidate = ([Self.trashFolderName] + parts[...index]).joined(separator: "/")
-            let kind = FileKind.of(path: try resolve(candidate, allowTrash: true).path)
+            let kind = try FileKind.inspect(path: try resolve(candidate, allowTrash: true).path)
             let isLast = index == parts.count - 1
             let conflict = isLast ? kind != .missing : (kind != .missing && kind != .directory)
             if conflict {
@@ -204,6 +210,19 @@ extension Vault {
             }
         }
         return ([Self.trashFolderName] + parts).joined(separator: "/")
+    }
+
+    /// Upper bound for the search of a free name in the trash.
+    private static let maximumTrashAttempts = 10_000
+
+    /// `.trash` must be a real folder or not exist yet; a file, link or uninspectable item is an error (the
+    /// name search would otherwise never find a free slot below it).
+    private func requireUsableTrash() throws {
+        let trash = rootURL.path + "/" + Self.trashFolderName
+        switch try FileKind.inspect(path: trash) {
+        case .missing, .directory: return
+        default: throw VaultError.trashUnavailable(Self.trashFolderName)
+        }
     }
 
     private static func numbered(_ name: String, _ counter: Int) -> String {

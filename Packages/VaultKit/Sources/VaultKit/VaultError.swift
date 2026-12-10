@@ -16,6 +16,10 @@ public enum VaultError: Error, Equatable, Sendable {
     case invalidManifest(String)
     /// The vault was created by a newer version of the format than this build understands.
     case unsupportedFormatVersion(Int)
+    /// `.trash` exists but is not a folder (or is a link), so nothing can be moved into it.
+    case trashUnavailable(String)
+    /// No free name was found in the trash after many numbered attempts.
+    case noFreeName(String)
     /// Any other file system failure (the message holds the system description).
     case io(path: String, message: String)
 }

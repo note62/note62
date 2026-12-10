@@ -62,17 +62,21 @@ public struct IgnoreRules: Sendable, Equatable {
         let caseInsensitive: Bool
 
         init?(_ raw: String, caseInsensitive: Bool) {
-            var text = VaultPath.normalized(raw.trimmingCharacters(in: .whitespaces))
-            guard !text.isEmpty, !text.hasPrefix("#") else { return nil }
-            directoryOnly = text.hasSuffix("/")
+            var text = Array(VaultPath.normalized(raw.trimmingCharacters(in: .whitespaces)).unicodeScalars)
+            guard !text.isEmpty, text.first != "#" else { return nil }
+            directoryOnly = text.last == "/"
             if directoryOnly { text.removeLast() }
             // A leading `/` anchors the pattern at the vault root, so it is matched against the whole path.
-            let anchored = text.hasPrefix("/")
+            let anchored = text.first == "/"
             if anchored { text.removeFirst() }
             guard !text.isEmpty else { return nil }
             matchesFullPath = anchored || text.contains("/")
             self.caseInsensitive = caseInsensitive
-            scalars = Array((caseInsensitive ? text.lowercased() : text).unicodeScalars)
+            if caseInsensitive {
+                scalars = Array(String(String.UnicodeScalarView(text)).lowercased().unicodeScalars)
+            } else {
+                scalars = text
+            }
         }
 
         func matches(name: [Unicode.Scalar], fullPath: [Unicode.Scalar], isDirectory: Bool) -> Bool {
