@@ -1,0 +1,16 @@
+# P5: Swift on Linux arm64.
+# Build: podman build -t note62-linux-proto -f Containerfile .
+# Run:   podman run --rm -v /path/to/vault:/vault:ro -p 8080:8080 note62-linux-proto
+FROM docker.io/library/swift:6.4 AS build
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY Package.swift ./
+COPY Sources ./Sources
+RUN swift build -c release --static-swift-stdlib
+
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-0 ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=build /src/.build/release/note62-linux-proto /usr/local/bin/note62-linux-proto
+EXPOSE 8080
+ENTRYPOINT ["note62-linux-proto"]
+CMD ["serve", "/vault", "--db", "/tmp/index.sqlite"]
