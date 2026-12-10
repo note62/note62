@@ -33,22 +33,48 @@ enum FileMetadata {
     /// `user.*` attributes and the POSIX ACL attributes (`system.posix_acl_*`). Other namespaces
     /// (`security.*`, `trusted.*`) are managed by the kernel or need privileges and are left alone.
     private static func copyLinuxAttributes(from source: String, to destination: String) {
-        let size = listxattr(source, nil, 0)
+        guard let xattr = LinuxXattr.shared else { return }
+        let size = xattr.list(source, nil, 0)
         guard size > 0 else { return }
         var names = [CChar](repeating: 0, count: size)
-        guard listxattr(source, &names, size) == size else { return }
+        guard xattr.list(source, &names, size) == size else { return }
         var start = 0
         for index in 0..<names.count where names[index] == 0 {
             let name = String(cString: Array(names[start...index]))
             start = index + 1
             guard name.hasPrefix("user.") || name.hasPrefix("system.posix_acl_") else { continue }
-            let length = getxattr(source, name, nil, 0)
+            let length = xattr.get(source, name, nil, 0)
             guard length >= 0 else { continue }
             var value = [UInt8](repeating: 0, count: length)
-            let read = getxattr(source, name, &value, length)
+            let read = xattr.get(source, name, &value, length)
             guard read >= 0 else { continue }
-            _ = setxattr(destination, name, value, read, 0)
+            _ = xattr.set(destination, name, value, read, 0)
         }
     }
     #endif
 }
+
+#if !canImport(Darwin)
+/// `listxattr`, `getxattr` and `setxattr` of libc. Swift's Glibc module does not import `<sys/xattr.h>`, so the
+/// functions are looked up at run time; when they are not found the attributes are simply not copied.
+struct LinuxXattr: Sendable {
+    typealias ListFunction = @convention(c) (UnsafePointer<CChar>, UnsafeMutablePointer<CChar>?, Int) -> Int
+    typealias GetFunction =
+        @convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>, UnsafeMutableRawPointer?, Int) -> Int
+    typealias SetFunction =
+        @convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>, UnsafeRawPointer?, Int, Int32) -> Int32
+
+    let list: ListFunction
+    let get: GetFunction
+    let set: SetFunction
+
+    static let shared: LinuxXattr? = {
+        // RTLD_DEFAULT is the null handle.
+        guard let list = dlsym(nil, "listxattr"), let get = dlsym(nil, "getxattr"), let set = dlsym(nil, "setxattr")
+        else { return nil }
+        return LinuxXattr(
+            list: unsafeBitCast(list, to: ListFunction.self), get: unsafeBitCast(get, to: GetFunction.self),
+            set: unsafeBitCast(set, to: SetFunction.self))
+    }()
+}
+#endif

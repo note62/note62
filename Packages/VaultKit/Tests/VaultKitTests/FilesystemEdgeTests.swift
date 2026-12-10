@@ -16,7 +16,8 @@ private func setAttribute(_ path: String, _ value: String) -> Bool {
     #if canImport(Darwin)
     return setxattr(path, xattrName, bytes, bytes.count, 0, 0) == 0
     #else
-    return setxattr(path, xattrName, bytes, bytes.count, 0) == 0
+    guard let xattr = LinuxXattr.shared else { return false }
+    return xattr.set(path, xattrName, bytes, bytes.count, 0) == 0
     #endif
 }
 
@@ -25,7 +26,8 @@ private func attribute(_ path: String) -> String? {
     #if canImport(Darwin)
     let size = getxattr(path, xattrName, &buffer, buffer.count, 0, 0)
     #else
-    let size = getxattr(path, xattrName, &buffer, buffer.count)
+    guard let xattr = LinuxXattr.shared else { return nil }
+    let size = xattr.get(path, xattrName, &buffer, buffer.count)
     #endif
     guard size >= 0 else { return nil }
     return String(bytes: buffer[0..<size], encoding: .utf8)
