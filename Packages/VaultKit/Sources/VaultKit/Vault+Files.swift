@@ -33,9 +33,41 @@ enum AtomicFile {
         }
     }
 
+    /// Test hook for the `link` call (to simulate file systems without hard links).
+    final class LinkHook: @unchecked Sendable {
+        private let lock = NSLock()
+        private var replacement: (@Sendable (String, String) -> Int32)?
+
+        func set(_ function: (@Sendable (String, String) -> Int32)?) {
+            lock.lock()
+            replacement = function
+            lock.unlock()
+        }
+
+        func link(_ source: String, _ destination: String) -> Int32 {
+            lock.lock()
+            let function = replacement
+            lock.unlock()
+            return function?(source, destination) ?? Foundation.link(source, destination)
+        }
+    }
+
+    static let linkHook = LinkHook()
+
+    /// A creation lock older than this is taken over (its creator crashed).
+    static let staleLockAge: TimeInterval = 10
+    private static let lockAttempts = 200
+    private static let lockRetryDelay: TimeInterval = 0.025
+
     /// Creates `destination` only when it does not exist yet. Returns `false` when another creator was first
-    /// (the file then holds *its* content, complete: the data is written to a temporary file and published with
-    /// `link`, which fails with `EEXIST` instead of replacing).
+    /// (the file then holds *its* content, complete). Only complete content is ever published:
+    ///
+    /// 1. The data is written to a temporary file and `fsync`ed.
+    /// 2. Normally it is published with `link`, which fails with `EEXIST` instead of replacing.
+    /// 3. Where hard links are unsupported (FAT, exFAT, some network volumes) a lock file
+    ///    (`<destination>.lock`, created with `O_CREAT | O_EXCL`) serializes the creators; under it the
+    ///    non-existence is checked and the temporary file is `rename`d into place, then the lock is removed.
+    ///    Waiting is bounded, a lock older than ``staleLockAge`` seconds is taken over.
     static func createExclusively(_ data: Data, at destination: URL) throws -> Bool {
         let temporary = TemporaryFile.url(besides: destination)
         defer { try? FileManager.default.removeItem(at: temporary) }
@@ -45,24 +77,46 @@ enum AtomicFile {
             throw VaultError.io(destination.path, error)
         }
         sync(temporary)
-        if link(temporary.path, destination.path) == 0 { return true }
-        let code = errno
-        if code == EEXIST { return false }
-        // The file system has no hard links (some network and FAT volumes): fall back to `O_EXCL`.
-        let descriptor = open(destination.path, O_WRONLY | O_CREAT | O_EXCL, 0o644)
-        if descriptor < 0 {
-            if errno == EEXIST { return false }
+        if linkHook.link(temporary.path, destination.path) == 0 { return true }
+        if errno == EEXIST { return false }
+        return try publishUnderLock(temporary: temporary, destination: destination)
+    }
+
+    private static func publishUnderLock(temporary: URL, destination: URL) throws -> Bool {
+        let lockPath = destination.path + ".lock"
+        guard try acquireLock(at: lockPath, destination: destination) else { return false }
+        defer { unlink(lockPath) }
+        if FileKind.of(path: destination.path) != .missing { return false }
+        guard rename(temporary.path, destination.path) == 0 else {
             throw VaultError.io(path: destination.path, message: String(cString: strerror(errno)))
         }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        do {
-            try handle.write(contentsOf: data)
-            try handle.synchronize()
-        } catch {
-            unlink(destination.path)
-            throw VaultError.io(destination.path, error)
-        }
+        sync(destination.deletingLastPathComponent())
         return true
+    }
+
+    /// Takes the creation lock. Returns `false` when the destination appeared while waiting (nothing left to do).
+    private static func acquireLock(at lockPath: String, destination: URL) throws -> Bool {
+        for _ in 0..<lockAttempts {
+            let descriptor = open(lockPath, O_WRONLY | O_CREAT | O_EXCL, 0o644)
+            if descriptor >= 0 {
+                close(descriptor)
+                return true
+            }
+            guard errno == EEXIST else {
+                throw VaultError.io(path: lockPath, message: String(cString: strerror(errno)))
+            }
+            if FileKind.of(path: destination.path) != .missing { return false }
+            if isStale(lockPath) { unlink(lockPath) } else { Thread.sleep(forTimeInterval: lockRetryDelay) }
+        }
+        // Waited long enough: the holder is alive but slow. Prefer the manifest if it exists by now.
+        if FileKind.of(path: destination.path) != .missing { return false }
+        throw VaultError.io(path: lockPath, message: "timed out waiting for the creation lock")
+    }
+
+    private static func isStale(_ path: String) -> Bool {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+        guard let modified = attributes?[.modificationDate] as? Date else { return false }
+        return Date().timeIntervalSince(modified) > staleLockAge
     }
 
     private static func sync(_ url: URL) {

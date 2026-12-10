@@ -85,7 +85,21 @@ public struct Vault: Sendable {
         return Vault(rootURL: root, manifest: manifest, ignoreRules: rules)
     }
 
+    /// Reads the manifest of an existing vault. An empty or half-written file (another opener is just
+    /// creating it on a file system without atomic publishing) is retried briefly before it is an error.
     private static func readManifest(at url: URL) throws -> VaultManifest {
+        var attempt = 0
+        while true {
+            do {
+                return try readManifestOnce(at: url)
+            } catch VaultError.invalidManifest where attempt < 40 {
+                attempt += 1
+                Thread.sleep(forTimeInterval: 0.025)
+            }
+        }
+    }
+
+    private static func readManifestOnce(at url: URL) throws -> VaultManifest {
         let data: Data
         do {
             data = try Data(contentsOf: url)
