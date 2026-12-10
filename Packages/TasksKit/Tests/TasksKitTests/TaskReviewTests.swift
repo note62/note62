@@ -1,0 +1,201 @@
+// swiftlint:disable identifier_name
+
+import Testing
+
+@testable import TasksKit
+
+private func task(_ line: String) -> TaskItem {
+    TaskItem.parse(line: line) ?? TaskItem.parse(line: "- [ ] x")!
+}
+
+private func date(_ s: String) -> TaskDate { TaskDate(s)! }
+
+private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
+    TaskDue(date: date(s), time: h.flatMap { TaskTime(hour: $0, minute: m) })
+}
+
+// MARK: Review round 2
+
+@Test func multilineCommentParity() {
+    let note = "%%\n- [ ] hidden one\n%% between %%\n- [ ] hidden two\n%%\n- [ ] visible\n"
+    #expect(TaskItem.parseAll(in: note).map(\.text) == ["visible"])
+    #expect(TaskItem.edit(in: note, line: 3) { $0.setPriority(.low) } == nil)
+}
+
+@Test func commentOpenedAfterCheckboxHidesTokens() {
+    let note = "- [ ] visible %% @2026-12-11\nstill comment\n%%\n- [ ] next\n"
+    let tasks = TaskItem.parseAll(in: note)
+    #expect(tasks.map(\.text).first?.hasPrefix("visible") == true)
+    #expect(tasks[0].due == nil)
+    #expect(tasks.count == 2)
+    var first = tasks[0]
+    first.setDue(due("2026-01-02"))
+    // the new token goes before the comment, the comment itself is untouched
+    #expect(first.source == "- [ ] visible @2026-01-02 %% @2026-12-11")
+    first.setPriority(.high)
+    #expect(first.source == "- [ ] visible @2026-01-02 !!! %% @2026-12-11")
+    first.setDue(nil)
+    #expect(first.source == "- [ ] visible !!! %% @2026-12-11")
+    // trailing block ID inside the comment is not an ID
+    let withID = TaskItem.parseAll(in: "- [ ] a %% x ^id\ny\n%%\n")
+    #expect(withID[0].blockID == nil)
+}
+
+@Test func unclosedCommentOnTaskLineStaysText() {
+    let tasks = TaskItem.parseAll(in: "- [ ] a %% @2026-12-11\n- [ ] b\n")
+    #expect(tasks.count == 2)
+    #expect(tasks[0].due == due("2026-12-11"))
+}
+
+@Test func indentedCodeBlocks() {
+    let note = "    - [ ] code sample\n\n- [ ] real\n\n# h\n\n\tcode too\n\t- [ ] tab code\n- [ ] after\n"
+    #expect(TaskItem.parseAll(in: note).map(\.text) == ["real", "after"])
+    // nested subtasks stay tasks, deeper indentation after a blank line inside a list is code
+    let nested = "- [ ] parent\n\n    - [ ] child\n\n          - [ ] code\n"
+    let tasks = TaskItem.parseAll(in: nested)
+    #expect(tasks.map(\.text) == ["parent", "child"])
+    #expect(tasks[1].parentIndex == 0)
+    // indented 4+ right after a paragraph is its continuation (CommonMark), not a list item or code
+    #expect(TaskItem.parseAll(in: "text\n    - [ ] a\n").isEmpty)
+    #expect(TaskItem.parseAll(in: "text\n  - [ ] a\n").count == 1)
+    // quote-relative indentation
+    #expect(TaskItem.parseAll(in: "> - [ ] a\n>   - [ ] b\n").map(\.parentIndex) == [nil, 0])
+    #expect(TaskItem.edit(in: "    - [ ] c\n", line: 0) { _ in } == nil)
+}
+
+@Test func hexColorsAreNotTags() {
+    for color in ["#ff0000", "#1f6feb", "#FF00AA80", "#123", "#1234", "#a1b"] {
+        let t = task("- [ ] use \(color) here")
+        #expect(t.tags.isEmpty, "\(color)")
+        #expect(t.text == "use \(color) here")
+    }
+    #expect(task("- [ ] #face").tags == ["face"])
+    #expect(task("- [ ] #fff #abc").tags == ["fff", "abc"])
+    #expect(task("- [ ] #facade").tags == ["facade"])
+    #expect(task("- [ ] #ff00").tags.isEmpty)
+    #expect(task("- [ ] #fffff").tags == ["fffff"])
+    #expect(task("- [ ] #bad").tags == ["bad"])
+}
+
+@Test func linkLabelsWithBrackets() {
+    #expect(task("- [ ] [outer [inner] @2026-12-11 reminder](target)").due == nil)
+    #expect(task("- [ ] [label \\] @2026-12-11 reminder](target)").due == nil)
+    #expect(task("- [ ] [a `]` @2026-12-11](t)").due == nil)
+    #expect(task("- [ ] [a](t\\) @2026-12-11) b").due == nil)
+    #expect(task("- [ ] [a](t) @2026-12-11").due == due("2026-12-11"))
+    #expect(task("- [ ] [a] @2026-12-11").due == due("2026-12-11"))
+    var t = task("- [ ] [outer [inner] @2026-12-11 x](target)")
+    t.setDue(due("2026-01-01"))
+    #expect(t.source == "- [ ] [outer [inner] @2026-12-11 x](target) @2026-01-01")
+}
+
+@Test func escapedTokens() {
+    #expect(task("- [ ] a \\@2026-12-11").due == nil)
+    #expect(task("- [ ] a \\#tag").tags.isEmpty)
+    #expect(task("- [ ] a \\!!").priority == nil)
+    #expect(task("- [ ] a \\done:2026-01-01").completedOn == nil)
+}
+
+@Test func htmlCommentsAndMathAreProtected() {
+    #expect(task("- [ ] a <!-- @2026-12-11 --> b").due == nil)
+    #expect(task("- [ ] a $x @2026-12-11 y$ b").due == nil)
+    #expect(task("- [ ] costs $5 and $6 @2026-12-11").due == due("2026-12-11"))
+    #expect(task("- [ ] a <!-- unclosed @2026-12-11").due == due("2026-12-11"))
+}
+
+@Test func calloutsAndQuotesAcrossLines() {
+    let note = "> [!todo] Title\n> - [ ] a @2026-12-11\n>   - [x] b\n> text\n> > - [ ] nested quote\n"
+    let tasks = TaskItem.parseAll(in: note)
+    #expect(tasks.map(\.text) == ["a", "b", "nested quote"])
+    #expect(tasks[1].parentIndex == 0)
+    #expect(
+        TaskItem.edit(in: note, line: 2) { $0.setState(.cancelled) }
+            == note.replacingOccurrences(of: "[x] b", with: "[-] b"))
+}
+
+@Test func backtickRunsOfDifferentLength() {
+    #expect(task("- [ ] ``a ` b`` @2026-12-11").due == due("2026-12-11"))
+    #expect(task("- [ ] ``a @2026-12-11 ` b``").due == nil)
+    #expect(task("- [ ] ` `` @2026-12-11 `").due == nil)
+    #expect(task("- [ ] `a` `b @2026-12-11").due == due("2026-12-11"))
+}
+
+@Test func tabsAsSeparators() {
+    let t = task("-\t[ ]\tfoo\t@2026-12-11\t!!\t#t")
+    #expect(t.due == due("2026-12-11"))
+    #expect(t.priority == .medium)
+    #expect(t.tags == ["t"])
+    #expect(t.text == "foo")
+}
+
+// MARK: Review round 3: container blocks
+
+@Test func fenceOpenedAfterListMarker() {
+    let note = "- ```\n  - [ ] in code\n  ```\n- [ ] real\n"
+    #expect(TaskItem.parseAll(in: note).map(\.text) == ["real"])
+    let numbered = "1. ~~~\n   - [ ] in code\n   ~~~\n2. [ ] real\n"
+    #expect(TaskItem.parseAll(in: numbered).map(\.text) == ["real"])
+}
+
+@Test func fenceEndsWithItsContainer() {
+    #expect(TaskItem.parseAll(in: "> ```\n> - [ ] code\n- [ ] after\n").map(\.text) == ["after"])
+    #expect(TaskItem.parseAll(in: "> ```\n> - [ ] code\n\n- [ ] after\n").map(\.text) == ["after"])
+    #expect(TaskItem.parseAll(in: "> ```\n> - [ ] code\nplain\n- [ ] after\n").map(\.text) == ["after"])
+    #expect(TaskItem.parseAll(in: "- a\n  ```\n  - [ ] code\n- [ ] after\n").map(\.text) == ["after"])
+    // a blank line does not end a fence in a list item
+    #expect(TaskItem.parseAll(in: "- a\n  ```\n\n  - [ ] code\n  ```\n- [ ] after\n").map(\.text) == ["after"])
+    #expect(TaskItem.parseAll(in: "> ```\n>\n> - [ ] code\n").isEmpty)
+    // a closing fence needs the same character
+    #expect(TaskItem.parseAll(in: "```\n~~~\n- [ ] code\n```\n- [ ] after\n").map(\.text) == ["after"])
+}
+
+@Test func fenceInListInQuote() {
+    let note = "> - [ ] a\n>   ```\n>   - [ ] x\n>   ```\n> - [ ] b\n"
+    let tasks = TaskItem.parseAll(in: note)
+    #expect(tasks.map(\.text) == ["a", "b"])
+    #expect(tasks[0].attachedText.map(\.lineNumber) == [1, 2, 3])
+    #expect(tasks[1].parentIndex == nil)
+}
+
+@Test func quoteInList() {
+    let note = "- [ ] a\n  > - [ ] q\n  > - [ ] r\n- [ ] z\n"
+    let tasks = TaskItem.parseAll(in: note)
+    #expect(tasks.map(\.text) == ["a", "q", "r", "z"])
+    #expect(tasks.map(\.parentIndex) == [nil, 0, 0, nil])
+    #expect(tasks[0].subtaskCount == 2)
+}
+
+@Test func containerEndings() {
+    let note = "- [ ] a\n  - [ ] b\n    - [ ] c\n  - [ ] d\n- [ ] e\n\ntext\n\n  - [ ] f\n"
+    let tasks = TaskItem.parseAll(in: note)
+    #expect(tasks.map(\.parentIndex) == [nil, 0, 1, 0, nil, nil])
+    #expect(tasks.map(\.text) == ["a", "b", "c", "d", "e", "f"])
+    let quote = "- [ ] a\n  > - [ ] q\n  plain\n- [ ] z\n"
+    #expect(TaskItem.parseAll(in: quote).map(\.parentIndex) == [nil, 0, nil])
+    let attached = "- [ ] a\n  continuation\n  - plain\n    deeper\nout\n"
+    #expect(TaskItem.parseAll(in: attached)[0].attachedText.map(\.lineNumber) == [1, 2, 3])
+}
+
+@Test func commentInsideContainers() {
+    let note = "> %%\n> - [ ] hidden\n> %%\n> - [ ] visible\n"
+    #expect(TaskItem.parseAll(in: note).map(\.text) == ["visible"])
+    let inFence = "```\n%%\n```\n- [ ] a\n"
+    #expect(TaskItem.parseAll(in: inFence).map(\.text) == ["a"])
+}
+
+@Test func decomposedTags() {
+    let t = task("- [ ] x #cafe\u{301} y")
+    #expect(t.tags == ["caf\u{e9}"])
+    #expect(t.text == "x y")
+    #expect(task("- [ ] x #caf\u{e9}").tags == t.tags)
+    #expect(task("- [ ] x #e\u{301}a").tags == ["\u{e9}a"])
+    #expect(task("- [ ] x @2026-12-11\u{301}").due == nil)
+    #expect(task("- [ ] x !\u{301}").priority == nil)
+    #expect(task("- [ ] x every week\u{301}").recurrence == nil)
+    #expect(task("- [ ] x done:2026-01-01\u{301}").completedOn == nil)
+    var u = task("- [ ] x #cafe\u{301}")
+    u.setPriority(.low)
+    #expect(u.source == "- [ ] x #cafe\u{301} !")
+}
+
+// swiftlint:enable identifier_name
