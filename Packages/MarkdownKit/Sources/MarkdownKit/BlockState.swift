@@ -1,0 +1,255 @@
+// swiftlint:disable identifier_name
+// Index arithmetic over scalar arrays reads best with short names.
+
+import Foundation
+
+/// A token in scalar indices of one line. `hi == toLineEnd` means "up to and including the line terminator".
+struct RawToken {
+    var kind: TokenKind
+    var lo: Int
+    var hi: Int
+}
+
+let toLineEnd = Int.max
+
+/// An open container block: a blockquote or a list item.
+struct Container: Equatable, Sendable {
+    var isQuote: Bool
+    /// Column where the content of a list item starts.
+    var content = 0
+    var isCallout = false
+}
+
+struct Fence: Equatable, Sendable {
+    var char: Unicode.Scalar
+    var length: Int
+    /// Number of open containers when the fence started.
+    var depth: Int
+}
+
+/// Everything the scanner carries from one line to the next. A line is a pure function of its text, this
+/// state, the text of the next line (tables, block IDs) and the `Overrides`; when the state after a line is
+/// equal to the one stored before, the lines that follow keep their tokens.
+struct BlockState: Equatable, Sendable {
+    var stack: [Container] = []
+    var fence: Fence?
+    var frontmatter = false
+    var comment = false
+    /// The previous line was paragraph text (it cannot be followed by indented code).
+    var paragraph = false
+    /// Inside the body of a table.
+    var table = false
+    /// The previous line is a table header with this many cells, waiting for its delimiter row.
+    var headerCells = 0
+}
+
+/// Decisions that depend on the end of the document and so cannot be local: a `%%` that is never closed is
+/// plain text (docs/02), and so is a frontmatter that is never closed. They are found by a full pass.
+struct Overrides: Equatable, Sendable {
+    var ignoredMarkers = Set<[Int]>()
+    var noFrontmatter = false
+
+    var isEmpty: Bool { ignoredMarkers.isEmpty && !noFrontmatter }
+}
+
+enum LineKind {
+    case blank
+    case frontmatter
+    case code
+    case comment
+    case heading
+    case thematic
+    case tableHeader
+    case tableDelimiter
+    case tableRow
+    case text
+}
+
+struct LineScan {
+    var tokens: [RawToken] = []
+    var kind = LineKind.text
+    /// A new container (quote, list item) started on this line.
+    var openedContainer = false
+    /// The line continues all containers that were open.
+    var matchedAll = true
+    /// Scalar index of the `%%` that opened the comment that is still open at the end of the line.
+    var openComment: Int?
+}
+
+// MARK: Scalar helpers
+
+struct Cursor {
+    var index = 0
+    var column = 0
+}
+
+func step(_ s: Scalars, _ cursor: Cursor) -> Cursor {
+    Cursor(index: cursor.index + 1, column: cursor.column + (s[cursor.index] == "\t" ? 4 - cursor.column % 4 : 1))
+}
+
+func skipSpaces(_ s: Scalars, _ cursor: Cursor) -> Cursor {
+    var result = cursor
+    while result.index < s.count, isSpace(s[result.index]) { result = step(s, result) }
+    return result
+}
+
+func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Cursor {
+    var result = cursor
+    while result.index < s.count, isSpace(s[result.index]), result.column < target { result = step(s, result) }
+    return result
+}
+
+func fenceRun(_ s: Scalars, from: Int) -> (char: Unicode.Scalar, length: Int)? {
+    guard from < s.count, s[from] == "`" || s[from] == "~" else { return nil }
+    var n = 0
+    while from + n < s.count, s[from + n] == s[from] { n += 1 }
+    return n >= 3 ? (s[from], n) : nil
+}
+
+func opensFence(_ s: Scalars, from: Int) -> (char: Unicode.Scalar, length: Int)? {
+    guard let run = fenceRun(s, from: from) else { return nil }
+    // The info string of a backtick fence cannot contain backticks (otherwise it is inline code).
+    if run.char == "`", s[(from + run.length)...].contains("`") { return nil }
+    return run
+}
+
+func closesFence(_ s: Scalars, from: Int, _ open: (char: Unicode.Scalar, length: Int)) -> Bool {
+    guard let run = fenceRun(s, from: from), run.char == open.char, run.length >= open.length else { return false }
+    return s[(from + run.length)...].allSatisfy(isSpace)
+}
+
+/// End of a list marker (`-`, `*`, `+`, or up to nine digits and a dot) starting at `from`.
+func scanBulletEnd(_ s: Scalars, from: Int) -> Int? {
+    var i = from
+    if i < s.count, s[i] == "-" || s[i] == "*" || s[i] == "+" { return i + 1 }
+    while i < s.count, i - from < 9, isASCIIDigit(s[i]) { i += 1 }
+    guard i > from, i < s.count, s[i] == "." else { return nil }
+    return i + 1
+}
+
+/// `---`, `***` or `___` (three or more, spaces allowed between) and nothing else on the line.
+func isThematicBreak(_ s: Scalars, from: Int) -> Bool {
+    guard from < s.count, s[from] == "-" || s[from] == "*" || s[from] == "_" else { return false }
+    var count = 0
+    for c in s[from...] {
+        if c == s[from] {
+            count += 1
+        } else if !isSpace(c) {
+            return false
+        }
+    }
+    return count >= 3
+}
+
+/// Positions of `%%` outside inline code (code spans of any backtick count) and not escaped.
+func commentMarkers(_ s: Scalars, _ spans: CodeSpans) -> [Int] {
+    var result: [Int] = []
+    var i = 0
+    while i < s.count {
+        if s[i] == "\\" {
+            // An escaped character (`\``, `\%`) is plain text, as in the inline scanner.
+            i += i + 1 < s.count && isASCIIPunctuation(s[i + 1]) ? 2 : 1
+        } else if s[i] == "`" {
+            i = spans.end(s, at: i, s.count) ?? i + runLength(s, i, s.count)
+        } else if s[i] == "%", i + 1 < s.count, s[i + 1] == "%" {
+            result.append(i)
+            i += 2
+        } else {
+            i += 1
+        }
+    }
+    return result
+}
+
+func runLength(_ s: Scalars, _ i: Int, _ hi: Int) -> Int {
+    var n = 0
+    while i + n < hi, s[i + n] == s[i] { n += 1 }
+    return n
+}
+
+/// Code spans of a line: the maximal backtick runs by length, so that finding the end of a span is a binary search
+/// and not another scan of the line (a line of many unmatched runs of different lengths stays linear).
+struct CodeSpans {
+    private var runs: [Int: [Int]] = [:]
+
+    init(_ s: Scalars) {
+        var i = 0
+        while i < s.count {
+            if s[i] == "`" {
+                let n = runLength(s, i, s.count)
+                runs[n, default: []].append(i)
+                i += n
+            } else {
+                i += 1
+            }
+        }
+    }
+
+    /// End (exclusive) of the code span opened by the backtick run at `i`, or nil when it is not closed before
+    /// `hi`. The opener is the rest of its run from `i` on (a run after an escaped backtick starts inside).
+    func end(_ s: Scalars, at i: Int, _ hi: Int) -> Int? {
+        let n = runLength(s, i, hi)
+        guard let starts = runs[n] else { return nil }
+        var low = 0
+        var high = starts.count
+        while low < high {
+            let mid = (low + high) / 2
+            if starts[mid] >= i + n { high = mid } else { low = mid + 1 }
+        }
+        guard low < starts.count, starts[low] + n <= hi else { return nil }
+        return starts[low] + n
+    }
+}
+
+/// Positions of unescaped `|` in `s[from...]`.
+func unescapedPipes(_ s: Scalars, from: Int) -> [Int] {
+    var result: [Int] = []
+    var i = from
+    while i < s.count {
+        if s[i] == "\\" {
+            i += 2
+        } else {
+            if s[i] == "|" { result.append(i) }
+            i += 1
+        }
+    }
+    return result
+}
+
+/// The cell texts of a table row as scalar ranges (leading and trailing `|` are optional), nil without a pipe.
+func tableCells(_ s: Scalars, from: Int) -> [Range<Int>]? {
+    let pipes = unescapedPipes(s, from: from)
+    guard !pipes.isEmpty else { return nil }
+    let bounds = [from - 1] + pipes + [s.count]
+    var cells: [Range<Int>] = []
+    for k in 0..<(bounds.count - 1) {
+        var lo = bounds[k] + 1
+        var hi = bounds[k + 1]
+        while lo < hi, isSpace(s[lo]) { lo += 1 }
+        while hi > lo, isSpace(s[hi - 1]) { hi -= 1 }
+        let edge = k == 0 || k == bounds.count - 2
+        if lo == hi, edge { continue }
+        cells.append(lo..<hi)
+    }
+    return cells.isEmpty ? nil : cells
+}
+
+/// Number of cells in a table row, nil without any pipe.
+func tableCellCount(_ s: Scalars, from: Int) -> Int? { tableCells(s, from: from)?.count }
+
+/// Number of cells when `s[from...]` is a table delimiter row (`| --- | :-: |`), else nil.
+func delimiterCellCount(_ s: Scalars, from: Int) -> Int? {
+    guard let cells = tableCells(s, from: from) else { return nil }
+    for cell in cells {
+        var k = cell.lowerBound
+        if k < cell.upperBound, s[k] == ":" { k += 1 }
+        let dashStart = k
+        while k < cell.upperBound, s[k] == "-" { k += 1 }
+        guard k > dashStart else { return nil }
+        if k < cell.upperBound, s[k] == ":" { k += 1 }
+        guard k == cell.upperBound else { return nil }
+    }
+    return cells.count
+}
+
+// swiftlint:enable identifier_name
