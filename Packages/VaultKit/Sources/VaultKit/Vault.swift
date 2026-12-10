@@ -30,11 +30,14 @@ public struct Vault: Sendable {
     public let rootURL: URL
     public let manifest: VaultManifest
     public let ignoreRules: IgnoreRules
+    /// Identity (device + inode) of the root folder at the time it was opened, see ``verifyRoot()``.
+    let rootIdentity: RootIdentity
 
     public var id: UUID { manifest.vaultID }
     public var name: String { manifest.name }
 
-    init(rootURL: URL, manifest: VaultManifest, ignoreRules: IgnoreRules) {
+    init(rootURL: URL, manifest: VaultManifest, ignoreRules: IgnoreRules, rootIdentity: RootIdentity) {
+        self.rootIdentity = rootIdentity
         self.rootURL = rootURL
         self.manifest = manifest
         self.ignoreRules = ignoreRules
@@ -49,12 +52,19 @@ public struct Vault: Sendable {
     /// - Throws: ``VaultError/invalidManifest(_:)`` when `vault.json` exists but is unreadable,
     ///   ``VaultError/unsupportedFormatVersion(_:)`` when it comes from a newer format.
     public static func open(at folder: URL, ignore: IgnoreRules? = nil) throws -> Vault {
-        let root = URL(fileURLWithPath: folder.standardizedFileURL.path, isDirectory: true)
+        var root = URL(fileURLWithPath: folder.standardizedFileURL.path, isDirectory: true)
+        // A root that is itself a symbolic link is resolved once, here; from then on the root must be a real
+        // folder (see `verifyRoot`).
+        if FileKind.of(path: root.path) == .symbolicLink, let resolved = realpath(root.path, nil) {
+            root = URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+            free(resolved)
+        }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) else {
             throw VaultError.notFound(root.path)
         }
         guard isDirectory.boolValue else { throw VaultError.invalidPath(root.path) }
+        guard let identity = RootIdentity.read(path: root.path) else { throw VaultError.vaultRootChanged(root.path) }
 
         let metadata = root.appendingPathComponent(metadataFolderName, isDirectory: true)
         let manifestURL = metadata.appendingPathComponent("vault.json")
@@ -82,7 +92,7 @@ public struct Vault: Sendable {
             }
         }
         let rules = ignore ?? IgnoreRules(patterns: readIgnorePatterns(in: metadata))
-        return Vault(rootURL: root, manifest: manifest, ignoreRules: rules)
+        return Vault(rootURL: root, manifest: manifest, ignoreRules: rules, rootIdentity: identity)
     }
 
     /// Reads the manifest of an existing vault. An empty or half-written file (another opener is just
@@ -137,6 +147,26 @@ public struct Vault: Sendable {
         return patterns
     }
 
+    // MARK: Root identity
+
+    /// Checks that the vault folder is still the folder that was opened: `lstat` of the root path must report
+    /// a real folder (not a symbolic link) with the same device and inode. Every operation on content and every
+    /// scan calls this first, so a vault that was moved away and replaced by another folder or a symbolic link
+    /// is refused instead of being followed to wherever the link points.
+    ///
+    /// Remaining window: the check and the following file operation are two system calls, so an attacker who
+    /// can write to the vault's *parent* folder and wins that race could still swap the root in between.
+    /// Closing it needs `openat` with `O_NOFOLLOW` on every path component from a descriptor of the root, which
+    /// Foundation's file APIs do not offer; the same applies to the per-component symbolic link check in
+    /// ``url(for:)``.
+    ///
+    /// - Throws: ``VaultError/vaultRootChanged(_:)``.
+    public func verifyRoot() throws {
+        guard RootIdentity.read(path: rootURL.path) == rootIdentity else {
+            throw VaultError.vaultRootChanged(rootURL.path)
+        }
+    }
+
     // MARK: Paths
 
     /// True when the item is not part of the vault's content: the `.note62/` folder at the root or something
@@ -157,6 +187,7 @@ public struct Vault: Sendable {
     }
 
     func resolve(_ path: String, allowTrash: Bool) throws -> URL {
+        try verifyRoot()
         let parts = try VaultPath.validatedComponents(path)
         let first = VaultPath.folded(parts[0])
         if first == Self.metadataFolderName || (!allowTrash && first == Self.trashFolderName) {
@@ -169,9 +200,11 @@ public struct Vault: Sendable {
         }
         // Defense in depth: whatever the validation above let through, the final path must lie strictly below
         // the vault root, compared by whole components of the standardized path.
+        // Lexical comparison on purpose: `standardizedFileURL` resolves symbolic links of existing items only
+        // (`/var` vs `/private/var`), which would make root and not-yet-existing results disagree.
         let result = URL(fileURLWithPath: current)
-        let rootComponents = VaultPath.components(rootURL.standardizedFileURL.path)
-        let resultComponents = VaultPath.components(result.standardizedFileURL.path)
+        let rootComponents = VaultPath.components(rootURL.path)
+        let resultComponents = VaultPath.components(result.path)
         guard resultComponents.count > rootComponents.count,
             zip(rootComponents, resultComponents).allSatisfy({ $0.unicodeScalars.elementsEqual($1.unicodeScalars) })
         else { throw VaultError.invalidPath(path) }
@@ -186,6 +219,20 @@ public struct Vault: Sendable {
             urlParts.count >= rootParts.count
         else { return nil }
         return urlParts.dropFirst(rootParts.count).joined(separator: "/")
+    }
+}
+
+/// Device and inode of the vault root folder.
+struct RootIdentity: Equatable, Sendable {
+    let device: UInt64
+    let inode: UInt64
+
+    /// Identity of a real folder at `path` (`lstat`, so a symbolic link yields `nil`), or `nil`.
+    static func read(path: String) -> RootIdentity? {
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else { return nil }
+        return RootIdentity(
+            device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(truncatingIfNeeded: info.st_ino))
     }
 }
 

@@ -69,6 +69,7 @@ extension Vault {
     ///     ``VaultChange/subtreeChanged(_:)``.
     ///   - verifyNotes: also read every `.md` file and report invalid UTF-8 and unreadable files.
     public func scan(subtree: String = "", verifyNotes: Bool = false) throws -> VaultTree {
+        try verifyRoot()
         var walker = TreeWalker(vault: self, verifyNotes: verifyNotes)
         if subtree.isEmpty {
             guard let root = walker.walkDirectory(path: "", name: rootURL.lastPathComponent) else {

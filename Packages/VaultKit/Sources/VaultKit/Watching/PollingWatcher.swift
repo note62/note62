@@ -50,6 +50,8 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
             let taken = try? takeSnapshot()
             snapshot = taken ?? [:]
             scanFailed = taken == nil
+            // The vault cannot be read right now (deleted, moved, replaced): tell the consumer at once.
+            if taken == nil { sink.deliver([.rescan]) }
         } else {
             snapshot = try takeSnapshot()
             scanFailed = false

@@ -56,7 +56,10 @@ private func attribute(_ path: String) -> String? {
 }
 
 @Suite struct MissingRootTests {
-    @Test func rootDeletedBeforeStartFallsBackToPolling() throws {
+    /// A vault whose folder is gone cannot be watched natively; `.automatic` falls back to polling, which
+    /// reports `rescan` at once. A folder created at the old path is a different folder (new identity), so the
+    /// vault stays refused until it is opened again.
+    @Test func rootDeletedBeforeStartFallsBackToPollingAndReportsRescan() throws {
         let parent = try TempFolder("parent")
         defer { parent.cleanup() }
         try parent.mkdir("vault")
@@ -66,9 +69,13 @@ private func attribute(_ path: String) -> String? {
         let watcher = vault.makeWatcher(backend: .automatic)
         try watcher.start(collector.handler)  // must not throw: polling takes over
         defer { watcher.stop() }
+        #expect(collector.waitFor(.rescan))
         try parent.mkdir("vault")
         try parent.write("vault/a.md")
-        #expect(collector.waitFor(.changed("a.md"), timeout: 20))
+        #expect(throws: VaultError.self) { try vault.scan() }
+        // Reopening gives a working vault that the same fallback watches normally.
+        let reopened = try Vault.open(at: URL(fileURLWithPath: parent.path("vault")))
+        #expect(try reopened.scan().notes.map(\.path) == ["a.md"])
     }
 
     @Test func nativeWatchersRefuseAMissingRoot() throws {
