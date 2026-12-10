@@ -94,7 +94,7 @@ final class FallbackWatcher: VaultWatcher, @unchecked Sendable {
                 native.stop()
             }
         }
-        let polling = PollingWatcher(vault: vault, interval: 2)
+        let polling = PollingWatcher(vault: vault, interval: 2, tolerateMissingRoot: true)
         try polling.start(handler)
         active = polling
     }

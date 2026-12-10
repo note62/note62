@@ -17,6 +17,8 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         var wd: Int32
         var mask: UInt32
         var name: String
+        /// The kernel name is not valid UTF-8: no path can be built, so the parent folder is rescanned instead.
+        var nameIsInvalid = false
     }
 
     /// `IN_MOVE_SELF`, `IN_DELETE_SELF` and `IN_UNMOUNT` matter for the root: inotify follows the inode, so a
@@ -111,6 +113,10 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     private func arm(_ relative: String, visited: inout Set<String>) throws {
         var info = stat()
         guard lstat(absolute(relative), &info) == 0, (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else {
+            // A subfolder that vanished (or turned into a file or link) while we walked is fine, the parent's
+            // events cover it. A missing or unwatchable *root* is not: `start` must fail so that the caller can
+            // fall back to polling.
+            if relative.isEmpty { throw VaultError.notFound(rootPath) }
             return
         }
         guard visited.insert("\(info.st_dev):\(info.st_ino)").inserted else { return }
@@ -162,11 +168,16 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
                 }
                 let (wd, mask, length) = (event.wd, event.mask, Int(event.len))
                 var name = ""
+                var invalid = false
                 if length > 0 {
                     let bytes = buffer[(offset + headerSize)..<(offset + headerSize + length)].prefix { $0 != 0 }
-                    name = String(bytes: bytes, encoding: .utf8) ?? ""
+                    if let decoded = String(validating: bytes, as: UTF8.self) {
+                        name = decoded
+                    } else {
+                        invalid = true
+                    }
                 }
-                events.append(RawEvent(wd: wd, mask: mask, name: name))
+                events.append(RawEvent(wd: wd, mask: mask, name: name, nameIsInvalid: invalid))
                 offset += headerSize + length
             }
             let batch = events
@@ -222,6 +233,11 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
                 degradeToPolling()
                 changes.append(.rescan)
             }
+            return
+        }
+        if event.nameIsInvalid {
+            // Never drop an event silently: rescan the folder it happened in.
+            if let directory = watches[event.wd] { changes.append(.subtreeChanged(directory)) }
             return
         }
         guard let directory = watches[event.wd], !event.name.isEmpty else { return }

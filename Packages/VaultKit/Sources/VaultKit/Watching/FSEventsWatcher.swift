@@ -35,6 +35,8 @@ final class FSEventsWatcher: VaultWatcher, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard stream == nil else { return }
+        // FSEvents happily "watches" a path that does not exist and then reports nothing useful.
+        guard FileKind.of(path: realRoot) == .directory else { throw VaultError.notFound(realRoot) }
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil,
             copyDescription: nil)

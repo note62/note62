@@ -20,10 +20,13 @@ enum AtomicFile {
             if let permissions = existing?[.posixPermissions] as? NSNumber {
                 try? FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: temporary.path)
             }
+            // Extended attributes (Finder tags), ACL and owner of the replaced file; best effort.
+            if existing != nil { FileMetadata.copy(from: destination.path, to: temporary.path) }
             sync(temporary)
             guard rename(temporary.path, destination.path) == 0 else {
                 throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
             }
+            sync(destination.deletingLastPathComponent())  // make the rename itself durable
         } catch {
             try? FileManager.default.removeItem(at: temporary)
             throw VaultError.io(destination.path, error)
