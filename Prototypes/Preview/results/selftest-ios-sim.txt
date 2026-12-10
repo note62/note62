@@ -1,0 +1,54 @@
+PASS module bundle loaded over note62://app (ES modules, CSP) – ready after 470 ms
+PASS scheme handler serves the page and the vault – ["note62://vault/attachments/Logo-2026-12-01-0900.svg": "200 313", "note62://vault/%2e%2e/%2e%2e/%2e%2e/etc/hosts": "404 9", "note62://vault/../../../../etc/hosts": "404 9", "note62://vault/..%2f..%2f..%2fetc/hosts": "403 9", "note62://app/index.html": "200 380", "note62://vault/Uvod.md": "200 1285", "note62://app/../../../etc/hosts": "404 9", "note62://vault/Neexistuje.md": "404 9", "note62://other/x": "error"]
+PASS traversal refused: note62://vault/../../../../etc/hosts – 404 9
+PASS traversal refused: note62://vault/%2e%2e/%2e%2e/%2e%2e/etc/hosts – 404 9
+PASS traversal refused: note62://vault/..%2f..%2f..%2fetc/hosts – 403 9
+PASS traversal refused: note62://app/../../../etc/hosts – 404 9
+PASS missing file is 404, unknown host fails – 404 9 / error
+PASS resolver: normal file
+PASS resolver: .. is forbidden
+PASS resolver: encoded .. and slashes are forbidden
+PASS resolver: symlink leaving the vault is forbidden
+PASS resolver: backslash and NUL are forbidden
+PASS vault HTML is served as text/plain and every vault response is sandboxed – text/plain; charset=utf-8 / image/svg+xml
+PASS environment: transcluded note gets its own link map – ["Local": "A/Local.md", "B/Embed": "B/Embed.md"] ["B/Embed.md": ["Local": "B/Local.md"]]
+PASS resolver: same folder beats a deeper duplicate – Optional((path: "A/Local.md", ambiguous: false))
+PASS environment: shallower path revisits a note first seen beyond the depth limit – Optional(["Rlocal": "Rlocal.md", "Re": "Re.md"])
+PASS CSP blocks remote fetch, eval, inline script and remote images – ["fetch": "blocked", "img": "blocked", "eval": "blocked", "inline": "blocked"]
+PASS renders Uvod.md with data-line elements – 32 elements, 4 ms
+PASS no console errors during render
+PASS click on task circle posts line to Swift – [1]
+PASS Swift edit: open -> done adds done: – - [x] a @2026-12-11 done:2026-12-10
+PASS Swift edit: done -> open removes done: – - [ ] b ^id
+PASS Swift edit: in progress -> done; block id stays last; quote prefix works – - [x] c done:2026-12-10 | - [x] d done:2026-12-10 ^blk | > - [x] quoted done:2026-12-10
+PASS CRLF: toggling keeps the line ending and the next line intact – Optional("\"- [x] first done:2026-12-10\\r\\n- [ ] second\\r\\n\"")
+PASS CRLF: reopening a task – Optional("\"- [ ] a\\r\\n- [ ] b\"")
+PASS transcluded headings get unique prefixed ids next to the parent's – {"unique":true,"embed":true,"parent":true}
+PASS a link inside the embed scrolls to the embedded heading, not to the parent's – top -0.21875
+PASS stale preview: task click and editLine are dropped after the text changed – [] []
+PASS after the preview caught up, the same click is delivered – [1]
+PASS stale preview: clicks for another note are dropped – []
+PASS bridge: only a valid non-negative data-line is forwarded (editLine) – [3]
+PASS wikilinks named __proto__ / constructor / toString: own key resolves, others stay unresolved – note62://vault/p.md,unresolved,unresolved
+PASS task grammar: all 38 shared cases give the same matches as in JS
+PASS done: followed by punctuation is removed like the renderer shows it – - [ ] a.
+PASS a task checkbox needs a space after ] (same as the renderer)
+PASS reopening keeps `done:` inside inline code, removes the real token – - [ ] Run `select done:2026-12-10 from tasks`
+PASS completing adds a done: token although inline code contains one – - [x] Run `x done:2026-12-10 y` done:2026-12-11
+PASS forged line numbers are rejected
+PASS navigation policy: app page and its fragments only
+PASS click on an in-page fragment link scrolls the preview (handled in JS, hash stays empty) –  3156 object
+PASS click on a self wikilink ([[#Heading]]) scrolls the preview –  3156
+PASS forged embed-pdf placeholders (non-PDF, traversal) create no iframe – 0.0 frames
+anchor: Optional({"tag":"H2","line":"598","before":-28.6875,"delta":40,"y":22201})
+PASS morphdom keeps nodes with ids (identity)
+PASS content stays visually in place when a paragraph is inserted above (scroll anchor) – delta 0.0 px
+PASS scrollToLine/firstVisibleLine round trip – max deviation 1.0 lines
+PASS mermaid renders a diagram and shows an error block for a broken one – svg 1.0, errors 1.0, 190 ms after first update
+PASS typing outside a diagram does not re-render it (cache by hash, same DOM node) – renders 2.0 -> 2.0
+PASS editing the diagram re-renders it – renders 2.0 -> 3.0
+PASS PlantUML (@plantuml/core) renders an SVG in WKWebView – first render 253 ms 
+PASS click on wikilink posts the resolved path – [(Optional("Projects/Kolo/Servis kola.md"), "Servis kola")]
+PASS vault images (svg, png) load via note62://vault – [true, true]
+SELFTEST OK
+com.note62.proto.preview.ios: 80746

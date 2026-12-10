@@ -1,0 +1,302 @@
+import { describe, expect, it } from "vitest";
+import { render, renderNote } from "./helpers.js";
+
+const count = (html, re) => (html.match(re) || []).length;
+
+describe("callouts", () => {
+  const html = renderNote("format/Callouty.md");
+  it("renders all ten types", () => {
+    for (const t of ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote"]) {
+      expect(html).toContain(`callout callout-${t}`);
+    }
+  });
+  it("maps aliases", () => {
+    expect(html).toMatch(/callout-tip" data-callout="hint"/);
+    expect(html).toMatch(/callout-danger" data-callout="error"/);
+    expect(html).toMatch(/callout-success" data-callout="check"/);
+    expect(html).toMatch(/callout-question" data-callout="faq"/);
+    expect(html).toMatch(/callout-info" data-callout="todo"/); // docs/02: todo -> info
+  });
+  it("folds with - and + using <details>", () => {
+    expect(html).toMatch(/<details class="callout callout-tip" data-callout="tip"[^>]*>\s*<summary class="callout-title">Sbalený callout/);
+    expect(html).toMatch(/<details class="callout callout-warning" data-callout="warning" open/);
+  });
+  it("derives a title from the type, unknown type renders as note with its name", () => {
+    expect(html).toMatch(/callout-note" data-callout="note"[^>]*>\s*<summary class="callout-title">Note</); // [!note]- without title
+    expect(html).toMatch(/callout-note" data-callout="neznamy"[^>]*>\s*<div class="callout-title">Neznámý typ/);
+    expect(render("> [!foo]\n> x")).toMatch(/callout-note" data-callout="foo"[\s\S]*callout-title">Foo</);
+  });
+  it("type is case-insensitive", () => {
+    expect(html).toContain('callout callout-warning" data-callout="warning"');
+  });
+  it("supports nested callouts, markup and tasks inside", () => {
+    expect(count(html, /class="callout /g)).toBeGreaterThan(20);
+    expect(html).toMatch(/Vnořený callout/);
+    expect(html).toMatch(/<li class="task task-open"[^>]*>.*Úkol uvnitř calloutu/);
+  });
+  it("plain quotes are no callouts", () => {
+    const h = render("> Obyčejná citace [!note] uprostřed.");
+    expect(h).toContain("<blockquote");
+    expect(h).not.toContain("callout");
+  });
+  it("uses localised labels from env", () => {
+    expect(render("> [!tip]\n> x", { labels: { "callout.tip": "Tip (cs)" } })).toContain("Tip (cs)");
+  });
+});
+
+describe("wikilinks and embeds", () => {
+  const links = { "Servis kola": "Projects/Kolo/Servis kola.md", Plan: { path: "Projects/Kolo/Plan.md", ambiguous: true }, "foto.png": "a/foto.png", "doc.pdf": "doc.pdf" };
+  it("resolves via env.links, alias, fragment and block", () => {
+    const h = render("[[Servis kola|oprava]] [[Servis kola#Hlava]] [[Servis kola#^id]]", { links });
+    expect(h).toContain('href="note62://vault/Projects/Kolo/Servis%20kola.md"');
+    expect(h).toContain(">oprava</a>");
+    expect(h).toContain('data-fragment="Hlava"');
+    expect(h).toContain('data-fragment="^id"');
+  });
+  it("marks unresolved and ambiguous", () => {
+    const h = render("[[Nic]] [[Plan]]", { links });
+    expect(h).toMatch(/class="wikilink unresolved" data-target="Nic"/);
+    expect(h).toMatch(/class="wikilink ambiguous"/);
+  });
+  it("trims spaces and handles table-escaped pipe", () => {
+    const h = render("| a |\n|---|\n| [[ Servis kola \\| text ]] |", { links });
+    expect(h).toContain(">text</a>");
+    expect(h).toContain('data-target="Servis kola"');
+  });
+  it("[[]] stays text, escaped and code are not links", () => {
+    const h = render("[[]] \\[[Servis kola]] `[[Servis kola]]`\n\n```\n[[Servis kola]]\n```", { links });
+    expect(h).toContain("[[]]");
+    expect(count(h, /class="wikilink/g)).toBe(0);
+  });
+  it("links to own heading and block via anchors", () => {
+    const h = render("[[#Můj nadpis]] [[#^abc]]\n\n## Můj nadpis\n\nText ^abc");
+    expect(h).toContain('href="#můj-nadpis"');
+    expect(h).toContain('href="#block-abc"');
+    expect(h).toContain('id="block-abc"');
+    expect(h).toContain('id="můj-nadpis"');
+  });
+  it("embeds images with width, pdf with page, other files as links", () => {
+    expect(render("![[foto.png|300]]", { links })).toMatch(/<img class="embed" src="note62:\/\/vault\/a\/foto.png"[^>]*width="300"/);
+    expect(render("![[doc.pdf#page=3]]", { links })).toMatch(/class="embed-pdf" data-src="note62:\/\/vault\/doc.pdf" data-page="3"/);
+    expect(render("![[x.zip]]", { links: { "x.zip": "x.zip" } })).toContain('class="embed-file"');
+    expect(render("![[chybi.png]]", { links })).toContain("wikilink unresolved embed");
+  });
+  it("transclusion stops on cycles and at depth 3", () => {
+    const h = renderNote("format/Embedy.md");
+    expect(h).toContain("Cyklus: A vkládá B");
+    expect(h).toMatch(/transclusion limit[^>]*data-path="format\/Transkluze A.md"/);
+    expect(h).toContain("Hloubka 3");
+    expect(h).toMatch(/transclusion limit[^>]*data-path="format\/Transkluze hloubka 4.md"/);
+    expect(h).not.toContain("<h1>Hloubka 4");
+  });
+  it("transcluded sections: heading and block", () => {
+    const h = renderNote("format/Embedy.md");
+    expect(h).toMatch(/data-title="Servis kola"><h2 id="embed-\d+-výměna-řetězu">Výměna řetězu<\/h2>/);
+    const b = render("![[N#^blk]]", { links: { N: "n.md" }, notes: { "n.md": "Intro\n\nOdstavec ^blk\n\nJiný" } });
+    expect(b).toContain("Odstavec");
+    expect(b).not.toContain("Intro");
+  });
+  it("links inside a transcluded note resolve relative to that note, not the including one", () => {
+    const h = render("[[Local]] ![[B/Embed]]", {
+      links: { Local: "A/Local.md", "B/Embed": "B/Embed.md" },
+      noteLinks: { "B/Embed.md": { Local: "B/Local.md" } },
+      notes: { "B/Embed.md": "Vložená [[Local]]" },
+    });
+    expect(h).toContain('href="note62://vault/A/Local.md"');
+    expect(h).toContain('href="note62://vault/B/Local.md"');
+  });
+  it("transcluded content has no data-line (own numbering)", () => {
+    const h = render("![[N]]", { links: { N: "n.md" }, notes: { "n.md": "# T\n\ntext" } });
+    expect(h).toMatch(/transclusion[^>]*><h1 id="embed-\d+-t">T<\/h1>/);
+  });
+});
+
+describe("pdf frame sources", () => {
+  it("accepts only .pdf files inside the vault", async () => {
+    const { safePdfURL } = await import("../src/util.js");
+    expect(safePdfURL("note62://vault/a/b%20c.pdf", "3")).toBe("note62://vault/a/b%20c.pdf#page=3");
+    expect(safePdfURL("note62://vault/x.PDF", "")).toBe("note62://vault/x.PDF");
+    for (const bad of ["note62://vault/evil.html", "note62://vault/a.svg", "note62://app/x.pdf", "https://x/a.pdf", "note62://vault/../a.pdf", "note62://vault/%2e%2e/a.pdf", "note62://vault/a%2Fb.pdf", "note62://vault/a.pdf?x=1", "note62://vault/a.pdf#x", ""]) {
+      expect(safePdfURL(bad, "")).toBeNull();
+    }
+    expect(safePdfURL("note62://vault/a.pdf", "1;evil")).toBe("note62://vault/a.pdf");
+  });
+});
+
+describe("tasks", () => {
+  const li = (h) => h.match(/<li class="task[^>]*>.*<\/li>/g) || [];
+  it("four states with data-line", () => {
+    const h = render("- [ ] a\n- [@] b\n- [x] c\n- [X] d\n- [-] e\n");
+    expect(h).toMatch(/task-open" data-task="open" data-line="0"/);
+    expect(h).toMatch(/task-progress" data-task="progress" data-line="1"/);
+    expect(count(h, /class="task task-done"/g)).toBe(2); // [x] and [X]
+    expect(h).toMatch(/task-cancelled" data-task="cancelled" data-line="4"/);
+    expect(count(h, /class="task-circle"/g)).toBe(5);
+  });
+  it("tokens in any order, first date only, chips", () => {
+    const h = render("- [ ] Obráceně #kolo every week !!! @2026-12-11 09:30\n");
+    expect(h).toContain('data-date="2026-12-11">2026-12-11 09:30');
+    expect(h).toContain("chip-priority p3");
+    expect(h).toContain("chip-repeat");
+    expect(h).toContain('data-tag="kolo"');
+  });
+  it("edge cases from docs/07", () => {
+    const h = li(render(["- [ ] a @petr", "- [ ] b @2026-12-11x", "- [ ] c @2026-12-11  09:30", "- [ ] d !!!! Hurá!", "- [ ] e @2026-12-11 @2026-12-12", "- [ ] f every 2", "- [ ] g @2026-12-11 9:30", ""].join("\n"))).join("\n");
+    expect(h).not.toMatch(/a <span class="chip chip-date"/);
+    expect((h.match(/b .*<\/li>/) || [""])[0]).not.toContain("chip-date");
+    expect(h).toMatch(/c <span class="chip chip-date" data-date="2026-12-11">2026-12-11<\/span>  09:30/); // two spaces: time is text
+    expect((h.match(/d .*<\/li>/) || [""])[0]).not.toContain("chip-priority");
+    expect(count((h.match(/e .*<\/li>/) || [""])[0], /chip-date/g)).toBe(1);
+    expect((h.match(/f .*<\/li>/) || [""])[0]).not.toContain("chip-repeat");
+    expect(h).toContain("2026-12-11 09:30"); // 9:30 -> 09:30
+  });
+  it("tasks inside quotes are tasks, in code and comments they are not", () => {
+    const h = renderNote("tasks/Okrajove pripady.md");
+    expect(h).toMatch(/<blockquote[^>]*>\s*<ul[^>]*>\s*<li class="task task-open"[^>]*>.*Úkol v citaci/);
+    expect(h).not.toContain("Příklad v kódu</li>");
+    expect(h).not.toContain("Skrytý úkol");
+    expect(h).toMatch(/<pre[^>]*><code class="language-markdown">- \[ \] Příklad v kódu/);
+  });
+  it("block id on a task item", () => {
+    const h = renderNote("tasks/Okrajove pripady.md");
+    expect(h).toMatch(/<li class="task task-open" data-task="open" id="block-kolo-servis"/);
+    expect(h).toContain("ID uprostřed ^neni-id a pokračování textu");
+  });
+  it("nested subtasks keep their own lines", () => {
+    const h = render("- [ ] a\n  - [x] b\n  - [ ] c\n");
+    expect(h).toMatch(/data-line="1"[^>]*>.*b/);
+    expect(h).toMatch(/data-line="2"[^>]*>.*c/);
+  });
+  it("tasks block uses env.taskViews when given", () => {
+    const h = render("```tasks\nview: today\n```\n", { taskViews: { today: [{ text: "Zavolat", state: "open" }] } });
+    expect(h).toContain("tasks-view");
+    expect(h).toContain("Zavolat");
+    expect(render("```tasks\nview: today\n```\n")).toContain("tasks-block");
+  });
+});
+
+describe("comments", () => {
+  it("hides inline and block comments", () => {
+    const h = renderNote("format/Dalsi prvky.md");
+    expect(h).toContain("Viditelný text  pokračuje.");
+    expect(h).not.toContain("skrytý text");
+    expect(h).not.toContain("Víceřádkový");
+    expect(h).not.toContain("skrytým úkolem");
+  });
+  it("unclosed stays visible", () => {
+    expect(render("Nezakončený %% komentář")).toContain("%% komentář");
+    expect(render("%% jen začátek\n\ntext")).toContain("%% jen začátek");
+  });
+  it("comment does not hide tags and links (they are not parsed)", () => {
+    const h = render("%%\n[[Servis]] #tag\n%%\n\nA");
+    expect(h).not.toContain("tag");
+  });
+});
+
+describe("toc, anchors, math, mark, footnotes, badges, tags", () => {
+  const html = renderNote("format/Dalsi prvky.md");
+  it("expands ${toc} only on its own line", () => {
+    expect(count(html, /<nav class="table-of-contents"/g)).toBe(1);
+    expect(html).toContain("<code>${toc}</code> uprostřed věty ${toc} nebo");
+    expect(html).toMatch(/<nav class="table-of-contents"><ul><li><a href="#obsah-toc">/);
+    expect(render("${toc} text\n\n# A\n")).not.toContain("<nav");
+  });
+  it("toc links match heading ids", () => {
+    for (const m of html.matchAll(/<a href="#([^"]+)">/g)) expect(html).toContain(`id="${m[1]}"`);
+  });
+  it("math: inline, block, dollars with spaces, invalid", () => {
+    expect(html).toContain('class="katex"');
+    expect(html).toContain('class="katex-block"');
+    expect(html).toContain("katex-error");
+    expect(html).toContain("(dolary s mezerami nejsou matematika)");
+    expect(render("Cena $5 a $6")).not.toContain("katex");
+    expect(render("Cena je 5 $ a 7 $ (dolary).")).not.toContain("katex");
+    expect(render("Vzorec $ x $ a $y$")).toContain("katex");
+  });
+  it("mark, footnotes", () => {
+    expect(html).toContain("<mark>zvýrazněné slovo</mark>");
+    expect(html).toContain("==zvýraznění zůstane textem");
+    expect(html).toContain("a == b se nezvýrazňuje");
+    expect(html).toContain('class="footnote-ref"');
+    expect(html).toContain("[^chybi]");
+  });
+  it("badges", () => {
+    const h = renderNote("format/Badge.md");
+    for (const c of ["gray", "blue", "green", "yellow", "orange", "red", "purple"]) expect(h).toContain(`badge-${c}`);
+    expect(h).toMatch(/badge-gray">růžová/); // unknown colour
+    expect(h).toMatch(/badge-red">dvě/); // first colour wins
+    expect(h).toMatch(/badge-green">zelená/); // class order irrelevant
+    expect(h).toContain('<span class="jina-trida">text</span>');
+    expect(h).toContain("Escapované: [text]{.badge .green}");
+    expect(h).toContain('id="stav-hotovo"'); // heading slug without the {.badge} text
+  });
+  it("tags: hex colours, numbers, urls", () => {
+    const h = renderNote("format/Tagy.md");
+    expect(h).toContain('data-tag="face"');
+    expect(h).not.toContain('data-tag="ff0000"');
+    expect(h).not.toContain('data-tag="1f6feb"');
+    expect(h).not.toContain('data-tag="2026"');
+    expect(h).toContain("https://example.com/strana#sekce");
+    expect(h).toContain("C#, a#b");
+    expect(h).toContain('data-tag="oblast/dilna"');
+  });
+});
+
+describe("tables", () => {
+  const h = renderNote("format/Tabulky.md");
+  it("colspan and rowspan (multimd-table)", () => {
+    expect(h).toContain('<th colspan="2"');
+    expect(h).toContain('<td colspan="2"');
+    expect(h).toContain('<td rowspan="3"');
+    expect(h).toMatch(/<td rowspan="2"[^>]*>1<\/td>\s*<td colspan="2"[^>]*>2<\/td>/);
+  });
+  it("alignment and cell content", () => {
+    expect(h).toContain('style="text-align:right"');
+    expect(h).toContain("<code>a \\| b</code>");
+    expect(h).toContain("badge-green");
+  });
+});
+
+describe("data-line", () => {
+  it("equals the source line of the block, also after frontmatter, BOM and CRLF", () => {
+    const body = "# A\n\ntext\n\n## B\n\n- x\n- y\n";
+    const plain = render(body);
+    expect(plain).toMatch(/<h1[^>]*data-line="0"/);
+    expect(plain).toMatch(/<h2[^>]*data-line="4"/);
+    const fm = render("---\ntags: [a]\n---\n" + body);
+    expect(fm).toMatch(/<h1[^>]*data-line="3"/);
+    expect(fm).toMatch(/<h2[^>]*data-line="7"/);
+    expect(render("﻿" + body.replace(/\n/g, "\r\n"))).toMatch(/<h2[^>]*data-line="4"/);
+    expect(render(body)).toMatch(/<li data-line="6"/);
+    expect(render(body)).toMatch(/<li data-line="7"/);
+  });
+  it("fences, tables, quotes and math carry it", () => {
+    const h = render("a\n\n```js\nx\n```\n\n| a |\n|---|\n| b |\n\n> q\n\n$$\nx\n$$\n");
+    expect(h).toMatch(/<pre data-line="2" data-line-end="5">/);
+    expect(h).toMatch(/<table data-line="6"/);
+    expect(h).toMatch(/<blockquote data-line="10"/);
+    expect(h).toMatch(/class="katex-block"/);
+    expect(h).toMatch(/data-line="12"/);
+  });
+});
+
+describe("frontmatter and odd files", () => {
+  it("shows properties collapsed", () => {
+    const h = renderNote("format/Frontmatter.md");
+    expect(h).toMatch(/^<details class="frontmatter"/);
+    expect(h).not.toContain("<hr");
+  });
+  it("empty, BOM, CRLF, no trailing newline, invalid frontmatter do not throw", () => {
+    for (const n of ["Prazdna", "BOM", "CRLF", "Bez koncoveho radku", "Frontmatter neplatny", "Frontmatter minimalni", "Bez frontmatteru"]) {
+      expect(() => renderNote(`format/${n}.md`)).not.toThrow();
+    }
+    expect(renderNote("format/Frontmatter neplatny.md")).toContain("<td>[kolo, servis</td>"); // still a frontmatter block, shown as it is
+  });
+  it("relative links and images resolve against the note folder and never leave the vault", () => {
+    const h = render("[a](../x/y%20z.md#H) ![i](p.png) [out](../../../etc/passwd)", { notePath: "A/B/N.md" });
+    expect(h).toContain('href="note62://vault/A/x/y%20z.md"');
+    expect(h).toContain('data-path="A/x/y z.md"');
+    expect(h).toContain('src="note62://vault/A/B/p.png"');
+    expect(h).toContain('<a href="#" class="md-link outside">');
+  });
+});
