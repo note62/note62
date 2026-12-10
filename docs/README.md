@@ -1,0 +1,41 @@
+# Note62 – návrh aplikace
+
+Note62 je nativní aplikace na poznámky pro macOS a iOS nad složkou Markdown souborů (vault). Má editor se zvýrazněním syntaxe a vykreslený náhled, vlastní synchronizaci, úkoly a integraci AI agentů.
+
+Tento adresář je podrobný návrh aplikace.
+
+## Obsah
+
+| Dokument | Obsah |
+| --- | --- |
+| [01 – Architektura](01-architektura.md) | Moduly, vault, index, sledování souborů, cílové systémy |
+| [02 – Formát poznámek](02-format.md) | Přesná syntaxe včetně rozšíření, frontmatter, rozlišování odkazů |
+| [03 – Editor](03-editor.md) | Zvýraznění, našeptávání, chování kláves, vkládání příloh |
+| [04 – Náhled a export](04-nahled.md) | WKWebView, markdown-it, diagramy, KaTeX, synchronizace posunu, PDF/HTML |
+| [05 – Přílohy](05-prilohy.md) | Umístění, pojmenování, přesuny, PDF |
+| [06 – Synchronizace](06-sync.md) | Engine, CloudKit / WebDAV / S3, konflikty, šifrování, historie verzí |
+| [07 – Úkoly](07-ukoly.md) | Gramatika, opakování, notifikace, pohledy, Připomínky/Kalendář |
+| [08 – Agent](08-agent.md) | ACP klient, přímá API, schvalování zápisů, nástroje |
+| [09 – GUI](09-gui.md) | macOS, iPad, iPhone, zkratky, nastavení |
+| [10 – Systémové integrace](10-integrace.md) | Sdílení a web clipper, widgety, Zkratky, Spotlight |
+| [11 – Distribuce a vývoj](11-distribuce.md) | App Store + přímá verze, CI, testování, struktura repa |
+| [12 – Otevřené otázky](12-otevrene-otazky.md) | Co je potřeba rozhodnout nebo ověřit |
+| [13 – Headless verze](13-headless.md) | Server bez GUI (Raspberry Pi): MCP server, iCal export úkolů, sync |
+| [14 – Témata](14-temata.md) | Témata vzhledu: tokeny, volby, vestavěná témata, vlastní CSS pro náhled |
+| [15 – Plán prací](15-plan-praci.md) | Pořadí fází, prototypy, čím se začne |
+
+## Rozhodnuto
+
+- Jen Markdown (GFM + rozšíření), editor se zvýrazněním syntaxe, žádný WYSIWYG.
+- Vault je vždy lokální složka, synchronizace je volitelná vrstva nad ní.
+- Vlastní formát úkolů s `@datum`, viz [07](07-ukoly.md).
+- Mac ve dvou sestaveních: App Store a přímá notarizovaná verze kvůli lokálním CLI agentům.
+- V plánu jsou denní poznámky a šablony, KaTeX, export PDF/HTML a zpětné odkazy. Dál sdílení a web clipper, widgety a Zkratky, historie verzí a export úkolů do Připomínek a Kalendáře.
+- Graf odkazů zatím není v plánu, jen panel zpětných odkazů.
+- Témata vzhledu (nejen světlý / tmavý režim).
+- Headless verze `note62d` pro Linux (Raspberry Pi) s MCP serverem a iCal exportem úkolů.
+
+## Značení
+
+- **Neověřeno** = předpoklad, který je potřeba ověřit prototypem nebo v dokumentaci.
+- **Návrh** = doporučené řešení, dokud ho nikdo nezmění.

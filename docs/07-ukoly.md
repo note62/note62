@@ -1,0 +1,134 @@
+# 07 – Úkoly
+
+Úkol je řádek seznamu se zaškrtávacím polem kdekoli ve vaultu. Formát je vlastní, píše se z klávesnice a bez emoji.
+
+```markdown
+- [ ] Zavolat do servisu @2026-12-11 09:30 !!
+- [@] Rozpracovaný úkol @2026-12-12
+- [ ] Promazat řetěz @2026-12-13 every week #kolo
+- [x] Odeslat fakturu @2026-12-10 done:2026-12-10
+- [-] Zrušený úkol
+```
+
+## Gramatika
+
+```
+úkol      = odsazení ("-" | "*" | "+" | číslo ".") " [" stav "] " text { " " token }
+stav      = " " | "@" | "x" | "X" | "-"
+token     = termín | priorita | opakování | tag | hotovo
+termín    = "@" YYYY "-" MM "-" DD [ " " HH ":" MM ]
+priorita  = "!" | "!!" | "!!!"
+opakování = "every" " " [ číslo " " ] ( "day" | "week" | "month" | "year" ) [ "s" ]
+            | "every" " " den_v_týdnu { "," den_v_týdnu }        ; every mon,thu
+tag       = "#" písmeno { písmeno | číslice | "-" | "_" | "/" }
+hotovo    = "done:" YYYY "-" MM "-" DD
+```
+
+- Tokeny se hledají kdekoli v textu úkolu, pořadí je libovolné. Text úkolu je zbytek bez tokenů.
+- `@` se bere jako termín, jen když za ním následuje platné datum. Takže `napsat @petrovi` je obyčejný text a e-maily nevadí.
+- `!` se bere jako priorita, jen když je samostatné slovo (`!!`), takže „Hurá!“ prioritu nemá.
+- Podúkoly = odsazené úkoly pod úkolem. Rodič se nezavírá automaticky, v pohledech se ukáže počet hotových podúkolů (2/5).
+- Text pod úkolem (odsazené odrážky bez checkboxu) patří k úkolu a v pohledech se zobrazí po rozbalení.
+
+## Stavy
+
+| Zápis | Stav | Zobrazení |
+| --- | --- | --- |
+| `[ ]` | otevřený | prázdný kroužek |
+| `[@]` | rozpracovaný | napůl vyplněný kroužek |
+| `[x]` | hotový | vyplněný kroužek s fajfkou, text šedě |
+| `[-]` | zrušený | přeškrtnutý kroužek, text přeškrtnutý |
+
+- Klik: otevřený ↔ hotový, rozpracovaný → hotový. Podržení (dlouhý stisk, pravé tlačítko) nabídne všechny stavy.
+- Při označení jako hotový se doplní `done:YYYY-MM-DD`, při znovuotevření se odstraní.
+
+## Identita úkolu
+
+Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID úkolu, které přežije změnu termínu, ale liší se mezi dvěma úkoly se stejným textem i mezi výskyty opakovaného úkolu.
+
+- Každá poznámka má v indexu stabilní ID (UUID), které přežije přejmenování i přesun (index přesun pozná podle obsahu, z aplikace se předává přímo).
+- Pokud má úkol na konci blokové ID `^id` (formát 02), identita úkolu je `ID poznámky + ^id`. Bloková ID nemusí být unikátní v celém vaultu, jen v rámci poznámky (stejně jako odkaz `[[Poznámka#^id]]`), takže dvě poznámky se stejným `^id` mají různé identity. Jinak ID přidělí index (UUID) při prvním výskytu úkolu a uloží ho v databázi, **ne do souboru** (Markdown zůstává čistý).
+- Po změně souboru se staré úkoly přiřadí novým postupně: (1) stejný text i tokeny, (2) stejný text bez tokenů (změnil se termín, stav, priorita), (3) stejná pozice v souboru a podobný text (úprava textu). Při více shodách rozhoduje pořadí v souboru, takže dva úkoly se stejným textem mají vždy různá ID. Nepřiřazený úkol = nové ID.
+- Přesun úkolu do jiné poznámky (vyjmout / vložit) se přiřadí v rámci jednoho běhu indexace podle textu a tokenů napříč soubory.
+- **Opakování:** hotový výskyt si ponechá původní ID, nově vložený výskyt dostane nové ID. Na zařízení, kde se úkol odškrtl, to zařídí rovnou `TasksKit`. Na ostatních zařízeních (změna přišla synchronizací) index pozná dokončení opakovaného úkolu podle vzoru: starý otevřený úkol s opakováním → dva řádky se stejným textem, jeden s `done:` a **stejným termínem** jako starý úkol, druhý otevřený s posunutým termínem. Původní ID pak dostane hotový výskyt (shoda termínu má přednost před pořadím v souboru) a otevřený výskyt nové ID. Totéž platí pro opakovaný úkol odškrtnutý v jiném editoru.
+- Úpravy z aplikace (editor, pohledy, notifikace, widget) ID předávají přímo, odhad se uplatní jen u změn mimo aplikaci (jiný editor, synchronizace).
+- Identity jsou lokální na zařízení. Export do Připomínek běží jen na jednom zařízení a headless má vlastní, takže se ID mezi zařízeními sdílet nemusí.
+
+## Opakování
+
+- Po označení opakovaného úkolu jako hotového aplikace:
+  1. nechá hotový řádek s `done:` (historie),
+  2. **nad něj** vloží nový otevřený řádek se stejným textem, tagy a prioritou a s posunutým termínem.
+- Nový termín se počítá **od původního termínu** (návrh). Když je i tak v minulosti, posune se na první budoucí výskyt, aby nevznikla řada zmeškaných úkolů.
+- Měsíční opakování z 31. jde na poslední den kratšího měsíce.
+- Čas termínu se zachová.
+- Opakovaný úkol bez termínu: termín se dopočítá od data dokončení.
+- Otevřená otázka: zda podporovat i opakování „od dokončení“ (např. `every 2 weeks!`), užitečné pro údržbu typu výměna filtru.
+
+## Termín a notifikace
+
+- Jediný údaj `@YYYY-MM-DD` s volitelným časem.
+- S časem: notifikace v daný čas. Bez času: notifikace ve výchozí čas z nastavení vaultu (např. 8:00), lze vypnout („bez času = bez notifikace“).
+- Lokální notifikace `UNUserNotificationCenter`, každé zařízení si je plánuje samo z indexu.
+- iOS dovoluje nejvýš 64 naplánovaných notifikací na aplikaci. Plánuje se tedy 60 nejbližších a seznam se obnoví při každé změně indexu a při spuštění na pozadí.
+- Akce v notifikaci: **Hotovo**, **Odložit o 1 h**, **Zítra**. Akce upraví řádek v souboru (přes `VaultKit` a `NSFileCoordinator`) a změna se synchronizuje.
+- Duplicitní notifikace na Macu a iPhonu: návrh je nechat obě, protože nevíme, u kterého zařízení uživatel je. Po označení hotovo na jednom zařízení se na druhém notifikace po synchronizaci stáhne (`removeDeliveredNotifications`).
+- Kritické nebo časově citlivé notifikace (`.timeSensitive`) pro `!!!` – návrh.
+
+## Pohledy
+
+Pevné pohledy místo dotazovacího jazyka:
+
+| Pohled | Obsah |
+| --- | --- |
+| **Dnes** | otevřené a rozpracované s termínem dnes nebo dříve; seskupené Po termínu / Dnes |
+| **Po termínu** | termín v minulosti |
+| **Nadcházející** | termín v příštích 14 dnech, seskupené po dnech |
+| **Rozpracované** | stav `[@]` |
+| **Bez termínu** | otevřené bez termínu (volitelně skryté) |
+| **Podle tagu** | výběr tagu v postranním panelu |
+| **Hotové** | dokončené za posledních 7/30 dnů podle `done:` |
+
+- Řazení: termín, potom priorita, potom poznámka. Filtry nad pohledem: složka, tag, priorita.
+- Každý úkol v pohledu ukazuje odkaz na zdrojovou poznámku. Klik otevře poznámku na řádku úkolu.
+- Úpravy přímo v pohledu: stav, termín (popover), priorita, text. Vždy se zapisuje do zdrojového souboru.
+
+### Blok `tasks` v poznámce
+
+````markdown
+```tasks
+view: today
+```
+
+```tasks
+view: tag
+tag: kolo
+folder: Projects
+include: done
+```
+````
+
+- `view`: `today`, `overdue`, `upcoming`, `in-progress`, `no-date`, `tag`, `done`.
+- Volitelně `folder`, `tag`, `priority`, `include: done|cancelled`, `limit`.
+- Je to omezená sada klíčů, ne jazyk. Neznámý klíč = chyba zobrazená v náhledu.
+- V editoru zůstává jako text, v náhledu interaktivní seznam.
+
+## Výběr data a času v editoru
+
+- Po napsání `@` se otevře popover (Mac `NSDatePicker` grafický + pole času, iOS `UIDatePicker` inline v listu nad klávesnicí).
+- Rychlé volby: **Dnes**, **Zítra**, **Za týden**, **Příští pondělí**, **Bez času**, **Zrušit**.
+- Psaní pokračuje i bez popoveru: `@zítra`, `@po` se po potvrzení převede na datum (návrh, česky i anglicky).
+- Klik na existující `@datum` (chip) otevře popover s předvyplněnou hodnotou a přepíše text.
+- Ve stejném duchu našeptávání pro `every …` a `#tag`.
+- Prototyp je ve fázi 0 – ověřit umístění popoveru u kurzoru v TextKit 2 a chování na iOS s klávesnicí.
+
+## Export do Připomínek a Kalendáře (volitelné)
+
+Synchronizace je **jednosměrná z Note62** a zdrojem pravdy zůstává Markdown.
+
+- Zapíná se v nastavení vaultu, oprávnění přes EventKit: `requestFullAccessToReminders` a `requestFullAccessToEvents`. Přístup jen pro zápis (`requestWriteOnlyAccessToEvents`) nestačí – nedovolí číst ani události, které aplikace sama vytvořila, ani pracovat s vlastním kalendářem „Note62“, takže by nešlo měnit termíny a mazat dokončené úkoly. Aplikace při žádosti vysvětlí, proč plný přístup potřebuje, a čte jen kalendář „Note62“.
+- **Připomínky:** úkoly s termínem (volitelně jen s tagem nebo ze složky) se zapisují do seznamu „Note62“. Termín, čas, priorita a odkaz `note62://open?…` zpět do poznámky.
+- **Kalendář:** jen úkoly s časem jako 15minutové události v kalendáři „Note62“ (návrh). Hodí se pro přehled dne v kalendáři.
+- Odškrtnutí v Připomínkách se **zpětně propíše** do Markdownu (EventKit oznámí změnu, aplikace najde úkol podle uloženého ID). Je to jediný zpětný směr, ostatní změny v Připomínkách se při další synchronizaci přepíšou (návrh, otevřená otázka).
+- Mapování úkol ↔ připomínka přes identitu úkolu (viz níže). Při velkých úpravách poznámky může identita selhat – proto jen jednosměrně.
+- Export běží jen na jednom zařízení, které si uživatel zvolí (jinak by Mac i iPhone vytvářely duplicitní připomínky, protože se Připomínky synchronizují přes iCloud samy).

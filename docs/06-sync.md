@@ -1,0 +1,101 @@
+# 06 – Synchronizace
+
+Vault je vždy lokální složka a synchronizace je volitelná vrstva. Engine je jeden, úložiště se připojují přes adaptéry.
+
+## Principy
+
+- Jednotka synchronizace je soubor (cesta relativní ke kořeni vaultu).
+- Synchronizuje se vše kromě `.note62/workspace-*.json`, `.DS_Store`, `.git/`, `.trash/` (volitelně) a vzorů z nastavení (obdoba `.gitignore`).
+- Žádná data se neztratí tiše. Při pochybnosti vznikne kopie, nikdy se nepřepisuje.
+
+## Stav
+
+Lokální databáze stavu (SQLite v `Application Support/Note62/<vaultID>/sync.sqlite`), na každý soubor jeden záznam „posledního synchronizovaného stavu“ (base):
+
+| Sloupec | Význam |
+| --- | --- |
+| path | cesta |
+| hash | SHA-256 obsahu při poslední synchronizaci |
+| size, mtime | rychlá kontrola změny bez čtení souboru |
+| remoteVersion | ETag (WebDAV, S3) nebo change tag záznamu (CloudKit) |
+| deleted | soubor byl smazán (tombstone) |
+
+U Markdown souborů se navíc ukládá **obsah base verze** (komprimovaný). Umožňuje třícestné sloučení textu a je to zároveň základ historie verzí.
+
+## Algoritmus
+
+1. **Lokální změny:** sledování souborů (viz 01) označí změněné cesty. Při startu se porovnají mtime a velikost se stavem a u rozdílu se spočítá hash.
+2. **Vzdálené změny:** adaptér vrátí seznam změn od posledního tokenu (CloudKit), nebo celý výpis s ETagy (WebDAV, S3), který se porovná se stavem.
+3. **Rozhodnutí pro každý soubor** (L = lokální, R = vzdálený, B = base):
+
+| L vs B | R vs B | Akce |
+| --- | --- | --- |
+| beze změny | beze změny | nic |
+| změněn | beze změny | nahrát (podmíněně, `If-Match: remoteVersion`) |
+| beze změny | změněn | stáhnout |
+| změněn | změněn, stejný hash | jen aktualizovat base |
+| změněn | změněn | **konflikt** |
+| smazán | beze změny | smazat vzdáleně |
+| beze změny | smazán | smazat lokálně (do koše vaultu) |
+| smazán | změněn | obnovit vzdálenou verzi (změna vyhrává nad smazáním) |
+| změněn | smazán | nahrát znovu (změna vyhrává nad smazáním) |
+
+4. **Konflikt:**
+   - `.md`: třícestné sloučení po řádcích (diff3 proti base). Když se změny nepřekrývají, sloučí se automaticky a uživatel uvidí jen nenápadné oznámení. Když se překrývají, lokální verze zůstane a vzdálená se uloží jako `Poznámka (konflikt MacBook 2026-12-10 1530).md`.
+   - Ostatní soubory: vždy kopie s příponou konfliktu.
+   - Seznam konfliktů v okně Synchronizace, u každého porovnání verzí vedle sebe a tlačítka Ponechat moje / Ponechat vzdálené / Ponechat obě.
+5. **Přejmenování:** smazání + vytvoření se stejným hashem v jednom běhu se považuje za přesun. Vzdáleně se provede jako přesun (WebDAV `MOVE`, S3 copy + delete, CloudKit změna pole `path`), takže se znovu nenahrává obsah.
+6. Podmíněné zápisy (`If-Match`, `If-None-Match: *`) zajistí, že dvě zařízení nepřepíšou stejný soubor naslepo. Selhaný podmíněný zápis = vzdálená změna, soubor jde znovu bodem 3.
+
+## Kdy se synchronizuje
+
+- Po lokální změně s prodlevou 3 s, po návratu aplikace do popředí, pravidelně každých 5 min v popředí.
+- CloudKit: okamžitě po push notifikaci o změně (CKSyncEngine to dělá sám).
+- iOS na pozadí: `BGAppRefreshTask` (systém rozhoduje kdy) a u CloudKitu tiché push notifikace.
+- Ukazatel stavu v horní liště: synchronizováno / probíhá (počet souborů) / chyba / offline.
+
+## Adaptéry
+
+### CloudKit (výchozí)
+
+- Soukromá databáze uživatele, vlastní zóna `Vault-<vaultID>`, `CKSyncEngine`.
+- Typ záznamu `VaultFile`: `path` (String), `hash` (String), `size`, `mtime`, `content` (CKAsset), `deleted` (Bool). Název záznamu = UUID souboru (stabilní přes přejmenování).
+- Malé soubory (do 64 kB, většina poznámek) se mohou ukládat přímo v poli `encryptedValues` místo CKAsset – rychlejší. Hranici ověří prototyp (limit velikosti záznamu je 1 MB).
+- Data se počítají do úložiště iCloudu uživatele, ne vývojáře.
+- **Neověřeno:** zda CloudKit funguje při vypnutém iCloud Drive (např. spravovaný firemní Mac s omezeným iCloudem). Je to úkol ve fázi 0.
+
+### WebDAV (Nextcloud, ownCloud, Synology, Apache …)
+
+- Nastavení: URL, uživatel, heslo nebo app password (Keychain), kořenová složka.
+- Výpis přes `PROPFIND` s `Depth: 1` rekurzivně (mnoho serverů `Depth: infinity` zakazuje), ETag a `getlastmodified`.
+- Nahrání `PUT` s `If-Match`, přesun `MOVE` s `Overwrite: F`.
+- Optimalizace: pokud server vrací ETag i pro složky (Nextcloud ano), nezměněné podsložky se přeskočí.
+
+### S3 (AWS S3, MinIO a další S3-kompatibilní služby)
+
+- Nastavení: endpoint, region, bucket, prefix, access key + secret (Keychain).
+- `ListObjectsV2` s prefixem, ETag. Podmíněné `PutObject` s `If-Match` / `If-None-Match` (AWS S3 je podporuje od 2024; u ostatních služeb ověřit, bez podpory se adaptér vrátí ke kontrole ETagu před zápisem).
+- Podpis AWS SigV4 vlastní implementací (malá, bez AWS SDK).
+
+## Šifrování na straně klienta (volitelné)
+
+- Zapíná se při vytvoření synchronizace vaultu, pozdější zapnutí = znovu nahrát vše.
+- Klíč vaultu: 256 bit, odvozený z hesla vaultu (Argon2id nebo scrypt, parametry ve `vault.json` na serveru), uložený v Keychainu se synchronizací přes iCloud Keychain.
+- Obsah: AES-GCM (CryptoKit) po souborech. Cesty: deterministicky šifrované (AES-SIV), aby šlo hledat podle cesty bez dešifrování všeho.
+- U CloudKitu je obsah šifrovaný už v `encryptedValues` a CKAsset. Vlastní šifrování navíc chrání i proti přístupu Applu bez zapnuté Advanced Data Protection.
+- Zapomenuté heslo = data na serveru jsou ztracená (lokální kopie zůstávají). Aplikace to při zapnutí jasně řekne a nabídne uložit klíč pro obnovení.
+
+## Historie verzí
+
+- Při každém uložení `.md` souboru (nejvýš jednou za 10 min na soubor) a před každým přepsáním synchronizací se uloží snímek do `Application Support/Note62/<vaultID>/history/` (obsah deduplikovaný podle hashe, komprimovaný).
+- Udržování: všechny verze 7 dní, potom 1 denně do 30 dnů, potom 1 týdně do 1 roku (návrh, nastavitelné).
+- Okno Historie: seznam verzí s časem a zařízením, rozdíl proti aktuální verzi, Obnovit / Kopírovat text.
+- Historie není cache: přestavění indexu ani reset synchronizace ji nemažou, smazat ji jde jen výslovnou akcí „Smazat historii“ s potvrzením (viz [01](01-architektura.md)).
+- Historie je **jen lokální na každém zařízení** (návrh). Synchronizovaná historie by násobila objem dat. Otevřená otázka.
+- Koš vaultu: smazané soubory jdou do `.trash/` ve vaultu (synchronizuje se), automatické vysypání po 30 dnech.
+
+## Limity a chyby
+
+- Soubor nad 100 MB se nesynchronizuje, uživatel dostane varování (limit nastavitelný).
+- Při opakované chybě (síť, 5xx) exponenciální odklad. Při chybě autentizace zastavení a oznámení.
+- Velké první nahrání: průběh, pauza, pokračování po přerušení.
