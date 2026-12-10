@@ -27,6 +27,12 @@ hotovo    = "done:" YYYY "-" MM "-" DD
 - Tokeny se hledají kdekoli v textu úkolu, pořadí je libovolné. Text úkolu je zbytek bez tokenů.
 - `@` se bere jako termín, jen když za ním následuje platné datum. Takže `napsat @petrovi` je obyčejný text a e-maily nevadí.
 - `!` se bere jako priorita, jen když je samostatné slovo (`!!`), takže „Hurá!“ prioritu nemá.
+- **Úkol v citaci nebo calloutu** (`> - [ ] …`) je úkol (objeví se v pohledech). Úkol v kódovém bloku nebo v komentáři `%% %%` úkol není.
+- **Více termínů** v jednom úkolu: platí první, další jsou obyčejný text (editor je označí varováním).
+- **Čas** musí následovat po datu přesně jednou mezerou. Hodina může být bez úvodní nuly (`9:30`); když aplikace řádek upravuje, zapíše `09:30`. Dvě a více mezer = čas k termínu nepatří.
+- **Termín slepený s textem** (`@2026-12-11x`) termín není – token musí končit mezerou, koncem řádku nebo interpunkcí `,;.)`.
+- **Priorita** jsou jen samostatná slova `!`, `!!`, `!!!`. `!!!!` a vykřičníky uvnitř slova nebo URL prioritou nejsou.
+- **Opakování** nerozlišuje velikost písmen (`Every Week` = `every week`). Číslo bez jednotky (`every 2`) opakování není (obyčejný text, editor varuje).
 - Podúkoly = odsazené úkoly pod úkolem. Rodič se nezavírá automaticky, v pohledech se ukáže počet hotových podúkolů (2/5).
 - Text pod úkolem (odsazené odrážky bez checkboxu) patří k úkolu a v pohledech se zobrazí po rozbalení.
 

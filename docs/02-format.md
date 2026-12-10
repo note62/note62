@@ -89,3 +89,20 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 
 - HTML se v náhledu sanitizuje (DOMPurify). Povolené jsou bezpečné značky (`<kbd>`, `<sub>`, `<sup>`, `<details>`, `<br>`), skripty ani iframe ne.
 - Dotazovací jazyk nad poznámkami a úkoly – místo něj jsou pevné pohledy na úkoly (07).
+
+## Upřesnění okrajových případů
+
+| Případ | Pravidlo |
+| --- | --- |
+| Vzdálenost při rozlišení odkazu | kandidáti se řadí podle délky společného prefixu cesty (počet společných složek) s odkazující poznámkou – delší = bližší. Dva kandidáti se stejnou délkou = **nejednoznačný odkaz** |
+| Velikost písmen v odkazech | rozlišení nerozlišuje velká a malá písmena; přesná shoda velikosti má přednost. Názvy se porovnávají po normalizaci Unicode NFC |
+| `[[ Název ]]` | mezery kolem názvu (i kolem `\|` a `#`) se ignorují |
+| `[[Poznámka.md]]` | přípona `.md` se ignoruje, odkaz vede na poznámku |
+| Tagy a velikost písmen | `#Zahrada` a `#zahrada` jsou stejný tag; v seznamech se zobrazí v nejčastějším tvaru |
+| Hex barva jako tag | `#` + 3, 4, 6 nebo 8 hexadecimálních znaků, mezi kterými je aspoň jedna číslice (`#ff0000`, `#1f6feb`), **není** tag. `#face` tag je |
+| Neuzavřené `==`, `%%`, `$`, `$$` | obyčejný text, nic se nezvýrazní ani neskryje |
+| `${toc}` mimo samostatný řádek | obyčejný text |
+| Callout neznámého typu | vykreslí se jako `note`, typ se zobrazí v nadpisu |
+| Aliasy calloutů | `abstract`, `summary`, `tldr`, `todo` → `info`; `hint` → `tip`; `check`, `done` → `success`; `help`, `faq` → `question`; `caution`, `attention` → `warning`; `error`, `fail`, `failure`, `missing` → `danger`; `cite` → `quote` |
+| Odkazy, tagy, úkoly v kódu a v komentáři `%% %%` | nejsou to odkazy, tagy ani úkoly (neindexují se) |
+
