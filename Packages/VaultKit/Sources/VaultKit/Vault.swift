@@ -58,8 +58,13 @@ public struct Vault: Sendable {
 
         let metadata = root.appendingPathComponent(metadataFolderName, isDirectory: true)
         let manifestURL = metadata.appendingPathComponent("vault.json")
+        // The metadata folder and the manifest must be real items: a symbolic link would make the vault
+        // identity (or a freshly created manifest) live outside the selected folder.
+        for item in [metadata, manifestURL] where FileKind.of(path: item.path) == .symbolicLink {
+            throw VaultError.symbolicLink(item.path)
+        }
         let manifest: VaultManifest
-        if FileManager.default.fileExists(atPath: manifestURL.path) {
+        if FileKind.of(path: manifestURL.path) != .missing {
             manifest = try readManifest(at: manifestURL)
         } else {
             do {
@@ -67,9 +72,14 @@ public struct Vault: Sendable {
             } catch {
                 throw VaultError.io(metadata.path, error)
             }
-            manifest = VaultManifest(
+            let created = VaultManifest(
                 vaultID: UUID(), formatVersion: VaultManifest.currentFormatVersion, name: root.lastPathComponent)
-            try AtomicFile.write(encodeManifest(manifest), to: manifestURL)
+            // Exclusive creation: when another opener (thread or process) wins the race, adopt its manifest.
+            if try AtomicFile.createExclusively(encodeManifest(created), at: manifestURL) {
+                manifest = created
+            } else {
+                manifest = try readManifest(at: manifestURL)
+            }
         }
         let rules = ignore ?? IgnoreRules(patterns: readIgnorePatterns(in: metadata))
         return Vault(rootURL: root, manifest: manifest, ignoreRules: rules)
@@ -119,7 +129,7 @@ public struct Vault: Sendable {
     /// matched by the ignore rules.
     public func isExcluded(_ path: String, isDirectory: Bool) -> Bool {
         let parts = VaultPath.components(path)
-        if let first = parts.first, VaultPath.normalized(first) == Self.metadataFolderName { return true }
+        if let first = parts.first, VaultPath.folded(first) == Self.metadataFolderName { return true }
         return ignoreRules.isIgnoredWithAncestors(path, isDirectory: isDirectory)
     }
 
@@ -134,7 +144,7 @@ public struct Vault: Sendable {
 
     func resolve(_ path: String, allowTrash: Bool) throws -> URL {
         let parts = try VaultPath.validatedComponents(path)
-        let first = VaultPath.normalized(parts[0])
+        let first = VaultPath.folded(parts[0])
         if first == Self.metadataFolderName || (!allowTrash && first == Self.trashFolderName) {
             throw VaultError.invalidPath(path)
         }
@@ -162,10 +172,17 @@ enum FileKind: Equatable {
     case file, directory, symbolicLink, other, missing
 
     static func of(path: String) -> FileKind {
-        guard let type = (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType else {
-            return .missing
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try FileManager.default.attributesOfItem(atPath: path)
+        } catch {
+            // Only "does not exist" is `missing`; an item we cannot stat (permissions, I/O) is treated as
+            // present, so callers never write over or through something they could not inspect.
+            let code = (error as NSError).code
+            let noSuchFile = code == NSFileNoSuchFileError || code == NSFileReadNoSuchFileError || code == Int(ENOENT)
+            return noSuchFile ? .missing : .other
         }
-        switch type {
+        switch attributes[.type] as? FileAttributeType {
         case .typeRegular: return .file
         case .typeDirectory: return .directory
         case .typeSymbolicLink: return .symbolicLink

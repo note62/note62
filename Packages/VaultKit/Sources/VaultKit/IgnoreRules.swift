@@ -20,7 +20,11 @@ public struct IgnoreRules: Sendable, Equatable {
 
     public init(patterns: [String] = []) {
         self.patterns = patterns
-        compiled = (Self.builtInPatterns + patterns).compactMap(Pattern.init)
+        // Built-in names are matched regardless of letter case (`.GIT`, `.ds_store` on case-insensitive
+        // volumes); the user's own patterns stay case-sensitive.
+        compiled =
+            Self.builtInPatterns.compactMap { Pattern($0, caseInsensitive: true) }
+            + patterns.compactMap { Pattern($0, caseInsensitive: false) }
     }
 
     /// Default rules: only the built-in patterns.
@@ -55,21 +59,28 @@ public struct IgnoreRules: Sendable, Equatable {
         let scalars: [Unicode.Scalar]
         let directoryOnly: Bool
         let matchesFullPath: Bool
+        let caseInsensitive: Bool
 
-        init?(_ raw: String) {
+        init?(_ raw: String, caseInsensitive: Bool) {
             var text = VaultPath.normalized(raw.trimmingCharacters(in: .whitespaces))
             guard !text.isEmpty, !text.hasPrefix("#") else { return nil }
             directoryOnly = text.hasSuffix("/")
             if directoryOnly { text.removeLast() }
-            if text.hasPrefix("/") { text.removeFirst() }
+            // A leading `/` anchors the pattern at the vault root, so it is matched against the whole path.
+            let anchored = text.hasPrefix("/")
+            if anchored { text.removeFirst() }
             guard !text.isEmpty else { return nil }
-            matchesFullPath = text.contains("/")
-            scalars = Array(text.unicodeScalars)
+            matchesFullPath = anchored || text.contains("/")
+            self.caseInsensitive = caseInsensitive
+            scalars = Array((caseInsensitive ? text.lowercased() : text).unicodeScalars)
         }
 
         func matches(name: [Unicode.Scalar], fullPath: [Unicode.Scalar], isDirectory: Bool) -> Bool {
             if directoryOnly && !isDirectory { return false }
-            return Glob.match(scalars, matchesFullPath ? fullPath : name)
+            let subject = matchesFullPath ? fullPath : name
+            guard caseInsensitive else { return Glob.match(scalars, subject) }
+            let folded = String(String.UnicodeScalarView(subject)).lowercased()
+            return Glob.match(scalars, Array(folded.unicodeScalars))
         }
     }
 }

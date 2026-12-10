@@ -30,6 +30,38 @@ enum AtomicFile {
         }
     }
 
+    /// Creates `destination` only when it does not exist yet. Returns `false` when another creator was first
+    /// (the file then holds *its* content, complete: the data is written to a temporary file and published with
+    /// `link`, which fails with `EEXIST` instead of replacing).
+    static func createExclusively(_ data: Data, at destination: URL) throws -> Bool {
+        let temporary = TemporaryFile.url(besides: destination)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        do {
+            try data.write(to: temporary, options: .withoutOverwriting)
+        } catch {
+            throw VaultError.io(destination.path, error)
+        }
+        sync(temporary)
+        if link(temporary.path, destination.path) == 0 { return true }
+        let code = errno
+        if code == EEXIST { return false }
+        // The file system has no hard links (some network and FAT volumes): fall back to `O_EXCL`.
+        let descriptor = open(destination.path, O_WRONLY | O_CREAT | O_EXCL, 0o644)
+        if descriptor < 0 {
+            if errno == EEXIST { return false }
+            throw VaultError.io(path: destination.path, message: String(cString: strerror(errno)))
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+        } catch {
+            unlink(destination.path)
+            throw VaultError.io(destination.path, error)
+        }
+        return true
+    }
+
     private static func sync(_ url: URL) {
         let descriptor = open(url.path, O_RDONLY)
         guard descriptor >= 0 else { return }
@@ -142,20 +174,39 @@ extension Vault {
         let source = try url(for: path)
         guard FileKind.of(path: source.path) != .missing else { throw VaultError.notFound(path) }
         let parts = try VaultPath.validatedComponents(path)
-        var target = VaultPath.join(Self.trashFolderName, parts.joined(separator: "/"))
-        var counter = 2
-        while FileKind.of(path: try resolve(target, allowTrash: true).path) != .missing {
-            let name = parts[parts.count - 1]
-            let base = (name as NSString).deletingPathExtension
-            let ext = (name as NSString).pathExtension
-            let numbered = ext.isEmpty || base.isEmpty ? "\(name) \(counter)" : "\(base) \(counter).\(ext)"
-            target = ([Self.trashFolderName] + parts.dropLast() + [numbered]).joined(separator: "/")
-            counter += 1
-        }
+        let target = try trashTarget(for: parts)
         let destination = try resolve(target, allowTrash: true)
         try createFolders(for: destination.deletingLastPathComponent())
         try moveItem(source, destination)
         return target
+    }
+
+    /// Path inside `.trash/` for the item. An existing item with the same name, or an existing *file* where a
+    /// parent folder would have to be, gets a numeric suffix (`a 2.md`, `Notes 2/a.md`).
+    private func trashTarget(for original: [String]) throws -> String {
+        var parts = original
+        var index = 0
+        var counter = 2
+        while index < parts.count {
+            let candidate = ([Self.trashFolderName] + parts[...index]).joined(separator: "/")
+            let kind = FileKind.of(path: try resolve(candidate, allowTrash: true).path)
+            let isLast = index == parts.count - 1
+            let conflict = isLast ? kind != .missing : (kind != .missing && kind != .directory)
+            if conflict {
+                parts[index] = Self.numbered(original[index], counter)
+                counter += 1
+            } else {
+                index += 1
+                counter = 2
+            }
+        }
+        return ([Self.trashFolderName] + parts).joined(separator: "/")
+    }
+
+    private static func numbered(_ name: String, _ counter: Int) -> String {
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        return ext.isEmpty || base.isEmpty ? "\(name) \(counter)" : "\(base) \(counter).\(ext)"
     }
 
     private func moveItem(_ from: URL, _ to: URL) throws {

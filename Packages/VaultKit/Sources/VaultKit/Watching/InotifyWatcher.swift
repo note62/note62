@@ -19,7 +19,11 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         var name: String
     }
 
-    private static let watchMask = UInt32(IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE | IN_CREATE)
+    /// `IN_MOVE_SELF`, `IN_DELETE_SELF` and `IN_UNMOUNT` matter for the root: inotify follows the inode, so a
+    /// renamed or replaced vault folder would otherwise keep reporting the old inode's contents.
+    private static let watchMask = UInt32(
+        IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE | IN_CREATE | IN_MOVE_SELF | IN_DELETE_SELF
+            | IN_UNMOUNT)
 
     private let vault: Vault
     private let rootPath: String
@@ -29,10 +33,23 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     private var sink: ChangeSink?
     private var running = false
     private let worker = DispatchQueue(label: "note62.vaultkit.inotify")
+    /// Polling that covers the whole vault once inotify cannot (watch limit reached, root replaced).
+    private var fallback: PollingWatcher?
+    private let fallbackInterval: TimeInterval
+    /// Test hook: makes arming of the given relative path fail as if the watch limit (`ENOSPC`) was reached.
+    var armFailureForTesting: (@Sendable (String) -> Bool)?
 
-    init(vault: Vault) {
+    init(vault: Vault, fallbackInterval: TimeInterval = 2) {
         self.vault = vault
         rootPath = vault.rootURL.path
+        self.fallbackInterval = fallbackInterval
+    }
+
+    /// True once the watcher gave up on inotify for part of the vault and polls the whole vault instead.
+    var isDegraded: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return fallback != nil
     }
 
     /// Number of active watches (for tests and diagnostics).
@@ -68,9 +85,13 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     func stop() {
         lock.lock()
         running = false
-        sink?.close()
+        let closingSink = sink
         sink = nil
+        let poller = fallback
+        fallback = nil
         lock.unlock()
+        poller?.stop()
+        closingSink?.close()
         // The reader thread notices `running == false`, closes the descriptor and exits.
     }
 
@@ -93,6 +114,9 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
             return
         }
         guard visited.insert("\(info.st_dev):\(info.st_ino)").inserted else { return }
+        if armFailureForTesting?(relative) == true {
+            throw VaultError.io(path: absolute(relative), message: "inotify_add_watch failed: \(ENOSPC)")
+        }
         let wd = inotify_add_watch(fd, absolute(relative), Self.watchMask)
         guard wd >= 0 else {
             throw VaultError.io(path: absolute(relative), message: "inotify_add_watch failed: \(errno)")
@@ -189,6 +213,17 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
             watches[event.wd] = nil
             return
         }
+        if event.mask & UInt32(IN_MOVE_SELF | IN_DELETE_SELF | IN_UNMOUNT) != 0 {
+            // Only the root matters here; subfolders are reported by their parent (MOVED_FROM / DELETE).
+            if watches[event.wd] == "" {
+                // The vault folder was renamed, deleted or replaced: re-arm whatever is at the path now, keep
+                // polling in case nothing is (the poller reports `rescan` when the folder reappears).
+                rearmAll()
+                degradeToPolling()
+                changes.append(.rescan)
+            }
+            return
+        }
         guard let directory = watches[event.wd], !event.name.isEmpty else { return }
         let path = VaultPath.join(directory, event.name)
         let isDirectory = event.mask & UInt32(IN_ISDIR) != 0
@@ -199,7 +234,13 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         }
         if event.mask & UInt32(IN_CREATE | IN_MOVED_TO) != 0 {
             var visited = Set<String>()
-            try? arm(path, visited: &visited)
+            do {
+                try arm(path, visited: &visited)
+            } catch {
+                // Cannot watch the new folder (watch limit): poll the whole vault from now on.
+                degradeToPolling()
+                changes.append(.rescan)
+            }
             changes.append(.subtreeChanged(path))
         } else if event.mask & UInt32(IN_MOVED_FROM | IN_DELETE) != 0 {
             disarm(under: path)
@@ -210,7 +251,24 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     private func rearmAll() {
         teardownWatches()
         var visited = Set<String>()
-        try? arm("", visited: &visited)
+        do {
+            try arm("", visited: &visited)
+        } catch {
+            degradeToPolling()
+        }
+    }
+
+    /// Starts polling the whole vault (call with `lock` held). Its batches go to the same consumer, so the
+    /// consumer keeps getting changes for the folders inotify could not watch; duplicates are harmless.
+    private func degradeToPolling() {
+        guard fallback == nil, let sink else { return }
+        let poller = PollingWatcher(vault: vault, interval: fallbackInterval, tolerateMissingRoot: true)
+        do {
+            try poller.start { sink.deliver($0) }
+            fallback = poller
+        } catch {
+            // Cannot happen with `tolerateMissingRoot`; the consumer still gets the `rescan` we emit.
+        }
     }
 
     /// Test hook: behaves as if the kernel reported a queue overflow.

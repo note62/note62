@@ -126,7 +126,7 @@ final class FSEventsWatcher: VaultWatcher, @unchecked Sendable {
         let rootParts = VaultPath.components(root)
         let parts = VaultPath.components(path)
         guard parts.count >= rootParts.count,
-            zip(rootParts, parts).allSatisfy({ VaultPath.normalized($0) == VaultPath.normalized($1) })
+            zip(rootParts, parts).allSatisfy({ VaultPath.folded($0) == VaultPath.folded($1) })
         else { return nil }
         return parts.dropFirst(rootParts.count).joined(separator: "/")
     }

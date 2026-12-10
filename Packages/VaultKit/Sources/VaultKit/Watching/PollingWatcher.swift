@@ -1,8 +1,12 @@
 import Foundation
 
 /// Delivers batches to the consumer's handler until closed.
+///
+/// The handler runs under a recursive lock, so `close()` from another thread waits for a delivery that is in
+/// progress (after `close()` returns the handler never starts again), while `close()` from inside the handler
+/// itself (the consumer calling `stop()`) does not deadlock.
 final class ChangeSink: @unchecked Sendable {
-    private let lock = NSLock()
+    private let lock = NSRecursiveLock()
     private var handler: (@Sendable ([VaultChange]) -> Void)?
 
     init(_ handler: @escaping @Sendable ([VaultChange]) -> Void) {
@@ -13,9 +17,8 @@ final class ChangeSink: @unchecked Sendable {
         let batch = changes.deduplicated()
         guard !batch.isEmpty else { return }
         lock.lock()
-        let current = handler
-        lock.unlock()
-        current?(batch)
+        defer { lock.unlock() }
+        handler?(batch)
     }
 
     func close() {
@@ -47,17 +50,28 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
     private var snapshot: [String: Stamp] = [:]
     private var scanFailed = false
 
-    init(vault: Vault, interval: TimeInterval) {
+    private let tolerateMissingRoot: Bool
+
+    /// - Parameter tolerateMissingRoot: start even when the vault folder cannot be scanned now (it was just
+    ///   renamed or replaced); `rescan` is reported when it becomes readable again. Without it `start` throws.
+    init(vault: Vault, interval: TimeInterval, tolerateMissingRoot: Bool = false) {
         self.vault = vault
         self.interval = max(interval, 0.01)
+        self.tolerateMissingRoot = tolerateMissingRoot
     }
 
     func start(_ handler: @escaping @Sendable ([VaultChange]) -> Void) throws {
         lock.lock()
         defer { lock.unlock() }
         guard timer == nil else { return }
-        snapshot = try takeSnapshot()
-        scanFailed = false
+        if tolerateMissingRoot {
+            let taken = try? takeSnapshot()
+            snapshot = taken ?? [:]
+            scanFailed = taken == nil
+        } else {
+            snapshot = try takeSnapshot()
+            scanFailed = false
+        }
         let sink = ChangeSink(handler)
         self.sink = sink
         let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -85,10 +99,11 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
             scanFailed = true
             return
         }
+        let recovered = scanFailed
         scanFailed = false
         let changes = Self.diff(old: snapshot, new: current)
         snapshot = current
-        sink.deliver(changes)
+        sink.deliver(recovered ? [.rescan] + changes : changes)
     }
 
     private func takeSnapshot() throws -> [String: Stamp] {

@@ -13,6 +13,13 @@ public enum VaultPath {
         path.precomposedStringWithCanonicalMapping
     }
 
+    /// Case-folded NFC form, for names that must match regardless of letter case (reserved folders, built-in
+    /// ignored names). Case-insensitive volumes (default APFS, HFS+, FAT) treat `.NOTE62` and `.note62` as
+    /// one folder, so reserved names are compared this way on every platform.
+    public static func folded(_ name: String) -> String {
+        normalized(name).lowercased()
+    }
+
     /// Components of a path (empty components dropped).
     public static func components(_ path: String) -> [String] {
         path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
