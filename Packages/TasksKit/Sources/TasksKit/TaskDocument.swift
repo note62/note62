@@ -47,13 +47,13 @@ extension TaskItem {
     }
 }
 
-private struct SourceLine {
+struct SourceLine {
     var content: Scalars
     var ending: String
 }
 
 /// Splits on `\n`, `\r\n` and `\r`. `"\r\n"` is one Character in Swift, so this works on scalars.
-private func splitLines(_ text: String) -> [SourceLine] {
+func splitLines(_ text: String) -> [SourceLine] {
     var lines: [SourceLine] = []
     var current = Scalars()
     var iterator = text.unicodeScalars.makeIterator()

@@ -187,6 +187,56 @@ public struct TaskItem: Sendable, Hashable {
         editToken(doneRange, date.map { "done:\($0)" })
     }
 
+    /// Removes the trailing block ID (` ^id`) together with the whitespace before it; used for the copy of a
+    /// recurring task, because a block ID must be unique in the note.
+    mutating func removeBlockID() {
+        guard blockID != nil else { return }
+        let s = Array(source.unicodeScalars)
+        var end = s.count
+        while end > textBase, isSpace(s[end - 1]) { end -= 1 }
+        var start = end
+        while start > textBase, !isSpace(s[start - 1]) { start -= 1 }
+        var lower = start
+        while lower > textBase, isSpace(s[lower - 1]) { lower -= 1 }
+        splice(lower..<end, "")
+    }
+
+    /// Cuts off a `%%` comment that opens on this line and is closed only on a later line (with the whitespace
+    /// before it). A copy of the line must not carry the opener, or it would change which lines are comments.
+    mutating func removeOpenComment() {
+        guard let comment = openComment, comment >= textBase else { return }
+        let s = Array(source.unicodeScalars)
+        var end = min(comment, s.count)
+        while end > textBase, isSpace(s[end - 1]) { end -= 1 }
+        guard var updated = TaskItem.parse(Array(s[0..<end]), ending: lineEnding, openComment: nil) else { return }
+        updated.lineNumber = lineNumber
+        updated.parentIndex = parentIndex
+        updated.subtaskCount = subtaskCount
+        updated.completedSubtaskCount = completedSubtaskCount
+        updated.attachedText = attachedText
+        self = updated
+    }
+
+    /// Removes the one unmatched `%%` of the line (the last one when the line has an odd number of them), with a
+    /// space before it when the marker stands between spaces. Everything else, tokens after it included, stays.
+    /// Last resort for a copy of the line, see `TaskItem.completeRecurring`.
+    mutating func removeUnmatchedCommentMarker() {
+        var s = Array(source.unicodeScalars)
+        let markers = commentMarkers(s).filter { $0 >= textBase }
+        guard markers.count % 2 == 1, let marker = markers.last else { return }
+        var lower = marker
+        let upper = marker + 2
+        if lower > textBase, isSpace(s[lower - 1]), upper == s.count || isSpace(s[upper]) { lower -= 1 }
+        s.removeSubrange(lower..<upper)
+        guard var updated = TaskItem.parse(s, ending: lineEnding, openComment: nil) else { return }
+        updated.lineNumber = lineNumber
+        updated.parentIndex = parentIndex
+        updated.subtaskCount = subtaskCount
+        updated.completedSubtaskCount = completedSubtaskCount
+        updated.attachedText = attachedText
+        self = updated
+    }
+
     private mutating func editToken(_ range: Range<Int>?, _ replacement: String?) {
         switch (range, replacement) {
         case (let range?, let replacement?): splice(range, replacement)

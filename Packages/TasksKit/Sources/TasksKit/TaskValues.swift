@@ -162,8 +162,8 @@ public enum TaskWeekday: String, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// Recurrence token: `every [N] day|week|month|year[s]` or `every mon,thu`. Only parsed here;
-/// computing the next occurrence is a separate task (F1-5).
+/// Recurrence token: `every [N] day|week|month|year[s]` or `every mon,thu`. The next occurrence is computed by
+/// `nextOccurrence(after:notBefore:)`, completing a task in a note by `TaskItem.completeRecurring`.
 public enum TaskRecurrence: Sendable, Hashable {
     public enum Unit: String, Sendable, Hashable, CaseIterable {
         case day, week, month, year

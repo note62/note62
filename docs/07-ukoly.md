@@ -76,6 +76,11 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
 - Měsíční opakování z 31. jde na poslední den kratšího měsíce.
 - Čas termínu se zachová.
 - Opakovaný úkol bez termínu: termín se dopočítá od data dokončení.
+- **Upřesnění (TasksKit):**
+  - Termín není nikdy dřív než dnešek: výskyt dnes se bere (úkol s termínem před týdnem a `every week` dokončený přesně o týden později dostane termín dnes). „Dnes“ je datum dokončení v časovém pásmu zařízení; datum a čas v souboru jsou „plovoucí“ (bez pásma), takže změna pásma ani přechod letního času termín neposune. Čas, který v daný den neexistuje (02:30 při přechodu na letní čas), se zapíše tak, jak je.
+  - Měsíce a roky se počítají vždy od původního termínu, ne od předchozího výsledku: `every month` z 31. 1. dává 28. 2., při zmeškaných měsících se ale 31. vrátí (31. 3.). 29. 2. + 1 rok je 28. 2.
+  - `every mon,thu` (výčet dnů): první uvedený den po původním termínu, ne dřív než dnes; bez termínu první takový den po dni dokončení.
+  - Hotový řádek dostane `done:` s dnešním datem (starý `done:` na otevřeném řádku se přepíše). Nový řádek nemá `done:` ani blokové ID (to zůstává u hotového řádku, který si ponechává identitu), má stejné odsazení, odrážku, prefix citace a konec řádku. Podúkoly a text pod úkolem zůstávají pod hotovým řádkem. Dokončit jde jen otevřený nebo rozpracovaný úkol s opakováním; jinak se text nemění.
 - Otevřená otázka: zda podporovat i opakování „od dokončení“ (např. `every 2 weeks!`), užitečné pro údržbu typu výměna filtru.
 
 ## Termín a notifikace
@@ -103,6 +108,12 @@ Pevné pohledy místo dotazovacího jazyka:
 | **Hotové** | dokončené za posledních 7/30 dnů podle `done:` |
 
 - Řazení: termín, potom priorita, potom poznámka. Filtry nad pohledem: složka, tag, priorita.
+- **Upřesnění (TasksKit):**
+  - Pohledy jsou čisté funkce nad kolekcí úkolů (úkol + cesta poznámky) s parametrem „dnes“ (`TaskViewContext`: přímo datum, nebo okamžik + časové pásmo, z nichž se vezme kalendářní den). Termíny se porovnávají po dnech, čas termínu jen řadí (bez času před časem téhož dne), takže přechod letního času na pohledy nemá vliv.
+  - Řazení: termín (bez termínu nakonec), priorita (`!!!` první, bez priority nakonec), cesta poznámky, řádek. Pohled Hotové řadí nejdřív podle `done:` sestupně.
+  - **Dnes**: seskupeno Po termínu / Dnes. **Nadcházející**: dny po dnešku až `dnes + 14` včetně, seskupeno po dnech. **Bez termínu**: jen stav `[ ]` (rozpracované jsou v pohledu Rozpracované). **Podle tagu**: otevřené a rozpracované s přesně tímto tagem (NFC, rozlišuje velikost).
+  - **Hotové**: `done:` v posledních N kalendářních dnech včetně dneška (7 dnů = od dneška o 6 dnů zpět); `done:` po dnešku (např. po změně pásma) v pohledu zůstává. Hotový úkol bez `done:` v pohledu není.
+  - Filtr `folder` platí pro složku a její podsložky (cesta od kořene vaultu, rozlišuje velikost, porovnání v NFC); filtr `priority` je přesná shoda. `include: done|cancelled` přidá do pohledu další stavy, ostatní podmínky pohledu (termín, tag) platí dál. `limit` ořízne seřazený seznam.
 - Každý úkol v pohledu ukazuje odkaz na zdrojovou poznámku. Klik otevře poznámku na řádku úkolu.
 - Úpravy přímo v pohledu: stav, termín (popover), priorita, text. Vždy se zapisuje do zdrojového souboru.
 
@@ -124,6 +135,7 @@ include: done
 - `view`: `today`, `overdue`, `upcoming`, `in-progress`, `no-date`, `tag`, `done`.
 - Volitelně `folder`, `tag`, `priority`, `include: done|cancelled`, `limit`.
 - Je to omezená sada klíčů, ne jazyk. Neznámý klíč = chyba zobrazená v náhledu.
+- **Upřesnění (TasksKit):** řádky `klíč: hodnota`, prázdné řádky se přeskakují, konce řádků `\n`, `\r\n` i `\r`. Klíče jsou jen malými písmeny a každý nejvýš jednou. Chyba (neznámý klíč, opakovaný klíč, prázdná nebo neplatná hodnota, řádek bez `:`, chybějící `view`, `view: tag` bez `tag`) nese řádek a sloupec, parsování končí první chybou. `priority` je `!`, `!!`, `!!!` (nebo `low`, `medium`, `high`, `1`–`3`), `include` je `done`, `cancelled` nebo obojí po čárce, `limit` je kladné celé číslo, `tag` s `#` nebo bez. Blok je ohraničený plotem z aspoň tří zpětných apostrofů nebo vlnovek (odsazení nejvýš 3 mezery) s info řetězcem přesně `tasks`; zavírací plot je stejného znaku a aspoň stejně dlouhý, takže ukázkový blok uvnitř delšího plotu se nehledá. Nezavřený blok trvá do konce poznámky. Ploty uvnitř citací, položek seznamu a komentářů `%% %%` zatím nejsou podporované (převezme MarkdownKit).
 - V editoru zůstává jako text, v náhledu interaktivní seznam.
 
 ## Výběr data a času v editoru

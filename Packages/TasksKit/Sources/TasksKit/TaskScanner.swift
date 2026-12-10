@@ -200,7 +200,7 @@ private struct TokenScanner {
 }
 
 /// Letters, decimal digits, combining marks (decomposed accents) and `- _ /` may continue a tag.
-private func isTagScalar(_ c: Unicode.Scalar) -> Bool {
+func isTagScalar(_ c: Unicode.Scalar) -> Bool {
     switch c.properties.generalCategory {
     case .nonspacingMark, .spacingMark, .enclosingMark, .decimalNumber: return true
     default: return c.properties.isAlphabetic || c == "-" || c == "_" || c == "/"
