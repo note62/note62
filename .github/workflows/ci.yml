@@ -60,14 +60,10 @@ jobs:
         run: make test
 
       - name: SwiftLint
-        # Tools/gen-vault (F0-4) still has rule violations, so only Apps and Packages are linted.
-        run: |
-          # Temporary config on top of .swiftlint.yml that excludes Tools.
-          printf 'parent_config: .swiftlint.yml\nexcluded:\n  - Tools\n' > .swiftlint-ci.yml
-          swiftlint lint --strict --config .swiftlint-ci.yml
+        run: swiftlint lint --strict
 
       - name: swift-format
-        run: swift-format lint -r Apps Packages Tools
+        run: swift-format lint --strict -r Apps Packages Tools
 
   linux:
     name: Linux (core)

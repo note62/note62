@@ -1,14 +1,21 @@
 import Foundation
 
 /// Malé syntetické přílohy (stovky bajtů), generované v paměti.
+/// 8-bit RGB color of a generated PNG.
+struct RGB {
+    var red: UInt8
+    var green: UInt8
+    var blue: UInt8
+}
+
 enum Attachments {
     /// PNG 8x8 jednobarevné, bez komprese (stored deflate blok), s platným CRC a Adlerem.
-    static func png(color: (UInt8, UInt8, UInt8)) -> Data {
+    static func png(color: RGB) -> Data {
         let size = 8
         var raw: [UInt8] = []
         for _ in 0..<size {
             raw.append(0)  // filtr řádku
-            for _ in 0..<size { raw += [color.0, color.1, color.2] }
+            for _ in 0..<size { raw += [color.red, color.green, color.blue] }
         }
         var zlib: [UInt8] = [0x78, 0x01, 0x01]
         let n = UInt16(raw.count)

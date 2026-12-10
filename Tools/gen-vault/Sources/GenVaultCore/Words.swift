@@ -2,7 +2,8 @@
 enum Words {
     static let titleHeads = [
         "Servis", "Plán", "Nákup", "Přehled", "Rozpočet", "Zápis", "Seznam", "Nápady", "Postup", "Kontrola",
-        "Souhrn", "Podklady", "Rozvrh", "Poznámky", "Návrh", "Srovnání", "Příprava", "Vyúčtování", "Recept", "Checklist",
+        "Souhrn", "Podklady", "Rozvrh", "Poznámky", "Návrh", "Srovnání", "Příprava", "Vyúčtování", "Recept",
+        "Checklist",
     ]
 
     static let titleTails = [
@@ -11,7 +12,8 @@ enum Words {
         "školní akademie", "sousedské schůzky", "výročí", "stěhování", "pracovní porady", "nového notebooku",
         "pěstování rajčat", "pečení chleba", "fotoalba", "knižního klubu", "ročního rozpisu", "týdenního menu",
         "vánočního jarmarku", "horské túry", "rekonstrukce koupelny", "dětského pokoje", "kanceláře", "dílčího úkolu",
-        "jarního úklidu", "podzimní sklizně", "víkendového výletu", "kurzu kreslení", "domácí lékárny", "kolektivní objednávky",
+        "jarního úklidu", "podzimní sklizně", "víkendového výletu", "kurzu kreslení", "domácí lékárny",
+        "kolektivní objednávky",
     ]
 
     static let titleAdjectives = [
@@ -20,10 +22,13 @@ enum Words {
     ]
 
     static let projectNames = [
-        "Rekonstrukce koupelny", "Zahradní domek", "Cyklovýlet na Moravu", "Kurz němčiny", "Domácí síť", "Fotoalbum 2025",
-        "Svatba sestřenice", "Půdní vestavba", "Komunitní zahrada", "Školní akademie", "Nový notebook", "Pěstování bylinek",
+        "Rekonstrukce koupelny", "Zahradní domek", "Cyklovýlet na Moravu", "Kurz němčiny", "Domácí síť",
+        "Fotoalbum 2025",
+        "Svatba sestřenice", "Půdní vestavba", "Komunitní zahrada", "Školní akademie", "Nový notebook",
+        "Pěstování bylinek",
         "Maraton na jaře", "Dětský pokoj", "Roční závěrka", "Chata u lesa", "Víkendový workshop", "Hudební kroužek",
-        "Přestěhování dílny", "Knižní klub", "Sousedský jarmark", "Horská túra", "Zahradní elektrika", "Oslava narozenin",
+        "Přestěhování dílny", "Knižní klub", "Sousedský jarmark", "Horská túra", "Zahradní elektrika",
+        "Oslava narozenin",
     ]
 
     static let areas = [
@@ -55,15 +60,18 @@ enum Words {
     ]
 
     static let actions = [
-        "objednat náhradní díly", "porovnat tři nabídky", "zavolat do servisu", "zkontrolovat rozpočet", "napsat shrnutí",
+        "objednat náhradní díly", "porovnat tři nabídky", "zavolat do servisu", "zkontrolovat rozpočet",
+        "napsat shrnutí",
         "přeměřit prostor", "vytisknout podklady", "zálohovat fotografie", "domluvit termín", "prověřit záruku",
-        "vyzvednout balík", "projít poznámky ze schůzky", "uklidit přílohy", "sepsat seznam materiálu", "vyměnit baterie",
+        "vyzvednout balík", "projít poznámky ze schůzky", "uklidit přílohy", "sepsat seznam materiálu",
+        "vyměnit baterie",
         "upéct zkušební dávku", "naplánovat trasu", "zaplatit zálohu", "přečíst návod", "otestovat nový postup",
     ]
 
     static let nouns = [
         "řetěz", "brzdy", "rozpočet", "harmonogram", "dodavatel", "materiál", "pozemek", "záloha", "faktura", "recept",
-        "trasa", "ubytování", "nářadí", "baterie", "software", "kontrakt", "fotografie", "učebnice", "rozvrh", "kalendář",
+        "trasa", "ubytování", "nářadí", "baterie", "software", "kontrakt", "fotografie", "učebnice", "rozvrh",
+        "kalendář",
     ]
 
     static let headings = [

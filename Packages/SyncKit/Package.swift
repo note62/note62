@@ -5,7 +5,7 @@ let package = Package(
     name: "SyncKit",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "SyncKit", targets: ["SyncKit"]),
+        .library(name: "SyncKit", targets: ["SyncKit"])
     ],
     targets: [
         .target(name: "SyncKit"),

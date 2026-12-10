@@ -1,17 +1,17 @@
-import SwiftUI
-import VaultKit
-import MarkdownKit
-import IndexKit
+import AgentKit
 import EditorKit
+import IndexKit
+import IntelligenceKit
+import LockKit
+import MarkdownKit
 import PreviewKit
+import SharedUI
+import SwiftUI
 import SyncKit
 import TasksKit
-import AgentKit
 import ThemeKit
-import LockKit
-import IntelligenceKit
+import VaultKit
 import ViewsKit
-import SharedUI
 
 @main
 struct Note62App: App {

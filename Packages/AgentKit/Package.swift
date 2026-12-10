@@ -5,7 +5,7 @@ let package = Package(
     name: "AgentKit",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "AgentKit", targets: ["AgentKit"]),
+        .library(name: "AgentKit", targets: ["AgentKit"])
     ],
     targets: [
         .target(name: "AgentKit"),

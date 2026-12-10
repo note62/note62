@@ -5,7 +5,7 @@ let package = Package(
     name: "ThemeKit",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "ThemeKit", targets: ["ThemeKit"]),
+        .library(name: "ThemeKit", targets: ["ThemeKit"])
     ],
     targets: [
         .target(name: "ThemeKit"),

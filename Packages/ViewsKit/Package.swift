@@ -5,7 +5,7 @@ let package = Package(
     name: "ViewsKit",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "ViewsKit", targets: ["ViewsKit"]),
+        .library(name: "ViewsKit", targets: ["ViewsKit"])
     ],
     targets: [
         .target(name: "ViewsKit"),

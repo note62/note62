@@ -1,4 +1,5 @@
 import Testing
+
 @testable import EditorKit
 
 @Test func moduleName() {

@@ -5,7 +5,7 @@ let package = Package(
     name: "LockKit",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "LockKit", targets: ["LockKit"]),
+        .library(name: "LockKit", targets: ["LockKit"])
     ],
     targets: [
         .target(name: "LockKit"),

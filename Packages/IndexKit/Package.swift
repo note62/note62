@@ -5,7 +5,7 @@ let package = Package(
     name: "IndexKit",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "IndexKit", targets: ["IndexKit"]),
+        .library(name: "IndexKit", targets: ["IndexKit"])
     ],
     targets: [
         .target(name: "IndexKit"),

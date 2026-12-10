@@ -66,7 +66,10 @@ do {
     }
     let elapsed = clock.now - start
     print("poznámek: \(result.noteCount), příloh: \(result.attachmentCount), úkolů: \(result.taskCount)")
-    print("odkazů: \(result.linkCount) (nevyřešených poznámek: \(result.unresolvedLinkCount), nevyřešených nadpisů a bloků: \(result.unresolvedFragmentCount))")
+    print(
+        "odkazů: \(result.linkCount) (nevyřešených poznámek: \(result.unresolvedLinkCount), "
+            + "nevyřešených nadpisů a bloků: \(result.unresolvedFragmentCount))"
+    )
     print("hash stromu: \(result.treeHashString)")
     print("čas: \(elapsed)")
 } catch {

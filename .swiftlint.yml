@@ -44,7 +44,8 @@ cyclomatic_complexity:
 identifier_name:
   min_length:
     warning: 2
-  excluded: [id, x, y, i, j, to, db]
+  # Short names are idiomatic in hash/date math and PRNG code (gen-vault).
+  excluded: [id, x, y, i, j, to, db, a, b, d, k, m, n, s, v, z]
 
 type_name:
   min_length: 2

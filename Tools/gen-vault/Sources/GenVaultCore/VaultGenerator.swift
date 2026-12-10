@@ -173,7 +173,8 @@ private struct Builder {
             }
             byGroup[group, default: []].append(plans.count)
             regularIndices.append(plans.count)
-            var plan = Plan(folder: folder, fileName: title, title: title, group: group, aliases: aliases, kind: .regular)
+            var plan = Plan(
+                folder: folder, fileName: title, title: title, group: group, aliases: aliases, kind: .regular)
             plan.hasTasksSection = rng.chance(55)
             plan.hasLinksSection = rng.chance(70)
             plan.hasBlock = rng.chance(25)
@@ -225,7 +226,8 @@ private struct Builder {
                 switch rng.int(10) {
                 case 0..<6:
                     name = "\(base)-\(stamp).png"
-                    data = Attachments.png(color: (UInt8(rng.int(256)), UInt8(rng.int(256)), UInt8(rng.int(256))))
+                    data = Attachments.png(
+                        color: RGB(red: UInt8(rng.int(256)), green: UInt8(rng.int(256)), blue: UInt8(rng.int(256))))
                 case 6..<8:
                     name = "\(base)-\(stamp).svg"
                     data = Attachments.svg(color: ["#3b82f6", "#10b981", "#f59e0b", "#ef4444"][rng.int(4)])
@@ -248,11 +250,8 @@ private struct Builder {
         }
     }
 
-    mutating func regularContent(index: Int) -> String {
-        let plan = plans[index]
-        var lines: [String] = []
-        var blockCounter = plan.hasBlock ? 1 : 0
-
+    /// Optional YAML front matter; draws from `rng` in a fixed order (determinism).
+    fileprivate mutating func appendFrontMatter(for plan: Plan, to lines: inout [String]) {
         if rng.chance(60) {
             lines.append("---")
             lines.append("type: \(rng.pick(Words.types))")
@@ -265,22 +264,10 @@ private struct Builder {
             lines.append("---")
             lines.append("")
         }
+    }
 
-        lines.append("# \(plan.title)")
-        lines.append("")
-        if rng.chance(40) {
-            lines.append("Štítky: " + randomInlineTags(count: rng.int(1...3)).joined(separator: " "))
-            lines.append("")
-        }
-        lines.append(paragraph(from: index, links: rng.int(0...2)))
-        lines.append("")
-        lines.append("## Souhrn")
-        lines.append("")
-        var summary = paragraph(from: index, links: rng.int(1...3))
-        if plan.hasBlock { summary += " ^blok1" }
-        lines.append(summary)
-        lines.append("")
-
+    /// Optional callout, table, code block and inline extras; draws from `rng` in a fixed order.
+    fileprivate mutating func appendRichBlocks(to lines: inout [String]) {
         if rng.chance(15) {
             let type = rng.pick(Words.calloutTypes)
             let fold = rng.pick(["", "-", "+"])
@@ -307,6 +294,31 @@ private struct Builder {
             lines.append("Rovnice $E = mc^2$ a ==zvýrazněný text==. %% skrytý komentář %%")
             lines.append("")
         }
+    }
+
+    mutating func regularContent(index: Int) -> String {
+        let plan = plans[index]
+        var lines: [String] = []
+        var blockCounter = plan.hasBlock ? 1 : 0
+
+        appendFrontMatter(for: plan, to: &lines)
+
+        lines.append("# \(plan.title)")
+        lines.append("")
+        if rng.chance(40) {
+            lines.append("Štítky: " + randomInlineTags(count: rng.int(1...3)).joined(separator: " "))
+            lines.append("")
+        }
+        lines.append(paragraph(from: index, links: rng.int(0...2)))
+        lines.append("")
+        lines.append("## Souhrn")
+        lines.append("")
+        var summary = paragraph(from: index, links: rng.int(1...3))
+        if plan.hasBlock { summary += " ^blok1" }
+        lines.append(summary)
+        lines.append("")
+
+        appendRichBlocks(to: &lines)
         if let files = attachmentsByFolder[plan.folder], rng.chance(60) {
             let file = rng.pick(files)
             if file.hasSuffix(".pdf") {
@@ -409,7 +421,8 @@ private struct Builder {
         result.linkCount += 1
         if rng.chance(10) || pickTargetIsEmpty {
             result.unresolvedLinkCount += 1
-            let missing = "\(rng.pick(Words.missingPrefixes)) \(rng.pick(Words.titleHeads).lowercased()) \(rng.pick(Words.titleTails))"
+            let missing =
+                "\(rng.pick(Words.missingPrefixes)) \(rng.pick(Words.titleHeads).lowercased()) \(rng.pick(Words.titleTails))"
             return rng.chance(70) ? "[[\(missing)]]" : "[[\(missing)|\(rng.pick(Words.nouns))]]"
         }
         guard let target = pickTarget(from: index) else {
@@ -473,7 +486,9 @@ private struct Builder {
         }
 
         var text = rng.pick(Words.actions).capitalizedFirst
-        if rng.chance(3) { text = rng.pick(["Napsat @petrovi", "Hurá!", "Poslat na jana.novaka@example.com", "Zavolat @ve čtvrtek"]) }
+        if rng.chance(3) {
+            text = rng.pick(["Napsat @petrovi", "Hurá!", "Poslat na jana.novaka@example.com", "Zavolat @ve čtvrtek"])
+        }
 
         var tokens: [String] = []
         let recurring = rng.chance(8)
@@ -484,7 +499,11 @@ private struct Builder {
         }
         if rng.chance(15) { tokens.append(String(repeating: "!", count: rng.int(1...3))) }
         if recurring {
-            tokens.append(rng.pick(["every day", "every week", "every 2 weeks", "every month", "every year", "every mon,thu", "every 3 days"]))
+            tokens.append(
+                rng.pick([
+                    "every day", "every week", "every 2 weeks", "every month", "every year", "every mon,thu",
+                    "every 3 days",
+                ]))
         }
         if rng.chance(20) { tokens.append("#" + rng.pick(Words.tags)) }
         if state == "x" || state == "X" {

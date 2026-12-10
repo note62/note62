@@ -5,7 +5,7 @@ let package = Package(
     name: "EditorKit",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "EditorKit", targets: ["EditorKit"]),
+        .library(name: "EditorKit", targets: ["EditorKit"])
     ],
     targets: [
         .target(name: "EditorKit"),

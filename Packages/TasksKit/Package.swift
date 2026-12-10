@@ -5,7 +5,7 @@ let package = Package(
     name: "TasksKit",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "TasksKit", targets: ["TasksKit"]),
+        .library(name: "TasksKit", targets: ["TasksKit"])
     ],
     targets: [
         .target(name: "TasksKit"),

@@ -49,7 +49,7 @@ import Testing
         var byPath: [String: String] = [:]  // cesta bez .md (malými písmeny) -> obsah
         var byTitle: [String: [String]] = [:]  // název (malými písmeny) -> obsahy
         for (path, data) in files where path.hasSuffix(".md") {
-            let text = String(decoding: data, as: UTF8.self)
+            let text = String(bytes: data, encoding: .utf8) ?? ""
             let stem = String(path.dropLast(3))
             byPath[stem.lowercased()] = text
             let title = String(stem.split(separator: "/").last ?? "")
@@ -57,7 +57,9 @@ import Testing
         }
         func hasFragment(_ text: String, _ fragment: String) -> Bool {
             if fragment.hasPrefix("^") { return text.contains(" " + fragment + "\n") || text.hasSuffix(" " + fragment) }
-            return text.split(separator: "\n").contains { $0.hasPrefix("#") && $0.drop(while: { $0 == "#" }).dropFirst() == Substring(fragment) }
+            return text.split(separator: "\n").contains {
+                $0.hasPrefix("#") && $0.drop(while: { $0 == "#" }).dropFirst() == Substring(fragment)
+            }
         }
 
         var total = 0
@@ -66,7 +68,7 @@ import Testing
         let wiki = try Regex(#"(!?)\[\[([^\]]*)\]\]"#)
         let markdown = try Regex(#"(!?)\[[^\]\[]*\]\(([^)]*)\)"#)
         for (path, data) in files where path.hasSuffix(".md") {
-            let text = String(decoding: data, as: UTF8.self)
+            let text = String(bytes: data, encoding: .utf8) ?? ""
             total += text.matches(of: markdown).filter { ($0.output[1].substring ?? "").isEmpty }.count
             for match in text.matches(of: wiki) {
                 if !(match.output[1].substring ?? "").isEmpty { continue }

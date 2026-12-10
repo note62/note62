@@ -5,7 +5,7 @@ let package = Package(
     name: "SharedUI",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "SharedUI", targets: ["SharedUI"]),
+        .library(name: "SharedUI", targets: ["SharedUI"])
     ],
     targets: [
         .target(name: "SharedUI"),
