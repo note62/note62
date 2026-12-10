@@ -24,6 +24,7 @@ N62LOCK 1
 ```
 
 - Šifruje se celý Markdown včetně frontmatteru.
+- **Upřesnění formátu (F1-8):** `encKey` je `enc (32 B) || HPKE seal datového klíče (48 B)` v Base64, HPKE podle RFC 9180 (base, DHKEM X25519 / HKDF-SHA256 / AES-256-GCM). AAD obsahu je `"N62LOCK 1\nAES-256-GCM\n<nonce>"`, `info` HPKE je `"N62LOCK 1\nHPKE-X25519\n<kid>"` a `aad` HPKE je AAD obsahu: každé metadatové pole je autentizované, a přitom přebalení datového klíče na jiný pár nemění šifrový text. Metadata musí být kanonický JSON (pevné pořadí klíčů, bez mezer, bez neznámých polí), Base64 kanonické, soubor má přesně tři řádky. Kompletní popis a testovací vektory: `Packages/LockKit/README.md`.
 - Každý soubor má vlastní náhodný datový klíč (256 bit). Ten je zašifrovaný **veřejným** klíčem pro zamčené poznámky (HPKE s X25519, CryptoKit). Zašifrovat tedy jde i bez odemknutí (nová poznámka v zamčené složce, Share extension, historie verzí na jiném zařízení), dešifrovat jen se soukromým klíčem. Změna hesla přebalí jen soukromý klíč, obsah se nemusí šifrovat znovu.
 - Přílohy vložené do zamčené poznámky se ukládají zašifrované stejným způsobem (`fotka.jpg.n62lock`) a v náhledu se dešifrují jen v paměti.
 - **Sdílené přílohy při zamykání:** příloha, na kterou odkazuje jen zamykaná poznámka, se zašifruje na místě. Příloha, na kterou odkazují i jiné (nezamčené) poznámky, se **nezašifruje na místě**: dialog zamknutí nabídne (a) vytvořit zašifrovanou kopii pro zamčenou poznámku a přesměrovat na ni její odkaz (výchozí; původní příloha zůstane ostatním poznámkám nešifrovaná a dialog na to upozorní), nebo (b) ponechat odkaz na nešifrovanou přílohu. Zamknutí nikdy nezmění přístup jiných poznámek k jejich přílohám.
@@ -33,12 +34,12 @@ N62LOCK 1
 | Klíč | Kde je | Chráněný |
 | --- | --- | --- |
 | Veřejný klíč pro zamčené poznámky (X25519) | `.note62/lock-keys/<kid>.json` (synchronizuje se) | nechráněný – slouží jen k šifrování |
-| Soukromý klíč pro zamčené poznámky | zabalený v `.note62/lock-keys/<kid>.json` (synchronizuje se) | heslem: KDF Argon2id (parametry v souboru) |
+| Soukromý klíč pro zamčené poznámky | zabalený v `.note62/lock-keys/<kid>.json` (synchronizuje se) | heslem: KDF PBKDF2-HMAC-SHA256 (parametry v souboru, později lze přidat Argon2id) |
 | Odemčená kopie soukromého klíče na zařízení | Keychain, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` + `SecAccessControl` s `.biometryCurrentSet` (Face ID / Touch ID) | biometrií; při změně biometrie (nový otisk) se klíč zneplatní a je potřeba heslo |
-| Klíč pro obnovení (volitelný) | vytiskne / uloží si uživatel (24 slov nebo QR) | – |
+| Klíč pro obnovení (volitelný) | vytiskne / uloží si uživatel (24 slov BIP-39 nebo QR); v souboru páru je jen soukromý klíč jím zabalený (`recoveryWrap`) | – |
 
 - Heslo se na zařízení nikdy neukládá. Bez hesla a bez klíče pro obnovení jsou zamčené poznámky nenávratně ztracené – aplikace to při nastavení jasně řekne.
-- Argon2id není v CryptoKit, potřebuje knihovnu (např. libsodium). Alternativa je PBKDF2-SHA256 z CommonCrypto s vysokým počtem iterací – rozhodne se ve fázi 1.
+- **KDF (rozhodnuto ve fázi 1, F1-8):** PBKDF2-HMAC-SHA256, výchozí 600 000 iterací, sůl 16 B, z `_CryptoExtras` ve swift-crypto (CommonCrypto na Apple, BoringSSL na Linuxu), bez nové závislosti. Argon2id by vyžadoval nativní knihovnu (libsodium), kterou nelze bez dalšího úsilí ověřit na macOS, iOS i Linuxu. Algoritmus a parametry jsou v souboru páru klíčů (`kdf.alg`), takže Argon2id jde přidat později bez změny formátu. Při otevření se odmítnou parametry pod 210 000 a nad 10 000 000 iterací.
 - Stejný formát a stejné klíče později použije šifrování celého vaultu (06), aby existoval jen jeden šifrovací mechanismus.
 - HPKE je v CryptoKit od macOS 14 / iOS 17, minimum aplikace (15/18) to pokrývá.
 
