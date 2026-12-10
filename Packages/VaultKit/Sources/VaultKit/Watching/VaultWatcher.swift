@@ -29,7 +29,8 @@ public protocol VaultWatcher: AnyObject, Sendable {
     /// Starts watching. Calling it again while running has no effect.
     /// - Throws: when the platform cannot watch the folder (e.g. the inotify watch limit is exhausted).
     func start(_ handler: @escaping @Sendable ([VaultChange]) -> Void) throws
-    /// Stops watching. No handler call happens after `stop` returns.
+    /// Stops watching. Never waits and may be called from the handler. After it returns no new handler call
+    /// starts (queued batches are dropped); a call that is already running may still finish.
     func stop()
 }
 

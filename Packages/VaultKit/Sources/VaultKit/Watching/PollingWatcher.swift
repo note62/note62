@@ -1,33 +1,5 @@
 import Foundation
 
-/// Delivers batches to the consumer's handler until closed.
-///
-/// The handler runs under a recursive lock, so `close()` from another thread waits for a delivery that is in
-/// progress (after `close()` returns the handler never starts again), while `close()` from inside the handler
-/// itself (the consumer calling `stop()`) does not deadlock.
-final class ChangeSink: @unchecked Sendable {
-    private let lock = NSRecursiveLock()
-    private var handler: (@Sendable ([VaultChange]) -> Void)?
-
-    init(_ handler: @escaping @Sendable ([VaultChange]) -> Void) {
-        self.handler = handler
-    }
-
-    func deliver(_ changes: [VaultChange]) {
-        let batch = changes.deduplicated()
-        guard !batch.isEmpty else { return }
-        lock.lock()
-        defer { lock.unlock() }
-        handler?(batch)
-    }
-
-    func close() {
-        lock.lock()
-        handler = nil
-        lock.unlock()
-    }
-}
-
 /// Portable fallback: scans the vault every `interval` seconds and reports the differences.
 ///
 /// A renamed folder shows up as one removed and one created folder, which is exactly the
@@ -61,6 +33,16 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
     }
 
     func start(_ handler: @escaping @Sendable ([VaultChange]) -> Void) throws {
+        try start(sink: ChangeSink(handler), ownsSink: true)
+    }
+
+    /// Starts polling into a sink that belongs to someone else (the inotify watcher after degrading). Its
+    /// `stop()` then leaves the sink open.
+    func start(sharing sink: ChangeSink) throws {
+        try start(sink: sink, ownsSink: false)
+    }
+
+    private func start(sink: ChangeSink, ownsSink: Bool) throws {
         lock.lock()
         defer { lock.unlock() }
         guard timer == nil else { return }
@@ -72,8 +54,7 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
             snapshot = try takeSnapshot()
             scanFailed = false
         }
-        let sink = ChangeSink(handler)
-        self.sink = sink
+        self.sink = ownsSink ? sink : nil
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + interval, repeating: interval)
         timer.setEventHandler { [weak self] in self?.poll(sink) }
@@ -82,9 +63,7 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
     }
 
     func stop() {
-        // Only capture and clear state under the lock; `close()` may wait for a callback that itself calls
-        // `stop()`, so it must run after the lock is released (lock order: never hold a watcher lock while
-        // waiting on the sink).
+        // `stop()` only flips state; nothing here waits for a running handler (see ``ChangeSink``).
         lock.lock()
         let currentTimer = timer
         let currentSink = sink

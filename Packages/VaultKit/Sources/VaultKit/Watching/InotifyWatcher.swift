@@ -264,7 +264,7 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         guard fallback == nil, let sink else { return }
         let poller = PollingWatcher(vault: vault, interval: fallbackInterval, tolerateMissingRoot: true)
         do {
-            try poller.start { sink.deliver($0) }
+            try poller.start(sharing: sink)
             fallback = poller
         } catch {
             // Cannot happen with `tolerateMissingRoot`; the consumer still gets the `rescan` we emit.

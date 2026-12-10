@@ -132,39 +132,29 @@ private final class IDBox: @unchecked Sendable {
         #expect(Bool(true))
     }
 
-    @Test func closeWaitsForADeliveryInProgress() {
+    @Test func closeDoesNotWaitAndDropsQueuedBatches() {
         let started = DispatchSemaphore(value: 0)
-        let finished = FlagBox()
+        let release = DispatchSemaphore(value: 0)
+        let calls = CounterBox()
         let sink = ChangeSink { _ in
+            calls.increment()
             started.signal()
-            Thread.sleep(forTimeInterval: 0.2)
-            finished.set()
+            release.wait()  // the handler is busy while close() is called
         }
-        let thread = Thread { sink.deliver([.rescan]) }
-        thread.start()
+        sink.deliver([.rescan])
         started.wait()
-        sink.close()
-        #expect(finished.value)  // the handler had completed when close returned
+        sink.deliver([.changed("queued.md")])
+        sink.close()  // returns although the handler is still running
+        release.signal()
+        let drained = DispatchSemaphore(value: 0)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { drained.signal() }
+        drained.wait()
+        #expect(calls.value == 1)  // the queued batch never reached the handler
     }
 }
 
 private final class SinkBox: @unchecked Sendable {
     var sink: ChangeSink?
-}
-
-private final class FlagBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var flag = false
-    func set() {
-        lock.lock()
-        flag = true
-        lock.unlock()
-    }
-    var value: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return flag
-    }
 }
 
 #if os(Linux)
@@ -212,5 +202,20 @@ private final class FlagBox: @unchecked Sendable {
     @Test func foldedNamesUseNFCAndLowercase() {
         #expect(VaultPath.folded(".NOTE62") == ".note62")
         #expect(VaultPath.folded("E\u{301}") == VaultPath.folded("\u{E9}"))
+    }
+}
+
+private final class CounterBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() {
+        lock.lock()
+        count += 1
+        lock.unlock()
+    }
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
     }
 }
