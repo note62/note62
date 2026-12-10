@@ -1,0 +1,220 @@
+#if os(Linux)
+import Foundation
+import Glibc
+
+/// Recursive inotify watcher (Linux).
+///
+/// - Folders are watched by the real folder, symbolic links are not followed, and every folder is visited
+///   once (device + inode), so `loop -> .` and bind mounts cannot create endless or duplicate watches.
+/// - A folder that appears (created or moved in) is armed first and reported as
+///   ``VaultChange/subtreeChanged(_:)`` afterwards, so files that were created before the watch existed
+///   are found by the consumer's rescan. A folder that disappears (deleted or moved away) loses its watches.
+/// - Kernel queue overflow (`IN_Q_OVERFLOW`) re-arms every watch and reports ``VaultChange/rescan``.
+/// - Reading the kernel queue and handling events are separate (a reader thread and a serial queue), so the
+///   queue drains quickly and overflows as rarely as possible.
+final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
+    private struct RawEvent {
+        var wd: Int32
+        var mask: UInt32
+        var name: String
+    }
+
+    private static let watchMask = UInt32(IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE | IN_CREATE)
+
+    private let vault: Vault
+    private let rootPath: String
+    private let lock = NSLock()
+    private var fd: Int32 = -1
+    private var watches: [Int32: String] = [:]  // wd -> relative directory path ("" = root); guarded by `lock`
+    private var sink: ChangeSink?
+    private var running = false
+    private let worker = DispatchQueue(label: "note62.vaultkit.inotify")
+
+    init(vault: Vault) {
+        self.vault = vault
+        rootPath = vault.rootURL.path
+    }
+
+    /// Number of active watches (for tests and diagnostics).
+    var watchCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return watches.count
+    }
+
+    func start(_ handler: @escaping @Sendable ([VaultChange]) -> Void) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !running else { return }
+        let descriptor = inotify_init1(Int32(IN_CLOEXEC))
+        guard descriptor >= 0 else { throw VaultError.io(path: rootPath, message: "inotify_init1 failed: \(errno)") }
+        fd = descriptor
+        do {
+            var visited = Set<String>()
+            try arm("", visited: &visited)
+        } catch {
+            teardownWatches()
+            close(descriptor)
+            fd = -1
+            throw error
+        }
+        sink = ChangeSink(handler)
+        running = true
+        let thread = Thread { [self] in readLoop(descriptor) }
+        thread.name = "note62.vaultkit.inotify-reader"
+        thread.start()
+    }
+
+    func stop() {
+        lock.lock()
+        running = false
+        sink?.close()
+        sink = nil
+        lock.unlock()
+        // The reader thread notices `running == false`, closes the descriptor and exits.
+    }
+
+    // MARK: Watches (call with `lock` held)
+
+    private func absolute(_ relative: String) -> String {
+        relative.isEmpty ? rootPath : rootPath + "/" + relative
+    }
+
+    private func teardownWatches() {
+        for wd in watches.keys { inotify_rm_watch(fd, wd) }
+        watches = [:]
+    }
+
+    /// Watches `relative` and its real subfolders. Throws only for the root; a failure deeper down (for
+    /// example the system's watch limit) is reported to the caller as an error so `start` can fall back.
+    private func arm(_ relative: String, visited: inout Set<String>) throws {
+        var info = stat()
+        guard lstat(absolute(relative), &info) == 0, (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else {
+            return
+        }
+        guard visited.insert("\(info.st_dev):\(info.st_ino)").inserted else { return }
+        let wd = inotify_add_watch(fd, absolute(relative), Self.watchMask)
+        guard wd >= 0 else {
+            throw VaultError.io(path: absolute(relative), message: "inotify_add_watch failed: \(errno)")
+        }
+        // The same folder reached by another path gets the same wd; never overwrite the path of a watch.
+        if watches[wd] == nil { watches[wd] = relative }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: absolute(relative))) ?? []
+        for name in names {
+            let child = VaultPath.join(relative, name)
+            if vault.isExcluded(child, isDirectory: true) { continue }
+            try arm(child, visited: &visited)
+        }
+    }
+
+    /// Drops the watches of `relative` and everything below it. A wd stays bound to its inode and would keep
+    /// reporting the old path after a rename.
+    private func disarm(under relative: String) {
+        for (wd, path) in watches where VaultPath.isDescendant(path, of: relative) {
+            watches[wd] = nil
+            inotify_rm_watch(fd, wd)
+        }
+    }
+
+    // MARK: Reading
+
+    private func readLoop(_ descriptor: Int32) {
+        var buffer = [UInt8](repeating: 0, count: 256 * 1024)
+        let headerSize = MemoryLayout<inotify_event>.size
+        while isRunning {
+            var pollDescriptor = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+            let ready = poll(&pollDescriptor, 1, 200)
+            if ready <= 0 { continue }
+            let count = read(descriptor, &buffer, buffer.count)
+            if count <= 0 {
+                if errno == EINTR || errno == EAGAIN { continue }
+                break
+            }
+            var events: [RawEvent] = []
+            var offset = 0
+            while offset < count {
+                let event = buffer.withUnsafeBytes { raw in
+                    raw.loadUnaligned(fromByteOffset: offset, as: inotify_event.self)
+                }
+                let (wd, mask, length) = (event.wd, event.mask, Int(event.len))
+                var name = ""
+                if length > 0 {
+                    let bytes = buffer[(offset + headerSize)..<(offset + headerSize + length)].prefix { $0 != 0 }
+                    name = String(bytes: bytes, encoding: .utf8) ?? ""
+                }
+                events.append(RawEvent(wd: wd, mask: mask, name: name))
+                offset += headerSize + length
+            }
+            worker.async { [self] in handle(events) }
+        }
+        lock.lock()
+        if fd == descriptor {
+            teardownWatches()
+            fd = -1
+        }
+        close(descriptor)
+        lock.unlock()
+    }
+
+    private var isRunning: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return running
+    }
+
+    // MARK: Handling
+
+    private func handle(_ events: [RawEvent]) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard running, let sink else { return }
+        var changes: [VaultChange] = []
+        for event in events { handle(event, into: &changes) }
+        // Delivered while holding the lock would risk a deadlock if the handler calls `stop`.
+        lock.unlock()
+        sink.deliver(changes)
+        lock.lock()
+    }
+
+    private func handle(_ event: RawEvent, into changes: inout [VaultChange]) {
+        if event.mask & UInt32(IN_Q_OVERFLOW) != 0 {
+            // Events were lost. Re-arm everything first (so nothing is missed while the consumer compares),
+            // then ask the consumer for a full comparison.
+            rearmAll()
+            changes.append(.rescan)
+            return
+        }
+        if event.mask & UInt32(IN_IGNORED) != 0 {
+            watches[event.wd] = nil
+            return
+        }
+        guard let directory = watches[event.wd], !event.name.isEmpty else { return }
+        let path = VaultPath.join(directory, event.name)
+        let isDirectory = event.mask & UInt32(IN_ISDIR) != 0
+        if vault.isExcluded(path, isDirectory: isDirectory) { return }
+        guard isDirectory else {
+            changes.append(.changed(path))
+            return
+        }
+        if event.mask & UInt32(IN_CREATE | IN_MOVED_TO) != 0 {
+            var visited = Set<String>()
+            try? arm(path, visited: &visited)
+            changes.append(.subtreeChanged(path))
+        } else if event.mask & UInt32(IN_MOVED_FROM | IN_DELETE) != 0 {
+            disarm(under: path)
+            changes.append(.subtreeChanged(path))
+        }
+    }
+
+    private func rearmAll() {
+        teardownWatches()
+        var visited = Set<String>()
+        try? arm("", visited: &visited)
+    }
+
+    /// Test hook: behaves as if the kernel reported a queue overflow.
+    func simulateOverflowForTesting() {
+        worker.async { [self] in handle([RawEvent(wd: -1, mask: UInt32(IN_Q_OVERFLOW), name: "")]) }
+    }
+}
+#endif
