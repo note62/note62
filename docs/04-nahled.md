@@ -17,12 +17,12 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 | --- | --- |
 | Footnotes | markdown-it-footnote |
 | Nadpisy s kotvami, TOC `${toc}` | markdown-it-anchor + markdown-it-toc-done-right (vlastní pravidlo pro `${toc}`) |
-| Tabulky s colspan / rowspan | markdown-it-multimd-table |
-| Badge `[text]{.badge}` | markdown-it-bracketed-spans + markdown-it-attrs |
+| Tabulky s colspan / rowspan | markdown-it-multimd-table (`multibody: false`, záplata `md.utils.assign` pro markdown-it 13+) |
+| Badge `[text]{.badge}` | markdown-it-bracketed-spans + vlastní pravidlo pro `{.třída}` (markdown-it-attrs rozbíjí colspan v tabulkách) |
 | Zvýraznění `==` | markdown-it-mark |
-| KaTeX | markdown-it-texmath nebo @vscode/markdown-it-katex (rozhodne prototyp) |
+| KaTeX | @vscode/markdown-it-katex (texmath vydává nestandardní prvky); `5 $ a 7 $` není matematika |
 | Wikilinky, embed, callouty, úkoly, `%% %%`, blok `tasks` | vlastní pluginy |
-| Sanitizace HTML | DOMPurify na výsledném HTML |
+| Sanitizace HTML | DOMPurify na výsledném HTML, povolené schéma `note62:`; zdroj diagramu se nese jako text zástupného prvku |
 
 - Wikilinky a embedy rozlišuje Swift strana. JS dostane spolu s textem mapu `cíl → cesta` z indexu, takže JS nic nehledá.
 - Úkoly se vykreslí jako klikací kroužky. Klik pošle zprávu do Swiftu (`WKScriptMessageHandler`), Swift upraví řádek v souboru a náhled se překreslí.
@@ -31,7 +31,7 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 ## Diagramy
 
 - **Mermaid:** mermaid.js přibalený v bundlu, vykreslení na straně klienta. Téma světlé/tmavé podle systému.
-- **PlantUML:** @plantuml/core (TeaVM build PlantUML do JS) – **neověřeno**, že běží ve WebKitu a jak je velký. Pokud ne, záloha je vykreslení na serveru PlantUML, který si uživatel nastaví sám (vypnuto ve výchozím stavu, kvůli soukromí).
+- **PlantUML:** @plantuml/core (TeaVM build PlantUML do JS) běží ve `WKWebView` na macOS i iOS bez `unsafe-eval` (ověřeno prototypem, [ADR 0002](adr/0002-nahled.md)); první diagram ~200 ms včetně načtení enginu. Mermaid (~5 MB) i PlantUML (~4 MB) se načítají líně. Server PlantUML zůstává jen jako volitelná záloha (vypnuto ve výchozím stavu, kvůli soukromí); neověřeno `!include`, `!theme` a fyzický iPhone.
 - Výsledek diagramu (SVG) se cachuje podle hashe zdroje, takže při psaní jinde v poznámce se diagram nevykresluje znovu.
 - Chyba v diagramu se zobrazí místo diagramu jako červený blok s hláškou, zbytek náhledu funguje.
 
@@ -40,6 +40,9 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 - Swift pošle text do JS s prodlevou 150 ms po poslední úpravě.
 - JS vykreslí HTML a aktualizuje DOM přes morphdom (jen změněné uzly). Posun stránky se nezmění a diagramy, které se nezměnily, zůstanou.
 - Každý blokový element dostane `data-line` z `token.map`. Podle toho funguje synchronizace posunu.
+- **Výkon (prototyp, [ADR 0002](adr/0002-nahled.md)):** běžná poznámka do 100 ms (psaní ~5 ms), ale 1 MB prózy ~280 ms a 1 MB hustých úkolů ~1,8 s na Macu, protože se vždy vykreslí a sanitizuje celý dokument. PreviewKit proto vykresluje **inkrementálně po blocích** (změněné bloky podle `data-line`).
+- **Bezpečnost mostu:** zprávy z JS se přijímají jen z hlavního rámu a nesou revizi dokumentu a cestu poznámky; zpráva ze zastaralého náhledu se zahodí. Všechny hodnoty (řádky, cesty, URL) se validují ve Swiftu. HTML soubory z vaultu se neservírují jako dokument (jen `text/plain`) a odpovědi schématu `note62://` mají CSP se `sandbox`.
+- **iOS 18 a Xcode 27 SDK:** `callAsyncJavaScript` přilinkuje `libswiftWebKit`, který na iOS 18 chybí; PreviewKit používá `evaluateJavaScript` a zprávy.
 
 ## Synchronizace posunu (režim Vedle sebe)
 

@@ -94,7 +94,7 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 
 | Případ | Pravidlo |
 | --- | --- |
-| Vzdálenost při rozlišení odkazu | kandidáti se řadí podle délky společného prefixu cesty (počet společných složek) s odkazující poznámkou – delší = bližší. Dva kandidáti se stejnou délkou = **nejednoznačný odkaz** |
+| Vzdálenost při rozlišení odkazu | kandidáti se řadí podle vzdálenosti složek od odkazující poznámky: počet kroků nahoru ke společnému předkovi plus počet kroků dolů ke kandidátovi – menší = bližší (z `A/Main` vyhraje `A/Local` nad `A/Deep/Local`). Dva kandidáti se stejnou vzdáleností = **nejednoznačný odkaz** |
 | Velikost písmen v odkazech | rozlišení nerozlišuje velká a malá písmena; přesná shoda velikosti má přednost. Názvy se porovnávají po normalizaci Unicode NFC |
 | `[[ Název ]]` | mezery kolem názvu (i kolem `\|` a `#`) se ignorují |
 | `[[Poznámka.md]]` | přípona `.md` se ignoruje, odkaz vede na poznámku |
