@@ -145,7 +145,8 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
                 events.append(RawEvent(wd: wd, mask: mask, name: name))
                 offset += headerSize + length
             }
-            worker.async { [self] in handle(events) }
+            let batch = events
+            worker.async { [self] in handle(batch) }
         }
         lock.lock()
         if fd == descriptor {
