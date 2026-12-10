@@ -1,0 +1,56 @@
+# SwiftLint – rozumná výchozí pravidla, bez přehnané přísnosti.
+included:
+  - Apps
+  - Packages
+  - Tools
+excluded:
+  - .build
+  - "**/.build"
+  - "**/DerivedData"
+  - Fixtures
+
+disabled_rules:
+  - todo # TODO jsou povolené, ale musí odkazovat na issue (viz AGENTS.md)
+  - trailing_comma # formátování řeší swift-format
+
+opt_in_rules:
+  - empty_count
+  - first_where
+  - contains_over_first_not_nil
+  - sorted_first_last
+
+line_length:
+  warning: 140
+  error: 200
+  ignores_urls: true
+  ignores_comments: true
+
+file_length:
+  warning: 600
+  error: 1200
+
+function_body_length:
+  warning: 80
+  error: 150
+
+type_body_length:
+  warning: 400
+  error: 800
+
+cyclomatic_complexity:
+  warning: 15
+  error: 30
+
+identifier_name:
+  min_length:
+    warning: 2
+  excluded: [id, x, y, i, j, to, db]
+
+type_name:
+  min_length: 2
+  max_length:
+    warning: 50
+    error: 70
+
+nesting:
+  type_level: 3

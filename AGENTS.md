@@ -1,0 +1,65 @@
+# Pokyny pro vývojáře (lidi i agenty)
+
+Note62 je nativní Markdown aplikace na poznámky pro macOS a iOS. Návrh je v `docs/` (začni v `docs/README.md`), plán vývoje a role v `docs/20-plan-vyvoje.md`.
+
+## Jazyk
+
+- Kód, identifikátory, názvy souborů a komentáře v kódu: **anglicky**.
+- Dokumentace v `docs/`, popisy issue a PR, commit zprávy: **česky**.
+- Texty uživatelského rozhraní jdou přes lokalizaci, ne natvrdo do kódu.
+
+## Struktura repa
+
+Podrobně v `docs/01-architektura.md`.
+
+- `Apps/` – aplikace `Note62-macOS`, `Note62-iOS` a rozšíření.
+- `Packages/` – Swift balíčky (`VaultKit`, `MarkdownKit`, `IndexKit`, `EditorKit`, `PreviewKit`, `SyncKit`, `TasksKit`, `AgentKit`, `ThemeKit`, `SharedUI`). Závislosti vedou jen dolů.
+- `project.yml` – definice Xcode projektu pro XcodeGen. `.xcodeproj` se necommituje.
+- `docs/` – návrh a rozhodnutí (`docs/adr/`).
+
+## Build a testy
+
+Xcode se vybírá proměnnou prostředí (`xcode-select` ukazuje na Command Line Tools, nepřepínej ho):
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+```
+
+Přes `Makefile`:
+
+- `make generate` – vygeneruje Xcode projekt z `project.yml`.
+- `make build-macos`, `make build-ios` – build aplikací.
+- `make test` – testy balíčků.
+
+Dotčený balíček jde testovat i přímo: `swift test --package-path Packages/<Balíček>`.
+
+Lint a formát (`brew install swiftlint swift-format`):
+
+```sh
+swiftlint lint
+swift-format lint -r Apps Packages
+```
+
+Před PR musí projít build dotčených targetů, testy dotčených balíčků a lint. Výstup přilož do popisu PR.
+
+## Pravidla pro vývojáře
+
+- Dělej jen to, co je v issue. Nápady navíc zapiš do popisu PR (sekce „Mimo rozsah“).
+- Dotýkej se jen souborů uvedených v issue.
+- Testy jsou součástí každé změny jádra. Žádné `TODO` bez odkazu na issue.
+- Když změna mění chování popsané v `docs/`, uprav dokument ve stejném PR.
+- Nepřidávej závislosti mimo ty v návrhu (`docs/11-distribuce.md`) bez zmínky v PR. Neměň pravidla repa.
+- Nevíš-li (nejasné zadání, rozpor s návrhem), skonči a popiš otázku místo hádání.
+- Kontejnery přes Podman (příkazy kompatibilní s Dockerem).
+
+## Větve a PR
+
+- Nikdy necommituj přímo do `main`. Pracuj v izolovaném git worktree na větvi z aktuálního `origin/main`.
+- Název větve: `feat/<číslo-issue>-<popis>`, `infra/<číslo-issue>-<popis>`, `proto/<číslo-issue>-<popis>`.
+- Malé commity s českou zprávou v oznamovacím způsobu.
+- PR: název podle issue, popis podle šablony (`.github/pull_request_template.md`): co a proč, jak ověřeno, mimo rozsah, `Closes #N`.
+
+## Review a merge
+
+- Review dělá Codex automaticky při otevření PR i po každém pushi. Připomínky oprav pushem do stejné větve a odpověz u komentáře. S připomínkou, se kterou nesouhlasíš, polemizuj odůvodněním u komentáře.
+- **Vývojář nemerguje.** Squash-merge a smazání větve dělá orchestrátor po schválení Codexem.
