@@ -165,27 +165,50 @@ enum TaskIdentityMatcher {
         }
 
         /// A recurring task completed on another device: the old open task is now two lines, the done one with the
-        /// same due date and the open one with a later date. The done one is the old task, the open one is new.
+        /// same due date and the open one (directly above it) with a later date. The done one is the old task, the
+        /// open one is new.
+        ///
+        /// Identical old tasks are handled as a group with a count: the new lines that are still the same as the
+        /// old ones are unchanged copies, and only as many old tasks as there are missing copies were completed.
+        /// The old ids go, in file order, to the unchanged copies and the completed lines in file order, so the
+        /// completed occurrence keeps its id and an unchanged duplicate keeps its own.
         mutating func matchCompletedRecurrences() {
-            for oldIndex in oldFree {
-                let columns = old[oldIndex].columns
-                // The original may have no due date: the new occurrence gets one counted from the day of completion.
-                guard columns.isOpenLike, columns.recurrence != nil else { continue }
-                if newFree.contains(where: { new[$0].fullKey == columns.fullKey }) { continue }
-                let done = newFree.first {
-                    new[$0].isDone && new[$0].text == columns.text && new[$0].due == columns.due
-                        && new[$0].doneDate != nil
-                }
-                let reopened = newFree.first {
-                    $0 != done && new[$0].isOpenLike && new[$0].text == columns.text && new[$0].recurrence != nil
-                        && new[$0].due != nil && new[$0].due != columns.due
-                }
-                if let done, let reopened {
-                    pair(oldIndex, done)
-                    // The open occurrence is a new task: it must not take an old id in the steps below.
-                    newFree.removeAll { $0 == reopened }
-                }
+            var groups: [String: [Int]] = [:]
+            for oldIndex in oldFree where old[oldIndex].columns.isOpenLike && old[oldIndex].columns.recurrence != nil {
+                groups[old[oldIndex].columns.fullKey, default: []].append(oldIndex)
             }
+            for olds in groups.values.sorted(by: { $0[0] < $1[0] }) {
+                let columns = old[olds[0]].columns
+                let copies = newFree.filter { new[$0].fullKey == columns.fullKey }
+                var missing = olds.count - copies.count
+                var completed: [Int] = []
+                var reopened = Set<Int>()
+                for done in newFree where missing > 0 && isCompletion(of: columns, new[done]) {
+                    guard let open = reopenedLine(above: done, of: columns, excluding: reopened) else { continue }
+                    completed.append(done)
+                    reopened.insert(open)
+                    missing -= 1
+                }
+                guard !completed.isEmpty else { continue }
+                let slots = (copies + completed).sorted()
+                for (oldIndex, slot) in zip(olds, slots) { pair(oldIndex, slot) }
+                // The open occurrences are new tasks: they must not take an old id in the steps below.
+                newFree.removeAll { reopened.contains($0) }
+            }
+        }
+
+        private func isCompletion(of columns: TaskColumns, _ candidate: TaskColumns) -> Bool {
+            candidate.isDone && candidate.text == columns.text && candidate.due == columns.due
+                && candidate.doneDate != nil
+        }
+
+        /// The new open occurrence of a completed one: the line right above it, else the first one that fits.
+        private func reopenedLine(above done: Int, of columns: TaskColumns, excluding used: Set<Int>) -> Int? {
+            let fits = newFree.filter {
+                !used.contains($0) && new[$0].isOpenLike && new[$0].text == columns.text
+                    && new[$0].recurrence != nil && new[$0].due != nil && new[$0].due != columns.due
+            }
+            return fits.first { lines[$0] == lines[done] - 1 } ?? fits.first
         }
 
         /// Pairs old and new tasks with the same key, the k-th with the k-th in file order.
