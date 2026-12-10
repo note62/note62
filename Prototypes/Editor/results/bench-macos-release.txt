@@ -1,0 +1,19 @@
+== Editor benchmark (macOS, Version 27.2 (Build 26B123)) ==
+note: 1016645 bytes, 948379 UTF-16 units
+open (set text + highlight head + first layout + draw): 27.6 ms
+lines: 35836
+background highlight of the rest (sliced, main queue, 6 ms slices): 215 ms
+reference: synchronous re-highlight of the whole note: 682 ms
+harness baseline: flush of an unchanged view: n=50 p50=0.01 p95=0.01 p99=8.09 max=8.09 ms
+typing @start: total   n=100 p50=2.93 p95=3.78 p99=9.69 max=9.69 ms
+typing @start: highlight only n=100 p50=0.09 p95=0.10 p99=0.26 max=0.26 ms
+typing @middle: total   n=100 p50=2.84 p95=3.67 p99=27.56 max=27.56 ms
+typing @middle: highlight only n=100 p50=0.06 p95=0.08 p99=0.11 max=0.11 ms
+typing @end: total   n=100 p50=1.33 p95=1.69 p99=3.33 max=3.33 ms
+typing @end: highlight only n=100 p50=0.01 p95=0.01 p99=0.01 max=0.01 ms
+typing overall: n=300 p50=2.81 p95=3.55 p99=4.27 max=27.56 ms
+worst case: typing a ``` line mid-note: total 148.6 ms, highlight 140.5 ms, lines re-tokenized 17652
+worst case: removing it again: total 175.5 ms, highlight 166.4 ms, lines re-tokenized 17650
+scroll sweep 0 -> 100 % in 300 steps (layout + draw per step): n=301 p50=3.94 p95=6.75 p99=13.43 max=30.27 ms
+content height: estimated at open 706656 pt, after the full scroll sweep 762360 pt (+7.9 %) - this is the scrollbar/scroll-position jump
+random jumps (cold viewport): n=40 p50=6.73 p95=13.95 p99=15.29 max=15.29 ms

@@ -1,0 +1,41 @@
+# Samostatný prototyp P1 (issue #9). Nesouvisí s hlavním project.yml.
+name: EditorProto
+options:
+  bundleIdPrefix: com.note62.proto
+  developmentLanguage: cs
+  deploymentTarget:
+    macOS: "15.0"
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  EditorProto-macOS:
+    type: application
+    platform: macOS
+    sources:
+      - Shared
+      - macOS
+      - path: Sample
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.note62.proto.editor.mac
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+  EditorProto-iOS:
+    type: application
+    platform: iOS
+    sources:
+      - Shared
+      - iOS
+      - path: Sample
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.note62.proto.editor.ios
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: "NO"

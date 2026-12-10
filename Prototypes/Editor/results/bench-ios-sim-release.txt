@@ -1,0 +1,19 @@
+== Editor benchmark (iOS Simulator 18.5, iPhone) ==
+note: 1016645 bytes, 948379 UTF-16 units
+open (set text + highlight head + first layout + draw): 42.5 ms
+lines: 35836
+background highlight of the rest (sliced, main queue, 6 ms slices): 322 ms
+reference: synchronous re-highlight of the whole note: 726 ms
+harness baseline: flush of an unchanged view: n=50 p50=11.25 p95=12.60 p99=31.10 max=31.10 ms
+typing @start: total   n=100 p50=22.49 p95=24.48 p99=27.43 max=27.43 ms
+typing @start: highlight only n=100 p50=0.13 p95=0.15 p99=0.28 max=0.28 ms
+typing @middle: total   n=100 p50=20.92 p95=23.14 p99=43.62 max=43.62 ms
+typing @middle: highlight only n=100 p50=0.10 p95=0.11 p99=0.12 max=0.12 ms
+typing @end: total   n=100 p50=20.04 p95=21.70 p99=37.42 max=37.42 ms
+typing @end: highlight only n=100 p50=0.03 p95=0.03 p99=0.05 max=0.05 ms
+typing overall: n=300 p50=20.83 p95=24.00 p99=27.43 max=43.62 ms
+worst case: typing a ``` line mid-note: total 188.5 ms, highlight 165.4 ms, lines re-tokenized 17652
+worst case: removing it again: total 254.4 ms, highlight 221.0 ms, lines re-tokenized 17650
+scroll sweep 0 -> 100 % in 300 steps (layout + draw per step): n=301 p50=23.02 p95=291.87 p99=303.95 max=326.22 ms
+content height: estimated at open 893062 pt, after the full scroll sweep 1061734 pt (+18.9 %) - this is the scrollbar/scroll-position jump
+random jumps (cold viewport): n=40 p50=88.03 p95=353.55 p99=387.40 max=387.40 ms
