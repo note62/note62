@@ -23,9 +23,19 @@
 | Přetažení souboru | kopie souboru, originál zůstane |
 | iOS fotoaparát / Fotky | `PHPickerViewController`, JPEG, volitelně zmenšení na max. 2560 px |
 | Skenování dokumentu (iOS) | `VNDocumentCameraViewController` → PDF |
+| Hlasová poznámka | `.m4a` + přepis, viz [17](17-hledani-a-ai.md) |
+| Kresba | `.sketch.png`, viz Kresby níže |
 | Share extension | viz [10](10-integrace.md) |
 
 - Volba „Odstranit EXIF polohu“ ve výchozím stavu zapnutá (fotky ve vaultu se synchronizují a sdílí).
+
+## Kresby (Apple Pencil)
+
+- Na iPadu (a iPhonu prstem) příkaz „Nová kresba“ otevře plátno PencilKit (`PKCanvasView`, paleta nástrojů). Uložená kresba se vloží jako `![[Kresba-YYYY-MM-DD-HHMM.sketch.png]]`.
+- Formát: **jeden soubor PNG**, který obsahuje i data kresby (`PKDrawing`) ve vlastním bloku PNG. Ostatní aplikace (GitHub, prohlížeče) ho zobrazí jako obrázek, Note62 ho umí znovu otevřít a upravovat po tazích. Návrh, velikost a spolehlivost metadat ověří prototyp (alternativa: PNG + vedlejší soubor `.pkdrawing`).
+- Úprava: klepnutí na kresbu v náhledu ji otevře v plátně. Na Macu se kresby zobrazují a jednoduše upravují myší / trackpadem (návrh), plnohodnotné kreslení je na iPadu.
+- Kresba v zamčené poznámce (16) se ukládá zašifrovaná.
+- Rozpoznaný ručně psaný text se zaindexuje pro hledání (OCR, viz [17](17-hledani-a-ai.md)).
 
 ## Zobrazení
 
@@ -36,6 +46,6 @@
 
 ## Správa příloh
 
-- Příkaz „Nepoužité přílohy“: seznam příloh, na které neodkazuje žádná poznámka, s možností smazat.
+- Příkaz „Nepoužité přílohy“: seznam příloh, na které neodkazuje žádná poznámka, s možností smazat. Se zamčenými poznámkami ve vaultu jen po odemknutí, viz [16](16-zamcene-poznamky.md).
 - V levém panelu jsou složky `attachments/` ve výchozím stavu skryté (nastavení: zobrazit).
 - Velké soubory: varování nad 50 MB (synchronizace na mobilních datech). Limity služeb viz [06](06-sync.md).

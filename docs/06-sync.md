@@ -87,6 +87,8 @@ Pro uživatele, kteří nechtějí žádný vlastní server. Implementuje se až
 
 ## Šifrování na straně klienta (volitelné)
 
+Používá stejný formát a stejné klíče jako zamčené poznámky ([16](16-zamcene-poznamky.md)) – šifrování celého vaultu je technicky „všechny soubory zamčené“. Zamčené poznámky jdou používat i bez něj.
+
 - Zapíná se při vytvoření synchronizace vaultu, pozdější zapnutí = znovu nahrát vše.
 - Klíč vaultu: 256 bit, odvozený z hesla vaultu (Argon2id nebo scrypt, parametry ve `vault.json` na serveru), uložený v Keychainu se synchronizací přes iCloud Keychain.
 - Obsah: AES-GCM (CryptoKit) po souborech. Cesty: deterministicky šifrované (AES-SIV), aby šlo hledat podle cesty bez dešifrování všeho.

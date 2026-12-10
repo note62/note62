@@ -23,6 +23,11 @@
 | 17 | Headless: webové rozhraní jen pro čtení? | později |
 | 18 | Témata: volba tématu na zařízení, nebo sdílená přes vault? | na zařízení, volitelně sdílená |
 | 19 | Témata: galerie komunitních témat? | později; zatím import souboru `.note62theme` |
+| 20 | Zamčené poznámky: skrývat i název souboru? | ne, název zůstává viditelný (odkazy fungují); volitelně později |
+| 21 | Zamčené poznámky: odemknutí pro všechny najednou, nebo každou zvlášť? | všechny na dobu relace, volba „každou zvlášť“ |
+| 22 | Zamčené poznámky: KDF Argon2id (knihovna) nebo PBKDF2 (systém)? | Argon2id, pokud knihovna projde kontrolou |
+| 23 | Nezávislá kontrola kryptografie před vydáním – kdo? | otevřené |
+| 24 | Kanban: ruční pořadí karet (ukládat mimo Markdown)? | ne, řazení podle termínu a priority |
 
 ## K ověření (fáze 0)
 
@@ -37,6 +42,9 @@
 | Podmíněné zápisy (`If-Match`) u S3-kompatibilních služeb (MinIO aj.) | integrační test |
 | Velikost záznamu CloudKit pro malé soubory v `encryptedValues` | prototyp sync |
 | Siri / App Shortcuts v češtině | test na zařízení |
+| Čeština v Apple Foundation Models, v rozpoznávání textu Vision a v přepisu řeči v zařízení | test na zařízení s aktuálním systémem |
+| Embeddingy pro češtinu: `NLContextualEmbedding` vs. malý model v Core ML | kvalita hledání na testovacím vaultu, velikost, rychlost |
+| Kresba PencilKit uložená uvnitř PNG | prototyp: velikost, zachování dat při kopírování a synchronizaci |
 | Swift na Linuxu arm64: GRDB, Hummingbird, paměť na Raspberry Pi | build v Dockeru, běh na Pi |
 
 ## Fáze

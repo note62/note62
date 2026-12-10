@@ -26,8 +26,9 @@ Návrh hlavního okna pro Mac: [Note62 – macOS GUI (canvas)](https://claude.ai
 3. Kalendář denních poznámek (sbalitelný).
 4. Oblíbené (připnuté poznámky a složky).
 5. Strom složek. Přetažení = přesun s úpravou odkazů. Kontextové menu: nová poznámka, nová složka, přejmenovat, zobrazit ve Finderu, kopírovat odkaz, přesunout do koše.
-6. Tagy (sbalitelné), klik otevře pohled podle tagu.
-7. Dole: Nová poznámka (⌘N), Nastavení.
+6. Pohledy: uložené tabulky, kanbany a kalendář úkolů ([18](18-pohledy.md)).
+7. Tagy (sbalitelné), klik otevře pohled podle tagu.
+8. Dole: Nová poznámka (⌘N), Nastavení.
 
 ### Pravý panel
 
@@ -58,6 +59,8 @@ Přepínatelné záložky: **Agent**, **Zpětné odkazy**, **Osnova**, **Vlastno
 | ⌘[ / ⌘] | zpět / vpřed |
 | ⌘1–⌘6 | úroveň nadpisu (v editoru) |
 | ⌘P | tisk |
+| ⌘L | zamknout zamčené poznámky ([16](16-zamcene-poznamky.md)) |
+| ⌘⇧R | nahrát hlasovou poznámku |
 
 Zkratky půjdou přemapovat v nastavení (pozdější verze).
 
@@ -69,6 +72,8 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | Vzhled | téma pro světlý a tmavý režim, akcent, volby tématu, editor témat, CSS úryvky pro náhled |
 | Editor | písmo, velikost, šířka řádku, zalamování, párování znaků, pravopis |
 | Vault | denní poznámky, šablony, přílohy (umístění, HEIC, EXIF), vyloučené složky |
+| Zamčené poznámky | heslo, Face ID / Touch ID, automatické zamknutí, klíč pro obnovení |
+| Hledání a AI | sémantické hledání, OCR, přepis hlasových poznámek, AI v zařízení |
 | Úkoly | výchozí čas notifikací, notifikace bez času, Připomínky a Kalendář |
 | Synchronizace | služba, účet, šifrování, vyloučené soubory, historie verzí |
 | Agent | ACP agenti (cesty, vzdálené), API klíče, výchozí model, vyloučené složky |

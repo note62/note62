@@ -1,0 +1,81 @@
+# 16 – Zamčené poznámky
+
+Jednotlivá poznámka nebo celá složka může být zamčená: obsah je na disku, na serveru i v historii verzí zašifrovaný a odemyká se Face ID / Touch ID nebo heslem. Funguje i ve vaultu bez šifrování na straně klienta (06). Priorita: vysoká, šifrovací jádro ve fázi 1, UI v Mac MVP.
+
+## Chování pro uživatele
+
+- **Zamknout poznámku:** kontextové menu → Zamknout. Poprvé se nastaví heslo pro zamčené poznámky ve vaultu (a volitelně klíč pro obnovení).
+- **Zamknout složku:** všechny poznámky ve složce se zašifrují, nové poznámky ve složce jsou zamčené automaticky.
+- **Otevření:** místo obsahu se zobrazí zámek a tlačítko Odemknout (Face ID / Touch ID, Apple Watch na Macu, záložně heslo).
+- **Zamknutí znovu:** automaticky po nastavitelné době nečinnosti (výchozí 5 min), při přechodu aplikace na pozadí (iOS), při uzamčení obrazovky nebo uspání (Mac), ručně ⌘L. Zamknutím se obsah smaže z paměti (editor, náhled, cache).
+- **Odemknutí platí pro všechny zamčené poznámky ve vaultu** po dobu relace (návrh; volba „každou poznámku zvlášť“).
+- **Odemknout trvale:** poznámku jde vrátit do běžného stavu (dešifrovat).
+- V seznamech a stromu je u zamčené poznámky ikona zámku. Název souboru zůstává viditelný (návrh), obsah ne.
+
+## Formát souboru
+
+- Zamčená poznámka má příponu `.md.n62lock` (např. `Hesla k Wi-Fi.md.n62lock`), aby ji jiný editor neotevřel jako text a nepoškodil.
+- Obsah souboru:
+
+```
+N62LOCK 1
+{"alg":"AES-256-GCM","kid":"<ID páru klíčů vaultu>","wrap":"HPKE-X25519","encKey":"<base64>","nonce":"<base64>"}
+<base64 šifrovaného obsahu>
+```
+
+- Šifruje se celý Markdown včetně frontmatteru.
+- Každý soubor má vlastní náhodný datový klíč (256 bit). Ten je zašifrovaný **veřejným** klíčem pro zamčené poznámky (HPKE s X25519, CryptoKit). Zašifrovat tedy jde i bez odemknutí (nová poznámka v zamčené složce, Share extension, historie verzí na jiném zařízení), dešifrovat jen se soukromým klíčem. Změna hesla přebalí jen soukromý klíč, obsah se nemusí šifrovat znovu.
+- Přílohy vložené do zamčené poznámky se ukládají zašifrované stejným způsobem (`fotka.jpg.n62lock`) a v náhledu se dešifrují jen v paměti.
+- **Sdílené přílohy při zamykání:** příloha, na kterou odkazuje jen zamykaná poznámka, se zašifruje na místě. Příloha, na kterou odkazují i jiné (nezamčené) poznámky, se **nezašifruje na místě**: dialog zamknutí nabídne (a) vytvořit zašifrovanou kopii pro zamčenou poznámku a přesměrovat na ni její odkaz (výchozí; původní příloha zůstane ostatním poznámkám nešifrovaná a dialog na to upozorní), nebo (b) ponechat odkaz na nešifrovanou přílohu. Zamknutí nikdy nezmění přístup jiných poznámek k jejich přílohám.
+
+## Klíče
+
+| Klíč | Kde je | Chráněný |
+| --- | --- | --- |
+| Veřejný klíč pro zamčené poznámky (X25519) | `.note62/lock-keys/<kid>.json` (synchronizuje se) | nechráněný – slouží jen k šifrování |
+| Soukromý klíč pro zamčené poznámky | zabalený v `.note62/lock-keys/<kid>.json` (synchronizuje se) | heslem: KDF Argon2id (parametry v souboru) |
+| Odemčená kopie soukromého klíče na zařízení | Keychain, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` + `SecAccessControl` s `.biometryCurrentSet` (Face ID / Touch ID) | biometrií; při změně biometrie (nový otisk) se klíč zneplatní a je potřeba heslo |
+| Klíč pro obnovení (volitelný) | vytiskne / uloží si uživatel (24 slov nebo QR) | – |
+
+- Heslo se na zařízení nikdy neukládá. Bez hesla a bez klíče pro obnovení jsou zamčené poznámky nenávratně ztracené – aplikace to při nastavení jasně řekne.
+- Argon2id není v CryptoKit, potřebuje knihovnu (např. libsodium). Alternativa je PBKDF2-SHA256 z CommonCrypto s vysokým počtem iterací – rozhodne se ve fázi 1.
+- Stejný formát a stejné klíče později použije šifrování celého vaultu (06), aby existoval jen jeden šifrovací mechanismus.
+- HPKE je v CryptoKit od macOS 14 / iOS 17, minimum aplikace (15/18) to pokrývá.
+
+## Co zamčená poznámka nedělá
+
+| Oblast | Chování |
+| --- | --- |
+| Index a hledání | indexuje se jen název. Fulltext a sémantické hledání jen v odemčené relaci přes dočasný index v paměti |
+| Úkoly | úkoly ze zamčených poznámek se ve výchozím stavu neobjevují v pohledech, notifikacích, widgetech ani exportech (volba: zobrazit jen text bez detailů) |
+| Spotlight, widgety, Handoff, náhled v přepínači aplikací | nic z obsahu; v přepínači aplikací se odemčená poznámka rozostří |
+| Agent, MCP, headless | obsah se agentovi nikdy nepošle, MCP vrací jen „zamčeno“; `note62d` zamčené soubory jen synchronizuje |
+| Odkazy | `[[Zamčená poznámka]]` funguje (název je znám); vložení `![[…]]` ukáže „Zamčeno“ |
+| Přejmenování a přesun jiných poznámek | index nezná odkazy uvnitř zamčených poznámek. Přejmenování nebo přesun poznámky či přílohy proto zapíše **odložený přepis** jako záznam do žurnálu `.note62/lock-journal/` (stará cesta → nová cesta, čas; viz Synchronizace níže). Při příštím odemknutí aplikace odložené přepisy aplikuje na zamčené poznámky (odkazy podle 02, včetně odchozích relativních odkazů přesunuté zamčené poznámky) a znovu je zašifruje. Dialog přejmenování upozorní, že zamčené poznámky se upraví až po odemknutí; když je vault odemčený, přepíšou se hned. Odkaz, který se po odemknutí nepodaří jednoznačně přepsat, se zobrazí v seznamu k ruční opravě |
+| Přílohy a „Nepoužité přílohy“ | přílohy zamčené poznámky jsou zašifrované (`.n62lock`) a příkaz „Nepoužité přílohy“ (05) je **nikdy nenabízí** ke smazání. Nezašifrované přílohy nabídne jen tehdy, když nejsou ve vaultu žádné zamčené poznámky, nebo po odemknutí, kdy se odkazy ze zamčených poznámek projdou v paměti; jinak je výsledek označený „neúplný – zamčené poznámky nebyly prohledány“ a nabídne odemknout |
+| Export, tisk, sdílení | jen v odemčeném stavu a po potvrzení |
+| Schránka | kopírování z odemčené poznámky jde do schránky s expirací (`UIPasteboard` `expirationDate`, na Macu vymazání po 2 min – návrh) |
+
+## Synchronizace a historie
+
+- Na server jde jen šifrovaný soubor. Server ani headless obsah nevidí.
+- **Zamknutí a odemknutí jako přechod:** změna `Poznámka.md` → `Poznámka.md.n62lock` (a obráceně) se zaznamená jako přechod v žurnálu `.note62/lock-journal/` (cesta, ID poznámky, směr, čas, zařízení) a synchronizace ho zpracuje **před** běžným porovnáním po cestách. Neplatí pro ni pravidlo „změna vyhrává nad smazáním“ (06).
+- **Žurnál bez konfliktů:** každý záznam (přechod zamknutí/odemknutí, odložený přepis odkazů) je **samostatný soubor, který se už nikdy nemění**: `.note62/lock-journal/<čas>-<ID zařízení>-<UUID>.json`. Dvě zařízení offline tak vytvoří různé soubory a synchronizace je prostě sjednotí – nevzniká konflikt jednoho sdíleného souboru. Záznamy starší než 90 dní, které už zpracovala všechna známá zařízení, se mažou.
+- **Pořadí kroků synchronizace:** (1) synchronizovat `.note62/locked.json` a `.note62/lock-keys/` (klíče), (2) stáhnout a nahrát nové záznamy žurnálu, (3) zpracovat všechny přechody, (4) teprve potom porovnávat ostatní cesty. Pokud se krok 1 nebo 2 nepovede celý (výpadek sítě), nebo přechod vyžaduje klíč, který zařízení nemá, synchronizace poznámek se v tomto běhu neprovede a stav synchronizace to ukáže.
+- **Páry klíčů jako samostatné soubory:** každý pár klíčů má vlastní soubor `.note62/lock-keys/<kid>.json` (veřejný klíč, zabalený soukromý klíč, parametry KDF); `.note62/locked.json` jen určuje, který `kid` je hlavní. Každý zamčený soubor nese `kid`, kterým je zašifrovaný, takže se dá dešifrovat i starším nebo souběžně vzniklým párem.
+- **Souběžné první nastavení:** když dvě zařízení offline nastaví zámek poprvé, vzniknou dva páry klíčů ve dvou různých souborech a oba se zachovají (nepřepisují se). Při příštím odemknutí aplikace zjistí, že existuje víc párů, požádá o heslo k druhému páru (pokud se liší), **přebalí** datové klíče jeho souborů na hlavní pár (obsah se znovu nešifruje) a starý pár označí jako **vyřazený**. Vyřazený pár se **nikdy nemaže**: jiná zařízení mohou mít v lokální historii verzí a v base verzích synchronizace data zašifrovaná jeho `kid`. Jeho soukromý klíč se po migraci přebalí veřejným klíčem hlavního páru, takže k odemknutí všech starších verzí stačí jedno heslo. Nové šifrování vyřazený pár nikdy nepoužije.
+- **Změna hesla** přepíše jen zabalený soukromý klíč v souboru páru, podmíněným zápisem (`If-Match`). Souběžná změna na dvou zařízeních: druhý zápis selže, zařízení stáhne nový soubor a požádá o nové heslo.
+- **Přechod zahrnuje i přílohy:** záznam přechodu obsahuje kromě poznámky i přílohy, kterých se zamknutí týkalo, s druhem změny: **na místě** (výhradní příloha zašifrovaná na místě: původní cesta → zašifrovaná cesta) nebo **kopie** (sdílená příloha: vznikla zašifrovaná kopie, originál zůstává). Pro přílohy „na místě“ platí stejná pravidla jako pro poznámku, včetně souběžné úpravy níže (kresba upravená offline na jiném zařízení se zašifruje jako zamčená kopie konfliktu a nezašifrovaná se znovu nenahraje). U „kopií“ se originál dál synchronizuje normálně (ostatní poznámky dostanou úpravu); zamčená poznámka má svou zašifrovanou kopii ze stavu v okamžiku zamknutí.
+- **Souběžná úprava nezašifrované kopie:** pokud jiné zařízení mezitím offline upravilo `Poznámka.md`, po synchronizaci zjistí přechod, svou upravenou verzi **zašifruje veřejným klíčem** a uloží jako zamčenou kopii konfliktu `Poznámka (konflikt …).md.n62lock`. Nezašifrovaná verze se na server znovu nenahraje a lokálně se bezpečně smaže. Po odemknutí jde kopii sloučit (třícestně, viz níže).
+- Konflikt: obě verze se uloží jako zašifrované kopie. Třícestné sloučení proběhne po odemknutí na zařízení (base verze je v historii také zašifrovaná).
+- Historie verzí ukládá zamčené poznámky zašifrované, náhled verze jen po odemknutí.
+- **Starší nešifrované verze při zamknutí:**
+  - Na zařízení, kde se poznámka zamyká, se všechny její dosavadní snímky v historii hned zašifrují (veřejným klíčem) a nešifrované originály se bezpečně smažou. Totéž platí pro base verzi v databázi stavu synchronizace.
+  - Ostatní zařízení po synchronizaci poznají, že se z `Poznámka.md` stal `Poznámka.md.n62lock` (přesun + změna obsahu v jednom běhu), a svoje lokální snímky té poznámky zašifrují stejně – bez odemknutí, protože stačí veřejný klíč. Zařízení, které se dlouho nesynchronizovalo, to udělá při příští synchronizaci.
+  - Kopie mimo Note62 aplikace neovlivní: verze souborů na WebDAV serveru (např. historie souborů v Nextcloudu), zálohy disku, exporty. Dialog zamknutí to řekne a doporučí je promazat, pokud obsahovaly citlivá data.
+
+## Bezpečnostní poznámky
+
+- Odemčený obsah je jen v paměti procesu. Žádné dočasné soubory na disku (náhled dostane obsah přímo, ne přes soubor; cache náhledu pro zamčené poznámky vypnutá).
+- Zámek chrání data na disku, na serveru a před náhodným pohledem. Nechrání před útočníkem, který ovládá odemčené zařízení během odemčené relace.
+- Kryptografický návrh projde před vydáním nezávislou kontrolou (otevřená otázka, kdo).

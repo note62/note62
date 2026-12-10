@@ -23,6 +23,10 @@ Tento adresář je podrobný návrh aplikace.
 | [13 – Headless verze](13-headless.md) | Server bez GUI (Raspberry Pi): MCP server, iCal export úkolů, sync |
 | [14 – Témata](14-temata.md) | Témata vzhledu: tokeny, volby, vestavěná témata, vlastní CSS pro náhled |
 | [15 – Plán prací](15-plan-praci.md) | Pořadí fází, prototypy, čím se začne |
+| [16 – Zamčené poznámky](16-zamcene-poznamky.md) | Šifrované poznámky a složky, Face ID / Touch ID, klíče |
+| [17 – Hledání a AI v zařízení](17-hledani-a-ai.md) | Apple Foundation Models, sémantické hledání, OCR, hlasové poznámky |
+| [18 – Pohledy](18-pohledy.md) | Tabulka podle frontmatteru, kanban, kalendář úkolů |
+| [19 – Nápady do budoucna](19-napady.md) | Mimo realizaci: sdílený vault, import, zálohy, publikace |
 
 ## Rozhodnuto
 
@@ -34,6 +38,8 @@ Tento adresář je podrobný návrh aplikace.
 - V plánu jsou denní poznámky a šablony, KaTeX, export PDF/HTML a zpětné odkazy. Dál sdílení a web clipper, widgety a Zkratky, historie verzí a export úkolů do Připomínek a Kalendáře.
 - Graf odkazů zatím není v plánu, jen panel zpětných odkazů.
 - Témata vzhledu (nejen světlý / tmavý režim).
+- Zamčené poznámky s Face ID / Touch ID – vysoká priorita.
+- AI v zařízení, sémantické hledání, OCR, hlasové poznámky, kresby Apple Pencil, tabulkový pohled, kanban a kalendář úkolů.
 - Headless verze `note62d` pro Linux (Raspberry Pi) s MCP serverem a iCal exportem úkolů.
 
 ## Značení

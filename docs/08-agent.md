@@ -47,17 +47,22 @@ Díky tomu agent nemusí procházet celý vault a úkoly mění správně (dopln
 - Výchozí model pro Claude: nejnovější Sonnet (poměr cena/výkon), volba v nastavení.
 - Streamování odpovědí, zrušení běhu, zobrazení spotřeby tokenů za konverzaci.
 
+## AI v zařízení
+
+Poskytovatel „Apple (v zařízení)“ přes framework Foundation Models: zdarma, offline, bez klíče, jen na systémech a zařízeních s Apple Intelligence. Hodí se na rychlé akce nad poznámkou a výběrem (shrnutí, převod na úkoly, oprava textu). Na práci s celým vaultem je model malý, tam se použije API nebo CLI agent. Podrobnosti v [17](17-hledani-a-ai.md).
+
 ## Panel agenta
 
 - Výběr agenta: „Claude Code · ACP · lokálně“, „Claude Sonnet · API“, „Codex · vzdáleně (vlastní server)“.
 - Kontext: aktuální poznámka je připojená automaticky (lze odepnout), přidání dalších přes `@` nebo přetažením z levého panelu, výběr textu jde jako citace.
-- Rychlé akce nad výběrem: shrnout, přeložit, opravit pravopis, převést na úkoly, vysvětlit.
+- Rychlé akce nad výběrem: shrnout, přeložit, opravit pravopis, převést na úkoly, vysvětlit. Výchozí poskytovatel pro ně je AI v zařízení, pokud je dostupná.
 - Návrh úpravy: diff po řádcích (zelená/červená), možnost schválit jen část (po blocích – návrh pro pozdější verzi), upravit návrh ručně před schválením.
 - Historie konverzací uložená lokálně v `Application Support` (ne ve vaultu). Volitelně „Uložit konverzaci jako poznámku“.
 
 ## Soukromí
 
 - Nic se neposílá bez akce uživatele. Kontext, který odejde, je vidět v panelu.
+- Zamčené poznámky ([16](16-zamcene-poznamky.md)) se agentovi nikdy nepošlou.
 - Složky vyloučené z agenta (nastavení vaultu, např. `Personal/`): nejdou do kontextu a MCP server je nevrací. CLI agent s přímým přístupem k disku je ale přečíst může – aplikace to řekne.
 
 ## Otevřené otázky

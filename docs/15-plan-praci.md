@@ -13,16 +13,16 @@ Odhady jsou hrubé (vývoj po večerech s pomocí agentů) a po fázi 0 se zpře
 | Fáze | Název | Výsledek | Odhad |
 | --- | --- | --- | --- |
 | 0 | Základ a prototypy | repo, CI, 5 prototypů, rozhodnutí | 2–3 týdny |
-| 1 | Jádro a CLI `n62` | balíčky VaultKit, MarkdownKit, IndexKit, TasksKit; CLI nad skutečným vaultem | 3–4 týdny |
-| 2 | Mac MVP | editor, náhled, strom, hledání, přílohy, témata | 5–7 týdnů |
-| 3 | Úkoly | úkoly v aplikaci, notifikace, pohledy | 3–4 týdny |
+| 1 | Jádro a CLI `n62` | balíčky VaultKit, MarkdownKit, IndexKit, TasksKit, LockKit; CLI nad skutečným vaultem | 3–4 týdny |
+| 2 | Mac MVP | editor, náhled, strom, hledání, přílohy, témata, **zamčené poznámky** | 5–7 týdnů |
+| 3 | Úkoly a pohledy | úkoly v aplikaci, notifikace, pohledy na úkoly, tabulka, kanban, kalendář | 3–4 týdny |
 | 4 | Synchronizace | sync engine, WebDAV (primární), S3, historie verzí | 4–6 týdnů |
-| 5 | iOS a iPadOS | aplikace pro iPhone a iPad, sdílení, widgety, Zkratky | 5–6 týdnů |
+| 5 | iOS a iPadOS | aplikace pro iPhone a iPad, sdílení, widgety, Zkratky, hlasové poznámky, kresby Apple Pencil | 5–6 týdnů |
 | — | **Interní používání** | Note62 jako jediná aplikace na poznámky během vývoje | – |
 | 6 | Headless `note62d` | MCP server, iCal, sync server | 3–4 týdny |
-| 7 | Agent | panel agenta, ACP, přímá API, MCP v aplikaci, přímá verze pro Mac | 4–6 týdnů |
+| 7 | Agent a AI | panel agenta, ACP, přímá API, MCP v aplikaci, AI v zařízení, sémantické hledání, OCR, přímá verze pro Mac | 4–6 týdnů |
 | 8 | Vydání | App Store, TestFlight, web note62.com, přímá verze, dokumentace | 2–3 týdny |
-| 9 | Další rozšíření | export do Připomínek/Kalendáře, editor témat, Handoff, Apple Watch … | průběžně |
+| 9 | Další rozšíření | CloudKit, export do Připomínek/Kalendáře, editor témat, Handoff … | průběžně |
 
 Oproti původnímu pořadí (0 prototypy → 1 Mac → 2 sync → 3 iOS → 4 přílohy → 5 úkoly → 6 agent):
 
@@ -30,6 +30,7 @@ Oproti původnímu pořadí (0 prototypy → 1 Mac → 2 sync → 3 iOS → 4 p�
 - **Přílohy patří do Mac MVP** – bez obrázků a PDF nejde aplikace používat naostro.
 - **Úkoly před synchronizací** – sync se pak testuje na vaultu s úkoly, opakováním a přílohami.
 - **Headless před agentem** – je menší, staví jen na jádru a syncu a jeho MCP server agent v aplikaci znovu použije.
+- **Zamčené poznámky brzy** – šifrovací jádro (LockKit) vzniká s jádrem ve fázi 1, UI v Mac MVP. Na formátu zamčeného souboru pak stojí synchronizace, historie verzí i index, takže ho není dobré přidávat dodatečně.
 
 ## Fáze 0 – Základ a prototypy
 
@@ -63,6 +64,7 @@ Pořadí: P1 a P2 první (jádro uživatelského zážitku), P3 a P5 paralelně,
 | MarkdownKit | tokenizér pro zvýraznění, parser rozšíření (wikilinky, embedy, callouty, tagy, badge, `%%`), rozlišení odkazů |
 | IndexKit | SQLite + FTS5, inkrementální indexace, dotazy pro hledání, zpětné odkazy, tagy |
 | TasksKit | gramatika úkolů (07), opakování, pohledy, úprava řádku úkolu v souboru |
+| LockKit | formát `.n62lock`, šifrování a dešifrování, klíče a jejich přebalení, KDF, testovací vektory ([16](16-zamcene-poznamky.md)) |
 
 CLI `n62` (Mac i Linux) jako testovací nástroj a základ headless:
 
@@ -71,6 +73,7 @@ n62 index <vault>            # postaví index, vypíše statistiku a chyby
 n62 search <vault> "dotaz"   # fulltext
 n62 tasks <vault> today      # pohledy na úkoly
 n62 links <vault> --broken   # nevyřešené odkazy
+n62 lock|unlock <soubor>     # zamčení a odemčení poznámky (test formátu)
 ```
 
 - Testy: gramatika úkolů a opakování (konce měsíců, přestupné roky, časová pásma), rozlišení odkazů, přejmenování s úpravou odkazů, výkon indexace.
@@ -90,14 +93,16 @@ Pořadí uvnitř fáze:
 7. Karty, historie zpět/vpřed, osnova.
 8. Denní poznámky, šablony, export PDF/HTML, tisk.
 9. ThemeKit: vestavěná témata (Note62, Papír, Vysoký kontrast), světlý a tmavý režim.
+10. Zamčené poznámky: zamknutí poznámky a složky, odemknutí Touch ID / heslem, automatické zamknutí, klíč pro obnovení, vyloučení z indexu, Spotlightu a agenta.
 
 **Hotovo, když:** se na Macu dá celý den psát v reálném vaultu bez jiné aplikace (zatím bez úkolů a synchronizace) a interní build jde přes TestFlight pro macOS.
 
-## Fáze 3 – Úkoly
+## Fáze 3 – Úkoly a pohledy
 
 - Úkoly v editoru: kroužky, stavy, ⌘Enter, `done:`, opakování, popover s datem a časem, našeptávání `every` a `#`.
 - Pohledy v levém panelu, blok ` ```tasks ` v náhledu, úpravy úkolu přímo v pohledu.
 - Notifikace s akcemi (Hotovo, Odložit, Zítra).
+- ViewsKit ([18](18-pohledy.md)): tabulkový pohled nad frontmatterem s úpravou hodnot, kanban úkolů a poznámek, kalendář úkolů s přetahováním termínů, blok ` ```view `.
 
 **Hotovo, když:** pohledy odpovídají testovacím scénářům ve `Fixtures` a notifikace chodí ve správný čas, i u opakovaných úkolů a po změně časového pásma.
 
@@ -117,6 +122,8 @@ Pořadí uvnitř fáze:
 - Editor a náhled z EditorKit / PreviewKit (iOS část prototypu P1).
 - Synchronizace na pozadí, notifikace, fotoaparát a skenování dokumentů.
 - Share extension a web clipper, widgety Dnes a Rychlé zachycení, App Intents, Spotlight.
+- Zamčené poznámky s Face ID, rozostření v přepínači aplikací.
+- Hlasové poznámky s přepisem v zařízení, kresby Apple Pencil ([05](05-prilohy.md), [17](17-hledani-a-ai.md)).
 
 **Hotovo, když:** iPhone a iPad pokryjí denní práci (zápis, úkoly, rychlé zachycení, čtení) a jsou v TestFlightu.
 
@@ -134,13 +141,15 @@ Po fázi 5 se Note62 stane jedinou aplikací na poznámky během vývoje (na Mac
 
 Výjimka z pořadí: **iCal a MCP jen pro čtení jdou udělat hned po fázi 3** nad vaultem ve složce (varianta C), pokud budou chybět dřív.
 
-## Fáze 7 – Agent
+## Fáze 7 – Agent a AI
 
 1. Panel agenta s přímým API (Claude) a návrhy úprav s diffem a schválením.
 2. ACP klient: lokálně přes stdio (přímá verze), vzdáleně přes `note62-bridge` / headless.
 3. MCP server Note62 v aplikaci (sdílí nástroje s headless).
 4. Další poskytovatelé (OpenAI, Gemini, GitHub Models, Ollama).
-5. Přímá verze pro Mac: Sparkle, notarizace, DMG.
+5. AI v zařízení (Apple Foundation Models): rychlé akce nad poznámkou a výběrem.
+6. Sémantické hledání (embeddingy v zařízení, hybridní řazení, režim `semantic` v MCP) a OCR obrázků a PDF ([17](17-hledani-a-ai.md)).
+7. Přímá verze pro Mac: Sparkle, notarizace, DMG.
 
 ## Fáze 8 – Vydání
 
@@ -151,7 +160,7 @@ Výjimka z pořadí: **iCal a MCP jen pro čtení jdou udělat hned po fázi 3**
 
 ## Fáze 9 – Další rozšíření
 
-Bez pevného pořadí, podle zkušenosti z používání: adaptér CloudKit (`CKSyncEngine`), export do Připomínek a Kalendáře, editor témat a sdílení témat, Handoff, Quick Note na Macu, notifikace z headless, webové rozhraní headless, Apple Watch, export složky jako web, vim režim.
+Bez pevného pořadí, podle zkušenosti z používání (nápady mimo realizaci jsou zvlášť v [19](19-napady.md)): adaptér CloudKit (`CKSyncEngine`), export do Připomínek a Kalendáře, editor témat a sdílení témat, Handoff, Quick Note na Macu, notifikace z headless, webové rozhraní headless.
 
 ## Jak se pracuje
 
