@@ -127,8 +127,10 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         guard wd >= 0 else {
             throw VaultError.io(path: absolute(relative), message: "inotify_add_watch failed: \(errno)")
         }
-        // The same folder reached by another path gets the same wd; never overwrite the path of a watch.
-        if watches[wd] == nil { watches[wd] = relative }
+        // The same inode always gets the same wd. The path of the *latest* walk wins: after a rename or a
+        // `RENAME_EXCHANGE` the old mapping is stale. (Within one walk `visited` already prevents a folder
+        // reachable by two paths, e.g. a bind mount, from being armed twice.)
+        watches[wd] = relative
         let names = (try? FileManager.default.contentsOfDirectory(atPath: absolute(relative))) ?? []
         for name in names {
             let child = VaultPath.join(relative, name)
@@ -205,14 +207,29 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         defer { lock.unlock() }
         guard running, let sink else { return }
         var changes: [VaultChange] = []
-        for event in events { handle(event, into: &changes) }
+        // Two phases: first everything that goes away (disarm), only then the arming of folders that
+        // appeared. A batch can contain both for the same path (`RENAME_EXCHANGE` of two folders, a folder
+        // deleted and created again): arming first and disarming afterwards would drop the new watches.
+        var foldersToArm: [String] = []
+        for event in events { handle(event, into: &changes, foldersToArm: &foldersToArm) }
+        var armed = Set<String>()
+        for path in foldersToArm where armed.insert(path).inserted {
+            var visited = Set<String>()
+            do {
+                try arm(path, visited: &visited)
+            } catch {
+                // Cannot watch the new folder (watch limit): poll the whole vault from now on.
+                degradeToPolling()
+                changes.append(.rescan)
+            }
+        }
         // Delivered while holding the lock would risk a deadlock if the handler calls `stop`.
         lock.unlock()
         sink.deliver(changes)
         lock.lock()
     }
 
-    private func handle(_ event: RawEvent, into changes: inout [VaultChange]) {
+    private func handle(_ event: RawEvent, into changes: inout [VaultChange], foldersToArm: inout [String]) {
         if event.mask & UInt32(IN_Q_OVERFLOW) != 0 {
             // Events were lost. Re-arm everything first (so nothing is missed while the consumer compares),
             // then ask the consumer for a full comparison.
@@ -249,14 +266,7 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
             return
         }
         if event.mask & UInt32(IN_CREATE | IN_MOVED_TO) != 0 {
-            var visited = Set<String>()
-            do {
-                try arm(path, visited: &visited)
-            } catch {
-                // Cannot watch the new folder (watch limit): poll the whole vault from now on.
-                degradeToPolling()
-                changes.append(.rescan)
-            }
+            foldersToArm.append(path)
             changes.append(.subtreeChanged(path))
         } else if event.mask & UInt32(IN_MOVED_FROM | IN_DELETE) != 0 {
             disarm(under: path)

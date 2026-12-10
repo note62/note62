@@ -30,14 +30,14 @@ public struct Vault: Sendable {
     public let rootURL: URL
     public let manifest: VaultManifest
     public let ignoreRules: IgnoreRules
-    /// Identity (device + inode) of the root folder at the time it was opened, see ``verifyRoot()``.
-    let rootIdentity: RootIdentity
+    /// Open descriptor of the root folder, shared by all copies of this value, see ``verifyRoot()``.
+    let rootHandle: RootHandle
 
     public var id: UUID { manifest.vaultID }
     public var name: String { manifest.name }
 
-    init(rootURL: URL, manifest: VaultManifest, ignoreRules: IgnoreRules, rootIdentity: RootIdentity) {
-        self.rootIdentity = rootIdentity
+    init(rootURL: URL, manifest: VaultManifest, ignoreRules: IgnoreRules, rootHandle: RootHandle) {
+        self.rootHandle = rootHandle
         self.rootURL = rootURL
         self.manifest = manifest
         self.ignoreRules = ignoreRules
@@ -64,7 +64,7 @@ public struct Vault: Sendable {
             throw VaultError.notFound(root.path)
         }
         guard isDirectory.boolValue else { throw VaultError.invalidPath(root.path) }
-        guard let identity = RootIdentity.read(path: root.path) else { throw VaultError.vaultRootChanged(root.path) }
+        guard let handle = RootHandle(path: root.path) else { throw VaultError.vaultRootChanged(root.path) }
 
         let metadata = root.appendingPathComponent(metadataFolderName, isDirectory: true)
         let manifestURL = metadata.appendingPathComponent("vault.json")
@@ -92,7 +92,7 @@ public struct Vault: Sendable {
             }
         }
         let rules = ignore ?? IgnoreRules(patterns: readIgnorePatterns(in: metadata))
-        return Vault(rootURL: root, manifest: manifest, ignoreRules: rules, rootIdentity: identity)
+        return Vault(rootURL: root, manifest: manifest, ignoreRules: rules, rootHandle: handle)
     }
 
     /// Reads the manifest of an existing vault. An empty or half-written file (another opener is just
@@ -150,19 +150,21 @@ public struct Vault: Sendable {
     // MARK: Root identity
 
     /// Checks that the vault folder is still the folder that was opened: `lstat` of the root path must report
-    /// a real folder (not a symbolic link) with the same device and inode. Every operation on content and every
+    /// a real folder (not a symbolic link) with the same device and inode as the descriptor that is kept open
+    /// since ``open(at:ignore:)``. Holding the descriptor keeps the original inode allocated, so a deleted and
+    /// recreated folder can never get the same inode number (file systems recycle them at once otherwise). Every operation on content and every
     /// scan calls this first, so a vault that was moved away and replaced by another folder or a symbolic link
     /// is refused instead of being followed to wherever the link points.
     ///
-    /// Remaining window: the check and the following file operation are two system calls, so an attacker who
-    /// can write to the vault's *parent* folder and wins that race could still swap the root in between.
-    /// Closing it needs `openat` with `O_NOFOLLOW` on every path component from a descriptor of the root, which
-    /// Foundation's file APIs do not offer; the same applies to the per-component symbolic link check in
-    /// ``url(for:)``.
+    /// Moves and trash operations are done with `renameat` relative to that descriptor, so they cannot be
+    /// redirected by swapping the root path after the check. Reads, writes and folder creation still go
+    /// through Foundation's path based APIs: for them the check and the operation are two system calls, and an
+    /// attacker who can write to the vault's *parent* folder and wins that race could swap the root in between
+    /// (the same applies to the per-component symbolic link check in ``url(for:)``).
     ///
     /// - Throws: ``VaultError/vaultRootChanged(_:)``.
     public func verifyRoot() throws {
-        guard RootIdentity.read(path: rootURL.path) == rootIdentity else {
+        guard RootIdentity.read(path: rootURL.path) == rootHandle.identity else {
             throw VaultError.vaultRootChanged(rootURL.path)
         }
     }
@@ -234,6 +236,28 @@ struct RootIdentity: Equatable, Sendable {
         return RootIdentity(
             device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(truncatingIfNeeded: info.st_ino))
     }
+}
+
+/// Keeps the root folder open. A class so that every copy of the (struct) ``Vault`` shares one descriptor, which
+/// is closed when the last copy goes away.
+final class RootHandle: @unchecked Sendable {
+    let descriptor: Int32
+    let identity: RootIdentity
+
+    init?(path: String) {
+        let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        var info = stat()
+        guard fstat(fd, &info) == 0 else {
+            close(fd)
+            return nil
+        }
+        descriptor = fd
+        identity = RootIdentity(
+            device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(truncatingIfNeeded: info.st_ino))
+    }
+
+    deinit { close(descriptor) }
 }
 
 /// Kind of a file system item as seen by `lstat` (links are not followed).

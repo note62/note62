@@ -84,7 +84,8 @@ enum AtomicFile {
 
     private static func publishUnderLock(temporary: URL, destination: URL) throws -> Bool {
         let lockPath = destination.path + ".lock"
-        guard try acquireLock(at: lockPath, destination: destination) else { return false }
+        let appeared = { FileKind.of(path: destination.path) != .missing }
+        guard try acquireLock(at: lockPath, shouldGiveUp: appeared) else { return false }
         defer { unlink(lockPath) }
         if FileKind.of(path: destination.path) != .missing { return false }
         guard rename(temporary.path, destination.path) == 0 else {
@@ -94,8 +95,18 @@ enum AtomicFile {
         return true
     }
 
-    /// Takes the creation lock. Returns `false` when the destination appeared while waiting (nothing left to do).
-    private static func acquireLock(at lockPath: String, destination: URL) throws -> Bool {
+    /// Runs `body` while holding the lock file `lockPath` (`O_CREAT | O_EXCL`). Waiting is bounded and a lock
+    /// older than ``staleLockAge`` is taken over; if the lock cannot be taken the error is thrown.
+    static func withLock<T>(at lockPath: String, _ body: () throws -> T) throws -> T {
+        guard try acquireLock(at: lockPath, shouldGiveUp: { false }) else {
+            throw VaultError.io(path: lockPath, message: "lock not acquired")
+        }
+        defer { unlink(lockPath) }
+        return try body()
+    }
+
+    /// Takes the lock. Returns `false` when `shouldGiveUp` says the work became unnecessary while waiting.
+    private static func acquireLock(at lockPath: String, shouldGiveUp: () -> Bool) throws -> Bool {
         for _ in 0..<lockAttempts {
             let descriptor = open(lockPath, O_WRONLY | O_CREAT | O_EXCL, 0o644)
             if descriptor >= 0 {
@@ -105,12 +116,12 @@ enum AtomicFile {
             guard errno == EEXIST else {
                 throw VaultError.io(path: lockPath, message: String(cString: strerror(errno)))
             }
-            if FileKind.of(path: destination.path) != .missing { return false }
+            if shouldGiveUp() { return false }
             if isStale(lockPath) { unlink(lockPath) } else { Thread.sleep(forTimeInterval: lockRetryDelay) }
         }
         // Waited long enough: the holder is alive but slow. Prefer the manifest if it exists by now.
-        if FileKind.of(path: destination.path) != .missing { return false }
-        throw VaultError.io(path: lockPath, message: "timed out waiting for the creation lock")
+        if shouldGiveUp() { return false }
+        throw VaultError.io(path: lockPath, message: "timed out waiting for the lock")
     }
 
     private static func isStale(_ path: String) -> Bool {
@@ -209,34 +220,73 @@ extension Vault {
 
     // MARK: Move, rename, trash
 
-    /// Moves or renames a file or folder. Fails when the destination exists (except for a change of letter
-    /// case on a case-insensitive volume) or lies inside the source. Missing destination folders are created.
+    /// Moves or renames a file or folder. Fails with ``VaultError/alreadyExists(_:)`` when the destination
+    /// exists (except for a change of letter case of the same item on a case-insensitive volume) or lies inside
+    /// the source. Missing destination folders are created.
+    ///
+    /// The rename is atomic and never replaces: of several concurrent moves to one destination exactly one
+    /// succeeds, the others fail and keep their source (see ``AtomicMove``). Across file systems (a mount
+    /// point inside the vault) it fails with ``VaultError/io(path:message:)`` (`EXDEV`).
     public func move(from source: String, to destination: String) throws {
         let from = try url(for: source)
         let to = try url(for: destination)
-        guard FileKind.of(path: from.path) != .missing else { throw VaultError.notFound(source) }
+        let kind = FileKind.of(path: from.path)
+        guard kind != .missing else { throw VaultError.notFound(source) }
         if VaultPath.isDescendant(destination, of: source) { throw VaultError.invalidPath(destination) }
-        if FileKind.of(path: to.path) != .missing && !Self.isSameItem(from, to) {
-            throw VaultError.alreadyExists(destination)
-        }
         try createFolders(for: to.deletingLastPathComponent())
-        try moveItem(from, to)
+        let fromRelative = try VaultPath.validatedComponents(source).joined(separator: "/")
+        let toRelative = try VaultPath.validatedComponents(destination).joined(separator: "/")
+        do {
+            if FileKind.of(path: to.path) != .missing {
+                guard Self.isSameItem(from, to) else { throw VaultError.alreadyExists(destination) }
+                try AtomicMove.renameSameItem(root: rootHandle.descriptor, from: fromRelative, to: toRelative)
+            } else {
+                try AtomicMove.renameWithoutReplacing(
+                    root: rootHandle.descriptor, from: fromRelative, to: toRelative, isDirectory: kind == .directory,
+                    lockPath: moveLockPath)
+            }
+        } catch let failure as POSIXFailure {
+            throw mapMoveFailure(failure, source: source, destination: destination)
+        }
+    }
+
+    private var moveLockPath: String { rootURL.path + "/" + Self.metadataFolderName + "/move.lock" }
+
+    private func mapMoveFailure(_ failure: POSIXFailure, source: String, destination: String) -> VaultError {
+        switch failure.code {
+        case EEXIST, ENOTEMPTY: return .alreadyExists(destination)
+        case ENOENT: return .notFound(source)
+        default: return .io(path: source, message: failure.message)
+        }
     }
 
     /// Moves a file or folder into `.trash/` at the vault root, keeping its relative path
     /// (`Notes/a.md` becomes `.trash/Notes/a.md`); a name collision gets a numeric suffix
-    /// (`a 2.md`). Returns the path inside the trash, relative to the vault root.
+    /// (`a 2.md`). Returns the path inside the trash, relative to the vault root. Like ``move(from:to:)`` the
+    /// rename is atomic and never replaces; losing a race for a trash name just picks the next free one.
     @discardableResult
     public func moveToTrash(_ path: String) throws -> String {
         let source = try url(for: path)
-        guard FileKind.of(path: source.path) != .missing else { throw VaultError.notFound(path) }
+        let kind = FileKind.of(path: source.path)
+        guard kind != .missing else { throw VaultError.notFound(path) }
         let parts = try VaultPath.validatedComponents(path)
         try requireUsableTrash()
-        let target = try trashTarget(for: parts)
-        let destination = try resolve(target, allowTrash: true)
-        try createFolders(for: destination.deletingLastPathComponent())
-        try moveItem(source, destination)
-        return target
+        for _ in 0..<Self.maximumTrashAttempts {
+            let target = try trashTarget(for: parts)
+            let destination = try resolve(target, allowTrash: true)
+            try createFolders(for: destination.deletingLastPathComponent())
+            do {
+                try AtomicMove.renameWithoutReplacing(
+                    root: rootHandle.descriptor, from: parts.joined(separator: "/"), to: target,
+                    isDirectory: kind == .directory, lockPath: moveLockPath)
+                return target
+            } catch let failure as POSIXFailure where failure.code == EEXIST || failure.code == ENOTEMPTY {
+                continue  // someone took this name meanwhile: look for the next free one
+            } catch let failure as POSIXFailure {
+                throw mapMoveFailure(failure, source: path, destination: target)
+            }
+        }
+        throw VaultError.noFreeName(parts.joined(separator: "/"))
     }
 
     /// Path inside `.trash/` for the item. An existing item with the same name, or an existing *file* where a
@@ -283,14 +333,6 @@ extension Vault {
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
         return ext.isEmpty || base.isEmpty ? "\(name) \(counter)" : "\(base) \(counter).\(ext)"
-    }
-
-    private func moveItem(_ from: URL, _ to: URL) throws {
-        do {
-            try FileManager.default.moveItem(at: from, to: to)
-        } catch {
-            throw VaultError.io(from.path, error)
-        }
     }
 
     private static func isSameItem(_ a: URL, _ b: URL) -> Bool {
