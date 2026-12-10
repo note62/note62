@@ -40,6 +40,10 @@ public struct MarkdownTokenizer: Sendable {
         var contentLength: Int
         var startState = BlockState()
         var endState = BlockState()
+        var kind = LineKind.blank
+        var insideFence = false
+        var continuesParagraph = false
+        var matched = 0
         /// Relative to the start of the line.
         var tokens: [Token] = []
     }
@@ -69,6 +73,40 @@ public struct MarkdownTokenizer: Sendable {
 
     /// All tokens of the text, ordered by start, outer before inner.
     public var tokens: [Token] { absoluteTokens(of: lines.indices) }
+
+    /// What `MarkdownDocument` needs to know about each line, from the scan that produced the tokens.
+    struct LineInfo {
+        /// UTF-16 offset of the start of the line.
+        var start: Int
+        /// Length with the line terminator.
+        var length: Int
+        /// Length without the line terminator.
+        var contentLength: Int
+        var kind: LineKind
+        /// The line starts inside a `%%` comment.
+        var commentAtStart: Bool
+        /// The line is a line of a fenced code block that was opened before (content or closing fence).
+        var insideFence: Bool
+        /// The line is a paragraph line that continues the paragraph or list item text of the line before.
+        var continuesParagraph: Bool
+        /// How many containers (quotes, list items) of the line before the line continues.
+        var matched: Int
+        /// The number of containers open after the line.
+        var stackDepth: Int
+    }
+
+    var lineInfos: [LineInfo] {
+        lines.indices.map {
+            LineInfo(
+                start: starts[$0], length: lines[$0].length, contentLength: lines[$0].contentLength,
+                kind: lines[$0].kind, commentAtStart: lines[$0].startState.comment,
+                insideFence: lines[$0].insideFence, continuesParagraph: lines[$0].continuesParagraph,
+                matched: lines[$0].matched, stackDepth: lines[$0].endState.stack.count)
+        }
+    }
+
+    /// The text as UTF-16 code units.
+    var codeUnits: [UInt16] { units }
 
     /// The tokens that intersect `range` (UTF-16 offsets).
     public func tokens(in range: Range<Int>) -> [Token] {
@@ -215,6 +253,11 @@ public struct MarkdownTokenizer: Sendable {
         }
         lines[i].startState = incoming
         lines[i].endState = scanner.state
+        lines[i].kind = result.kind
+        lines[i].insideFence = result.insideFence
+        lines[i].matched = result.matched
+        // The same test the scanner uses to see whether a block goes on in the next line.
+        lines[i].continuesParagraph = result.kind == .text && result.matchedAll && !result.openedContainer
         lines[i].tokens = raw.map(\.token)
         return (scanner.state, result.openComment)
     }

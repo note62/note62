@@ -465,10 +465,18 @@ func labelEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ spans: CodeSpans) -> Int? 
     return nil
 }
 
-/// The `(destination "title")` that starts at `open` (the `(`): the range of the destination without `<>` and the
-/// end (exclusive) after the `)`. Parentheses inside `<...>` and in quoted titles do not count, escaped ones and
-/// balanced ones in a plain destination do.
-func linkDestination(_ s: Scalars, _ open: Int, _ hi: Int) -> (target: Range<Int>, end: Int)? {
+/// The parts of `(destination "title")`, see `linkDestination`.
+struct LinkDestination {
+    var target: Range<Int>
+    var title: Range<Int>?
+    /// End (exclusive) after the `)`.
+    var end: Int
+}
+
+/// The `(destination "title")` that starts at `open` (the `(`): the range of the destination without `<>`, the
+/// range of the title without its quotes (nil without a title) and the end (exclusive) after the `)`. Parentheses
+/// inside `<...>` and in quoted titles do not count, escaped ones and balanced ones in a plain destination do.
+func linkDestination(_ s: Scalars, _ open: Int, _ hi: Int) -> LinkDestination? {
     var j = open + 1
     while j < hi, isSpace(s[j]) { j += 1 }
     guard let target = j < hi && s[j] == "<" ? angleDestination(s, j, hi) : plainDestination(s, j, hi) else {
@@ -477,13 +485,15 @@ func linkDestination(_ s: Scalars, _ open: Int, _ hi: Int) -> (target: Range<Int
     j = target.end
     let afterTarget = j
     while j < hi, isSpace(s[j]) { j += 1 }
+    var title: Range<Int>?
     if j > afterTarget, j < hi, s[j] == "\"" || s[j] == "'" || s[j] == "(" {
         guard let titleEnd = titleEnd(s, j, hi) else { return nil }
+        title = (j + 1)..<(titleEnd - 1)
         j = titleEnd
         while j < hi, isSpace(s[j]) { j += 1 }
     }
     guard j < hi, s[j] == ")" else { return nil }
-    return (target.range, j + 1)
+    return LinkDestination(target: target.range, title: title, end: j + 1)
 }
 
 /// `<destination>` starting at `open`: the range inside the brackets and the index after `>`.

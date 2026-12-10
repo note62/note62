@@ -46,6 +46,7 @@ struct LineScanner {
         let openCount = state.stack.count
         let matched = matchContainers(&cursor)
         out.matchedAll = matched == openCount
+        out.matched = matched
 
         // Inside fenced code: the fence ends with its container or with a closing fence.
         if let open = state.fence {
@@ -200,6 +201,7 @@ struct LineScanner {
 
     private mutating func fencedLine(_ open: Fence, _ cursor: Cursor) {
         out.kind = .code
+        out.insideFence = true
         let next = skipSpaces(s, cursor)
         out.tokens.append(RawToken(kind: .codeBlock, lo: cursor.index, hi: toLineEnd))
         if next.column - cursor.column < 4, closesFence(s, from: next.index, (open.char, open.length)) {

@@ -74,6 +74,10 @@ struct LineScan {
     var matchedAll = true
     /// Scalar index of the `%%` that opened the comment that is still open at the end of the line.
     var openComment: Int?
+    /// The line is inside a fenced code block that was opened on an earlier line.
+    var insideFence = false
+    /// How many of the containers that were open before this line it continues.
+    var matched = 0
 }
 
 // MARK: Scalar helpers
