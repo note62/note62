@@ -1,0 +1,181 @@
+import Crypto
+import Foundation
+import MarkdownKit
+import TasksKit
+import VaultKit
+
+/// Keys under which paths and names are compared (docs/02): NFC, and for names also case folded.
+enum Keys {
+    /// Path key: NFC (names are case sensitive on most volumes, so is the key).
+    static func path(_ path: String) -> String { VaultPath.normalized(path) }
+
+    /// The name of a file without `.md`.
+    static func stripNoteExtension(_ name: String) -> String {
+        guard name.unicodeScalars.count > 3, name.lowercased().hasSuffix(".md") else { return name }
+        return String(String.UnicodeScalarView(name.unicodeScalars.dropLast(3)))
+    }
+
+    /// Folded key of a path without the `.md` extension.
+    static func fold(path: String) -> String { VaultPath.folded(stripNoteExtension(path)) }
+
+    /// Folded key of the last component of a path or reference, without `.md`.
+    static func name(of path: String) -> String {
+        VaultPath.folded(stripNoteExtension(VaultPath.name(of: path)))
+    }
+
+    /// Folded key of a file name as is (attachments keep their extension).
+    static func fileName(of path: String) -> String { VaultPath.folded(VaultPath.name(of: path)) }
+
+    static func isNote(_ path: String) -> Bool { (path as NSString).pathExtension.lowercased() == "md" }
+
+    static func attachmentKind(_ path: String) -> String {
+        switch (path as NSString).pathExtension.lowercased() {
+        case "png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "heif", "avif", "bmp", "tiff", "tif": return "image"
+        case "pdf": return "pdf"
+        case "mp3", "m4a", "wav", "flac", "ogg", "aac", "aiff": return "audio"
+        case "mp4", "mov", "m4v", "webm", "mkv": return "video"
+        default: return "other"
+        }
+    }
+}
+
+func sha256Hex(_ data: Data) -> String {
+    let digits = Array("0123456789abcdef".utf8)
+    var output: [UInt8] = []
+    output.reserveCapacity(64)
+    for byte in SHA256.hash(data: data) {
+        output.append(digits[Int(byte >> 4)])
+        output.append(digits[Int(byte & 0x0F)])
+    }
+    return String(bytes: output, encoding: .utf8) ?? ""
+}
+
+/// What indexing needs to know about one task line.
+struct ParsedTask: Sendable {
+    var item: TaskItem
+    var parentLine: Int?
+    var subtaskCount: Int
+    var completedSubtaskCount: Int
+}
+
+struct ParsedLink: Sendable {
+    var kind: IndexedLinkKind
+    var target: String
+    var heading: String?
+    var blockID: String?
+    var line: Int
+    /// Wikilinks and embeds: points to a note rather than to a file.
+    var pointsToNote: Bool
+}
+
+struct ParsedTag: Sendable {
+    var key: String
+    var name: String
+    var line: Int
+}
+
+/// A note read, hashed and parsed, ready to be written. Holds no references to the file system.
+struct ParsedNote: Sendable {
+    var path: String
+    var mtime: Double
+    var size: Int
+    var hash: String
+    var title: String
+    var frontmatterJSON: String?
+    var frontmatterProblem: String?
+    var aliases: [String]
+    var body: String
+    var headings: [IndexedHeading]
+    var links: [ParsedLink]
+    var tags: [ParsedTag]
+    var tasks: [ParsedTask]
+}
+
+enum NoteParser {
+    /// Parses the note. Never fails: whatever is not valid is plain text (MarkdownKit).
+    static func parse(text: String, path: String, mtime: Double, size: Int, hash: String) -> ParsedNote {
+        let document = MarkdownDocument(text)
+        let headings = document.headings.map {
+            IndexedHeading(level: $0.level, text: $0.text.precomposedStringWithCanonicalMapping, line: $0.location.line)
+        }
+        let fileName = Keys.stripNoteExtension(VaultPath.name(of: path))
+        let title =
+            document.frontmatter?.title
+            ?? headings.first(where: { $0.level == 1 })?.text
+            ?? fileName
+        var tags = document.tags.map {
+            ParsedTag(key: $0.key.precomposedStringWithCanonicalMapping, name: $0.name, line: $0.location.line)
+        }
+        if let frontmatter = document.frontmatter {
+            let line = frontmatter.entries.last { $0.key == "tags" }?.line ?? 0
+            tags += frontmatter.tags.map {
+                ParsedTag(key: $0.lowercased().precomposedStringWithCanonicalMapping, name: $0, line: line)
+            }
+        }
+        return ParsedNote(
+            path: path, mtime: mtime, size: size, hash: hash,
+            title: title.precomposedStringWithCanonicalMapping,
+            frontmatterJSON: document.frontmatter.flatMap(frontmatterJSON),
+            frontmatterProblem: document.frontmatter?.error.map {
+                "line \($0.line), column \($0.column): \($0.message)"
+            },
+            aliases: document.frontmatter?.aliases ?? [],
+            body: text.precomposedStringWithCanonicalMapping,
+            headings: headings, links: links(of: document), tags: tags, tasks: tasks(in: text))
+    }
+
+    private static func links(of document: MarkdownDocument) -> [ParsedLink] {
+        var result: [ParsedLink] = []
+        for link in document.links where !link.isExternal {
+            let target = link.target.trimmingCharacters(in: .whitespaces)
+            if target.isEmpty && link.heading == nil && link.blockID == nil { continue }
+            let kind: IndexedLinkKind
+            switch link.kind {
+            case .wikilink: kind = .wikilink
+            case .embed: kind = .embed
+            case .markdown: kind = .markdown
+            case .image: kind = .image
+            }
+            result.append(
+                ParsedLink(
+                    kind: kind, target: target, heading: link.heading, blockID: link.blockID,
+                    line: link.location.line, pointsToNote: link.targetKind == .note))
+        }
+        return result
+    }
+
+    private static func tasks(in text: String) -> [ParsedTask] {
+        let items = TaskItem.parseAll(in: text)
+        return items.map { item in
+            ParsedTask(
+                item: item,
+                parentLine: item.parentIndex.flatMap { items.indices.contains($0) ? items[$0].lineNumber : nil },
+                subtaskCount: item.subtaskCount, completedSubtaskCount: item.completedSubtaskCount)
+        }
+    }
+
+    // MARK: Frontmatter as JSON
+
+    private static func frontmatterJSON(_ frontmatter: Frontmatter) -> String? {
+        var object: [String: Any] = [:]
+        for entry in frontmatter.entries { object[entry.key] = json(entry.value) }
+        guard JSONSerialization.isValidJSONObject(object),
+            let data = try? JSONSerialization.data(
+                withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
+        else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private static func json(_ value: FrontmatterValue) -> Any {
+        switch value {
+        case .null: return NSNull()
+        case .string(let text): return text
+        case .integer(let number): return number
+        case .double(let number): return number.isFinite ? number : String(number)
+        case .bool(let flag): return flag
+        case .date(_, let source): return source
+        case .list(let items): return items.map(json)
+        case .map(let entries): return entries.mapValues(json)
+        }
+    }
+}

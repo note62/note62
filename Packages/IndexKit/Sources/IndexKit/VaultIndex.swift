@@ -1,0 +1,264 @@
+import Foundation
+import GRDB
+import VaultKit
+
+/// The SQLite index of one vault: notes, headings, links, tags, tasks, attachments and full text search
+/// (docs/01, "Index").
+///
+/// The index is a cache. It lives outside the vault (`Application Support/Note62/<vaultID>/index/`, see
+/// ``defaultDirectory(for:)``) and is rebuilt from the files whenever it is damaged, written by a build with
+/// another schema or by another vault. A `VaultIndex` is for **reading** (search, links, tags, tasks); the
+/// files are read and the database written by a ``VaultIndexer``, one per vault and process.
+///
+/// SQLite runs in WAL mode: one writer and any number of readers that never block each other. Every read
+/// method sees one consistent snapshot (a read transaction), also while the indexer commits.
+///
+/// ```swift
+/// let vault = try Vault.open(at: folder)
+/// let index = try VaultIndex.open(vault: vault)
+/// let indexer = VaultIndexer(vault: vault, index: index)
+/// try await indexer.sync()
+/// let hits = try await index.search("ukol")
+/// ```
+public final class VaultIndex: Sendable {
+    public enum OpenMode: Sendable, Equatable {
+        /// Creates, migrates and, when needed, rebuilds the database.
+        case readWrite
+        /// For processes that only read (a Share extension, a widget): never changes the database and throws
+        /// ``IndexError/unavailable(_:)`` when it is missing or cannot be used.
+        case readOnly
+    }
+
+    let pool: DatabasePool
+    /// The vault the index belongs to.
+    public let vaultID: UUID
+    /// The database file.
+    public let databaseURL: URL
+    /// True when ``open(vault:directory:mode:)`` found a database it could not use and created a new one.
+    public let wasRebuilt: Bool
+    /// Why the database was rebuilt (for the log).
+    public let rebuildReason: String?
+
+    init(pool: DatabasePool, vaultID: UUID, databaseURL: URL, rebuildReason: String?) {
+        self.pool = pool
+        self.vaultID = vaultID
+        self.databaseURL = databaseURL
+        self.wasRebuilt = rebuildReason != nil
+        self.rebuildReason = rebuildReason
+    }
+
+    static let databaseFileName = "index.sqlite"
+
+    /// `Application Support/Note62/<vaultID>/index/`. Only the files of the index are in it; the version history
+    /// (`../history/`) is never touched by rebuilding.
+    public static func defaultDirectory(for vaultID: UUID) throws -> URL {
+        let base = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        return
+            base
+            .appendingPathComponent("Note62", isDirectory: true)
+            .appendingPathComponent(vaultID.uuidString, isDirectory: true)
+            .appendingPathComponent("index", isDirectory: true)
+    }
+
+    /// Opens the index of `vault`.
+    ///
+    /// - Parameter directory: where the database lives; it must be dedicated to the index (a rebuild deletes
+    ///   `index.sqlite` and its `-wal` and `-shm` files there, nothing else). Defaults to
+    ///   ``defaultDirectory(for:)``.
+    /// - Throws: ``IndexError/missingCapability(_:)`` when this SQLite cannot do FTS5 with the
+    ///   `unicode61 remove_diacritics 2` tokenizer; ``IndexError/database(_:)`` for other failures (a full disk,
+    ///   no permission). A damaged or incompatible database is not an error in the read-write mode: it is
+    ///   deleted and created again (``wasRebuilt``).
+    public static func open(vault: Vault, directory: URL? = nil, mode: OpenMode = .readWrite) throws -> VaultIndex {
+        try checkCapabilities()
+        let folder = try directory ?? defaultDirectory(for: vault.id)
+        let file = folder.appendingPathComponent(databaseFileName)
+        if mode == .readOnly {
+            guard FileManager.default.fileExists(atPath: file.path) else {
+                throw IndexError.unavailable("the index does not exist yet")
+            }
+            do {
+                let pool = try attempt(file: file, vaultID: vault.id, mode: .readOnly)
+                return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil)
+            } catch let error as IndexError {
+                throw error
+            } catch {
+                throw IndexError.unavailable("\(error)")
+            }
+        }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            throw IndexError.database("cannot create \(folder.path): \(error.localizedDescription)")
+        }
+        do {
+            let pool = try attempt(file: file, vaultID: vault.id, mode: .readWrite)
+            return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil)
+        } catch {
+            guard isDamage(error) else { throw map(error) }
+            let reason = "\(error)"
+            deleteDatabase(at: file)
+            do {
+                let pool = try attempt(file: file, vaultID: vault.id, mode: .readWrite)
+                return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: reason)
+            } catch {
+                throw map(error)
+            }
+        }
+    }
+
+    /// Deletes every row (notes, links, tasks, identities, ...) in one transaction, keeping the schema. The next
+    /// ``VaultIndexer/sync(deep:)`` indexes everything again, all identities are new. This is "Rebuild index" in
+    /// the diagnostics.
+    public func erase() async throws {
+        try await write { db in
+            for table in [
+                "links", "tags", "headings", "aliases", "tasks", "notes_fts", "notes", "attachments", "issues",
+                "orphan_tasks", "removed_notes",
+            ] {
+                try db.execute(sql: "DELETE FROM \(table)")
+            }
+        }
+    }
+
+    // MARK: Opening
+
+    private struct Incompatible: Error, CustomStringConvertible {
+        var description: String
+    }
+
+    private static func attempt(file: URL, vaultID: UUID, mode: OpenMode) throws -> DatabasePool {
+        var configuration = Configuration()
+        configuration.label = "Note62.index"
+        configuration.busyMode = .timeout(10)
+        configuration.readonly = mode == .readOnly
+        configuration.prepareDatabase { db in
+            if !db.configuration.readonly { try db.execute(sql: "PRAGMA synchronous = NORMAL") }
+        }
+        let pool = try DatabasePool(path: file.path, configuration: configuration)
+        do {
+            try verify(pool, vaultID: vaultID, mode: mode)
+            return pool
+        } catch {
+            try? pool.close()
+            throw error
+        }
+    }
+
+    private static func verify(_ pool: DatabasePool, vaultID: UUID, mode: OpenMode) throws {
+        let check = try pool.read { db in try String.fetchOne(db, sql: "PRAGMA quick_check(1)") }
+        guard check == "ok" else { throw Incompatible(description: "integrity check failed: \(check ?? "?")") }
+        let migrator = Schema.migrator()
+        let ready: Bool = try pool.read { db in
+            if try migrator.hasBeenSuperseded(db) { throw Incompatible(description: "schema of a newer build") }
+            return try migrator.hasCompletedMigrations(db)
+        }
+        if !ready {
+            guard mode == .readWrite else { throw IndexError.unavailable("the schema is out of date") }
+            try migrator.migrate(pool)
+        }
+        let meta: [String: String] = try pool.read { db in
+            var result: [String: String] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT key, value FROM meta") { result[row["key"]] = row["value"] }
+            return result
+        }
+        if meta.isEmpty {
+            guard mode == .readWrite else { throw IndexError.unavailable("the index is empty") }
+            try pool.write { db in
+                for (key, value) in [
+                    "format": Schema.formatName, "contentVersion": String(Schema.contentVersion),
+                    "vaultID": vaultID.uuidString,
+                ] {
+                    try db.execute(sql: "INSERT INTO meta(key, value) VALUES (?, ?)", arguments: [key, value])
+                }
+            }
+            return
+        }
+        guard meta["format"] == Schema.formatName else { throw Incompatible(description: "not an index") }
+        guard meta["contentVersion"] == String(Schema.contentVersion) else {
+            throw Incompatible(description: "content version \(meta["contentVersion"] ?? "?")")
+        }
+        guard meta["vaultID"] == vaultID.uuidString else { throw Incompatible(description: "another vault") }
+    }
+
+    /// Whether the failure means "this file is no good" (as opposed to a full disk or a missing permission).
+    private static func isDamage(_ error: Error) -> Bool {
+        if error is Incompatible { return true }
+        guard let error = error as? DatabaseError else { return false }
+        switch error.resultCode.primaryResultCode {
+        case .SQLITE_CORRUPT, .SQLITE_NOTADB, .SQLITE_ERROR, .SQLITE_MISMATCH, .SQLITE_SCHEMA, .SQLITE_FORMAT:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func deleteDatabase(at file: URL) {
+        for suffix in ["", "-wal", "-shm"] {
+            try? FileManager.default.removeItem(atPath: file.path + suffix)
+        }
+    }
+
+    static func map(_ error: Error) -> IndexError {
+        if let error = error as? IndexError { return error }
+        if let error = error as? DatabaseError {
+            switch error.resultCode.primaryResultCode {
+            case .SQLITE_CORRUPT, .SQLITE_NOTADB: return .corrupted(error.description)
+            default: return .database(error.description)
+            }
+        }
+        return .database("\(error)")
+    }
+
+    // MARK: SQLite capabilities
+
+    /// FTS5 with the `unicode61 remove_diacritics 2` tokenizer is a must (ADR 0005); the system SQLite of old
+    /// Linux distributions may lack it. Checked once per process against an in-memory database.
+    private static let capabilityCheck: Result<Void, IndexError> = {
+        do {
+            let queue = try DatabaseQueue()
+            try queue.write { db in
+                try db.execute(
+                    sql: "CREATE VIRTUAL TABLE probe USING fts5(x, tokenize = 'unicode61 remove_diacritics 2')")
+                try db.execute(sql: "INSERT INTO probe(x) VALUES ('úkol')")
+                let found = try Int.fetchOne(db, sql: "SELECT count(*) FROM probe WHERE probe MATCH 'ukol'") ?? 0
+                guard found == 1 else { throw IndexError.missingCapability("remove_diacritics 2 does not work") }
+            }
+            return .success(())
+        } catch let error as IndexError {
+            return .failure(error)
+        } catch {
+            return .failure(.missingCapability("FTS5 is not available: \(error)"))
+        }
+    }()
+
+    static func checkCapabilities() throws {
+        try capabilityCheck.get()
+    }
+
+    // MARK: Database access
+
+    func read<T: Sendable>(_ body: @Sendable @escaping (Database) throws -> T) async throws -> T {
+        do {
+            return try await pool.read(body)
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func write<T: Sendable>(_ body: @Sendable @escaping (Database) throws -> T) async throws -> T {
+        do {
+            return try await pool.write(body)
+        } catch {
+            throw Self.map(error)
+        }
+    }
+}
+
+extension Database {
+    /// Executes a statement through the statement cache (compiled once per connection).
+    func run(_ sql: String, _ arguments: StatementArguments = StatementArguments()) throws {
+        try cachedStatement(sql: sql).execute(arguments: arguments)
+    }
+}
