@@ -1,0 +1,3 @@
+# Soubory v tomto vaultu se nesmí normalizovat (CRLF, BOM, chybějící koncový newline)
+*.md -text
+*.svg -text
