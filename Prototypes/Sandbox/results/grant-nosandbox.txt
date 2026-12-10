@@ -1,0 +1,4 @@
+grant: received folder <vault>
+grant: startAccessingSecurityScopedResource on opened URL -> true
+grant: OK opendir <vault>: 3 entries
+grant: bookmark saved (656 bytes) to ~/Library/Application Support/com.note62.proto.sandbox.off/vault.bookmark

@@ -68,4 +68,4 @@ Poskytovatel „Apple (v zařízení)“ přes framework Foundation Models: zdar
 ## Otevřené otázky
 
 - Jak dostat vault ke vzdálenému agentovi (pro iOS): `note62-bridge` se sync klientem (WebDAV/S3), nebo agent pracuje jen přes ACP `fs/*` metody a MCP server Note62 na telefonu (agent nemá vlastní kopii, všechno čte přes klienta)? Druhá varianta je čistší, ale funguje jen u agentů, kteří ACP `fs` opravdu používají.
-- Zda Mac App Store verze dovolí spustit CLI agenta (fáze 0). Pokud ne, App Store verze má jen přímá API a vzdálené agenty.
+- Mac App Store verze: `Process` ve sandboxu nespustí žádnou binárku mimo bundle (`process-exec*` zamítnut, ani s `inherit`), login shell tam PATH nenačte. Lokální CLI agent jde jen přes `NSUserUnixTask` a obalový skript, který uživatel povolí do `~/Library/Application Scripts/<bundle id>/`; agent pak běží mimo sandbox a přijetí v App Store review je neověřené. Základ App Store verze zůstává přímá API a vzdálené agenty. Podrobnosti: [ADR 0004](adr/0004-sandbox-agent.md).
