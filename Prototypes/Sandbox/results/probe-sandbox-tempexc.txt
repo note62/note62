@@ -1,0 +1,295 @@
+# SandboxProbe report 2026-12-10T18:07:02Z
+bundle id: com.note62.proto.sandbox.tempexc
+sandboxed (APP_SANDBOX_CONTAINER_ID): com.note62.proto.sandbox.tempexc
+PATH: (omitted)
+HOME: ~/Library/Containers/com.note62.proto.sandbox.tempexc/Data, real home: ~
+bookmark: resolved <vault> (stale=false)
+bookmark: startAccessingSecurityScopedResource -> true
+vault: <vault>
+
+=== parent process itself ===
+[parent] pid: 23446
+[parent] sandboxed: com.note62.proto.sandbox.tempexc
+[parent] HOME env: ~/Library/Containers/com.note62.proto.sandbox.tempexc/Data
+[parent] vault list: OK opendir <vault>: 3 entries
+[parent] vault read: OK read <vault>/note.md: 20 bytes
+[parent] vault write: OK write <vault>/written-by-23446.md
+[parent] home list: DENIED opendir ~: errno=1 (Operation not permitted)
+[parent] home read: DENIED open(r) ~/.gitconfig: errno=1 (Operation not permitted)
+[parent] home write: DENIED open(w) ~/n62-sandbox-probe-23446.tmp: errno=1 (Operation not permitted)
+[parent] dns: OK dns example.com
+[parent] tcp: OK tcp 1.1.1.1:443
+
+=== RPC agents over stdio ===
+--- outside bundle, no entitlements (<Prototypes/Sandbox>/build/ext)
+    exec: <Prototypes/Sandbox>/build/ext/n62-agent-plain 
+    LAUNCH FAILED: NSCocoaErrorDomain 4: The file “n62-agent-plain” doesn’t exist.
+--- outside bundle, sandbox+inherit (<Prototypes/Sandbox>/build/ext)
+    exec: <Prototypes/Sandbox>/build/ext/n62-agent-inherit 
+    LAUNCH FAILED: NSCocoaErrorDomain 4: The file “n62-agent-inherit” doesn’t exist.
+--- outside bundle, no entitlements (~/.local/bin)
+    exec: ~/.local/bin/n62-agent-plain 
+    initialize -> {"agentInfo":{"name":"n62-fake-agent","pid":23450},"protocolVersion":1}
+    echo       -> {"hello":"note62","n":42}
+    [child] pid: 23450
+    [child] sandboxed: com.note62.proto.sandbox.tempexc
+    [child] HOME env: ~/Library/Containers/com.note62.proto.sandbox.tempexc/Data
+    [child] vault list: OK opendir <vault>: 4 entries
+    [child] vault read: OK read <vault>/note.md: 20 bytes
+    [child] vault write: OK write <vault>/written-by-23450.md
+    [child] home list: DENIED opendir ~: errno=1 (Operation not permitted)
+    [child] home read: DENIED open(r) ~/.gitconfig: errno=1 (Operation not permitted)
+    [child] home write: DENIED open(w) ~/n62-sandbox-probe-23450.tmp: errno=1 (Operation not permitted)
+    [child] dns: OK dns example.com
+    [child] tcp: OK tcp 1.1.1.1:443
+    termination: exit 0
+--- outside bundle, sandbox+inherit (~/.local/bin)
+    exec: ~/.local/bin/n62-agent-inherit 
+    initialize -> {"agentInfo":{"name":"n62-fake-agent","pid":23457},"protocolVersion":1}
+    echo       -> {"hello":"note62","n":42}
+    [child] pid: 23457
+    [child] sandboxed: com.note62.proto.sandbox.tempexc
+    [child] HOME env: ~/Library/Containers/com.note62.proto.sandbox.tempexc/Data
+    [child] vault list: OK opendir <vault>: 5 entries
+    [child] vault read: OK read <vault>/note.md: 20 bytes
+    [child] vault write: OK write <vault>/written-by-23457.md
+    [child] home list: DENIED opendir ~: errno=1 (Operation not permitted)
+    [child] home read: DENIED open(r) ~/.gitconfig: errno=1 (Operation not permitted)
+    [child] home write: DENIED open(w) ~/n62-sandbox-probe-23457.tmp: errno=1 (Operation not permitted)
+    [child] dns: OK dns example.com
+    [child] tcp: OK tcp 1.1.1.1:443
+    termination: exit 0
+--- in bundle Helpers/, sandbox+inherit
+    exec: <Prototypes/Sandbox>/build/SandboxProbe-sandbox-tempexc.app/Contents/Helpers/n62-agent-inherit 
+    initialize -> {"agentInfo":{"name":"n62-fake-agent","pid":23458},"protocolVersion":1}
+    echo       -> {"hello":"note62","n":42}
+    [child] pid: 23458
+    [child] sandboxed: com.note62.proto.sandbox.tempexc
+    [child] HOME env: ~/Library/Containers/com.note62.proto.sandbox.tempexc/Data
+    [child] vault list: OK opendir <vault>: 6 entries
+    [child] vault read: OK read <vault>/note.md: 20 bytes
+    [child] vault write: OK write <vault>/written-by-23458.md
+    [child] home list: DENIED opendir ~: errno=1 (Operation not permitted)
+    [child] home read: DENIED open(r) ~/.gitconfig: errno=1 (Operation not permitted)
+    [child] home write: DENIED open(w) ~/n62-sandbox-probe-23458.tmp: errno=1 (Operation not permitted)
+    [child] dns: OK dns example.com
+    [child] tcp: OK tcp 1.1.1.1:443
+    termination: exit 0
+--- in bundle Helpers/, no entitlements
+    exec: <Prototypes/Sandbox>/build/SandboxProbe-sandbox-tempexc.app/Contents/Helpers/n62-agent-plain 
+    initialize -> {"agentInfo":{"name":"n62-fake-agent","pid":23459},"protocolVersion":1}
+    echo       -> {"hello":"note62","n":42}
+    [child] pid: 23459
+    [child] sandboxed: com.note62.proto.sandbox.tempexc
+    [child] HOME env: ~/Library/Containers/com.note62.proto.sandbox.tempexc/Data
+    [child] vault list: OK opendir <vault>: 7 entries
+    [child] vault read: OK read <vault>/note.md: 20 bytes
+    [child] vault write: OK write <vault>/written-by-23459.md
+    [child] home list: DENIED opendir ~: errno=1 (Operation not permitted)
+    [child] home read: DENIED open(r) ~/.gitconfig: errno=1 (Operation not permitted)
+    [child] home write: DENIED open(w) ~/n62-sandbox-probe-23459.tmp: errno=1 (Operation not permitted)
+    [child] dns: OK dns example.com
+    [child] tcp: OK tcp 1.1.1.1:443
+    termination: exit 0
+--- in bundle Helpers/, sandbox without inherit
+    exec: <Prototypes/Sandbox>/build/SandboxProbe-sandbox-tempexc.app/Contents/Helpers/n62-agent-sandbox-only 
+    no response to initialize (process died or silent)
+    termination: signal 5
+--- npm-style script, shebang `env node`, PATH as inherited
+    exec: <Prototypes/Sandbox>/build/SandboxProbe-sandbox-tempexc.app/Contents/Resources/agent.js 
+    initialize -> {"agentInfo":{"name":"n62-node-agent","pid":23543},"protocolVersion":1}
+    echo       -> {"hello":"note62","n":42}
+    [child] pid: 23543
+    [child] node: v26.14.0
+    [child] vault list: OK 6 entries
+    [child] vault read: OK 20 bytes
+    [child] vault write: OK written
+    [child] home list: DENIED EPERM EPERM: operation not permitted, scandir '~'
+    [child] home read: DENIED EPERM EPERM: operation not permitted, open '~/.gitconfig'
+    [child] tcp: OK tcp 1.1.1.1:443
+    [child] dns: OK dns example.com
+    termination: exit 0
+--- npm-style script, shebang `env node`, PATH extended with Homebrew and ~/.local/bin
+    exec: <Prototypes/Sandbox>/build/SandboxProbe-sandbox-tempexc.app/Contents/Resources/agent.js 
+    initialize -> {"agentInfo":{"name":"n62-node-agent","pid":23548},"protocolVersion":1}
+    echo       -> {"hello":"note62","n":42}
+    [child] pid: 23548
+    [child] node: v26.14.0
+    [child] vault list: OK 7 entries
+    [child] vault read: OK 20 bytes
+    [child] vault write: OK written
+    [child] home list: DENIED EPERM EPERM: operation not permitted, scandir '~'
+    [child] home read: DENIED EPERM EPERM: operation not permitted, open '~/.gitconfig'
+    [child] tcp: OK tcp 1.1.1.1:443
+    [child] dns: OK dns example.com
+    termination: exit 0
+--- Homebrew node (/opt/homebrew/bin/node) running the script
+    exec: /opt/homebrew/bin/node <Prototypes/Sandbox>/build/SandboxProbe-sandbox-tempexc.app/Contents/Resources/agent.js
+    initialize -> {"agentInfo":{"name":"n62-node-agent","pid":23551},"protocolVersion":1}
+    echo       -> {"hello":"note62","n":42}
+    [child] pid: 23551
+    [child] node: v26.14.0
+    [child] vault list: OK 8 entries
+    [child] vault read: OK 20 bytes
+    [child] vault write: OK written
+    [child] home list: DENIED EPERM EPERM: operation not permitted, scandir '~'
+    [child] home read: DENIED EPERM EPERM: operation not permitted, open '~/.gitconfig'
+    [child] tcp: OK tcp 1.1.1.1:443
+    [child] dns: OK dns example.com
+    termination: exit 0
+
+=== exec outside the bundle (posix_spawn, raw errno) ===
+--- fake agent outside bundle, no entitlements
+    <Prototypes/Sandbox>/build/ext/n62-agent-plain: stat OK; access(X_OK) FAILED errno=1 (Operation not permitted)
+    posix_spawn FAILED: errno=1 (Operation not permitted)
+--- fake agent outside bundle, sandbox+inherit
+    <Prototypes/Sandbox>/build/ext/n62-agent-inherit: stat OK; access(X_OK) FAILED errno=1 (Operation not permitted)
+    posix_spawn FAILED: errno=1 (Operation not permitted)
+--- Homebrew node (symlink to Cellar)
+    /opt/homebrew/bin/node: stat OK; access(X_OK) OK
+v26.14.0
+    posix_spawn OK, exit 0
+--- ~/.local/bin/claude (symlink to Developer ID binary)
+    ~/.local/bin/claude: stat OK; access(X_OK) OK
+2.1.339 (Claude Code)
+    posix_spawn OK, exit 0
+--- system binary /usr/bin/true
+    /usr/bin/true: stat OK; access(X_OK) OK
+    posix_spawn OK, exit 0
+--- copy of the no-entitlements helper inside the container
+    ~/Library/Containers/com.note62.proto.sandbox.tempexc/Data/Library/Application Support/com.note62.proto.sandbox.tempexc/n62-agent-copy: stat OK; access(X_OK) FAILED errno=1 (Operation not permitted)
+    posix_spawn FAILED: errno=1 (Operation not permitted)
+
+=== real agent binary re-signed ad hoc with sandbox+inherit, outside the bundle ===
+--- claude-inherit in <Prototypes/Sandbox>/build/ext
+    <Prototypes/Sandbox>/build/ext/claude-inherit: stat OK; access(X_OK) FAILED errno=1 (Operation not permitted)
+    posix_spawn FAILED: errno=1 (Operation not permitted)
+
+=== real CLI binaries from the user's PATH (version only) ===
+--- ~/.local/bin/claude --version
+    exec: ~/.local/bin/claude --version
+    termination: exit 0
+    stdout: 2.1.339 (Claude Code)
+--- /opt/homebrew/bin/node --version
+    exec: /opt/homebrew/bin/node --version
+    termination: exit 0
+    stdout: v26.14.0
+--- /opt/homebrew/bin/gh --version
+    exec: /opt/homebrew/bin/gh --version
+    termination: exit 0
+    stdout: gh version 2.102.0 (2026-09-30)
+    stdout: https://github.com/cli/cli/releases/tag/v2.102.0
+--- /usr/bin/env claude --version (inherited PATH)
+    exec: /usr/bin/env claude --version
+    termination: exit 0
+    stdout: 2.1.339 (Claude Code)
+--- /usr/bin/env claude --version (extended PATH)
+    exec: /usr/bin/env claude --version
+    termination: exit 0
+    stdout: 2.1.339 (Claude Code)
+
+=== PATH discovery through the user's login shell ===
+--- zsh -l -c (login shell)
+    exec: /bin/zsh -l -c echo HOME=$HOME; echo PATH=$PATH; command -v node claude gh
+    termination: exit 0
+    stdout: HOME=~/Library/Containers/com.note62.proto.sandbox.tempexc/Data
+    stdout: PATH=(omitted)
+    stdout: /opt/homebrew/bin/node
+    stdout: ~/.local/bin/claude
+    stdout: /opt/homebrew/bin/gh
+--- zsh -l -i -c (login+interactive)
+    exec: /bin/zsh -l -i -c echo PATH=$PATH; command -v node claude gh
+    termination: exit 0
+    stdout: PATH=(omitted)
+    stdout: /opt/homebrew/bin/node
+    stdout: ~/.local/bin/claude
+    stdout: /opt/homebrew/bin/gh
+--- zsh with HOME=real home, -l -c
+    exec: /bin/zsh -l -c echo PATH=$PATH; command -v node claude gh
+    termination: exit 0
+    stdout: PATH=(omitted)
+    stdout: /opt/homebrew/bin/node
+    stdout: ~/.local/bin/claude
+    stdout: /opt/homebrew/bin/gh
+--- /usr/bin/env node --version, PATH as after a Finder/Dock launch
+    exec: /usr/bin/env node --version
+    termination: exit 127
+    stderr: env: node: No such file or directory
+--- zsh -l -c with a Finder/Dock-like PATH
+    exec: /bin/zsh -l -c echo PATH=$PATH; command -v node claude gh
+    termination: exit 1
+    stdout: PATH=(omitted)
+
+=== system tools (network through a child process) ===
+--- /usr/bin/curl https://example.com
+    exec: /usr/bin/curl -sS -m 6 -o /dev/null -w HTTP %{http_code} https://example.com
+    termination: exit 0
+    stdout: HTTP 200
+--- /bin/ls <vault>
+    exec: /bin/ls <vault>
+    termination: exit 0
+    stdout: note.md
+    stdout: written-by-23446.md
+    stdout: written-by-23450.md
+    stdout: written-by-23457.md
+    stdout: written-by-23458.md
+    stdout: written-by-23459.md
+    stdout: written-by-node-23543.md
+    stdout: written-by-node-23548.md
+
+=== NSUserUnixTask: wrapper script from ~/Library/Application Scripts/<bundle id>/ ===
+scripts dir: ~/Library/Application Scripts/com.note62.proto.sandbox.tempexc
+--- unsandboxed wrapper -> fake agent outside the bundle
+    exec: ~/Library/Application Scripts/com.note62.proto.sandbox.tempexc/n62-run <Prototypes/Sandbox>/build/ext/n62-agent-plain
+    initialize -> {"agentInfo":{"name":"n62-fake-agent","pid":23577},"protocolVersion":1}
+    echo       -> {"hello":"note62","n":42}
+    [child] pid: 23577
+    [child] sandboxed: no
+    [child] HOME env: ~
+    [child] vault list: OK opendir <vault>: 11 entries
+    [child] vault read: OK read <vault>/note.md: 20 bytes
+    [child] vault write: OK write <vault>/written-by-23577.md
+    [child] home list: OK opendir ~: 124 entries
+    [child] home read: OK read ~/.gitconfig: 64 bytes
+    [child] home write: OK write ~/n62-sandbox-probe-23577.tmp
+    [child] dns: OK dns example.com
+    [child] tcp: OK tcp 1.1.1.1:443
+    NSUserUnixTask finished, exit 0
+--- unsandboxed wrapper (login shell PATH) -> npm-style script via env node
+    exec: ~/Library/Application Scripts/com.note62.proto.sandbox.tempexc/n62-run <Prototypes/Sandbox>/build/SandboxProbe-sandbox-tempexc.app/Contents/Resources/agent.js
+    initialize -> {"agentInfo":{"name":"n62-node-agent","pid":23595},"protocolVersion":1}
+    echo       -> {"hello":"note62","n":42}
+    [child] pid: 23595
+    [child] node: v26.14.0
+    [child] vault list: OK 10 entries
+    [child] vault read: OK 20 bytes
+    [child] vault write: OK written
+    [child] home list: OK 123 entries
+    [child] home read: OK 1380 bytes
+    [child] tcp: OK tcp 1.1.1.1:443
+    [child] dns: OK dns example.com
+    NSUserUnixTask finished, exit 0
+--- unsandboxed wrapper -> claude --version, login-shell PATH
+    NSUserUnixTask finished, exit 0
+    stdout: PATH=(omitted)
+    stdout: /opt/homebrew/bin/node
+    stdout: ~/.local/bin/claude
+    stdout: /opt/homebrew/bin/gh
+    stdout: 2.1.339 (Claude Code)
+
+=== negative control: parent stops accessing the scoped resource, child started afterwards ===
+--- bundle sandbox+inherit after stopAccessing
+    exec: <Prototypes/Sandbox>/build/SandboxProbe-sandbox-tempexc.app/Contents/Helpers/n62-agent-inherit 
+    initialize -> {"agentInfo":{"name":"n62-fake-agent","pid":23626},"protocolVersion":1}
+    echo       -> {"hello":"note62","n":42}
+    [child] pid: 23626
+    [child] sandboxed: com.note62.proto.sandbox.tempexc
+    [child] HOME env: ~/Library/Containers/com.note62.proto.sandbox.tempexc/Data
+    [child] vault list: DENIED opendir <vault>: errno=1 (Operation not permitted)
+    [child] vault read: DENIED open(r) <vault>/note.md: errno=1 (Operation not permitted)
+    [child] vault write: DENIED open(w) <vault>/written-by-23626.md: errno=1 (Operation not permitted)
+    [child] home list: DENIED opendir ~: errno=1 (Operation not permitted)
+    [child] home write: DENIED open(w) ~/n62-sandbox-probe-23626.tmp: errno=1 (Operation not permitted)
+    [child] dns: OK dns example.com
+    [child] tcp: OK tcp 1.1.1.1:443
+    termination: exit 0

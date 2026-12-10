@@ -1,0 +1,182 @@
+// Mermaid and PlantUML rendering in the page. Both engines are loaded lazily (dynamic import ->
+// separate chunk), so a note without diagrams never pays for them. The SVG result is cached by the
+// hash of the diagram source (+ theme), so typing elsewhere in the note never re-renders a diagram.
+// Errors become a red block in place of the diagram, the rest of the preview keeps working.
+
+import DOMPurify from "dompurify";
+import { own } from "./util.js";
+
+const cache = new Map(); // key -> { html, error }
+const CACHE_LIMIT = 200;
+let queue = Promise.resolve();
+let pendingCount = 0;
+let idleWaiters = [];
+let theme = "light";
+let mermaidPromise = null;
+let mermaidTheme = null;
+let plantumlPromise = null;
+let labels = {};
+let nextId = 0;
+const inflight = new Set();
+// shape of util.hashString(): base36 digits, a dash, base36 length
+const HASH = /^[0-9a-z]{1,16}-[0-9a-z]{1,8}$/;
+
+export const stats = { rendered: 0, cacheHits: 0, errors: 0, lastMs: {}, samples: [] };
+
+export function setTheme(t, l) {
+  if (l) labels = l;
+  if (t === theme) return;
+  theme = t;
+}
+
+export function currentTheme() {
+  return theme;
+}
+
+export function whenIdle() {
+  if (pendingCount === 0) return Promise.resolve();
+  return new Promise((resolve) => idleWaiters.push(resolve));
+}
+
+function remember(key, value) {
+  cache.set(key, value);
+  if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value);
+}
+
+function errorHTML(message) {
+  const title = own(labels, "diagramError") || "Diagram error";
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<div class="diagram-error"><strong>${esc(title)}</strong><pre>${esc(message)}</pre></div>`;
+}
+
+async function loadMermaid(theme) {
+  mermaidPromise ||= import("mermaid").then((m) => m.default);
+  const mermaid = await mermaidPromise;
+  if (mermaidTheme !== theme) {
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: theme === "dark" ? "dark" : "default",
+      fontFamily: "-apple-system, BlinkMacSystemFont, sans-serif",
+    });
+    mermaidTheme = theme;
+  }
+  return mermaid;
+}
+
+async function renderMermaid(src, theme) {
+  const mermaid = await loadMermaid(theme);
+  const id = "mmd-" + nextId++;
+  try {
+    const { svg } = await mermaid.render(id, src);
+    return svg;
+  } finally {
+    // mermaid leaves its scratch element in <body> when the source is invalid
+    document.getElementById(id)?.remove();
+    document.getElementById("d" + id)?.remove();
+  }
+}
+
+async function loadPlantUML() {
+  plantumlPromise ||= import("./plantuml-loader.js");
+  return plantumlPromise;
+}
+
+async function renderPlantUML(src, theme) {
+  const { renderToString } = await loadPlantUML();
+  const svg = await new Promise((resolve, reject) => {
+    renderToString(src.split("\n"), resolve, (msg) => reject(new Error(String(msg))), { dark: theme === "dark" });
+  });
+  // the engine output is trusted code, but sanitise anyway: the diagram text is user input
+  return DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
+}
+
+/** The diagram source: kept as text of the placeholder (attributes cannot carry "-->" through DOMPurify). */
+export function sourceOf(el) {
+  if (el._src !== undefined) return el._src;
+  const code = el.querySelector(".diagram-pending code");
+  return code ? code.textContent : "";
+}
+
+function apply(el, hash, entry, jobTheme) {
+  if (el.dataset.hash !== hash) return;
+  if (jobTheme && el.dataset.theme !== jobTheme) return; // the theme changed meanwhile, a newer render is queued
+  const body = el.querySelector(":scope > .diagram-body") || el;
+  body.innerHTML = entry.error ? errorHTML(entry.error) : entry.html;
+  el.dataset.done = hash;
+  el.classList.toggle("has-error", !!entry.error);
+}
+
+/** Applies a finished result to every placeholder with that hash (morphdom may have moved them). */
+function applyAll(root, hash, entry, onChange, jobTheme) {
+  // compare instead of building a selector: data-hash comes from sanitised user HTML
+  for (const el of root.querySelectorAll(".diagram[data-hash]")) {
+    if (el.dataset.hash !== hash) continue;
+    onChange ? onChange(() => apply(el, hash, entry, jobTheme)) : apply(el, hash, entry, jobTheme);
+  }
+}
+
+/** Renders every diagram placeholder under `root` that is not up to date. Returns when all are done. */
+export function hydrateDiagrams(root, onChange) {
+  const jobs = [];
+  const syncApplies = [];
+  for (const el of root.querySelectorAll(".diagram[data-hash]")) {
+    const hash = el.dataset.hash;
+    if (!HASH.test(hash)) continue; // not produced by the renderer (forged attribute): never rendered
+    if (el.dataset.done === hash && el.dataset.theme === theme) continue;
+    const kind = el.dataset.kind;
+    const jobTheme = theme; // captured now: the queue runs later, possibly after a theme switch
+    const key = `${jobTheme}:${hash}`;
+    el.dataset.theme = jobTheme;
+    const hit = cache.get(key);
+    if (el._src === undefined) el._src = sourceOf(el);
+    if (hit) {
+      stats.cacheHits++;
+      syncApplies.push(() => apply(el, hash, hit, jobTheme));
+      continue;
+    }
+    if (inflight.has(key)) continue;
+    inflight.add(key);
+    const src = sourceOf(el);
+    // keep the source on the element: the first render replaces the placeholder text, and a later
+    // re-render (theme change) needs it again
+    el._src = src;
+    pendingCount++;
+    const run = async () => {
+      const t0 = performance.now();
+      let entry;
+      try {
+        const html = kind === "mermaid" ? await renderMermaid(src, jobTheme) : await renderPlantUML(src, jobTheme);
+        entry = { html };
+      } catch (e) {
+        stats.errors++;
+        entry = { error: (e && e.message) || String(e) };
+      }
+      stats.rendered++;
+      stats.lastMs[kind] = performance.now() - t0;
+      stats.samples.push([kind, Math.round(stats.lastMs[kind])]);
+      remember(key, entry);
+      applyAll(root, hash, entry, onChange, jobTheme);
+    };
+    // one failing job must never block the queue: errors are contained per job
+    const job = queue.then(run).catch((e) => {
+      stats.errors++;
+      console.error("diagram job failed:", e);
+    }).finally(() => {
+      inflight.delete(key);
+      if (--pendingCount === 0) {
+        const w = idleWaiters;
+        idleWaiters = [];
+        w.forEach((r) => r());
+      }
+    });
+    queue = job;
+    jobs.push(job);
+  }
+  // all cache hits in one go: one scroll-anchor correction, one layout
+  if (syncApplies.length) {
+    const run = () => syncApplies.forEach((f) => f());
+    onChange ? onChange(run) : run();
+  }
+  return Promise.all(jobs);
+}
