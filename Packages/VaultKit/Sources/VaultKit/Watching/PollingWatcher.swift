@@ -82,12 +82,17 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
     }
 
     func stop() {
+        // Only capture and clear state under the lock; `close()` may wait for a callback that itself calls
+        // `stop()`, so it must run after the lock is released (lock order: never hold a watcher lock while
+        // waiting on the sink).
         lock.lock()
-        timer?.cancel()
+        let currentTimer = timer
+        let currentSink = sink
         timer = nil
-        sink?.close()
         sink = nil
         lock.unlock()
+        currentTimer?.cancel()
+        currentSink?.close()
     }
 
     private func poll(_ sink: ChangeSink) {
