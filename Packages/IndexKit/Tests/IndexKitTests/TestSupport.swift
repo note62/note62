@@ -129,6 +129,10 @@ extension VaultIndex {
         }
     }
 
+    func count(_ table: String) async throws -> Int {
+        try await read { db in try Int.fetchOne(db, sql: "SELECT count(*) FROM \(table)") ?? 0 }
+    }
+
     func hasTimeFlags() async throws -> [Bool] {
         try await read { db in
             try Int.fetchAll(db, sql: "SELECT has_time FROM tasks ORDER BY line").map { $0 != 0 }

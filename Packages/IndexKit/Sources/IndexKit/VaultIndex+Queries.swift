@@ -210,15 +210,27 @@ extension VaultIndex {
     // MARK: Tasks
 
     private static let taskColumns = """
-        t.task_id, t.line, t.source, t.parent_line, t.subtask_count, t.done_subtask_count, n.uid, n.path
+        t.task_id, t.line, t.source, t.parent_line, t.subtask_count, t.done_subtask_count, t.needs_context, n.uid, n.path
         """
 
     private static func indexedTask(_ row: Row) -> IndexedTask? {
-        guard let item = TaskItem.parse(line: row["source"]) else { return nil }
+        guard let item = hydrate(source: row["source"], needsContext: (row["needs_context"] as Int) != 0) else {
+            return nil
+        }
         return IndexedTask(
             id: row["task_id"], noteID: UUID(uuidString: row["uid"]) ?? UUID(), notePath: row["path"],
             line: row["line"], task: item, parentLine: row["parent_line"], subtaskCount: row["subtask_count"],
             completedSubtaskCount: row["done_subtask_count"])
+    }
+
+    /// The task as `TaskItem.parseAll` saw it in the note. The stored line alone is enough, except when it opens a
+    /// `%%` comment that is closed on a later line: then a closing line is appended, which gives the same result.
+    private static func hydrate(source: String, needsContext: Bool) -> TaskItem? {
+        if needsContext {
+            let closed = TaskItem.parseAll(in: source + "\n%%\n").first { $0.lineNumber == 0 }
+            if let closed { return closed }
+        }
+        return TaskItem.parse(line: source)
     }
 
     /// The tasks of a note in file order.
@@ -249,6 +261,41 @@ extension VaultIndex {
     /// Evaluates a view of tasks (docs/07, "Pohledy") over the index: the same function `TasksKit` uses, so a
     /// `tasks` block, the sidebar and the widgets agree.
     public func tasks(_ query: TaskQuery, context: TaskViewContext) async throws -> [IndexedTaskGroup] {
+        try await evaluate(query, context: context, prefilter: true)
+    }
+
+    /// `prefilter: false` hands every task to `evaluate`; the result must be the same (tested), the filter only
+    /// saves parsing the tasks that cannot be in the view.
+    func evaluate(_ query: TaskQuery, context: TaskViewContext, prefilter: Bool) async throws -> [IndexedTaskGroup] {
+        let (conditions, arguments) =
+            prefilter ? Self.taskConditions(query, context: context) : ([], StatementArguments())
+        let sql = """
+            SELECT \(Self.taskColumns) FROM tasks t JOIN notes n ON n.id = t.note_id
+            \(conditions.isEmpty ? "" : "WHERE " + conditions.joined(separator: " AND ")) ORDER BY n.path_key, t.line, t.ordinal
+            """
+        let candidates: [IndexedTask] = try await read { db in
+            try Row.fetchAll(db, sql: sql, arguments: arguments).compactMap(Self.indexedTask)
+        }
+        // The tasks go to the view in file order and the view keeps the order of equal tasks, so the results are
+        // mapped back by note and line text, first come first served.
+        var queues: [String: [IndexedTask]] = [:]
+        for task in candidates { queues["\(task.notePath)\u{0}\(task.task.source)", default: []].append(task) }
+        var next: [String: Int] = [:]
+        let entries = candidates.map { TaskEntry(notePath: $0.notePath, task: $0.task) }
+        return query.evaluate(entries, context: context).map { group in
+            IndexedTaskGroup(
+                kind: group.kind,
+                tasks: group.entries.compactMap { entry in
+                    let key = "\(entry.notePath)\u{0}\(entry.task.source)"
+                    let position = next[key, default: 0]
+                    next[key] = position + 1
+                    return queues[key].flatMap { position < $0.count ? $0[position] : nil }
+                })
+        }
+    }
+
+    /// A coarse filter in SQL. It may only leave out tasks that `TaskQuery.evaluate` would drop as well.
+    private static func taskConditions(_ query: TaskQuery, context: TaskViewContext) -> ([String], StatementArguments) {
         var states: Set<String>
         switch query.view {
         case .done: states = ["x"]
@@ -258,7 +305,6 @@ extension VaultIndex {
         }
         for state in query.include where state == .done || state == .cancelled { states.insert(String(state.marker)) }
         let wanted = states.sorted()
-        // A coarse filter in SQL, so that only the tasks that can be in the view are parsed; `evaluate` decides.
         var conditions = ["t.status IN (\(Array(repeating: "?", count: wanted.count).joined(separator: ",")))"]
         var arguments = StatementArguments(wanted)
         let today = context.today.description
@@ -283,35 +329,21 @@ extension VaultIndex {
             conditions.append("t.priority = ?")
             arguments += [priority.rawValue]
         }
-        if let folder = query.folder, !folder.isEmpty {
+        if let folder = normalizedFolder(query.folder) {
             let (condition, folderArguments) = Region(path: folder, subtree: true).sqlCondition(column: "n.path_key")
             conditions.append(condition)
             arguments += folderArguments
         }
-        let sql = """
-            SELECT \(Self.taskColumns) FROM tasks t JOIN notes n ON n.id = t.note_id
-            WHERE \(conditions.joined(separator: " AND ")) ORDER BY n.path_key, t.line, t.ordinal
-            """
-        let finalArguments = arguments
-        let candidates: [IndexedTask] = try await read { db in
-            try Row.fetchAll(db, sql: sql, arguments: finalArguments).compactMap(Self.indexedTask)
-        }
-        // A parsed task has line 0 and the view orders equal tasks as it received them, so the candidates go in
-        // file order and the results are mapped back by note and text, first come first served.
-        var queues: [String: [IndexedTask]] = [:]
-        for task in candidates { queues["\(task.notePath)\u{0}\(task.task.source)", default: []].append(task) }
-        var next: [String: Int] = [:]
-        let entries = candidates.map { TaskEntry(notePath: $0.notePath, task: $0.task) }
-        return query.evaluate(entries, context: context).map { group in
-            IndexedTaskGroup(
-                kind: group.kind,
-                tasks: group.entries.compactMap { entry in
-                    let key = "\(entry.notePath)\u{0}\(entry.task.source)"
-                    let position = next[key, default: 0]
-                    next[key] = position + 1
-                    return queues[key].flatMap { position < $0.count ? $0[position] : nil }
-                })
-        }
+        return (conditions, arguments)
+    }
+
+    /// The folder of a query the way `TasksKit` reads it (`TaskQuery.evaluate`): leading, trailing and repeated `/`
+    /// are dropped, `/` and an empty folder mean the whole vault, the rest is in NFC. (`TasksKit` keeps its
+    /// function private.)
+    static func normalizedFolder(_ folder: String?) -> String? {
+        guard let folder else { return nil }
+        let trimmed = folder.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
+        return trimmed.isEmpty ? nil : trimmed.precomposedStringWithCanonicalMapping
     }
 
     // MARK: Diagnostics

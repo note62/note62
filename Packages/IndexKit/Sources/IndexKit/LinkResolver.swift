@@ -150,7 +150,7 @@ final class LinkResolver {
         let rows = try Row.fetchAll(
             db.cachedStatement(
                 sql: """
-                    SELECT n.id, n.path, n.path_fold FROM aliases a JOIN notes n ON n.id = a.note_id WHERE a.key = ?
+                    SELECT DISTINCT n.id, n.path, n.path_fold FROM aliases a JOIN notes n ON n.id = a.note_id WHERE a.key = ?
                     """), arguments: [key])
         let result = rows.map { LinkCandidate(noteRowID: $0["id"], path: $0["path"], fold: $0["path_fold"]) }
         notesByAlias[key] = result

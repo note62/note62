@@ -8,7 +8,7 @@ import GRDB
 enum Schema {
     /// Changes whenever the way notes are parsed or stored changes in a way that old rows would not match a fresh
     /// index. A different value rebuilds the index.
-    static let contentVersion = 1
+    static let contentVersion = 2
     static let formatName = "note62-index"
 
     static func migrator() -> DatabaseMigrator {
@@ -104,7 +104,8 @@ enum Schema {
           source TEXT NOT NULL,
           parent_line INTEGER,
           subtask_count INTEGER NOT NULL,
-          done_subtask_count INTEGER NOT NULL
+          done_subtask_count INTEGER NOT NULL,
+          needs_context INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX tasks_note ON tasks(note_id);
         CREATE INDEX tasks_status ON tasks(status);
@@ -116,6 +117,14 @@ enum Schema {
           removed_at REAL NOT NULL
         );
         CREATE INDEX orphan_tasks_key ON orphan_tasks(key);
+
+        -- Tasks that got a new id and wait to be reconciled with an orphaned id at the end of a run. Kept in the
+        -- database so that a run that is cancelled between batches does not lose the candidates.
+        CREATE TABLE pending_tasks(
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          task_id TEXT NOT NULL UNIQUE,
+          key TEXT NOT NULL
+        );
 
         CREATE TABLE removed_notes(
           uid TEXT PRIMARY KEY,

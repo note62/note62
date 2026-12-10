@@ -21,12 +21,6 @@ struct NoteWrite: Sendable {
     var hints: [Int: String] = [:]
 }
 
-/// A task that got a new id, with the key (text and tokens) it may be reconciled by.
-struct FreshTask: Sendable {
-    var id: String
-    var key: String
-}
-
 /// A task as stored in the index.
 struct StoredTask {
     var id: String
@@ -40,8 +34,6 @@ struct WriteState {
     /// resolved again.
     var affectedKeys = Set<String>()
     var newLinkIDs: [Int64] = []
-    /// Tasks that got a new id: `(task id, matching key)`. Reconciled with the orphaned ids at the end of a run.
-    var freshTasks: [FreshTask] = []
     var report = IndexReport()
 }
 
@@ -266,19 +258,20 @@ enum IndexWriter {
                 if acceptable.contains(id) { try db.run("DELETE FROM orphan_tasks WHERE task_id = ?", [id]) }
             } else {
                 id = UUID().uuidString.lowercased()
-                state.freshTasks.append(FreshTask(id: id, key: column.fullKey))
+                try db.run("INSERT INTO pending_tasks(task_id, key) VALUES (?, ?)", [id, column.fullKey])
             }
             let tags = (try? encoder.encode(column.tags)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "[]"
             try db.run(
                 """
                 INSERT INTO tasks(task_id, note_id, ordinal, line, status, text, due, has_time, priority, recurrence,
-                  done_date, tags, block_id, source, parent_line, subtask_count, done_subtask_count)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                  done_date, tags, block_id, source, parent_line, subtask_count, done_subtask_count, needs_context)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 [
                     id, rowID, ordinal, task.item.lineNumber, column.status, column.text, column.due, column.hasTime,
                     column.priority, column.recurrence, column.doneDate, tags, column.blockID, task.item.source,
                     task.parentLine, task.subtaskCount, task.completedSubtaskCount,
+                    task.needsContext,
                 ])
         }
         // An orphaned id that a task of this note took back (same note, moved line) is not an orphan any more.
@@ -287,27 +280,28 @@ enum IndexWriter {
         }
     }
 
-    /// Gives tasks that got a new id in this run the id of an orphaned task with the same text and tokens: a task
-    /// cut from one note and pasted into another (docs/07).
-    static func reconcileTasks(db: Database, fresh: [FreshTask]) throws {
-        guard !fresh.isEmpty,
-            try Int.fetchOne(db, sql: "SELECT count(*) FROM orphan_tasks") ?? 0 > 0
-        else { return }
-        for task in fresh {
-            guard
+    /// Gives tasks that got a new id the id of an orphaned task with the same text and tokens: a task cut from one
+    /// note and pasted into another (docs/07). The candidates (`pending_tasks`) are written together with the tasks,
+    /// so a run that was cancelled between batches still reconciles them at the end of the next one.
+    static func reconcileTasks(db: Database) throws {
+        let pending = try Row.fetchAll(db, sql: "SELECT seq, task_id, key FROM pending_tasks ORDER BY seq")
+        guard !pending.isEmpty else { return }
+        let hasOrphans = (try Int.fetchOne(db, sql: "SELECT count(*) FROM orphan_tasks") ?? 0) > 0
+        for task in pending where hasOrphans {
+            let freshID: String = task["task_id"]
+            // The task may be gone or rewritten since (the note changed again).
+            guard try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [freshID]) != nil,
                 let orphan = try Row.fetchOne(
                     db, sql: "SELECT seq, task_id FROM orphan_tasks WHERE key = ? ORDER BY seq LIMIT 1",
-                    arguments: [task.key])
+                    arguments: [task["key"] as String])
             else { continue }
             let oldID: String = orphan["task_id"]
-            guard try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [oldID]) == nil
-            else {
-                try db.run("DELETE FROM orphan_tasks WHERE seq = ?", [orphan["seq"] as Int64])
-                continue
-            }
-            try db.run("UPDATE tasks SET task_id = ? WHERE task_id = ?", [oldID, task.id])
             try db.run("DELETE FROM orphan_tasks WHERE seq = ?", [orphan["seq"] as Int64])
+            guard try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [oldID]) == nil
+            else { continue }
+            try db.run("UPDATE tasks SET task_id = ? WHERE task_id = ?", [oldID, freshID])
         }
+        try db.run("DELETE FROM pending_tasks")
     }
 
     /// Forgets identities that were not claimed for `lifetime` seconds.

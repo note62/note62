@@ -56,6 +56,9 @@ struct ParsedTask: Sendable {
     var parentLine: Int?
     var subtaskCount: Int
     var completedSubtaskCount: Int
+    /// The line means something else on its own than in the note: a `%%` comment that is closed on a later line.
+    /// The stored line is then read with a closing line appended.
+    var needsContext = false
 }
 
 struct ParsedLink: Sendable {
@@ -150,7 +153,8 @@ enum NoteParser {
             ParsedTask(
                 item: item,
                 parentLine: item.parentIndex.flatMap { items.indices.contains($0) ? items[$0].lineNumber : nil },
-                subtaskCount: item.subtaskCount, completedSubtaskCount: item.completedSubtaskCount)
+                subtaskCount: item.subtaskCount, completedSubtaskCount: item.completedSubtaskCount,
+                needsContext: TaskItem.parse(line: item.source).map { TaskColumns($0) != TaskColumns(item) } ?? true)
         }
     }
 

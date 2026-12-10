@@ -89,7 +89,7 @@ SQLite přes GRDB, jedna databáze na vault (`Application Support/Note62/<vaultI
 | `tasks` | task_id (identita úkolu, viz [07](07-ukoly.md)), note_id, line, status, text, due, has_time, priority, recurrence, done_date, tags, block_id, source (řádek), parent_line |
 | `attachments` | path, name, size, mtime, hash (zatím NULL), kind |
 | `issues` | path, kind (symbolicLink / unreadable / notUTF8 / duplicateDirectory / invalidFrontmatter), message |
-| `orphan_tasks`, `removed_notes` | krátkodobá paměť identit smazaných úkolů a poznámek (1 hodina), aby přesun, který přijde jako smazání a pozdější vytvoření, zachoval identitu |
+| `orphan_tasks`, `pending_tasks`, `removed_notes` | krátkodobá paměť identit smazaných úkolů a poznámek (1 hodina) a úkolů s novým ID čekajících na sladění na konci běhu (přežijí zrušený běh), aby přesun, který přijde jako smazání a pozdější vytvoření, zachoval identitu |
 
 - **Aktuálnost:** při startu (`sync`) se porovná disk s indexem podle mtime a velikosti, u změněných souborů se počítá hash a poznámka se znovu zpracuje, jen když se obsah opravdu změnil. Události z `VaultWatcher` (`changed`, `subtreeChanged`, `rescan`) určují jen, kam se podívat; index vždy porovná skutečný stav disku. `sync(deep: true)` čte a hashuje všechny poznámky (zachytí i úpravu se stejnou velikostí a mtime).
 - **Transakce:** mazání a soubory jsou v jedné transakci, poznámky po dávkách (výchozí 200). Každá dávka včetně přepočtu odkazů je jedna transakce, takže čtenář vidí vždy konzistentní stav; zrušená nebo selhaná indexace se zastaví mezi dávkami a další běh naváže. Parsování poznámek běží souběžně (nejvýš `activeProcessorCount`, max. 8 úloh).

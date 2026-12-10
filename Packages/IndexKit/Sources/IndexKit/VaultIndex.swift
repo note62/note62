@@ -115,7 +115,7 @@ public final class VaultIndex: Sendable {
         try await write { db in
             for table in [
                 "links", "tags", "headings", "aliases", "tasks", "notes_fts", "notes", "attachments", "issues",
-                "orphan_tasks", "removed_notes",
+                "orphan_tasks", "pending_tasks", "removed_notes",
             ] {
                 try db.execute(sql: "DELETE FROM \(table)")
             }

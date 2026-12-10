@@ -237,21 +237,16 @@ public actor VaultIndexer {
         merge(&report, removals.report)
 
         // 3. Notes in batches: read and parse outside the database, write in one transaction per batch.
-        var fresh: [FreshTask] = []
         let size = max(1, configuration.batchSize)
         for start in stride(from: 0, to: difference.work.count, by: size) {
             try Task.checkCancellation()
             let batch = Array(difference.work[start..<min(start + size, difference.work.count)])
             let state = try await writeBatch(batch, now: now)
             merge(&report, state.report)
-            fresh += state.freshTasks
         }
 
-        // 4. A task cut from one note and pasted into another keeps its id.
-        if !fresh.isEmpty {
-            let tasks = fresh
-            try await index.write { db in try IndexWriter.reconcileTasks(db: db, fresh: tasks) }
-        }
+        // 4. A task cut from one note and pasted into another keeps its id (also when an earlier run was cancelled).
+        try await index.write { db in try IndexWriter.reconcileTasks(db: db) }
         report.duration = configuration.clock().timeIntervalSince(started)
         return report
     }
@@ -326,10 +321,12 @@ public actor VaultIndexer {
             if item.isNote {
                 guard !known.contains(key) else { continue }
                 // A file that is known not to be indexable and did not change is not read again.
-                let skipped = issues[key]?.contains {
-                    $0.kind == IndexIssue.Kind.notUTF8.rawValue && $0.mtime == item.mtime && $0.size == item.size
-                }
-                if skipped != true { result.work.append(WorkItem(item: item, existingHash: nil)) }
+                let skipped =
+                    !deep
+                    && (issues[key]?.contains {
+                        $0.kind == IndexIssue.Kind.notUTF8.rawValue && $0.mtime == item.mtime && $0.size == item.size
+                    } ?? false)
+                if !skipped { result.work.append(WorkItem(item: item, existingHash: nil)) }
             } else if let record = attachments[key] {
                 if record.mtime != item.mtime || record.size != item.size { result.upsertAttachments.append(item) }
             } else {
@@ -352,19 +349,25 @@ public actor VaultIndexer {
 
     // MARK: Disk
 
+    /// What is on the disk at a path and below it. Every region is compared as a subtree (the path and its
+    /// descendants), whatever the event said: a folder may have been replaced by a file or the other way round,
+    /// and the records below a path that is a file now have to go.
     private func list(_ region: Region) throws -> Listing {
-        if region.subtree { return try scan(region) }
-        // One path: a regular file is looked at, a folder or a missing path is a subtree (it may have held notes).
-        guard let url = try? vault.url(for: region.path), !vault.isExcluded(region.path, isDirectory: false) else {
-            return Listing(region: Region(path: region.path, subtree: true))
-        }
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+        let subtree = Region(path: region.path, subtree: true)
+        var listing = try scan(subtree)
+        if !subtree.isRoot, let item = regularFile(at: region.path) { listing.items.append(item) }
+        return listing
+    }
+
+    /// The file at a path, nil for anything else (missing, folder, symbolic link, excluded).
+    private func regularFile(at path: String) -> DiskItem? {
+        guard let url = try? vault.url(for: path), !vault.isExcluded(path, isDirectory: false),
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
             attributes[.type] as? FileAttributeType == .typeRegular
-        else { return try scan(Region(path: region.path, subtree: true)) }
-        let item = DiskItem(
-            path: region.path, isNote: Keys.isNote(region.path), size: (attributes[.size] as? NSNumber)?.intValue ?? 0,
+        else { return nil }
+        return DiskItem(
+            path: path, isNote: Keys.isNote(path), size: (attributes[.size] as? NSNumber)?.intValue ?? 0,
             mtime: (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
-        return Listing(region: region, items: [item])
     }
 
     private func scan(_ region: Region) throws -> Listing {
