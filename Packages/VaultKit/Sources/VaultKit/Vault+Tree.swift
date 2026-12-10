@@ -177,7 +177,10 @@ private struct TreeWalker {
 
     private static func order(_ a: VaultNode, _ b: VaultNode) -> Bool {
         if a.kind != b.kind { return a.kind == .directory }
-        let comparison = a.name.compare(b.name, options: [.caseInsensitive, .numeric])
-        return comparison == .orderedSame ? a.name < b.name : comparison == .orderedAscending
+        // Platform-independent order (Foundation's `compare` differs between Darwin and Linux):
+        // Unicode scalar order of the lowercased names.
+        let left = a.name.lowercased()
+        let right = b.name.lowercased()
+        return left == right ? a.name < b.name : left < right
     }
 }

@@ -32,8 +32,8 @@ private func watching(
                 try vault.writeNote("two", to: "top.md")
                 #expect(events.waitFor(.changed("top.md")))
 
-                try FileManager.default.removeItem(atPath: folder.path("top.md"))
                 let before = events.all.filter { $0 == .changed("top.md") }.count
+                try FileManager.default.removeItem(atPath: folder.path("top.md"))
                 #expect(events.wait { $0.filter { $0 == .changed("top.md") }.count > before })
             }
         }
@@ -136,9 +136,9 @@ private func watching(
                 // A note replaced by a symbolic link is reported (so the consumer can drop it), never followed.
                 try folder.write("note.md")
                 #expect(events.waitFor(.changed("note.md")))
+                let count = events.all.filter { $0 == .changed("note.md") }.count
                 try FileManager.default.removeItem(atPath: folder.path("note.md"))
                 try folder.symlink("note.md", to: outside.path("secret.md"))
-                let count = events.all.filter { $0 == .changed("note.md") }.count
                 #expect(events.wait { $0.filter { $0 == .changed("note.md") }.count > count })
 
                 let followed = events.all.contains { change in
