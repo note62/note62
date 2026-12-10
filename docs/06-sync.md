@@ -50,32 +50,40 @@ U Markdown souborů se navíc ukládá **obsah base verze** (komprimovaný). Umo
 ## Kdy se synchronizuje
 
 - Po lokální změně s prodlevou 3 s, po návratu aplikace do popředí, pravidelně každých 5 min v popředí.
-- CloudKit: okamžitě po push notifikaci o změně (CKSyncEngine to dělá sám).
-- iOS na pozadí: `BGAppRefreshTask` (systém rozhoduje kdy) a u CloudKitu tiché push notifikace.
+- WebDAV s `note62d`: okamžitě po oznámení přes WebSocket. CloudKit: po push notifikaci (CKSyncEngine to dělá sám).
+- iOS na pozadí: `BGAppRefreshTask` (systém rozhoduje kdy), u CloudKitu navíc tiché push notifikace.
 - Ukazatel stavu v horní liště: synchronizováno / probíhá (počet souborů) / chyba / offline.
 
 ## Adaptéry
 
-### CloudKit (výchozí)
+### WebDAV (primární)
 
-- Soukromá databáze uživatele, vlastní zóna `Vault-<vaultID>`, `CKSyncEngine`.
-- Typ záznamu `VaultFile`: `path` (String), `hash` (String), `size`, `mtime`, `content` (CKAsset), `deleted` (Bool). Název záznamu = UUID souboru (stabilní přes přejmenování).
-- Malé soubory (do 64 kB, většina poznámek) se mohou ukládat přímo v poli `encryptedValues` místo CKAsset – rychlejší. Hranici ověří prototyp (limit velikosti záznamu je 1 MB).
-- Data se počítají do úložiště iCloudu uživatele, ne vývojáře.
-- **Neověřeno:** zda CloudKit funguje při vypnutém iCloud Drive (např. spravovaný firemní Mac s omezeným iCloudem). Je to úkol ve fázi 0.
-
-### WebDAV (Nextcloud, ownCloud, Synology, Apache …)
+WebDAV je hlavní a první implementovaný způsob synchronizace. Funguje s běžnými servery (Nextcloud, ownCloud, Synology, Apache `mod_dav`, nginx s modulem dav, `rclone serve webdav`) i s headless `note62d`, který je referenčním WebDAV serverem pro Note62 (viz [13](13-headless.md)).
 
 - Nastavení: URL, uživatel, heslo nebo app password (Keychain), kořenová složka.
 - Výpis přes `PROPFIND` s `Depth: 1` rekurzivně (mnoho serverů `Depth: infinity` zakazuje), ETag a `getlastmodified`.
 - Nahrání `PUT` s `If-Match`, přesun `MOVE` s `Overwrite: F`.
 - Optimalizace: pokud server vrací ETag i pro složky (Nextcloud ano), nezměněné podsložky se přeskočí.
+- **Okamžitost:** obecný WebDAV neumí oznámit změnu. Aplikace se ptá po lokální změně, při návratu do popředí a v popředí každou minutu (nastavitelné); levný dotaz je `PROPFIND` `Depth: 0` na kořen, pokud server mění ETag kořene při změně uvnitř (Nextcloud ano), jinak plný výpis.
+- **S `note62d`:** navíc endpoint „změny od tokenu“ (bez procházení celého stromu) a WebSocket s oznámením o změně, takže se zařízení synchronizují během pár sekund. Aplikace rozšíření pozná automaticky (hlavička v odpovědi `OPTIONS`) a jinak se chová jako k obecnému WebDAV.
+- **iOS na pozadí:** `BGAppRefreshTask`, bez push notifikací (ty by vyžadovaly server Note62). Po otevření aplikace se synchronizuje okamžitě.
+- **Testy kompatibility** proti Nextcloudu, Apache, nginx a `rclone` v CI (Docker); seznam ověřených serverů v dokumentaci.
 
 ### S3 (AWS S3, MinIO a další S3-kompatibilní služby)
 
 - Nastavení: endpoint, region, bucket, prefix, access key + secret (Keychain).
 - `ListObjectsV2` s prefixem, ETag. Podmíněné `PutObject` s `If-Match` / `If-None-Match` (AWS S3 je podporuje od 2024; u ostatních služeb ověřit, bez podpory se adaptér vrátí ke kontrole ETagu před zápisem).
 - Podpis AWS SigV4 vlastní implementací (malá, bez AWS SDK).
+
+### CloudKit (volitelný, později)
+
+Pro uživatele, kteří nechtějí žádný vlastní server. Implementuje se až po WebDAV a S3. Nejde dohromady s headless na Linuxu (viz [13](13-headless.md)).
+
+- Soukromá databáze uživatele, vlastní zóna `Vault-<vaultID>`, `CKSyncEngine`.
+- Typ záznamu `VaultFile`: `path` (String), `hash` (String), `size`, `mtime`, `content` (CKAsset), `deleted` (Bool). Název záznamu = UUID souboru (stabilní přes přejmenování).
+- Malé soubory (do 64 kB, většina poznámek) se mohou ukládat přímo v poli `encryptedValues` místo CKAsset – rychlejší. Hranici ověří prototyp (limit velikosti záznamu je 1 MB).
+- Data se počítají do úložiště iCloudu uživatele, ne vývojáře.
+- **Neověřeno:** zda CloudKit funguje při vypnutém iCloud Drive (např. spravovaný firemní Mac s omezeným iCloudem). Je to úkol ve fázi 0.
 
 ## Šifrování na straně klienta (volitelné)
 

@@ -13,7 +13,7 @@ Tento adresář je podrobný návrh aplikace.
 | [03 – Editor](03-editor.md) | Zvýraznění, našeptávání, chování kláves, vkládání příloh |
 | [04 – Náhled a export](04-nahled.md) | WKWebView, markdown-it, diagramy, KaTeX, synchronizace posunu, PDF/HTML |
 | [05 – Přílohy](05-prilohy.md) | Umístění, pojmenování, přesuny, PDF |
-| [06 – Synchronizace](06-sync.md) | Engine, CloudKit / WebDAV / S3, konflikty, šifrování, historie verzí |
+| [06 – Synchronizace](06-sync.md) | Engine, WebDAV (primární) / S3 / CloudKit, konflikty, šifrování, historie verzí |
 | [07 – Úkoly](07-ukoly.md) | Gramatika, opakování, notifikace, pohledy, Připomínky/Kalendář |
 | [08 – Agent](08-agent.md) | ACP klient, přímá API, schvalování zápisů, nástroje |
 | [09 – GUI](09-gui.md) | macOS, iPad, iPhone, zkratky, nastavení |
@@ -28,6 +28,7 @@ Tento adresář je podrobný návrh aplikace.
 
 - Jen Markdown (GFM + rozšíření), editor se zvýrazněním syntaxe, žádný WYSIWYG.
 - Vault je vždy lokální složka, synchronizace je volitelná vrstva nad ní.
+- Synchronizace primárně přes **WebDAV** (libovolný server nebo headless `note62d`). S3 a CloudKit jsou další adaptéry, CloudKit až později.
 - Vlastní formát úkolů s `@datum`, viz [07](07-ukoly.md).
 - Mac ve dvou sestaveních: App Store a přímá notarizovaná verze kvůli lokálním CLI agentům.
 - V plánu jsou denní poznámky a šablony, KaTeX, export PDF/HTML a zpětné odkazy. Dál sdílení a web clipper, widgety a Zkratky, historie verzí a export úkolů do Připomínek a Kalendáře.

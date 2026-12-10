@@ -2,7 +2,7 @@
 
 Jak bude Note62 postupně vznikat. Pořadí se řídí třemi pravidly:
 
-1. **Nejdřív největší rizika.** Co může shodit celý návrh (editor v TextKit 2, náhled ve WKWebView, CloudKit, sandbox), se ověří prototypem dřív, než se na tom staví.
+1. **Nejdřív největší rizika.** Co může shodit celý návrh (editor v TextKit 2, náhled ve WKWebView, chování WebDAV serverů, sandbox), se ověří prototypem dřív, než se na tom staví.
 2. **Jádro bez UI.** Vault, parser, index a úkoly jsou čisté Swift balíčky s testy. Používá je aplikace pro Mac i iOS a headless na Linuxu, takže se píšou jednou a testují na skutečném vaultu přes CLI ještě před první obrazovkou.
 3. **Co nejdřív používat naostro.** Každá fáze končí něčím, co jde reálně používat. Cílem je začít Note62 interně používat jako jedinou aplikaci na poznámky, jakmile pokryje denní práci na Macu i iPhonu.
 
@@ -16,7 +16,7 @@ Odhady jsou hrubé (vývoj po večerech s pomocí agentů) a po fázi 0 se zpře
 | 1 | Jádro a CLI `n62` | balíčky VaultKit, MarkdownKit, IndexKit, TasksKit; CLI nad skutečným vaultem | 3–4 týdny |
 | 2 | Mac MVP | editor, náhled, strom, hledání, přílohy, témata | 5–7 týdnů |
 | 3 | Úkoly | úkoly v aplikaci, notifikace, pohledy | 3–4 týdny |
-| 4 | Synchronizace | sync engine, WebDAV, S3, CloudKit, historie verzí | 4–6 týdnů |
+| 4 | Synchronizace | sync engine, WebDAV (primární), S3, historie verzí | 4–6 týdnů |
 | 5 | iOS a iPadOS | aplikace pro iPhone a iPad, sdílení, widgety, Zkratky | 5–6 týdnů |
 | — | **Interní používání** | Note62 jako jediná aplikace na poznámky během vývoje | – |
 | 6 | Headless `note62d` | MCP server, iCal, sync server | 3–4 týdny |
@@ -47,7 +47,7 @@ Oproti původnímu pořadí (0 prototypy → 1 Mac → 2 sync → 3 iOS → 4 p�
 | --- | --- | --- | --- |
 | P1 | Editor TextKit 2 | Zvládne zvýraznění a chipy plynule? Jde ukázat popover u kurzoru (Mac i iOS)? | psaní bez zasekávání v 1 MB poznámce, popover u `@` funguje |
 | P2 | Náhled | markdown-it + pluginy + mermaid + KaTeX + @plantuml/core ve WKWebView přes `note62://` | všechny prvky z `Fixtures` se vykreslí, aktualizace do 100 ms, PlantUML funguje nebo je rozhodnutá záloha |
-| P3 | CloudKit | `CKSyncEngine` se dvěma zařízeními, chování s vypnutým iCloud Drive | změna se přenese, funguje i na spravovaném Macu |
+| P3 | WebDAV | Jak se chovají běžné servery (Nextcloud, Apache, nginx, `rclone`): ETag souborů i složek, `If-Match`, `Depth`, `MOVE` | tabulka chování serverů, rozhodnutí o minimálních požadavcích na server |
 | P4 | Sandbox a CLI agent | spustí Mac App Store sandbox `claude-code-acp` přes `Process`? | ano / ne → rozhodnutí, co umí App Store verze |
 | P5 | Swift na Linuxu | GRDB + Hummingbird na Raspberry Pi, paměť a rychlost indexace | build a běh na Pi, index 5 000 poznámek pod 100 MB RAM |
 
@@ -104,13 +104,12 @@ Pořadí uvnitř fáze:
 ## Fáze 4 – Synchronizace
 
 1. Sync engine nad abstraktním adaptérem, rozhodovací tabulka (06), diff3 pro konflikty – nejdřív s testovacím adaptérem v paměti a fuzz testy.
-2. WebDAV adaptér (testy proti Nextcloudu v Dockeru).
+2. WebDAV adaptér – primární; testy proti Nextcloudu, Apache, nginx a `rclone` v Dockeru.
 3. S3 adaptér (MinIO v Dockeru, potom AWS S3).
-4. CloudKit adaptér s `CKSyncEngine` z prototypu P3.
-5. Historie verzí, koš vaultu, okno konfliktů.
-6. Šifrování na straně klienta (může se posunout až za vydání).
+4. Historie verzí, koš vaultu, okno konfliktů.
+5. Šifrování na straně klienta (může se posunout až za vydání).
 
-**Hotovo, když:** dva Macy synchronizují převedený vault týden bez ztráty dat a fuzz test běží v CI bez chyby.
+**Hotovo, když:** dva Macy synchronizují přes WebDAV vault týden bez ztráty dat a fuzz test běží v CI bez chyby.
 
 ## Fáze 5 – iOS a iPadOS
 
@@ -130,7 +129,7 @@ Po fázi 5 se Note62 stane jedinou aplikací na poznámky během vývoje (na Mac
 1. Linuxová varianta VaultKit (inotify) a konfigurace, Docker image.
 2. iCal export úkolů (nejjednodušší, hned užitečné).
 3. MCP server: nástroje pro čtení, potom pro zápis s auditním logem.
-4. Sync server (varianta B v [13](13-headless.md)), pokud se zvolí.
+4. WebDAV sync server s rozšířeními Note62 (změny od tokenu, WebSocket s oznámením), viz [13](13-headless.md). Do té doby aplikace používají libovolný WebDAV server.
 5. Návod na nasazení (Docker, Raspberry Pi, reverse proxy s TLS), monitoring.
 
 Výjimka z pořadí: **iCal a MCP jen pro čtení jdou udělat hned po fázi 3** nad vaultem ve složce (varianta C), pokud budou chybět dřív.
@@ -152,7 +151,7 @@ Výjimka z pořadí: **iCal a MCP jen pro čtení jdou udělat hned po fázi 3**
 
 ## Fáze 9 – Další rozšíření
 
-Bez pevného pořadí, podle zkušenosti z používání: export do Připomínek a Kalendáře, editor témat a sdílení témat, Handoff, Quick Note na Macu, notifikace z headless, webové rozhraní headless, Apple Watch, export složky jako web, vim režim.
+Bez pevného pořadí, podle zkušenosti z používání: adaptér CloudKit (`CKSyncEngine`), export do Připomínek a Kalendáře, editor témat a sdílení témat, Handoff, Quick Note na Macu, notifikace z headless, webové rozhraní headless, Apple Watch, export složky jako web, vim režim.
 
 ## Jak se pracuje
 

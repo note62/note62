@@ -4,12 +4,12 @@ Server bez GUI, který běží trvale např. na Raspberry Pi nebo jiném počít
 
 - **MCP server** – přístup k poznámkám a úkolům pro agenty (Claude, Codex …) odkudkoli,
 - **iCal export úkolů** – odběr kalendáře (`webcal://`) s úkoly s termínem,
-- volitelně **synchronizační cíl** pro aplikace Note62 (viz Vault níže).
+- **WebDAV sync server** pro aplikace Note62 (viz Vault níže).
 
 ## Platforma
 
-- Linux arm64 a x86_64 (Raspberry Pi 4/5 s 64bit OS), volitelně macOS.
-- Swift na Linuxu: sdílí balíčky `VaultKit`, `MarkdownKit`, `IndexKit`, `TasksKit` a `SyncKit` (bez CloudKitu) s aplikací. Nic z AppKit/UIKit, WebKit ani EventKit.
+- Linux arm64 a x86_64 (Raspberry Pi 4/5 s 64bit OS) a macOS (jen tam funguje i adaptér CloudKit).
+- Swift: sdílí balíčky `VaultKit`, `MarkdownKit`, `IndexKit`, `TasksKit` a `SyncKit` s aplikací (na Linuxu bez CloudKitu). Nic z AppKit/UIKit, WebKit ani EventKit.
 - Platformní rozdíly za protokoly: sledování souborů přes inotify místo FSEvents, žádný `NSFileCoordinator` (zápis přes dočasný soubor + `rename`), Keychain nahrazený souborem s tajemstvími (práva 600) nebo proměnnými prostředí.
 - HTTP server: Hummingbird nebo Vapor (návrh: Hummingbird, je menší).
 - Distribuce: Docker image (`ghcr.io/note62/note62d`, multi-arch) a samostatný binár. Konfigurace jedním souborem `note62d.toml` + proměnné prostředí.
@@ -17,15 +17,24 @@ Server bez GUI, který běží trvale např. na Raspberry Pi nebo jiném počít
 
 ## Vault
 
-Headless pracuje nad obyčejnou složkou. Jak se do ní dostanou data, je **otevřená otázka**:
+Rozhodnuto: **`note62d` je WebDAV sync server** a zároveň má vault u sebe. Aplikace se s ním synchronizují WebDAV adaptérem (06), který rozpozná rozšíření `note62d` (změny od tokenu, WebSocket s oznámením). Vault na serveru je obyčejná složka, takže nad ní běží index, MCP i iCal.
 
-| Varianta | Popis | Pro / proti |
+Další možnosti, jak vault na server dostat:
+
+| Varianta | Popis | Kdy |
 | --- | --- | --- |
-| A. **Sync klient** | note62d se synchronizuje jako další zařízení přes WebDAV / S3 adaptér | jednoduché; **nefunguje s CloudKitem** (na Linuxu není, CloudKit Web Services by vyžadovaly přihlášení uživatele přes web) |
-| B. **Sync server** (návrh) | note62d sám poskytuje synchronizační endpoint, aplikace ho mají jako další adaptér „Note62 Server“ | vault je doma, žádná cloudová služba; potřebuje dostupnost zvenku (reverse proxy, VPN) |
-| C. **Jen složka** | vault do složky dostane něco jiného (Syncthing, rsync, NFS) | nulová práce; konflikty řeší jiný nástroj |
+| **Sync server** (hlavní) | `note62d` poskytuje WebDAV, aplikace se synchronizují s ním | výchozí nasazení |
+| **Sync klient** | `note62d` se synchronizuje jako další zařízení s jiným WebDAV / S3 serverem (např. Nextcloud) | uživatel už má WebDAV server a chce ho dál používat |
+| **Jen složka** | vault do složky dostane jiný nástroj (Syncthing, rsync, NFS) | pokročilí; konflikty řeší ten nástroj |
 
-Varianta B: endpoint kompatibilní s WebDAV podmnožinou, kterou adaptér už používá (`PROPFIND`, `GET`, `PUT` s `If-Match`, `MOVE`, `DELETE`, ETag = SHA-256 obsahu). V aplikaci tedy stačí stávající WebDAV adaptér s předvolbou „Note62 Server“. Navíc endpoint pro změny od tokenu (rychlejší než procházet celý strom) a WebSocket s oznámením o změně, aby se aplikace synchronizovaly hned.
+### Co s čím jde
+
+| `note62d` běží na | WebDAV / S3 | iCloud (CloudKit) |
+| --- | --- | --- |
+| **Linux** (Raspberry Pi, VPS, NAS, Docker) | ✅ | ❌ CloudKit na Linuxu není; CloudKit Web Services by vyžadovaly webové přihlášení uživatele a jejich použití pro trvale běžící server je neověřené |
+| **macOS** (např. trvale zapnutý Mac) | ✅ | ✅ synchronizuje se jako další zařízení s Apple ID uživatele |
+
+Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Macu. Jinak stačí Linux.
 
 Šifrování na straně klienta (06) a headless se vylučují: server, který šifrovaný obsah nepřečte, nemůže dělat index, MCP ani iCal. Vault se šifrováním headless nepodporuje.
 

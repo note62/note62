@@ -4,7 +4,7 @@
 
 **Návrh:** minimum macOS 15 a iOS/iPadOS 18, sestavení vždy s aktuálním SDK, aby standardní ovládací prvky měly vzhled aktuálního systému.
 
-- `CKSyncEngine` vyžaduje macOS 14 / iOS 17.
+- `CKSyncEngine` (volitelný adaptér CloudKit) vyžaduje macOS 14 / iOS 17.
 - TextKit 2 v `UITextView` / `NSTextView` je použitelný od iOS 16 / macOS 13, s verzí 15/18 je ale méně obcházení chyb (neověřeno, posoudí prototyp editoru).
 - Swift 6 se striktní souběžností a framework Observation.
 
@@ -22,7 +22,7 @@ Note62/
     ├── IndexKit/              # SQLite index (GRDB) + FTS5
     ├── EditorKit/             # obal NSTextView / UITextView, zvýraznění, našeptávání
     ├── PreviewKit/            # WKWebView, URL scheme handler, JS bundle
-    ├── SyncKit/               # sync engine + adaptéry CloudKit / WebDAV / S3
+    ├── SyncKit/               # sync engine + adaptéry WebDAV (primární) / S3 / CloudKit
     ├── TasksKit/              # parser úkolů, opakování, notifikace, pohledy
     ├── AgentKit/              # ACP klient, přímá API, schvalování změn
     ├── ThemeKit/              # témata: tokeny, volby, výstup pro UI, editor a CSS náhledu
