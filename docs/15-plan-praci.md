@@ -155,6 +155,8 @@ Bez pevného pořadí, podle zkušenosti z používání: adaptér CloudKit (`CK
 
 ## Jak se pracuje
 
+Podrobně v [20 – Plán vývoje](20-plan-vyvoje.md) (role, průběh úkolu, paralelizace, limity, backlog fáze 0).
+
 - Každá fáze = milník v GitHubu, každá položka = issue. Práce po malých PR (větev → PR → review Codexu → squash-merge).
 - Agenti (Claude Code, Codex) dělají většinu implementace po issue. Každé issue má jasné zadání, kritérium hotovo a odkaz na příslušný dokument v `docs/`.
 - Dokumenty v `docs/` se aktualizují ve stejném PR jako kód, když se návrh změní. Rozhodnutí z prototypů jdou do `docs/adr/`.
