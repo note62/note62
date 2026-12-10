@@ -61,9 +61,11 @@ U Markdown souborů se navíc ukládá **obsah base verze** (komprimovaný). Umo
 WebDAV je hlavní a první implementovaný způsob synchronizace. Funguje s běžnými servery (Nextcloud, ownCloud, Synology, Apache `mod_dav`, nginx s modulem dav, `rclone serve webdav`) i s headless `note62d`, který je referenčním WebDAV serverem pro Note62 (viz [13](13-headless.md)).
 
 - Nastavení: URL, uživatel, heslo nebo app password (Keychain), kořenová složka.
-- Výpis přes `PROPFIND` s `Depth: 1` rekurzivně (mnoho serverů `Depth: infinity` zakazuje), ETag a `getlastmodified`.
-- Nahrání `PUT` s `If-Match`, přesun `MOVE` s `Overwrite: F`.
-- Optimalizace: pokud server vrací ETag i pro složky (Nextcloud ano), nezměněné podsložky se přeskočí.
+- Výpis přes `PROPFIND` s `Depth: 1` rekurzivně (mnoho serverů `Depth: infinity` zakazuje), ETag a `getlastmodified`. Hlavička `Depth` se posílá vždy explicitně (bez ní se servery chovají různě).
+- Nahrání `PUT` s `If-Match`, přesun `MOVE` s `Overwrite: F`. `MKCOL` a `MOVE` složek vždy s koncovým `/`.
+- Optimalizace: pokud server vrací ETag i pro složky (ověřeno jen u Nextcloudu), nezměněné podsložky se přeskočí. Zapíná se jen podle capability probe.
+- **Jména souborů v NFC:** adaptér posílá i porovnává jména v NFC (macOS a iOS často vrací NFD). Jména z výpisu se normalizují, dvě jména shodná po normalizaci se hlásí jako konflikt.
+- **Capability probe a minimální požadavky:** při nastavení účtu adaptér zkusí dočasný soubor a zjistí, zda server vrací a mění ETag a zda podmíněný `PUT` vrací 412. Výsledek je vidět v nastavení („ochrana proti souběžným zápisům: ano / jen částečná“). Servery bez `If-Match` nebo bez ETagu (např. `rclone serve webdav`, nginx) se podporují v omezeném režimu: před přepsáním kontrola `PROPFIND Depth: 0` a záloha předchozí vzdálené verze do historie, uživatel vidí varování. Podrobnosti, naměřené chování serverů a známá rizika (včetně kolize ETagu u Nextcloudu při dvou zápisech v téže sekundě) jsou v [ADR 0003](adr/0003-webdav.md).
 - **Okamžitost:** obecný WebDAV neumí oznámit změnu. Aplikace se ptá po lokální změně, při návratu do popředí a v popředí každou minutu (nastavitelné); levný dotaz je `PROPFIND` `Depth: 0` na kořen, pokud server mění ETag kořene při změně uvnitř (Nextcloud ano), jinak plný výpis.
 - **S `note62d`:** navíc endpoint „změny od tokenu“ (bez procházení celého stromu) a WebSocket s oznámením o změně, takže se zařízení synchronizují během pár sekund. Aplikace rozšíření pozná automaticky (hlavička v odpovědi `OPTIONS`) a jinak se chová jako k obecnému WebDAV.
 - **iOS na pozadí:** `BGAppRefreshTask`, bez push notifikací (ty by vyžadovaly server Note62). Po otevření aplikace se synchronizuje okamžitě.

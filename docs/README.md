@@ -27,6 +27,7 @@ Tento adresář je podrobný návrh aplikace.
 | [17 – Hledání a AI v zařízení](17-hledani-a-ai.md) | Apple Foundation Models, sémantické hledání, OCR, hlasové poznámky |
 | [18 – Pohledy](18-pohledy.md) | Tabulka podle frontmatteru, kanban, kalendář úkolů |
 | [19 – Nápady do budoucna](19-napady.md) | Mimo realizaci: sdílený vault, import, zálohy, publikace |
+| [20 – Plán vývoje](20-plan-vyvoje.md) | Role, průběh úkolu, paralelizace, review a merge, backlog |
 
 ## Rozhodnuto
 
