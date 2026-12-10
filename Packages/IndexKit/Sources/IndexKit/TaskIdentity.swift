@@ -17,7 +17,7 @@ struct TaskColumns: Sendable, Hashable {
 
     init(_ item: TaskItem) {
         status = String(item.state.marker)
-        text = item.text.precomposedStringWithCanonicalMapping
+        text = item.text
         due = item.due.map { "\($0.date)" + ($0.time.map { " \($0)" } ?? "") }
         priority = item.priority?.rawValue
         recurrence = Self.recurrenceText(item.recurrence)
@@ -169,14 +169,16 @@ enum TaskIdentityMatcher {
         mutating func matchCompletedRecurrences() {
             for oldIndex in oldFree {
                 let columns = old[oldIndex].columns
-                guard columns.isOpenLike, columns.recurrence != nil, let due = columns.due else { continue }
+                // The original may have no due date: the new occurrence gets one counted from the day of completion.
+                guard columns.isOpenLike, columns.recurrence != nil else { continue }
                 if newFree.contains(where: { new[$0].fullKey == columns.fullKey }) { continue }
                 let done = newFree.first {
-                    new[$0].isDone && new[$0].text == columns.text && new[$0].due == due && new[$0].doneDate != nil
+                    new[$0].isDone && new[$0].text == columns.text && new[$0].due == columns.due
+                        && new[$0].doneDate != nil
                 }
                 let reopened = newFree.first {
                     $0 != done && new[$0].isOpenLike && new[$0].text == columns.text && new[$0].recurrence != nil
-                        && new[$0].due != nil && new[$0].due != due
+                        && new[$0].due != nil && new[$0].due != columns.due
                 }
                 if let done, let reopened {
                     pair(oldIndex, done)

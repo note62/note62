@@ -12,6 +12,12 @@ private func makeNote(_ row: Row) -> IndexedNote {
         frontmatterJSON: row["frontmatter"])
 }
 
+/// A task of a note as the view sees it.
+private struct TaskKey: Hashable {
+    var path: String
+    var task: TaskItem
+}
+
 extension VaultIndex {
     // MARK: Notes
 
@@ -276,17 +282,18 @@ extension VaultIndex {
         let candidates: [IndexedTask] = try await read { db in
             try Row.fetchAll(db, sql: sql, arguments: arguments).compactMap(Self.indexedTask)
         }
-        // The tasks go to the view in file order and the view keeps the order of equal tasks, so the results are
-        // mapped back by note and line text, first come first served.
-        var queues: [String: [IndexedTask]] = [:]
-        for task in candidates { queues["\(task.notePath)\u{0}\(task.task.source)", default: []].append(task) }
-        var next: [String: Int] = [:]
+        // The view returns the entries it was given. They are found again by the note and the parsed task (all of
+        // its values, not just the text of the line, so equal lines with another meaning are told apart). Tasks
+        // that are equal in everything are interchangeable for the view and keep the file order.
+        var queues: [TaskKey: [IndexedTask]] = [:]
+        for task in candidates { queues[TaskKey(path: task.notePath, task: task.task), default: []].append(task) }
+        var next: [TaskKey: Int] = [:]
         let entries = candidates.map { TaskEntry(notePath: $0.notePath, task: $0.task) }
         return query.evaluate(entries, context: context).map { group in
             IndexedTaskGroup(
                 kind: group.kind,
                 tasks: group.entries.compactMap { entry in
-                    let key = "\(entry.notePath)\u{0}\(entry.task.source)"
+                    let key = TaskKey(path: entry.notePath, task: entry.task)
                     let position = next[key, default: 0]
                     next[key] = position + 1
                     return queues[key].flatMap { position < $0.count ? $0[position] : nil }

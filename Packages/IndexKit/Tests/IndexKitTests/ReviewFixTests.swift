@@ -215,6 +215,7 @@ struct TaskPrefilterTests {
         "- [x] Hotový done:2026-12-%02d",
         "- [-] Zrušený @2026-12-%02d done:2026-12-%02d", "- [ ] S časem @2026-12-%02d 9:30 every week #kolo",
         "- [ ] Prioritní @2026-12-%02d !!! #oblast/dilna", "- [ ] V komentáři %% @2026-12-%02d !!",
+        "- [ ] same %% #kolo @2026-12-%02d", "%%",
         "ještě v komentáři\n%%",
         "> - [ ] V citaci @2026-12-%02d #Kolo", "- [x] Hotový s termínem @2026-12-%02d done:2026-12-%02d",
         "- [ ] Rodič @2026-12-%02d\n  - [x] Dítě\n  - [ ] Dítě 2", "- [ ] Blok @2026-12-%02d ^b1",

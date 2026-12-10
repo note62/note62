@@ -11,8 +11,9 @@ enum Keys {
 
     /// The name of a file without `.md`.
     static func stripNoteExtension(_ name: String) -> String {
-        guard name.unicodeScalars.count > 3, name.lowercased().hasSuffix(".md") else { return name }
-        return String(String.UnicodeScalarView(name.unicodeScalars.dropLast(3)))
+        // The same rule as `Link.noteReference` of MarkdownKit.
+        guard name.count > 3, name.lowercased().hasSuffix(".md") else { return name }
+        return String(name.dropLast(3))
     }
 
     /// Folded key of a path without the `.md` extension.
@@ -99,7 +100,7 @@ enum NoteParser {
     static func parse(text: String, path: String, mtime: Double, size: Int, hash: String) -> ParsedNote {
         let document = MarkdownDocument(text)
         let headings = document.headings.map {
-            IndexedHeading(level: $0.level, text: $0.text.precomposedStringWithCanonicalMapping, line: $0.location.line)
+            IndexedHeading(level: $0.level, text: $0.text, line: $0.location.line)
         }
         let fileName = Keys.stripNoteExtension(VaultPath.name(of: path))
         let title =
@@ -107,17 +108,17 @@ enum NoteParser {
             ?? headings.first(where: { $0.level == 1 })?.text
             ?? fileName
         var tags = document.tags.map {
-            ParsedTag(key: $0.key.precomposedStringWithCanonicalMapping, name: $0.name, line: $0.location.line)
+            ParsedTag(key: $0.key, name: $0.name, line: $0.location.line)
         }
         if let frontmatter = document.frontmatter {
             let line = frontmatter.entries.last { $0.key == "tags" }?.line ?? 0
             tags += frontmatter.tags.map {
-                ParsedTag(key: $0.lowercased().precomposedStringWithCanonicalMapping, name: $0, line: line)
+                ParsedTag(key: $0.lowercased(), name: $0, line: line)
             }
         }
         return ParsedNote(
             path: path, mtime: mtime, size: size, hash: hash,
-            title: title.precomposedStringWithCanonicalMapping,
+            title: title,
             frontmatterJSON: document.frontmatter.flatMap(frontmatterJSON),
             frontmatterProblem: document.frontmatter?.error.map {
                 "line \($0.line), column \($0.column): \($0.message)"
@@ -130,7 +131,8 @@ enum NoteParser {
     private static func links(of document: MarkdownDocument) -> [ParsedLink] {
         var result: [ParsedLink] = []
         for link in document.links where !link.isExternal {
-            let target = link.target.trimmingCharacters(in: .whitespaces)
+            // MarkdownKit has decoded and trimmed the target already (`%20A.md` is ` A.md`): keep it as it is.
+            let target = link.target
             if target.isEmpty && link.heading == nil && link.blockID == nil { continue }
             let kind: IndexedLinkKind
             switch link.kind {
