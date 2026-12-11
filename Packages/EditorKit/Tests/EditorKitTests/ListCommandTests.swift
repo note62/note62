@@ -129,6 +129,24 @@ import Testing
         #expect(run(.indent, "| ‹a \\| b› | c |", kind: .table) == "| a \\| b | ‹c› |")
     }
 
+    @Test func tabInATableInAQuoteSkipsThePrefix() {
+        #expect(
+            run(.indent, "> | a | ‹b› |\n> | --- | --- |\n> | c | d |", kind: .table)
+                == "> | a | b |\n> | --- | --- |\n> | ‹c› | d |")
+        #expect(
+            run(.outdent, "> | ‹a› | b |\n> | --- | --- |\n> | c | d |", kind: .table)
+                == "> | ‹a› | b |\n> | --- | --- |\n> | c | d |")
+        #expect(
+            run(.outdent, "> | a | b |\n> | --- | --- |\n> | ‹c› | d |", kind: .table)
+                == "> | a | ‹b› |\n> | --- | --- |\n> | c | d |")
+        #expect(run(.indent, "> | ‹a› | b |", kind: .table) == "> | a | ‹b› |")
+    }
+
+    @Test func tabInATableInAListItemOrIndented() {
+        #expect(run(.indent, "  | ‹a› | b |", kind: .table) == "  | a | ‹b› |")
+        #expect(run(.indent, "> > | ‹a› | b |", kind: .table) == "> > | a | ‹b› |")
+    }
+
     @Test func cellsOfARow() {
         #expect(TableNavigation.cells(of: Array("| a | b |".utf16)) == [1..<4, 5..<8])
         #expect(TableNavigation.cells(of: Array("a | b".utf16)) == [0..<2, 3..<5])
@@ -196,6 +214,12 @@ import Testing
 
     @Test func aListInAQuoteDoesNotSwapWithTheLineOutsideIt() {
         #expect(run(.moveDown, "> - a|\n- b") == nil)
+    }
+
+    @Test func theSelectionStaysInsideWhenTheTerminatorMovesAway() {
+        // The line that is moved below the last (unterminated) line loses its line break.
+        #expect(run(.moveDown, "‹a\n›b") == "b\n‹a›")
+        #expect(run(.moveUp, "a\n‹b›") == "‹b›\na")
     }
 
     @Test func lastEmptyLineIsNotMoved() {

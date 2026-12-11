@@ -108,6 +108,8 @@ Pořadí uvnitř fáze:
 
 ## Fáze 4 – Synchronizace
 
+Pozn.: synchronizace patří do verze Pro, rozsah (iCloud/CloudKit vs. jen WebDAV / `note62d`) je otevřený, viz [11](11-distribuce.md#cenový-model-směr-podrobnosti-otevřené).
+
 1. Sync engine nad abstraktním adaptérem, rozhodovací tabulka (06), diff3 pro konflikty – nejdřív s testovacím adaptérem v paměti a fuzz testy.
 2. WebDAV adaptér – primární; testy proti Nextcloudu, Apache, nginx a `rclone` v Dockeru.
 3. S3 adaptér (MinIO v Dockeru, potom AWS S3).
@@ -143,6 +145,8 @@ Výjimka z pořadí: **iCal a MCP jen pro čtení jdou udělat hned po fázi 3**
 
 ## Fáze 7 – Agent a AI
 
+Pozn.: agentní okno patří do verze Pro, viz [11](11-distribuce.md#cenový-model-směr-podrobnosti-otevřené).
+
 1. Panel agenta s přímým API (Claude) a návrhy úprav s diffem a schválením.
 2. ACP klient: lokálně přes stdio (přímá verze), vzdáleně přes `note62-bridge` / headless.
 3. MCP server Note62 v aplikaci (sdílí nástroje s headless).
@@ -156,7 +160,7 @@ Výjimka z pořadí: **iCal a MCP jen pro čtení jdou udělat hned po fázi 3**
 - App Store: metadata, snímky obrazovky, zásady ochrany soukromí, privacy manifest, recenze.
 - Web note62.com, dokumentace formátu, stažení přímé verze.
 - Veřejný TestFlight, potom vydání.
-- Cenový model podle rozhodnutí (otázka 1 v [12](12-otevrene-otazky.md)).
+- Cenový model: směr je v [11](11-distribuce.md#cenový-model-směr-podrobnosti-otevřené), podrobnosti podle rozhodnutí (otázka 1 v [12](12-otevrene-otazky.md)).
 
 ## Fáze 9 – Další rozšíření
 

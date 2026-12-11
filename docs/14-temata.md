@@ -1,13 +1,13 @@
 # 14 – Témata vzhledu
 
-Téma neurčuje jen světlý nebo tmavý režim, ale celý vzhled aplikace: barvy rozhraní, editoru a náhledu, písma, velikosti a drobné úpravy, které jdou jednotlivě zapnout nebo vypnout.
+Téma neurčuje jen světlý nebo tmavý režim, ale celý vzhled aplikace: barvy rozhraní, editoru a náhledu, rodiny písem a drobné úpravy, které jdou jednotlivě zapnout nebo vypnout.
 
 ## Co téma ovlivňuje
 
 | Vrstva | Jak se aplikuje |
 | --- | --- |
 | **Rozhraní** (levý panel, lišta, karty, pravý panel) | nativní prvky: `tint` / `accentColor`, barva pozadí panelů (místo systémové průhlednosti volitelně plná tónovaná barva), styl výběru, tučné složky |
-| **Editor** | barvy tokenů syntaxe, pozadí, kurzor, výběr, chipy (datum, tag, badge), písmo a velikost, výška řádku |
+| **Editor** | barvy tokenů syntaxe, pozadí, kurzor, výběr, chipy (datum, tag, badge), rodina písma (velikost písma a výška řádku jsou nastavení aplikace, ne tématu) |
 | **Náhled a export** | CSS proměnné vygenerované z tématu + volitelné vlastní CSS (jen pro náhled a export) |
 | **Ikona aplikace** | volitelně alternativní ikona (iOS `setAlternateIconName`, macOS přes Dock tile – ověřit) |
 
@@ -56,17 +56,18 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 ### Upřesnění formátu (ThemeKit)
 
-- **Verze schématu:** volitelný klíč `"schemaVersion": 1` (bez něj platí 1). Novější verzi starší aplikace odmítne s vysvětlením. `version` je verze samotného tématu (`1`, `1.2` nebo `1.2.3`).
+- **Verze schématu:** volitelný klíč `"schemaVersion": 1` (bez něj platí 1; rozhodnuto). Novější verzi starší aplikace odmítne s vysvětlením. `version` je verze samotného tématu (`1`, `1.2` nebo `1.2.3`).
 - **`id`:** malá písmena, číslice a jednotlivé pomlčky, nejvýše 64 znaků; shoduje se s názvem složky tématu. `appearances` je povinné (`light`, `dark` nebo obojí); `tokens` smí obsahovat jen deklarované vzhledy.
-- **Tokeny:** pevná sada, neznámý klíč je chyba (s cestou, např. `tokens.dark.tag.bg`). Názvy `syntax.*` odpovídají druhům tokenů `MarkdownKit`: `marker` (`syntaxMarker`, `headingMarker`, `listMarker`, …), `emphasis`, `strong`, `strikethrough`, `code` (`inlineCode`, `codeBlock`), `codeLanguage`, `link` (odkazy, wikilinky, URL), `linkTarget`, `quote`, `callout`, `math`, `comment`, `frontmatter`, `frontmatterKey`, `priority`, `blockId` (`blockID`). Čipy mají vlastní skupiny `tag`, `date`, `badge`, `highlight` (`fg`, `bg`, u `highlight` navíc `bold`), dále `code.bg` a `quote.bar`. Přehled je v `ColorToken` (`Packages/ThemeKit`).
+- **Tokeny:** pevná sada, neznámý klíč je chyba (s cestou, např. `tokens.dark.tag.bg`). Názvy `syntax.*` odpovídají druhům tokenů `MarkdownKit`: `marker` (`syntaxMarker`, `headingMarker`, `listMarker`, …), `emphasis`, `strong`, `strikethrough`, `code` (`inlineCode`, `codeBlock`), `codeLanguage`, `link` (odkazy, wikilinky, URL), `linkTarget`, `quote`, `callout`, `math`, `comment`, `frontmatter`, `frontmatterKey`, `priority`, `blockId` (`blockID`; token se jmenuje `syntax.blockId`, rozhodnuto). Čipy mají vlastní skupiny `tag`, `date`, `badge`, `highlight` (`fg`, `bg`, u `highlight` navíc `bold`), dále `code.bg` a `quote.bar`. Přehled je v `ColorToken` (`Packages/ThemeKit`).
 - **Hodnota barvy:** `#RGB`, `#RRGGBB`, `#RRGGBBAA`, název jiného tokenu stejného vzhledu, nebo `{ "mix": [a, b, množství] }` (`množství` 0 až 1: 0 dá `a`, 1 dá `b`) či `{ "alpha": [a, průhlednost] }` (nahradí průhlednost). Operandy mohou být zase výrazy (do hloubky 8). Cyklus v odkazech je chyba a hlásí celý řetězec (`accent → heading → accent`).
 - **Míchání:** v prostoru OKLCH (Ottossonovy vzorce Oklab, přenosová funkce sRGB). Světlost a sytost se interpolují lineárně, odstín nejkratším obloukem; u bezbarvé barvy se použije odstín druhé. Výsledek mimo gamut sRGB se vrátí do gamutu snížením sytosti při zachování světlosti a odstínu (půlení intervalu). Průhlednost se interpoluje lineárně.
+- **Velikost písma a výška řádku** editoru **nejsou** součástí tématu, jsou to nastavení aplikace (Nastavení → Editor). Téma určuje jen rodinu písma.
 - **Písma:** `fonts.ui`, `fonts.editor`, `fonts.preview`; kromě názvu rodiny jsou povolená klíčová slova `system`, `system-mono`, `system-serif`.
 - **Volby:** typy `toggle`, `slider` (`min`, `max`, volitelně `step`), `color`, `select` (`choices` s `id` a `label`), `folders`; `default` je povinný. Uložená hodnota jiného typu nebo mimo rozsah se ignoruje (slider se omezí na rozsah).
 - **Texty:** `name` a `label` uživatelského tématu jsou doslovné. Vestavěná témata mají názvy a popisky jako lokalizační klíče (`ThemeText.localized`, `Theme.localizedName`; cs a en v `Localizable.strings` balíčku).
 - **CSS náhledu:** proměnné `--n62-<token>` (např. `--n62-text-muted`, `--n62-syntax-link-target`) v pevném pořadí, dále `--n62-highlight-weight`, `--n62-font-ui|editor|preview` a `--n62-opt-<volba>` pro přepínač, posuvník, barvu a výběr.
 - **Kontrast:** WCAG 2.x (poměr, AA 4,5 : 1). Vestavěná témata splňují AA pro text na pozadí okna, panelu, výběru, čipů a kódu.
-- **Načítání:** složka `<id>/` s `theme.json` a volitelným `preview.css` (symbolické odkazy se nenásledují, velikost je omezená, `</style` v CSS je chyba). Import a export `.note62theme` (zip) vyžaduje zip knihovnu, tedy novou závislost, a zatím není hotový.
+- **Načítání:** složka `<id>/` s `theme.json` a volitelným `preview.css` (symbolické odkazy se nenásledují, velikost je omezená, `</style` v CSS je chyba). Import a export `.note62theme` (zip) používá knihovnu ZIPFoundation ([11](11-distribuce.md)); v kódu zatím není, přibude v samostatném issue.
 
 ## Vestavěná témata (návrh)
 

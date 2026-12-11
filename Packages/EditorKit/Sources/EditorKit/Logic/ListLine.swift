@@ -1,4 +1,5 @@
 import Foundation
+import MarkdownKit
 
 /// A line that is a list item (`- `, `* `, `+ `, `1. `), optionally a task (`[ ]`), optionally in a quote
 /// (`> `). All offsets are UTF-16 offsets from the start of the line.
@@ -19,6 +20,22 @@ struct ListLine: Equatable {
     var length: Int
 
     var indentLength: Int { markerStart - indentStart }
+
+    /// The `[ ]` of a task as `MarkdownKit` finds it (any spaces or tabs after the marker, the same states): the
+    /// item is tokenized from its marker on, since a line alone would be taken for indented code.
+    private static func checkboxRange(in units: [UInt16], markerStart: Int, markerEnd: Int) -> Range<Int>? {
+        let item = String(decoding: units[markerStart...], as: UTF16.self)
+        guard
+            let token = MarkdownTokenizer(item).tokens.first(where: { token in
+                if case .taskCheckbox = token.kind { return true }
+                return false
+            })
+        else { return nil }
+        let range = (token.range.lowerBound + markerStart)..<(token.range.upperBound + markerStart)
+        let between = units[markerEnd..<range.lowerBound]
+        guard range.lowerBound >= markerEnd, between.allSatisfy({ $0 == 0x20 || $0 == 0x09 }) else { return nil }
+        return range
+    }
 
     static func parse(_ line: String) -> ListLine? {
         let units = Array(line.utf16)
@@ -41,7 +58,7 @@ struct ListLine: Equatable {
         var nextMarker: String
         var markerEnd: Int
         if i < count, units[i] == 0x2D || units[i] == 0x2A || units[i] == 0x2B {
-            guard i + 1 < count, units[i + 1] == 0x20 else { return nil }
+            guard i + 1 < count, units[i + 1] == 0x20 || units[i + 1] == 0x09 else { return nil }
             nextMarker = String(decoding: units[i...(i + 1)], as: UTF16.self)
             markerEnd = i + 2
         } else {
@@ -49,7 +66,7 @@ struct ListLine: Equatable {
             while digitsEnd < count, units[digitsEnd] >= 0x30, units[digitsEnd] <= 0x39 { digitsEnd += 1 }
             // CommonMark: at most nine digits.
             guard digitsEnd > i, digitsEnd - i <= 9, digitsEnd + 1 < count, units[digitsEnd] == 0x2E,
-                units[digitsEnd + 1] == 0x20,
+                units[digitsEnd + 1] == 0x20 || units[digitsEnd + 1] == 0x09,
                 let number = Int(String(decoding: units[i..<digitsEnd], as: UTF16.self))
             else { return nil }
             nextMarker = "\(number + 1). "
@@ -57,13 +74,11 @@ struct ListLine: Equatable {
         }
         var contentStart = markerEnd
         var checkbox: Range<Int>?
-        let hasBox =
-            contentStart + 2 < count && units[contentStart] == 0x5B && units[contentStart + 2] == 0x5D
-            && (contentStart + 3 == count || units[contentStart + 3] == 0x20)
-        if hasBox {
-            checkbox = contentStart..<(contentStart + 3)
+        if let box = checkboxRange(in: units, markerStart: markerStart, markerEnd: markerEnd) {
+            checkbox = box
             nextMarker += "[ ] "
-            contentStart = min(count, contentStart + 4)
+            contentStart = box.upperBound
+            while contentStart < count, units[contentStart] == 0x20 || units[contentStart] == 0x09 { contentStart += 1 }
         }
         return ListLine(
             indentStart: indentStart, markerStart: markerStart,
