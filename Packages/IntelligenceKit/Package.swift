@@ -7,8 +7,12 @@ let package = Package(
     products: [
         .library(name: "IntelligenceKit", targets: ["IntelligenceKit"])
     ],
+    dependencies: [
+        .package(path: "../AgentKit"),
+        .package(path: "../VaultKit"),
+    ],
     targets: [
-        .target(name: "IntelligenceKit"),
-        .testTarget(name: "IntelligenceKitTests", dependencies: ["IntelligenceKit"]),
+        .target(name: "IntelligenceKit", dependencies: ["AgentKit"]),
+        .testTarget(name: "IntelligenceKitTests", dependencies: ["IntelligenceKit", "AgentKit", "VaultKit"]),
     ]
 )

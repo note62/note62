@@ -307,6 +307,7 @@ struct AgentPicker: View {
     private func name(_ backend: AgentBackend) -> String {
         switch backend {
         case .api: AgentSettingsModel.displayName(ofModel: settings.settings.model)
+        case .onDevice: QuickActionText.onDeviceName
         case .acp(let id): settings.acpAgent(id)?.name ?? id
         }
     }
@@ -314,6 +315,7 @@ struct AgentPicker: View {
     private func title(_ backend: AgentBackend) -> String {
         switch backend {
         case .api: String(localized: "\(name(backend)) · API")
+        case .onDevice: String(localized: "\(name(backend)) · offline")
         case .acp: String(localized: "\(name(backend)) · ACP · local")
         }
     }
