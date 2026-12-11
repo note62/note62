@@ -13,14 +13,48 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
         var identity: String
     }
 
+    /// Everything that belongs to one `start`...`stop` period. A timer callback that is still running when
+    /// the watcher is stopped and started again keeps working on *its own* run, never on the new one, and
+    /// drops its result once the run is cancelled (so a stale scan cannot overwrite the new baseline).
+    private final class Run: @unchecked Sendable {
+        let sink: ChangeSink
+        let ownsSink: Bool
+        private let lock = NSLock()
+        private var cancelled = false
+        var snapshot: [String: Stamp]
+        var scanFailed: Bool
+        var timer: DispatchSourceTimer?
+
+        init(sink: ChangeSink, ownsSink: Bool, snapshot: [String: Stamp], scanFailed: Bool) {
+            self.sink = sink
+            self.ownsSink = ownsSink
+            self.snapshot = snapshot
+            self.scanFailed = scanFailed
+        }
+
+        /// Runs `body` (which may change `snapshot` / `scanFailed` and deliver) unless the run was cancelled.
+        func commit(_ body: () -> Void) {
+            lock.lock()
+            defer { lock.unlock() }
+            if !cancelled { body() }
+        }
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            let current = timer
+            timer = nil
+            lock.unlock()
+            current?.cancel()
+            if ownsSink { sink.close() }
+        }
+    }
+
     private let vault: Vault
     private let interval: TimeInterval
     private let queue = DispatchQueue(label: "note62.vaultkit.polling")
     private let lock = NSLock()
-    private var timer: DispatchSourceTimer?
-    private var sink: ChangeSink?
-    private var snapshot: [String: Stamp] = [:]
-    private var scanFailed = false
+    private var run: Run?
 
     private let tolerateMissingRoot: Bool
 
@@ -31,6 +65,8 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
         self.interval = max(interval, 0.01)
         self.tolerateMissingRoot = tolerateMissingRoot
     }
+
+    deinit { stop() }
 
     func start(_ handler: @escaping @Sendable ([VaultChange]) -> Void) throws {
         try start(sink: ChangeSink(handler), ownsSink: true)
@@ -45,49 +81,50 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
     private func start(sink: ChangeSink, ownsSink: Bool) throws {
         lock.lock()
         defer { lock.unlock() }
-        guard timer == nil else { return }
+        guard run == nil else { return }
+        let snapshot: [String: Stamp]
+        var failed = false
         if tolerateMissingRoot {
             let taken = try? takeSnapshot()
             snapshot = taken ?? [:]
-            scanFailed = taken == nil
+            failed = taken == nil
+            // The vault cannot be read right now (deleted, moved, replaced): tell the consumer at once.
+            if failed { sink.deliver([.rescan]) }
         } else {
             snapshot = try takeSnapshot()
-            scanFailed = false
         }
-        self.sink = ownsSink ? sink : nil
+        let newRun = Run(sink: sink, ownsSink: ownsSink, snapshot: snapshot, scanFailed: failed)
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + interval, repeating: interval)
-        timer.setEventHandler { [weak self] in self?.poll(sink) }
-        self.timer = timer
+        timer.setEventHandler { [weak self, newRun] in self?.poll(newRun) }
+        newRun.timer = timer
+        run = newRun
         timer.resume()
     }
 
     func stop() {
         // `stop()` only flips state; nothing here waits for a running handler (see ``ChangeSink``).
         lock.lock()
-        let currentTimer = timer
-        let currentSink = sink
-        timer = nil
-        sink = nil
+        let current = run
+        run = nil
         lock.unlock()
-        currentTimer?.cancel()
-        currentSink?.close()
+        current?.cancel()
     }
 
-    private func poll(_ sink: ChangeSink) {
-        let current: [String: Stamp]
-        do {
-            current = try takeSnapshot()
-        } catch {
-            if !scanFailed { sink.deliver([.rescan]) }
-            scanFailed = true
-            return
+    private func poll(_ run: Run) {
+        let scanned = try? takeSnapshot()  // slow part, outside every lock
+        run.commit {
+            guard let current = scanned else {
+                if !run.scanFailed { run.sink.deliver([.rescan]) }
+                run.scanFailed = true
+                return
+            }
+            let recovered = run.scanFailed
+            run.scanFailed = false
+            let changes = Self.diff(old: run.snapshot, new: current)
+            run.snapshot = current
+            run.sink.deliver(recovered ? [.rescan] + changes : changes)
         }
-        let recovered = scanFailed
-        scanFailed = false
-        let changes = Self.diff(old: snapshot, new: current)
-        snapshot = current
-        sink.deliver(recovered ? [.rescan] + changes : changes)
     }
 
     private func takeSnapshot() throws -> [String: Stamp] {

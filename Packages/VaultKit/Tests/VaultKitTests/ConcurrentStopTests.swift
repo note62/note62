@@ -48,7 +48,7 @@ private final class WatcherBox: @unchecked Sendable {
             for round in 0..<20 {
                 let box = WatcherBox()
                 let watcher = InotifyWatcher(vault: vault, fallbackInterval: 0.01)
-                watcher.armFailureForTesting = { $0 == "Limited\(round)" }
+                watcher.armFailureForTesting = { $0 == "Limited\(round)" ? ENOSPC : nil }
                 box.watcher = watcher
                 let started = DispatchSemaphore(value: 0)
                 let finished = DispatchSemaphore(value: 0)
@@ -73,3 +73,60 @@ private final class WatcherBox: @unchecked Sendable {
     }
 }
 #endif
+
+@Suite struct RestartTests {
+    /// `stop(); start()` repeatedly while files are being written: a poll that is still running when the
+    /// watcher is restarted must not touch the new run (data race, stale baseline). The last run reports.
+    @Test(arguments: [VaultWatchBackend.polling(interval: 0.01), VaultWatchBackend.automatic])
+    func repeatedRestartsDuringWritesKeepTheLastRunConsistent(backend: VaultWatchBackend) throws {
+        try withVault { vault, _ in
+            let watcher = vault.makeWatcher(backend: backend)
+            let writing = FlagBox()
+            let writer = Thread {
+                var index = 0
+                while !writing.value {
+                    _ = try? vault.writeNote("w\(index)", to: "w\(index % 20).md")
+                    index += 1
+                }
+            }
+            writer.start()
+            defer { writing.set() }
+            for _ in 0..<100 {
+                try watcher.start { _ in }
+                watcher.stop()
+            }
+            writing.set()
+            Thread.sleep(forTimeInterval: 0.05)  // let the last scans of the stopped runs finish
+
+            let collector = ChangeCollector()
+            try watcher.start(collector.handler)
+            defer { watcher.stop() }
+            try vault.writeNote("last", to: "final.md")
+            #expect(collector.waitFor(.changed("final.md")))
+            // Nothing from the earlier runs leaked into the last run's stream: changes of the 20 files the
+            // writer used were all made before this run started.
+            #expect(
+                !collector.all.contains { change in
+                    if case .changed(let path) = change { return path.hasPrefix("w") && path != "final.md" }
+                    return false
+                })
+        }
+    }
+}
+
+private final class FlagBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+
+    func set() {
+        lock.lock()
+        flag = true
+        lock.unlock()
+    }
+
+    var value: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return flag
+    }
+}
