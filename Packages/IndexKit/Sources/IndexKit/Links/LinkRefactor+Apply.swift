@@ -7,9 +7,17 @@ public struct LinkChangeReceipt: Sendable, Hashable {
     public var moves: [PlannedMove]
     /// Paths of the notes whose text changed, as they are after the moves.
     public var editedPaths: [String]
+    /// The notes whose text changed, at their paths before and after the moves.
+    public var editedNotes: [EditedNote]
     /// Folders the moves had to create; they are removed again when the operation is undone and they are empty.
     public var createdFolders: [String]
     fileprivate var steps: [LinkChangeStep]
+}
+
+/// A note rewritten by an operation.
+public struct EditedNote: Sendable, Hashable {
+    public var before: String
+    public var after: String
 }
 
 /// One step of the operation. Every step has an inverse, which is how the operation is rolled back.
@@ -47,7 +55,9 @@ extension LinkRefactor {
         let created = try run(steps)
         let map = PathMap(moves: plan.moves.map { PathMap.Move(from: $0.from, to: $0.to) })
         return LinkChangeReceipt(
-            moves: plan.moves, editedPaths: plan.edits.map { map.apply($0.path) }, createdFolders: created,
+            moves: plan.moves, editedPaths: plan.edits.map { map.apply($0.path) },
+            editedNotes: plan.edits.map { EditedNote(before: $0.path, after: map.apply($0.path)) },
+            createdFolders: created,
             steps: steps)
     }
 

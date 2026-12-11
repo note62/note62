@@ -46,6 +46,7 @@ struct LinkFixture {
     @discardableResult
     func perform(_ plan: LinkChangePlan) async throws -> LinkChangeReceipt {
         let receipt = try refactor.apply(plan)
+        try await indexer.recordRewrites(receipt)
         for move in plan.moves where move.kind != .attachment {
             try await indexer.recordMove(from: move.from, to: move.to)
         }
@@ -336,12 +337,15 @@ struct LinkRefactorTests {
     func tasksKeepTheirIdentityWhenALinkInsideThemIsRewritten(_ operation: String) async throws {
         let fx = try LinkFixture(files: [
             "Old.md": "# Old\n\n- [ ] Read [[Old]] @2026-12-20\n- [ ] Plain task\n- [ ] Write [t](Old.md)\n",
-            "Other/Keep.md": "k\n",
+            "Other/Keep.md": "- [ ] [[Old]]\n- [ ] ![[Old]] @2026-12-20\n- [ ] Plain\n",
         ])
         try await fx.sync()
         let oldNote = try #require(try await fx.index.note(atPath: "Old.md"))
         let before = try await fx.index.tasks(inNote: oldNote.id).map { ($0.line, $0.id) }
         #expect(before.count == 3)
+        let keepNote = try #require(try await fx.index.note(atPath: "Other/Keep.md"))
+        let keepBefore = try await fx.index.tasks(inNote: keepNote.id).map { "\($0.line):\($0.id)" }
+        #expect(keepBefore.count == 3)
         let destination = operation == "rename" ? "New.md" : "Other/Sub/Old.md"
         try await fx.perform(try await fx.refactor.planMove(from: "Old.md", to: destination))
         let newNote = try #require(try await fx.index.note(atPath: destination))
@@ -349,6 +353,10 @@ struct LinkRefactorTests {
         let after = try await fx.index.tasks(inNote: newNote.id)
         #expect(after.map { ($0.line, $0.id) }.map { "\($0.0):\($0.1)" } == before.map { "\($0.0):\($0.1)" })
         #expect(after[0].task.text.contains(operation == "rename" ? "[[New]]" : "[[Old]]"))
+        // The same in a note that only links to the one that moved.
+        let keepAfter = try await fx.index.tasks(inNote: keepNote.id)
+        #expect(keepAfter.map { "\($0.line):\($0.id)" } == keepBefore)
+        #expect(keepAfter[0].task.text == (operation == "rename" ? "[[New]]" : "[[Old]]"))
     }
 
     // MARK: Folders
