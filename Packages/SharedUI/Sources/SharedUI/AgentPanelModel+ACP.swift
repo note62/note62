@@ -378,7 +378,8 @@ extension AgentPanelModel {
         let items = plan.map { entry in
             AgentPlanItem(
                 content: entry.content,
-                status: entry.status == "completed" ? .completed : entry.status == "in_progress" ? .inProgress : .pending)
+                status: entry.status == "completed"
+                    ? .completed : entry.status == "in_progress" ? .inProgress : .pending)
         }
         let turnStart = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? -1
         if let existing = entries.indices.last(where: { $0 > turnStart && isPlan(entries[$0]) }) {
@@ -396,7 +397,9 @@ extension AgentPanelModel {
 
     private func noteExternalChange(_ change: ACPExternalChange) {
         let paths = change.paths.filter { path in
-            !VaultPath.components(path).contains { $0.lowercased() == ".note62" }
+            let parts = VaultPath.components(path)
+            // Not the index folder, and not the temporary file of an atomic write (`Name.md.sb-1a2b-c3d4`).
+            return !parts.contains { $0.lowercased() == ".note62" } && !(parts.last?.contains(".sb-") ?? false)
         }
         guard !paths.isEmpty || change.needsRescan else { return }
         let turnStart = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? -1

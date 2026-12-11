@@ -7,7 +7,8 @@ import Testing
 @MainActor
 @Suite struct ACPAgentSettingsTests {
     private func model(
-        _ store: MemoryAgentSettingsStore = MemoryAgentSettingsStore(), secrets: InMemorySecretStore = InMemorySecretStore()
+        _ store: MemoryAgentSettingsStore = MemoryAgentSettingsStore(),
+        secrets: InMemorySecretStore = InMemorySecretStore()
     ) -> AgentSettingsModel {
         AgentSettingsModel(store: store, secrets: secrets)
     }
@@ -87,7 +88,9 @@ import Testing
         let id = model.addACPAgent(preset: ACPAgentCommand.presets[0])
 
         #expect(await model.saveACPSecret(agent: id, variable: "FAKE_API_KEY", value: "  top-secret-value\n"))
-        #expect(try await secrets.secret(for: model.secretAccount(agent: id, variable: "FAKE_API_KEY")) == "top-secret-value")
+        #expect(
+            try await secrets.secret(for: model.secretAccount(agent: id, variable: "FAKE_API_KEY"))
+                == "top-secret-value")
         #expect(model.acpAgent(id)?.secretVariables == ["FAKE_API_KEY"])
         #expect(model.hasACPSecret(agent: id, variable: "FAKE_API_KEY"))
         let saved = try JSONEncoder().encode(store.load())

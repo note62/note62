@@ -125,14 +125,26 @@ struct MainWindowView: View {
         agent?.shutdown()
         #if DEBUG
         let factory = AgentDemo.isOn ? AgentDemo.makeFactory() : nil
+        let scripted = AgentDemo.makeACP(vault: session.vault)
         #else
         let factory: AgentPanelModel.ProviderFactory? = nil
         #endif
+        // The MCP server of Note62 (`McpServerModel.acpServers`, #95) is handed to the agent here once it is in the
+        // app: `mcpServers: { [mcp.acpServer] }`.
+        #if DEBUG
+        let panel =
+            scripted.map {
+                AgentPanelModel(
+                    session: session, settings: agentSettings, providerFactory: factory, acpLauncher: $0.launcher,
+                    isSandboxed: false)
+            } ?? AgentPanelModel(session: session, settings: agentSettings, providerFactory: factory)
+        #else
         let panel = AgentPanelModel(session: session, settings: agentSettings, providerFactory: factory)
+        #endif
         agent = panel
         Task { await agentSettings.refreshKey() }
         #if DEBUG
-        if AgentDemo.isOn { Task { await AgentDemo.ask(panel) } }
+        if AgentDemo.isOn || AgentDemo.acpMode != nil { Task { await AgentDemo.ask(panel, vault: session.vault) } }
         #endif
     }
 

@@ -110,7 +110,7 @@ public enum ACPSupport {
 extension AgentSettingsModel {
     /// A valid name of an environment variable.
     public static func isValidVariableName(_ name: String) -> Bool {
-        func isLetter(_ c: Character) -> Bool { c.isASCII && c.isLetter }
+        func isLetter(_ char: Character) -> Bool { char.isASCII && char.isLetter }
         guard let first = name.first, first == "_" || isLetter(first) else { return false }
         return name.allSatisfy { $0 == "_" || isLetter($0) || ($0.isASCII && $0.isNumber) }
     }
@@ -185,7 +185,8 @@ extension AgentSettingsModel {
     public func saveACPSecret(agent id: String, variable: String, value: String) async -> Bool {
         let name = variable.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Self.isValidVariableName(name), !trimmed.isEmpty, let position = settings.acpAgents.firstIndex(where: { $0.id == id })
+        guard Self.isValidVariableName(name), !trimmed.isEmpty,
+            let position = settings.acpAgents.firstIndex(where: { $0.id == id })
         else { return false }
         let account = secretAccount(agent: id, variable: name)
         do {
@@ -196,7 +197,9 @@ extension AgentSettingsModel {
         }
         update {
             $0.acpAgents[position].environment[name] = nil
-            if !$0.acpAgents[position].secretVariables.contains(name) { $0.acpAgents[position].secretVariables.append(name) }
+            if !$0.acpAgents[position].secretVariables.contains(name) {
+                $0.acpAgents[position].secretVariables.append(name)
+            }
         }
         acpSecretsStored.insert(account)
         return true

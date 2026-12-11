@@ -8,13 +8,34 @@ import Foundation
 /// Every `session/prompt` plays the next list of steps. The outcome of what the agent asked the client (permission
 /// choices, results of writes) is recorded in `outcomes`.
 public final class ScriptedACPAgent: @unchecked Sendable {
+    public struct PlanEntry: Sendable {
+        public let content: String
+        public let status: String
+        public init(_ content: String, _ status: String) {
+            self.content = content
+            self.status = status
+        }
+    }
+
+    /// An option of a permission request (`kind`: `allow_once`, `allow_always`, `reject_once`, `reject_always`).
+    public struct Choice: Sendable {
+        public let id: String
+        public let name: String
+        public let kind: String
+        public init(_ id: String, _ name: String, _ kind: String) {
+            self.id = id
+            self.name = name
+            self.kind = kind
+        }
+    }
+
     public enum Step: Sendable {
         case text(String)
-        case plan([(content: String, status: String)])
+        case plan([PlanEntry])
         case toolCall(id: String, title: String, kind: String, status: String)
         case toolUpdate(id: String, status: String, text: String?)
         /// `session/request_permission`; the choice is recorded as `permission:<option id>` (or `permission:cancelled`).
-        case permission(title: String, options: [(id: String, name: String, kind: String)])
+        case permission(title: String, options: [Choice])
         /// `fs/write_text_file` with a vault-relative path; waits for the answer and records `write:ok` or
         /// `write:error:<message>`.
         case write(path: String, content: String)
@@ -172,7 +193,9 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         for step in steps {
             switch step {
             case .text(let text):
-                await update(["sessionUpdate": "agent_message_chunk", "content": ["type": "text", "text": .string(text)]])
+                await update([
+                    "sessionUpdate": "agent_message_chunk", "content": ["type": "text", "text": .string(text)],
+                ])
             case .plan(let entries):
                 await update(
                     [

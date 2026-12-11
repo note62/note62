@@ -102,10 +102,10 @@ import VaultKit
     @Test func streamsTextPlanAndToolCards() async throws {
         let setup = try await setup([
             [
-                .plan([("Read the note", "in_progress"), ("Answer", "pending")]),
+                .plan([.init("Read the note", "in_progress"), .init("Answer", "pending")]),
                 .toolCall(id: "t1", title: "Read Garden.md", kind: "read", status: "in_progress"),
                 .toolUpdate(id: "t1", status: "completed", text: "2 tasks"),
-                .plan([("Read the note", "completed"), ("Answer", "in_progress")]),
+                .plan([.init("Read the note", "completed"), .init("Answer", "in_progress")]),
                 .text("Two "), .text("tasks "), .text("are open."),
             ]
         ])
@@ -184,8 +184,8 @@ import VaultKit
                 .permission(
                     title: "Edit Garden.md",
                     options: [
-                        (id: "allow", name: "Allow once", kind: "allow_once"),
-                        (id: "deny", name: "Reject", kind: "reject_once"),
+                        .init("allow", "Allow once", "allow_once"),
+                        .init("deny", "Reject", "reject_once"),
                     ]),
                 .text("Done."),
             ]
@@ -212,7 +212,7 @@ import VaultKit
 
     @Test func aRejectingChoiceIsPassedOnToo() async throws {
         let setup = try await setup([
-            [.permission(title: "Delete", options: [(id: "no", name: "Reject", kind: "reject_once")])]
+            [.permission(title: "Delete", options: [.init("no", "Reject", "reject_once")])]
         ])
         defer { finish(setup) }
         #expect(await ask(setup, "Delete it", wait: false))
@@ -224,7 +224,7 @@ import VaultKit
 
     @Test func cancellingAnswersAWaitingPermissionAsCancelled() async throws {
         let setup = try await setup([
-            [.permission(title: "Edit", options: [(id: "yes", name: "Allow", kind: "allow_once")])]
+            [.permission(title: "Edit", options: [.init("yes", "Allow", "allow_once")])]
         ])
         defer { finish(setup) }
         #expect(await ask(setup, "Edit it", wait: false))

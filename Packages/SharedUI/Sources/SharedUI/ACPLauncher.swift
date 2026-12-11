@@ -21,7 +21,8 @@ public struct ACPLaunchedAgent: Sendable {
 
 /// Starts an agent in the given working directory (the vault root). Tests and screenshots pass a scripted agent
 /// instead of a process.
-public typealias ACPAgentLauncher = @Sendable (_ command: ACPAgentCommand, _ workingDirectory: URL) async throws ->
+public typealias ACPAgentLauncher =
+    @Sendable (_ command: ACPAgentCommand, _ workingDirectory: URL) async throws ->
     ACPLaunchedAgent
 
 public enum ACPLauncher {
