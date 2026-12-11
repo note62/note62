@@ -58,6 +58,31 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         #expect(session.unsavedClosedNotes.isEmpty)
     }
 
+    @Test func aTaskChangeGoesThroughANoteThatIsKeptAfterAFailedSave() async throws {
+        let folder = try TempFolder()
+        try folder.write("Sub/A.md", "- [ ] one\n")
+        try folder.write("B.md", "# B\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openAndAttach(session, "Sub/A.md"))
+        try folder.remove("Sub")
+        try folder.write("Sub", "in the way")
+        buffer.type(" x", in: note)
+        session.select("B.md")
+        #expect(await eventually { session.openNote?.path == "B.md" })
+        #expect(session.unsavedClosedNotes.count == 1)
+        // The change is made in the kept editor, not on disk behind its back: the retry cannot overwrite it.
+        let kept = try #require(session.unsavedClosedNotes.first)
+        let source = try #require(kept.editor.text.split(separator: "\n").first.map(String.init))
+        #expect(try session.editTask(inNote: "Sub/A.md", line: 0, source: source, change: .setText("two")))
+        #expect(kept.editor.text.contains("two"))
+        try folder.remove("Sub")
+        try folder.write("Sub/A.md", "- [ ] one\n")
+        session.saveOpenNote()
+        let written = try String(contentsOf: folder.url.appendingPathComponent("Sub/A.md"), encoding: .utf8)
+        #expect(written.contains("two"))
+    }
+
     @Test func switchingNotesSavesTheChangesOfTheFirst() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\n")
@@ -148,5 +173,36 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         _ = try #require(await openAndAttach(session, "A.md"))
         try folder.remove("A.md")
         #expect(await eventually { session.openNote == nil })
+    }
+}
+
+@MainActor
+@Suite struct TaskToggleInOpenNoteTests {
+    @Test func theOpenNoteChangesInItsEditorAndIsSavedLater() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n- [ ] Zavolat\n- [ ] Napsat\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
+        #expect(try session.toggleTask(inNote: "A.md", line: 2, source: "- [ ] Napsat"))
+        #expect(buffer.text.hasPrefix("# A\n- [ ] Zavolat\n- [x] Napsat done:"))
+        note.editor.userDidEdit()  // what the text view reports after an edit of the user
+        #expect(note.isDirty, "an edit of the user: the note is saved by the usual autosave")
+        #expect(await eventually { !note.isDirty })
+        #expect(try session.vault.readNote(at: "A.md").contains("- [x] Napsat done:"))
+    }
+
+    @Test func theOpenNoteWithoutATextViewIsNotWrittenBehindItsEditor() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n- [ ] Zavolat\n- [ ] Napsat\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        let (note, _) = try #require(await openAndAttach(session, "A.md"))
+        note.editor.detach()
+        #expect(try session.toggleTask(inNote: "A.md", line: 2, source: "- [ ] Napsat"))
+        #expect(note.editor.text.contains("- [x] Napsat done:"))
+        #expect(note.isDirty, "the editor owns the change; nothing else wrote the file")
+        #expect(await eventually { !note.isDirty })
+        #expect(try session.vault.readNote(at: "A.md") == note.editor.text)
     }
 }

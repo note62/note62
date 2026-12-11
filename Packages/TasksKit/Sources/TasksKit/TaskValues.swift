@@ -171,6 +171,16 @@ public enum TaskRecurrence: Sendable, Hashable {
 
     case interval(count: Int, unit: Unit)
     case weekdays([TaskWeekday])
+
+    /// The token as written by the app: `every week`, `every 2 weeks`, `every mon,thu`.
+    public var token: String {
+        switch self {
+        case .interval(let count, let unit):
+            count == 1 ? "every \(unit.rawValue)" : "every \(count) \(unit.rawValue)s"
+        case .weekdays(let days):
+            "every " + days.map(\.rawValue).joined(separator: ",")
+        }
+    }
 }
 
 /// A line of text that belongs to a task (an indented list item without a checkbox).

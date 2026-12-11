@@ -1,5 +1,6 @@
 import Foundation
 import MarkdownKit
+import TasksKit
 
 extension EditorCommands {
     private static func character(of state: TaskMarkerState) -> String {
@@ -93,6 +94,12 @@ extension EditorCommands {
             return combined([replacement], in: text, selection: selection)
         }
         guard let current = state(of: Array(line.utf16)[box.lowerBound + 1]) else { return nil }
+        if current == .open || current == .inProgress {
+            let start = parts.content.location
+            let recurring = completeRecurring(
+                in: text, lineStart: start, line: line, selection: selection, today: context.today)
+            if let recurring { return recurring }
+        }
         let target: TaskMarkerState = current == .open || current == .inProgress ? .done : .open
         let task = TaskLine(text: line, box: box, parts: parts)
         return setState(target, of: task, selection: selection, in: text, context: context)
@@ -136,5 +143,34 @@ extension EditorCommands {
             range: NSRange(location: task.parts.content.location + from, length: task.parts.content.length - from),
             text: (updated as NSString).substring(from: from))
         return combined([replacement], in: text, selection: selection)
+    }
+
+    /// Completes a recurring task (docs/07, "Opakování"): the line becomes done and a new open occurrence with the
+    /// next date is inserted above it. `TasksKit` does it on the whole text; the result is turned into one edit
+    /// (the part between the common start and end of the two texts), so the undo stack and the caret stay sane.
+    /// `nil` when the line is not an open recurring task (the plain toggle then applies).
+    private static func completeRecurring(
+        in text: NSString, lineStart: Int, line: String, selection: NSRange, today: String
+    ) -> TextEdit? {
+        guard let day = TaskDate(today), let number = lineNumber(in: text, atOffset: lineStart),
+            let completion = TaskItem.completeRecurring(in: text as String, line: number, today: day),
+            // the line `TasksKit` found is the one of the editor (the two split lines the same way)
+            TaskItem.parseAll(in: text as String).first(where: { $0.lineNumber == number })?.source == line
+        else { return nil }
+        let caret = min(selection.location, (completion.text as NSString).length)
+        return TextEdit.replacing(text as String, with: completion.text, selection: NSRange(location: caret, length: 0))
+    }
+
+    /// The 0-based number of the line that starts at `offset`, counting `\n`, `\r\n` and `\r` like `TasksKit`.
+    private static func lineNumber(in text: NSString, atOffset offset: Int) -> Int? {
+        var number = 0
+        var index = 0
+        while index < offset {
+            let unit = text.character(at: index)
+            if unit == 0x0D, index + 1 < text.length, text.character(at: index + 1) == 0x0A { index += 1 }
+            if unit == 0x0A || unit == 0x0D { number += 1 }
+            index += 1
+        }
+        return index == offset ? number : nil
     }
 }

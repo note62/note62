@@ -23,6 +23,7 @@ extension VaultSession {
         editor.suggestionProvider = { [weak self] context in
             self?.linkSuggestions(for: context, from: path) ?? []
         }
+        editor.tagProvider = { [weak self] in self?.editorTags ?? [] }
         editor.suggestionAccepted = { [weak self] suggestion in
             guard suggestion.kind == .create else { return }
             self?.createLinkedNote(named: suggestion.insertText, besides: path)
@@ -32,6 +33,7 @@ extension VaultSession {
 
     /// The index has new content: aliases and titles are read again.
     func indexDidChange() {
+        refreshOpenView()
         guard let index else { return }
         refreshTaskCounts()
         Task { [weak self] in
@@ -45,6 +47,7 @@ extension VaultSession {
                 }
             }
             linkAliases = aliases
+            editorTags = ((try? await index.tags()) ?? []).map { EditorTag(name: $0.name, count: $0.noteCount) }
             linkCandidatesCache = nil
             openNote?.editor.linkStatesDidChange()
         }
@@ -164,6 +167,9 @@ extension VaultSession {
             return headingSuggestions(of: name, query: context.query, from: note)
         case .block(let name):
             return blockSuggestions(of: name, query: context.query, from: note)
+        case .recurrence, .tag:
+            // suggested by the editor itself (`every …`, and tags from `tagProvider`)
+            return []
         }
     }
 
@@ -272,7 +278,7 @@ extension VaultSession {
         let vault = vault
         let folder = VaultPath.parent(of: note)
         Task { [weak self] in
-            let path = await Task.detached(priority: .userInitiated) {
+            let path = await OffMain.job {
                 Self.writeNewNote(vault: vault, name: name, folder: folder, text: "")
             }.value
             guard let path, let self else { return }

@@ -18,6 +18,9 @@ public enum TaskChange: Sendable, Hashable {
     case setState(TaskState, today: TaskDate)
     case setDue(TaskDue?)
     case setPriority(TaskPriority?)
+    /// Replaces the text of the task (what ``TaskItem/text`` holds) by this one; the tokens (due date, priority,
+    /// repeat, `done:`, block ID) stay where they are. Refused when the new text would change anything but the text.
+    case setText(String)
     /// The lane tags of a tag board: removes every tag of `lanes` the task has and adds `tag` (nil: only removes).
     case setLaneTag(lanes: [String], tag: String?)
 }

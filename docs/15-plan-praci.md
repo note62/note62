@@ -150,7 +150,7 @@ Pozn.: agentní okno patří do verze Pro, viz [11](11-distribuce.md#cenový-mod
 1. Panel agenta s přímým API (Claude) a návrhy úprav s diffem a schválením.
 2. ACP klient: lokálně přes stdio (přímá verze), vzdáleně přes `note62-bridge` / headless.
 3. MCP server Note62 v aplikaci (sdílí nástroje s headless).
-4. Další poskytovatelé (OpenAI, Gemini, GitHub Models, Ollama).
+4. Další poskytovatelé (OpenAI, Gemini, Ollama; GitHub Models byl zrušen).
 5. AI v zařízení (Apple Foundation Models): rychlé akce nad poznámkou a výběrem.
 6. Sémantické hledání (embeddingy v zařízení, hybridní řazení, režim `semantic` v MCP) a OCR obrázků a PDF ([17](17-hledani-a-ai.md)).
 7. Přímá verze pro Mac: Sparkle, notarizace, DMG.

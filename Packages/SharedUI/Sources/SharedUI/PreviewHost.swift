@@ -39,16 +39,39 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// Whether the page has shown a note (so that clearing does not create the web view for nothing).
     private var hasContent = false
 
+    /// The text the page shows, to find its ```` ```tasks ```` blocks again when the index changes.
+    private var shownText = ""
+    private var taskViewsTask: Task<Void, Never>?
+
     /// Shows `text` as the note `path`.
     public func show(text: String, path: String) {
         hasContent = true
+        shownText = text
         controller.setDocument(text: text, notePath: path)
+        refreshTaskViews()
+    }
+
+    /// Evaluates the ```` ```tasks ```` blocks of the shown note over the index (again after the index or the text
+    /// changed). The page is rendered again only when the result differs.
+    public func refreshTaskViews() {
+        taskViewsTask?.cancel()
+        guard hasContent, let session else { return }
+        let text = shownText
+        taskViewsTask = Task { [weak self] in
+            let views = await session.taskBlockViews(in: text)
+            guard let self, !Task.isCancelled, views != controller.environment.taskViews else { return }
+            var environment = controller.environment
+            environment.taskViews = views
+            controller.environment = environment
+        }
     }
 
     /// Drops the text of the shown note (the vault was locked).
     public func clear() {
         guard hasContent else { return }
         hasContent = false
+        shownText = ""
+        taskViewsTask?.cancel()
         controller.setDocument(text: "", notePath: "")
     }
 
@@ -92,6 +115,12 @@ public final class PreviewHost: PreviewControllerDelegate {
         session?.openNote?.editor.toggleTask(atLine: line)
     }
 
+    public func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String) {
+        // A refused change (the note changed since the block was drawn) leaves everything as it was; the block is
+        // drawn again from the index in a moment.
+        _ = try? session?.toggleTask(inNote: path, line: line, source: source)
+    }
+
     public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
         guard let session else { return }
         if let path, session.root.item(at: path)?.kind == .attachment {
@@ -103,6 +132,10 @@ public final class PreviewHost: PreviewControllerDelegate {
         } else if let note = session.openNotePath, let found = linkIndex?.resolve(target, from: note) {
             session.reveal(found.path)
         }
+    }
+
+    public func preview(_ preview: PreviewController, openNote path: String, atLine line: Int) {
+        session?.open(path, line: line)
     }
 
     public func preview(_ preview: PreviewController, openURL url: URL) {

@@ -93,11 +93,7 @@ do {
     let configuration = NoteToolsConfiguration(vault: vault, index: index, excludedFolders: excluded)
     let server = MCPServer(
         info: MCPServerInfo(name: "note62-mcp", title: "Note62", version: "0.1.0"),
-        instructions: """
-            Read-only access to a Note62 vault of Markdown notes. Use search_notes to find notes, read_note to read \
-            one (long notes come in parts), list_notes to browse folders, get_backlinks for links between notes and \
-            list_tasks for the tasks. Locked notes cannot be read.
-            """,
+        instructions: noteToolsInstructions,
         tools: readOnlyNoteTools(configuration), log: { log($0) })
     log("serving \(vault.name) on stdio")
     await StdioTransport(input: .standardInput, output: .standardOutput).run(server: server)

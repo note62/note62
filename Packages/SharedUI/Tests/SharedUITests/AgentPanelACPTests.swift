@@ -44,7 +44,7 @@ import VaultKit
         }
         let panel = AgentPanelModel(
             session: session, settings: settings, acpLauncher: launcher, isSandboxed: sandboxed,
-            mcpServers: { mcp })
+            mcpServers: { _ in mcp })
         return Setup(
             folder: folder, session: session, settings: settings, agent: agent, panel: panel, launches: launches)
     }

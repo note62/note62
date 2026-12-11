@@ -8,8 +8,11 @@ extension EditorController {
 
     /// Looks at the caret after the edit has settled (the selection is where the typing left it).
     func scheduleCompletionCheck() {
-        guard core.session.suggestionProvider != nil else { return }
         completionCheck?.cancel()
+        if suppressCompletion {
+            suppressCompletion = false
+            return
+        }
         completionCheck = Task { @MainActor [weak self] in
             await Task.yield()
             guard !Task.isCancelled else { return }
@@ -20,9 +23,20 @@ extension EditorController {
     private func refreshCompletion() {
         let selection = textView.selectedRange()
         guard selection.length == 0, textView.isEditable, !textView.hasMarkedText(),
-            core.highlight.lineKind(at: selection.location) == .plain,
-            let found = core.session.suggestions(at: selection.location)
+            core.highlight.lineKind(at: selection.location) == .plain
         else {
+            hideCompletion()
+            hideDate()
+            return
+        }
+        // A `@` that starts a date gets the date popover, not a list.
+        if let context = core.session.dateContext(at: selection.location, typingOnly: true) {
+            hideCompletion()
+            showDate(context, at: selection.location)
+            return
+        }
+        hideDate()
+        guard let found = core.session.suggestions(at: selection.location) else {
             hideCompletion()
             return
         }
@@ -34,7 +48,7 @@ extension EditorController {
     func validateCompletion() {
         let selection = textView.selectedRange()
         guard let context = completion, selection.length == 0,
-            let now = LinkCompletion.context(in: textView.string as NSString, caret: selection.location),
+            let now = core.session.completionContext(at: selection.location),
             now.stage == context.stage, now.range.location == context.range.location
         else {
             hideCompletion()
@@ -83,6 +97,7 @@ extension EditorController {
         guard let view = popup, let context = completion, view.model.suggestions.indices.contains(index) else { return }
         let suggestion = view.model.suggestions[index]
         hideCompletion()
+        suppressCompletion = true
         core.session.accept(suggestion, in: context)
     }
 

@@ -17,14 +17,20 @@ enum BridgeMessage {
     case rendered([String: Any])
     case diagramsDone([String: Any])
     case toggleTask(line: Int, stamp: DocumentStamp)
+    /// A circle in a ```` ```tasks ```` block: a task of any note, as the index knew it (`source` is its line then).
+    case toggleViewTask(path: String, line: Int, source: String, stamp: DocumentStamp)
     case editLine(line: Int, stamp: DocumentStamp)
     case openNote(path: String?, target: String, fragment: String)
+    /// The source link of a task in a ```` ```tasks ```` block: the note `path`, opened with `line` (0-based) shown.
+    case openNoteAtLine(path: String, line: Int)
     case openURL(URL)
     case scrolled(line: Double)
 
     static let maxLine = 100_000_000
     static let maxPathLength = 4096
     static let maxTextLength = 2048
+    /// A task line is one line of a note; longer ones are not a task a view could have shown.
+    static let maxSourceLength = 16384
     static let maxURLLength = 8192
     static let maxConsoleLength = 1000
     /// Schemes a link in a note may open outside the app.
@@ -41,8 +47,19 @@ enum BridgeMessage {
         case "toggleTask", "editLine":
             guard let line = integer(body["line"], in: 0...maxLine), let stamp = stamp(body) else { return nil }
             return type == "editLine" ? .editLine(line: line, stamp: stamp) : .toggleTask(line: line, stamp: stamp)
+        case "toggleViewTask":
+            guard let line = integer(body["line"], in: 0...maxLine), let stamp = stamp(body),
+                let path = body["path"] as? String, isVaultRelativePath(path),
+                let source = text(body["source"] ?? "", maxLength: maxSourceLength)
+            else { return nil }
+            return .toggleViewTask(path: path, line: line, source: source, stamp: stamp)
         case "openNote":
             return openNote(body)
+        case "openNoteAtLine":
+            guard let path = body["path"] as? String, isVaultRelativePath(path),
+                let line = integer(body["line"], in: 0...maxLine)
+            else { return nil }
+            return .openNoteAtLine(path: path, line: line)
         case "openURL":
             guard let text = body["url"] as? String, let url = openableURL(text) else { return nil }
             return .openURL(url)

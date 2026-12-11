@@ -49,6 +49,16 @@ import Testing
         #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 2, inProgress: 0, upcoming: 0))
     }
 
+    @Test func aDayChangeTellsTheViews() async throws {
+        let folder = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let before = session.dayRevision
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        for _ in 0..<100 where session.dayRevision == before { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(session.dayRevision == before + 1)
+    }
+
     @Test func theSessionWatchesTheDayWhileItRuns() async throws {
         let folder = try TempFolder()
         let session = try await makeIndexedSession(folder)

@@ -23,6 +23,7 @@ extension VaultSession {
     /// the clock changes or the app comes back: the views are relative to today). `now` is for tests.
     public func refreshTaskCounts(now: Date = Date()) {
         guard let index, let context = TaskViewContext(now: now, timeZone: .current) else { return }
+        refreshTaskTags(now: now)
         Task { [weak self] in
             async let today = index.tasks(TaskQuery(view: .today), context: context)
             async let overdue = index.tasks(TaskQuery(view: .overdue), context: context)
@@ -55,9 +56,23 @@ extension VaultSession {
         guard dayObservers.isEmpty else { return }
         dayObservers = Self.dayChangeNotifications.map { name in
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshTaskCounts() }
+                MainActor.assumeIsolated { self?.dayDidChange() }
             }
         }
+    }
+
+    /// Ends what the session does on a timer or a notification.
+    func stopPeriodicWatches() {
+        stopDayWatch()
+        stopSavedViewsWatch()
+    }
+
+    /// Today may be another day: the counts and every view relative to today are evaluated again, and so is the
+    /// open view (what it shows and the day its edits use).
+    func dayDidChange() {
+        dayRevision += 1
+        refreshTaskCounts()
+        refreshOpenView()
     }
 
     func stopDayWatch() {

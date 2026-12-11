@@ -26,6 +26,8 @@ enum TaskLineEditor {
             return try edited(text, line, path) { $0.setDue(due) }
         case .setPriority(let priority):
             return try edited(text, line, path) { $0.setPriority(priority) }
+        case .setText(let replacement):
+            return try setText(replacement, task: task, line: line, path: path, document: text)
         case .setLaneTag(let lanes, let tag):
             return try setLaneTag((lanes, tag), task: task, line: line, path: path, text: text)
         }
@@ -50,6 +52,85 @@ enum TaskLineEditor {
             throw ViewEditError.taskNotFound(path: path, line: line)
         }
         throw ViewEditError.stale("\(path):\(line + 1)")
+    }
+
+    // MARK: Text
+
+    /// Replaces the text of the task in its line. The text is found in the line as it is (it is one run of the
+    /// line unless a token stands in the middle of it, which is refused), and the line is read again: only the
+    /// text may differ, so a new text that holds a token of its own (`@2026-12-31`, `!!`) or a line break is
+    /// refused too. Tags are the exception: `#tag` in the new text adds a tag (the text of a task has none).
+    private static func setText(
+        _ replacement: String, task: TaskItem, line: Int, path: String, document: String
+    ) throws -> String {
+        let new = replacement.trimmingCharacters(in: .whitespaces)
+        let place = "\(path):\(line + 1)"
+        guard !new.isEmpty, !new.contains(where: \.isNewline) else {
+            throw ViewEditError.taskEditFailed("\(place): the text of a task is one line and not empty")
+        }
+        if new == task.text { return document }
+        let source = task.source
+        // The text starts behind the checkbox `[x]`, which follows the prefix and the bullet.
+        let lead = task.prefix.unicodeScalars.count + task.bullet.unicodeScalars.count
+        let scalars = Array(source.unicodeScalars)
+        guard let box = scalars[min(lead, scalars.count)...].firstIndex(of: "["), box + 3 <= scalars.count else {
+            throw ViewEditError.taskEditFailed("\(place): cannot find the text")
+        }
+        let tail = String(String.UnicodeScalarView(scalars[(box + 3)...]))
+        let head = String(String.UnicodeScalarView(scalars[...(box + 2)]))
+        var lines = TextLines.split(document)
+        guard line < lines.count else { throw ViewEditError.taskNotFound(path: path, line: line) }
+
+        // The text may also stand inside a token before it (`@2026-12-12 12`, `#a a`): every place where it is found
+        // is tried, and the first one after which the line reads as the same task with the new text wins.
+        if task.text.isEmpty {
+            // A task that only holds tokens (`- [ ] @2026-12-12`) has no text to replace: the new one is inserted
+            // at the first place where the line still reads as the same task (before, between or after the tokens).
+            var position = tail.startIndex
+            while true {
+                let before = tail[..<position]
+                let after = tail[position...]
+                let gapBefore = before.last.map { !$0.isWhitespace } ?? false
+                let gapAfter = after.first.map { !$0.isWhitespace } ?? false
+                lines[line].content = head + before + (gapBefore ? " " : "") + new + (gapAfter ? " " : "") + after
+                let result = TextLines.join(lines)
+                if isOnlyTheText(new, changedFrom: task, line: line, document: document, result: result) {
+                    return result
+                }
+                guard position < tail.endIndex else { break }
+                position = tail.index(after: position)
+            }
+            throw ViewEditError.taskEditFailed("\(place): cannot change the text")
+        }
+        var found = false
+        var searchFrom = tail.startIndex
+        while let range = tail.range(of: task.text, range: searchFrom..<tail.endIndex) {
+            found = true
+            var changed = tail
+            changed.replaceSubrange(range, with: new)
+            lines[line].content = head + changed
+            let result = TextLines.join(lines)
+            if isOnlyTheText(new, changedFrom: task, line: line, document: document, result: result) { return result }
+            searchFrom = tail.index(after: range.lowerBound)
+        }
+        if !found { throw ViewEditError.taskEditFailed("\(place): a token stands in the middle of the text") }
+        throw ViewEditError.taskEditFailed("\(place): cannot change the text")
+    }
+
+    /// Whether `result` holds the same task as `task` with the new text and nothing else changed. A tag written in
+    /// the new text is a tag of the task (`TaskItem.text` has no tags).
+    private static func isOnlyTheText(
+        _ new: String, changedFrom task: TaskItem, line: Int, document: String, result: String
+    ) -> Bool {
+        let before = TaskItem.parseAll(in: document)
+        let after = TaskItem.parseAll(in: result)
+        guard let written = TaskItem.parse(line: "- [ ] " + new),
+            let now = after.first(where: { $0.lineNumber == line })
+        else { return false }
+        return now.text == written.text && Set(now.tags) == Set(task.tags).union(written.tags)
+            && now.state == task.state && now.due == task.due && now.priority == task.priority
+            && now.recurrence == task.recurrence && now.completedOn == task.completedOn && now.blockID == task.blockID
+            && after.count == before.count
     }
 
     // MARK: Lane tags

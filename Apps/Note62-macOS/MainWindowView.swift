@@ -3,6 +3,7 @@ import LockKit
 import PreviewKit
 import SharedUI
 import SwiftUI
+import TasksKit
 import ThemeKit
 
 /// The window with a vault: the top bar over sidebar | note | agent panel (docs/09).
@@ -27,6 +28,7 @@ struct MainWindowView: View {
     /// The conversation with the agent: it lives with the window, so hiding the panel or switching its tab keeps it.
     @State private var agent: AgentPanelModel?
     @Environment(AgentSettingsModel.self) private var agentSettings
+    @Environment(McpServerModel.self) private var mcp
     @Environment(\.openWindow) private var openWindow
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
@@ -129,17 +131,21 @@ struct MainWindowView: View {
         #else
         let factory: AgentPanelModel.ProviderFactory? = nil
         #endif
-        // The MCP server of Note62 (`McpServerModel.acpServers`, #95) is handed to the agent here once it is in the
-        // app: `mcpServers: { [mcp.acpServer] }`.
+        let servedSession = session
+        let mcpServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { [mcp] capabilities in
+            mcp.acpServers(for: servedSession, capabilities: capabilities)
+        }
         #if DEBUG
         let panel =
             scripted.map {
                 AgentPanelModel(
                     session: session, settings: agentSettings, providerFactory: factory, acpLauncher: $0.launcher,
-                    isSandboxed: false)
-            } ?? AgentPanelModel(session: session, settings: agentSettings, providerFactory: factory)
+                    isSandboxed: false, mcpServers: mcpServers)
+            } ?? AgentPanelModel(
+                session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #else
-        let panel = AgentPanelModel(session: session, settings: agentSettings, providerFactory: factory)
+        let panel = AgentPanelModel(
+                session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #endif
         agent = panel
         Task { await agentSettings.refreshKey() }
@@ -153,6 +159,24 @@ struct MainWindowView: View {
     private func connectLinks() {
         session.attachmentOpener = { path in AttachmentOpener.open(path, in: session) }
         session.createNoteSuggestionTitle = { String(localized: "Create note “\($0)”") }
+        var texts = TaskTexts()
+        texts.overdue = String(localized: "Overdue")
+        texts.today = String(localized: "Today")
+        texts.queryError = Self.taskQueryErrorText
+        session.taskTexts = texts
+    }
+
+    /// The explanation of an error of a `tasks` block, localized (the position is added by the session).
+    private nonisolated static func taskQueryErrorText(_ kind: TaskQueryError.Kind) -> String {
+        switch kind {
+        case .malformedLine: String(localized: "expected `key: value`")
+        case .unknownKey(let key): String(localized: "unknown key `\(key)`")
+        case .duplicateKey(let key): String(localized: "duplicate key `\(key)`")
+        case .emptyValue(let key): String(localized: "empty value of `\(key)`")
+        case .invalidValue(let key): String(localized: "invalid value of `\(key)`")
+        case .missingView: String(localized: "missing key `view`")
+        case .missingTag: String(localized: "`view: tag` needs a `tag` key")
+        }
     }
 
     @ViewBuilder private var overlayPanel: some View {
@@ -276,6 +300,23 @@ struct MainWindowView: View {
         return modes + themes
     }
 
+    /// A command for each kind of new view and one for each saved view (docs/18).
+    private var viewCommands: [PaletteCommand] {
+        let new = NewViewKind.allCases.map { kind in
+            PaletteCommand(id: "newView." + kind.rawValue, title: ViewText.title(of: kind)) {
+                session.openNewView(kind)
+            }
+        }
+        let saved = session.savedViews.map { item in
+            PaletteCommand(
+                id: "view." + item.name, title: String(localized: "View: \(item.name)"), isEnabled: item.isReadable
+            ) {
+                session.openSavedView(item.name)
+            }
+        }
+        return new + saved
+    }
+
     private static func modeTitle(_ mode: AppearanceMode) -> String {
         switch mode {
         case .system: String(localized: "Appearance: Follow System")
@@ -387,7 +428,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
             },
-        ] + themeCommands + [
+        ] + themeCommands + viewCommands + [
             PaletteCommand(
                 id: "agentPanel",
                 title: agentPanelVisible && inspectorTab == .agent

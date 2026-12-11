@@ -3,7 +3,7 @@
 // of the list item), Swift edits the file and the preview re-renders. Tokens (date, priority,
 // repeat, done) are highlighted as chips; the grammar follows docs/07 (edge cases covered by tests).
 
-import { own } from "../util.js";
+import { own, vaultURL } from "../util.js";
 import { tokenRegExp } from "../task-grammar.js";
 
 const STATES = { " ": "open", "@": "progress", x: "done", X: "done", "-": "cancelled" };
@@ -91,22 +91,80 @@ export default function tasksPlugin(md) {
     }
   });
 
-  // ```tasks blocks: rendered from data supplied by Swift (env.taskViews[view]); placeholder otherwise
+  // ```tasks blocks: rendered from data supplied by Swift (env.taskViews), placeholder otherwise. The data is found
+  // by the text of the block (tasksBlockKey), or, for the simple form, by the name of the view.
   md.renderer.rules.note62_tasks_block = (tokens, idx, _o, env) => {
     const tok = tokens[idx];
     const view = (/^\s*view:\s*([\w-]+)/m.exec(tok.content) || [])[1] || "";
     const labels = (env && env.labels) || {};
-    const items = own(env && env.taskViews, view);
+    const key = tasksBlockKey(tok.content);
+    const keyed = own(env && env.taskViews, key);
+    const found = keyed ?? own(env && env.taskViews, view);
+    const refKey = keyed !== undefined ? key : view;
+    const data = Array.isArray(found) ? { items: found } : found;
     let body;
-    if (Array.isArray(items)) {
-      body = items.length
-        ? `<ul class="tasks-view">` + items.map((it) => `<li class="task task-${esc(it.state || "open")}"><span class="task-circle" data-state="${esc(it.state || "open")}"></span>${esc(it.text)}</li>`).join("") + `</ul>`
-        : `<p class="tasks-empty">${esc(own(labels, "tasksEmpty") || "No tasks")}</p>`;
+    if (data && typeof data.error === "string") {
+      body = `<p class="tasks-error">${esc(own(labels, "tasksError") || "Error")}: ${esc(data.error)}</p>`;
+    } else if (data && Array.isArray(data.items)) {
+      body = data.items.length ? renderTaskItems(data.items, labels, refKey) : `<p class="tasks-empty">${esc(own(labels, "tasksEmpty") || "No tasks")}</p>`;
     } else {
       body = `<p class="tasks-empty">${esc(own(labels, "tasksPlaceholder") || "Task view")}: <code>${esc(view || tok.content.trim())}</code></p>`;
     }
     return `<div class="tasks-block" data-view="${esc(view)}"${lineAttrs(tok)}>${body}</div>\n`;
   };
+
+  function renderTaskItems(items, labels, refKey) {
+    let html = "";
+    let group = null;
+    for (const [index, it] of items.entries()) {
+      const heading = typeof it.group === "string" ? it.group : "";
+      if (group === null || heading !== group) {
+        if (group !== null) html += "</ul>";
+        if (heading) html += `<div class="tasks-group">${esc(heading)}</div>`;
+        html += `<ul class="tasks-view">`;
+        group = heading;
+      }
+      html += renderTaskItem(it, labels, refKey, index);
+    }
+    return html + "</ul>";
+  }
+}
+
+const STATE_NAMES = new Set(["open", "progress", "done", "cancelled"]);
+
+function renderTaskItem(it, labels, refKey, index) {
+  const state = STATE_NAMES.has(it.state) ? it.state : "open";
+  const editable = typeof it.path === "string" && Number.isInteger(it.line) && it.line >= 0;
+  const target = editable
+    ? ` data-task-block="${esc(refKey)}" data-task-index="${index}"`
+    : "";
+  let html = `<li class="task task-${state}" data-task="${state}"${target}>`;
+  html += `<button type="button" class="task-circle" data-state="${state}" aria-label="${esc(it.label || own(labels, "task." + state) || state)}"></button>`;
+  html += `<span class="task-text">${esc(it.text)}</span>`;
+  if (it.due) {
+    // `data-date` (date only) is what hydration recomputes the overdue mark from; without it the mark would vanish.
+    const day = /^\d{4}-\d{2}-\d{2}/.exec(String(it.due));
+    const attr = day ? ` data-date="${day[0]}"` : "";
+    html += ` <span class="chip chip-date${it.overdue ? " overdue" : ""}"${attr}>${esc(it.due)}</span>`;
+  }
+  if (Number.isInteger(it.priority) && it.priority >= 1 && it.priority <= 3) {
+    html += ` <span class="chip chip-priority p${it.priority}">${"!".repeat(it.priority)}</span>`;
+  }
+  if (it.repeat) html += ` <span class="chip chip-repeat">${esc(it.repeat)}</span>`;
+  if (typeof it.subtasks === "string" && it.subtasks) html += ` <span class="chip chip-subtasks">${esc(it.subtasks)}</span>`;
+  if (editable) {
+    html += ` <a class="wikilink task-note" href="${esc(vaultURL(it.path))}" data-target="${esc(it.path)}" data-path="${esc(it.path)}" data-fragment="" data-task-line="${it.line}">${esc(it.note || it.path)}</a>`;
+  }
+  return html + "</li>";
+}
+
+/** The key of a ```tasks block in `env.taskViews`: its non-empty lines, trimmed, joined by a line feed. */
+export function tasksBlockKey(content) {
+  return String(content)
+    .split(/\r\n|\n|\r/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .join("\n");
 }
 
 function lineAttrs(tok) {

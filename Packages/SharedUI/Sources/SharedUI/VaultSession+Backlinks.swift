@@ -54,17 +54,18 @@ extension VaultSession {
         }
         let vault = vault
         let found = (try? await index.backlinks(to: note.id)) ?? []
-        var order: [String] = []
-        var byPath: [String: (title: String, lines: [Int])] = [:]
+        var building: [String] = []
+        var buildingByPath: [String: (title: String, lines: [Int])] = [:]
         for item in found where VaultPath.normalized(item.source.path) != VaultPath.normalized(path) {
-            if byPath[item.source.path] == nil {
-                order.append(item.source.path)
-                byPath[item.source.path] = (item.source.title, [])
+            if buildingByPath[item.source.path] == nil {
+                building.append(item.source.path)
+                buildingByPath[item.source.path] = (item.source.title, [])
             }
-            byPath[item.source.path]?.lines.append(item.link.line)
+            buildingByPath[item.source.path]?.lines.append(item.link.line)
         }
+        let (order, byPath) = (building, buildingByPath)
         let linkedPaths = Set(order.map(VaultPath.normalized))
-        let groups = await Task.detached(priority: .userInitiated) { () -> [BacklinkGroup] in
+        let groups = await OffMain.job { () -> [BacklinkGroup] in
             order.compactMap { source -> BacklinkGroup? in
                 guard let entry = byPath[source], let text = try? vault.readNote(at: source) else { return nil }
                 let lines = Self.lines(of: text)
@@ -104,7 +105,7 @@ extension VaultSession {
             }
         }
         let sorted = candidates.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        return await Task.detached(priority: .userInitiated) { () -> [UnlinkedMention] in
+        return await OffMain.job { () -> [UnlinkedMention] in
             sorted.compactMap { candidate -> UnlinkedMention? in
                 guard let text = try? vault.readNote(at: candidate.path) else { return nil }
                 return Self.firstMention(of: terms, in: text, path: candidate.path, title: candidate.title)
@@ -177,7 +178,7 @@ extension VaultSession {
         if let open = openNote, VaultPath.normalized(open.path) == VaultPath.normalized(source) {
             open.flushNow()
         }
-        let done = await Task.detached(priority: .userInitiated) { () -> Bool in
+        let done = await OffMain.job { () -> Bool in
             guard let text = try? vault.readNote(at: source) else { return false }
             let string = text as NSString
             guard NSMaxRange(mention.range) <= string.length, string.substring(with: mention.range) == mention.term
@@ -189,7 +190,8 @@ extension VaultSession {
             // A BOM is not part of the text that `readNote` returns, but it is kept in the file.
             let bytes = (try? vault.url(for: source)).flatMap { try? Data(contentsOf: $0) }
             let bom = bytes?.starts(with: [0xEF, 0xBB, 0xBF]) == true
-            return (try? vault.replaceNote((bom ? "\u{FEFF}" : "") + updated, at: source)) != nil
+            // Only while the note is still the text the mention was found in.
+            return (try? vault.replaceNote((bom ? "\u{FEFF}" : "") + updated, at: source, ifUnchangedFrom: text)) != nil
         }.value
         if done {
             await handle([.changed(source)])

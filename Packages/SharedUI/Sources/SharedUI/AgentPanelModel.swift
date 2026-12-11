@@ -33,7 +33,7 @@ public final class AgentPanelModel {
     @ObservationIgnored let settings: AgentSettingsModel
     @ObservationIgnored let acpLauncher: ACPAgentLauncher
     @ObservationIgnored let isSandboxed: Bool
-    @ObservationIgnored let acpMCPServers: @MainActor () -> [ACPMCPServer]
+    @ObservationIgnored let acpMCPServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
     @ObservationIgnored var acp = ACPState()
     @ObservationIgnored private var changesTask: Task<Void, Never>?
     @ObservationIgnored private let makeProvider: ProviderFactory
@@ -73,7 +73,8 @@ public final class AgentPanelModel {
     ///   - providerFactory: how the provider is made; the default is the Claude API with the key of the settings.
     ///   - acpLauncher: how an ACP agent is started; the default starts a process (a Mac outside the sandbox).
     ///   - isSandboxed: the build runs in the App Sandbox and cannot start agents (ADR 0004).
-    ///   - mcpServers: the MCP servers handed to the agent in `session/new` (the MCP server of Note62, docs/08).
+    ///   - mcpServers: the MCP servers handed to the agent in `session/new` (the MCP server of Note62, docs/08); it gets the capabilities the agent
+    ///     reported in `initialize`.
     ///   - vaultChanges: what the watcher of the vault reports; the changes the agent made with its own tools are
     ///     found in it while a turn runs.
     public init(
@@ -83,7 +84,7 @@ public final class AgentPanelModel {
         providerFactory: ProviderFactory? = nil,
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system,
         isSandboxed: Bool = ACPSupport.isSandboxed,
-        mcpServers: @escaping @MainActor () -> [ACPMCPServer] = { [] },
+        mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] },
         vaultChanges: AsyncStream<[VaultChange]>? = nil
     ) {
         self.vault = vault
@@ -498,7 +499,7 @@ extension AgentPanelModel {
     public convenience init(
         session: VaultSession, settings: AgentSettingsModel, providerFactory: ProviderFactory? = nil,
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system, isSandboxed: Bool = ACPSupport.isSandboxed,
-        mcpServers: @escaping @MainActor () -> [ACPMCPServer] = { [] }
+        mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] }
     ) {
         self.init(
             vault: session.vault, settings: settings,

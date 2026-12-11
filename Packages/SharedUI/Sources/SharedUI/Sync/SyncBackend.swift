@@ -1,0 +1,277 @@
+import Foundation
+import SyncKit
+import VaultKit
+
+/// What can be wrong with the set-up of the synchronization (as opposed to a failure of a run).
+public enum SyncSetupError: Error, Equatable, Sendable {
+    /// The address or the bucket is missing or not valid.
+    case notConfigured
+    case missingCredentials
+    /// The connection was not tested yet, so the capabilities of the server are not known.
+    case notTested
+    /// The Keychain refused (an unsigned build, a locked keychain); the text is the system one.
+    case keychain(String)
+}
+
+/// Why a run did not finish, in terms the settings and the popover can explain.
+public struct SyncFailure: Equatable, Sendable {
+    public enum Kind: Sendable, Equatable {
+        case notConfigured
+        /// The server refused the credentials. Retrying does not help until the user fixes them.
+        case unauthorized
+        case network
+        case server
+        /// The vault or the server lost so many files that it looks like a failure, not a deletion; the user has to
+        /// confirm before anything is deleted.
+        case suspiciousDeletion
+        case other
+    }
+
+    public var kind: Kind
+    /// A short technical description (a status code, a path), never a secret or a response body.
+    public var detail: String
+
+    public init(kind: Kind, detail: String = "") {
+        self.kind = kind
+        self.detail = detail
+    }
+
+    public init(_ error: any Error) {
+        switch error {
+        case let error as SyncSetupError:
+            switch error {
+            case .notConfigured, .notTested: self.init(kind: .notConfigured)
+            case .missingCredentials: self.init(kind: .unauthorized)
+            case .keychain(let message): self.init(kind: .other, detail: message)
+            }
+        case let error as SyncAdapterError:
+            switch error {
+            case .unauthorized: self.init(kind: .unauthorized)
+            case .network(let message): self.init(kind: .network, detail: message)
+            case .server(let message), .notFound(let message), .tooLarge(let message), .rejected(let message),
+                .preconditionFailed(let message), .alreadyExists(let message):
+                self.init(kind: .server, detail: message)
+            }
+        case let error as SyncError:
+            switch error {
+            case .suspiciousRemoteDeletion(let missing, let known), .suspiciousLocalDeletion(let missing, let known):
+                self.init(kind: .suspiciousDeletion, detail: "\(missing)/\(known)")
+            case .unsupportedStateVersion, .alreadyRunning:
+                self.init(kind: .other, detail: String(describing: error))
+            }
+        default:
+            self.init(kind: .other, detail: (error as NSError).localizedDescription)
+        }
+    }
+
+    /// Whether the service tries again by itself (with a growing pause). It does not when only the user can help.
+    public var retriesAutomatically: Bool {
+        switch kind {
+        case .network, .server, .other: true
+        case .notConfigured, .unauthorized, .suspiciousDeletion: false
+        }
+    }
+}
+
+/// What turns an account into a running engine, and a set-up into a tested account. The app uses
+/// ``LiveSyncBackend`` (WebDAV and S3 over the network, the Keychain), tests and debug runs ``MemorySyncBackend``.
+public protocol SyncBackend: Sendable {
+    /// Tests the connection with the capability probe and returns the account with the measured profile.
+    func probe(_ account: SyncAccount, secret: SyncSecret) async throws -> SyncAccount
+    /// The engine of a vault. `allowMassDeletion` is the confirmation of a deletion that looked like a failure.
+    /// `principal` is the user name or the access key ID the engine works as: the synchronization state belongs to
+    /// the pair of the server and the principal (a server may show different files to different users), so
+    /// another principal starts from an empty state while a rotated password keeps it.
+    func makeEngine(
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+    ) async throws -> SyncEngine
+}
+
+/// WebDAV and S3 over the network with the secrets from a ``SyncCredentialStore``, the state and the history of
+/// the vault in `Application Support/Note62/<vaultID>/`.
+public struct LiveSyncBackend: SyncBackend {
+    private let credentials: any SyncCredentialStore
+    private let applicationSupport: URL
+    private let deviceName: String
+
+    public init(credentials: any SyncCredentialStore, applicationSupport: URL, deviceName: String) {
+        self.credentials = credentials
+        self.applicationSupport = applicationSupport
+        self.deviceName = deviceName
+    }
+
+    public func probe(_ account: SyncAccount, secret: SyncSecret) async throws -> SyncAccount {
+        var result = account
+        result.forgetProbe()
+        switch (account.kind, secret) {
+        case (.webDAV, .webDAV(let user, let password)):
+            guard let url = account.webDAVBaseURL else { throw SyncSetupError.notConfigured }
+            let profile = try await WebDAVAdapter.probe(
+                baseURL: url, credentials: StaticCredentialProvider(.basic(user: user, password: password)))
+            result.webDAVProfile = profile
+            result.protection = SyncProtection(profile.protection)
+        case (.s3, .s3(let key, let secretKey)):
+            guard let configuration = account.s3Configuration else { throw SyncSetupError.notConfigured }
+            let profile = try await S3Adapter.probe(
+                configuration: configuration,
+                credentials: StaticS3CredentialProvider(S3Credential(accessKeyID: key, secretAccessKey: secretKey)))
+            result.s3Profile = profile
+            result.protection = SyncProtection(profile.protection)
+        default:
+            throw SyncSetupError.missingCredentials
+        }
+        result.testedAt = Date()
+        return result
+    }
+
+    /// The state of one principal (a hash, so that no user name is in a path) next to `account.json`.
+    static func stateFolder(applicationSupport: URL, vault: UUID, kind: SyncAdapterKind, principal: String) -> URL {
+        let key = ContentHash.sha256Hex(Data("\(kind.rawValue)\n\(principal)".utf8)).prefix(16)
+        return VaultSupportFolders.sync(applicationSupport: applicationSupport, vaultID: vault)
+            .appendingPathComponent("state-\(key)", isDirectory: true)
+    }
+
+    public func makeEngine(
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+    ) async throws -> SyncEngine {
+        let adapter: any SyncAdapter
+        switch account.kind {
+        case .webDAV:
+            guard let url = account.webDAVBaseURL else { throw SyncSetupError.notConfigured }
+            guard let profile = account.webDAVProfile else { throw SyncSetupError.notTested }
+            adapter = WebDAVAdapter(
+                baseURL: url, credentials: StoredWebDAVCredentials(store: credentials, vault: vault.id),
+                profile: profile)
+        case .s3:
+            guard let configuration = account.s3Configuration else { throw SyncSetupError.notConfigured }
+            guard let profile = account.s3Profile else { throw SyncSetupError.notTested }
+            adapter = S3Adapter(
+                configuration: configuration, credentials: StoredS3Credentials(store: credentials, vault: vault.id),
+                profile: profile)
+        }
+        var options = SyncOptions(deviceName: deviceName)
+        options.allowMassRemoteDeletion = allowMassDeletion
+        options.allowMassLocalDeletion = allowMassDeletion
+        let history = StoredVersionHistory(
+            storage: FileVersionHistoryStorage(
+                directory: VaultSupportFolders.history(applicationSupport: applicationSupport, vaultID: vault.id)),
+            deviceName: deviceName)
+        return SyncEngine(
+            local: VaultLocalStore(vault: vault),
+            adapter: adapter,
+            storage: FileSyncStateStorage(
+                directory: Self.stateFolder(
+                    applicationSupport: applicationSupport, vault: vault.id, kind: account.kind, principal: principal)),
+            history: history, options: options)
+    }
+}
+
+/// The credential of a WebDAV account, read from the store before every request (a changed password is picked up
+/// without rebuilding the adapter).
+struct StoredWebDAVCredentials: WebDAVCredentialProvider {
+    let store: any SyncCredentialStore
+    let vault: UUID
+
+    func credential() async throws -> WebDAVCredential? {
+        guard case .webDAV(let user, let password)? = try await store.secret(for: vault) else {
+            throw SyncAdapterError.unauthorized
+        }
+        return .basic(user: user, password: password)
+    }
+}
+
+struct StoredS3Credentials: S3CredentialProvider {
+    let store: any SyncCredentialStore
+    let vault: UUID
+
+    func credential() async throws -> S3Credential? {
+        guard case .s3(let key, let secret)? = try await store.secret(for: vault) else {
+            throw SyncAdapterError.unauthorized
+        }
+        return S3Credential(accessKeyID: key, secretAccessKey: secret)
+    }
+}
+
+extension SyncProtection {
+    init(_ protection: WebDAVServerProfile.Protection) {
+        switch protection {
+        case .yes: self = .full
+        case .partial: self = .partial
+        case .no: self = .none
+        }
+    }
+
+    init(_ protection: S3ServerProfile.Protection) {
+        switch protection {
+        case .yes: self = .full
+        case .partial: self = .partial
+        case .no: self = .none
+        }
+    }
+}
+
+/// A server in memory (``InMemoryRemoteServer``) behind the engine, the state and the history in memory: for tests
+/// and for the debug runs of the app that must not touch a network or the Keychain.
+public struct MemorySyncBackend: SyncBackend {
+    public let server: InMemoryRemoteServer
+    public let adapterHooks: AdapterHooks
+    private let deviceName: String
+    private let states = StatesByPrincipal()
+    private let history = InMemorySyncHistory()
+    /// What the probe returns; the default is a server that protects concurrent writes.
+    public var protection: SyncProtection
+
+    public init(
+        server: InMemoryRemoteServer = InMemoryRemoteServer(), hooks: AdapterHooks = AdapterHooks(),
+        deviceName: String = "Test Mac", protection: SyncProtection = .full
+    ) {
+        self.server = server
+        self.adapterHooks = hooks
+        self.deviceName = deviceName
+        self.protection = protection
+    }
+
+    public func probe(_ account: SyncAccount, secret: SyncSecret) async throws -> SyncAccount {
+        var result = account
+        result.forgetProbe()
+        switch account.kind {
+        case .webDAV:
+            guard account.webDAVBaseURL != nil else { throw SyncSetupError.notConfigured }
+            result.webDAVProfile = WebDAVServerProfile()
+        case .s3:
+            guard account.s3Configuration != nil else { throw SyncSetupError.notConfigured }
+            result.s3Profile = S3ServerProfile()
+        }
+        result.protection = protection
+        result.testedAt = Date()
+        return result
+    }
+
+    public func makeEngine(
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+    ) async throws -> SyncEngine {
+        guard account.isTested else { throw SyncSetupError.notTested }
+        var options = SyncOptions(deviceName: deviceName)
+        options.allowMassRemoteDeletion = allowMassDeletion
+        options.allowMassLocalDeletion = allowMassDeletion
+        return SyncEngine(
+            local: VaultLocalStore(vault: vault),
+            adapter: InMemorySyncAdapter(server: server, capabilities: .full, hooks: adapterHooks),
+            storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options)
+    }
+}
+
+/// The states of ``MemorySyncBackend``, one per principal like the folders of ``LiveSyncBackend``.
+private final class StatesByPrincipal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var states: [String: InMemoryStateStorage] = [:]
+
+    func storage(for key: String) -> InMemoryStateStorage {
+        lock.withLock {
+            if let existing = states[key] { return existing }
+            let created = InMemoryStateStorage()
+            states[key] = created
+            return created
+        }
+    }
+}

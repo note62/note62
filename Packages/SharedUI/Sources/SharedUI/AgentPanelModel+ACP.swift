@@ -203,10 +203,10 @@ extension AgentPanelModel {
             proposals: proposals, permissionHandler: bridge)
         let events = client.events
         do {
-            _ = try await client.initialize()
+            let capabilities = try await client.initialize().capabilities
             let session: ACPSessionID
             do {
-                session = try await client.newSession(mcpServers: acpMCPServers())
+                session = try await client.newSession(mcpServers: acpMCPServers(capabilities))
             } catch ACPError.unsupported {
                 // The agent cannot connect to this kind of MCP server: it works without it.
                 session = try await client.newSession(mcpServers: [])

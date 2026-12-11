@@ -1,1 +1,17 @@
 "editor.accessibility.label" = "Editor poznámky";
+"date.accessibility.label" = "Výběr data";
+"date.today" = "Dnes";
+"date.tomorrow" = "Zítra";
+"date.inAWeek" = "Za týden";
+"date.nextMonday" = "Příští pondělí";
+"date.noTime" = "Bez času";
+"date.cancel" = "Zrušit";
+"date.time" = "Čas";
+"date.timePlaceholder" = "HH:MM";
+"date.repeat" = "Opakování";
+"date.repeat.none" = "Žádné";
+"date.repeat.day" = "Každý den";
+"date.repeat.week" = "Každý týden";
+"date.repeat.month" = "Každý měsíc";
+"date.repeat.year" = "Každý rok";
+"date.hint" = "Šipky den a týden, PgUp/PgDn měsíc, Tab čas, Enter vloží, Esc zavře";

@@ -2,7 +2,7 @@ import SharedUI
 import SwiftUI
 
 /// The top bar of the window (docs/09), 52 pt: logo, sidebar toggle, back and forward, the path of the note,
-/// search, the view mode, the state of synchronization and the agent button.
+/// search, the view mode, the state of synchronization (`SyncPill`) and the agent button.
 struct TopBarView: View {
     let session: VaultSession
     @Binding var sidebarVisible: Bool
@@ -37,7 +37,7 @@ struct TopBarView: View {
             Spacer(minLength: 8)
             ViewModeSwitch(mode: $viewMode)
                 .disabled(session.openNote == nil)
-            SyncPill()
+            SyncPill(service: session.sync)
             AgentButton(isOn: agentPanelVisible && inspectorTab == .agent) {
                 InspectorTab.agent.toggle(visible: $agentPanelVisible, current: $inspectorTab)
             }
@@ -157,26 +157,6 @@ struct ViewModeSwitch: View {
         .help("Editor, preview or both (⌘E, ⇧⌘E)")
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("View Mode"))
-    }
-}
-
-/// The state of synchronization. Sync does not exist yet (SyncKit has no service behind it), so the pill shows
-/// that it is off; it turns green and says "Synchronized" when the sync lands.
-private struct SyncPill: View {
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Circle().fill(chrome.faint).frame(width: 8, height: 8)
-            Text("Sync Off").lineLimit(1)
-        }
-        .chromeFont(12.5, .medium)
-        .foregroundStyle(chrome.muted)
-        .padding(.horizontal, 11)
-        .frame(height: 30)
-        .background(Capsule().fill(chrome.control))
-        .help("Synchronization is not set up yet.")
-        .accessibilityElement(children: .combine)
     }
 }
 

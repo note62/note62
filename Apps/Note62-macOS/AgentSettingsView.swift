@@ -17,6 +17,7 @@ struct AgentSettingsView: View {
             modelSection
             AgentACPSettingsSections()
             foldersSection
+            McpSettingsSection()
         }
         .formStyle(.grouped)
         .padding(.vertical, 4)
