@@ -51,6 +51,11 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
         }
     }
 
+    /// Notes or folders were moved: every entry gets the path `transform` gives for it.
+    mutating func remapPaths(_ transform: (String) -> String) {
+        for position in entries.indices { entries[position].path = transform(entries[position].path) }
+    }
+
     /// Remembers where the caret is in the current note, before the tab leaves it.
     public mutating func updateCurrentLine(_ line: Int) {
         guard entries.indices.contains(index) else { return }

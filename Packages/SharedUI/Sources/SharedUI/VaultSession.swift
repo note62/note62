@@ -123,7 +123,9 @@ public final class VaultSession {
     public internal(set) var index: VaultIndex?
     public internal(set) var indexState: IndexState = .disabled
     /// Grows whenever the index changed (a note was indexed or removed), so views can search again.
-    public internal(set) var indexRevision = 0
+    public internal(set) var indexRevision = 0 {
+        didSet { indexDidChange() }
+    }
     /// Vault paths of the notes opened last, the newest first.
     public internal(set) var recentPaths: [String]
     /// The tabs of the window; each has its own history. No tab until a note is opened.
@@ -145,6 +147,21 @@ public final class VaultSession {
     @ObservationIgnored var indexFollowTask: Task<Void, Never>?
     /// Watcher batches for the indexer, processed one after another.
     @ObservationIgnored var indexEvents: AsyncStream<[VaultChange]>.Continuation?
+    /// The indexer of the open index (renames tell it about their moves).
+    @ObservationIgnored var indexer: VaultIndexer?
+    /// What the links of the editors are resolved with, built from the tree and the index on demand.
+    @ObservationIgnored var linkIndexCache: NoteLinkIndex?
+    @ObservationIgnored var linkCandidatesCache: [QuickOpenCandidate]?
+    /// Notes of the index (titles and aliases), for links by alias and for the suggestions.
+    @ObservationIgnored var indexedNotes: [IndexedNote] = []
+    /// Folded alias to the notes that have it.
+    @ObservationIgnored var linkAliases: [String: [String]] = [:]
+    /// The title of the "create note" suggestion; the app sets a localized one.
+    @ObservationIgnored public var createNoteSuggestionTitle: @MainActor (String) -> String = { "Create “\($0)”" }
+    /// Opens an attachment that a link points to (the app knows how: preview or the system).
+    @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
+    /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
+    public internal(set) var lastRefactor: RefactorOutcome?
     /// A line to show once the note at `path` is in the editor.
     @ObservationIgnored var pendingReveal: (path: String, line: Int)?
     /// Keeps security-scoped access to the vault folder open as long as the session lives.
@@ -241,7 +258,10 @@ public final class VaultSession {
     func setRoot(_ newRoot: TreeItem) {
         guard newRoot != root else { return }
         root = newRoot
+        linkIndexCache = nil
+        linkCandidatesCache = nil
         rebuildRows()
+        openNote?.editor.linkStatesDidChange()
     }
 
     func rebuildRows() {
@@ -411,6 +431,7 @@ public final class VaultSession {
             openNote = opened
             // Attachments of a locked note would have to be encrypted too (docs/16): not yet, so none is stored.
             if !isLockedPath(path) { connectAttachments(of: opened) }
+            connectLinks(of: opened)
         }
         applyPendingReveal(path)
     }

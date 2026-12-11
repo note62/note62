@@ -32,6 +32,7 @@ extension VaultSession {
             case .success(let index):
                 let indexer = VaultIndexer(vault: vault, index: index)
                 self.index = index
+                self.indexer = indexer
                 // Events that arrive during the first run wait in the stream and are applied after it.
                 indexFollowTask = Task { [weak session = self] in
                     await indexer.follow(stream) { [weak session] result in
