@@ -149,4 +149,56 @@ import Testing
         let arguments = ["--acp", "two words", "it's", "", #"back\slash"#, #"quo"te"#]
         #expect(ACPArguments.parse(ACPArguments.format(arguments)) == arguments)
     }
+
+    /// A secret store whose `setSecret` waits until the test lets it go.
+    private actor SlowSecretStore: SecretStore {
+        private var values: [String: String] = [:]
+        private var entered: CheckedContinuation<Void, Never>?
+        private var release: CheckedContinuation<Void, Never>?
+        private var didEnter = false
+
+        func waitUntilStoring() async {
+            if didEnter { return }
+            await withCheckedContinuation { entered = $0 }
+        }
+        func proceed() { release?.resume() }
+
+        func secret(for account: String) async throws -> String? { values[account] }
+        func setSecret(_ value: String, for account: String) async throws {
+            didEnter = true
+            entered?.resume()
+            entered = nil
+            await withCheckedContinuation { release = $0 }
+            values[account] = value
+        }
+        func removeSecret(for account: String) async throws { values[account] = nil }
+    }
+
+    @Test func removingAnAgentWhileItsSecretIsStoredDoesNotTouchAnotherAgent() async throws {
+        let store = SlowSecretStore()
+        let model = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: store)
+        let first = model.addACPAgent(preset: ACPAgentCommand(id: "first", name: "First", executable: "first-acp"))
+        let second = model.addACPAgent(preset: ACPAgentCommand(id: "second", name: "Second", executable: "second-acp"))
+        let saving = Task { await model.saveACPSecret(agent: second, variable: "KEY", value: "value") }
+        await store.waitUntilStoring()
+        // The agent before the one being saved is removed: its position in the list changes.
+        await model.removeACPAgent(first)
+        await store.proceed()
+        #expect(await saving.value)
+        #expect(model.settings.acpAgents.map(\.id) == [second])
+        #expect(model.acpAgent(second)?.secretVariables == ["KEY"])
+    }
+
+    @Test func removingTheAgentWhileItsSecretIsStoredDropsTheSecret() async throws {
+        let store = SlowSecretStore()
+        let model = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: store)
+        let id = model.addACPAgent(preset: ACPAgentCommand(id: "gone", name: "Gone", executable: "gone-acp"))
+        let saving = Task { await model.saveACPSecret(agent: id, variable: "KEY", value: "value") }
+        await store.waitUntilStoring()
+        await model.removeACPAgent(id)
+        await store.proceed()
+        #expect(await saving.value == false)
+        #expect(model.settings.acpAgents.isEmpty)
+        #expect(try await store.secret(for: "acp.\(id).KEY") == nil)
+    }
 }

@@ -185,14 +185,18 @@ extension AgentSettingsModel {
     public func saveACPSecret(agent id: String, variable: String, value: String) async -> Bool {
         let name = variable.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Self.isValidVariableName(name), !trimmed.isEmpty,
-            let position = settings.acpAgents.firstIndex(where: { $0.id == id })
-        else { return false }
+        guard Self.isValidVariableName(name), !trimmed.isEmpty, acpAgent(id) != nil else { return false }
         let account = secretAccount(agent: id, variable: name)
         do {
             try await secrets.setSecret(trimmed, for: account)
         } catch {
             keyState = .unavailable(AgentSettingsModel.describe(error))
+            return false
+        }
+        // The agent may have been removed while the secret was being stored (the position from before the await
+        // would be stale): it is looked up again, and a secret of an agent that is gone is not kept.
+        guard let position = settings.acpAgents.firstIndex(where: { $0.id == id }) else {
+            try? await secrets.removeSecret(for: account)
             return false
         }
         update {

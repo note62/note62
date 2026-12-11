@@ -1,3 +1,4 @@
+import AgentKit
 import AppKit
 import LockKit
 import PreviewKit
@@ -141,11 +142,12 @@ struct MainWindowView: View {
                 AgentPanelModel(
                     session: session, settings: agentSettings, providerFactory: factory, acpLauncher: $0.launcher,
                     isSandboxed: false, mcpServers: mcpServers)
-            } ?? AgentPanelModel(
+            }
+            ?? AgentPanelModel(
                 session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #else
         let panel = AgentPanelModel(
-                session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
+            session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #endif
         agent = panel
         Task { await agentSettings.refreshKey() }

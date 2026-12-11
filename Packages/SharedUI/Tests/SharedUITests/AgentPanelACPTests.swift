@@ -462,3 +462,47 @@ import VaultKit
         #expect(!setup.panel.entries.contains { if case .externalChanges = $0.kind { true } else { false } })
     }
 }
+
+extension AgentPanelACPTests {
+    @Test func foldersExcludedWhileTheAgentStartsAreAppliedToTheRunThatIsPublished() async throws {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "# Garden\n")
+        let session = try await makeIndexedSession(folder)
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
+        settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
+        settings.setDefaultAgent("fake")
+        let agents = [ScriptedACPAgent([]), ScriptedACPAgent([[.text("Done.")]])]
+        let launches = Launches()
+        let launcher: ACPAgentLauncher = { command, directory in
+            launches.record(command)
+            return try await agents[launches.commands.count - 1].launcher(command, directory)
+        }
+        var excluded = false
+        let panel = AgentPanelModel(
+            session: session, settings: settings, acpLauncher: launcher, isSandboxed: false,
+            mcpServers: { _ in
+                // Runs while the first agent is starting (after `initialize`, before `session/new` is answered).
+                if !excluded {
+                    excluded = true
+                    settings.addExcludedFolder("Personal")
+                }
+                return []
+            })
+        defer {
+            panel.shutdown()
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        panel.draft = "Hello"
+        panel.send()
+        #expect(await eventually { !panel.isRunning })
+        // The first agent started with the old restrictions: it is dropped, the second one runs the turn.
+        #expect(launches.commands.count == 2)
+        #expect(panel.acp.run?.excludedFolders == ["Personal"])
+        let prompted = { (agent: ScriptedACPAgent) in
+            agent.messages.contains { $0["method"]?.stringValue == "session/prompt" }
+        }
+        #expect(!prompted(agents[0]))
+        #expect(prompted(agents[1]))
+    }
+}

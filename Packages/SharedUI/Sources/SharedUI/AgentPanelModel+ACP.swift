@@ -202,6 +202,7 @@ extension AgentPanelModel {
             transport: launched.transport, access: AgentNoteAccess(vault: vault, excludedFolders: excluded),
             proposals: proposals, permissionHandler: bridge)
         let events = client.events
+        var restart = false
         do {
             let capabilities = try await client.initialize().capabilities
             let session: ACPSessionID
@@ -212,6 +213,12 @@ extension AgentPanelModel {
                 session = try await client.newSession(mcpServers: [])
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
+            guard excluded == settings.settings.excludedFolders else {
+                // The excluded folders changed while the agent was starting. `applySettings()` cannot see a run that
+                // is not published yet, so this one (with the old restrictions) is dropped and started again.
+                restart = true
+                throw CancellationError()
+            }
             let run = ACPRun(
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
                 excludedFolders: excluded)
@@ -226,6 +233,7 @@ extension AgentPanelModel {
         } catch {
             await client.shutdown()
             await launched.terminate()
+            if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn) }
             throw error
         }
     }
