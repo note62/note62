@@ -28,6 +28,8 @@ public enum QuickActionError: Error, Equatable, Sendable {
     case selectionAmbiguous
     /// The text is longer than the provider takes.
     case inputTooLong(limit: Int)
+    /// The provider stopped at its output limit, so the answer is cut off and would lose the rest of the text.
+    case outputTooLong
     /// The model of the device does not handle the language of the app, and no other provider is set up.
     case languageNotSupported
 }
@@ -89,7 +91,12 @@ extension QuickAction {
                 result = text
             case .quote, .append:
                 var text = base
-                let end = text[range.upperBound...].firstIndex(of: "\n") ?? text.endIndex
+                // A selection that ends with its line break ends on that line, not on the next one.
+                var last = range.upperBound
+                while last > range.lowerBound, text[text.index(before: last)] == "\n" {
+                    last = text.index(before: last)
+                }
+                let end = text[last...].firstIndex(of: "\n") ?? text.endIndex
                 text.insert(contentsOf: "\n\n" + Self.quoted(answer) + "\n", at: end)
                 result = text
             }
@@ -176,14 +183,17 @@ extension QuickAction {
 
 /// The front matter of a note and the rest.
 enum NoteParts {
-    /// `front` is empty, or the block from the first `---` line to the closing `---` line with its line break.
+    /// `front` is empty, or the block from the first `---` line to the closing `---` (or `...`) line with its line
+    /// break. As in MarkdownKit, the delimiters may be followed by spaces, and a byte order mark may precede the first.
     static func split(_ text: String) -> (front: String, body: String) {
-        guard text.hasPrefix("---\n") else { return ("", text) }
-        var offset = text.index(text.startIndex, offsetBy: 4)
+        let bom: Character = "\u{FEFF}"
+        var offset = text.first == bom ? text.index(after: text.startIndex) : text.startIndex
+        guard let opening = text[offset...].firstIndex(of: "\n"), isBoundary(text[offset..<opening], closing: false)
+        else { return ("", text) }
+        offset = text.index(after: opening)
         while offset < text.endIndex {
             let lineEnd = text[offset...].firstIndex(of: "\n") ?? text.endIndex
-            let line = text[offset..<lineEnd]
-            if line == "---" || line == "..." {
+            if isBoundary(text[offset..<lineEnd], closing: true) {
                 let end = lineEnd == text.endIndex ? lineEnd : text.index(after: lineEnd)
                 return (String(text[..<end]), String(text[end...]))
             }
@@ -191,5 +201,10 @@ enum NoteParts {
             offset = text.index(after: lineEnd)
         }
         return ("", text)
+    }
+
+    private static func isBoundary(_ line: Substring, closing: Bool) -> Bool {
+        guard line.hasPrefix("---") || (closing && line.hasPrefix("...")) else { return false }
+        return line.dropFirst(3).allSatisfy { $0 == " " || $0 == "\t" }
     }
 }

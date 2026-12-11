@@ -41,6 +41,7 @@ extension AgentPanelModel {
         applySettings()
         let access = AgentNoteAccess(vault: vault, excludedFolders: settings.settings.excludedFolders)
         let store = quickProposals ?? ProposalStore(vault: vault, excludedFolders: settings.settings.excludedFolders)
+        if quickProposals == nil { quickExcludedFolders = settings.settings.excludedFolders }
         quickProposals = store
         let make = makeProvider
         let box = modelBox

@@ -8457,6 +8457,22 @@
         }
       }
     },
+    "The answer was cut off because the text is too long for the provider. Select a shorter passage.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odpověď byla useknutá, protože text je pro poskytovatele příliš dlouhý. Vyberte kratší úsek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The answer was cut off because the text is too long for the provider. Select a shorter passage."
+          }
+        }
+      }
+    },
     "The model on this device failed: %@": {
       "localizations": {
         "cs": {

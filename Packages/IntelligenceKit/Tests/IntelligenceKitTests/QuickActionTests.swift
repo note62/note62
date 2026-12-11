@@ -57,6 +57,7 @@ final class FakeOnDeviceModel: OnDeviceModel, @unchecked Sendable {
 struct FixedProvider: AgentProvider {
     var id: String { "fixed" }
     let text: String
+    var stopReason: StopReason = .endTurn
     let calls = Counter()
 
     final class Counter: @unchecked Sendable {
@@ -69,10 +70,11 @@ struct FixedProvider: AgentProvider {
     func respond(to request: ProviderRequest) -> AsyncThrowingStream<ProviderEvent, any Error> {
         calls.bump()
         let message = AgentMessage(role: .assistant, text: text)
+        let stopReason = stopReason
         return AsyncThrowingStream { continuation in
             continuation.yield(.textDelta(text))
             continuation.yield(
-                .completed(ProviderResponse(message: message, stopReason: .endTurn, usage: TokenUsage())))
+                .completed(ProviderResponse(message: message, stopReason: stopReason, usage: TokenUsage())))
             continuation.finish()
         }
     }
@@ -332,6 +334,38 @@ struct QuickActionTests {
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(await env.proposals.proposals.isEmpty)
+    }
+
+    @Test func aTruncatedAnswerIsNeverProposed() async throws {
+        let env = try QuickEnv(files: ["Note.md": "Text\n"])
+        var provider = FixedProvider(text: "Te")
+        provider.stopReason = .maxTokens
+        let model = FakeOnDeviceModel(availability: .unavailable(.modelNotReady))
+        await #expect(throws: QuickActionError.outputTooLong) {
+            try await runner(model, fallback: provider).run(request(.translate, .note), proposals: env.proposals)
+        }
+        #expect(await env.proposals.proposals.isEmpty)
+    }
+
+    @Test func frontMatterDelimitersMayHaveTrailingSpaces() async throws {
+        let text = "---  \ntitle: A\n---\t\nBody\n"
+        let parts = NoteParts.split(text)
+        #expect(parts.front == "---  \ntitle: A\n---\t\n")
+        #expect(parts.body == "Body\n")
+        #expect(NoteParts.split("\u{FEFF}---\na: 1\n...\nB\n").body == "B\n")
+        #expect(NoteParts.split("--- x\na: 1\n---\nB\n").front.isEmpty)
+
+        let env = try QuickEnv(files: ["Note.md": text])
+        let outcome = try await runner(FakeOnDeviceModel(answer: "Telo")).run(
+            request(.translate, .note), proposals: env.proposals)
+        #expect(outcome.proposal.proposedText == "---  \ntitle: A\n---\t\nTelo\n")
+    }
+
+    @Test func aQuotationStaysNextToASelectionThatEndsWithItsLineBreak() async throws {
+        let env = try QuickEnv(files: ["Note.md": "Selected paragraph.\nUnrelated paragraph.\n"])
+        let outcome = try await runner(FakeOnDeviceModel(answer: "Short.")).run(
+            request(.summarize, .selection("Selected paragraph.\n")), proposals: env.proposals)
+        #expect(outcome.proposal.proposedText == "Selected paragraph.\n\n> Short.\n\nUnrelated paragraph.\n")
     }
 
     @Test func lockedOrExcludedNoteIsNotRead() async throws {

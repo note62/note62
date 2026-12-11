@@ -94,6 +94,24 @@ private final class FixedOnDeviceModel: OnDeviceModel, @unchecked Sendable {
         #expect(try setup.folder.text("Garden.md") == "# Garden\n\n- [ ] Water\n- [ ] Buy seeds\n")
     }
 
+    @Test func excludingAFolderDropsTheQuickActionStoreAndItsPendingProposals() async throws {
+        let setup = try await setup(onDevice: FixedOnDeviceModel("Buy seeds"))
+        defer { finish(setup) }
+        setup.panel.runQuickAction(.fixSpelling, on: .selection)
+        #expect(await eventually { proposal(in: setup.panel) != nil && !setup.panel.isRunning })
+        #expect(setup.panel.quickProposals != nil)
+
+        setup.settings.addExcludedFolder("Garden")
+        setup.panel.applySettings()
+
+        #expect(setup.panel.quickProposals == nil)
+        #expect(proposal(in: setup.panel) == nil)
+        #expect(notices(in: setup.panel) == [.foldersChanged])
+        // The next action makes a new store with the new exclusions.
+        setup.panel.runQuickAction(.fixSpelling, on: .selection)
+        #expect(setup.panel.quickExcludedFolders == ["Garden"])
+    }
+
     @Test func rejectingTheProposalLeavesTheNoteAlone() async throws {
         let setup = try await setup(onDevice: FixedOnDeviceModel("Buy seeds"))
         defer { finish(setup) }

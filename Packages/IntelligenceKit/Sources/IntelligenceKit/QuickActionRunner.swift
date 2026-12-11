@@ -116,7 +116,13 @@ public struct QuickActionRunner: Sendable {
             system: request.action.instructions(targetLanguage: request.targetLanguage),
             messages: [AgentMessage(role: .user, text: input)], tools: [], maxOutputTokens: 4096)
         for try await event in provider.respond(to: providerRequest) {
-            if case .completed(let response) = event { return response.message.text }
+            if case .completed(let response) = event {
+                switch response.stopReason {
+                case .maxTokens: throw QuickActionError.outputTooLong
+                case .refusal: throw OnDeviceError.refused
+                default: return response.message.text
+                }
+            }
         }
         // A cancelled task ends the stream without an error; that is a cancellation, not an empty answer.
         try Task.checkCancellation()

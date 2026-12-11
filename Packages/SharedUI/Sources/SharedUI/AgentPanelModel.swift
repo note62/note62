@@ -35,6 +35,8 @@ public final class AgentPanelModel {
     @ObservationIgnored let onDevice: any OnDeviceModel
     /// Where the proposals of quick actions live (they need no index and no conversation with a model).
     @ObservationIgnored var quickProposals: ProposalStore?
+    /// The excluded folders `quickProposals` was made with.
+    @ObservationIgnored var quickExcludedFolders: [String] = []
     @ObservationIgnored let settings: AgentSettingsModel
     @ObservationIgnored let acpLauncher: ACPAgentLauncher
     @ObservationIgnored let isSandboxed: Bool
@@ -263,6 +265,10 @@ public final class AgentPanelModel {
             return
         }
         if let run = acp.run, run.excludedFolders != settings.settings.excludedFolders {
+            resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
+            return
+        }
+        if quickProposals != nil, quickExcludedFolders != settings.settings.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
