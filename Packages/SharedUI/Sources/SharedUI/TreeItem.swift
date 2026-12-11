@@ -4,12 +4,14 @@ import VaultKit
 /// A folder or a note in the sidebar tree. A value type that is cheap to copy (children are copy-on-write)
 /// and safe to build on a background thread.
 ///
-/// Only folders and Markdown notes are shown; other files (attachments, ...) are left out. The `id` is the
-/// vault-relative path in the spelling the file system uses; compare paths through ``VaultPath``.
+/// Folders, Markdown notes and other files (attachments) are in the tree. The `id` is the vault-relative path
+/// in the spelling the file system uses; compare paths through ``VaultPath``.
 public struct TreeItem: Identifiable, Hashable, Sendable {
     public enum Kind: Sendable, Hashable {
         case folder
         case note
+        /// Any other file: an image, a PDF, ...
+        case attachment
     }
 
     public let id: String
@@ -27,6 +29,11 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
 
     public var isFolder: Bool { kind == .folder }
 
+    public var isAttachment: Bool { kind == .attachment }
+
+    /// What the attachment is (images and PDFs have a preview); `.other` for everything else.
+    public var attachmentKind: AttachmentKind { AttachmentKind(fileName: name) }
+
     /// Name for display: notes without the `.md` extension.
     public var displayName: String {
         kind == .note ? (name as NSString).deletingPathExtension : name
@@ -37,15 +44,14 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
         TreeItem(id: "", name: name, kind: .folder)
     }
 
-    /// Converts a scanned node. Returns `nil` for files that are not notes.
-    public init?(node: VaultNode) {
+    /// Converts a scanned node.
+    public init(node: VaultNode) {
         switch node.kind {
         case .directory:
-            let items = node.children.compactMap { TreeItem(node: $0) }
+            let items = node.children.map { TreeItem(node: $0) }
             self.init(id: node.path, name: node.name, kind: .folder, children: Self.sorted(items))
         case .file:
-            guard node.isNote else { return nil }
-            self.init(id: node.path, name: node.name, kind: .note)
+            self.init(id: node.path, name: node.name, kind: node.isNote ? .note : .attachment)
         }
     }
 
@@ -91,6 +97,36 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
                 child.collectNotePaths(into: &result)
             }
         }
+    }
+
+    /// Paths (NFC normalized) of all files, notes and attachments, below this item.
+    public var filePaths: Set<String> {
+        var result = Set<String>()
+        collectFilePaths(into: &result)
+        return result
+    }
+
+    private func collectFilePaths(into result: inout Set<String>) {
+        for child in children {
+            if child.isFolder {
+                child.collectFilePaths(into: &result)
+            } else {
+                result.insert(VaultPath.normalized(child.id))
+            }
+        }
+    }
+
+    /// File names (folded: Unicode normalized, lower case) of all files below this item. Attachment names are
+    /// unique in the whole vault (docs/05), so a new one must not equal any of these.
+    public var fileNames: Set<String> {
+        var result = Set<String>()
+        func visit(_ item: TreeItem) {
+            for child in item.children {
+                if child.isFolder { visit(child) } else { result.insert(VaultPath.folded(child.name)) }
+            }
+        }
+        visit(self)
+        return result
     }
 
     /// Number of notes below this item.

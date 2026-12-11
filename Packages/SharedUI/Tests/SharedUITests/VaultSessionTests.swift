@@ -22,7 +22,7 @@ import VaultKit
         #expect(!session.isLoading)
         #expect(rowIDs(session) == ["Empty", "Projects", "Inbox.md"])
         #expect(session.rows.map(\.depth) == [0, 0, 0])
-        #expect(session.rows[0].isExpandable == false)
+        #expect(session.rows[0].isExpandable)  // `placeholder.png` is in it
         #expect(session.rows[1].isExpandable)
     }
 
@@ -189,16 +189,16 @@ import VaultKit
         #expect(!rowIDs(session).contains("Projects/Overview.md"))
     }
 
-    @Test func nonNoteFilesDoNotChangeTree() async throws {
+    @Test func attachmentsAppearInTheTree() async throws {
         let folder = try sampleFolder()
         let session = try await makeSession(folder)
         defer { session.stop() }
-        let before = session.root
         try folder.write("picture.png")
         try folder.write("Fresh.md")
         #expect(await eventually { rowIDs(session).contains("Fresh.md") })
-        #expect(session.root.item(at: "picture.png") == nil)
-        #expect(session.root != before)
+        #expect(await eventually { session.root.item(at: "picture.png")?.kind == .attachment })
+        try folder.remove("picture.png")
+        #expect(await eventually { session.root.item(at: "picture.png") == nil })
     }
 
     @Test func editingOpenNoteReloadsText() async throws {
@@ -245,7 +245,7 @@ import VaultKit
     @Test func refreshSkipsUnchangedNotes() throws {
         let folder = try sampleFolder()
         let vault = try Vault.open(at: folder.url)
-        let root = try #require(vault.scan().root.flatMap { TreeItem(node: $0) })
+        let root = try #require(vault.scan().root.map { TreeItem(node: $0) })
         let outcome = VaultSession.refresh(vault: vault, root: root, batch: [.changed("Inbox.md")])
         #expect(outcome.rescanned.isEmpty)
         #expect(outcome.changedPaths == ["Inbox.md"])

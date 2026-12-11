@@ -9,10 +9,17 @@ public struct TreeRow: Identifiable, Hashable, Sendable {
     public let item: TreeItem
     public let depth: Int
     public let isExpanded: Bool
+    /// Folders without visible children have nothing to expand.
+    public let isExpandable: Bool
 
     public var id: String { item.id }
-    /// Folders without notes or subfolders have nothing to expand.
-    public var isExpandable: Bool { item.isFolder && !item.children.isEmpty }
+
+    public init(item: TreeItem, depth: Int, isExpanded: Bool, isExpandable: Bool? = nil) {
+        self.item = item
+        self.depth = depth
+        self.isExpanded = isExpanded
+        self.isExpandable = isExpandable ?? (item.isFolder && !item.children.isEmpty)
+    }
 }
 
 /// Why a note cannot be shown.
@@ -86,6 +93,16 @@ public final class VaultSession {
     public internal(set) var expanded: Set<String> = []
     /// Selected sidebar item (a folder or a note).
     public internal(set) var selection: String?
+    /// The attachment (an image or a PDF) shown in the middle column instead of the note; `nil` shows the note.
+    public internal(set) var openAttachmentPath: String?
+    /// Why an attachment could not be stored (the app shows it once and clears it).
+    public var attachmentFailure: AttachmentFailure?
+    /// How links to new attachments are written (a setting of the vault).
+    public var attachmentLinkStyle: AttachmentLinkStyle = .wikilink
+    /// The `attachments` folders are hidden in the tree unless this is on (docs/05).
+    public var showsAttachmentFolders = false {
+        didSet { if showsAttachmentFolders != oldValue { rebuildRows() } }
+    }
     public internal(set) var note: NoteState = .none
     /// The note in the editor (text, saving, conflicts); `nil` while no note is loaded.
     public internal(set) var openNote: OpenNote?
@@ -125,6 +142,8 @@ public final class VaultSession {
     @ObservationIgnored var pendingReveal: (path: String, line: Int)?
     /// Keeps security-scoped access to the vault folder open as long as the session lives.
     @ObservationIgnored private let scope: SecurityScope?
+    /// The clock of attachment names (tests set it).
+    @ObservationIgnored var now: @MainActor () -> Date = { Date() }
 
     public init(
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
@@ -206,7 +225,7 @@ public final class VaultSession {
 
     // MARK: - Tree state
 
-    private func setRoot(_ newRoot: TreeItem) {
+    func setRoot(_ newRoot: TreeItem) {
         guard newRoot != root else { return }
         root = newRoot
         rebuildRows()
@@ -214,10 +233,14 @@ public final class VaultSession {
 
     func rebuildRows() {
         var result: [TreeRow] = []
+        let hidden = { (item: TreeItem) in
+            !self.showsAttachmentFolders && item.isFolder && VaultPath.folded(item.name) == AttachmentNaming.folderName
+        }
         func append(_ items: [TreeItem], depth: Int) {
-            for item in items {
+            for item in items where !hidden(item) {
                 let isExpanded = item.isFolder && expanded.contains(item.id)
-                result.append(TreeRow(item: item, depth: depth, isExpanded: isExpanded))
+                let expandable = item.isFolder && item.children.contains { !hidden($0) }
+                result.append(TreeRow(item: item, depth: depth, isExpanded: isExpanded, isExpandable: expandable))
                 if isExpanded { append(item.children, depth: depth + 1) }
             }
         }
@@ -257,11 +280,16 @@ public final class VaultSession {
 
     // MARK: - Selection and the open note
 
-    /// Selects an item in the sidebar. A note is opened; selecting a folder keeps the open note.
+    /// Selects an item in the sidebar. A note is opened, an attachment with a preview is shown instead of the
+    /// note; selecting a folder keeps what is open.
     public func select(_ path: String?) {
         selection = path
-        guard let path, let item = root.item(at: path), item.kind == .note else { return }
-        navigate(to: path)
+        guard let path, let item = root.item(at: path) else { return }
+        switch item.kind {
+        case .note: navigate(to: path)
+        case .attachment: if item.attachmentKind.hasPreview { openAttachmentPath = path }
+        case .folder: break
+        }
     }
 
     /// Expands all folders above `path`.
@@ -311,6 +339,7 @@ public final class VaultSession {
 
     /// Shows the note `path` (a line, when given, is selected once the note is in the editor).
     func startOpening(_ path: String, line: Int? = nil) {
+        openAttachmentPath = nil
         if let line { pendingReveal = line > 0 ? (path, line) : nil }
         noteOpened(path)
         if note.path == path, case .loaded = note {
@@ -350,7 +379,9 @@ public final class VaultSession {
                     current.diskDidChange(text)
                 } else {
                     self.closeOpenNote()
-                    self.openNote = OpenNote(vault: vault, path: path, text: text, autosaveDelay: self.autosaveDelay)
+                    let opened = OpenNote(vault: vault, path: path, text: text, autosaveDelay: self.autosaveDelay)
+                    self.openNote = opened
+                    self.connectAttachments(of: opened)
                 }
                 self.applyPendingReveal(path)
             case .failure(let failure):
@@ -389,6 +420,7 @@ public final class VaultSession {
             }
         }
         if let selected = selection, root.item(at: selected) == nil { selection = nil }
+        if let shown = openAttachmentPath, root.item(at: shown) == nil { openAttachmentPath = nil }
     }
 
     // MARK: - Off-main work
@@ -414,10 +446,10 @@ public final class VaultSession {
     nonisolated static func scanAll(_ vault: Vault) -> ScanResult {
         do {
             let tree = try vault.scan()
-            guard let root = tree.root, let item = TreeItem(node: root) else {
+            guard let node = tree.root else {
                 return .failure("The vault could not be scanned.")
             }
-            return .success(item)
+            return .success(TreeItem(node: node))
         } catch {
             return .failure((error as NSError).localizedDescription)
         }
@@ -429,7 +461,7 @@ public final class VaultSession {
         var full = false
         var folders = Set<String>()
         var changed: [String] = []
-        var known: Set<String>?
+        var known: Set<String>?  // every file of the tree
         for change in batch {
             switch change {
             case .rescan:
@@ -438,9 +470,9 @@ public final class VaultSession {
                 folders.insert(path)
             case .changed(let path):
                 changed.append(path)
-                let notes = known ?? root.notePaths
-                known = notes
-                if isNoteOnDisk(vault, path) != notes.contains(VaultPath.normalized(path)) {
+                let files = known ?? root.filePaths
+                known = files
+                if isFileOnDisk(vault, path) != files.contains(VaultPath.normalized(path)) {
                     folders.insert(VaultPath.parent(of: path))
                 }
             }
@@ -472,14 +504,12 @@ public final class VaultSession {
 
     private nonisolated static func rescan(vault: Vault, tree: TreeItem, path: String) -> TreeItem? {
         guard let scanned = try? vault.scan(subtree: path) else { return nil }
-        let replacement = scanned.root.flatMap { TreeItem(node: $0) }
+        let replacement = scanned.root.map { TreeItem(node: $0) }
         return tree.replacing(path: path, with: replacement)
     }
 
-    private nonisolated static func isNoteOnDisk(_ vault: Vault, _ path: String) -> Bool {
-        guard (path as NSString).pathExtension.lowercased() == "md", !vault.isExcluded(path, isDirectory: false) else {
-            return false
-        }
+    private nonisolated static func isFileOnDisk(_ vault: Vault, _ path: String) -> Bool {
+        guard !vault.isExcluded(path, isDirectory: false) else { return false }
         var info = stat()
         let full = vault.rootURL.path + "/" + path
         return lstat(full, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG

@@ -27,6 +27,8 @@ public struct NoteLinkIndex: Sendable {
     private var byName: [String: [Entry]] = [:]
     /// Note paths by the whole path without extension (folded).
     private var byPath: [String: Entry] = [:]
+    /// Attachments (images, PDFs, ...) by file name with the extension (folded).
+    private var attachmentsByName: [String: [Entry]] = [:]
 
     public init(root: TreeItem) {
         func visit(_ item: TreeItem) {
@@ -35,6 +37,10 @@ public struct NoteLinkIndex: Sendable {
                 let entry = Entry(path: item.id, folders: Array(VaultPath.components(item.id).dropLast()))
                 byName[Self.fold((item.name as NSString).deletingPathExtension), default: []].append(entry)
                 byPath[Self.fold(stem)] = entry
+            }
+            if item.kind == .attachment {
+                let entry = Entry(path: item.id, folders: Array(VaultPath.components(item.id).dropLast()))
+                attachmentsByName[Self.fold(item.name), default: []].append(entry)
             }
             item.children.forEach(visit)
         }
@@ -84,6 +90,19 @@ public struct NoteLinkIndex: Sendable {
         return (from.count - common) + (to.count - common)
     }
 
+    /// The attachment a target such as `Ararat-2026-12-10-1530.jpg` or `attachments/a.pdf` points to: by name
+    /// (the nearest one when several files have it) or by a path that ends with the target.
+    public func resolveAttachment(_ target: String, from note: String) -> NoteLinkTarget? {
+        let name = target.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, let candidates = attachmentsByName[Self.fold((name as NSString).lastPathComponent)]
+        else { return nil }
+        let suffix = "/" + Self.fold(name)
+        let matching = name.contains("/") ? candidates.filter { Self.fold($0.path).hasSuffix(suffix) } : candidates
+        let from = Array(VaultPath.components(note).dropLast())
+        let ranked = matching.sorted { Self.distance(from, $0.folders) < Self.distance(from, $1.folders) }
+        return ranked.first.map { NoteLinkTarget(path: $0.path) }
+    }
+
     /// Every target a note could be written as, resolved from `note`: file names and paths, as written and in
     /// lower case. This is what the preview needs up front (it never searches the vault itself).
     public func targets(from note: String) -> [String: NoteLinkTarget] {
@@ -96,6 +115,17 @@ public struct NoteLinkIndex: Sendable {
                     result[key] = resolve(name, from: note)
                 }
                 for key in [stem, stem.lowercased()] where result[key] == nil {
+                    result[key] = NoteLinkTarget(path: entry.path)
+                }
+            }
+        }
+        for (_, entries) in attachmentsByName {
+            for entry in entries {
+                let name = (entry.path as NSString).lastPathComponent
+                for key in [name, name.lowercased()] where result[key] == nil {
+                    result[key] = resolveAttachment(name, from: note)
+                }
+                for key in [entry.path, entry.path.lowercased()] where result[key] == nil {
                     result[key] = NoteLinkTarget(path: entry.path)
                 }
             }

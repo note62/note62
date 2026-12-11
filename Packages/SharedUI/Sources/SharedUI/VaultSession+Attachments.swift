@@ -1,0 +1,168 @@
+import EditorKit
+import Foundation
+import VaultKit
+
+/// Something that becomes an attachment of a note.
+public enum AttachmentSource: Sendable, Equatable {
+    /// A file (from the pasteboard or a drop); the original stays where it is.
+    case file(URL)
+    /// An image without a file (a screenshot on the pasteboard).
+    case image(Data, fileExtension: String)
+}
+
+/// An attachment that could not be stored. The app shows its own localized text around `name` and `message`.
+public struct AttachmentFailure: Equatable, Sendable {
+    /// The file name, or `nil` when it is not known (a pasted image).
+    public let name: String?
+    /// The system description of the problem.
+    public let message: String
+}
+
+extension VaultSession {
+    // MARK: - Into a note
+
+    /// Stores `sources` as attachments of the note `note` (docs/05): into `attachments/` next to the note, named
+    /// `<name>-YYYY-MM-DD-HHMM.<extension>` and unique in the whole vault. Returns the vault paths of what was
+    /// stored; a source that fails is reported in ``attachmentFailure`` and the others still go on.
+    @discardableResult
+    public func storeAttachments(_ sources: [AttachmentSource], forNote note: String) -> [String] {
+        let folder = VaultPath.join(VaultPath.parent(of: note), AttachmentNaming.folderName)
+        let noteName = ((VaultPath.name(of: note)) as NSString).deletingPathExtension
+        var taken = root.fileNames
+        var stored: [String] = []
+        for source in sources {
+            let data: Data
+            let base: String
+            let fileExtension: String
+            switch source {
+            case .file(let url):
+                guard let contents = read(url) else { continue }
+                data = contents
+                base = url.deletingPathExtension().lastPathComponent
+                fileExtension = AttachmentNaming.cleanExtension(url.pathExtension)
+            case .image(let bytes, let imageExtension):
+                data = bytes
+                base = noteName
+                fileExtension = AttachmentNaming.cleanExtension(imageExtension)
+            }
+            let date = now()
+            let path = create(data, inFolder: folder, failureName: base, taken: &taken) { isTaken in
+                AttachmentNaming.uniqueName(base: base, fileExtension: fileExtension, date: date, isTaken: isTaken)
+            }
+            if let path { stored.append(path) }
+        }
+        return stored
+    }
+
+    /// The text to insert in the note `note` for `sources`: one link per stored attachment, one per line. `nil`
+    /// when nothing could be stored.
+    public func attachmentLinks(for sources: [AttachmentSource], inNote note: String) -> String? {
+        let paths = storeAttachments(sources, forNote: note)
+        guard !paths.isEmpty else { return nil }
+        return paths.map { AttachmentLink.text(for: $0, from: note, style: attachmentLinkStyle) }
+            .joined(separator: "\n")
+    }
+
+    /// Makes the editor of the open note take pasted and dropped files and images.
+    func connectAttachments(of note: OpenNote) {
+        let path = note.path
+        note.editor.attachmentProvider = { [weak self] attachment in
+            guard let self else { return nil }
+            switch attachment {
+            case .files(let urls): return attachmentLinks(for: urls.map { .file($0) }, inNote: path)
+            case .image(let data, let fileExtension):
+                return attachmentLinks(for: [.image(data, fileExtension: fileExtension)], inNote: path)
+            }
+        }
+    }
+
+    // MARK: - Into the tree
+
+    /// Copies files dropped on the folder `folder` (`""` is the vault root) into it under their own names; a name
+    /// that exists gets `-2`, `-3`, ... before the extension. Returns the vault paths of the copies.
+    @discardableResult
+    public func importFiles(_ urls: [URL], intoFolder folder: String) -> [String] {
+        guard folder.isEmpty || root.item(at: folder)?.isFolder == true else { return [] }
+        var taken = Set((root.item(at: folder)?.children ?? []).map { VaultPath.folded($0.name) })
+        var stored: [String] = []
+        for url in urls where url.isFileURL {
+            guard let data = read(url) else { continue }
+            let name = url.lastPathComponent
+            let stem = (name as NSString).deletingPathExtension
+            let fileExtension = (name as NSString).pathExtension
+            let path = create(data, inFolder: folder, failureName: name, taken: &taken) { isTaken in
+                AttachmentNaming.firstFree(stem: stem, fileExtension: fileExtension, isTaken: isTaken)
+            }
+            if let path { stored.append(path) }
+        }
+        if let first = stored.first {
+            if !folder.isEmpty { expanded.insert(folder) }
+            expandAncestors(of: first)
+            selection = first
+        }
+        return stored
+    }
+
+    // MARK: - Helpers
+
+    /// The contents of a file the user handed over; a folder or an unreadable file is a failure.
+    private func read(_ url: URL) -> Data? {
+        let didStart = url.startAccessingSecurityScopedResource()
+        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let values = try url.resourceValues(forKeys: [.isDirectoryKey])
+            if values.isDirectory == true {
+                throw CocoaError(.fileReadInvalidFileName, userInfo: [NSLocalizedDescriptionKey: "A folder."])
+            }
+            return try Data(contentsOf: url)
+        } catch {
+            attachmentFailure = AttachmentFailure(
+                name: url.lastPathComponent, message: (error as NSError).localizedDescription)
+            return nil
+        }
+    }
+
+    /// Writes `data` under the first free name. A name that was free in the tree but was taken on disk meanwhile
+    /// (a file the watcher has not reported yet, another writer) is skipped.
+    private func create(
+        _ data: Data, inFolder folder: String, failureName: String, taken: inout Set<String>,
+        makeName: ((String) -> Bool) -> String
+    ) -> String? {
+        var extra = Set<String>()
+        for _ in 0..<100 {
+            let known = taken
+            let fileName = makeName { known.contains($0) || extra.contains($0) }
+            let path = VaultPath.join(folder, fileName)
+            do {
+                try vault.createFile(data, at: path)
+                taken.insert(VaultPath.folded(fileName))
+                addToTree(path)
+                return path
+            } catch VaultError.alreadyExists {
+                extra.insert(VaultPath.folded(fileName))
+            } catch {
+                attachmentFailure = AttachmentFailure(
+                    name: failureName, message: (error as NSError).localizedDescription)
+                return nil
+            }
+        }
+        attachmentFailure = AttachmentFailure(name: failureName, message: "No free name was found.")
+        return nil
+    }
+
+    /// Shows a file that was just written in the tree without waiting for the watcher.
+    private func addToTree(_ path: String) {
+        let item = TreeItem(
+            id: path, name: VaultPath.name(of: path),
+            kind: (path as NSString).pathExtension.lowercased() == "md" ? .note : .attachment)
+        // The folders that do not exist yet in the tree (`attachments` of a note) come with the file.
+        var current = VaultPath.parent(of: path)
+        var wrapped = item
+        while !current.isEmpty, root.item(at: current) == nil {
+            wrapped = TreeItem(
+                id: current, name: VaultPath.name(of: current), kind: .folder, children: [wrapped])
+            current = VaultPath.parent(of: current)
+        }
+        if let updated = root.replacing(path: wrapped.id, with: wrapped) { setRoot(updated) }
+    }
+}

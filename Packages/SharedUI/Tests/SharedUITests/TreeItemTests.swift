@@ -7,19 +7,21 @@ import VaultKit
 @Suite struct TreeItemTests {
     private func tree(_ folder: TempFolder) throws -> TreeItem {
         let vault = try Vault.open(at: folder.url)
-        return try #require(vault.scan().root.flatMap { TreeItem(node: $0) })
+        return try #require(vault.scan().root.map { TreeItem(node: $0) })
     }
 
-    @Test func showsOnlyFoldersAndNotes() throws {
+    @Test func showsFoldersNotesAndAttachments() throws {
         let folder = try TempFolder()
         try folder.write("a.md")
         try folder.write("image.png")
         try folder.write("Sub/b.md")
         try folder.write("Sub/data.json")
         let root = try tree(folder)
-        #expect(root.children.map(\.id) == ["Sub", "a.md"])
-        #expect(root.item(at: "Sub")?.children.map(\.id) == ["Sub/b.md"])
+        #expect(root.children.map(\.id) == ["Sub", "a.md", "image.png"])
+        #expect(root.item(at: "Sub")?.children.map(\.id) == ["Sub/b.md", "Sub/data.json"])
+        #expect(root.item(at: "image.png")?.kind == .attachment)
         #expect(root.noteCount == 2)
+        #expect(root.filePaths == ["a.md", "image.png", "Sub/b.md", "Sub/data.json"])
     }
 
     @Test func foldersFirstThenNaturalOrder() throws {
