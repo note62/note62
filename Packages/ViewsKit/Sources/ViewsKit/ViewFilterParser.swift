@@ -3,7 +3,10 @@ import Foundation
 extension DefinitionReader {
     // MARK: Filters
 
-    private static let conjunctions: [[Unicode.Scalar]] = [" and ", " a zároveň "].map { Array($0.unicodeScalars) }
+    /// The words of the conjunctions; between and after them stands whitespace of any kind.
+    private static let conjunctions: [[[Unicode.Scalar]]] = [["and"], ["a", "zároveň"]].map {
+        $0.map { Array($0.unicodeScalars) }
+    }
 
     static func lower(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
         String(scalar).lowercased().unicodeScalars.first ?? scalar
@@ -16,7 +19,7 @@ extension DefinitionReader {
         var index = 0
         var quote: Unicode.Scalar?
         var escaped = false
-        scan: while index < scalars.count {
+        while index < scalars.count {
             let scalar = scalars[index]
             if let open = quote {
                 if open == "\"", escaped {
@@ -27,17 +30,13 @@ extension DefinitionReader {
                     quote = nil
                 }
             } else if scalar == "\"" || scalar == "'" {
-                quote = scalar
-            } else if isWhitespace(scalar) {
-                for conjunction in conjunctions where index + conjunction.count <= scalars.count {
-                    let slice = scalars[index..<(index + conjunction.count)]
-                    if zip(slice, conjunction).allSatisfy({ lower($0) == $1 }) {
-                        segments.append((start, index))
-                        index += conjunction.count
-                        start = index
-                        continue scan
-                    }
-                }
+                // A quote opens only where a name or a value starts, so `Jan's note` is a text.
+                if opensQuote(scalars, at: index, from: start) { quote = scalar }
+            } else if isWhitespace(scalar), let next = conjunctionEnd(scalars, at: index) {
+                segments.append((start, index))
+                start = next
+                index = next
+                continue
             }
             index += 1
         }
@@ -45,13 +44,48 @@ extension DefinitionReader {
         return try segments.map { segment in
             var lowerBound = segment.start
             var upperBound = segment.end
-            while lowerBound < upperBound, isBlank(scalars[lowerBound]) { lowerBound += 1 }
-            while upperBound > lowerBound, isBlank(scalars[upperBound - 1]) { upperBound -= 1 }
+            while lowerBound < upperBound, isWhitespace(scalars[lowerBound]) { lowerBound += 1 }
+            while upperBound > lowerBound, isWhitespace(scalars[upperBound - 1]) { upperBound -= 1 }
             guard lowerBound < upperBound else {
                 throw Failure(column: column + segment.start, reason: "empty condition")
             }
             return try parseCondition(Array(scalars[lowerBound..<upperBound]), column: column + lowerBound)
         }
+    }
+
+    /// Whether a quote at `index` starts a name or a value: at the start of the condition, after an operator or
+    /// after `contains`.
+    private static func opensQuote(_ scalars: [Unicode.Scalar], at index: Int, from start: Int) -> Bool {
+        var previous = index - 1
+        while previous >= start, isWhitespace(scalars[previous]) { previous -= 1 }
+        guard previous >= start else { return true }
+        if ["=", "<", ">"].contains(scalars[previous]) { return true }
+        var wordStart = previous
+        while wordStart > start, !isWhitespace(scalars[wordStart - 1]) { wordStart -= 1 }
+        let word = String(String.UnicodeScalarView(scalars[wordStart...previous])).lowercased()
+        return word == "contains" || word == "obsahuje"
+    }
+
+    /// For whitespace at `index` that is followed by a conjunction and whitespace: where that whitespace ends.
+    private static func conjunctionEnd(_ scalars: [Unicode.Scalar], at index: Int) -> Int? {
+        var position = index
+        while position < scalars.count, isWhitespace(scalars[position]) { position += 1 }
+        words: for words in conjunctions {
+            var cursor = position
+            for (number, word) in words.enumerated() {
+                if number > 0 {
+                    guard cursor < scalars.count, isWhitespace(scalars[cursor]) else { continue words }
+                    while cursor < scalars.count, isWhitespace(scalars[cursor]) { cursor += 1 }
+                }
+                guard cursor + word.count <= scalars.count,
+                    zip(scalars[cursor..<(cursor + word.count)], word).allSatisfy({ lower($0) == $1 })
+                else { continue words }
+                cursor += word.count
+            }
+            guard cursor < scalars.count, isWhitespace(scalars[cursor]) else { continue }
+            return cursor
+        }
+        return nil
     }
 
     private static func parseCondition(_ scalars: [Unicode.Scalar], column: Int) throws -> ViewFilter {
@@ -128,8 +162,11 @@ extension DefinitionReader {
             words.count == 4 && words[0] + " " + words[1] == "in last"
             || words.count == 4 && words[0] + " " + words[1] == "za posledních"
         if relative, ["days", "day", "dní", "dny", "den"].contains(words[3]) {
-            guard words[2].unicodeScalars.allSatisfy({ ("0"..."9").contains($0) }), let days = Int(words[2]), days >= 1
-            else { throw Failure(column: column, reason: "expected a number of days of at least 1") }
+            // Too many digits for an Int: as many days as can be counted.
+            let days = Int(words[2]) ?? Int.max
+            guard words[2].unicodeScalars.allSatisfy({ ("0"..."9").contains($0) }), days >= 1 else {
+                throw Failure(column: column, reason: "expected a number of days of at least 1")
+            }
             return .withinLastDays(days)
         }
         throw Failure(

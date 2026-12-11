@@ -367,7 +367,9 @@ struct DefinitionReader {
                     quote = nil
                 }
             } else if scalar == "\"" || scalar == "'" {
-                quote = scalar
+                // A quote opens only at the start of an item or after the colon of `folder:"a, b"`, so `Don't` is
+                // a text.
+                if scalars[start..<index].allSatisfy(isBlank) || scalars[index - 1] == ":" { quote = scalar }
             } else if scalar == "," {
                 pieces.append((start, index))
                 start = index + 1
