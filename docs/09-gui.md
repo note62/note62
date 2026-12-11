@@ -41,7 +41,7 @@ Přepínatelné záložky: **Agent**, **Zpětné odkazy**, **Osnova**, **Vlastno
 
 ### Rychlé otevření a hledání
 
-- **⌘O Rychlé otevření:** fuzzy hledání názvů a aliasů, nedávné nahoře. Enter otevře, ⌘Enter otevře v nové kartě, když nic neodpovídá, Enter vytvoří novou poznámku.
+- **⌘O Rychlé otevření:** fuzzy hledání názvů a aliasů, nedávné nahoře. Enter otevře v aktivní kartě, ⌘Enter otevře v nové kartě (poznámka, kterou už má otevřenou nějaká karta, se jen aktivuje), když nic neodpovídá, Enter vytvoří novou poznámku.
 - **⇧⌘F Hledání ve vaultu:** fulltext přes FTS5 s operátory `tag:`, `path:`, `task:`, uvozovky pro frázi. Výsledky s úryvky. Enter otevře poznámku na řádku prvního výskytu.
 - **⌘⇧P Paleta příkazů:** všechny příkazy aplikace s jejich zkratkami.
 
@@ -51,7 +51,7 @@ Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteV
 - **Rychlé otevření:** každé slovo dotazu se musí shodovat (podřetězec nebo písmena za sebou) s názvem, aliasem nebo cestou, bez ohledu na velikost písmen a diakritiku. Pořadí: přesný název, začátek názvu, začátek slova, ostatní; nedávno otevřené poznámky (pamatují se pro každý vault) mají malý náskok a při prázdném dotazu jsou nahoře. Když nic nevyhovuje, Enter vytvoří poznámku s názvem podle dotazu ve složce vybrané položky.
 - **Hledání:** operátory `tag:` a `path:` zužují výsledky (samotné operátory vypíšou odpovídající poznámky), `task:` zatím chybí. Řádek výskytu se určuje při otevření z textu poznámky (první řádek s nejvíce slovy dotazu), editor ho označí a odroluje na něj.
 - **Paleta příkazů:** příkazy, které jdou v daném okamžiku spustit, s jejich zkratkami; naposledy použité nahoře. ⌘N (nová poznámka) vytvoří „Bez názvu“ ve složce vybrané položky.
-- Zatím chybí: ⌘Enter pro otevření v nové kartě (karty ještě nejsou), živý náhled výsledku hledání, zkratka ⌘K (kolize s vložením odkazu v editoru, viz [03](03-editor.md); do rozhodnutí se nepoužívá).
+- Zatím chybí: ⌘Enter v hledání ve vaultu (v rychlém otevření funguje), živý náhled výsledku hledání, zkratka ⌘K (kolize s vložením odkazu v editoru, viz [03](03-editor.md); do rozhodnutí se nepoužívá).
 
 ![Hledání ve vaultu](screenshots/f2-4-hledani-ve-vaultu.jpg)
 ![Rychlé otevření podle aliasu](screenshots/f2-4-rychle-otevreni.jpg)
@@ -72,6 +72,7 @@ Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteV
 | ⌘T / ⌘W | nová karta / zavřít kartu |
 | ⌃Tab | další karta |
 | ⌘[ / ⌘] | zpět / vpřed |
+| ⌥⌘O | osnova v pravém panelu |
 | ⌘1–⌘6 | úroveň nadpisu (v editoru) |
 | ⌘P | tisk |
 | ⌘L | zamknout zamčené poznámky ([16](16-zamcene-poznamky.md)) |
@@ -120,10 +121,21 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 
 - Otevřená poznámka je `OpenNote` v `SharedUI`: drží `EditorSession`, ukládá přes `Vault.writeNote` (atomicky, mimo hlavní vlákno; 1 s po poslední úpravě, nejdéle po 10 s psaní) a při přepnutí poznámky, zavření okna, ukončení aplikace a při přechodu aplikace do pozadí zapisuje neuložené změny hned. ⌘S uloží ihned. V liště se ukáže „Ukládání…“ nebo „Neuloženo“ (po chybě zápisu se zápis opakuje).
 - Změna souboru na disku (watcher) se načte a sloučí do editoru, když nejsou neuložené změny; jinak se zobrazí dialog „Poznámka se změnila na disku“: *Ponechat moji verzi* (další uložení přepíše disk) nebo *Načíst z disku*. Ozvěna vlastního zápisu (soubor se při zápisu normalizuje) se za změnu nebere.
-- Přepínač Editor / Náhled / Vedle sebe je v liště, ⌘E přepíná editor ↔ náhled, ⌘⇧E vedle sebe. Editor zůstává v okně i v režimu Náhled (jen skrytý), aby se nezahodila historie zpět a neuložený text. Režim se pamatuje pro okno (ne pro kartu, karty zatím nejsou).
+- Přepínač Editor / Náhled / Vedle sebe je v liště, ⌘E přepíná editor ↔ náhled, ⌘⇧E vedle sebe. Editor zůstává v okně i v režimu Náhled (jen skrytý), aby se nezahodila historie zpět a neuložený text. Režim se pamatuje pro okno, ne pro kartu.
 - Náhled dostává text z editoru po každé úpravě (PreviewKit ho zpožďuje a posílá jen změny). Klik na kroužek úkolu přepne úkol v editoru jako uživatelskou úpravu (jde vrátit zpět), klik na odkaz otevře poznámku ve vaultu (cíl se hledá podle docs/02: přesná cesta, název souboru, nejbližší ve stromu; aliasy čekají na index), dvojklik přepne do editoru, externí odkazy jdou do prohlížeče.
 - Barvy obou částí jsou z vestavěného tématu Note62 ve světlém a tmavém režimu (ThemeKit); výběr tématu přijde s nastavením.
 - Zatím chybí synchronizace posunu v režimu Vedle sebe (EditorKit nevystavuje pozici posunu) a umístění kurzoru na řádek po dvojkliku v náhledu.
+
+### Karty, historie a osnova (Mac)
+
+- **Karty:** lišta karet nad editorem (vlastní, ne systémové karty oken), aktivní karta má modrý puntík. Klik na kartu ji aktivuje, × ji zavře, + (⌘T) otevře prázdnou kartu, kontextové menu má „Zavřít ostatní karty“. Klik v levém panelu, odkaz a rychlé otevření nahradí poznámku v aktivní kartě, ⌘-klik v levém panelu, „Otevřít v nové kartě“ v kontextovém menu a ⌘Enter v rychlém otevření otevřou novou kartu. ⌘W zavře kartu (bez karet okno), ⌃Tab a ⌃⇧Tab přepínají.
+- **Jeden editor:** editor (`OpenNote`) má jen poznámka aktivní karty. Při přepnutí karty, zpět / vpřed a zavření karty se neuložené změny zapíšou hned, stejně jako při přepnutí poznámky; historie zpět editoru se tím pro opuštěnou poznámku zahodí. Připnuté karty zatím nejsou.
+- **Historie:** každá karta má vlastní historii (`NavigationHistory`, nejvýš 100 položek). Položka drží cestu a řádek kurzoru v okamžiku odchodu; zpět (⌘[) a vpřed (⌘]) přeskočí poznámky, které už neexistují, a vrátí kurzor na uložený řádek. Nové otevření po kroku zpět zahodí položky „vpřed“.
+- **Osnova:** pravý panel má záložky Agent a Osnova (⌥⌘O). Osnova jsou nadpisy z `MarkdownKit` (bez kódu, komentářů a frontmatteru, markup v textu nadpisu se zjednoduší), nejvyšší úroveň není odsazená. Klik odroluje editor (`EditorSession.reveal(line:)`) a podle režimu i náhled (`PreviewController.scroll(toLine:)`). Aktuální sekce (puntík a tučně) se řídí řádkem kurzoru, v režimu Náhled posunem náhledu. Kurzor se čte z editoru čtyřikrát za sekundu, dokud je osnova vidět (EditorKit zatím nehlásí změnu výběru).
+- **Obnovení po spuštění:** pro každý vault se v `UserDefaults` pamatují karty (s historií a pozicemi), aktivní karta a rozbalené složky (`WorkspaceStore`). Po prvním skenu se obnoví a cesty, které už neexistují, se zahodí. Dokud se stav neobnoví, nic se neukládá.
+- Zatím chybí: připnuté karty, přesouvání karet, poznámka v samostatném okně (dvojklik na kartu), ⌘-klik na odkaz v náhledu, Zpětné odkazy a Vlastnosti v pravém panelu.
+
+![Karty a osnova](screenshots/f2-7-karty-osnova.jpg)
 
 ## Přístupnost
 
@@ -138,4 +150,4 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 
 ## Ladicí argumenty (jen Debug build)
 
-Pro automatizaci a snímky obrazovky: `-N62ViewMode editor|preview|split` nastaví režim střední části, `-N62DebugType <text>` po 2,5 s „napíše“ text na konec poznámky v editoru (přes textové zobrazení, jako by to byla klávesnice), `-N62DebugClick <CSS selektor>` po 3 s klikne na prvek náhledu (například `li.task button.task-circle` nebo `a.wikilink`), snímek okna pak ukazuje i obsah náhledu (web view se kreslí zvlášť). `-N62OpenVault <složka>` otevře vault bez bookmarku a bez zapamatování, `-N62OpenNote <cesta ve vaultu>` rozbalí strom a otevře poznámku, `-N62Agent YES` zobrazí pravý panel, `-N62OpenLine <n>` k `-N62OpenNote` označí řádek `n` (od 0) jako výsledek hledání, `-N62Overlay quickOpen|search|commands` otevře panel (po dokončení indexu) a `-N62Query <text>` do něj napíše dotaz, `-N62Screenshot <prefix>` po 4 a 9 s uloží okno do `<prefix>-1.png` a `-2.png` a aplikaci ukončí (kreslí okno sám, takže funguje i při zamčené obrazovce). Aplikace je sandboxovaná, proto musí vault ležet v jejím kontejneru (`~/Library/Containers/com.note62.app/Data/Documents/`).
+Pro automatizaci a snímky obrazovky: `-N62ViewMode editor|preview|split` nastaví režim střední části, `-N62DebugType <text>` po 2,5 s „napíše“ text na konec poznámky v editoru (přes textové zobrazení, jako by to byla klávesnice), `-N62DebugClick <CSS selektor>` po 3 s klikne na prvek náhledu (například `li.task button.task-circle` nebo `a.wikilink`), snímek okna pak ukazuje i obsah náhledu (web view se kreslí zvlášť). `-N62OpenVault <složka>` otevře vault bez bookmarku a bez zapamatování (karty a rozbalené složky se při tom neukládají ani neobnovují, kopie vaultu má totiž stejné ID jako originál), `-N62OpenNote <cesta ve vaultu>` rozbalí strom a otevře poznámku, `-N62Agent YES` zobrazí pravý panel, `-N62Panel agent|outline` zobrazí pravý panel na dané záložce, `-N62OpenTabs <cesta>,<cesta>` otevře poznámky každou do nové karty (poslední je aktivní), `-N62OpenLine <n>` k `-N62OpenNote` označí řádek `n` (od 0) jako výsledek hledání, `-N62Overlay quickOpen|search|commands` otevře panel (po dokončení indexu) a `-N62Query <text>` do něj napíše dotaz, `-N62Screenshot <prefix>` po 4 a 9 s uloží okno do `<prefix>-1.png` a `-2.png` a aplikaci ukončí (kreslí okno sám, takže funguje i při zamčené obrazovce). Aplikace je sandboxovaná, proto musí vault ležet v jejím kontejneru (`~/Library/Containers/com.note62.app/Data/Documents/`).
