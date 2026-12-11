@@ -18,6 +18,30 @@ public struct TextEdit: Sendable, Equatable {
         TextEdit(range: NSRange(location: selection.location, length: 0), replacement: "", selection: selection)
     }
 
+    /// The one edit that turns `old` into `new`: what lies between their common start and common end is replaced.
+    /// Used when another part of the app (`TasksKit`, a view) computes the whole new text, so the undo stack, the
+    /// caret and the highlighting only deal with what really changed. `selection` is the selection afterwards.
+    public static func replacing(_ old: String, with new: String, selection: NSRange) -> TextEdit {
+        let old = old as NSString
+        let new = new as NSString
+        let limit = min(old.length, new.length)
+        var head = 0
+        while head < limit, old.character(at: head) == new.character(at: head) { head += 1 }
+        var tail = 0
+        func sameFromEnd(_ offset: Int) -> Bool {
+            old.character(at: old.length - 1 - offset) == new.character(at: new.length - 1 - offset)
+        }
+        while tail < limit - head, sameFromEnd(tail) { tail += 1 }
+        // Do not cut a surrogate pair in the middle.
+        func isLow(_ unit: unichar) -> Bool { (0xDC00...0xDFFF).contains(unit) }
+        if head > 0, head < new.length, isLow(new.character(at: head)) { head -= 1 }
+        if tail > 0, tail < new.length, isLow(new.character(at: new.length - tail)) { tail -= 1 }
+        return TextEdit(
+            range: NSRange(location: head, length: old.length - head - tail),
+            replacement: new.substring(with: NSRange(location: head, length: new.length - head - tail)),
+            selection: selection)
+    }
+
     /// The text after the edit.
     public func applying(to text: String) -> String {
         (text as NSString).replacingCharacters(in: range, with: replacement)

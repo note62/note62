@@ -47,6 +47,7 @@ struct RootView: View {
                 activeSync.service = nil
             }
         }
+        .taskNotifications(for: model)
         .focusedSceneValue(\.appModel, model)
         .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
         .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)

@@ -3,7 +3,7 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The Settings window (⌘,): the Appearance pane (docs/09, docs/14), the Synchronization pane (docs/06) and the Agent pane.
+/// The Settings window (⌘,): the Appearance pane (docs/09, docs/14), the Synchronization pane (docs/06), the Tasks pane (notifications, docs/07) and the Agent pane.
 struct SettingsView: View {
     @AppStorage(SettingsTab.storageKey) private var tab = SettingsTab.appearance
     @Environment(AppearanceModel.self) private var appearance
@@ -18,6 +18,9 @@ struct SettingsView: View {
             SyncSettingsView()
                 .tabItem { Label("Synchronization", systemImage: "arrow.triangle.2.circlepath") }
                 .tag(SettingsTab.sync)
+            TaskSettingsView()
+                .tabItem { Label("Tasks", systemImage: "checklist") }
+                .tag(SettingsTab.tasks)
             AgentSettingsView()
                 .tabItem { Label("Agent", systemImage: "sparkles") }
                 .tag(SettingsTab.agent)

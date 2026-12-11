@@ -18,6 +18,7 @@ enum SettingsTab {
     static let storageKey = "settingsTab"
     static let appearance = "appearance"
     static let sync = "sync"
+    static let tasks = "tasks"
     static let agent = "agent"
 }
 

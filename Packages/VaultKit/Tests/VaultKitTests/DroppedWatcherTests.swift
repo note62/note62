@@ -68,13 +68,13 @@ import Testing
     #if os(Linux)
     @Test func inotifyReaderThreadEndsPromptlyWhenStopped() throws {
         try withVault { vault, _ in
-            let watcher = InotifyWatcher(vault: vault)
+            // Without a poll timeout (-1) only the wake pipe can end the reader thread, so this cannot pass
+            // by waiting out a timeout. Waiting for the thread itself (not for the process-wide descriptor
+            // count, which other tests change at the same time) makes the check independent of timing.
+            let watcher = InotifyWatcher(vault: vault, pollTimeoutMilliseconds: -1)
             try watcher.start { _ in }
-            let running = openDescriptorCount()
             watcher.stop()
-            // The wake pipe ends the reader at once (no 1 s poll timeout to wait for): its three descriptors
-            // (inotify instance and both pipe ends) are closed well before that.
-            #expect(wait(timeout: 0.5) { openDescriptorCount() <= running - 3 })
+            #expect(watcher.waitForReaderExitForTesting(timeout: 30), "the reader thread did not end after stop()")
         }
     }
     #endif

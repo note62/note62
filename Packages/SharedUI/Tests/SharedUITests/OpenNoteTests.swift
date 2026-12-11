@@ -193,18 +193,138 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(try onDisk(folder, "Sub/A.md") == "one\nx\n")
     }
 
-    @Test func aFailedWriteIsReportedAndRetried() async throws {
+    /// Waits for `note` to reach a status (see `waitUntil`).
+    private func waitForStatus(_ note: OpenNote, _ matches: @MainActor (SaveStatus) -> Bool) async {
+        await waitUntil(watching: { _ = note.status }, { matches(note.status) })
+    }
+
+    /// The writer, not the file system, fails, and the saves are asked for by `saveNow()` (the delay is far away),
+    /// so nothing depends on timing: the state after each step is the only one it can be in.
+    @Test(.timeLimit(.minutes(1)))
+    func aFailedWriteIsReportedAndRetried() async throws {
         let folder = try TempFolder()
-        try folder.write("Sub/A.md", "one\n")
-        let (note, buffer) = try openNote(folder, "Sub/A.md")
-        // A file where the folder was makes the write fail.
-        try folder.remove("Sub")
-        try folder.write("Sub", "in the way")
+        try folder.write("A.md", "one\n")
+        let vault = try Vault.open(at: folder.url)
+        let writer = FlakyWriter(vault: vault, path: "A.md", failures: 1)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .seconds(3600),
+            maxDelay: .seconds(3600), writer: writer.write)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
         buffer.type("x", in: note)
-        #expect(await eventually { if case .failed = note.status { true } else { false } })
-        try folder.remove("Sub")
-        try folder.write("Sub/A.md", "one\n")
-        #expect(await eventually(timeout: 10) { note.status == .saved })
-        #expect(try onDisk(folder, "Sub/A.md") == "one\nx\n")
+
+        note.saveNow()
+        await waitForStatus(note) { if case .failed = $0 { true } else { false } }
+        #expect(writer.attempts == 1)
+        #expect(note.isDirty)
+        #expect(try onDisk(folder, "A.md") == "one\n")
+
+        // The retry is the next save: it stores the text that was kept.
+        note.saveNow()
+        await waitForStatus(note) { $0 == .saved }
+        #expect(writer.attempts == 2)
+        #expect(!note.isDirty)
+        #expect(try onDisk(folder, "A.md") == "one\nx\n")
+    }
+
+    /// Nobody asks again after a failure: the session schedules the retry itself.
+    @Test(.timeLimit(.minutes(1)))
+    func aFailedWriteIsRetriedWithoutBeingAskedAgain() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let vault = try Vault.open(at: folder.url)
+        let writer = FlakyWriter(vault: vault, path: "A.md", failures: 2)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .milliseconds(1),
+            writer: writer.write)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("x", in: note)
+
+        await waitForStatus(note) { $0 == .saved }
+        #expect(writer.attempts == 3)
+        #expect(try onDisk(folder, "A.md") == "one\nx\n")
+    }
+
+    /// The file can be reported (and read by the session) while its write still waits to report back to the main
+    /// thread. That is our own write, not a change from outside, even when the user has typed on since.
+    @Test(.timeLimit(.minutes(1)))
+    func theEchoOfAWriteThatHasNotReportedBackYetIsNotAConflict() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let vault = try Vault.open(at: folder.url)
+        let release = DispatchSemaphore(value: 0)
+        let written = DispatchSemaphore(value: 0)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .seconds(3600),
+            maxDelay: .seconds(3600),
+            writer: { text in
+                let result = try vault.writeNote(text, to: "A.md")
+                written.signal()
+                release.wait()  // the result is held back, as when the main thread is busy
+                return result
+            })
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("x", in: note)
+        note.saveNow()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                written.wait()
+                done.resume()
+            }
+        }
+        buffer.type("y", in: note)
+        // What the session read from the disk after the write.
+        note.diskDidChange("one\nx\n")
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nxy")
+        release.signal()
+        await waitForStatus(note) { $0 == .unsaved }
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nxy")
+    }
+
+    /// A write is reported more than once (the watcher reports it, and every read of the file that follows can be
+    /// reported again). The editor has the text without the final newline the disk has: that is not a change.
+    @Test func theSameTextReportedAgainDoesNotReloadTheEditor() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("x", in: note)
+        note.flushNow()
+        note.diskDidChange("one\nx\n")  // the echo of the write
+        note.diskDidChange("one\nx\n")  // reported again
+        #expect(buffer.text == "one\nx")
+        #expect(note.conflict == nil)
+        #expect(!note.isDirty)
+    }
+
+    @Test func aRepeatedReportAfterTypingAgainIsNoConflict() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("x", in: note)
+        note.flushNow()
+        note.diskDidChange("one\nx\n")  // the echo of the write
+        note.diskDidChange("one\nx\n")  // reported again while clean
+        buffer.type("y", in: note)
+        note.diskDidChange("one\nx\n")  // and once more after typing: still the saved file
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nxy")
+        #expect(note.isDirty)
+    }
+
+    @Test func theDiskWithExactlyTheTextOfTheEditorMakesItClean() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("x\n", in: note)
+        #expect(note.isDirty)
+        note.diskDidChange("one\nx\n")  // another app wrote exactly what the editor has
+        #expect(!note.isDirty)
+        note.diskDidChange("one\nx\nmore\n")  // a later change from outside merges into the clean editor
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nx\nmore\n")
     }
 }

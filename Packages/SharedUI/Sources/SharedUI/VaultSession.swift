@@ -147,6 +147,9 @@ public final class VaultSession {
     }
     /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
     public internal(set) var taskCounts = TaskViewCounts()
+    /// Grows whenever "today" may have become another day (midnight, a new time zone, a changed clock), so views
+    /// that show the tasks relative to today can evaluate them again.
+    public internal(set) var dayRevision = 0
     /// Vault paths of the notes opened last, the newest first.
     public internal(set) var recentPaths: [String]
     /// The tabs of the window; each has its own history. No tab until a note is opened.
@@ -183,6 +186,8 @@ public final class VaultSession {
     @ObservationIgnored var linkAliases: [String: [String]] = [:]
     /// The title of the "create note" suggestion; the app sets a localized one.
     @ObservationIgnored public var createNoteSuggestionTitle: @MainActor (String) -> String = { "Create “\($0)”" }
+    /// The words the ```` ```tasks ```` blocks of the preview show themselves; the app sets localized ones.
+    @ObservationIgnored public var taskTexts = TaskTexts()
     /// Opens an attachment that a link points to (the app knows how: preview or the system).
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
@@ -279,7 +284,7 @@ public final class VaultSession {
     /// Rescans the whole vault.
     public func reload() async {
         let vault = vault
-        let result = await Task.detached(priority: .userInitiated) { Self.scanAll(vault) }.value
+        let result = await OffMain.job { Self.scanAll(vault) }.value
         switch result {
         case .success(let tree):
             scanFailure = nil
@@ -445,7 +450,7 @@ public final class VaultSession {
         }
         let vault = vault
         noteTask = Task { [weak self] in
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<String, NoteFailure> in
+            let result = await OffMain.job { () -> Result<String, NoteFailure> in
                 do { return .success(try vault.readNote(at: path)) } catch { return .failure(NoteFailure(error)) }
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
@@ -483,7 +488,7 @@ public final class VaultSession {
         sync?.vaultDidChange(batch)
         let vault = vault
         let current = root
-        let outcome = await Task.detached(priority: .utility) {
+        let outcome = await OffMain.job {
             Self.refresh(vault: vault, root: current, batch: batch)
         }.value
         guard !Task.isCancelled else { return }

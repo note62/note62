@@ -88,12 +88,21 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
 ## Termín a notifikace
 
 - Jediný údaj `@YYYY-MM-DD` s volitelným časem.
-- S časem: notifikace v daný čas. Bez času: notifikace ve výchozí čas z nastavení vaultu (např. 8:00), lze vypnout („bez času = bez notifikace“).
-- Lokální notifikace `UNUserNotificationCenter`, každé zařízení si je plánuje samo z indexu.
-- iOS dovoluje nejvýš 64 naplánovaných notifikací na aplikaci. Plánuje se tedy 60 nejbližších a seznam se obnoví při každé změně indexu a při spuštění na pozadí.
-- Akce v notifikaci: **Hotovo**, **Odložit o 1 h**, **Zítra**. Akce upraví řádek v souboru (přes `VaultKit` a `NSFileCoordinator`) a změna se synchronizuje.
-- Duplicitní notifikace na Macu a iPhonu: návrh je nechat obě, protože nevíme, u kterého zařízení uživatel je. Po označení hotovo na jednom zařízení se na druhém notifikace po synchronizaci stáhne (`removeDeliveredNotifications`).
-- Kritické nebo časově citlivé notifikace (`.timeSensitive`) pro `!!!` – návrh.
+- S časem: notifikace v daný čas. Bez času: notifikace ve výchozí čas (8:00, v Nastavení se mění), lze vypnout („bez času = bez notifikace“). Výchozí čas a vypnutí jsou nastavení aplikace, ne vaultu.
+- Lokální notifikace `UNUserNotificationCenter`, každé zařízení si je plánuje samo z indexu. Plánuje je čistá funkce `TaskReminderPlanner` (`TasksKit`), takže jde testovat bez systému; `SharedUI` (`TaskNotificationService`) jí dává úkoly z indexu a výsledek předává systému přes protokol `TaskNotificationCenter`.
+- Plánují se jen otevřené a rozpracované úkoly s termínem. Úkol s termínem, jehož čas už minul, upozornění nedostane (kromě opakovaného, viz níže). Úkoly ze zamčených poznámek se neplánují a jejich text se do notifikace nikdy nedostane ([16](16-zamcene-poznamky.md)).
+- **Opakované úkoly:** upozornění je jen na nejbližší výskyt. Je-li termín v poznámce ještě před námi, platí on. Jinak se vezme první výskyt, který není před dneškem a ještě nenastal, tedy ten, který by úkolu dalo dokončení (konce měsíců a přestupný rok řeší `nextOccurrence`, viz Opakování).
+- **Časové pásmo:** termín je „plovoucí“ (datum a čas bez pásma), upozornění přijde v daný čas v pásmu zařízení. Po změně pásma (`NSSystemTimeZoneDidChange`), hodin, dne nebo po probuzení se plán spočítá znovu.
+- iOS dovoluje nejvýš 64 naplánovaných notifikací na aplikaci (macOS drží stejný strop). Plánuje se tedy 60 nejbližších a seznam se obnoví při každé změně indexu a při spuštění na pozadí. Dokud index vaultu není hotový, zůstává starý plán, aby částečný index nesmazal správné notifikace.
+- O oprávnění se aplikace ptá až ve chvíli, kdy je co plánovat. Odmítnuté oprávnění Nastavení ukáže s odkazem do Nastavení systému. Přepínač notifikací je v Nastavení, pane Úkoly.
+- Akce v notifikaci: **Hotovo**, **Odložit o 1 h** (délka je v Nastavení: 15 min, 30 min, 1 h, 2 h), **Zítra**. Akce upraví řádek v souboru stejnými funkcemi `TasksKit` jako ⌘Enter a změna se synchronizuje:
+  - **Hotovo:** `[x]` a `done:` s dneškem; opakovaný úkol dostane další výskyt (viz Opakování).
+  - **Odložit:** termín se posune na teď + délka odložení (datum i čas, po půlnoci i datum). U opakovaného úkolu se tím posune jen tento výskyt, další se počítají od nového termínu.
+  - **Zítra:** datum termínu je zítřejší den v pásmu zařízení, čas se nemění (úkol bez času zůstane bez času).
+  - Úkol se hledá podle řádku z notifikace. Když se poznámka mezitím změnila, vezme se jediný otevřený úkol s přesně stejným řádkem; jinak se nic nezmění (nikdy se nesáhne na jiný úkol). Index slouží jen k nalezení poznámky a řádku (přesun, přejmenování); řádek úkolu se porovnává s tím z notifikace, takže upravený úkol akce nezmění. Neuložený text v editoru se před akcí zapíše do souboru; nejde-li zapsat (nevyřešený konflikt), soubor se nezmění. Úkol v zamčené poznámce akce nemění.
+  - Klik na notifikaci otevře poznámku na řádku úkolu (podle ID úkolu v indexu, takže najde i přejmenovanou nebo přesunutou poznámku).
+- Duplicitní notifikace na Macu a iPhonu: návrh je nechat obě, protože nevíme, u kterého zařízení uživatel je. Po označení hotovo na jednom zařízení se na druhém doručená notifikace po synchronizaci stáhne (`removeDeliveredNotifications`, při dalším přepočtu plánu).
+- Kritické nebo časově citlivé notifikace (`.timeSensitive`) pro `!!!` – návrh, zatím neděláme.
 
 ## Pohledy
 
@@ -139,6 +148,7 @@ include: done
 - Je to omezená sada klíčů, ne jazyk. Neznámý klíč = chyba zobrazená v náhledu.
 - **Upřesnění (TasksKit):** řádky `klíč: hodnota`, prázdné řádky se přeskakují, konce řádků `\n`, `\r\n` i `\r`. Klíče jsou jen malými písmeny a každý nejvýš jednou. Chyba (neznámý klíč, opakovaný klíč, prázdná nebo neplatná hodnota, řádek bez `:`, chybějící `view`, `view: tag` bez `tag`) nese řádek a sloupec, parsování končí první chybou. `priority` je `!`, `!!`, `!!!` (nebo `low`, `medium`, `high`, `1`–`3`), `include` je `done`, `cancelled` nebo obojí po čárce, `limit` je kladné celé číslo, `tag` s `#` nebo bez. Blok je ohraničený plotem z aspoň tří zpětných apostrofů nebo vlnovek (odsazení nejvýš 3 mezery) s info řetězcem přesně `tasks`; zavírací plot je stejného znaku a aspoň stejně dlouhý, takže ukázkový blok uvnitř delšího plotu se nehledá. Nezavřený blok trvá do konce poznámky. Ploty uvnitř citací, položek seznamu a komentářů `%% %%` zatím nejsou podporované (převezme MarkdownKit).
 - V editoru zůstává jako text, v náhledu interaktivní seznam.
+- **Implementace (PreviewKit, SharedUI):** `VaultSession.taskBlockViews(in:)` vyhodnotí každý blok nad indexem stejnou funkcí jako pohledy v panelu a výsledek předá náhledu pod klíčem bloku (neprázdné řádky bez odsazení, spojené `\n`). Řádek úkolu ukazuje termín (po termínu červeně), prioritu, opakování, počet podúkolů a odkaz na poznámku; seskupení Po termínu / Dnes / dny podle pohledu. Neplatný dotaz ukáže v bloku chybu. Kroužek úkolu v bloku změní stav ve zdrojové poznámce (`VaultSession.toggleTask(inNote:line:source:)`, stejně jako klik v poznámce včetně opakování); otevřená poznámka se mění v editoru, jiná zápisem přes `ViewEditor`. Změna na zastaralém řádku (poznámka se mezitím změnila a řádek nejde najít jednoznačně) se odmítne. Blok se v exportu HTML/PDF zatím nevykresluje (zůstane zástupný text).
 
 ## Výběr data a času v editoru
 
