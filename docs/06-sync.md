@@ -10,17 +10,19 @@ Vault je vždy lokální složka a synchronizace je volitelná vrstva. Engine je
 
 ## Stav
 
-Lokální databáze stavu (SQLite v `Application Support/Note62/<vaultID>/sync.sqlite`), na každý soubor jeden záznam „posledního synchronizovaného stavu“ (base):
+Stav (`SyncState`, balíček `SyncKit`) leží mimo vault v `Application Support/Note62/<vaultID>/sync/` jako verzovaný JSON (`state.json`, `formatVersion` 1; novější verzi starší aplikace odmítne, nečitelný nebo cizí stav = jako „Reset synchronizace“). Pro velké vaulty se může později přejít na SQLite za stejným protokolem `SyncStateStorage`. Na každý soubor jeden záznam „posledního synchronizovaného stavu“ (base):
 
-| Sloupec | Význam |
+| Pole | Význam |
 | --- | --- |
-| path | cesta |
+| cesta (klíč) | cesta v NFC |
 | hash | SHA-256 obsahu při poslední synchronizaci |
-| size, mtime | rychlá kontrola změny bez čtení souboru |
+| size, modified | rychlá kontrola změny bez čtení souboru |
 | remoteVersion | ETag (WebDAV, S3) nebo change tag záznamu (CloudKit) |
-| deleted | soubor byl smazán (tombstone) |
+| recordedAt | kdy byl záznam zapsán; soubor s `modified` blíž než 2 s k němu se vždy znovu hashuje (jako „racy“ záznamy v Gitu), aby editace ve stejné vteřině neunikla |
 
-U Markdown souborů se navíc ukládá **obsah base verze** (komprimovaný). Umožňuje třícestné sloučení textu a je to zároveň základ historie verzí.
+Mimo záznamy stav drží `remoteIdentifier` (jiný server = reset stavu) a `remoteToken` (změnový token adaptéru). **Tombstony se nepoužívají:** soubor smazaný na obou stranách nemá záznam a rozhodovací tabulka s tím vystačí (smazání se po pádu dokončí znovu, protože chybějící záznam + chybějící soubor = nic).
+
+U Markdown souborů se navíc ukládá **obsah base verze** (`base/<hash>` vedle stavu; zatím bez komprese). Umožňuje třícestné sloučení textu a je to zároveň základ historie verzí.
 
 ## Algoritmus
 
@@ -41,11 +43,24 @@ U Markdown souborů se navíc ukládá **obsah base verze** (komprimovaný). Umo
 | změněn | smazán | nahrát znovu (změna vyhrává nad smazáním) |
 
 4. **Konflikt:**
-   - `.md`: třícestné sloučení po řádcích (diff3 proti base). Když se změny nepřekrývají, sloučí se automaticky a uživatel uvidí jen nenápadné oznámení. Když se překrývají, lokální verze zůstane a vzdálená se uloží jako `Poznámka (konflikt MacBook 2026-12-10 1530).md`.
+   - `.md`: třícestné sloučení po řádcích (diff3 proti base). Když se změny nepřekrývají, sloučí se automaticky a uživatel uvidí jen nenápadné oznámení. Když se překrývají (nebo chybí obsah base, nebo je text příliš velký na porovnání), lokální verze zůstane a vzdálená se uloží jako `Poznámka (konflikt MacBook 2026-12-10 1530).md` (název zařízení je zařízení, které konflikt řeší; při kolizi názvu přibude číslo). Vzdálená verze se přitom zapíše do base, takže lokální verze se následně nahraje jako obyčejná změna.
    - Ostatní soubory: vždy kopie s příponou konfliktu.
    - Seznam konfliktů v okně Synchronizace, u každého porovnání verzí vedle sebe a tlačítka Ponechat moje / Ponechat vzdálené / Ponechat obě.
-5. **Přejmenování:** smazání + vytvoření se stejným hashem v jednom běhu se považuje za přesun. Vzdáleně se provede jako přesun (WebDAV `MOVE`, S3 copy + delete, CloudKit změna pole `path`), takže se znovu nenahrává obsah.
-6. Podmíněné zápisy (`If-Match`, `If-None-Match: *`) zajistí, že dvě zařízení nepřepíšou stejný soubor naslepo. Selhaný podmíněný zápis = vzdálená změna, soubor jde znovu bodem 3.
+   - Jádro (`SyncKit`, bez UI): otevřené konflikty jsou ve stavu synchronizace (`SyncConflict`: cesta, cesta kopie, hashe základní, lokální a vzdálené verze, zařízení, čas). `SyncEngine.conflicts()` je vypíše, `detail(of:)` vrátí tři verze vedle sebe (základní jen u textu) a aktuální obsah souboru a kopie. `resolve(_:with:)` umí Ponechat moje (kopie do koše), Ponechat vzdálené (vzdálená verze nahradí lokální, kopie do koše), vlastní výsledek (`custom`) a Ponechat obě (nic se nemění, kopie je dál obyčejná poznámka). Cokoli se přepisuje nebo ruší, jde nejdřív do historie, přepis kontroluje, že se soubor mezitím nezměnil. `undoResolution(of:)` vyřešení vrátí (jen dokud má soubor to, co z něj vyřešení udělalo). Vyřešený konflikt zůstává v seznamu 30 dní spolu s obsahem verzí, potom zmizí. Konflikt vidí jen zařízení, které ho našlo; kopii dostanou ostatní jako obyčejný soubor.
+5. **Přejmenování:** smazání + vytvoření se stejným hashem v jednom běhu se považuje za přesun. Vzdáleně se provede jako přesun (WebDAV `MOVE`, S3 copy + delete, CloudKit změna pole `path`), takže se znovu nenahrává obsah; platí jen když je starý soubor vzdáleně beze změny a nový vzdáleně neexistuje, prázdné soubory se za přesun nepovažují a selhání přesunu spadne zpět na smazání + vytvoření. Obráceně: pokud adaptér hlásí hash obsahu ve výpisu (`contentHash`), vzdálený přesun se na druhém zařízení provede jako lokální přesun bez stahování.
+6. Podmíněné zápisy (`If-Match`, `If-None-Match: *`) zajistí, že dvě zařízení nepřepíšou stejný soubor naslepo. Selhaný podmíněný zápis = vzdálená změna, soubor jde znovu bodem 3 (nejvýš 5 pokusů, potom se cesta odloží na další běh). Adaptér bez podmíněných zápisů (capability `conditionalWrite` chybí) se před přepsáním nebo smazáním ptá `stat` (best effort).
+7. **Obnova po chybě:** běh lze přerušit kdekoli (síť, pád). Stav se ukládá průběžně a po chybě; co se zapsalo, ale nezaznamenalo (např. ztracená odpověď na `PUT`), pozná další běh podle obsahu: obě strany změněné a stejný hash = jen se aktualizuje base. Změnový token se posune, jen když žádná cesta nezůstala nedokončená.
+8. **Pojistka:** úplný výpis, ze kterého chybí aspoň 10 známých souborů a polovina všech, se bere za chybu serveru (`suspiciousRemoteDeletion`), nic se nesmaže, dokud to uživatel nepotvrdí. Symetricky pro lokální stranu: sken, ze kterého chybí aspoň 10 známých souborů a polovina všech (po odečtení nových souborů, tedy přejmenování), je `suspiciousLocalDeletion` (potvrzení `allowMassLocalDeletion`). Neúplný lokální sken (nečitelná složka) je chyba `LocalScanError.incomplete`, ne smazání.
+   **Velikost písmen:** cesty lišící se jen velikostí písmen (`a.md`, `A.md`) jsou na case-insensitive svazku jeden soubor. Přejmenování jen velikostí písmen se na druhé straně provede jako přesun; jiná dvojice se nechá být (nic se nestáhne, nenahraje ani nesmaže) a nahlásí se v `SyncReport.collisions`. Rozhodovací tabulka bere známý vzdálený hash před verzí v obou směrech: změněná verze se shodným hashem není změna.
+   **Chyby jednoho požadavku:** odmítnutí 400, 403, 409, 423 a podobně (`SyncAdapterError.rejected`) postihne jen danou cestu (`failed`), běh pokračuje; síť, 5xx, 429 a přihlášení běh ukončí.
+9. **Nespolehlivé ETagy („racy“ vzdálená verze):** ETag z velikosti a času po sekundách (Apache na některých souborových systémech, Nextcloud) může zůstat stejný, když někdo v téže sekundě přepíše soubor jiným obsahem stejné velikosti. Záznam stavu proto nese `remoteRacy`, adaptér označuje čerstvé soubory (`isRacy`, viz [ADR 0003](adr/0003-webdav.md)), a dokud příznak platí, engine před rozhodnutím ověří obsah vzdáleného souboru hashem a na takový soubor nezapisuje, ani ho nemaže (cesta se odloží na další běh). Rozhodovací tabulka bere známý vzdálený hash před verzí: stejná verze, ale jiný hash = vzdálená změna.
+
+## Engine v `SyncKit`
+
+- `SyncEngine` (actor) pracuje jen přes protokoly: `SyncAdapter` (výpis `list(since:)` s tokenem nebo kompletní, `stat`, `read`, podmíněný `write`, `move` bez přepisu, `delete`; schopnosti `conditionalWrite`, `changeToken`, `folderVersions`, `serverSideMove`, `contentHash`), `SyncLocalStore` (implementace `VaultLocalStore` nad VaultKitem a `InMemoryLocalStore`), `SyncStateStorage` a `SyncHistory`. Adaptéry mají jména v NFC a složky skrývají.
+- Rozhodovací tabulka je čistá funkce `decideSync(base:local:remote:)`, třícestné sloučení `Diff3.merge` (po řádcích, po bajtech, nad limit velikosti porovnání vrací konflikt).
+- Soubory v `.note62/` (např. `settings.json`) se zatím nesynchronizují: VaultKit je přes `Vault` nevystavuje. Řeší se zvlášť, až bude potřeba.
+- Testy: tabulka případů, diff3, přesuny, chyby sítě uprostřed běhu, 412 a náhodný (fuzz) test 2 až 3 zařízení se serverem v paměti. Seed je vidět ve výstupu při selhání; delší běh: `SYNCKIT_FUZZ_SEEDS=3000 SYNCKIT_FUZZ_STEPS=150 swift test --package-path Packages/SyncKit --filter fuzz`, jeden seed: `SYNCKIT_FUZZ_SEED=<seed> SYNCKIT_FUZZ_SEEDS=1`.
 
 ## Kdy se synchronizuje
 
@@ -57,6 +72,8 @@ U Markdown souborů se navíc ukládá **obsah base verze** (komprimovaný). Umo
 ## Adaptéry
 
 ### WebDAV (primární)
+
+Implementace: `WebDAVAdapter` v `SyncKit` (`Sources/SyncKit/WebDAV/`). HTTP přes `URLSession` (na Linuxu `FoundationNetworking`) za protokolem `WebDAVTransport`, XML přes `XMLParser`, bez nové závislosti. Přihlášení Basic nebo Bearer přes `WebDAVCredentialProvider` (Keychain je na straně aplikace; heslo ani token se nikdy nevypisují). Výsledek capability probe (`WebDAVServerProfile`, JSON) se ukládá u účtu. Adaptér zatím nepřeskakuje nezměněné podsložky podle jejich ETagu (probe jen zjistí, zda to server umí) a `note62d` jen rozpozná (viz [13](13-headless.md)).
 
 WebDAV je hlavní a první implementovaný způsob synchronizace. Funguje s běžnými servery (Nextcloud, ownCloud, Synology, Apache `mod_dav`, nginx s modulem dav, `rclone serve webdav`) i s headless `note62d`, který je referenčním WebDAV serverem pro Note62 (viz [13](13-headless.md)).
 
@@ -71,11 +88,20 @@ WebDAV je hlavní a první implementovaný způsob synchronizace. Funguje s bě�
 - **iOS na pozadí:** `BGAppRefreshTask`, bez push notifikací (ty by vyžadovaly server Note62). Po otevření aplikace se synchronizuje okamžitě.
 - **Testy kompatibility** proti Nextcloudu, Apache, nginx a `rclone` v CI (Docker); seznam ověřených serverů v dokumentaci.
 
-### S3 (AWS S3, MinIO a další S3-kompatibilní služby)
+### S3 (AWS S3, Garage a další S3-kompatibilní služby)
 
-- Nastavení: endpoint, region, bucket, prefix, access key + secret (Keychain).
-- `ListObjectsV2` s prefixem, ETag. Podmíněné `PutObject` s `If-Match` / `If-None-Match` (AWS S3 je podporuje od 2024; u ostatních služeb ověřit, bez podpory se adaptér vrátí ke kontrole ETagu před zápisem).
-- Podpis AWS SigV4 vlastní implementací (malá, bez AWS SDK).
+Implementace: `S3Adapter` v `SyncKit` (`Sources/SyncKit/S3/`). HTTP přes `URLSession` (na Linuxu `FoundationNetworking`) za stejným protokolem `WebDAVTransport` jako WebDAV, XML přes `XMLParser`, podpis AWS Signature V4 vlastní implementací (`SigV4`) nad HMAC-SHA256 z CryptoKitu / swift-crypto (jako `ContentHash`). Bez AWS SDK a bez nové závislosti. Podpis je otestovaný oficiálními vektory z dokumentace AWS (`SigV4Tests`). Přihlašovací údaje (access key, secret, případně session token) přes `S3CredentialProvider` stejně jako u WebDAV: dotaz před každým požadavkem, Keychain je na straně aplikace, tajemství se nikdy nevypisují do popisů, logů ani chybových zpráv (chyba nese jen kód S3 a stavový kód, nikdy tělo odpovědi). Výsledek capability probe (`S3ServerProfile`, JSON) se ukládá u účtu.
+
+- Nastavení: endpoint, region, bucket, prefix vaultu v bucketu, access key + secret (Keychain), adresování path-style (`https://endpoint/bucket/klíč`, Garage a většina vlastních serverů) nebo virtual-host (`https://bucket.endpoint/klíč`, AWS). Vlastní endpoint umožňuje Garage, Cloudflare R2 (`region: auto`), Backblaze B2 a další.
+- Výpis: `ListObjectsV2` s prefixem `<prefix>/` (lomítko na konci, aby sourozenecká složka `vault2/` nepatřila k `vault/`) a `encoding-type=url`, strana po straně přes `NextContinuationToken`. S3 je plochý, složky se nevytvářejí ani neprocházejí. Zástupné objekty složek (klíč končí `/`), `.git`, `.trash` a dočasné objekty probe se nevypisují.
+- Verze souboru je ETag (MD5 obsahu, u multipart nahrání jiný tvar; porovnává se jako neprůhledný řetězec). Sleduje obsah, takže vzdálená verze není nikdy „racy“. Obsahový hash (SHA-256) adaptér zapisuje do metadat `x-amz-meta-sha256` a vrací ho `stat`, `read` i `write`; výpis metadata nenese, proto se capability `contentHash` nenastavuje.
+- Zápis `PutObject` s `If-None-Match: *` a `If-Match: <ETag>` (AWS S3 je podporuje od listopadu 2024), selhání = 412 nebo 409 (`ConditionalRequestConflict`) = `preconditionFailed`. Podporu změří probe, bez ní se adaptér chová jako omezený režim WebDAV (před přepsáním kontrola `stat` v enginu).
+- Přesun: S3 nemá přejmenování, adaptér udělá `CopyObject` + `DeleteObject`. Cíl se nepřepisuje: je-li probe-ověřený `If-None-Match` na `CopyObject`, posílá se; jinak se cíl před kopií zjistí `HeadObject` (okno mezi kontrolou a kopií zůstává). Odpověď 200 s `<Error>` v těle se bere jako chyba.
+- Smazání: `DeleteObject` s `If-Match`, pokud to služba umí (AWS S3 od roku 2025, probe to změří); jinak `HeadObject` a porovnání verze těsně před smazáním (okno zůstává, engine se v omezeném režimu ptá `stat` sám).
+- **Jména souborů v NFC:** klíč se vždy posílá v NFC, objekt s klíčem v NFD se nevypisuje (neodpovídá žádné cestě vaultu) a hlásí se v `listingIssues()`.
+- **Capability probe:** při nastavení účtu adaptér zapíše do dočasné složky v prefixu dva objekty a změří, zda ETag závisí na obsahu, zda `If-None-Match`/`If-Match` na `PutObject` vrací 412 (a s platným ETagem zapíše), zda `CopyObject` a `DeleteObject` podmínky respektují. Skončí asi 15 požadavky a objekty smaže. Selže-li, hlásí chybu účtu (špatný bucket = `notFound("bucket")`, 401/403 = `unauthorized`).
+- Chyby: 403 (`AccessDenied`, `SignatureDoesNotMatch`, `InvalidAccessKeyId`, také příliš velký rozdíl hodin, `RequestTimeTooSkewed`) = `unauthorized` a běh končí; 404 `NoSuchKey` = `notFound`; 404 u `If-Match` na zmizelý objekt = `preconditionFailed`; 413 = `tooLarge`; ostatní = `server`. Podrobnosti a naměřené chování v [ADR 0006](adr/0006-s3.md).
+- Testy: vektory SigV4, parsování výpisu, stránkování, chyby 412/404/403, kontrakt adaptéru stejný jako u WebDAV, fuzz se 2 až 3 zařízeními proti S3 serveru v procesu a v CI proti Garage (job „S3 (integration)“, v2.6.0; Garage podmíněné zápisy neumí, takže tam běží omezený režim). AWS S3 samotné se v CI netestuje (účet a náklady), ověřuje se ručně před vydáním.
 
 ### CloudKit (volitelný, později)
 
@@ -103,8 +129,10 @@ Používá stejný formát a stejné klíče jako zamčené poznámky ([16](16-z
 - Udržování: všechny verze 7 dní, potom 1 denně do 30 dnů, potom 1 týdně do 1 roku (návrh, nastavitelné).
 - Okno Historie: seznam verzí s časem a zařízením, rozdíl proti aktuální verzi, Obnovit / Kopírovat text.
 - Historie není cache: přestavění indexu ani reset synchronizace ji nemažou, smazat ji jde jen výslovnou akcí „Smazat historii“ s potvrzením (viz [01](01-architektura.md)).
+- Implementace (`SyncKit`): `StoredVersionHistory` nad `FileVersionHistoryStorage` v `Application Support/Note62/<vaultID>/history/` (`index.json` ve verzi 1 a `blobs/<hash>`; obsah se ukládá jednou pro stejný hash, zatím nekomprimovaný). Snímek při uložení `recordSave` (nejvýš jednou za 10 min na soubor), snímek před přepsáním nebo smazáním synchronizací, před obnovou verze a před vyřešením konfliktu (`SyncHistoryReason`). Retence běží při zápisu nejvýš jednou za hodinu a podle nastavení `HistoryRetention` (výchozí 7 / 30 / 365 dní). Poškozený nebo novější index je chyba, nikdy se nenahrazuje prázdným.
+- Obnova (`VersionRestorer`): přepsání souboru, nebo kopie vedle něj (`název (verze 2026-12-10 1530).md`). Zápis je atomický přes `SyncLocalStore` (VaultKit), přepisovaná verze se nejdřív uloží do historie a zápis selže, když se soubor mezitím změnil. Obnovený soubor je obyčejná lokální změna, příští synchronizace ji nahraje.
 - Historie je **jen lokální na každém zařízení** (návrh). Synchronizovaná historie by násobila objem dat. Otevřená otázka.
-- Koš vaultu: smazané soubory jdou do `.trash/` ve vaultu (synchronizuje se), automatické vysypání po 30 dnech.
+- Koš vaultu: smazané soubory jdou do `.trash/` ve vaultu, automatické vysypání po 30 dnech. **Koš se nesynchronizuje** (`VaultTrash` v `SyncKit`: výpis, obnova bez přepsání existujícího souboru (`název (obnoveno).md`), vysypání po 30 dnech podle času přesunu do koše) (VaultKit `.trash` vždy ignoruje; každé zařízení má vlastní koš, vzdálené smazání pošle lokální soubor do koše a do historie). Dřívější věta „synchronizuje se“ byla v rozporu s oddílem Principy.
 
 ## Limity a chyby
 

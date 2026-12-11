@@ -98,6 +98,13 @@ public struct ActiveTheme: Sendable, Equatable {
     public var accent: RGBA?
     public var options: [String: OptionValue]
 
+    public init(theme: Theme, appearance: Appearance, accent: RGBA?, options: [String: OptionValue]) {
+        self.theme = theme
+        self.appearance = appearance
+        self.accent = accent
+        self.options = options
+    }
+
     /// The accent color the app is tinted with.
     public var effectiveAccent: RGBA {
         accent ?? theme.resolved(appearance)?[.accent] ?? RGBA(red8: 0x1F, green8: 0x6F, blue8: 0xEB)
