@@ -129,19 +129,21 @@ private func takeLines(_ lines: [Substring], _ range: LineRange, budget: Int) ->
 
 /// Reads the note through `Vault.readNote`, which opens it component by component with `O_NOFOLLOW` (a symbolic
 /// link anywhere in the path is refused, and it cannot be swapped in between a check and the open). Nothing here
-/// resolves the path with Foundation first. The size limit uses the size the index knows, and is checked again
-/// on the text that was read.
+/// resolves the path with Foundation first. The size limit uses the size the index knows, and is enforced again
+/// by the bounded read itself.
 private func readText(_ path: String, _ indexedSize: Int?, _ config: Config, notFound: ToolError) throws -> String {
     let tooLarge = ToolError("The note is larger than \(config.maxFileBytes) bytes and is not read.")
     if let indexedSize, indexedSize > config.maxFileBytes { throw tooLarge }
     do {
-        let text = try config.vault.readNote(at: path)
-        if text.utf8.count > config.maxFileBytes { throw tooLarge }
+        // The limit is enforced while reading, so a large or fast-growing file is never loaded whole.
+        let text = try config.vault.readNote(at: path, maxBytes: config.maxFileBytes)
         // A locked note has another extension; this guards against a locked payload saved under `.md`.
         if text.hasPrefix("N62LOCK ") { throw ToolError(lockedMessage) }
         return text
     } catch let error as ToolError {
         throw error
+    } catch VaultError.fileTooLarge {
+        throw tooLarge
     } catch VaultError.notFound {
         throw notFound
     } catch VaultError.symbolicLink {
@@ -179,13 +181,24 @@ private func section(of lines: [Substring], heading: String) -> Section? {
         key(atx.title) == key(heading)
             || key("\(String(repeating: "#", count: atx.level)) \(atx.title)") == key(heading)
     }
-    var fence: Character?
+    var fence: (marker: Character, length: Int)?
     var found: (section: Section, level: Int)?
     for (number, line) in lines.enumerated() {
         let trimmed = line.drop(while: { $0 == " " })
-        if let marker = trimmed.first, marker == "`" || marker == "~", trimmed.prefix(3).allSatisfy({ $0 == marker }) {
-            fence = (fence == marker) ? nil : (fence ?? marker)
-            continue
+        if line.count - trimmed.count <= 3, let marker = trimmed.first, marker == "`" || marker == "~" {
+            let length = trimmed.prefix(while: { $0 == marker }).count
+            if length >= 3 {
+                if let open = fence {
+                    // A closing fence: same character, at least as long as the opening one, nothing after it.
+                    let rest = trimmed.dropFirst(length)
+                    if marker == open.marker, length >= open.length, rest.allSatisfy({ $0 == " " || $0 == "\t" }) {
+                        fence = nil
+                    }
+                    continue
+                }
+                if marker == "~" || !trimmed.dropFirst(length).contains("`") { fence = (marker, length) }
+                continue
+            }
         }
         guard fence == nil, line.count - trimmed.count <= 3, let atx = atxHeading(trimmed) else { continue }
         if let open = found {

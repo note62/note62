@@ -42,7 +42,7 @@ struct NoteAccess: Sendable {
 
     init(configuration: NoteToolsConfiguration) {
         vault = configuration.vault
-        excluded = configuration.excludedFolders.map { VaultPath.components($0).joined(separator: "/") }
+        excluded = configuration.excludedFolders.map { Self.key(VaultPath.components($0).joined(separator: "/")) }
             .filter { !$0.isEmpty }
     }
 
@@ -58,7 +58,15 @@ struct NoteAccess: Sendable {
 
     func isHidden(_ path: String, isDirectory: Bool = false) -> Bool {
         if vault.isExcluded(path, isDirectory: isDirectory) { return true }
-        return excluded.contains { VaultPath.isDescendant(path, of: $0) }
+        // macOS volumes are usually case-insensitive and treat canonically equivalent names as one, so
+        // `resources/x.md` opens a file in an excluded `Resources`. Compare in a spelling-free form.
+        let comparable = Self.key(path)
+        return excluded.contains { VaultPath.isDescendant(comparable, of: $0) }
+    }
+
+    /// A path without case and Unicode normalization differences, only for comparing against the exclusions.
+    static func key(_ path: String) -> String {
+        path.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
     }
 
     /// A note that may appear in results.
@@ -89,11 +97,14 @@ struct NoteAccess: Sendable {
 struct Paging {
     let limit: Int
     let offset: Int
+    /// Larger offsets are refused, so `offset + limit` can never overflow.
+    static let maxOffset = 1_000_000_000
 
     init(_ arguments: ToolArguments, configuration: NoteToolsConfiguration) throws {
         limit = try arguments.int("limit", in: 1...configuration.maxLimit) ?? configuration.defaultLimit
         if let cursor = try arguments.string("cursor") {
-            guard cursor.hasPrefix("o"), let value = Int(cursor.dropFirst()), value >= 0 else {
+            guard cursor.hasPrefix("o"), let value = Int(cursor.dropFirst()), (0...Self.maxOffset).contains(value)
+            else {
                 throw ToolError("Invalid cursor. Use the 'nextCursor' of a previous result.")
             }
             offset = value

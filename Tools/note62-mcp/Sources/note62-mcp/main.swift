@@ -74,10 +74,15 @@ if !allowInit && !FileManager.default.fileExists(atPath: manifest.path) {
 do {
     let vault = try Vault.open(at: root)
     let index = try VaultIndex.open(vault: vault, directory: indexDirectory)
+    var refresher: Task<Void, Never>?
     if sync {
-        let report = try await VaultIndexer(vault: vault, index: index).sync()
+        let indexer = VaultIndexer(vault: vault, index: index)
+        let report = try await indexer.sync()
         log("index ready: \(report.added) added, \(report.updated) updated, \(report.removed) removed")
+        // Notes change while the server runs; bring the index up to date every few seconds.
+        refresher = keepIndexFresh(indexer, onError: { log("index refresh failed: \($0)") })
     }
+    defer { refresher?.cancel() }
     let configuration = NoteToolsConfiguration(vault: vault, index: index, excludedFolders: excluded)
     let server = MCPServer(
         info: MCPServerInfo(name: "note62-mcp", title: "Note62", version: "0.1.0"),
