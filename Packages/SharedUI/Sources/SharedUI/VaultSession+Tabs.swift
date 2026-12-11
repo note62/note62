@@ -140,7 +140,9 @@ extension VaultSession {
 
     /// Stores where the caret is in the history entry of the note that is open.
     func recordCaret() {
-        guard let note = openNote, let index = activeTabIndex, let current = tabs[index].history.current,
+        // The caret line of a locked note is not stored (docs/16): it would tell something about the content.
+        guard let note = openNote, !isLockedPath(note.path), let index = activeTabIndex,
+            let current = tabs[index].history.current,
             VaultPath.normalized(current.path) == VaultPath.normalized(note.path)
         else { return }
         tabs[index].history.updateCurrentLine(note.caretLine)

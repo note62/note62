@@ -26,7 +26,11 @@ public final class OpenNote {
     /// Set while the file on disk and the editor disagree and the user has to choose.
     public private(set) var conflict: ExternalConflict?
 
-    @ObservationIgnored private let vault: Vault
+    /// Stores the text of the note and returns what was written (normalized). Plain notes go through `Vault`;
+    /// a locked note encrypts first (docs/16), so its text never reaches the disk as plain text.
+    public typealias Writer = @Sendable (String) throws -> String
+
+    @ObservationIgnored private let writer: Writer
     /// Writes of one note never overlap, and a write at closing waits for the ones that started before.
     @ObservationIgnored private let queue = DispatchQueue(label: "com.note62.write")
     /// What the last writes stored (normalized): the watcher reports them back, which is no change.
@@ -35,9 +39,9 @@ public final class OpenNote {
 
     public init(
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
-        maxDelay: Duration = .seconds(10)
+        maxDelay: Duration = .seconds(10), writer: Writer? = nil
     ) {
-        self.vault = vault
+        self.writer = writer ?? { text in try vault.writeNote(text, to: path) }
         self.path = path
         self.text = text
         editor = EditorSession(text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay)
@@ -77,14 +81,13 @@ public final class OpenNote {
 
     private func save(_ request: SaveRequest) {
         status = .saving
-        let vault = vault
-        let path = path
+        let writer = writer
         let queue = queue
         Task { [weak self] in
             let result: Result<String, WriteFailure> = await withCheckedContinuation { continuation in
                 queue.async {
                     do {
-                        continuation.resume(returning: .success(try vault.writeNote(request.text, to: path)))
+                        continuation.resume(returning: .success(try writer(request.text)))
                     } catch {
                         continuation.resume(returning: .failure(WriteFailure(message: NoteFailure(error).message)))
                     }
@@ -117,10 +120,9 @@ public final class OpenNote {
     public func flushNow() {
         guard editor.isDirty, editor.conflict == nil else { return }
         let text = editor.text
-        let vault = vault
-        let path = path
+        let writer = writer
         do {
-            let written = try queue.sync { try vault.writeNote(text, to: path) }
+            let written = try queue.sync { try writer(text) }
             recentWrites.append(written)
             status = .saved
         } catch {

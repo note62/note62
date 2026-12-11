@@ -1,6 +1,7 @@
 import EditorKit
 import Foundation
 import IndexKit
+import LockKit
 import Observation
 import VaultKit
 
@@ -53,11 +54,13 @@ public enum NoteState: Equatable, Sendable {
     case loading(path: String)
     case loaded(path: String, text: String)
     case failed(path: String, NoteFailure)
+    /// A locked note (docs/16) while the vault is locked: nothing of its content is in memory.
+    case locked(path: String)
 
     public var path: String? {
         switch self {
         case .none: nil
-        case .loading(let path), .loaded(let path, _), .failed(let path, _): path
+        case .loading(let path), .loaded(let path, _), .failed(let path, _), .locked(let path): path
         }
     }
 }
@@ -101,6 +104,8 @@ public final class VaultSession {
     public var attachmentLinkStyle: AttachmentLinkStyle = .wikilink
     /// The settings of the vault (`.note62/settings.json`): daily notes and templates.
     public internal(set) var settings = VaultSettings()
+    /// The lock keys of the vault and the unlocked state of its locked notes (docs/16).
+    public let locks: VaultLockModel
     /// The `attachments` folders are hidden in the tree unless this is on (docs/05).
     public var showsAttachmentFolders = false {
         didSet { if showsAttachmentFolders != oldValue { rebuildRows() } }
@@ -150,9 +155,11 @@ public final class VaultSession {
     public init(
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
-        recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil
+        recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
+        lockServices: LockServices = LockServices()
     ) {
         self.vault = vault
+        self.locks = VaultLockModel(vaultRoot: vault.rootURL, services: lockServices)
         self.workspaceStore = workspaceStore
         self.scope = scope
         self.backend = watcherBackend
@@ -161,6 +168,8 @@ public final class VaultSession {
         self.recentsStore = recentsStore
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
+        locks.willLock = { [weak self] in self?.prepareToLock() ?? true }
+        locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
     }
 
     // MARK: - Life cycle
@@ -199,6 +208,7 @@ public final class VaultSession {
         recordCaret()
         persistWorkspace()
         openNote?.close()
+        locks.lock()
         watchTask?.cancel()
         watchTask = nil
         noteTask?.cancel()
@@ -361,14 +371,18 @@ public final class VaultSession {
 
     /// A note that is not readable any more keeps its editor while it has unsaved changes (they must not be
     /// lost), otherwise the editor goes away.
-    private func noteBecameUnreadable(_ path: String) {
+    func noteBecameUnreadable(_ path: String) {
         if let current = openNote, current.path == path, current.isDirty { return }
         closeOpenNote()
     }
 
     /// Reads the note off the main thread. A read that finishes after another note was opened is dropped.
-    private func loadNote(_ path: String) {
+    func loadNote(_ path: String) {
         noteTask?.cancel()
+        if isLockedPath(path) {
+            loadLockedNote(path)
+            return
+        }
         let vault = vault
         noteTask = Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) { () -> Result<String, NoteFailure> in
@@ -376,23 +390,29 @@ public final class VaultSession {
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
             switch result {
-            case .success(let text):
-                self.note = .loaded(path: path, text: text)
-                if let current = self.openNote, current.path == path {
-                    current.diskDidChange(text)
-                } else {
-                    self.closeOpenNote()
-                    let opened = OpenNote(vault: vault, path: path, text: text, autosaveDelay: self.autosaveDelay)
-                    self.openNote = opened
-                    self.connectAttachments(of: opened)
-                }
-                self.applyPendingReveal(path)
+            case .success(let text): self.present(text, at: path, writer: nil)
             case .failure(let failure):
                 self.note = .failed(path: path, failure)
                 self.pendingReveal = nil
                 self.noteBecameUnreadable(path)
             }
         }
+    }
+
+    /// Shows the text of a note that was read (or decrypted) in the editor.
+    func present(_ text: String, at path: String, writer: OpenNote.Writer?) {
+        note = .loaded(path: path, text: text)
+        if let current = openNote, current.path == path {
+            current.diskDidChange(text)
+        } else {
+            closeOpenNote()
+            let opened = OpenNote(
+                vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, writer: writer)
+            openNote = opened
+            // Attachments of a locked note would have to be encrypted too (docs/16): not yet, so none is stored.
+            if !isLockedPath(path) { connectAttachments(of: opened) }
+        }
+        applyPendingReveal(path)
     }
 
     // MARK: - Watcher events

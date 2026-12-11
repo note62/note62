@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import VaultKit
 
 /// A folder or a note in the sidebar tree. A value type that is cheap to copy (children are copy-on-write)
@@ -34,9 +35,12 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
     /// What the attachment is (images and PDFs have a preview); `.other` for everything else.
     public var attachmentKind: AttachmentKind { AttachmentKind(fileName: name) }
 
-    /// Name for display: notes without the `.md` extension.
+    /// A locked note (`Note.md.n62lock`, docs/16): its name is visible, its content is not.
+    public var isLocked: Bool { kind == .note && LockedNoteName.isLocked(name) }
+
+    /// Name for display: notes without the `.md` extension (and without `.n62lock`).
     public var displayName: String {
-        kind == .note ? (name as NSString).deletingPathExtension : name
+        kind == .note ? LockedNoteName.stem(name) : name
     }
 
     /// An empty root (`id == ""`).
@@ -53,7 +57,8 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
             let items = visible.map { TreeItem(node: $0) }
             self.init(id: node.path, name: node.name, kind: .folder, children: Self.sorted(items))
         case .file:
-            self.init(id: node.path, name: node.name, kind: node.isNote ? .note : .attachment)
+            let isNote = node.isNote || LockedNoteName.isLocked(node.name)
+            self.init(id: node.path, name: node.name, kind: isNote ? .note : .attachment)
         }
     }
 
@@ -168,5 +173,21 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
             updated[index] = child
         }
         return TreeItem(id: id, name: name, kind: kind, children: Self.sorted(updated))
+    }
+}
+
+/// File names of locked notes: `Note.md.n62lock` is a note whose content is encrypted.
+public enum LockedNoteName {
+    private static let suffix = ".md." + LockedFile.pathExtension
+
+    /// True for `Note.md.n62lock` (the vault scan reports it as a plain file).
+    public static func isLocked(_ name: String) -> Bool {
+        name.lowercased().hasSuffix(suffix) && name.count > suffix.count
+    }
+
+    /// The name without the note extension: `Note.md` and `Note.md.n62lock` both give `Note`.
+    public static func stem(_ name: String) -> String {
+        if isLocked(name) { return String(name.dropLast(suffix.count)) }
+        return (name as NSString).deletingPathExtension
     }
 }

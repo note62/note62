@@ -33,9 +33,9 @@ public struct NoteLinkIndex: Sendable {
     public init(root: TreeItem) {
         func visit(_ item: TreeItem) {
             if item.kind == .note {
-                let stem = (item.id as NSString).deletingPathExtension
+                let stem = LockedNoteName.stem(item.id)
                 let entry = Entry(path: item.id, folders: Array(VaultPath.components(item.id).dropLast()))
-                byName[Self.fold((item.name as NSString).deletingPathExtension), default: []].append(entry)
+                byName[Self.fold(LockedNoteName.stem(item.name)), default: []].append(entry)
                 byPath[Self.fold(stem)] = entry
             }
             if item.kind == .attachment {
@@ -63,7 +63,7 @@ public struct NoteLinkIndex: Sendable {
         let suffix = "/" + key
         let matching =
             name.contains("/")
-            ? candidates.filter { Self.fold(($0.path as NSString).deletingPathExtension).hasSuffix(suffix) }
+            ? candidates.filter { Self.fold(LockedNoteName.stem($0.path)).hasSuffix(suffix) }
             : candidates
         guard !matching.isEmpty else { return nil }
         if matching.count == 1 { return NoteLinkTarget(path: matching[0].path) }
@@ -76,7 +76,7 @@ public struct NoteLinkIndex: Sendable {
             let written = (name as NSString).lastPathComponent
             let exact = ranked.filter {
                 $0.1 == best.1
-                    && (($0.0.path as NSString).lastPathComponent as NSString).deletingPathExtension == written
+                    && LockedNoteName.stem(($0.0.path as NSString).lastPathComponent) == written
             }
             if exact.count == 1 { return NoteLinkTarget(path: exact[0].0.path) }
         }
@@ -109,7 +109,7 @@ public struct NoteLinkIndex: Sendable {
         var result: [String: NoteLinkTarget] = [:]
         for (_, entries) in byName {
             for entry in entries {
-                let stem = (entry.path as NSString).deletingPathExtension
+                let stem = LockedNoteName.stem(entry.path)
                 let name = (stem as NSString).lastPathComponent
                 for key in [name, name.lowercased()] where result[key] == nil {
                     result[key] = resolve(name, from: note)

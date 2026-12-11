@@ -36,6 +36,8 @@ extension VaultSession {
                 indexFollowTask = Task { [weak session = self] in
                     await indexer.follow(stream) { [weak session] result in
                         guard case .success(let report) = result, report.changedAnything else { return }
+                        // A note that left the index (it was locked, docs/16) must not stay in the log either.
+                        if report.removed > 0 { Task { try? await index.scrub() } }
                         Task { @MainActor in session?.indexRevision += 1 }
                     }
                 }

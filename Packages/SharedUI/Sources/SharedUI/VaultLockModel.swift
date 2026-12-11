@@ -1,0 +1,369 @@
+import Foundation
+import LockKit
+import Observation
+
+#if canImport(Darwin)
+import Darwin
+#endif
+
+/// What the app lends to the lock model of a vault (docs/16): the device key store (the Keychain), the biometric
+/// gate, the clock and the timings. Tests replace all of them.
+public struct LockServices: Sendable {
+    /// Device-local cache of the unlocked private key (Keychain with `SecAccessControl`). `nil`: the password is
+    /// the only way to unlock.
+    public var keyStore: (any LockDeviceKeyStore)?
+    public var biometrics: (any LockBiometricAuthenticator)?
+    /// The clock of the automatic locking.
+    public var now: @Sendable () -> Date
+    /// Seconds without activity until the notes lock again (docs/16: 5 minutes). `0` turns it off.
+    public var idleTimeout: TimeInterval
+    public var policy: LockPolicy
+    /// Parameters of the password KDF for new key pairs (`nil`: the standard ones).
+    public var kdf: KDFParameters?
+
+    public init(
+        keyStore: (any LockDeviceKeyStore)? = nil, biometrics: (any LockBiometricAuthenticator)? = nil,
+        now: @escaping @Sendable () -> Date = { Date() }, idleTimeout: TimeInterval = 300,
+        policy: LockPolicy = .standard, kdf: KDFParameters? = nil
+    ) {
+        self.keyStore = keyStore
+        self.biometrics = biometrics
+        self.now = now
+        self.idleTimeout = idleTimeout
+        self.policy = policy
+        self.kdf = kdf
+    }
+}
+
+public enum VaultLockState: Equatable, Sendable {
+    /// The vault has no lock keys yet.
+    case notConfigured
+    /// Keys exist, the private key is not in memory.
+    case locked
+    /// The private key is in memory: locked notes can be opened and edited.
+    case unlocked
+}
+
+/// Why a lock action failed. Never carries a password or key material.
+public enum LockModelError: Error, Equatable, Sendable {
+    case notConfigured
+    /// Someone (another device, `n62`, another window) set the keys up first: use the password of that pair.
+    case alreadyConfigured
+    /// Key files exist but `.note62/locked.json` does not: nothing is created over them.
+    case orphanKeys
+    case emptyPassword
+    case wrongPassword
+    case wrongRecoveryKey
+    case invalidRecoveryKey
+    case noRecoveryKey
+    case notUnlocked
+    /// Touch ID is not available, nothing is stored for it (or the biometry set changed), or it was cancelled.
+    case biometricsUnavailable
+    case failed(String)
+
+    static func from(_ error: any Error) -> LockModelError {
+        if let known = error as? LockModelError { return known }
+        guard let lock = error as? LockError else { return .failed("unexpected error") }
+        switch lock {
+        case .wrongPassword: return .wrongPassword
+        case .wrongRecoveryKey: return .wrongRecoveryKey
+        case .invalidRecoveryKey: return .invalidRecoveryKey
+        case .noRecoveryKey: return .noRecoveryKey
+        case .emptyPassword: return .emptyPassword
+        default: return .failed(String(describing: lock))
+        }
+    }
+}
+
+/// The lock keys of one vault window: set-up, unlocking (password, Touch ID, recovery key), the unlocked
+/// session in memory and the automatic locking after inactivity (docs/16).
+///
+/// The private key lives only in memory (and, wrapped by biometrics, in the Keychain through
+/// ``LockServices/keyStore``). Locking drops it. The password is never stored or logged.
+@MainActor
+@Observable
+public final class VaultLockModel {
+    public private(set) var state: VaultLockState = .notConfigured
+    /// The primary key pair has a recovery key.
+    public private(set) var hasRecoveryKey = false
+    /// Set when the key files cannot be read (damaged, newer format); the notes stay locked.
+    public private(set) var problem: String?
+    /// The last locking was postponed because the open note could not be saved.
+    public private(set) var lockBlocked = false
+    /// The unlocked key could not be stored in the Keychain (for example an unsigned build): Touch ID is not
+    /// offered, the password still works.
+    public private(set) var deviceKeyStoreFailed = false
+    /// Seconds of inactivity until the notes lock (`0`: never).
+    public var idleTimeout: TimeInterval
+    /// Whether an unlock with the password also stores the key for Touch ID.
+    public var remembersOnDevice = true
+
+    @ObservationIgnored let services: LockServices
+    @ObservationIgnored let storage: LockKeyStorage
+    @ObservationIgnored private(set) var session: LockSession?
+    @ObservationIgnored private var lastActivity: Date
+    /// Called before the key leaves the memory: the vault session saves and closes the open locked note. `false`
+    /// postpones the locking.
+    @ObservationIgnored var willLock: (@MainActor () -> Bool)?
+    @ObservationIgnored var didUnlock: (@MainActor () -> Void)?
+
+    public init(vaultRoot: URL, services: LockServices = LockServices()) {
+        self.services = services
+        self.storage = LockKeyStorage(vaultRoot: vaultRoot)
+        self.idleTimeout = services.idleTimeout
+        self.lastActivity = services.now()
+        refresh()
+    }
+
+    public var biometricsAvailable: Bool { services.keyStore != nil && services.biometrics?.isAvailable == true }
+
+    // MARK: - State
+
+    /// Reads the key files again (another device, `n62` or another window may have changed them).
+    public func refresh() {
+        do {
+            guard let index = try storage.loadIndex() else {
+                state = .notConfigured
+                session = nil
+                hasRecoveryKey = false
+                problem = nil
+                return
+            }
+            let files = try storage.loadKeyFiles()
+            guard let primary = files.first(where: { $0.kid == index.primaryKid }) else {
+                throw LockError.invalidKeyFile("the primary key file is missing")
+            }
+            hasRecoveryKey = primary.hasRecoveryKey
+            problem = nil
+            if let session, session.primary.kid == primary.kid {
+                state = .unlocked
+            } else {
+                session = nil
+                state = .locked
+            }
+        } catch {
+            session = nil
+            state = .locked
+            problem = String(describing: error)
+        }
+    }
+
+    /// The public key that new locked files are encrypted to. Needs no password.
+    public func publicKey() throws -> LockPublicKey {
+        try primaryFile().file.lockPublicKey
+    }
+
+    private func primaryFile() throws -> (file: LockKeyFile, all: [LockKeyFile]) {
+        guard let index = try storage.loadIndex() else { throw LockModelError.notConfigured }
+        let files = try storage.loadKeyFiles()
+        guard let primary = files.first(where: { $0.kid == index.primaryKid }) else {
+            throw LockModelError.failed("the primary key file is missing")
+        }
+        return (primary, files)
+    }
+
+    // MARK: - Set-up
+
+    /// Creates the key pair of the vault and unlocks it. Returns the recovery key, to show once. The creation is
+    /// serialized with `n62 lock` and other windows by the lock file `.note62/locked.json.lock`: when the keys
+    /// appeared in the meantime, nothing is created and ``LockModelError/alreadyConfigured`` is thrown.
+    public func setUp(password: String, withRecovery: Bool) async throws -> RecoveryKey? {
+        guard !password.isEmpty else { throw LockModelError.emptyPassword }
+        let storage = storage
+        let kdf = services.kdf
+        let policy = services.policy
+        let created: LockKeyFile.Created
+        do {
+            created = try await Task.detached(priority: .userInitiated) {
+                let pair = try LockKeyFile.create(
+                    password: password, withRecovery: withRecovery, kdf: kdf, policy: policy)
+                try KeySetupLock.withLock(vaultRoot: storage.vaultRoot) {
+                    // Read again after the lock was taken: two first set-ups must end with one pair.
+                    if try storage.loadIndex() != nil { throw LockModelError.alreadyConfigured }
+                    guard try storage.loadKeyFiles().isEmpty else { throw LockModelError.orphanKeys }
+                    // The key file first: after a crash in between the vault has a pair nothing refers to.
+                    try storage.save(pair.file)
+                    try storage.save(try LockedIndex(primaryKid: pair.file.kid))
+                }
+                return pair
+            }.value
+        } catch {
+            refresh()
+            throw LockModelError.from(error)
+        }
+        activate(created.unlocked, files: [created.file])
+        await rememberOnDevice(created.unlocked)
+        return created.recoveryKey
+    }
+
+    // MARK: - Unlocking
+
+    public func unlock(password: String) async throws {
+        guard !password.isEmpty else { throw LockModelError.emptyPassword }
+        let (file, files) = try loadForUnlock()
+        let policy = services.policy
+        let key = try await openKey { try file.unlock(password: password, policy: policy) }
+        activate(key, files: files)
+        await rememberOnDevice(key)
+    }
+
+    /// Touch ID: the key comes from the device key store, whose access control asks for the biometry.
+    public func unlockWithBiometrics() async throws {
+        guard biometricsAvailable, let store = services.keyStore else { throw LockModelError.biometricsUnavailable }
+        let (file, files) = try loadForUnlock()
+        let raw: Data?
+        do { raw = try await store.load(kid: file.kid) } catch { throw LockModelError.biometricsUnavailable }
+        guard let raw else { throw LockModelError.biometricsUnavailable }  // never stored or invalidated
+        do {
+            let key = try UnlockedKey(kid: file.kid, rawPrivateKey: raw, matching: file)
+            activate(key, files: files)
+        } catch {
+            // A stale item (another key pair): forget it, the password is needed.
+            try? await store.remove(kid: file.kid)
+            throw LockModelError.biometricsUnavailable
+        }
+    }
+
+    /// Unlocks with the 24 words of the recovery key.
+    public func unlock(recoveryPhrase: String) async throws {
+        let (file, files) = try loadForUnlock()
+        let recovery = try parse(recoveryPhrase)
+        let key = try await openKey { try file.unlock(recoveryKey: recovery) }
+        activate(key, files: files)
+        await rememberOnDevice(key)
+    }
+
+    /// Forgotten password: sets a new one with the recovery key and unlocks.
+    public func resetPassword(recoveryPhrase: String, newPassword: String) async throws {
+        guard !newPassword.isEmpty else { throw LockModelError.emptyPassword }
+        let (file, files) = try loadForUnlock()
+        let recovery = try parse(recoveryPhrase)
+        let storage = storage
+        let kdf = services.kdf
+        let policy = services.policy
+        let result: (key: UnlockedKey, file: LockKeyFile)
+        do {
+            result = try await Task.detached(priority: .userInitiated) {
+                let key = try file.unlock(recoveryKey: recovery)
+                let changed = try file.resettingPassword(
+                    recoveryKey: recovery, to: newPassword, kdf: kdf, policy: policy)
+                try storage.save(changed)
+                return (key, changed)
+            }.value
+        } catch { throw LockModelError.from(error) }
+        activate(result.key, files: files.map { $0.kid == result.file.kid ? result.file : $0 })
+        await rememberOnDevice(result.key)
+    }
+
+    /// Creates (or replaces) the recovery key of an unlocked vault and returns it, to show once.
+    public func addRecoveryKey() throws -> RecoveryKey {
+        guard let session else { throw LockModelError.notUnlocked }
+        do {
+            let (file, _) = try primaryFile()
+            let changed = try file.settingRecoveryKey(using: session.primary)
+            try storage.save(changed.file)
+            hasRecoveryKey = true
+            return changed.recoveryKey
+        } catch { throw LockModelError.from(error) }
+    }
+
+    /// Removes the key stored for Touch ID (the notes keep working with the password).
+    public func forgetDeviceKey() async {
+        guard let store = services.keyStore, let kid = try? primaryFile().file.kid else { return }
+        try? await store.remove(kid: kid)
+    }
+
+    private func parse(_ phrase: String) throws -> RecoveryKey {
+        do { return try RecoveryKey(phrase: phrase) } catch { throw LockModelError.invalidRecoveryKey }
+    }
+
+    private func loadForUnlock() throws -> (LockKeyFile, [LockKeyFile]) {
+        do {
+            let (file, all) = try primaryFile()
+            return (file, all)
+        } catch { throw LockModelError.from(error) }
+    }
+
+    /// Runs the (slow) key derivation off the main thread.
+    private func openKey(_ work: @escaping @Sendable () throws -> UnlockedKey) async throws -> UnlockedKey {
+        do { return try await Task.detached(priority: .userInitiated, operation: work).value } catch {
+            throw LockModelError.from(error)
+        }
+    }
+
+    private func activate(_ key: UnlockedKey, files: [LockKeyFile]) {
+        session = LockSession(primary: key, keyFiles: files)
+        state = .unlocked
+        hasRecoveryKey = files.first { $0.kid == key.kid }?.hasRecoveryKey ?? false
+        problem = nil
+        lockBlocked = false
+        lastActivity = services.now()
+        didUnlock?()
+    }
+
+    private func rememberOnDevice(_ key: UnlockedKey) async {
+        guard remembersOnDevice, biometricsAvailable, let store = services.keyStore else { return }
+        do {
+            try await store.store(rawPrivateKey: key.rawPrivateKey, kid: key.kid)
+            deviceKeyStoreFailed = false
+        } catch {
+            deviceKeyStoreFailed = true
+        }
+    }
+
+    // MARK: - Locking
+
+    /// Drops the key from memory (after the open locked note was saved and closed). Returns `false` when that was
+    /// not possible and the notes stay unlocked.
+    @discardableResult
+    public func lock() -> Bool {
+        guard state == .unlocked else { return true }
+        if let willLock, !willLock() {
+            lockBlocked = true
+            return false
+        }
+        session = nil
+        state = .locked
+        lockBlocked = false
+        return true
+    }
+
+    /// The user saw the notice that the locking was postponed.
+    public func dismissLockBlocked() { lockBlocked = false }
+
+    /// The user did something in the window (a key, a click): postpones the automatic locking.
+    public func noteActivity() {
+        lastActivity = services.now()
+    }
+
+    /// Locks when nothing happened for ``idleTimeout`` seconds. The app calls it every few seconds.
+    @discardableResult
+    public func tick() -> Bool {
+        guard state == .unlocked, idleTimeout > 0 else { return false }
+        guard services.now().timeIntervalSince(lastActivity) >= idleTimeout else { return false }
+        return lock()
+    }
+
+    /// The unlocked keys for decrypting (a value, usable off the main thread).
+    var currentSession: LockSession? { session }
+}
+
+/// The exclusive advisory lock (`flock(2)`) on `.note62/locked.json.lock` that serializes the first creation of the
+/// lock keys of a vault. `n62 lock` takes the same lock, so the app and the CLI never create two pairs.
+enum KeySetupLock {
+    static func withLock<T>(vaultRoot: URL, _ body: () throws -> T) throws -> T {
+        let folder = vaultRoot.appendingPathComponent(".note62", isDirectory: true)
+        do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch {
+            throw LockModelError.failed("cannot create the .note62 folder")
+        }
+        let path = folder.appendingPathComponent("locked.json.lock").path
+        let descriptor = open(path, O_RDWR | O_CREAT, 0o600)
+        guard descriptor >= 0 else { throw LockModelError.failed("cannot open the lock file") }
+        defer { close(descriptor) }
+        while flock(descriptor, LOCK_EX) != 0 {
+            if errno != EINTR { throw LockModelError.failed("cannot lock the lock file") }
+        }
+        defer { flock(descriptor, LOCK_UN) }
+        return try body()
+    }
+}

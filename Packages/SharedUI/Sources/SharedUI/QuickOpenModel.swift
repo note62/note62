@@ -16,7 +16,7 @@ public struct QuickOpenCandidate: Sendable, Hashable {
     }
 
     /// The file name without `.md`.
-    var fileName: String { (VaultPath.name(of: path) as NSString).deletingPathExtension }
+    var fileName: String { LockedNoteName.stem(VaultPath.name(of: path)) }
     var folder: String { VaultPath.parent(of: path) }
 }
 
@@ -152,7 +152,7 @@ public final class QuickOpenModel {
         for alias in candidate.aliases {
             consider(FuzzyMatcher.score(words: words, in: alias).map { $0 + 80 }, alias: alias)
         }
-        let withoutExtension = (candidate.path as NSString).deletingPathExtension
+        let withoutExtension = LockedNoteName.stem(candidate.path)
         consider(FuzzyMatcher.score(words: words, in: withoutExtension))
         return best
     }

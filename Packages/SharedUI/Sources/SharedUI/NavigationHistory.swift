@@ -43,6 +43,14 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
         index = entries.count - 1
     }
 
+    /// A note was renamed (locked or unlocked): its entries point to the new path.
+    public mutating func replacePath(_ old: String, with new: String) {
+        let key = VaultPath.normalized(old)
+        for position in entries.indices where VaultPath.normalized(entries[position].path) == key {
+            entries[position].path = new
+        }
+    }
+
     /// Remembers where the caret is in the current note, before the tab leaves it.
     public mutating func updateCurrentLine(_ line: Int) {
         guard entries.indices.contains(index) else { return }
