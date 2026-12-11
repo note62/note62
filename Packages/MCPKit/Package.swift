@@ -1,0 +1,24 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "MCPKit",
+    platforms: [.macOS(.v15), .iOS(.v18)],
+    products: [
+        .library(name: "MCPKit", targets: ["MCPKit"])
+    ],
+    dependencies: [
+        .package(path: "../VaultKit"),
+        .package(path: "../IndexKit"),
+        .package(path: "../TasksKit"),
+    ],
+    targets: [
+        .target(
+            name: "MCPKit",
+            dependencies: [
+                "VaultKit", "TasksKit",
+                .product(name: "IndexKit", package: "IndexKit"),
+            ]),
+        .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "VaultKit", "IndexKit", "TasksKit"]),
+    ]
+)

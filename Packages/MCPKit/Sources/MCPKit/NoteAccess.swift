@@ -1,0 +1,141 @@
+import Foundation
+import IndexKit
+import VaultKit
+
+/// What the read-only note tools work on and the limits they keep.
+public struct NoteToolsConfiguration: Sendable {
+    public var vault: Vault
+    public var index: VaultIndex
+    /// Folders the user excluded from agents (docs/08, "Soukromí"): not listed, not searched, not readable.
+    public var excludedFolders: [String]
+    /// Page size when the caller gives no `limit`, and the largest page.
+    public var defaultLimit = 20
+    public var maxLimit = 100
+    /// `read_note` returns at most this many characters (the default, and the largest value a caller may ask for).
+    public var defaultNoteCharacters = 20_000
+    public var maxNoteCharacters = 100_000
+    /// Files above this size are not read at all.
+    public var maxFileBytes = 8 * 1_048_576
+    /// A search snippet is cut to this many characters.
+    public var maxSnippetCharacters = 300
+    /// The current time, for the "today" of the task views.
+    public var clock: @Sendable () -> Date = { Date() }
+    public var timeZone: TimeZone = .current
+
+    public init(vault: Vault, index: VaultIndex, excludedFolders: [String] = []) {
+        self.vault = vault
+        self.index = index
+        self.excludedFolders = excludedFolders
+    }
+}
+
+/// The one place that decides what an agent may see (docs/08 and docs/16). Every tool asks it for every path
+/// before the path appears in a result.
+///
+/// Hidden, and indistinguishable from "does not exist": ignored items (`IgnoreRules`), `.note62/`, the trash and
+/// the folders excluded from agents. Locked notes (`*.md.n62lock`) are listed by name only, as docs/16 wants
+/// ("Název souboru zůstává viditelný"), their content is never read, and every tool that would need it says
+/// the note is locked. Locked notes are not in the index, so search, backlinks and tasks never contain them.
+struct NoteAccess: Sendable {
+    let vault: Vault
+    let excluded: [String]
+
+    init(configuration: NoteToolsConfiguration) {
+        vault = configuration.vault
+        excluded = configuration.excludedFolders.map { VaultPath.components($0).joined(separator: "/") }
+            .filter { !$0.isEmpty }
+    }
+
+    var hasExclusions: Bool { !excluded.isEmpty }
+
+    static func isLocked(_ path: String) -> Bool {
+        path.lowercased().hasSuffix(".n62lock")
+    }
+
+    static func isNote(_ path: String) -> Bool {
+        path.lowercased().hasSuffix(".md")
+    }
+
+    func isHidden(_ path: String, isDirectory: Bool = false) -> Bool {
+        if vault.isExcluded(path, isDirectory: isDirectory) { return true }
+        return excluded.contains { VaultPath.isDescendant(path, of: $0) }
+    }
+
+    /// A note that may appear in results.
+    func canList(_ path: String) -> Bool {
+        !isHidden(path)
+    }
+
+    /// Normalizes a folder argument: no leading or trailing slashes, no `.` or `..`. The empty string is the root.
+    func folder(_ argument: String?) throws -> String {
+        guard let argument else { return "" }
+        let parts = VaultPath.components(argument)
+        if parts.contains(".") || parts.contains("..") {
+            throw ToolError("Invalid folder: '..' and '.' are not allowed.")
+        }
+        return parts.joined(separator: "/")
+    }
+
+    /// Normalizes the path of a note argument.
+    func notePath(_ argument: String) throws -> String {
+        let path = try folder(argument)
+        guard !path.isEmpty else { throw ToolError("Invalid path.") }
+        return path
+    }
+}
+
+/// `limit` and `cursor` of the paged tools. The cursor is the offset of the next item; it only has to be
+/// understood by this server.
+struct Paging {
+    let limit: Int
+    let offset: Int
+
+    init(_ arguments: ToolArguments, configuration: NoteToolsConfiguration) throws {
+        limit = try arguments.int("limit", in: 1...configuration.maxLimit) ?? configuration.defaultLimit
+        if let cursor = try arguments.string("cursor") {
+            guard cursor.hasPrefix("o"), let value = Int(cursor.dropFirst()), value >= 0 else {
+                throw ToolError("Invalid cursor. Use the 'nextCursor' of a previous result.")
+            }
+            offset = value
+        } else {
+            offset = 0
+        }
+    }
+
+    /// The page of `items` and the cursor of the next one (nil on the last page).
+    func slice<T>(_ items: [T]) -> (page: [T], next: String?) {
+        guard offset < items.count else { return ([], nil) }
+        let end = min(items.count, offset + limit)
+        return (Array(items[offset..<end]), end < items.count ? "o\(end)" : nil)
+    }
+
+    static let cursorProperty: JSONValue = [
+        "type": "string", "description": "The 'nextCursor' of the previous result, to get the next page.",
+    ]
+
+    static func limitProperty(_ configuration: NoteToolsConfiguration) -> JSONValue {
+        [
+            "type": "integer", "minimum": 1, "maximum": .int(configuration.maxLimit),
+            "description": "Items per page (default \(configuration.defaultLimit)).",
+        ]
+    }
+}
+
+func objectSchema(_ properties: [String: JSONValue], required: [String] = []) -> JSONValue {
+    var schema: [String: JSONValue] = [
+        "type": "object", "properties": .object(properties), "additionalProperties": false,
+    ]
+    if !required.isEmpty { schema["required"] = .array(required.map { .string($0) }) }
+    return .object(schema)
+}
+
+extension Date {
+    var isoString: String { ISO8601Format() }
+}
+
+func pageResult(_ items: [JSONValue], next: String?, extra: [String: JSONValue] = [:]) -> ToolOutput {
+    var result = extra
+    result["items"] = .array(items)
+    if let next { result["nextCursor"] = .string(next) }
+    return ToolOutput(.object(result))
+}

@@ -41,7 +41,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 
 ## MCP server
 
-- Transport **Streamable HTTP** (`/mcp`) pro vzdálené klienty, volitelně stdio (`note62d mcp`) pro lokální agenty na stejném stroji.
+- Transport **Streamable HTTP** (`/mcp`) pro vzdálené klienty, volitelně stdio (`note62d mcp`) pro lokální agenty na stejném stroji. Jádro protokolu, stdio transport a čtecí nástroje jsou v balíčku `MCPKit` ([01](01-architektura.md)); k vyzkoušení je `Tools/note62-mcp` (`note62-mcp --vault <cesta>`). HTTP transport přijde s `note62d`.
 - Autentizace: bearer token (tokeny v konfiguraci, každý s názvem a oprávněním `read` / `write`).
 - Rozhodnuto: **jen lokální MCP server** (v aplikaci a v `note62d`), běží u uživatele. Žádný cloudový ani vzdálený prostředník (např. konektor, který by připojoval vault přes cizí službu); vzdálený klient se připojuje přímo na `note62d` uživatele.
 - Stejné nástroje jako MCP server v aplikaci (08) + navíc:
@@ -53,6 +53,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `list_notes` | read | výpis složky, filtrování podle tagu / frontmatteru |
 | `get_backlinks` | read | zpětné odkazy |
 | `list_tasks` | read | pohledy na úkoly (today, overdue, upcoming, tag …) |
+| `list_tags` | read | tagy vaultu s počty poznámek |
 | `create_note` | write | nová poznámka (volitelně ze šablony) |
 | `append_to_note` | write | připojení textu na konec poznámky nebo do sekce (např. `## Úkoly`) |
 | `edit_note` | write | nahrazení přesného úseku textu (jako Edit v Claude Code) |

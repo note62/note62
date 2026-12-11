@@ -1,0 +1,367 @@
+import Foundation
+import IndexKit
+import VaultKit
+
+private typealias Config = NoteToolsConfiguration
+private typealias Access = NoteAccess
+
+// MARK: - read_note
+
+func readNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCPTool {
+    MCPTool(
+        name: "read_note", title: "Read a note",
+        description:
+            "The Markdown text of a note (with its frontmatter), whole or a range of lines or one section under a "
+            + "heading. Long notes are cut at 'max_characters'; the result then says where to continue "
+            + "('nextStartLine'). Lines are 1-based. A locked note cannot be read.",
+        inputSchema: objectSchema(
+            [
+                "path": ["type": "string", "description": "Vault-relative path of the note, e.g. 'Projects/Plan.md'."],
+                "heading": [
+                    "type": "string",
+                    "description":
+                        "Only the section under the heading with this text (up to the next heading of the same or a higher level).",
+                ],
+                "start_line": ["type": "integer", "minimum": 1, "description": "First line to return (default 1)."],
+                "end_line": [
+                    "type": "integer", "minimum": 1, "description": "Last line to return (default: the end).",
+                ],
+                "max_characters": [
+                    "type": "integer", "minimum": 1, "maximum": .int(config.maxNoteCharacters),
+                    "description": "Cut the text here (default \(config.defaultNoteCharacters)).",
+                ],
+            ], required: ["path"])
+    ) { arguments in
+        try await readNote(arguments, config, access)
+    }
+}
+
+private struct LineRange {
+    var first: Int
+    var last: Int
+    var heading: String?
+}
+
+private func readNote(_ arguments: ToolArguments, _ config: Config, _ access: Access) async throws -> ToolOutput {
+    try arguments.requireOnly(["path", "heading", "start_line", "end_line", "max_characters"])
+    let requested = try access.notePath(try arguments.requiredString("path"))
+    let heading = try arguments.string("heading")
+    let start = try arguments.int("start_line", in: 1...Int.max)
+    let end = try arguments.int("end_line", in: 1...Int.max)
+    let budget =
+        try arguments.int("max_characters", in: 1...config.maxNoteCharacters)
+        ?? config.defaultNoteCharacters
+    if heading != nil && (start != nil || end != nil) {
+        throw ToolError("Use either 'heading' or 'start_line'/'end_line', not both.")
+    }
+    if let start, let end, end < start { throw ToolError("'end_line' must not be before 'start_line'.") }
+
+    let notFound = ToolError("Note not found: \(requested)")
+    if access.isHidden(requested) { throw notFound }
+    if NoteAccess.isLocked(requested) { throw ToolError(lockedMessage) }
+    guard NoteAccess.isNote(requested) else { throw ToolError("Only Markdown notes (.md) can be read.") }
+    let indexed = try await config.index.note(atPath: requested)
+    let path = indexed?.path ?? requested
+    if access.isHidden(path) { throw notFound }
+
+    let text = try readText(path, config, access, notFound: notFound)
+    try Task.checkCancellation()
+    let lines = splitLines(NoteText.normalized(text))
+    let range = try lineRange(lines, heading: heading, start: start, end: end)
+    let chunk = takeLines(lines, range, budget: budget)
+
+    var result: [String: JSONValue] = [
+        "path": .string(path),
+        "title": .string(indexed?.title ?? String(VaultPath.name(of: path).dropLast(3))),
+        "totalLines": .int(lines.count),
+        "startLine": .int(range.first + 1),
+        "endLine": .int(max(chunk.taken, range.first)),
+        "text": .string(chunk.lines.joined(separator: "\n")),
+        "truncated": .bool(chunk.taken < range.last || chunk.cutLine),
+    ]
+    if chunk.taken < range.last { result["nextStartLine"] = .int(chunk.taken + 1) }
+    if chunk.cutLine { result["lastLineCut"] = true }
+    if let title = range.heading { result["heading"] = .string(title) }
+    return ToolOutput(.object(result))
+}
+
+/// The 0-based half-open range of lines the caller asked for.
+private func lineRange(_ lines: [Substring], heading: String?, start: Int?, end: Int?) throws -> LineRange {
+    if let heading {
+        guard let found = section(of: lines, heading: heading) else { throw ToolError("Heading not found: \(heading)") }
+        return LineRange(first: found.start, last: found.end, heading: found.title)
+    }
+    let first = (start ?? 1) - 1
+    if !lines.isEmpty && first >= lines.count {
+        throw ToolError("'start_line' is beyond the end of the note (\(lines.count) lines).")
+    }
+    return LineRange(first: first, last: min(end ?? lines.count, lines.count), heading: nil)
+}
+
+private struct Chunk {
+    var lines: [Substring] = []
+    /// The index after the last line taken.
+    var taken: Int
+    var cutLine = false
+}
+
+/// Takes whole lines while the budget allows; the first line is cut if it alone is longer.
+private func takeLines(_ lines: [Substring], _ range: LineRange, budget: Int) -> Chunk {
+    var chunk = Chunk(taken: range.first)
+    var used = 0
+    while chunk.taken < range.last {
+        let line = lines[chunk.taken]
+        let cost = line.count + 1
+        if used + cost > budget {
+            if chunk.lines.isEmpty {
+                chunk.lines.append(line.prefix(budget))
+                chunk.cutLine = true
+                chunk.taken += 1
+            }
+            break
+        }
+        chunk.lines.append(line)
+        used += cost
+        chunk.taken += 1
+    }
+    return chunk
+}
+
+/// Reads the file after the checks that keep an agent away from things it must not read.
+private func readText(
+    _ path: String, _ config: NoteToolsConfiguration, _ access: NoteAccess, notFound: ToolError
+) throws -> String {
+    let url: URL
+    do {
+        url = try config.vault.url(for: path)
+    } catch {
+        throw ToolError("Invalid path: \(path)")
+    }
+    guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+        attributes[.type] as? FileAttributeType == .typeRegular
+    else { throw notFound }
+    if let size = attributes[.size] as? NSNumber, size.intValue > config.maxFileBytes {
+        throw ToolError("The note is larger than \(config.maxFileBytes) bytes and is not read.")
+    }
+    do {
+        let text = try config.vault.readNote(at: path)
+        // A locked note has another extension; this guards against a locked payload saved under `.md`.
+        if text.hasPrefix("N62LOCK ") { throw ToolError(lockedMessage) }
+        return text
+    } catch let error as ToolError {
+        throw error
+    } catch VaultError.notFound {
+        throw notFound
+    } catch VaultError.notUTF8 {
+        throw ToolError("The note is not valid UTF-8 text.")
+    } catch {
+        throw ToolError("The note cannot be read.")
+    }
+}
+
+/// Lines of normalized text (`\n` only, ends with one `\n`), without the empty element after the last one.
+private func splitLines(_ text: String) -> [Substring] {
+    guard !text.isEmpty else { return [] }
+    var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+    if lines.last?.isEmpty == true { lines.removeLast() }
+    return lines
+}
+
+/// The lines of the section under the first heading whose text is `heading`: from the heading to the line before
+/// the next heading of the same or a higher level. Headings inside fenced code are not headings.
+private struct Section {
+    var start: Int
+    var end: Int
+    var title: String
+}
+
+private func section(of lines: [Substring], heading: String) -> Section? {
+    func key(_ text: String) -> String {
+        text.precomposedStringWithCanonicalMapping.lowercased().trimmingCharacters(in: .whitespaces)
+    }
+    func matches(_ atx: (level: Int, title: String)) -> Bool {
+        key(atx.title) == key(heading)
+            || key("\(String(repeating: "#", count: atx.level)) \(atx.title)") == key(heading)
+    }
+    var fence: Character?
+    var found: (section: Section, level: Int)?
+    for (number, line) in lines.enumerated() {
+        let trimmed = line.drop(while: { $0 == " " })
+        if let marker = trimmed.first, marker == "`" || marker == "~", trimmed.prefix(3).allSatisfy({ $0 == marker }) {
+            fence = (fence == marker) ? nil : (fence ?? marker)
+            continue
+        }
+        guard fence == nil, line.count - trimmed.count <= 3, let atx = atxHeading(trimmed) else { continue }
+        if let open = found {
+            if atx.level <= open.level {
+                return Section(start: open.section.start, end: number, title: open.section.title)
+            }
+        } else if matches(atx) {
+            found = (Section(start: number, end: lines.count, title: atx.title), atx.level)
+        }
+    }
+    return found?.section
+}
+
+private func atxHeading(_ line: Substring) -> (level: Int, title: String)? {
+    let level = line.prefix(while: { $0 == "#" }).count
+    guard (1...6).contains(level) else { return nil }
+    let rest = line.dropFirst(level)
+    guard rest.isEmpty || rest.first == " " || rest.first == "\t" else { return nil }
+    var title = rest.trimmingCharacters(in: .whitespaces)
+    if let closing = title.range(of: #"\s+#+$"#, options: .regularExpression) { title.removeSubrange(closing) }
+    if title.allSatisfy({ $0 == "#" }) { title = "" }
+    return (level, title)
+}
+
+// MARK: - list_notes
+
+func listNotesTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCPTool {
+    MCPTool(
+        name: "list_notes", title: "List notes",
+        description:
+            "The content of a folder (subfolders and notes, with titles), or the notes of a folder tree filtered by "
+            + "tag or frontmatter. Locked notes are listed by name only (type 'locked'); their content is never "
+            + "available. With a filter only notes that match are listed.",
+        inputSchema: objectSchema([
+            "folder": ["type": "string", "description": "Vault-relative folder (default: the root of the vault)."],
+            "recursive": [
+                "type": "boolean",
+                "description":
+                    "List all notes below the folder (default false; true when a tag or frontmatter filter is given).",
+            ],
+            "tag": ["type": "string", "description": "Only notes with this tag (without '#'); subtags count too."],
+            "frontmatter_key": ["type": "string", "description": "Only notes whose frontmatter has this key."],
+            "frontmatter_value": [
+                "type": "string",
+                "description":
+                    "With 'frontmatter_key': the value must equal this text (a list matches if one item does).",
+            ],
+            "limit": Paging.limitProperty(config),
+            "cursor": Paging.cursorProperty,
+        ])
+    ) { arguments in
+        try arguments.requireOnly([
+            "folder", "recursive", "tag", "frontmatter_key", "frontmatter_value", "limit", "cursor",
+        ])
+        let folder = try access.folder(try arguments.string("folder"))
+        let recursive =
+            try arguments.bool("recursive")
+            ?? (arguments.values["tag"] != nil || arguments.values["frontmatter_key"] != nil)
+        let tag = try arguments.string("tag")
+        let key = try arguments.string("frontmatter_key")
+        let value = try arguments.string("frontmatter_value")
+        if value != nil && key == nil { throw ToolError("'frontmatter_value' needs 'frontmatter_key'.") }
+        let paging = try Paging(arguments, configuration: config)
+        if !folder.isEmpty && access.isHidden(folder, isDirectory: true) {
+            throw ToolError("Folder not found: \(folder)")
+        }
+
+        let entries: [JSONValue]
+        if tag != nil || key != nil {
+            let filter = NoteFilter(folder: folder, recursive: recursive, tag: tag, key: key, value: value)
+            entries = try await filteredNotes(config, access, filter)
+        } else {
+            entries = try await folderEntries(config, access, folder: folder, recursive: recursive)
+        }
+        let (page, next) = paging.slice(entries)
+        return pageResult(page, next: next, extra: ["folder": .string(folder)])
+    }
+}
+
+/// Notes from the index that match the filters (locked notes cannot match: they are not indexed).
+private struct NoteFilter {
+    var folder: String
+    var recursive: Bool
+    var tag: String?
+    var key: String?
+    var value: String?
+}
+
+private func filteredNotes(_ config: Config, _ access: Access, _ filter: NoteFilter) async throws -> [JSONValue] {
+    let (folder, recursive, key, value) = (filter.folder, filter.recursive, filter.key, filter.value)
+    var notes: [IndexedNote]
+    if let tag = filter.tag {
+        notes = try await config.index.notes(taggedWith: tag)
+        if !folder.isEmpty { notes = notes.filter { VaultPath.isDescendant($0.path, of: folder) } }
+    } else {
+        notes = try await config.index.notes(inFolder: folder.isEmpty ? nil : folder)
+    }
+    notes = notes.filter { note in
+        guard access.canList(note.path) else { return false }
+        if !recursive {
+            let parent = VaultPath.normalized(VaultPath.parent(of: note.path))
+            guard parent == VaultPath.normalized(folder) else { return false }
+        }
+        if let key { return frontmatterMatches(note.frontmatterJSON, key: key, value: value) }
+        return true
+    }
+    return notes.map(noteEntry)
+}
+
+private func noteEntry(_ note: IndexedNote) -> JSONValue {
+    [
+        "type": "note", "path": .string(note.path), "name": .string(VaultPath.name(of: note.path)),
+        "title": .string(note.title), "modified": .string(note.modified.isoString), "size": .int(note.size),
+    ]
+}
+
+private func frontmatterMatches(_ json: String?, key: String, value: String?) -> Bool {
+    guard let json, let object = JSONValue.parse(Data(json.utf8))?.objectValue, let found = object[key] else {
+        return false
+    }
+    guard let value else { return true }
+    func matches(_ candidate: JSONValue) -> Bool {
+        switch candidate {
+        case .string(let text): text == value
+        case .int(let number): String(number) == value
+        case .double(let number): "\(number)" == value
+        case .bool(let flag): "\(flag)" == value
+        case .array(let items): items.contains(where: matches)
+        default: false
+        }
+    }
+    return matches(found)
+}
+
+/// The tree of the vault: subfolders, notes (titles from the index) and locked notes by name.
+private func folderEntries(
+    _ config: NoteToolsConfiguration, _ access: NoteAccess, folder: String, recursive: Bool
+) async throws -> [JSONValue] {
+    let tree = try config.vault.scan(subtree: folder)
+    guard let root = tree.root else { throw ToolError("Folder not found: \(folder)") }
+    var titles: [String: IndexedNote] = [:]
+    for note in try await config.index.notes(inFolder: folder.isEmpty ? nil : folder) {
+        titles[VaultPath.normalized(note.path)] = note
+    }
+    var entries: [JSONValue] = []
+    func visit(_ node: VaultNode) {
+        for child in node.children {
+            guard access.canList(child.path) else { continue }
+            switch child.kind {
+            case .directory:
+                if recursive {
+                    visit(child)
+                } else {
+                    entries.append(["type": "folder", "path": .string(child.path), "name": .string(child.name)])
+                }
+            case .file:
+                if NoteAccess.isLocked(child.path) {
+                    if child.name.lowercased().hasSuffix(".md.n62lock") {
+                        entries.append(["type": "locked", "path": .string(child.path), "name": .string(child.name)])
+                    }
+                } else if child.isNote {
+                    var entry: [String: JSONValue] = [
+                        "type": "note", "path": .string(child.path), "name": .string(child.name),
+                        "size": .int(Int(child.size)),
+                    ]
+                    if let modified = child.modified { entry["modified"] = .string(modified.isoString) }
+                    if let note = titles[VaultPath.normalized(child.path)] { entry["title"] = .string(note.title) }
+                    entries.append(.object(entry))
+                }
+            }
+        }
+    }
+    visit(root)
+    return entries
+}
