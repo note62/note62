@@ -64,6 +64,25 @@ private func makeController(_ text: String, selection: NSRange? = nil) -> (Edito
         #expect(!session.isDirty)
     }
 
+    @Test func deletingASelectedBracketIsNotABackspaceOfAPair() {
+        let (controller, session) = makeController("a()", selection: NSRange(location: 2, length: 1))
+        let allowed = controller.textView(
+            controller.textView, shouldChangeTextIn: NSRange(location: 2, length: 1), replacementText: "")
+        #expect(allowed)
+        #expect(controller.textView.text == "a()")
+        #expect(!session.isDirty)
+    }
+
+    @Test func anotherSessionForTheSameViewTakesOver() {
+        let (controller, first) = makeController("one")
+        let second = EditorSession(text: "two", clock: ManualClock())
+        controller.use(second)
+        #expect(controller.textView.text == "two")
+        let again = StringBuffer()
+        first.attach(again)
+        #expect(again.text == "one")
+    }
+
     @Test func shortcutsWrapTheSelection() {
         let (controller, _) = makeController("word", selection: NSRange(location: 0, length: 4))
         #expect(controller.textView.shortcutHandler?(KeyChord("b", .command)) == true)

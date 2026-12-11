@@ -42,7 +42,7 @@ public struct EditorConfiguration {
 /// fragments and the dispatch of commands.
 @MainActor
 final class EditorCore {
-    let session: EditorSession
+    private(set) var session: EditorSession
     let chrome: EditorChrome
     let highlight: HighlightController
     let fragmentFactory: FragmentFactory
@@ -121,6 +121,14 @@ final class EditorCore {
             }
         }
         return nil
+    }
+
+    /// Another session for the same view: the old one keeps the text of the view, the new one shows its own.
+    func rebind(to newSession: EditorSession, buffer: any EditorBuffer) {
+        guard newSession !== session else { return }
+        session.detach()
+        session = newSession
+        newSession.attach(buffer)
     }
 
     /// Remembers the selection for the chips (a chip shows its text while the caret is in it) and tells the

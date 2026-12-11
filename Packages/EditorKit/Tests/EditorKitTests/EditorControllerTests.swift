@@ -145,6 +145,22 @@ private func makeController(
         #expect(!secondSession.isDirty)
     }
 
+    @Test func anotherSessionForTheSameViewTakesOver() {
+        let (controller, first, _, _) = makeController("one")
+        controller.textView.insertText("!", replacementRange: NSRange(location: 3, length: 0))
+        let second = EditorSession(text: "two", clock: ManualClock())
+        controller.use(second)
+        #expect(controller.textView.string == "two")
+        #expect(!second.isDirty)
+        controller.textView.insertText("?", replacementRange: NSRange(location: 3, length: 0))
+        #expect(second.isDirty)
+        // The first session keeps what its view had.
+        let again = StringBuffer()
+        first.attach(again)
+        #expect(again.text == "one!")
+        #expect(first.isDirty)
+    }
+
     @Test func aNewLineWidthMovesTheInsets() {
         let (controller, _, _, _) = makeController("text")
         controller.textView.setFrameSize(NSSize(width: 2000, height: 600))

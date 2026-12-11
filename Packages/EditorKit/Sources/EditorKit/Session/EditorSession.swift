@@ -171,8 +171,14 @@ public final class EditorSession {
     /// The app wrote `request` to disk.
     public func didSave(_ request: SaveRequest) {
         guard request.generation == generation else { return }
-        baseline = request.text
         if inFlight == request { inFlight = nil }
+        if conflict != nil {
+            // The disk changed while the write was out: the conflict stands, the note stays unsaved, and
+            // `resolveConflict` decides what is saved next.
+            flushAfterSave = false
+            return
+        }
+        baseline = request.text
         if request.revision == revision {
             cancelTimers()
             setDirty(false)

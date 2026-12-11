@@ -110,6 +110,11 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         return string
     }
 
+    /// SwiftUI may give the same view another session.
+    func use(_ session: EditorSession) {
+        core.rebind(to: session, buffer: self)
+    }
+
     func update(configuration: EditorConfiguration, appearance: Appearance) {
         if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
         textView.isEditable = configuration.isEditable
@@ -264,6 +269,7 @@ public struct EditorView: NSViewRepresentable {
     }
 
     public func updateNSView(_ view: NSScrollView, context: Context) {
+        context.coordinator.controller?.use(session)
         context.coordinator.controller?.update(
             configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
     }

@@ -35,7 +35,7 @@ final class Recorder {
 
 // swiftlint:disable large_tuple
 @MainActor
-private func makeSession(
+func makeSession(
     _ text: String = "hello", delay: Duration = .seconds(1), maxDelay: Duration = .seconds(10)
 ) -> (EditorSession, StringBuffer, Recorder, ManualClock) {
     let clock = ManualClock()
@@ -49,7 +49,7 @@ private func makeSession(
 // swiftlint:enable large_tuple
 
 @MainActor
-private func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: String) {
+func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: String) {
     buffer.text += added
     session.userDidEdit()
 }
