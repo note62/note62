@@ -102,10 +102,25 @@ struct StreamingExchange: Sendable {
         _ http: HTTPRequest, redact key: String?, assembler: Assembler, deliver: (ProviderEvent) -> Void
     ) async throws {
         var assembler = assembler
-        let head: HTTPResponseHead
-        let body: AsyncThrowingStream<Data, any Error>
+        let (head, body) = try await send(http)
+
+        // A redirect is delivered as it is (the transport does not follow it, the key stays with the endpoint) and
+        // is an error like any other non-success status.
+        guard (200..<300).contains(head.statusCode) else {
+            let data = try await errorBody(body)
+            throw ProviderErrors.apiError(status: head.statusCode, headers: head.headers, body: data, redact: key)
+        }
+
+        var parser = SSEParser()
+        try await readStream(body, parser: &parser, assembler: &assembler, redact: key, deliver: deliver)
+        try Task.checkCancellation()
+        parser.finish()
+        for output in try assembler.finish() { deliver(output) }
+    }
+
+    private func send(_ http: HTTPRequest) async throws -> (HTTPResponseHead, AsyncThrowingStream<Data, any Error>) {
         do {
-            (head, body) = try await transport.send(http)
+            return try await transport.send(http)
         } catch let error as AgentError {
             throw error
         } catch is CancellationError {
@@ -113,25 +128,28 @@ struct StreamingExchange: Sendable {
         } catch {
             throw AgentError.network(String(describing: type(of: error)))
         }
+    }
 
-        // A redirect is delivered as it is (the transport does not follow it, the key stays with the endpoint) and
-        // is an error like any other non-success status.
-        guard (200..<300).contains(head.statusCode) else {
-            var data = Data()
-            do {
-                for try await chunk in body {
-                    data.append(chunk)
-                    if data.count > 64 * 1024 { break }
-                }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                // The status line is what counts.
+    /// The beginning of an error body (at most 64 KiB); a broken stream only shortens it.
+    private func errorBody(_ body: AsyncThrowingStream<Data, any Error>) async throws -> Data {
+        var data = Data()
+        do {
+            for try await chunk in body {
+                data.append(chunk)
+                if data.count > 64 * 1024 { break }
             }
-            throw ProviderErrors.apiError(status: head.statusCode, headers: head.headers, body: data, redact: key)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // The status line is what counts.
         }
+        return data
+    }
 
-        var parser = SSEParser()
+    private func readStream<Assembler: StreamAssembling>(
+        _ body: AsyncThrowingStream<Data, any Error>, parser: inout SSEParser, assembler: inout Assembler,
+        redact key: String?, deliver: (ProviderEvent) -> Void
+    ) async throws {
         var received = 0
         do {
             for try await chunk in body {
@@ -151,9 +169,6 @@ struct StreamingExchange: Sendable {
         } catch {
             throw AgentError.network(String(describing: type(of: error)))
         }
-        try Task.checkCancellation()
-        parser.finish()
-        for output in try assembler.finish() { deliver(output) }
     }
 }
 
