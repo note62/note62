@@ -28,7 +28,7 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 | `#tag` | fialový text (chip bez pozadí) |
 | `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený, dnes oranžový |
 | `!`, `!!`, `!!!` | oranžová až červená |
-| `- [ ]`, `- [@]`, `- [x]`, `- [-]` | značka zůstává viditelným textem: `[ ]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací kroužky jsou jen v [náhledu](04-nahled.md) |
+| `- [ ]`, `- [@]`, `- [x]`, `- [-]` | značka zůstává viditelným textem: `[ ]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací čtverečky jsou jen v [náhledu](04-nahled.md) |
 | callout `> [!warning]` | značka `[!warning]` a `>` v akcentové barvě, text běžný |
 | kód | monospace, blok bez pozadí; inline kód s jemným pozadím |
 | frontmatter | bez pozadí, šedé hodnoty, klíče fialově |

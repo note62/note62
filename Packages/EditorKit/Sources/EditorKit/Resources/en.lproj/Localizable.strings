@@ -15,3 +15,6 @@
 "date.repeat.month" = "Every month";
 "date.repeat.year" = "Every year";
 "date.hint" = "Arrows day and week, PgUp/PgDn month, Tab time, Enter inserts, Esc closes";
+"date.insert" = "Insert";
+"date.previousMonth" = "Previous month";
+"date.nextMonth" = "Next month";

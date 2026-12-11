@@ -16,6 +16,8 @@ final class EditorTextView: NSTextView {
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
     /// Takes files or an image that were pasted or dropped (at the range); returns `true` when it was used.
     var attachmentHandler: ((EditorAttachment, NSRange) -> Bool)?
+    /// An extra submenu of the context menu, made when the menu opens.
+    var contextMenuProvider: (@MainActor () -> EditorContextMenu?)?
 
     private static let specialKeys: [UInt16: String] = [36: "return", 76: "return", 48: "tab", 126: "up", 125: "down"]
 
@@ -58,6 +60,26 @@ final class EditorTextView: NSTextView {
         if plain, event.clickCount == 1, isEditable, selectedRange().length == 0 {
             plainClickHandler?(selectedRange().location)
         }
+    }
+
+    // MARK: Context menu
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard isEditable, let extra = contextMenuProvider?(), !extra.items.isEmpty
+        else { return menu }
+        let submenu = NSMenu(title: extra.title)
+        submenu.autoenablesItems = false
+        for item in extra.items {
+            let entry = ClosureMenuItem(title: item.title, handler: item.action)
+            entry.isEnabled = item.isEnabled
+            submenu.addItem(entry)
+        }
+        let parent = NSMenuItem(title: extra.title, action: nil, keyEquivalent: "")
+        parent.submenu = submenu
+        menu?.addItem(.separator())
+        menu?.addItem(parent)
+        return menu
     }
 
     // MARK: Attachments
@@ -116,6 +138,24 @@ final class EditorTextView: NSTextView {
     }
 }
 
+/// A menu item that runs a closure.
+@MainActor
+private final class ClosureMenuItem: NSMenuItem {
+    private let handler: @MainActor () -> Void
+
+    init(title: String, handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func fire() {
+        handler()
+    }
+}
+
 /// Owns the text view and everything around it. `EditorView` creates one per editor.
 @MainActor
 final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
@@ -171,6 +211,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
             self?.core.session.openLink(at: index, inNewTab: newTab) ?? false
         }
         textView.plainClickHandler = { [weak self] index in self?.showDatePopup(forClickAt: index) }
+        textView.contextMenuProvider = { [weak self] in self?.core.configuration.contextMenu?() }
         textView.registerForDraggedTypes([.fileURL, .png, .tiff])
         textView.attachmentHandler = { [weak self] payload, range in
             self?.insertAttachment(payload, replacing: range) ?? false
