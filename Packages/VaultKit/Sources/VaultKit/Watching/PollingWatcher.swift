@@ -66,6 +66,8 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
         self.tolerateMissingRoot = tolerateMissingRoot
     }
 
+    deinit { stop() }
+
     func start(_ handler: @escaping @Sendable ([VaultChange]) -> Void) throws {
         try start(sink: ChangeSink(handler), ownsSink: true)
     }

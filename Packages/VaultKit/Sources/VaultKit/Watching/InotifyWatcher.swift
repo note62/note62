@@ -38,6 +38,8 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     /// their own number and stop working (or are dropped) as soon as it no longer matches, even if the
     /// watcher was started again meanwhile; two inotify instances never mix their descriptors.
     private var generation = 0
+    /// Write end of the pipe that wakes the reader thread out of `poll` (the read end belongs to the thread).
+    private var wakeWrite: Int32 = -1
     private let worker = DispatchQueue(label: "note62.vaultkit.inotify")
     /// Polling that covers the whole vault once inotify cannot (watch limit reached, root replaced).
     private var fallback: PollingWatcher?
@@ -81,11 +83,25 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
             fd = -1
             throw error
         }
+        var pipeEnds: [Int32] = [-1, -1]
+        guard pipe(&pipeEnds) == 0 else {
+            let code = errno
+            teardownWatches()
+            close(descriptor)
+            fd = -1
+            throw VaultError.io(path: rootPath, message: "pipe failed: \(code)")
+        }
+        for end in pipeEnds { _ = fcntl(end, F_SETFD, FD_CLOEXEC) }
+        wakeWrite = pipeEnds[1]
         sink = ChangeSink(handler)
         running = true
         generation += 1
         let myGeneration = generation
-        let thread = Thread { [self] in readLoop(descriptor, generation: myGeneration) }
+        let wakeRead = pipeEnds[0]
+        let wakeEnd = pipeEnds[1]
+        let thread = Thread { [self] in
+            readLoop(descriptor, wakeRead: wakeRead, wakeWrite: wakeEnd, generation: myGeneration)
+        }
         thread.name = "note62.vaultkit.inotify-reader"
         thread.start()
     }
@@ -97,10 +113,14 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         sink = nil
         let poller = fallback
         fallback = nil
+        if wakeWrite >= 0 {
+            var byte: UInt8 = 1
+            _ = write(wakeWrite, &byte, 1)  // wakes the reader out of `poll` at once
+        }
         lock.unlock()
         poller?.stop()
         closingSink?.close()
-        // The reader thread notices `running == false`, closes the descriptor and exits.
+        // The reader thread notices `running == false`, closes the descriptors and exits.
     }
 
     // MARK: Watches (call with `lock` held)
@@ -156,13 +176,16 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
 
     // MARK: Reading
 
-    private func readLoop(_ descriptor: Int32, generation: Int) {
+    private func readLoop(_ descriptor: Int32, wakeRead: Int32, wakeWrite wakeEnd: Int32, generation: Int) {
         var buffer = [UInt8](repeating: 0, count: 256 * 1024)
         let headerSize = MemoryLayout<inotify_event>.size
         while isCurrent(generation) {
-            var pollDescriptor = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
-            let ready = poll(&pollDescriptor, 1, 200)
-            if ready <= 0 { continue }
+            var pollDescriptors = [
+                pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0),
+                pollfd(fd: wakeRead, events: Int16(POLLIN), revents: 0),
+            ]
+            let ready = poll(&pollDescriptors, 2, 1000)
+            if ready <= 0 || pollDescriptors[0].revents == 0 { continue }  // timeout, or only the wake pipe
             let count = read(descriptor, &buffer, buffer.count)
             if count <= 0 {
                 if errno == EINTR || errno == EAGAIN { continue }
@@ -197,6 +220,9 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
             fd = -1
         }
         close(descriptor)
+        if wakeWrite == wakeEnd { wakeWrite = -1 }
+        close(wakeRead)
+        close(wakeEnd)
         lock.unlock()
     }
 
