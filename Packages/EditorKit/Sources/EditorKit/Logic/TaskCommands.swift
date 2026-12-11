@@ -94,11 +94,11 @@ extension EditorCommands {
             return combined([replacement], in: text, selection: selection)
         }
         guard let current = state(of: Array(line.utf16)[box.lowerBound + 1]) else { return nil }
-        if current == .open || current == .inProgress,
-            let edit = completeRecurring(in: text, lineStart: parts.content.location, line: line, selection: selection,
-                today: context.today)
-        {
-            return edit
+        if current == .open || current == .inProgress {
+            let start = parts.content.location
+            let recurring = completeRecurring(
+                in: text, lineStart: start, line: line, selection: selection, today: context.today)
+            if let recurring { return recurring }
         }
         let target: TaskMarkerState = current == .open || current == .inProgress ? .done : .open
         let task = TaskLine(text: line, box: box, parts: parts)

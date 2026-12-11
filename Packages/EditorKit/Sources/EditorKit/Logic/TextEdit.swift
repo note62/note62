@@ -28,9 +28,10 @@ public struct TextEdit: Sendable, Equatable {
         var head = 0
         while head < limit, old.character(at: head) == new.character(at: head) { head += 1 }
         var tail = 0
-        while tail < limit - head, old.character(at: old.length - 1 - tail) == new.character(at: new.length - 1 - tail) {
-            tail += 1
+        func sameFromEnd(_ offset: Int) -> Bool {
+            old.character(at: old.length - 1 - offset) == new.character(at: new.length - 1 - offset)
         }
+        while tail < limit - head, sameFromEnd(tail) { tail += 1 }
         // Do not cut a surrogate pair in the middle.
         func isLow(_ unit: unichar) -> Bool { (0xDC00...0xDFFF).contains(unit) }
         if head > 0, head < new.length, isLow(new.character(at: head)) { head -= 1 }

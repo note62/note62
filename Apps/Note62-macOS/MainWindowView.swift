@@ -120,6 +120,10 @@ struct MainWindowView: View {
     private func connectLinks() {
         session.attachmentOpener = { path in AttachmentOpener.open(path, in: session) }
         session.createNoteSuggestionTitle = { String(localized: "Create note “\($0)”") }
+        var texts = TaskTexts()
+        texts.overdue = String(localized: "Overdue")
+        texts.today = String(localized: "Today")
+        session.taskTexts = texts
     }
 
     @ViewBuilder private var overlayPanel: some View {

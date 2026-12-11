@@ -152,7 +152,8 @@ import Testing
             Issue.record("a valid message is accepted")
             return
         }
-        #expect(path == "A/B.md" && line == 4 && source == "- [ ] a" && stamp == DocumentStamp(revision: 1, note: "N.md"))
+        #expect(
+            path == "A/B.md" && line == 4 && source == "- [ ] a" && stamp == DocumentStamp(revision: 1, note: "N.md"))
         #expect(parse(message("../B.md")) == nil)
         #expect(parse(message("/etc/hosts")) == nil)
         #expect(parse(message(5)) == nil)

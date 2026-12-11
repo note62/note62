@@ -22,7 +22,9 @@ extension VaultSession {
     /// an index the blocks stay as placeholders (they are not in the result).
     public func taskBlockViews(in text: String, now: Date = Date()) async -> [String: PreviewTaskView] {
         let blocks = TaskQueryBlock.find(in: text)
-        guard !blocks.isEmpty, let index, let context = TaskViewContext(now: now, timeZone: .current) else { return [:] }
+        guard !blocks.isEmpty, let index, let context = TaskViewContext(now: now, timeZone: .current) else {
+            return [:]
+        }
         let lines = Self.sourceLines(of: text)
         var views: [String: PreviewTaskView] = [:]
         for block in blocks {

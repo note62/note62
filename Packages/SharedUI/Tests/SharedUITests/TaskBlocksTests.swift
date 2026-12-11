@@ -26,7 +26,8 @@ import VaultKit
             """)
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
-        let note = "# Úkoly\n\n```tasks\nview: today\n```\n\n```tasks\nview: tag\ntag: kolo\n```\n\n```tasks\nview: nope\n```\n"
+        let note =
+            "# Úkoly\n\n```tasks\nview: today\n```\n\n```tasks\nview: tag\ntag: kolo\n```\n\n```tasks\nview: nope\n```\n"
         let views = await session.taskBlockViews(in: note)
         #expect(views.count == 3)
 

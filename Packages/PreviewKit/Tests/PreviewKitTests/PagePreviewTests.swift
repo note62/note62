@@ -346,8 +346,9 @@ import WebKit
                 PreviewTaskView.key(forBlock: "foo: 1"): PreviewTaskView(error: "unknown key"),
             ])
         try await harness.render("```tasks\n\(block)\n```\n\n```tasks\nfoo: 1\n```\n", note: "N.md")
-        let text = await harness.js(
-            "return [...document.querySelectorAll('.tasks-block')].map((b) => b.textContent).join('|')") as? String
+        let text =
+            await harness.js(
+                "return [...document.querySelectorAll('.tasks-block')].map((b) => b.textContent).join('|')") as? String
         #expect(text?.contains("Promazat řetěz") == true && text?.contains("every week") == true, "\(text ?? "")")
         #expect(text?.contains("unknown key") == true, "\(text ?? "")")
 
