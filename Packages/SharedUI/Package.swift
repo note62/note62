@@ -1,4 +1,5 @@
 // swift-tools-version: 6.0
+// ci: apple-only (AppKit/UIKit/WebKit/SwiftUI; not built on Linux, see scripts/packages.py)
 import PackageDescription
 
 let package = Package(
