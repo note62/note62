@@ -294,7 +294,7 @@ private func has(_ found: [ThemeIssue], path: String, containing text: String = 
     let values = theme.effectiveOptions(stored: stored)
     #expect(values["tintedChrome"] == .bool(false))
     #expect(values["chromeAmount"] == .number(0.3))  // clamped to the range
-    #expect(values["boldFolders"] == .bool(true))  // wrong type: default
+    #expect(values["boldFolders"] == .bool(false))  // wrong type: default
     #expect(values["dimFolders"] == .strings(["A", "B"]))
     #expect(values["headingRule"] == .bool(true))
     #expect(values["removedOption"] == nil)

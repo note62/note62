@@ -1,11 +1,40 @@
 # 09 – GUI
 
-Návrh hlavního okna pro Mac: [Note62 – macOS GUI (canvas)](https://claude.ai/artifact/EtFGLtXawbSy1k9J2iAybB). Zatím jen ve světlé verzi.
+Návrh hlavního okna pro Mac: [Note62 – macOS GUI (canvas)](https://claude.ai/artifact/EtFGLtXawbSy1k9J2iAybB). Zatím jen ve světlé verzi, tmavá je odvozená z tokenů (akcent `#3B82F6`).
+
+**Reference v repu:** [`design/hlavni-okno.html`](design/hlavni-okno.html) je samostatná HTML maketa světlého okna 1440×900 s ukázkovými daty (otevři v prohlížeči). Hodnoty níže jsou z ní. Výsledek v aplikaci: ![Hlavní okno, světlé](screenshots/mac-hlavni-okno.png) ![Hlavní okno, tmavé](screenshots/mac-hlavni-okno-tmave.png)
+
+### Logo a ikona
+
+Oficiální vektorové logo a ikona jsou v [`Brand/`](../Brand/): `note62-logo.svg` (světlé), `note62-logo-dark.svg` (tmavé), `note62-logo-mono.svg` (jednobarevné) a `note62-icon.svg` (ikona aplikace: bílý zaoblený čtverec s modrým kruhem). Překrývání písmen a puntíku je záměr a přesná podoba je dána křivkami, takže se logo nikdy nesází písmem. V aplikaci pro Mac je logo vektorový asset `Logo` (Preserve Vector Data, varianta pro tmavý režim) v `Apps/Note62-macOS/Assets.xcassets`, ikony `AppIcon` jsou vyrenderované z `note62-icon.svg` (Mac v mřížce 824 pt, iOS plný opaque čtverec 1024) pomocí `rsvg-convert`.
+
+### Přesné hodnoty návrhu (světlá verze)
+
+| Část | Hodnoty |
+| --- | --- |
+| Akcent | `#1F6FEB` (tmavý `#3B82F6`) |
+| Písma | UI 12–13 px, editor 13,5 px / řádek 24 px (maketa kreslí Inter a JetBrains Mono; aplikace žádné písmo nepřibaluje: UI je systémové, editor výchozí monospace, viz [14](14-temata.md)), logo je vektor z `Brand/` (písmena vysoká 24 px) |
+| Lišta okna | výška 52, pozadí `#F6F7F9`, dole linka `#E4E7EC`; vlevo semafor, logo, přepínač panelu, zpět / vpřed (30×30, poloměr 7), drobečková navigace 13 px (`#5B6270`, poslední část `#111` tučně 600) |
+| Hledání | 240×32, poloměr 9, ohraničení `#DDE1E7`, odznak `⌘K` 11,5 px |
+| Přepínač režimu | pozadí `#E9ECF1`, vnitřní okraj 3, poloměr 9; vybraný segment bílý se stínem, výška 26, 12,5 px |
+| Synchronizace | pilulka výška 30, zelená `#EAF7EE` / text `#1E6B3A` / puntík `#22A355` |
+| Tlačítko Agent | výška 32, poloměr 9, pozadí akcent, bílý text 13 px / 600 |
+| Levý panel | šířka 248 až 280 v maketě (v aplikaci výchozí 264 a tažením 200 až 420), pozadí `#F6F7F9`, vnitřní okraj 14/10, mezery mezi sekcemi 18, vpravo linka `#E4E7EC` |
+| Přepínač vaultu | výška 38, poloměr 9, bílý, čtvereček 22 (`#111`, bílé písmeno 11 px) + název 13 px / 600 |
+| Nadpis sekce | 11 px / 600, `letter-spacing: 0,06 em`, velká písmena, `#5B6270` |
+| Řádek panelu | výška 28, poloměr 7, 13 px; aktivní `#E8F0FE`, text `#0F3F8C` tučně, modrý puntík 7 px; počty 12 px `#5B6270`, po termínu `#B2382A` 600 |
+| Značky pohledů | Dnes modrý puntík `#1F6FEB`, Po termínu `#D94A38`, Rozpracované půl kroužku (akcent), Nadcházející kroužek `#9AA1AD` |
+| Karty | pruh výška 38, pozadí `#FBFBFC`, dole linka; aktivní karta výška 31, bílá, okraj `#E4E7EC`, poloměr 8 8 0 0, 12,5 px / 600, puntík 6 px; ostatní `#5B6270` |
+| Editor | okraje 28 (nahoře) a 48 (po stranách), text `#1F2329`, značky Markdownu `#9AA1AD`, frontmatter `#6B7280` s klíči `#7A4FC9`, nadpis 15 px tučně, hotový úkol `#8A919C` přeškrtnutě, datum `#1A5BC4` na `#E8F0FE` (poloměr 5), priorita `#C2410C`, tag `#7A4FC9`, wikilink `#1A5BC4` |
+| Stavový řádek | výška 30, nahoře linka, 11,5 px `#5B6270`: Markdown, počet slov, řádek a sloupec, vpravo Uloženo |
+| Panel agenta | šířka 320 až 380 v maketě (v aplikaci výchozí 340 a tažením 240 až 480), pozadí `#FBFBFC`, vlevo linka, hlavička výška 52 |
+
+Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem editoru (`ChromePalette` v aplikaci) je bere z jeho tokenů, takže ho mění i jiná témata a akcent.
 
 ## Vizuální styl
 
 - Akcent `#1F6FEB` (tmavý režim `#3B82F6`). Modrý puntík se opakuje v logu, u výběru, aktivní karty, agenta a kontextu.
-- Písma: Inter pro UI (návrh – alternativa je systémové SF Pro, které lépe sedí k nativním prvkům), JetBrains Mono pro editor, Barlow Condensed jen v logu.
+- Písma: aplikace nepřibaluje žádné. UI je systémové písmo (SF Pro), editor výchozí neproporcionální písmo (SF Mono na Macu, systémový monospace na iOS). Rodinu pro UI, editor a náhled nastavuje téma (`fonts.ui`, `fonts.editor`, `fonts.preview`; písmo, které v systému není, se nahradí výchozím), velikost a výška řádku jsou nastavení aplikace. Logo se nesází písmem, je to oficiální vektor (`Brand/`, viz níže).
 - Světlý i tmavý režim podle systému, volitelně vynucený. Celý vzhled určuje téma, viz [14 – Témata](14-temata.md).
 - Standardní systémové prvky (toolbar, sidebar, sheety), aby aplikace vypadala nativně v aktuálním systému. Vlastní vzhled jen pro editor, chipy a panel agenta.
 
@@ -13,8 +42,8 @@ Návrh hlavního okna pro Mac: [Note62 – macOS GUI (canvas)](https://claude.ai
 
 ### Okno
 
-- Tři sloupce: levý panel (240 pt), střed, panel agenta (340 pt, skrývatelný ⌘⇧A). Implementace: `NavigationSplitView` (levý panel + střed) s `.inspector` pro panel agenta. Pod nimi běží `NSSplitViewController`, takže okno má sjednocenou lištu, přepínač panelu, šířky sloupců i obnovu stavu jako nativní okno, a stejný kód jde použít na iPadu. Vlastní `NSSplitViewController` přijde, až bude potřeba něco, co SwiftUI nenabídne (například karty nad editorem).
-- Horní lišta sjednocená s titulkem okna: skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (⌘K), přepínač Editor / Náhled / Vedle sebe, stav synchronizace, tlačítko Agent.
+- Tři sloupce: levý panel (výchozí 264 pt, skrývatelný ⌃⌘S), střed, panel agenta (výchozí 340 pt, skrývatelný ⌘⇧A). Implementace: vlastní lišta okna a `HStack` s levým panelem, středem a pravým panelem. Okno nemá systémový titulek ani toolbar (`WindowChrome`: průhledný titulek, obsah pod něj, semafor uprostřed lišty), protože návrh má vlastní lištu a panely, které systémový toolbar a sidebar nenabídnou. Šířku obou panelů mění tažení dělítka (`PanelDivider`: kurzor pro změnu šířky, levý panel 200 až 420 pt, pravý 240 až 480 pt); dvojklik na dělítko vrátí výchozí šířku, VoiceOver ji upravuje po 16 pt. Šířky se pamatují pro celou aplikaci (`UserDefaults`), skrytí panelu je nemění. iPad si vezme `NavigationSplitView`.
+- Horní lišta (52 pt, `TopBarView`): logo, skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (klik nebo ⌘K), přepínač Editor / Náhled / Vedle sebe, stav synchronizace (zatím šedé „Synchronizace vypnuta“, služba neexistuje), tlačítko Agent.
 - Vlastní karty nad editorem (ne systémové karty oken). Klik v levém panelu nahradí aktuální kartu, pokud není připnutá, ⌘-klik otevře novou kartu.
 - Více oken (⌘⇧N nové okno) a poznámka v samostatném okně (dvojklik na kartu).
 - Režim soustředění (⌃⌘F): skryje panely, celá obrazovka, jen editor.
@@ -24,7 +53,7 @@ Návrh hlavního okna pro Mac: [Note62 – macOS GUI (canvas)](https://claude.ai
 Stav okna a stromu drží view modely v `SharedUI` (`AppModel`: vault a seznam vaultů, `VaultSession`: strom, rozbalení, výběr, otevřená poznámka, reakce na `VaultWatcher`). Sken a čtení souborů běží mimo hlavní vlákno, strom se zobrazuje jako plochý seznam viditelných řádků (rozbalují se jen otevřené složky), takže vault s 10 000 poznámkami nezasekne okno. Strom ukazuje složky a poznámky `.md`; ostatní soubory a ignorované položky (`.trash`, `.note62`, `ignore` v `settings.json`) ne. Řazení: složky první, potom názvy podle přirozeného pořadí (`2` před `10`).
 
 1. Výběr vaultu (menu s vaulty, „Otevřít složku…“, „Nový vault…“).
-2. Pohledy na úkoly s počty: Dnes, Po termínu, Rozpracované, Nadcházející.
+2. Pohledy na úkoly s počty: Dnes, Po termínu, Rozpracované, Nadcházející. Počty jsou z indexu úkolů (`VaultSession.taskCounts`, dotazy `today` / `overdue` / `in-progress` / `upcoming` z [07](07-ukoly.md); „Dnes“ počítá jen úkoly s dnešním termínem). Pohledy úkolů zatím v aplikaci nejsou, řádky počty jen ukazují.
 3. Kalendář denních poznámek (sbalitelný).
 4. Oblíbené (připnuté poznámky a složky).
 5. Strom složek. Přetažení = přesun s úpravou odkazů. Kontextové menu: nová poznámka, nová složka, přejmenovat, zobrazit ve Finderu, kopírovat odkaz, přesunout do koše.
@@ -134,7 +163,7 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 - Otevřená poznámka je `OpenNote` v `SharedUI`: drží `EditorSession`, ukládá přes `Vault.writeNote` (atomicky, mimo hlavní vlákno; 1 s po poslední úpravě, nejdéle po 10 s psaní) a při přepnutí poznámky, zavření okna, ukončení aplikace a při přechodu aplikace do pozadí zapisuje neuložené změny hned. ⌘S uloží ihned. V liště se ukáže „Ukládání…“ nebo „Neuloženo“ (po chybě zápisu se zápis opakuje).
 - Změna souboru na disku (watcher) se načte a sloučí do editoru, když nejsou neuložené změny; jinak se zobrazí dialog „Poznámka se změnila na disku“: *Ponechat moji verzi* (další uložení přepíše disk) nebo *Načíst z disku*. Ozvěna vlastního zápisu (soubor se při zápisu normalizuje) se za změnu nebere.
 - Přepínač Editor / Náhled / Vedle sebe je v liště, ⌘E přepíná editor ↔ náhled, ⌘⇧E vedle sebe. Editor zůstává v okně i v režimu Náhled (jen skrytý), aby se nezahodila historie zpět a neuložený text. Režim se pamatuje pro okno, ne pro kartu.
-- Náhled dostává text z editoru po každé úpravě (PreviewKit ho zpožďuje a posílá jen změny). Klik na kroužek úkolu přepne úkol v editoru jako uživatelskou úpravu (jde vrátit zpět), klik na odkaz otevře poznámku ve vaultu (cíl se hledá podle docs/02: přesná cesta, název souboru, nejbližší ve stromu; aliasy čekají na index), dvojklik přepne do editoru, externí odkazy jdou do prohlížeče.
+- Náhled dostává text z editoru po každé úpravě (PreviewKit ho zpožďuje a posílá jen změny). Klik na kroužek úkolu v náhledu přepne úkol v editoru jako uživatelskou úpravu (jde vrátit zpět), klik na odkaz otevře poznámku ve vaultu (cíl se hledá podle docs/02: přesná cesta, název souboru, nejbližší ve stromu; aliasy čekají na index), dvojklik přepne do editoru, externí odkazy jdou do prohlížeče.
 - Barvy obou částí, export a akcent aplikace určuje téma z ThemeKitu, viz „Témata (Mac)“ níže.
 - Zatím chybí synchronizace posunu v režimu Vedle sebe (EditorKit nevystavuje pozici posunu) a umístění kurzoru na řádek po dvojkliku v náhledu.
 
@@ -186,7 +215,7 @@ Logika je v `SharedUI` (`VaultSession+Links`, `VaultSession+Refactor`, `Refactor
 
 ## Přístupnost
 
-- VoiceOver popisky u chipů a kroužků úkolů („Úkol otevřený, termín zítra 9:30, priorita vysoká“).
+- VoiceOver popisky u chipů a kroužků úkolů (v náhledu) („Úkol otevřený, termín zítra 9:30, priorita vysoká“).
 - Dynamic Type na iOS, zvětšení písma editoru na Macu ⌘+ / ⌘−.
 - Ovládání bez myši: všechny akce v menu a paletě příkazů.
 - Kontrast barev chipů ověřit podle WCAG AA ve světlém i tmavém režimu.

@@ -77,7 +77,7 @@ final class EditorTextView: UITextView {
 
 /// Owns the text view and everything around it. `EditorView` creates one per editor.
 @MainActor
-final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, EditorBuffer {
+final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
     let textView: EditorTextView
     let core: EditorCore
     private var isApplying = false
@@ -110,9 +110,6 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
             }
             return url.absoluteString
         }
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
-        tap.delegate = self
-        textView.addGestureRecognizer(tap)
         applyStyle()
         session.attach(self)
     }
@@ -192,19 +189,6 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         return run(command)
     }
 
-    /// The selection before the touch: the tap of the text view moves the caret, a tap on a task circle must not.
-    private var selectionBeforeTouch = NSRange(location: 0, length: 0)
-
-    @objc private func tapped(_ gesture: UITapGestureRecognizer) {
-        guard textView.isEditable, gesture.state == .ended, let index = hitIndex(at: gesture.location(in: textView)),
-            let box = core.checkboxStart(near: index), let edit = core.taskToggleEdit(boxStart: box)
-        else { return }
-        apply(edit, keeping: selectionBeforeTouch)
-        let kept = textView.selectedRange
-        // The tap of the text view itself comes later and moves the caret; put it back.
-        Task { @MainActor [weak self] in self?.textView.selectedRange = kept }
-    }
-
     /// The character index under `point` (in the coordinates of the text view), from the layout fragments.
     /// `closestPosition(to:)` is not used: with this layout it returned the end of the document (ADR 0001).
     func hitIndex(at point: CGPoint) -> Int? {
@@ -223,18 +207,6 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
             return base + line.characterIndex(for: inLine)
         }
         return nil
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        selectionBeforeTouch = textView.selectedRange
-        return true
-    }
-
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-    ) -> Bool {
-        true
     }
 
     // MARK: UITextViewDelegate

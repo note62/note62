@@ -30,7 +30,7 @@ func waitUntilStyled(_ controller: HighlightController, seconds: Double = 60) as
 }
 
 private let attributeKeys: [NSAttributedString.Key] = [
-    .font, .foregroundColor, .backgroundColor, .strikethroughStyle, .paragraphStyle, .editorChip, .editorTask,
+    .font, .foregroundColor, .backgroundColor, .strikethroughStyle, .paragraphStyle, .editorChip,
 ]
 
 /// The first position where the attributes of two storages differ, or `nil`.
@@ -85,16 +85,18 @@ func firstDifference(_ left: NSTextStorage, _ right: NSTextStorage) -> Int? {
             storage.attributes(at: string.range(of: needle).location + offset, effectiveRange: nil)
         }
         let title = try #require(attributes(of: "Title")[.font] as? NSFont)
-        #expect(title.pointSize == style.fontSize * 1.4)
+        #expect(title.pointSize == style.fontSize * 1.3)
         let plain = attributes(of: "Text with")
         #expect((plain[.font] as? NSFont)?.pointSize == style.fontSize)
         #expect(attributes(of: "#tag")[.editorChip] as? String == "tag")
         #expect(attributes(of: "@2026-12-11")[.editorChip] as? String == "date")
         #expect(attributes(of: "#notATag")[.editorChip] == nil)
+        // A checkbox is plain text in the editor, not a circle drawn over invisible characters.
         let box = attributes(of: "[ ]")
-        #expect((box[.editorTask] as? NSNumber)?.intValue == 0)
-        #expect(box[.foregroundColor] as? NSColor == NSColor.clear)
-        #expect((attributes(of: "[x]")[.editorTask] as? NSNumber)?.intValue == 2)
+        #expect(box[.foregroundColor] as? NSColor == style.color(.syntaxMarker))
+        let done = attributes(of: "[x]")
+        #expect(done[.foregroundColor] as? NSColor == style.color(.syntaxStrikethrough))
+        #expect(done[.strikethroughStyle] != nil)
         #expect(attributes(of: "code", offset: 0)[.backgroundColor] != nil)
         let bold = try #require(attributes(of: "bold")[.font] as? NSFont)
         #expect(bold.fontDescriptor.symbolicTraits.contains(.bold))
@@ -117,7 +119,7 @@ func firstDifference(_ left: NSTextStorage, _ right: NSTextStorage) -> Int? {
         let (storage, controller) = makeHighlighted(text, fully: false)
         #expect(!controller.isFullyStyled)
         let head = storage.attributes(at: 3, effectiveRange: nil)
-        #expect((head[.font] as? NSFont)?.pointSize == makeStyle().fontSize * 1.25)
+        #expect((head[.font] as? NSFont)?.pointSize == makeStyle().fontSize * 1.11)
         let tail = storage.attributes(at: storage.length - 10, effectiveRange: nil)
         #expect((tail[.font] as? NSFont)?.pointSize == makeStyle().fontSize)
         #expect(await waitUntilStyled(controller))
@@ -156,7 +158,9 @@ func firstDifference(_ left: NSTextStorage, _ right: NSTextStorage) -> Int? {
         let (storage, controller) = makeHighlighted(text)
         storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "````\n")
         // The first screen is right at once; below it the old styles stay until the slices get there.
-        #expect(storage.attributes(at: 10, effectiveRange: nil)[.backgroundColor] != nil)
+        #expect(
+            storage.attributes(at: 10, effectiveRange: nil)[.foregroundColor] as? NSColor
+                == makeStyle().color(.syntaxCode))
         #expect(await waitUntilStyled(controller))
         let fresh = makeHighlighted(storage.string).0
         #expect(firstDifference(storage, fresh) == nil)

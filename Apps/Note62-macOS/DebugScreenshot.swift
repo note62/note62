@@ -82,11 +82,19 @@ enum DebugScreenshot {
         (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap { webViews(in: $0) }
     }
 
+    /// The window is drawn offscreen, where the scroll pockets of the title bar (the system's edge effect under the
+    /// top bar) come out as a white wash over the tab bar; they are left out of the picture.
+    private static func hidePockets(in view: NSView) {
+        if String(describing: type(of: view)).contains("Pocket") { view.isHidden = true }
+        for sub in view.subviews { hidePockets(in: sub) }
+    }
+
     private static func capture(to path: String) async {
         guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }),
-            let frameView = window.contentView?.superview,
-            let base = snapshot(frameView, background: .windowBackgroundColor)
+            let frameView = window.contentView?.superview
         else { return }
+        hidePockets(in: frameView)
+        guard let base = snapshot(frameView, background: .windowBackgroundColor) else { return }
         // A web view is not drawn by `displayIgnoringOpacity`: its own snapshot is put over the window.
         var snapshots: [(NSImage, NSRect)] = []
         for web in webViews(in: frameView) where !web.isHidden && web.bounds.width > 10 {
