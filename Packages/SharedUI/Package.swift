@@ -8,10 +8,16 @@ let package = Package(
         .library(name: "SharedUI", targets: ["SharedUI"])
     ],
     dependencies: [
-        .package(path: "../VaultKit")
+        .package(path: "../VaultKit"),
+        .package(path: "../EditorKit"),
     ],
     targets: [
-        .target(name: "SharedUI", dependencies: [.product(name: "VaultKit", package: "VaultKit")]),
+        .target(
+            name: "SharedUI",
+            dependencies: [
+                .product(name: "VaultKit", package: "VaultKit"),
+                .product(name: "EditorKit", package: "EditorKit"),
+            ]),
         .testTarget(name: "SharedUITests", dependencies: ["SharedUI"]),
     ]
 )

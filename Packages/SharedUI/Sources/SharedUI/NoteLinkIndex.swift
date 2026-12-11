@@ -1,0 +1,101 @@
+import Foundation
+import VaultKit
+
+/// Where a `[[link]]` points.
+public struct NoteLinkTarget: Hashable, Sendable {
+    /// Vault-relative path of the note.
+    public let path: String
+    /// Several notes matched at the same distance.
+    public let isAmbiguous: Bool
+
+    public init(path: String, isAmbiguous: Bool = false) {
+        self.path = path
+        self.isAmbiguous = isAmbiguous
+    }
+}
+
+/// Resolves link targets against the notes of the tree (docs/02: exact path, then unique file name, with
+/// several matches the nearest note by folder distance; case and Unicode normalization are ignored, an exact
+/// match of the case wins). Aliases need the index and are not covered yet.
+public struct NoteLinkIndex: Sendable {
+    private struct Entry: Sendable {
+        let path: String
+        let folders: [String]
+    }
+
+    /// Note paths by file name without extension (folded).
+    private var byName: [String: [Entry]] = [:]
+    /// Note paths by the whole path without extension (folded).
+    private var byPath: [String: Entry] = [:]
+
+    public init(root: TreeItem) {
+        func visit(_ item: TreeItem) {
+            if item.kind == .note {
+                let stem = (item.id as NSString).deletingPathExtension
+                let entry = Entry(path: item.id, folders: Array(VaultPath.components(item.id).dropLast()))
+                byName[Self.fold((item.name as NSString).deletingPathExtension), default: []].append(entry)
+                byPath[Self.fold(stem)] = entry
+            }
+            item.children.forEach(visit)
+        }
+        visit(root)
+    }
+
+    private static func fold(_ text: String) -> String {
+        text.precomposedStringWithCanonicalMapping.lowercased()
+    }
+
+    /// The note a target written in `note` points to; `nil` when nothing matches.
+    public func resolve(_ target: String, from note: String) -> NoteLinkTarget? {
+        var name = target.trimmingCharacters(in: .whitespaces)
+        if name.lowercased().hasSuffix(".md") { name = String(name.dropLast(3)) }
+        guard !name.isEmpty else { return nil }
+        let key = Self.fold(name)
+        if let exact = byPath[key] { return NoteLinkTarget(path: exact.path) }
+        guard let candidates = byName[Self.fold((name as NSString).lastPathComponent)] else { return nil }
+        // `Folder/Name`: only notes whose path ends with it.
+        let suffix = "/" + key
+        let matching = name.contains("/") ? candidates.filter { Self.fold(($0.path as NSString).deletingPathExtension).hasSuffix(suffix) } : candidates
+        guard !matching.isEmpty else { return nil }
+        if matching.count == 1 { return NoteLinkTarget(path: matching[0].path) }
+        let from = Array(VaultPath.components(note).dropLast())
+        let ranked = matching.map { ($0, Self.distance(from, $0.folders)) }.sorted { $0.1 < $1.1 }
+        let best = ranked[0]
+        let tie = ranked.count > 1 && ranked[1].1 == best.1
+        // Among the nearest ones, a single exact match of the case wins.
+        if tie {
+            let written = (name as NSString).lastPathComponent
+            let exact = ranked.filter {
+                $0.1 == best.1 && (($0.0.path as NSString).lastPathComponent as NSString).deletingPathExtension == written
+            }
+            if exact.count == 1 { return NoteLinkTarget(path: exact[0].0.path) }
+        }
+        return NoteLinkTarget(path: best.0.path, isAmbiguous: tie)
+    }
+
+    /// Steps up from `from` to the common ancestor plus steps down to `to`.
+    static func distance(_ from: [String], _ to: [String]) -> Int {
+        var common = 0
+        while common < from.count, common < to.count, from[common] == to[common] { common += 1 }
+        return (from.count - common) + (to.count - common)
+    }
+
+    /// Every target a note could be written as, resolved from `note`: file names and paths, as written and in
+    /// lower case. This is what the preview needs up front (it never searches the vault itself).
+    public func targets(from note: String) -> [String: NoteLinkTarget] {
+        var result: [String: NoteLinkTarget] = [:]
+        for (_, entries) in byName {
+            for entry in entries {
+                let stem = (entry.path as NSString).deletingPathExtension
+                let name = (stem as NSString).lastPathComponent
+                for key in [name, name.lowercased()] where result[key] == nil {
+                    result[key] = resolve(name, from: note)
+                }
+                for key in [stem, stem.lowercased()] where result[key] == nil {
+                    result[key] = NoteLinkTarget(path: entry.path)
+                }
+            }
+        }
+        return result
+    }
+}

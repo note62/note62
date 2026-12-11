@@ -28,6 +28,14 @@ public enum NoteFailure: Error, Equatable, Sendable {
         default: self = .other((error as NSError).localizedDescription)
         }
     }
+
+    /// The system description of the failure (the app shows its own localized text for the known cases).
+    var message: String {
+        switch self {
+        case .other(let message): message
+        default: String(describing: self)
+        }
+    }
 }
 
 /// What the middle column shows.
@@ -59,6 +67,8 @@ public final class VaultSession {
     /// Selected sidebar item (a folder or a note).
     public private(set) var selection: String?
     public private(set) var note: NoteState = .none
+    /// The note in the editor (text, saving, conflicts); `nil` while no note is loaded.
+    public private(set) var openNote: OpenNote?
     /// True until the first scan is done.
     public private(set) var isLoading = true
     /// Set when the vault could not be scanned (the folder was moved away, ...).
@@ -67,6 +77,7 @@ public final class VaultSession {
     public private(set) var watcherFailed = false
 
     private let backend: VaultWatchBackend
+    private let autosaveDelay: Duration
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored private var noteTask: Task<Void, Never>?
@@ -74,10 +85,14 @@ public final class VaultSession {
     /// Keeps security-scoped access to the vault folder open as long as the session lives.
     @ObservationIgnored private let scope: SecurityScope?
 
-    public init(vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic) {
+    public init(
+        vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
+        autosaveDelay: Duration = .seconds(1)
+    ) {
         self.vault = vault
         self.scope = scope
         self.backend = watcherBackend
+        self.autosaveDelay = autosaveDelay
         self.root = .emptyRoot(name: vault.name)
     }
 
@@ -108,8 +123,10 @@ public final class VaultSession {
         }
     }
 
-    /// Stops the watcher and cancels pending reads. The session is not usable afterwards.
+    /// Stops the watcher and cancels pending reads; unsaved changes of the open note are written first. The
+    /// session is not usable afterwards.
     public func stop() {
+        openNote?.close()
         watchTask?.cancel()
         watchTask = nil
         noteTask?.cancel()
@@ -187,7 +204,7 @@ public final class VaultSession {
     public func select(_ path: String?) {
         selection = path
         guard let path, let item = root.item(at: path), item.kind == .note else { return }
-        openNote(path)
+        startOpening(path)
     }
 
     /// Expands all folders above `path` and selects it (used by the breadcrumb and by reopening a note).
@@ -223,10 +240,28 @@ public final class VaultSession {
         return result
     }
 
-    private func openNote(_ path: String) {
+    /// Writes the unsaved changes of the open note now (the app is quitting, the window closes).
+    public func saveOpenNote() {
+        openNote?.flushNow()
+    }
+
+    private func startOpening(_ path: String) {
         if note.path == path, case .loaded = note { return }
+        closeOpenNote()
         note = .loading(path: path)
         loadNote(path)
+    }
+
+    private func closeOpenNote() {
+        openNote?.close()
+        openNote = nil
+    }
+
+    /// A note that is not readable any more keeps its editor while it has unsaved changes (they must not be
+    /// lost), otherwise the editor goes away.
+    private func noteBecameUnreadable(_ path: String) {
+        if let current = openNote, current.path == path, current.isDirty { return }
+        closeOpenNote()
     }
 
     /// Reads the note off the main thread. A read that finishes after another note was opened is dropped.
@@ -239,8 +274,17 @@ public final class VaultSession {
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
             switch result {
-            case .success(let text): self.note = .loaded(path: path, text: text)
-            case .failure(let failure): self.note = .failed(path: path, failure)
+            case .success(let text):
+                self.note = .loaded(path: path, text: text)
+                if let current = self.openNote, current.path == path {
+                    current.diskDidChange(text)
+                } else {
+                    self.closeOpenNote()
+                    self.openNote = OpenNote(vault: vault, path: path, text: text, autosaveDelay: self.autosaveDelay)
+                }
+            case .failure(let failure):
+                self.note = .failed(path: path, failure)
+                self.noteBecameUnreadable(path)
             }
         }
     }
@@ -266,6 +310,7 @@ public final class VaultSession {
             if root.item(at: open) == nil, note.path == open {
                 noteTask?.cancel()
                 note = .failed(path: open, .notFound)
+                noteBecameUnreadable(open)
             } else if outcome.affects(open) {
                 loadNote(open)
             }

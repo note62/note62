@@ -1,0 +1,128 @@
+import EditorKit
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+@MainActor
+private func editingSession(_ folder: TempFolder) async throws -> VaultSession {
+    let vault = try Vault.open(at: folder.url)
+    let session = VaultSession(vault: vault, watcherBackend: .polling(interval: 0.1), autosaveDelay: .milliseconds(60))
+    await session.start()
+    return session
+}
+
+@MainActor
+private func openAndAttach(_ session: VaultSession, _ path: String) async -> (OpenNote, FakeBuffer)? {
+    session.select(path)
+    guard await eventually({ session.openNote?.path == path }), let note = session.openNote else { return nil }
+    let buffer = FakeBuffer()
+    note.editor.attach(buffer)
+    return (note, buffer)
+}
+
+@MainActor
+@Suite struct VaultSessionEditingTests {
+    @Test func selectingANoteCreatesTheEditorModel() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
+        #expect(buffer.text == "# A\n")
+        #expect(note.text == "# A\n")
+    }
+
+    @Test func switchingNotesSavesTheChangesOfTheFirst() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        try folder.write("B.md", "# B\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
+        buffer.type(" edited", in: note)
+        session.select("B.md")
+        // Written before the other note is even loaded.
+        #expect(try String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8) == "# A\n edited\n")
+        #expect(await eventually { session.openNote?.path == "B.md" })
+        #expect(session.openNote !== note)
+    }
+
+    @Test func stoppingTheSessionSavesTheChanges() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let vault = try Vault.open(at: folder.url)
+        let session = VaultSession(vault: vault, watcherBackend: .polling(interval: 0.1), autosaveDelay: .seconds(60))
+        await session.start()
+        let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
+        buffer.type("!", in: note)
+        session.stop()
+        #expect(try String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8) == "# A\n!\n")
+    }
+
+    @Test func aChangeFromOutsideReachesTheEditor() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
+        try folder.write("A.md", "# A\nfrom outside\n")
+        #expect(await eventually { buffer.text == "# A\nfrom outside\n" })
+        #expect(note.conflict == nil)
+    }
+
+    @Test func aChangeFromOutsideDuringEditingIsAConflict() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let vault = try Vault.open(at: folder.url)
+        let session = VaultSession(vault: vault, watcherBackend: .polling(interval: 0.1), autosaveDelay: .seconds(60))
+        await session.start()
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
+        buffer.type("mine", in: note)
+        try folder.write("A.md", "# A\ntheirs\n")
+        #expect(await eventually { note.conflict != nil })
+        note.resolveConflict(.useDisk)
+        #expect(buffer.text == "# A\ntheirs\n")
+    }
+
+    @Test func ourOwnSaveDoesNotComeBackAsAConflict() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
+        buffer.type("one", in: note)
+        #expect(await eventually { note.status == .saved })
+        buffer.type("two", in: note)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(note.conflict == nil)
+        #expect(await eventually { note.status == .saved })
+        #expect(buffer.text == "# A\nonetwo")
+    }
+
+    @Test func aDeletedNoteWithUnsavedChangesKeepsItsEditor() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let vault = try Vault.open(at: folder.url)
+        let session = VaultSession(vault: vault, watcherBackend: .polling(interval: 0.1), autosaveDelay: .seconds(60))
+        await session.start()
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
+        buffer.type("keep me", in: note)
+        try folder.remove("A.md")
+        #expect(await eventually { session.note == .failed(path: "A.md", .notFound) })
+        #expect(session.openNote === note)
+    }
+
+    @Test func aDeletedCleanNoteLosesItsEditor() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        _ = try #require(await openAndAttach(session, "A.md"))
+        try folder.remove("A.md")
+        #expect(await eventually { session.openNote == nil })
+    }
+}

@@ -1,0 +1,153 @@
+import EditorKit
+import Foundation
+import Observation
+import VaultKit
+
+/// Whether the text of the note is on disk.
+public enum SaveStatus: Equatable, Sendable {
+    case saved
+    case unsaved
+    case saving
+    /// The last write failed (the message is for display); the save is tried again.
+    case failed(String)
+}
+
+/// The view model of the note that is open in the editor: the `EditorSession`, the writes to disk through
+/// `VaultKit` and what to do when the file changes on disk (docs/03). The text of the editor is the truth
+/// while it has unsaved changes; the disk wins otherwise.
+@MainActor
+@Observable
+public final class OpenNote {
+    public let path: String
+    public let editor: EditorSession
+    /// The text as the editor has it now, for the preview.
+    public private(set) var text: String
+    public private(set) var status: SaveStatus = .saved
+    /// Set while the file on disk and the editor disagree and the user has to choose.
+    public private(set) var conflict: ExternalConflict?
+
+    @ObservationIgnored private let vault: Vault
+    /// Writes of one note never overlap, and a write at closing waits for the ones that started before.
+    @ObservationIgnored private let queue = DispatchQueue(label: "com.note62.write")
+    /// What the last writes stored (normalized): the watcher reports them back, which is no change.
+    @ObservationIgnored private var recentWrites: [String] = []
+    @ObservationIgnored private var closed = false
+
+    public init(
+        vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
+        maxDelay: Duration = .seconds(10)
+    ) {
+        self.vault = vault
+        self.path = path
+        self.text = text
+        editor = EditorSession(text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay)
+        editor.onEvent = { [weak self] event in self?.handle(event) }
+        editor.onTextChange = { [weak self] in
+            guard let self else { return }
+            self.text = self.editor.text
+        }
+    }
+
+    public var isDirty: Bool { editor.isDirty }
+
+    // MARK: Saving
+
+    private func handle(_ event: EditorEvent) {
+        switch event {
+        case .dirtyChanged(let dirty):
+            if dirty {
+                status = .unsaved
+            } else if status != .saving {
+                status = .saved
+            }
+        case .saveRequested(let request):
+            save(request)
+        case .conflictDetected(let found):
+            conflict = found
+        case .externalChangeMerged:
+            break
+        }
+    }
+
+    private func save(_ request: SaveRequest) {
+        status = .saving
+        let vault = vault
+        let path = path
+        let queue = queue
+        Task { [weak self] in
+            let result: Result<String, WriteFailure> = await withCheckedContinuation { continuation in
+                queue.async {
+                    do {
+                        continuation.resume(returning: .success(try vault.writeNote(request.text, to: path)))
+                    } catch {
+                        continuation.resume(returning: .failure(WriteFailure(message: NoteFailure(error).message)))
+                    }
+                }
+            }
+            self?.saved(request, result)
+        }
+    }
+
+    private func saved(_ request: SaveRequest, _ result: Result<String, WriteFailure>) {
+        switch result {
+        case .success(let written):
+            recentWrites.append(written)
+            if recentWrites.count > 4 { recentWrites.removeFirst() }
+            editor.didSave(request)
+            status = editor.isDirty ? .unsaved : .saved
+        case .failure(let failure):
+            editor.saveFailed(request)
+            status = .failed(failure.message)
+        }
+    }
+
+    /// ⌘S: writes the unsaved changes now (without waiting for the debounce).
+    public func saveNow() {
+        editor.flush()
+    }
+
+    /// Writes unsaved changes on the calling thread (closing a note, quitting the app): nothing may be lost
+    /// when the process ends right after. A conflict that is not settled keeps the file as it is.
+    public func flushNow() {
+        guard editor.isDirty, editor.conflict == nil else { return }
+        let text = editor.text
+        let vault = vault
+        let path = path
+        do {
+            let written = try queue.sync { try vault.writeNote(text, to: path) }
+            recentWrites.append(written)
+            status = .saved
+        } catch {
+            status = .failed(NoteFailure(error).message)
+        }
+    }
+
+    /// The note is closed: unsaved changes are written, the session lets go of the callbacks.
+    public func close() {
+        guard !closed else { return }
+        closed = true
+        flushNow()
+        editor.onEvent = nil
+        editor.onTextChange = nil
+    }
+
+    // MARK: Changes on disk
+
+    /// The file was read again after the watcher reported a change.
+    public func diskDidChange(_ disk: String) {
+        guard !closed else { return }
+        if recentWrites.contains(disk) { return }
+        editor.externalChange(disk)
+        conflict = editor.conflict
+    }
+
+    /// The user chose in the conflict dialog.
+    public func resolveConflict(_ resolution: ConflictResolution) {
+        editor.resolveConflict(resolution)
+        conflict = editor.conflict
+    }
+}
+
+struct WriteFailure: Error, Sendable {
+    let message: String
+}
