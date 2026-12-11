@@ -50,6 +50,7 @@ Přepínatelné záložky: **Agent**, **Zpětné odkazy**, **Osnova**, **Vlastno
 | ⌘N / ⌘⇧N | nová poznámka / nové okno |
 | ⌘O | rychlé otevření |
 | ⌘K, ⌘⇧F | hledání ve vaultu |
+| ⇧⌘K | v editoru vložení odkazu (viz [03](03-editor.md)) |
 | ⌘⇧P | paleta příkazů |
 | ⌘D | dnešní denní poznámka |
 | ⌘E / ⌘⇧E | editor ↔ náhled / vedle sebe |

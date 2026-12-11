@@ -48,7 +48,7 @@ final class EditorCore {
     let fragmentFactory: FragmentFactory
     private(set) var configuration: EditorConfiguration
     private(set) var appearance: Appearance
-    /// The URL on the pasteboard, asked for when ⌘K is pressed.
+    /// The URL on the pasteboard, asked for when ⇧⌘K is pressed.
     var clipboardURL: () -> String? = { nil }
 
     init(storage: NSTextStorage, session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {

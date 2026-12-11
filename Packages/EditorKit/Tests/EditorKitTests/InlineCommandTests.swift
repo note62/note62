@@ -264,13 +264,18 @@ import Testing
         (KeyChord("i", .command), .wrap(.italic)),
         (KeyChord("x", [.command, .shift]), .wrap(.strikethrough)),
         (KeyChord("h", [.command, .shift]), .wrap(.highlight)),
-        (KeyChord("k", .command), .link),
+        (KeyChord("k", [.command, .shift]), .link),
         (KeyChord("1", .command), .heading(1)),
         (KeyChord("6", .command), .heading(6)),
         (KeyChord("/", .command), .toggleComment),
     ])
     func shortcuts(chord: KeyChord, command: EditorCommand) {
         #expect(EditorKeyMap.command(for: chord) == command)
+    }
+
+    @Test func commandKIsLeftToTheApp() {
+        // ⌘K is the search of the vault (docs/09); the link is ⇧⌘K.
+        #expect(EditorKeyMap.command(for: KeyChord("k", .command)) == nil)
     }
 
     @Test func unknownShortcutsAreNotUsed() {

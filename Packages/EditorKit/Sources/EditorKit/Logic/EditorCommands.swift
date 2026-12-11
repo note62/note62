@@ -37,7 +37,7 @@ public enum EditorCommand: Sendable, Equatable {
     case setTask(TaskMarkerState)
     /// ⌘B, ⌘I, ⌘⇧X, ⌘⇧H.
     case wrap(InlineStyle)
-    /// ⌘K.
+    /// ⇧⌘K (⌘K is the search of the app).
     case link
     /// ⌘1 to ⌘6; the same level again removes the heading.
     case heading(Int)

@@ -44,7 +44,7 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 | ⌘Enter | přepne úkol otevřený ↔ hotový (doplní `done:`) |
 | ⌘⇧. / ⌘⇧- | úkol rozpracovaný / zrušený (návrh) |
 | ⌘B, ⌘I, ⌘⇧X, ⌘⇧H | tučně, kurzíva, přeškrtnutí, zvýraznění – obalí výběr |
-| ⌘K | vloží odkaz; nad výběrem s URL ze schránky rovnou `[výběr](url)` |
+| ⇧⌘K | vloží odkaz (⌘K je hledání ve vaultu, viz [09](09-gui.md)); nad výběrem s URL ze schránky rovnou `[výběr](url)` |
 | ⌘1–⌘6 | nastaví úroveň nadpisu |
 | ⌘/ | přepne komentář `%% %%` |
 | Párování | `(`, `[`, `` ` ``, `"`, `*`, `_`, `=` obalí výběr; bez výběru doplní párový znak jen u závorek a `` ` `` |

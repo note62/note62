@@ -40,7 +40,7 @@ public enum EditorKeyMap {
             (KeyChord("i", .command), .wrap(.italic)),
             (KeyChord("x", [.command, .shift]), .wrap(.strikethrough)),
             (KeyChord("h", [.command, .shift]), .wrap(.highlight)),
-            (KeyChord("k", .command), .link),
+            (KeyChord("k", [.command, .shift]), .link),
             (KeyChord("/", .command), .toggleComment),
         ]
         for level in 1...6 { table.append((KeyChord(String(level), .command), .heading(level))) }

@@ -46,7 +46,7 @@ public struct EditorContext: Sendable, Equatable {
     public var lineKind: LineKind
     /// Today as `YYYY-MM-DD`, for `done:` of a completed task.
     public var today: String
-    /// An URL on the pasteboard, for `⌘K`.
+    /// An URL on the pasteboard, for `⇧⌘K`.
     public var clipboardURL: String?
 
     public init(lineKind: LineKind = .plain, today: String = EditorContext.todayText(), clipboardURL: String? = nil) {
