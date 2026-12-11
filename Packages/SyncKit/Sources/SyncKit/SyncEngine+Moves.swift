@@ -3,7 +3,7 @@ import Foundation
 /// Move detection by content hash (`docs/06-sync.md`, point 5): a file that disappears and another that appears
 /// with the same content in one run is a move, applied on the other side without transferring the content.
 extension SyncEngine {
-    private static let emptyHash = SHA256.hexDigest(Data())
+    private static let emptyHash = ContentHash.sha256Hex(Data())
 
     /// Local moves: the old path is gone locally and unchanged remotely, the new path is new locally and absent
     /// remotely, the hashes are equal. Done as an adapter `move`; when that fails the paths go through the normal

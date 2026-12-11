@@ -125,7 +125,7 @@ public actor InMemoryLocalStore: SyncLocalStore {
         await beforeOperation?(self, "write")
         switch (expectedHash, files[path]) {
         case (nil, nil): break
-        case (let expected?, let item?) where SHA256.hexDigest(item.data) == expected: break
+        case (let expected?, let item?) where ContentHash.sha256Hex(item.data) == expected: break
         default: return false
         }
         files[path] = Item(data: data, modified: clock.now)

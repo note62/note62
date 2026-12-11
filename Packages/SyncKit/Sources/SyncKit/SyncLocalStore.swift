@@ -82,7 +82,9 @@ public struct VaultLocalStore: SyncLocalStore {
             _ = expected
             return false
         case (let expected?, true):
-            guard let current = try? Data(contentsOf: url), SHA256.hexDigest(current) == expected else { return false }
+            guard let current = try? Data(contentsOf: url), ContentHash.sha256Hex(current) == expected else {
+                return false
+            }
         case (nil, false):
             let parent = VaultPath.parent(of: path)
             if !parent.isEmpty { try vault.createDirectory(at: parent) }

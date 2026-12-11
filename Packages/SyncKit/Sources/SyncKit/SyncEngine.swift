@@ -211,7 +211,7 @@ public actor SyncEngine {
             if sameFile && base.recordedAt - info.modified >= options.racyWindow { return base.hash }
         }
         let data = try await local.read(path)
-        let hash = SHA256.hexDigest(data)
+        let hash = ContentHash.sha256Hex(data)
         if var base = state.entries[path], base.hash == hash {
             // Same content, only the metadata moved: record it, so the next run can trust size and time.
             base.size = Int64(data.count)

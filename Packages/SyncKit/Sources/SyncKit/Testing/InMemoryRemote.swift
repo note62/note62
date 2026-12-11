@@ -51,7 +51,7 @@ public actor InMemoryRemoteServer {
         func info(_ path: String, _ stored: Stored) -> RemoteFileInfo {
             RemoteFileInfo(
                 path: path, version: stored.version, size: Int64(stored.data.count),
-                contentHash: withHash ? SHA256.hexDigest(stored.data) : nil)
+                contentHash: withHash ? ContentHash.sha256Hex(stored.data) : nil)
         }
         let next = incremental ? String(counter) : nil
         guard incremental, let token, let since = Int(token), since <= counter else {
@@ -68,7 +68,7 @@ public actor InMemoryRemoteServer {
         files[path].map {
             RemoteFileInfo(
                 path: path, version: $0.version, size: Int64($0.data.count),
-                contentHash: withHash ? SHA256.hexDigest($0.data) : nil)
+                contentHash: withHash ? ContentHash.sha256Hex($0.data) : nil)
         }
     }
 
@@ -91,7 +91,8 @@ public actor InMemoryRemoteServer {
         }
         let version = put(path, data)
         return RemoteFileInfo(
-            path: path, version: version, size: Int64(data.count), contentHash: withHash ? SHA256.hexDigest(data) : nil)
+            path: path, version: version, size: Int64(data.count),
+            contentHash: withHash ? ContentHash.sha256Hex(data) : nil)
     }
 
     func move(from source: String, to destination: String, withHash: Bool) throws -> RemoteFileInfo {
@@ -104,7 +105,7 @@ public actor InMemoryRemoteServer {
         log.append((counter, destination))
         return RemoteFileInfo(
             path: destination, version: stored.version, size: Int64(stored.data.count),
-            contentHash: withHash ? SHA256.hexDigest(stored.data) : nil)
+            contentHash: withHash ? ContentHash.sha256Hex(stored.data) : nil)
     }
 
     func delete(_ path: String, ifVersion version: String?, enforce: Bool) throws {

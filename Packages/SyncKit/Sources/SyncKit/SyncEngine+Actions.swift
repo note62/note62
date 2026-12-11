@@ -77,7 +77,7 @@ extension SyncEngine {
         } catch SyncAdapterError.preconditionFailed {
             return .retry
         }
-        let hash = SHA256.hexDigest(data)
+        let hash = ContentHash.sha256Hex(data)
         try await record(path, data: data, hash: hash, modified: info.modified, remoteVersion: written.version)
         localHashes[path] = hash
         report.uploaded.append(path)
@@ -105,12 +105,12 @@ extension SyncEngine {
         case .absent:
             expected = nil
         case .present(let hash):
-            guard let old = try? await local.read(path), SHA256.hexDigest(old) == hash else { return .retry }
+            guard let old = try? await local.read(path), ContentHash.sha256Hex(old) == hash else { return .retry }
             try await history.preserve(path: path, data: old, reason: .replacedByRemote)
             expected = hash
         }
         guard try await local.write(file.data, to: path, expectedHash: expected) else { return .retry }
-        let hash = SHA256.hexDigest(file.data)
+        let hash = ContentHash.sha256Hex(file.data)
         let modified = try await local.stat(path)?.modified ?? clock()
         try await record(path, data: file.data, hash: hash, modified: modified, remoteVersion: file.info.version)
         localHashes[path] = hash
@@ -127,7 +127,7 @@ extension SyncEngine {
         guard case .present(let hash) = localState, case .present(let version, _) = remote, let info else {
             return .retry
         }
-        guard let data = try? await local.read(path), SHA256.hexDigest(data) == hash else { return .retry }
+        guard let data = try? await local.read(path), ContentHash.sha256Hex(data) == hash else { return .retry }
         try await record(path, data: data, hash: hash, modified: info.modified, remoteVersion: version)
         return .done
     }
@@ -152,7 +152,7 @@ extension SyncEngine {
 
     private func deleteLocal(_ path: String, localState: LocalState) async throws -> StepResult {
         guard case .present(let hash) = localState else { return .retry }
-        guard let data = try? await local.read(path), SHA256.hexDigest(data) == hash else { return .retry }
+        guard let data = try? await local.read(path), ContentHash.sha256Hex(data) == hash else { return .retry }
         try await history.preserve(path: path, data: data, reason: .deletedByRemote)
         do {
             try await local.trash(path)
@@ -179,8 +179,8 @@ extension SyncEngine {
         let file: RemoteFile
         do { file = try await adapter.read(path) } catch SyncAdapterError.notFound { return .retry }
         guard file.info.size <= options.maximumFileSize else { return .retry }
-        let remoteHash = SHA256.hexDigest(file.data)
-        guard let localData = try? await local.read(path), SHA256.hexDigest(localData) == localHash else {
+        let remoteHash = ContentHash.sha256Hex(file.data)
+        guard let localData = try? await local.read(path), ContentHash.sha256Hex(localData) == localHash else {
             return .retry
         }
         if remoteHash == localHash {

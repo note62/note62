@@ -21,14 +21,14 @@ import VaultKit
             remoteIdentifier: "https://example.org/dav/", remoteToken: "42",
             entries: [
                 "Notes/a.md": SyncBaseEntry(
-                    hash: SHA256.hexDigest(Data("x".utf8)), size: 1, modified: 1_800_000_000.25,
+                    hash: ContentHash.sha256Hex(Data("x".utf8)), size: 1, modified: 1_800_000_000.25,
                     remoteVersion: "\"abc\"",
                     recordedAt: 1_800_000_010.5)
             ])
         try await storage.saveState(state)
         #expect(try await storage.loadState() == state)
 
-        let hash = SHA256.hexDigest(Data("body".utf8))
+        let hash = ContentHash.sha256Hex(Data("body".utf8))
         try await storage.saveBaseContent(Data("body".utf8), hash: hash)
         #expect(try await storage.baseContent(hash: hash) == Data("body".utf8))
         #expect(try await storage.baseContent(hash: String(repeating: "0", count: 64)) == nil)
@@ -77,7 +77,8 @@ import VaultKit
         #expect(try await store.read("Notes/Deep/a.md") == data)
         let wrongHash = String(repeating: "0", count: 64)
         #expect(try await store.write(Data("x".utf8), to: "Notes/Deep/a.md", expectedHash: wrongHash) == false)
-        #expect(try await store.write(Data("new".utf8), to: "Notes/Deep/a.md", expectedHash: SHA256.hexDigest(data)))
+        #expect(
+            try await store.write(Data("new".utf8), to: "Notes/Deep/a.md", expectedHash: ContentHash.sha256Hex(data)))
         #expect(try await store.write(Data("x".utf8), to: "missing.md", expectedHash: wrongHash) == false)
 
         let scanned = try await store.scan()
