@@ -101,6 +101,10 @@ public final class VaultSession {
     public internal(set) var selection: String?
     /// The attachment (an image or a PDF) shown in the middle column instead of the note; `nil` shows the note.
     public internal(set) var openAttachmentPath: String?
+    /// The view (table, kanban, calendar; docs/18) shown in the middle column instead of the note.
+    public internal(set) var openView: ViewPanelModel?
+    /// The saved views of the vault (`.note62/views`), by name.
+    public internal(set) var savedViews: [SavedViewItem] = []
     /// Why an attachment could not be stored (the app shows it once and clears it).
     public var attachmentFailure: AttachmentFailure?
     /// How links to new attachments are written (a setting of the vault).
@@ -139,7 +143,10 @@ public final class VaultSession {
     public internal(set) var indexState: IndexState = .disabled
     /// Grows whenever the index changed (a note was indexed or removed), so views can search again.
     public internal(set) var indexRevision = 0 {
-        didSet { indexDidChange() }
+        didSet {
+            indexDidChange()
+            refreshOpenView()
+        }
     }
     /// Vault paths of the notes opened last, the newest first.
     public internal(set) var recentPaths: [String]
@@ -224,6 +231,7 @@ public final class VaultSession {
         if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
+        refreshSavedViews()
         if let stream {
             watchTask = Task { [weak self] in
                 for await batch in stream {
@@ -337,7 +345,11 @@ public final class VaultSession {
         guard let path, let item = root.item(at: path) else { return }
         switch item.kind {
         case .note: navigate(to: path)
-        case .attachment: if item.attachmentKind.hasPreview { openAttachmentPath = path }
+        case .attachment:
+            if item.attachmentKind.hasPreview {
+                openView = nil
+                openAttachmentPath = path
+            }
         case .folder: break
         }
     }
@@ -393,6 +405,7 @@ public final class VaultSession {
     func startOpening(_ path: String, line: Int? = nil) {
         guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else { return }
         openAttachmentPath = nil
+        openView = nil
         if let line { pendingReveal = line > 0 ? (path, line) : nil }
         noteOpened(path)
         if note.path == path, case .loaded = note {
