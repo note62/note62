@@ -65,14 +65,18 @@ extension LinkRefactor {
         let map = PathMap(moves: plan.moves.map { PathMap.Move(from: $0.from, to: $0.to) })
         return LinkChangeReceipt(
             moves: plan.moves, editedPaths: plan.edits.map { map.apply($0.path) },
-            editedNotes: plan.edits.map { EditedNote(before: $0.path, after: map.apply($0.path), contentHash: noteContentHash($0.newText)) },
+            editedNotes: plan.edits.map {
+                EditedNote(before: $0.path, after: map.apply($0.path), contentHash: noteContentHash($0.newText))
+            },
             createdFolders: created,
             steps: steps)
     }
 
     /// Takes back what ``apply(_:)`` did: the notes get their old text and the files move back. It refuses when a
-    /// note has been edited since, so that nothing newer is lost.
-    public func undo(_ receipt: LinkChangeReceipt) throws {
+    /// note has been edited since, so that nothing newer is lost. Returns the receipt of the undoing, which the app
+    /// passes to the indexer like the one of ``apply(_:)`` (the tasks in the notes keep their ids).
+    @discardableResult
+    public func undo(_ receipt: LinkChangeReceipt) throws -> LinkChangeReceipt {
         let map = PathMap(moves: receipt.moves.map { PathMap.Move(from: $0.from, to: $0.to) })
         var inverse: [LinkChangeStep] = []
         // A note that only moved must be what it was: an edit since then could not be adjusted to the move back.
@@ -88,6 +92,17 @@ extension LinkRefactor {
         }
         _ = try run(inverse)
         removeEmpty(receipt.createdFolders)
+        var originals: [String: String] = [:]
+        for case .write(let path, let expected, _, _) in receipt.steps { originals[Keys.path(path)] = expected }
+        let edited = receipt.editedNotes.map {
+            EditedNote(
+                before: $0.after, after: $0.before, contentHash: noteContentHash(originals[Keys.path($0.before)] ?? ""))
+        }
+        let moves = receipt.moves.reversed().map {
+            PlannedMove(from: $0.to, to: $0.from, kind: $0.kind, reason: $0.reason)
+        }
+        return LinkChangeReceipt(
+            moves: moves, editedPaths: edited.map(\.after), editedNotes: edited, createdFolders: [], steps: inverse)
     }
 
     // MARK: Running steps

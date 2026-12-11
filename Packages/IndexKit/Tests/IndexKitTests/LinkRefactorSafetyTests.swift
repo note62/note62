@@ -273,7 +273,9 @@ struct LinkRefactorSafetyTests {
     }
 
     @Test func taskIdsFollowTheTextWhenANoteWasEditedAlongWithTheMove() async throws {
-        let fx = try LinkFixture(files: ["A.md": "- [ ] Alpha one\n- [ ] Beta two\n- [ ] Link [[Target]]\n", "Target.md": "t\n"])
+        let fx = try LinkFixture(files: [
+            "A.md": "- [ ] Alpha one\n- [ ] Beta two\n- [ ] Link [[Target]]\n", "Target.md": "t\n",
+        ])
         try await fx.sync()
         let note = try #require(try await fx.index.note(atPath: "A.md"))
         let ids = Dictionary(
@@ -296,6 +298,24 @@ struct LinkRefactorSafetyTests {
         try await fx.sync()
         let final = try await fx.index.tasks(inNote: moved.id)
         #expect(final.map(\.task.text) == ["Alpha one", "Beta two", "Link [[Goal]]", "Extra"])
-        #expect(Array(final.map(\.id).prefix(3)) == [ids["Alpha one"], ids["Beta two"], ids["Link [[Target]]"]].compactMap { $0 })
+        #expect(
+            Array(final.map(\.id).prefix(3))
+                == [ids["Alpha one"], ids["Beta two"], ids["Link [[Target]]"]].compactMap { $0 })
+    }
+
+    @Test func undoKeepsTheTaskIdsToo() async throws {
+        let fx = try LinkFixture(files: ["Old.md": "o\n", "Other.md": "- [ ] [[Old]]\n- [ ] Plain task\n"])
+        try await fx.sync()
+        let other = try #require(try await fx.index.note(atPath: "Other.md"))
+        let before = try await fx.index.tasks(inNote: other.id).map(\.id)
+        let receipt = try await fx.perform(try await fx.refactor.planRename("Old.md", to: "New.md"))
+        let undone = try fx.refactor.undo(receipt)
+        try await fx.indexer.recordRewrites(undone)
+        for move in undone.moves { try await fx.indexer.recordMove(from: move.from, to: move.to) }
+        try await fx.sync()
+        let after = try await fx.index.tasks(inNote: other.id)
+        #expect(after.map(\.id) == before)
+        #expect(after[0].task.text == "[[Old]]")
+        #expect(undone.moves.map(\.to) == ["Old.md"])
     }
 }
