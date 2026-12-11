@@ -152,7 +152,7 @@ public final class VaultSearchModel {
         let parsed = parsedQuery
         let vault = session.vault
         let path = result.path
-        let line = await Task.detached(priority: .userInitiated) { () -> Int? in
+        let line = await OffMain.job { () -> Int? in
             guard !parsed.words.isEmpty || !parsed.phrases.isEmpty,
                 let text = try? vault.readNote(at: path)
             else { return nil }

@@ -275,7 +275,7 @@ public final class VaultSession {
     /// Rescans the whole vault.
     public func reload() async {
         let vault = vault
-        let result = await Task.detached(priority: .userInitiated) { Self.scanAll(vault) }.value
+        let result = await OffMain.job { Self.scanAll(vault) }.value
         switch result {
         case .success(let tree):
             scanFailure = nil
@@ -442,7 +442,7 @@ public final class VaultSession {
         }
         let vault = vault
         noteTask = Task { [weak self] in
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<String, NoteFailure> in
+            let result = await OffMain.job { () -> Result<String, NoteFailure> in
                 do { return .success(try vault.readNote(at: path)) } catch { return .failure(NoteFailure(error)) }
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
@@ -479,7 +479,7 @@ public final class VaultSession {
         indexEvents?.yield(batch)
         let vault = vault
         let current = root
-        let outcome = await Task.detached(priority: .utility) {
+        let outcome = await OffMain.job {
             Self.refresh(vault: vault, root: current, batch: batch)
         }.value
         guard !Task.isCancelled else { return }

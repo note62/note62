@@ -34,6 +34,11 @@ public struct ThemePalette: Equatable, Sendable {
     /// Overdue tasks.
     public var danger: Color
     public var dangerText: Color
+    /// The diff of a proposal of the agent (docs/09): added and removed lines.
+    public var addedBackground: Color
+    public var addedText: Color
+    public var removedBackground: Color
+    public var removedText: Color
 
     public init(_ active: ActiveTheme) {
         let tokens =
@@ -54,6 +59,10 @@ public struct ThemePalette: Equatable, Sendable {
         let dark = active.appearance == .dark
         danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
         dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
+        addedBackground = dark ? Color(red8: 0x1B, 0x3A, 0x28) : Color(red8: 0xE9, 0xF7, 0xEE)
+        addedText = dark ? Color(red8: 0x7D, 0xD9, 0x9E) : Color(red8: 0x1E, 0x6B, 0x3A)
+        removedBackground = dark ? Color(red8: 0x45, 0x23, 0x23) : Color(red8: 0xFD, 0xEC, 0xEC)
+        removedText = dark ? Color(red8: 0xFF, 0xA1, 0xA1) : Color(red8: 0x9B, 0x1C, 0x1C)
     }
 
     public static let fallback = ThemePalette(
