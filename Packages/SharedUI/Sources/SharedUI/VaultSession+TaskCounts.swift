@@ -66,9 +66,10 @@ extension VaultSession {
         stopSavedViewsWatch()
     }
 
-    /// Today may be another day: the counts and the open view (what it shows and the day its edits use) are
-    /// evaluated again.
+    /// Today may be another day: the counts and every view relative to today are evaluated again, and so is the
+    /// open view (what it shows and the day its edits use).
     func dayDidChange() {
+        dayRevision += 1
         refreshTaskCounts()
         refreshOpenView()
     }

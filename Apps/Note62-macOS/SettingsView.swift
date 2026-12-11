@@ -3,22 +3,37 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The Settings window (⌘,): the Appearance pane (docs/09, docs/14) and the Agent pane.
+/// The Settings window (⌘,): the Appearance pane (docs/09, docs/14), the Synchronization pane (docs/06), the Tasks pane (notifications, docs/07) and the Agent pane.
 struct SettingsView: View {
+    @AppStorage(SettingsTab.storageKey) private var tab = SettingsTab.appearance
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             AppearanceSettingsView()
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
+                .tag(SettingsTab.appearance)
+            SyncSettingsView()
+                .tabItem { Label("Synchronization", systemImage: "arrow.triangle.2.circlepath") }
+                .tag(SettingsTab.sync)
+            TaskSettingsView()
+                .tabItem { Label("Tasks", systemImage: "checklist") }
+                .tag(SettingsTab.tasks)
             AgentSettingsView()
                 .tabItem { Label("Agent", systemImage: "sparkles") }
+                .tag(SettingsTab.agent)
         }
         .frame(width: 520)
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(appearance.active(colorScheme, contrast).tint)
+        #if DEBUG
+        // Debug builds: `-N62SettingsTab agent` opens that pane (screenshots).
+        .onAppear {
+            if let name = UserDefaults.standard.string(forKey: "N62SettingsTab") { tab = name }
+        }
+        #endif
     }
 }
 

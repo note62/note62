@@ -41,10 +41,21 @@ enum DebugScreenshot {
 
     static func scheduleIfRequested() {
         scheduleAutomation()
+        if wantsSettings {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                // The menu item of the app menu (⌘,) opens the window the same way a click does.
+                let items = NSApp.mainMenu?.items.first?.submenu?.items ?? []
+                if let item = items.first(where: { $0.keyEquivalent == "," }), let action = item.action {
+                    NSApp.sendAction(action, to: item.target, from: item)
+                }
+            }
+        }
         guard let prefix = UserDefaults.standard.string(forKey: "N62Screenshot") else { return }
         Task {
             try? await Task.sleep(for: .seconds(4))
             await capture(to: "\(prefix)-1.png")
+            captureSettingsWindow(to: "\(prefix)-settings.png")
             try? await Task.sleep(for: .seconds(5))
             await capture(to: "\(prefix)-2.png")
             NSApp.terminate(nil)
@@ -89,8 +100,23 @@ enum DebugScreenshot {
         for sub in view.subviews { hidePockets(in: sub) }
     }
 
+    /// `-N62OpenSettings YES` opens the Settings window (with `-N62SettingsTab`) and the screenshots show it.
+    private static var wantsSettings: Bool { UserDefaults.standard.bool(forKey: "N62OpenSettings") }
+
+    private static var targetWindow: NSWindow? {
+        let settings = NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true }
+        if wantsSettings, let settings {
+            // The pane scrolls; the picture shows all of it.
+            if settings.frame.height < 800 { settings.setContentSize(NSSize(width: 520, height: 820)) }
+            return settings
+        }
+        return NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 })
+    }
+
     private static func capture(to path: String) async {
-        guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }),
+        let listing = NSApp.windows.map { "\($0.identifier?.rawValue ?? "-") | \($0.title) | \($0.frame.size)" }
+        try? listing.joined(separator: "\n").write(toFile: path + ".windows.txt", atomically: true, encoding: .utf8)
+        guard let window = targetWindow,
             let frameView = window.contentView?.superview
         else { return }
         hidePockets(in: frameView)
@@ -147,7 +173,37 @@ enum DebugScreenshot {
             let origin = NSPoint(x: (frameView.bounds.width - size.width) / 2, y: frameView.bounds.height - size.height)
             image.draw(in: NSRect(origin: origin, size: size))
         }
+        // A popover is a window of its own, too: it is drawn where the system put it relative to the window.
+        for popover in NSApp.windows
+        where popover.isVisible && String(describing: type(of: popover)).contains("Popover") {
+            guard let view = popover.contentView,
+                let image = snapshot(view, background: .windowBackgroundColor)
+            else { continue }
+            let inWindow = view.convert(view.bounds, to: nil)
+            let origin = NSPoint(
+                x: popover.frame.minX + inWindow.minX - window.frame.minX,
+                y: popover.frame.minY + inWindow.minY - window.frame.minY)
+            let clip = NSBezierPath(
+                roundedRect: NSRect(origin: origin, size: view.bounds.size), xRadius: 10, yRadius: 10)
+            NSGraphicsContext.saveGraphicsState()
+            clip.addClip()
+            image.draw(in: NSRect(origin: origin, size: view.bounds.size))
+            NSGraphicsContext.restoreGraphicsState()
+        }
         NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// The Settings window (when it is open) in a file of its own.
+    private static func captureSettingsWindow(to path: String) {
+        let other = NSApp.windows.first {
+            $0.isVisible && $0.contentView != nil && $0.frame.width > 400 && $0.frame.width < 700
+                && !String(describing: type(of: $0)).contains("Popover")
+        }
+        guard let window = other, let view = window.contentView?.superview,
+            let image = snapshot(view, background: .windowBackgroundColor),
+            let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff)
+        else { return }
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }

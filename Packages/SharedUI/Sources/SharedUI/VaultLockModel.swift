@@ -180,7 +180,7 @@ public final class VaultLockModel {
         let created: LockKeyFile.Created
         let requests = lockRequests
         do {
-            created = try await Task.detached(priority: .userInitiated) {
+            created = try await OffMain.job {
                 let pair = try LockKeyFile.create(
                     password: password, withRecovery: withRecovery, kdf: kdf, policy: policy)
                 try KeySetupLock.withLock(vaultRoot: storage.vaultRoot) {
@@ -257,7 +257,7 @@ public final class VaultLockModel {
         let result: (key: UnlockedKey, file: LockKeyFile)
         let requests = lockRequests
         do {
-            result = try await Task.detached(priority: .userInitiated) {
+            result = try await OffMain.job {
                 let key = try file.unlock(recoveryKey: recovery)
                 let changed = try file.resettingPassword(
                     recoveryKey: recovery, to: newPassword, kdf: kdf, policy: policy)
@@ -302,7 +302,7 @@ public final class VaultLockModel {
 
     /// Runs the (slow) key derivation off the main thread.
     private func openKey(_ work: @escaping @Sendable () throws -> UnlockedKey) async throws -> UnlockedKey {
-        do { return try await Task.detached(priority: .userInitiated, operation: work).value } catch {
+        do { return try await OffMain.job(work).value } catch {
             throw LockModelError.from(error)
         }
     }

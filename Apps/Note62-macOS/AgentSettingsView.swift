@@ -16,6 +16,7 @@ struct AgentSettingsView: View {
             keySection
             modelSection
             foldersSection
+            McpSettingsSection()
         }
         .formStyle(.grouped)
         .padding(.vertical, 4)

@@ -26,6 +26,7 @@ public final class AppModel {
     @ObservationIgnored private let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private let workspaceStore: (any WorkspaceStore)?
     @ObservationIgnored private let lockServices: LockServices
+    @ObservationIgnored private let syncServices: SyncServices?
     /// Identifies the latest request to open a vault; results of older requests are dropped.
     @ObservationIgnored private var openRequest = 0
     @ObservationIgnored private let now: @MainActor () -> Date
@@ -39,6 +40,7 @@ public final class AppModel {
         recentsStore: (any NoteRecentsStore)? = nil,
         workspaceStore: (any WorkspaceStore)? = nil,
         lockServices: LockServices = LockServices(),
+        syncServices: SyncServices? = nil,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.store = store
@@ -49,6 +51,7 @@ public final class AppModel {
         self.recentsStore = recentsStore
         self.workspaceStore = workspaceStore
         self.lockServices = lockServices
+        self.syncServices = syncServices
         self.now = now
         self.recents = store.recents.sorted { $0.lastOpened > $1.lastOpened }
     }
@@ -113,7 +116,7 @@ public final class AppModel {
 
     private func open(scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool, token: Int) async {
         let note = welcome ? welcomeNote() : nil
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<Vault, OpenFailure> in
+        let result = await OffMain.job { () -> Result<Vault, OpenFailure> in
             do {
                 let vault = try Vault.open(at: scope.url)
                 // Never overwrite an existing file: an ignore rule can hide notes from the scan.
@@ -138,7 +141,7 @@ public final class AppModel {
             let session = VaultSession(
                 vault: vault, scope: scope, watcherBackend: watcherBackend, indexLocation: indexLocation,
                 recentsStore: recentsStore, workspaceStore: workspaceStore,
-                lockServices: lockServices)
+                lockServices: lockServices, sync: syncServices)
             phase = .vault(session)
             await session.start()
             if let note, session.root.item(at: note.fileName) != nil { session.select(note.fileName) }

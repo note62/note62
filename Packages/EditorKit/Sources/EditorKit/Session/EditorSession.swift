@@ -189,6 +189,25 @@ public final class EditorSession {
         return true
     }
 
+    /// Replaces the text by `updated`, which somebody else computed from the current text (a task changed in a
+    /// view, docs/07): the change is one edit of the user, so it is saved and can be undone. Without a text view
+    /// the retained text changes (and is saved as an edit of the user), so a note with unsaved edits never gets
+    /// a second writer. Returns `false`, and changes nothing, when the text is the same.
+    @discardableResult
+    public func applyTextChange(to updated: String) -> Bool {
+        guard let buffer else {
+            guard currentText != updated else { return false }
+            detachedText = updated
+            userDidEdit()
+            return true
+        }
+        guard buffer.text != updated else { return false }
+        let caret = min(selection.location, (updated as NSString).length)
+        buffer.applyUserEdit(
+            TextEdit.replacing(buffer.text, with: updated, selection: NSRange(location: caret, length: 0)))
+        return true
+    }
+
     /// Connects the text view. A first one shows `initialText`; one that replaces another shows what the other
     /// has (the edits are not lost when the view is created again).
     public func attach(_ buffer: any EditorBuffer) {
@@ -422,6 +441,13 @@ public final class EditorSession {
     }
 
     // MARK: Changes on disk
+
+    /// The file on disk is known to hold `disk`, the text of the editor in its saved form (for example with the final
+    /// newline added): it becomes the baseline, so that later reports of the same file are recognized, while the
+    /// buffer is left as it is.
+    public func acknowledgeDisk(_ disk: String) {
+        baseline = disk
+    }
 
     /// The app read a file that changed outside the editor. Without unsaved changes the new text goes into the
     /// buffer (as the smallest replacement, so the caret stays), with them it is a conflict.
