@@ -123,11 +123,6 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         try await Task.sleep(for: .milliseconds(500))
         #expect(note.conflict == nil)
         #expect(await eventually { note.status == .saved })
-        if buffer.text != "# A\nonetwo" {
-            let disk = try? String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8)
-            let line = "DIAG actual \(buffer.text.debugDescription) status \(note.status) disk \(String(describing: disk))"
-            FileHandle.standardError.write(Data((line + "\nDIAG log " + note.debugLog.joined(separator: " | ") + "\n").utf8))
-        }
         #expect(buffer.text == "# A\nonetwo")
     }
 

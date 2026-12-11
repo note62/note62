@@ -41,8 +41,6 @@ public final class OpenNote {
     /// reported, so a write that comes back later (another app restores an older version) is a real change.
     @ObservationIgnored private var pendingEchoes: [String] = []
     @ObservationIgnored private var closed = false
-    /// TEMPORARY diagnostics of the flaky test (removed before the PR is final).
-    @ObservationIgnored public var debugLog: [String] = []
 
     public init(
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
@@ -94,7 +92,6 @@ public final class OpenNote {
         // it, while this write is still waiting for its result to come back to the main thread. The text that is
         // stored is the normalized request, so it is known now.
         let predicted = NoteText.normalized(request.text)
-        debugLog.append("save \(predicted.debugDescription) echoes \(pendingEchoes.count)")
         expectEcho(of: predicted)
         let writer = writer
         // The write is queued right here, not from a task that starts later: a closing write (`flushNow`) waits
@@ -112,7 +109,6 @@ public final class OpenNote {
     }
 
     private func saved(_ request: SaveRequest, _ result: Result<String, WriteFailure>) {
-        debugLog.append("saved \(request.text.debugDescription) ok \(!{ if case .failure = result { true } else { false } }())")
         switch result {
         case .success(let written):
             // Already expected (see `save`); only a writer that stores something else adds an entry.
@@ -199,7 +195,6 @@ public final class OpenNote {
     /// The file was read again after the watcher reported a change.
     public func diskDidChange(_ disk: String) {
         guard !closed else { return }
-        debugLog.append("disk \(disk.debugDescription) echoes \(pendingEchoes.map(\.debugDescription)) editor \(editor.text.debugDescription) dirty \(editor.isDirty)")
         if let echo = pendingEchoes.lastIndex(of: disk) {
             pendingEchoes.removeSubrange(0...echo)
             return
