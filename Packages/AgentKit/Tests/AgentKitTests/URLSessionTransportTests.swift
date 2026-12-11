@@ -57,9 +57,6 @@ class StubProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
         }
-        if (300..<400).contains(stub.status), let location = stub.headers["Location"].flatMap(URL.init(string:)) {
-            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: location), redirectResponse: response)
-        }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         for chunk in stub.chunks { client?.urlProtocol(self, didLoad: chunk) }
         client?.urlProtocolDidFinishLoading(self)
@@ -116,16 +113,29 @@ struct URLSessionTransportTests {
         #expect(try await read(body).contains("rate_limit_error"))
     }
 
+    /// A real connection: swift-corelibs-foundation (Linux) cannot redirect through a `URLProtocol`.
     @Test func redirectIsNotFollowedSoTheKeyStaysWithTheEndpoint() async throws {
-        StubProtocol.register(
-            host: "redirect.test", .init(status: 307, headers: ["Location": "https://other.test/steal"], chunks: []))
-        StubProtocol.register(host: "other.test", .init(status: 200, headers: [:], chunks: [Data("leaked".utf8)]))
-        let (head, _) = try await transport().send(
+        let target = try LoopbackServer { _ in "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nleaked"
+        }
+        let port = target.port
+        let origin = try LoopbackServer { _ in
+            "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://localhost:\(port)/steal\r\n"
+                + "Content-Length: 0\r\nConnection: close\r\n\r\n"
+        }
+        defer {
+            origin.stop()
+            target.stop()
+        }
+        let (head, body) = try await URLSessionTransport().send(
             HTTPRequest(
-                url: URL(string: "https://redirect.test/v1/messages")!, headers: ["x-api-key": "secret-key"],
-                body: Data()))
+                url: URL(string: "http://127.0.0.1:\(origin.port)/v1/messages")!,
+                headers: ["x-api-key": "secret-key"], body: Data("{}".utf8)))
+        for try await _ in body {}
+
         #expect(head.statusCode == 307)
-        #expect(StubProtocol.requests(host: "other.test").isEmpty)
+        #expect(origin.requests.count == 1)
+        #expect(origin.requests.first?.contains("x-api-key: secret-key") == true)
+        #expect(target.requests.isEmpty)
     }
 
     @Test func connectionFailureIsANetworkError() async throws {
@@ -161,5 +171,64 @@ struct URLSessionTransportTests {
         }
         #expect(response.message.text == "Hello there")
         #expect(StubProtocol.requests(host: host).first?.headers["x-api-key"] == testKey)
+    }
+}
+
+/// A minimal HTTP server on a loopback port: answers every connection with one prepared response.
+final class LoopbackServer: @unchecked Sendable {
+    let port: UInt16
+    private let descriptor: Int32
+    private let lock = NSLock()
+    private var received: [String] = []
+
+    var requests: [String] { lock.withLock { received } }
+
+    init(respond: @escaping @Sendable (String) -> String) throws {
+        #if canImport(Glibc)
+        let stream = Int32(SOCK_STREAM.rawValue)
+        #else
+        let stream = SOCK_STREAM
+        #endif
+        let descriptor = socket(AF_INET, stream, 0)
+        guard descriptor >= 0 else { throw URLError(.cannotConnectToHost) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = UInt32(0x7F00_0001).bigEndian
+        address.sin_port = 0
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bound == 0, listen(descriptor, 8) == 0 else {
+            close(descriptor)
+            throw URLError(.cannotConnectToHost)
+        }
+        var assigned = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &assigned) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(descriptor, $0, &length) }
+        }
+        self.descriptor = descriptor
+        port = UInt16(bigEndian: assigned.sin_port)
+        let thread = Thread { [self] in
+            while true {
+                let connection = accept(descriptor, nil, nil)
+                if connection < 0 { return }
+                var buffer = [UInt8](repeating: 0, count: 8192)
+                let count = read(connection, &buffer, buffer.count)
+                let text = count > 0 ? String(bytes: buffer[0..<count], encoding: .utf8) ?? "" : ""
+                lock.withLock { received.append(text) }
+                let answer = Array(respond(text).utf8)
+                _ = write(connection, answer, answer.count)
+                close(connection)
+            }
+        }
+        thread.start()
+    }
+
+    func stop() {
+        shutdown(descriptor, Int32(SHUT_RDWR))
+        close(descriptor)
     }
 }
