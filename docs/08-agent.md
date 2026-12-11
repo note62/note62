@@ -63,12 +63,30 @@ Díky tomu agent nemusí procházet celý vault a úkoly mění správně (dopln
 
 Implementace je v `Packages/AgentKit`, bez UI, na macOS, iOS i Linuxu:
 
-- **Poskytovatel** je protokol `AgentProvider` (jeden streamovaný požadavek → události). Zatím jen `ClaudeProvider` (Messages API, SSE, tool use, spotřeba tokenů); model je položka konfigurace (`ClaudeConfiguration.model`, výchozí `claude-sonnet-5-5`). Opakuje se jen chyba 429/529/5xx a ztracené spojení, a jen dokud se nic z odpovědi nedoručilo; pauza podle `retry-after`.
+- **Poskytovatel** je protokol `AgentProvider` (jeden streamovaný požadavek → události). `ClaudeProvider` (Messages API, SSE, tool use, spotřeba tokenů; další poskytovatelé viz níže); model je položka konfigurace (`ClaudeConfiguration.model`, výchozí `claude-sonnet-5-5`). Opakuje se jen chyba 429/529/5xx a ztracené spojení, a jen dokud se nic z odpovědi nedoručilo; pauza podle `retry-after`.
 - **Klíč** se čte přes protokol `SecretStore` při každém požadavku (Keychain jen na Apple, v testech paměť). Nikdy se neloguje a z textů chyb se maže. Endpoint musí být HTTPS (výjimka: loopback pro lokální proxy); přesměrování se nenásleduje, klíč neopustí nastavený endpoint.
 - **Smyčka** `AgentSession`: limity `AgentLimits` (kola nástrojů, velikost kontextu, velikost výsledku nástroje a příloh, výstupní tokeny), zrušení zrušením čtecího tasku nebo `cancel()`. Tah, který selže nebo se zruší, vrátí historii do stavu před ním; `reset()` za běhu tah zruší a nic z něj do nové konverzace nepřejde; druhé `send` za běhu tahu skončí `turnInProgress` a zrušení běžícího tahu neovlivní.
 - **Nástroje** `read_note`, `search_notes`, `list_tasks` čtou přes `Vault.readNote` a `VaultIndex`. `propose_edit` (nahrazení jedinečného úseku) a `create_note` jen vytvoří `EditProposal` s diffem. Výsledek nástroje nad limit `maxToolResultCharacters` se neořezává, model dostane chybu s pokynem žádat méně (ořezaný JSON by byl neúplný a pokračování by ukazovalo za neviděný text). `read_note` vrací příliš dlouhý řádek po kusech (`start_character`, `nextStartCharacter`). Výsledky hledání a úkolů se před vrácením ověří proti disku (poznámka, která se právě zamkla nebo smazala, se z cache neservíruje).
 - **Aplikace návrhu** (`ProposalStore.approve`) po schválení zapíše atomicky přes `Vault.writeNote`, a jen když je soubor stále takový, jaký návrh viděl (u nové poznámky když neexistuje); jinak `conflict` a nic se nezapíše. Nová poznámka se publikuje bez přepsání (`Vault.createFile`). U úpravy existující poznámky zůstává mezi kontrolou a zápisem malé okno, protože `Vault.writeNote` soubor nahrazuje; uzavřít ho půjde podmíněným nahrazením ve VaultKitu. Před zápisem se znovu ověří, že cesta není zamčená, ignorovaná ani vyloučená.
 - **Soukromí:** zamčené poznámky (`*.md.n62lock`), ignorované cesty, `.note62/` a složky vyloučené z agenta jsou pro agenta nevidět (složky se porovnávají bez ohledu na velikost písmen, i na citlivém svazku): nástroje je nevrací, kontext (aktuální poznámka, výběr, přílohy) je vynechá a oznámí událostí `contextSkipped`.
+
+### Další poskytovatelé (F7-5)
+
+Stejné rozhraní `AgentProvider`, jen HTTP přes `HTTPTransport`, bez SDK. Společné jádro (kontrola endpointu a klíče, pokusy, čtení streamu) je v `ProviderSupport.swift`, `ClaudeProvider` zůstává beze změny.
+
+| Poskytovatel (`ProviderKind`) | Implementace | Endpoint | Klíč |
+| --- | --- | --- | --- |
+| `anthropic` | `ClaudeProvider` | `api.anthropic.com` | povinný |
+| `openai` | `OpenAICompatibleProvider` (Chat Completions, SSE, `tool_calls`) | `api.openai.com/v1/chat/completions`, výstup `max_completion_tokens` | povinný |
+| `github-models` | `OpenAICompatibleProvider` | `models.github.ai/inference/chat/completions`, ID modelu `publisher/model`, hlavička `X-GitHub-Api-Version` | PAT s `models:read`, povinný |
+| `ollama` | `OpenAICompatibleProvider` | `http://127.0.0.1:11434/v1/chat/completions` | volitelný (bez klíče se neposílá `Authorization`) |
+| `gemini` | `GeminiProvider` (`streamGenerateContent?alt=sse`, `functionCall`) | `generativelanguage.googleapis.com/v1beta` | povinný, v hlavičce `x-goog-api-key`, nikdy v URL |
+
+- **Veřejné API pro nastavení:** `ProviderKind` (název, výchozí model, `knownModels`, výchozí endpoint, účet klíče v `SecretStore`, `requiresAPIKey`), `ProviderSettings` (`Codable`: druh, model, volitelný endpoint) a `ProviderCatalog.makeProvider(_:secrets:)`. Modely nainstalované v Ollamě vrátí `ProviderCatalog.installedOllamaModels(baseURL:)`. Uživatel může zadat i jiné ID modelu, než nabízí `knownModels`.
+- **Bezpečnost** stejně jako u Claude (#53): endpoint musí být HTTPS; HTTP jen pro loopback (`localhost`, `127.0.0.1`, `::1`), v URL nesmí být jméno a heslo; přesměrování se nenásleduje (3xx je chyba, žádný druhý požadavek) a klíč se z chyb maže. Ollama na jiném než loopback hostu tedy musí běžet za HTTPS.
+- **Chování** je stejné jako u Claude: 429, 5xx a ztracené spojení se opakují, dokud se nic nedoručilo (pauza podle `retry-after`); přerušený stream je `malformedResponse`; nástroje, návrhy úprav, vyloučené složky a zamčené poznámky řeší `AgentSession` nezávisle na poskytovateli.
+- **Zvláštnosti:** Ollama (a některé další servery) ukončí zprávu s voláním nástroje důvodem `stop` a může poslat volání bez ID, poskytovatel ID doplní. Výsledek nástroje s chybou jde OpenAI-kompatibilním serverům jako text s předponou „Error: “. Gemini nemá ID volání a jméno funkce do odpovědi vyžaduje, poskytovatel proto ID vytváří a jméno dohledá v historii. Podpis myšlenky (`thoughtSignature`) volání funkce, který Gemini 3 žádá poslat zpět, si poskytovatel pamatuje v paměti procesu podle ID volání; po obnovení konverzace z disku chybí a model to může odmítnout.
+- **Neověřeno proti živému API** (testy běží jen proti nahraným odpovědím): názvy modelů v `knownModels`, `max_tokens` místo `max_completion_tokens` u GitHub Models a Ollamy, pole `parametersJsonSchema` u Gemini a `stream_options.include_usage` u Ollamy.
 
 ## AI v zařízení
 
