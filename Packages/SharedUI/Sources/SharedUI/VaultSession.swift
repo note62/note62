@@ -143,6 +143,9 @@ public final class VaultSession {
     }
     /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
     public internal(set) var taskCounts = TaskViewCounts()
+    /// Grows whenever "today" may have become another day (midnight, a new time zone, a changed clock), so views
+    /// that show the tasks relative to today can evaluate them again.
+    public internal(set) var dayRevision = 0
     /// Vault paths of the notes opened last, the newest first.
     public internal(set) var recentPaths: [String]
     /// The tabs of the window; each has its own history. No tab until a note is opened.

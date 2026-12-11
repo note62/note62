@@ -46,6 +46,19 @@ import VaultKit
         #expect(broken.error != nil && broken.items.isEmpty)
     }
 
+    @Test func aQueryErrorIsShownInTheLanguageOfTheApp() async throws {
+        let folder = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.taskTexts.queryError = { kind in
+            if case .invalidValue(let key) = kind { return "neplatná hodnota klíče `\(key)`" }
+            return "jiná chyba"
+        }
+        let views = await session.taskBlockViews(in: "```tasks\nview: nope\n```\n")
+        let broken = try #require(views[PreviewTaskView.key(forBlock: "view: nope")])
+        #expect(broken.error == "1:7: neplatná hodnota klíče `view`")
+    }
+
     @Test func noBlockMeansNoWork() async throws {
         let folder = try TempFolder()
         let session = try await makeIndexedSession(folder)

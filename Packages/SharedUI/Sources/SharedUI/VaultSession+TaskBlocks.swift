@@ -12,7 +12,17 @@ public struct TaskTexts: Sendable {
     /// The heading of a day of the upcoming view.
     public var day: @Sendable (Date) -> String = { $0.formatted(.dateTime.weekday(.wide).day().month(.wide)) }
 
+    /// The explanation of an error of a `tasks` block, without its position (the app passes a localized one).
+    public var queryError: @Sendable (TaskQueryError.Kind) -> String = {
+        TaskQueryError.explanation(of: $0)
+    }
+
     public init() {}
+
+    /// The error of a block as the preview shows it: the localized explanation behind its position.
+    func message(for error: TaskQueryError) -> String {
+        "\(error.line):\(error.column): \(queryError(error.kind))"
+    }
 }
 
 extension VaultSession {
@@ -31,7 +41,7 @@ extension VaultSession {
             let key = PreviewTaskView.key(forBlock: Self.body(of: block, in: lines))
             switch block.query {
             case .failure(let error):
-                views[key] = PreviewTaskView(error: error.description)
+                views[key] = PreviewTaskView(error: taskTexts.message(for: error))
             case .success(let query):
                 guard let groups = try? await index.tasks(query, context: context) else { continue }
                 views[key] = PreviewTaskView(items: Self.previewItems(groups, context: context, texts: taskTexts))

@@ -4644,6 +4644,118 @@
           }
         }
       }
+    },
+    "expected `key: value`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "očekává se `klíč: hodnota`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expected `key: value`"
+          }
+        }
+      }
+    },
+    "unknown key `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "neznámý klíč `%@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown key `%@`"
+          }
+        }
+      }
+    },
+    "duplicate key `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klíč `%@` je uveden dvakrát"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "duplicate key `%@`"
+          }
+        }
+      }
+    },
+    "empty value of `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "prázdná hodnota klíče `%@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "empty value of `%@`"
+          }
+        }
+      }
+    },
+    "invalid value of `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "neplatná hodnota klíče `%@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "invalid value of `%@`"
+          }
+        }
+      }
+    },
+    "missing key `view`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chybí klíč `view`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "missing key `view`"
+          }
+        }
+      }
+    },
+    "`view: tag` needs a `tag` key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`view: tag` potřebuje klíč `tag`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`view: tag` needs a `tag` key"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

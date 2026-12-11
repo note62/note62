@@ -141,7 +141,12 @@ function renderTaskItem(it, labels, refKey, index) {
   let html = `<li class="task task-${state}" data-task="${state}"${target}>`;
   html += `<button type="button" class="task-circle" data-state="${state}" aria-label="${esc(it.label || own(labels, "task." + state) || state)}"></button>`;
   html += `<span class="task-text">${esc(it.text)}</span>`;
-  if (it.due) html += ` <span class="chip chip-date${it.overdue ? " overdue" : ""}">${esc(it.due)}</span>`;
+  if (it.due) {
+    // `data-date` (date only) is what hydration recomputes the overdue mark from; without it the mark would vanish.
+    const day = /^\d{4}-\d{2}-\d{2}/.exec(String(it.due));
+    const attr = day ? ` data-date="${day[0]}"` : "";
+    html += ` <span class="chip chip-date${it.overdue ? " overdue" : ""}"${attr}>${esc(it.due)}</span>`;
+  }
   if (Number.isInteger(it.priority) && it.priority >= 1 && it.priority <= 3) {
     html += ` <span class="chip chip-priority p${it.priority}">${"!".repeat(it.priority)}</span>`;
   }

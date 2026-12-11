@@ -184,6 +184,8 @@ describe("tasks", () => {
     expect(h).not.toContain("data-task-source");
     expect(h).toContain("Zavolat &lt;b&gt;");
     expect(h).toContain("chip-date overdue");
+    // hydration recomputes the overdue mark from the date-only attribute, so it must be there
+    expect(h).toContain('class="chip chip-date overdue" data-date="2026-12-11">2026-12-11 09:30');
     expect(h).toContain("chip-priority p2");
     expect(h).toContain("chip-repeat");
     expect(h).toMatch(/<button type="button" class="task-circle" data-state="progress"/);
