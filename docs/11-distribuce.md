@@ -38,9 +38,9 @@ Navazuje otázka 1 v [12](12-otevrene-otazky.md).
 ## Repo a vývoj
 
 - GitHub `note62/note62`, workflow: větev → PR → review Codexu → squash-merge.
-- Struktura: `Apps/`, `Packages/` (viz [01](01-architektura.md)), `Web/` (JS bundle náhledu, npm + esbuild), `Tools/` (CLI `n62`, `note62-bridge`), `docs/`.
+- Struktura: `Apps/`, `Packages/` (viz [01](01-architektura.md)), `Web/` (JS bundle náhledu, npm + esbuild), `Tools/` (CLI `n62`, headless server `note62d`, `note62-bridge`), `docs/`.
 - Swift 6, SwiftLint + swift-format v CI.
-- Závislosti (návrh, malý počet): GRDB, Yams (YAML frontmatter v MarkdownKit, MIT), swift-crypto (LockKit na Linuxu a `_CryptoExtras`, Apache 2.0; na Apple platformách CryptoKit), Sparkle (jen přímá verze), ZIPFoundation (zip pro `.note62theme` v ThemeKit, viz níže), vlastní SQLite pro `note62d` (viz níže). Markdown parsuje vlastní MarkdownKit, swift-markdown ani tree-sitter se nepoužívají. Seznam slov BIP-39 pro klíč obnovení (MIT) je součástí LockKit. JS: markdown-it + pluginy, mermaid, KaTeX, DOMPurify, morphdom, Readability, Turndown, @plantuml/core.
+- Závislosti (návrh, malý počet): GRDB, Yams (YAML frontmatter v MarkdownKit, MIT), swift-crypto (LockKit na Linuxu a `_CryptoExtras`, Apache 2.0; na Apple platformách CryptoKit), Sparkle (jen přímá verze), ZIPFoundation (zip pro `.note62theme` v ThemeKit, viz níže), Hummingbird 2 (HTTP server `note62d`, Apache 2.0, s tranzitivními závislostmi swift-nio, swift-log a dalšími od Apple a swift-server), vlastní SQLite pro `note62d` (viz níže). TOML konfiguraci `note62d` čte vlastní malý parser, bez závislosti. Markdown parsuje vlastní MarkdownKit, swift-markdown ani tree-sitter se nepoužívají. Seznam slov BIP-39 pro klíč obnovení (MIT) je součástí LockKit. JS: markdown-it + pluginy, mermaid, KaTeX, DOMPurify, morphdom, Readability, Turndown, @plantuml/core.
 
 ### Zip knihovna: ZIPFoundation
 
