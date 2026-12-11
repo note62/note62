@@ -1,25 +1,14 @@
-import AgentKit
-import EditorKit
-import IndexKit
-import IntelligenceKit
-import LockKit
-import MarkdownKit
-import PreviewKit
 import SharedUI
 import SwiftUI
-import SyncKit
-import TasksKit
-import ThemeKit
-import VaultKit
-import ViewsKit
 
 @main
 struct Note62App: App {
+    @State private var appearance = AppearanceModel(store: UserDefaultsAppearanceStore())
+
     var body: some Scene {
         WindowGroup {
-            Text("Note62")
-                .font(.largeTitle)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            RootView()
+                .environment(appearance)
         }
     }
 }
