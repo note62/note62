@@ -77,7 +77,7 @@ public struct NoteWorkspace: View {
         .onChange(of: theme) { if mode != .editor { host.applyTheme(theme) } }
         .onChange(of: session.indexRevision) { if mode != .editor { host.refreshTaskViews() } }
         .onChange(of: session.savedViewsRevision) { if mode != .editor { host.refreshTaskViews() } }
-        .onChange(of: session.dayRevision) { if mode != .editor { host.refreshTaskViews() } }
+        .onChange(of: session.dayRevision) { if mode != .editor { host.refreshClock() } }
         .alert(
             "The note changed on disk",
             isPresented: Binding(get: { note.conflict != nil }, set: { _ in })

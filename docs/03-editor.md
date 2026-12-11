@@ -27,7 +27,7 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 | `**tučně**`, `*kurzíva*`, `~~přeškrtnutí~~`, `==zvýraznění==` | styl aplikovaný na text, značky šedé |
 | `[[odkaz]]` | celý odkaz včetně závorek v barvě odkazu, nevyřešený odkaz čárkovaně podtržený, nejednoznačný oranžově |
 | `#tag` | fialový text (chip bez pozadí) |
-| `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený, dnes oranžový |
+| `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený (i dnes, když čas termínu už nastal), dnes oranžový |
 | `!`, `!!`, `!!!` | oranžová až červená |
 | `- [ ]`, `- [@]`, `- [x]`, `- [-]` | značka zůstává viditelným textem: `[ ]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací čtverečky jsou jen v [náhledu](04-nahled.md) |
 | callout `> [!warning]` | značka `[!warning]` a `>` v akcentové barvě, text běžný |
