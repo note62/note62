@@ -56,6 +56,40 @@ enum AtomicFile {
         }
     }
 
+    /// Creates the file `name` inside the open folder `directory` only when it does not exist: the content goes
+    /// to a temporary file in the same folder (`openat`, `O_EXCL | O_NOFOLLOW`), is `fsync`ed and then published
+    /// with the no-replace rename of ``AtomicMove`` (`renameatx_np(RENAME_EXCL)` / `renameat2(RENAME_NOREPLACE)`,
+    /// else `linkat`, else the lock file). Everything is relative to `directory`, so a link swapped in for a
+    /// folder cannot redirect the write, and a link at `name` is an occupied name that is never followed.
+    /// - Throws: ``VaultError/alreadyExists(_:)`` when `name` exists or another creator was first.
+    static func create(
+        _ data: Data, inDirectory directory: Int32, name: String, path: String, lockPath: String
+    ) throws {
+        let temporaryName = TemporaryFile.prefix + UUID().uuidString
+        do {
+            let descriptor = openat(
+                directory, temporaryName, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o666)
+            guard descriptor >= 0 else { throw posixError() }
+            defer { close(descriptor) }
+            try writeAll(data, to: descriptor, path: path)
+            try AtomicMove.renameWithoutReplacing(
+                from: AtomicMove.Location(directory: directory, name: temporaryName),
+                to: AtomicMove.Location(directory: directory, name: name),
+                isDirectory: false, lockPath: lockPath)
+            _ = fsync(directory)  // make the new name durable (best effort)
+        } catch let failure as POSIXFailure {
+            unlinkat(directory, temporaryName, 0)
+            if failure.code == EEXIST { throw VaultError.alreadyExists(path) }
+            throw VaultError.io(path: path, message: failure.message)
+        } catch let error as VaultError {
+            unlinkat(directory, temporaryName, 0)
+            throw error
+        } catch {
+            unlinkat(directory, temporaryName, 0)
+            throw VaultError.io(path, error)
+        }
+    }
+
     /// Writes all of `data` and `fsync`s the descriptor. A failure of any step (`ENOSPC`, `EIO`, ...) is thrown,
     /// so the caller never replaces a note with a file that may be incomplete.
     private static func writeAll(_ data: Data, to descriptor: Int32, path: String) throws {
@@ -381,11 +415,12 @@ extension Vault {
     /// - Throws: ``VaultError/alreadyExists(_:)`` when `path` exists (also when another writer was first),
     ///   ``VaultError/invalidPath(_:)``, ``VaultError/symbolicLink(_:)``.
     public func createFile(_ data: Data, at path: String) throws {
-        let url = try url(for: path)
-        if FileKind.of(path: url.path) != .missing { throw VaultError.alreadyExists(path) }
+        _ = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)
-        close(try openDirectory(Array(parts.dropLast()), create: true, path: path))
-        guard try AtomicFile.createExclusively(data, at: url) else { throw VaultError.alreadyExists(path) }
+        let directory = try openDirectory(Array(parts.dropLast()), create: true, path: path)
+        defer { close(directory) }
+        try AtomicFile.create(
+            data, inDirectory: directory, name: parts[parts.count - 1], path: path, lockPath: moveLockPath)
     }
 
     /// Creates a folder (and missing parents). Succeeds when it already exists.
