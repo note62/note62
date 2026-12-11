@@ -18,6 +18,9 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         var extraOptionsHeaders: [String: String] = [:]
         /// Files changed within the same logical second get a weak ETag (like Apache).
         var weakETagsForFreshFiles = false
+        /// The ETag is `"<size>-<second of the last write>"`, as Apache `mod_dav` makes it on some file systems:
+        /// two different files of the same size written within one second get the same ETag.
+        var sizeAndSecondETags = false
     }
 
     private struct File {
@@ -37,10 +40,16 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
     /// Called for every request; returning true makes it fail with a network error before it is applied.
     var failBefore: (@Sendable (WebDAVRequest) -> Bool)?
 
-    init(basePath: String = "/dav/vault/", quirks: Quirks = Quirks()) {
+    private let testClock: TestClock?
+
+    /// With a `clock`, the server's time (modification times, ETags by seconds, the `Date` header) follows it.
+    init(basePath: String = "/dav/vault/", quirks: Quirks = Quirks(), clock: TestClock? = nil) {
         self.basePath = basePath
         self.quirks = quirks
+        testClock = clock
     }
+
+    private var now: Int { testClock.map { Int($0.now) } ?? clockSeconds }
 
     // MARK: Test access
 
@@ -72,7 +81,9 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
 
     func send(_ request: WebDAVRequest) async throws -> WebDAVResponse {
         if failBefore?(request) == true { throw SyncAdapterError.network("fake network failure") }
-        return handle(request)
+        var response = handle(request)
+        response.headers["date"] = httpDate(now)
+        return response
     }
 
     private func handle(_ request: WebDAVRequest) -> WebDAVResponse {
@@ -92,7 +103,9 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         case "PROPFIND": return propfind(key, request)
         case "GET":
             guard let file = files[key] else { return WebDAVResponse(status: 404) }
-            return WebDAVResponse(status: 200, headers: etagHeader(file), body: file.data)
+            var headers = etagHeader(file)
+            headers["last-modified"] = httpDate(file.modified)
+            return WebDAVResponse(status: 200, headers: headers, body: file.data)
         case "PUT": return put(key, request)
         case "DELETE": return delete(key, request)
         case "MKCOL":
@@ -117,7 +130,7 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
             }
         }
         counter += 1
-        let file = File(data: request.body ?? Data(), etag: counter, modified: clockSeconds)
+        let file = File(data: request.body ?? Data(), etag: counter, modified: now)
         files[key] = file
         var headers: [String: String] = [:]
         if quirks.putReturnsETag { headers = etagHeader(file) }
@@ -213,8 +226,8 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
     }
 
     private func quoted(_ file: File) -> String {
-        let value = "\"\(file.etag)\""
-        return quirks.weakETagsForFreshFiles && file.modified == clockSeconds ? "W/" + value : value
+        let value = quirks.sizeAndSecondETags ? "\"\(file.data.count)-\(file.modified)\"" : "\"\(file.etag)\""
+        return quirks.weakETagsForFreshFiles && file.modified == now ? "W/" + value : value
     }
 
     private func etagHeader(_ file: File) -> [String: String] {

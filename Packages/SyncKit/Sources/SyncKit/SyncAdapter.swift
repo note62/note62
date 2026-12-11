@@ -31,12 +31,17 @@ public struct RemoteFileInfo: Sendable, Equatable {
     public var size: Int64
     /// SHA-256 of the content when the server knows it (see ``SyncCapabilities/contentHash``).
     public var contentHash: String?
+    /// The version may not change when the content changes again: the server derives it from a time with a coarse
+    /// resolution (an ETag from size and seconds, a weak ETag) and the file was written too recently to be sure.
+    /// The engine then compares content before it trusts the version ("racy" remote entry, `docs/06-sync.md`).
+    public var isRacy: Bool
 
-    public init(path: String, version: String, size: Int64, contentHash: String? = nil) {
+    public init(path: String, version: String, size: Int64, contentHash: String? = nil, isRacy: Bool = false) {
         self.path = path
         self.version = version
         self.size = size
         self.contentHash = contentHash
+        self.isRacy = isRacy
     }
 }
 

@@ -31,16 +31,6 @@ final class Ledger: @unchecked Sendable {
     private(set) var removed: Set<String> = []
     private var lines: [String] = []
 
-    /// A number that has not been used before, for contents of unique sizes.
-    func nextSize() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        sizeCounter += 1
-        return sizeCounter
-    }
-
-    private var sizeCounter = 0
-
     func newToken() -> String {
         lock.lock()
         defer { lock.unlock() }
@@ -90,24 +80,15 @@ enum FuzzPaths {
 struct FuzzUser {
     let ledger: Ledger
     let roller: Roller
-    /// Make every written content a different size. A real server may derive the ETag from size and a one second
-    /// time (Nextcloud, Apache on some file systems), so two rewrites of the same size within a second look the
-    /// same: a known limit (ADR 0003) that the fuzz test must not trip over.
-    var uniqueSizes = false
-
     func randomPath() -> String { roller.pick(FuzzPaths.markdown + FuzzPaths.markdown + FuzzPaths.binary) }
 
     /// A new content for `path` derived from the `current` one (nil when the file does not exist).
     func edit(_ path: String, current: Data?) -> Data {
         guard FuzzPaths.isMarkdown(path) else {
             if let current { ledger.markRemoved(Ledger.tokens(in: current)) }
-            let token = ledger.newToken()
-            return Data("BIN \(token)\(padding(markdown: false))".utf8)
+            return Data("BIN \(ledger.newToken())".utf8)
         }
-        guard let current else {
-            let token = ledger.newToken()
-            return Data("# \(path)\n\(token)\n\(padding(markdown: true))".utf8)
-        }
+        guard let current else { return Data("# \(path)\n\(ledger.newToken())\n".utf8) }
         var lines = (String(bytes: current, encoding: .utf8) ?? "").split(
             separator: "\n", omittingEmptySubsequences: false
         )
@@ -126,15 +107,7 @@ struct FuzzUser {
         default:  // user inserts a line somewhere
             lines.insert(ledger.newToken(), at: roller.int(lines.count + 1))
         }
-        lines.removeAll { $0.hasPrefix(".") }
-        let padded = uniqueSizes ? lines + [String(repeating: ".", count: ledger.nextSize())] : lines
-        return Data((padded.joined(separator: "\n") + "\n").utf8)
-    }
-
-    private func padding(markdown: Bool) -> String {
-        guard uniqueSizes else { return "" }
-        let filler = String(repeating: ".", count: ledger.nextSize())
-        return markdown ? filler + "\n" : " " + filler
+        return Data((lines.joined(separator: "\n") + "\n").utf8)
     }
 
     func deleted(_ data: Data) { ledger.markRemoved(Ledger.tokens(in: data)) }

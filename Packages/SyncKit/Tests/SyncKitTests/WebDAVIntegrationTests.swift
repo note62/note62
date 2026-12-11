@@ -48,23 +48,30 @@ struct WebDAVIntegrationTests {
             try await phone.sync()
             #expect(await phone.local.text("Notes/a.md") == "1\n2\n3\n4\n5\n")
 
-            // Non-overlapping changes merge, overlapping ones give a copy; nothing is lost either way.
+            // Non-overlapping changes merge. (Files written a moment ago are not written over: the pauses let the
+            // server's clock move on, see `IntegrationServer.pause`.)
+            await IntegrationServer.pause()
             await mac.edit("Notes/a.md", "ONE\n2\n3\n4\n5\n")
             await phone.edit("Notes/a.md", "1\n2\n3\n4\nFIVE\n")
-            try await mac.sync(advance: 2)
-            let merged = try await phone.sync(advance: 2)
-            #expect(merged.merged == ["Notes/a.md"] || !merged.conflicts.isEmpty)
-            try await mac.sync(advance: 2)
-            try await phone.sync(advance: 2)
-            #expect(await mac.local.files.mapValues(\.data) == phone.local.files.mapValues(\.data))
+            try await mac.sync(advance: 3)
+            await IntegrationServer.pause()
+            let merged = try await phone.sync(advance: 3)
+            #expect(merged.merged == ["Notes/a.md"])
+            await IntegrationServer.pause()
+            try await mac.sync(advance: 3)
+            try await phone.sync(advance: 3)
+            let expected = "ONE\n2\n3\n4\nFIVE\n"
+            #expect(await mac.local.text("Notes/a.md") == expected)
+            #expect(await phone.local.text("Notes/a.md") == expected)
 
             // A rename travels as a move, a deletion as a deletion.
+            await IntegrationServer.pause()
             let content = try #require(await mac.local.text("pic.bin"))
             await mac.local.remove("pic.bin")
             await mac.edit("Files/pic.bin", content)
-            let moved = try await mac.sync(advance: 2)
+            let moved = try await mac.sync(advance: 3)
             #expect(moved.moved == [.init(from: "pic.bin", to: "Files/pic.bin")])
-            try await phone.sync(advance: 2)
+            try await phone.sync(advance: 3)
             #expect(await phone.local.text("Files/pic.bin") == "binary")
             #expect(await phone.local.text("pic.bin") == nil)
         }
@@ -79,7 +86,8 @@ struct WebDAVIntegrationTests {
             let seed = first + UInt64(offset)
             try await withEndpoint { endpoint in
                 let backend = WebDAVFuzzBackend(endpoint: endpoint)
-                let scenario = FuzzScenario(seed: seed, steps: steps, backend: backend, uniqueSizes: true)
+                let scenario = FuzzScenario(seed: seed, steps: steps, backend: backend)
+                scenario.pauseBeforeQuietRound = { await IntegrationServer.pause() }
                 let violations = await scenario.run()
                 if !violations.isEmpty {
                     let trace = scenario.ledger.trace.suffix(80).joined(separator: "\n")

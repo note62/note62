@@ -14,6 +14,13 @@ extension SyncEngine {
             guard let base = state.entries[path], base.hash != Self.emptyHash,
                 case .present(let version, _) = initialRemote(path), RemoteVersion.same(version, base.remoteVersion)
             else { continue }
+            if base.remoteRacy {
+                // The version may hide a rewrite (same size, same time tick): only a moved file whose content is
+                // verified, and old enough to be settled, is moved on the server.
+                guard let checked = try await verifyRacyRemote(path, remote: initialRemote(path)), !checked.stillRacy,
+                    case .present(_, let remoteHash?) = checked.remote, remoteHash == base.hash
+                else { continue }
+            }
             removed[base.hash, default: []].append(path)
         }
         guard !removed.isEmpty else { return }
@@ -36,7 +43,8 @@ extension SyncEngine {
             let version = RemoteVersion.same(moved.version, base.remoteVersion) ? moved.version : base.remoteVersion
             state.entries[source] = nil
             state.entries[path] = SyncBaseEntry(
-                hash: hash, size: info.size, modified: info.modified, remoteVersion: version, recordedAt: clock())
+                hash: hash, size: info.size, modified: info.modified, remoteVersion: version, recordedAt: clock(),
+                remoteRacy: moved.isRacy)
             try await countOperation()
             handled.insert(source)
             handled.insert(path)
@@ -69,7 +77,8 @@ extension SyncEngine {
             guard let info = try await local.stat(path) else { continue }
             state.entries[source] = nil
             state.entries[path] = SyncBaseEntry(
-                hash: hash, size: info.size, modified: info.modified, remoteVersion: version, recordedAt: clock())
+                hash: hash, size: info.size, modified: info.modified, remoteVersion: version, recordedAt: clock(),
+                remoteRacy: remoteRacy[path] ?? false)
             localInfos[source] = nil
             localInfos[path] = info
             localHashes[source] = nil

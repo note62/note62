@@ -30,6 +30,8 @@ public actor SyncEngine {
     var remoteView = RemoteView()
     var order: [String] = []
     var handled: Set<String> = []
+    /// `isRacy` of the remote files seen in this run (listing, `stat`, `read`), by path.
+    var remoteRacy: [String: Bool] = [:]
     private var isRunning = false
     private var operationsSinceSave = 0
 
@@ -94,6 +96,7 @@ public actor SyncEngine {
         localInfos = [:]
         localHashes = [:]
         handled = []
+        remoteRacy = [:]
         operationsSinceSave = 0
         try await scanLocal()
         let listing = try await listRemote()
@@ -144,6 +147,7 @@ public actor SyncEngine {
             var normalized = entry
             normalized.path = path
             view.entries[path] = normalized
+            remoteRacy[path] = entry.isRacy
         }
         for path in listing.deleted { view.deleted.insert(VaultPath.normalized(path)) }
         remoteView = view
@@ -180,6 +184,7 @@ public actor SyncEngine {
     func freshRemote(_ path: String) async throws -> RemoteState {
         guard let info = try await adapter.stat(path) else { return .absent }
         if info.size > options.maximumFileSize { return .absent }
+        remoteRacy[path] = info.isRacy
         return .present(version: info.version, hash: info.contentHash)
     }
 
@@ -224,13 +229,14 @@ public actor SyncEngine {
 
     // MARK: Bookkeeping shared with the actions
 
+    // swiftlint:disable:next function_parameter_count
     func record(
-        _ path: String, data: Data, hash: String, modified: Double, remoteVersion: String
+        _ path: String, data: Data, hash: String, modified: Double, remoteVersion: String, remoteRacy: Bool
     ) async throws {
         if Self.isMergeable(path) { try await storage.saveBaseContent(data, hash: hash) }
         state.entries[path] = SyncBaseEntry(
             hash: hash, size: Int64(data.count), modified: modified, remoteVersion: remoteVersion,
-            recordedAt: clock())
+            recordedAt: clock(), remoteRacy: remoteRacy)
         try await countOperation()
     }
 

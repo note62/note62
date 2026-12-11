@@ -47,13 +47,15 @@ public func decideSync(base: SyncBaseEntry?, local: LocalState, remote: RemoteSt
     }
     switch (local, remote) {
     case (.absent, .absent): return .forget
-    case (.absent, .present(let version, _)):
-        return RemoteVersion.same(version, base.remoteVersion) ? .deleteRemote : .download
+    case (.absent, .present(let version, let remoteHash)):
+        let unchanged = RemoteVersion.same(version, base.remoteVersion) && (remoteHash ?? base.hash) == base.hash
+        return unchanged ? .deleteRemote : .download
     case (.present(let localHash), .absent):
         return localHash == base.hash ? .deleteLocal : .upload
     case (.present(let localHash), .present(let version, let remoteHash)):
         let localChanged = localHash != base.hash
-        let remoteChanged = !RemoteVersion.same(version, base.remoteVersion)
+        // A known remote hash beats the version: the engine looks at the content when a version cannot be trusted.
+        let remoteChanged = !RemoteVersion.same(version, base.remoteVersion) || (remoteHash ?? base.hash) != base.hash
         switch (localChanged, remoteChanged) {
         case (false, false): return .nothing
         case (true, false): return .upload

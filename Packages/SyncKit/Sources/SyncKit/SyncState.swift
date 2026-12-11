@@ -14,13 +14,33 @@ public struct SyncBaseEntry: Codable, Sendable, Equatable {
     /// When the entry was recorded (seconds since 1970). A file whose `modified` is close to it could have been
     /// changed again within the same timestamp tick, so it is always hashed ("racy" entries, as in Git).
     public var recordedAt: Double
+    /// The remote version was recorded when it could still collide with another write of the same size in the
+    /// same time tick (see ``RemoteFileInfo/isRacy``): the remote content is checked before the version is trusted.
+    public var remoteRacy: Bool
 
-    public init(hash: String, size: Int64, modified: Double, remoteVersion: String, recordedAt: Double) {
+    public init(
+        hash: String, size: Int64, modified: Double, remoteVersion: String, recordedAt: Double, remoteRacy: Bool = false
+    ) {
         self.hash = hash
         self.size = size
         self.modified = modified
         self.remoteVersion = remoteVersion
         self.recordedAt = recordedAt
+        self.remoteRacy = remoteRacy
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case hash, size, modified, remoteVersion, recordedAt, remoteRacy
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        hash = try container.decode(String.self, forKey: .hash)
+        size = try container.decode(Int64.self, forKey: .size)
+        modified = try container.decode(Double.self, forKey: .modified)
+        remoteVersion = try container.decode(String.self, forKey: .remoteVersion)
+        recordedAt = try container.decode(Double.self, forKey: .recordedAt)
+        remoteRacy = try container.decodeIfPresent(Bool.self, forKey: .remoteRacy) ?? false
     }
 }
 

@@ -30,6 +30,10 @@ public struct WebDAVServerProfile: Codable, Sendable, Equatable {
     public var conditionalMatch = false
     /// `PUT` with `If-None-Match: *` on an existing file answers 412.
     public var conditionalCreate = false
+    /// Two rewrites of the same size in quick succession got the same ETag (an ETag made of size and a time in
+    /// seconds: Apache on some file systems, Nextcloud): a version cannot be trusted for a file written within the
+    /// last seconds, so the engine checks the content of such files (`RemoteFileInfo.isRacy`).
+    public var unreliableETags = false
     /// Folders have an ETag that changes when something inside changes (informational: the adapter lists folder
     /// by folder and does not yet skip unchanged ones).
     public var folderETags = false
@@ -112,8 +116,16 @@ extension WebDAVAdapter {
             throw SyncAdapterError.server("probe: the server does not accept PUT")
         }
         let first = try await etag(file, collection: false)
+        // Rewrites of the same size right after one another: the same ETag twice means it is made of coarse time.
+        var previous = first
+        for text in ["b", "c", "d", "e", "f", "g"] {
+            guard succeeded(try await put(text)) else { throw SyncAdapterError.server("probe: PUT failed") }
+            let current = try await etag(file, collection: false)
+            if let previous, let current, previous == current { profile.unreliableETags = true }
+            previous = current
+        }
         await sleep(1.1)
-        guard succeeded(try await put("b")) else { throw SyncAdapterError.server("probe: second PUT failed") }
+        guard succeeded(try await put("h")) else { throw SyncAdapterError.server("probe: later PUT failed") }
         let second = try await etag(file, collection: false)
         profile.usableETags = first != nil && second != nil && first != second
         let folderAfter = try await etag(folder, collection: true)

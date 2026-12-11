@@ -12,6 +12,8 @@ struct DAVResource: Equatable {
     var etag: String?
     var contentLength: Int64?
     var lastModified: String?
+    /// Time of the server's answer (`Date` header), the "now" of the server for ``lastModified``.
+    var observed: Date?
 }
 
 /// Parser of `PROPFIND` answers. Only properties of a `propstat` with status 2xx are taken (a `404` block with an

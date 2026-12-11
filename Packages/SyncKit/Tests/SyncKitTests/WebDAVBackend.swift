@@ -79,6 +79,12 @@ struct IntegrationServer: Sendable {
         return IntegrationServer(url: url, credentials: StaticCredentialProvider(credential))
     }
 
+    /// Real time must pass for the server's clock: files written in the last seconds are "racy" (their version may
+    /// repeat for other content), and the engine does not write over them until they are older.
+    static func pause() async {
+        try? await Task.sleep(for: .seconds(2.3))
+    }
+
     /// A fresh empty folder on the server, with the measured profile. `cleanup` removes it.
     func freshEndpoint() async throws -> (endpoint: WebDAVEndpoint, cleanup: @Sendable () async -> Void) {
         let transport = URLSessionTransport()

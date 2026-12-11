@@ -79,17 +79,20 @@ final class FuzzScenario: @unchecked Sendable {
     let ledger = Ledger()
     var user: FuzzUser
     let backend: any FuzzBackend
-    let clock = TestClock()
+    let clock: TestClock
     var devices: [TestDevice] = []
     private var allowInterleaving = false
+    /// Called before every quiet round; against a real server it waits for the server's own clock to move on.
+    var pauseBeforeQuietRound: (@Sendable () async -> Void)?
 
-    init(seed: UInt64, steps: Int, backend: any FuzzBackend = InMemoryBackend(), uniqueSizes: Bool = false) {
+    init(seed: UInt64, steps: Int, backend: any FuzzBackend = InMemoryBackend(), clock: TestClock = TestClock()) {
         self.seed = seed
         self.steps = steps
         self.backend = backend
         let roller = Roller(seed: seed &* 0x9E37_79B9 &+ 17)
         self.roller = roller
-        user = FuzzUser(ledger: ledger, roller: roller, uniqueSizes: uniqueSizes)
+        user = FuzzUser(ledger: ledger, roller: roller)
+        self.clock = clock
     }
 
     func run() async -> [String] {
@@ -267,6 +270,7 @@ final class FuzzScenario: @unchecked Sendable {
         var settled = false
         for round in 0..<10 where !settled {
             settled = true
+            await pauseBeforeQuietRound?()
             for device in devices {
                 do {
                     let report = try await device.sync(advance: 3)

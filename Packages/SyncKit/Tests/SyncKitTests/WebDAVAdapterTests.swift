@@ -8,10 +8,13 @@ import Testing
     static let noSleep: @Sendable (TimeInterval) async -> Void = { _ in }
 
     private func makeAdapter(
-        _ server: FakeWebDAVServer, credentials: StaticCredentialProvider = StaticCredentialProvider(nil)
+        _ server: FakeWebDAVServer, credentials: StaticCredentialProvider = StaticCredentialProvider(nil),
+        clock: TestClock? = nil
     ) async throws -> WebDAVAdapter {
+        let sleeper: @Sendable (TimeInterval) async -> Void =
+            clock.map { clock in { @Sendable seconds in clock.advance(by: seconds) } } ?? Self.noSleep
         let profile = try await WebDAVAdapter.probe(
-            baseURL: Self.baseURL, credentials: credentials, transport: server, sleep: Self.noSleep)
+            baseURL: Self.baseURL, credentials: credentials, transport: server, sleep: sleeper)
         return WebDAVAdapter(
             baseURL: Self.baseURL, credentials: credentials, profile: profile, transport: server, sleep: Self.noSleep)
     }
@@ -349,18 +352,30 @@ import Testing
     @Test func fuzzWithWebDAVAdapterAgainstTheInProcessServer() async throws {
         let seeds = Int(ProcessInfo.processInfo.environment["SYNCKIT_FUZZ_SEEDS"] ?? "") ?? 15
         for seed in 1...UInt64(seeds) {
-            let server = FakeWebDAVServer(quirks: seed % 3 == 0 ? .init(honorsConditions: false) : .init())
+            let clock = TestClock()
+            var quirks = FakeWebDAVServer.Quirks()
+            switch seed % 4 {
+            case 0: quirks.honorsConditions = false
+            case 1: quirks.sizeAndSecondETags = true  // same size and second, same ETag
+            case 2: quirks.sizeAndSecondETags = true
+            default: break
+            }
+            let server = FakeWebDAVServer(quirks: quirks, clock: clock)
             let profile = try await WebDAVAdapter.probe(
                 baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server,
-                sleep: Self.noSleep)
+                sleep: { clock.advance(by: $0) })
             let endpoint = WebDAVEndpoint(
                 baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server, profile: profile)
-            let scenario = FuzzScenario(seed: seed, steps: 60, backend: WebDAVFuzzBackend(endpoint: endpoint))
+            let scenario = FuzzScenario(
+                seed: seed, steps: 70, backend: WebDAVFuzzBackend(endpoint: endpoint), clock: clock)
             let violations = await scenario.run()
             if !violations.isEmpty {
-                let trace = scenario.ledger.trace.suffix(60).joined(separator: "\n")
+                let trace = scenario.ledger.trace.suffix(80).joined(separator: "\n")
                 Issue.record(
-                    Comment(rawValue: "webdav fuzz seed \(seed): \(violations.joined(separator: "\n"))\n\(trace)"))
+                    Comment(
+                        rawValue:
+                            "webdav fuzz seed \(seed) (unreliable ETags: \(profile.unreliableETags)): "
+                            + violations.joined(separator: "\n") + "\n" + trace))
                 return
             }
         }

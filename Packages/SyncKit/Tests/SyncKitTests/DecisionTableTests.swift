@@ -55,6 +55,18 @@ import Testing
         Row(
             name: "remote version changed, content equal", base: base, local: .present(hash: "B"),
             remote: .present(version: "v2", hash: "B"), expected: .adoptBase),
+        Row(
+            name: "same version but a different known remote hash is a remote change", base: base,
+            local: .present(hash: "B"), remote: .present(version: "v1", hash: "R"), expected: .download),
+        Row(
+            name: "same version, different hash, local changed too", base: base, local: .present(hash: "L"),
+            remote: .present(version: "v1", hash: "R"), expected: .conflict),
+        Row(
+            name: "same version, equal known hash is no change", base: base, local: .present(hash: "L"),
+            remote: .present(version: "v1", hash: "B"), expected: .upload),
+        Row(
+            name: "local deletion against a remote file that has other content under the same version", base: base,
+            local: .absent, remote: .present(version: "v1", hash: "R"), expected: .download),
         Row(name: "no base: nothing anywhere", base: nil, local: .absent, remote: .absent, expected: .nothing),
         Row(name: "no base: new local", base: nil, local: .present(hash: "L"), remote: .absent, expected: .upload),
         Row(

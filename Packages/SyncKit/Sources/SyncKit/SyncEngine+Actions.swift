@@ -28,8 +28,19 @@ extension SyncEngine {
         for attempt in 0..<Self.maximumAttempts {
             let fresh = attempt > 0
             let (localState, localInfo) = try await self.localState(path, fresh: fresh)
-            let remote = fresh ? try await freshRemote(path) : initialRemote(path)
+            var remote = fresh ? try await freshRemote(path) : initialRemote(path)
+            var stillRacy = false
+            if let verified = try await verifyRacyRemote(path, remote: remote) {
+                remote = verified.remote
+                stillRacy = verified.stillRacy
+            }
             let decision = decideSync(base: state.entries[path], local: localState, remote: remote)
+            if stillRacy && (decision == .upload || decision == .deleteRemote) {
+                // The remote file was written so recently that another write of the same size could still get the
+                // same version. Writing over it now could destroy that write: wait until the time tick is over.
+                report.deferred.append(path)
+                return
+            }
             let result: StepResult
             switch decision {
             case .nothing:
@@ -56,6 +67,26 @@ extension SyncEngine {
         report.deferred.append(path)
     }
 
+    // MARK: Racy remote versions
+
+    /// A remote file whose version was recorded while another write could still collide with it (same size, same
+    /// time tick, so the same ETag) is checked by content before the version is trusted. Returns the remote state
+    /// with the real hash, or `nil` when nothing needs checking. Once the file is old enough, the entry is cleared.
+    func verifyRacyRemote(
+        _ path: String, remote: RemoteState
+    ) async throws -> (remote: RemoteState, stillRacy: Bool)? {
+        guard let base = state.entries[path], base.remoteRacy, case .present(let version, nil) = remote,
+            RemoteVersion.same(version, base.remoteVersion)
+        else { return nil }
+        let file: RemoteFile
+        do { file = try await adapter.read(path) } catch SyncAdapterError.notFound { return nil }
+        let hash = ContentHash.sha256Hex(file.data)
+        remoteRacy[path] = file.info.isRacy
+        let settled = !file.info.isRacy && clock() - base.recordedAt >= options.racyWindow
+        if hash == base.hash && settled { state.entries[path]?.remoteRacy = false }
+        return (.present(version: file.info.version, hash: hash), !settled)
+    }
+
     // MARK: Upload
 
     private func upload(_ path: String, info: LocalFileInfo?, remote: RemoteState) async throws -> StepResult {
@@ -78,7 +109,12 @@ extension SyncEngine {
             return .retry
         }
         let hash = ContentHash.sha256Hex(data)
-        try await record(path, data: data, hash: hash, modified: info.modified, remoteVersion: written.version)
+        // A version that did not change although the content did cannot tell the next change apart either.
+        var collided = false
+        if case .matches(let previous) = condition { collided = RemoteVersion.same(written.version, previous) }
+        try await record(
+            path, data: data, hash: hash, modified: info.modified, remoteVersion: written.version,
+            remoteRacy: written.isRacy || collided)
         localHashes[path] = hash
         report.uploaded.append(path)
         return .done
@@ -112,7 +148,9 @@ extension SyncEngine {
         guard try await local.write(file.data, to: path, expectedHash: expected) else { return .retry }
         let hash = ContentHash.sha256Hex(file.data)
         let modified = try await local.stat(path)?.modified ?? clock()
-        try await record(path, data: file.data, hash: hash, modified: modified, remoteVersion: file.info.version)
+        try await record(
+            path, data: file.data, hash: hash, modified: modified, remoteVersion: file.info.version,
+            remoteRacy: file.info.isRacy)
         localHashes[path] = hash
         localInfos[path] = try await local.stat(path)
         report.downloaded.append(path)
@@ -128,7 +166,9 @@ extension SyncEngine {
             return .retry
         }
         guard let data = try? await local.read(path), ContentHash.sha256Hex(data) == hash else { return .retry }
-        try await record(path, data: data, hash: hash, modified: info.modified, remoteVersion: version)
+        try await record(
+            path, data: data, hash: hash, modified: info.modified, remoteVersion: version,
+            remoteRacy: remoteRacy[path] ?? false)
         return .done
     }
 
@@ -185,7 +225,8 @@ extension SyncEngine {
         }
         if remoteHash == localHash {
             try await record(
-                path, data: localData, hash: localHash, modified: info.modified, remoteVersion: file.info.version)
+                path, data: localData, hash: localHash, modified: info.modified, remoteVersion: file.info.version,
+                remoteRacy: file.info.isRacy)
             return .done
         }
         if let merged = try await mergedText(path, local: localData, remote: file.data) {
@@ -211,7 +252,7 @@ extension SyncEngine {
     private func adoptRemoteAsBase(_ path: String, file: RemoteFile, hash: String) {
         state.entries[path] = SyncBaseEntry(
             hash: hash, size: Int64(file.data.count), modified: -1, remoteVersion: file.info.version,
-            recordedAt: clock())
+            recordedAt: clock(), remoteRacy: file.info.isRacy)
     }
 
     private func mergedText(_ path: String, local: Data, remote: Data) async throws -> Data? {

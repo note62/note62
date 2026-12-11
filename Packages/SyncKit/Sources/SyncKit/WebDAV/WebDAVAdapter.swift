@@ -95,11 +95,20 @@ public actor WebDAVAdapter: SyncAdapter {
         let response = try await session.send("GET", path)
         guard response.status == 200 else { throw WebDAVSession.failure(response, "GET", path: path) }
         var version = response.headers["etag"]
+        var statRacy: Bool?
         if !profile.usableETags || version == nil {
             guard let current = try await stat(path) else { throw SyncAdapterError.notFound(path) }
             version = current.version
+            statRacy = current.isRacy
         }
-        let info = RemoteFileInfo(path: path, version: version ?? "", size: Int64(response.body.count))
+        var racy = false
+        if let version {
+            racy = isRacy(
+                version: version, lastModified: response.headers["last-modified"],
+                observed: response.headers["date"].flatMap(WebDAVSession.parseHTTPDate))
+        }
+        let info = RemoteFileInfo(
+            path: path, version: version ?? "", size: Int64(response.body.count), isRacy: statRacy ?? racy)
         return RemoteFile(info: info, data: response.body)
     }
 
@@ -121,9 +130,11 @@ public actor WebDAVAdapter: SyncAdapter {
             throw WebDAVSession.failure(response, "PUT", path: path)
         }
         if profile.usableETags, let etag = response.headers["etag"], !etag.hasPrefix("W/") {
-            return RemoteFileInfo(path: path, version: etag, size: Int64(data.count))
+            return RemoteFileInfo(
+                path: path, version: etag, size: Int64(data.count), isRacy: profile.unreliableETags)
         }
-        guard let current = try await stat(path) else { throw SyncAdapterError.server("PUT: file missing afterwards") }
+        guard var current = try await stat(path) else { throw SyncAdapterError.server("PUT: file missing afterwards") }
+        current.isRacy = current.isRacy || profile.unreliableETags  // just written
         return current
     }
 
@@ -183,6 +194,17 @@ public actor WebDAVAdapter: SyncAdapter {
         return try await session.send("PUT", path, headers: headers, body: data)
     }
 
+    /// Could another write of the same size still get this version (see ``RemoteFileInfo/isRacy``)? A weak ETag
+    /// says so itself. A server whose ETags are made of coarse time (``WebDAVServerProfile/unreliableETags``) can
+    /// repeat one within the time tick of the last write, so a file written less than two seconds before the
+    /// answer (by the server's own clock, the `Date` header) is racy; without a modification time it is not.
+    private func isRacy(version: String, lastModified: String?, observed: Date?) -> Bool {
+        if version.hasPrefix("W/") { return true }
+        guard profile.unreliableETags, let lastModified, let modified = WebDAVSession.parseHTTPDate(lastModified)
+        else { return false }
+        return (observed ?? Date()).timeIntervalSince(modified) < 2
+    }
+
     /// `If-Match` uses strong comparison, so a weak validator is sent in its strong form.
     private static func strong(_ version: String) -> String {
         version.hasPrefix("W/") ? String(version.dropFirst(2)) : version
@@ -191,7 +213,8 @@ public actor WebDAVAdapter: SyncAdapter {
     private func info(for resource: DAVResource, path: String) -> RemoteFileInfo {
         let size = resource.contentLength ?? 0
         if profile.usableETags, let etag = resource.etag {
-            return RemoteFileInfo(path: path, version: etag, size: size)
+            let racy = isRacy(version: etag, lastModified: resource.lastModified, observed: resource.observed)
+            return RemoteFileInfo(path: path, version: etag, size: size, isRacy: racy)
         }
         return RemoteFileInfo(path: path, version: "lm:\(resource.lastModified ?? "")|\(size)", size: size)
     }

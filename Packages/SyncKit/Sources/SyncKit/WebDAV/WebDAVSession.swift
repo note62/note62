@@ -97,6 +97,15 @@ struct WebDAVSession: Sendable {
         }
     }
 
+    /// RFC 1123 date as in `Date` and `Last-Modified` headers.
+    static func parseHTTPDate(_ text: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        return formatter.date(from: text)
+    }
+
     static let propfindBody = Data(
         """
         <?xml version="1.0" encoding="utf-8"?>
@@ -109,7 +118,13 @@ struct WebDAVSession: Sendable {
             "PROPFIND", path, collection: collection,
             headers: ["Depth": depth, "Content-Type": "application/xml; charset=utf-8"], body: Self.propfindBody)
         switch response.status {
-        case 207: return try WebDAVMultistatus.parse(response.body)
+        case 207:
+            let observed = response.headers["date"].flatMap(Self.parseHTTPDate)
+            return try WebDAVMultistatus.parse(response.body).map {
+                var resource = $0
+                resource.observed = observed
+                return resource
+            }
         case 404: return nil
         case 301, 302, 307, 308:
             return collection ? nil : nil  // Apache redirects a folder asked for without "/"
