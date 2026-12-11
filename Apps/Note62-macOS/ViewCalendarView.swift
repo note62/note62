@@ -35,7 +35,7 @@ struct ViewCalendarView: View {
                     }
                 }
             }
-            Hairline()
+            Hairline(vertical: true)
             UndatedList(session: session, entries: calendar.undated)
         }
         .background(chrome.background)

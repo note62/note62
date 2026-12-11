@@ -143,10 +143,7 @@ public final class VaultSession {
     public internal(set) var indexState: IndexState = .disabled
     /// Grows whenever the index changed (a note was indexed or removed), so views can search again.
     public internal(set) var indexRevision = 0 {
-        didSet {
-            indexDidChange()
-            refreshOpenView()
-        }
+        didSet { indexDidChange() }
     }
     /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
     public internal(set) var taskCounts = TaskViewCounts()

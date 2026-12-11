@@ -109,10 +109,15 @@ enum ViewText {
 
 /// A one point line in the color of the borders of the window.
 struct Hairline: View {
+    var vertical = false
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        Rectangle().fill(chrome.border).frame(height: 1)
+        if vertical {
+            Rectangle().fill(chrome.border).frame(width: 1)
+        } else {
+            Rectangle().fill(chrome.border).frame(height: 1)
+        }
     }
 }
 
