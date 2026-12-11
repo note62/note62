@@ -237,7 +237,9 @@ public final class OpenNote {
             return
         }
         if absorbOwnChange(disk) { return }
+        // Content the app wrote before this change must not count as its own write again (a restored version).
         saves.forget(path)
+        vault.ownWrites.forget(path)
         newestSave = nil
         editor.externalChange(disk)
         conflict = editor.conflict
@@ -257,8 +259,9 @@ public final class OpenNote {
         let ours = NoteText.normalized(local)
         let merge = Diff3.merge(base: Data(base.utf8), local: Data(ours.utf8), remote: Data(disk.utf8))
         guard case .merged(let data) = merge, var merged = String(data: data, encoding: .utf8) else { return false }
-        // The editor may not have the final newline the file has: it is not added to what is being typed.
-        if !local.hasSuffix("\n"), merged.hasSuffix("\n") { merged.removeLast() }
+        // The trailing newlines are the editor's own (none, or blank lines the user is typing on), not the file's.
+        while merged.hasSuffix("\n") { merged.removeLast() }
+        merged += String(local.reversed().prefix { $0 == "\n" })
         return editor.absorbOwnChange(disk: disk, merged: merged)
     }
 

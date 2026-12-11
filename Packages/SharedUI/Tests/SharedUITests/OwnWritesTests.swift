@@ -170,4 +170,32 @@ import VaultKit
         note.diskDidChange(composed + "x\n")
         #expect(note.conflict != nil)
     }
+
+    /// The app wrote a version, somebody else changed the note, and then put the app's version back: that is a
+    /// change from outside, also while the app's record of its write is still young.
+    @Test func aRestoredVersionOfTheAppIsAConflictAfterAnExternalChange() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\ntwo\nthree\n")
+        let vault = try Vault.open(at: folder.url)
+        let (note, buffer) = try openNote(vault, "A.md")
+        try vault.replaceNote("one\ntwo\nTHREE\n", at: "A.md")  // the app's version
+        note.diskDidChange("one\ntwo\nTHREE\n")  // clean editor: taken as it is
+        note.diskDidChange("ONE\ntwo\nTHREE\n")  // another app, clean editor again
+        buffer.type("!", in: note)
+        note.diskDidChange("one\ntwo\nTHREE\n")  // the app's version comes back from outside
+        #expect(note.conflict != nil)
+    }
+
+    /// Blank lines the user typed at the end stay when the app changes the note.
+    @Test func trailingBlankLinesOfTheEditorSurviveAnOwnEdit() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "- [ ] task\n")
+        let vault = try Vault.open(at: folder.url)
+        let (note, buffer) = try openNote(vault, "A.md")
+        buffer.type("\n\n", in: note)
+        try vault.replaceNote("- [x] task\n", at: "A.md", ifUnchangedFrom: "- [ ] task\n")
+        note.diskDidChange(try vault.readNote(at: "A.md"))
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "- [x] task\n\n\n")
+    }
 }
