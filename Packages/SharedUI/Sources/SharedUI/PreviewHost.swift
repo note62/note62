@@ -42,6 +42,8 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// The text the page shows, to find its ```` ```tasks ```` blocks again when the index changes.
     private var shownText = ""
     private var taskViewsTask: Task<Void, Never>?
+    /// Where each ```` ```view ```` block of the shown note comes from, to open it in the window.
+    private var viewBlockSources: [String: ViewBlockSource] = [:]
 
     /// Shows `text` as the note `path`.
     public func show(text: String, path: String) {
@@ -51,17 +53,22 @@ public final class PreviewHost: PreviewControllerDelegate {
         refreshTaskViews()
     }
 
-    /// Evaluates the ```` ```tasks ```` blocks of the shown note over the index (again after the index or the text
-    /// changed). The page is rendered again only when the result differs.
+    /// Evaluates the ```` ```tasks ```` and ```` ```view ```` blocks of the shown note over the index (again after
+    /// the index, the text or the day changed). The page is rendered again only when the result differs.
     public func refreshTaskViews() {
         taskViewsTask?.cancel()
         guard hasContent, let session else { return }
         let text = shownText
         taskViewsTask = Task { [weak self] in
             let views = await session.taskBlockViews(in: text)
-            guard let self, !Task.isCancelled, views != controller.environment.taskViews else { return }
+            let blocks = await session.viewBlocks(in: text)
+            guard let self, !Task.isCancelled else { return }
+            viewBlockSources = blocks.sources
+            guard views != controller.environment.taskViews || blocks.views != controller.environment.viewBlocks
+            else { return }
             var environment = controller.environment
             environment.taskViews = views
+            environment.viewBlocks = blocks.views
             controller.environment = environment
         }
     }
@@ -72,6 +79,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         hasContent = false
         shownText = ""
         taskViewsTask?.cancel()
+        viewBlockSources = [:]
         controller.setDocument(text: "", notePath: "")
     }
 
@@ -98,6 +106,9 @@ public final class PreviewHost: PreviewControllerDelegate {
         guard let css = theme.css else { return nil }
         var environment = PreviewEnvironment()
         environment.links = Self.links(of: NoteLinkIndex(root: session.root), from: note)
+        // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
+        // a ```tasks block).
+        environment.viewBlocks = hasContent ? controller.environment.viewBlocks : [:]
         return PreviewExporter(
             vaultRoot: session.vault.rootURL, environment: environment, theme: PreviewTheme(css: css),
             colorScheme: theme.appearance == .dark ? .dark : .light)
@@ -119,6 +130,15 @@ public final class PreviewHost: PreviewControllerDelegate {
         // A refused change (the note changed since the block was drawn) leaves everything as it was; the block is
         // drawn again from the index in a moment.
         _ = try? session?.toggleTask(inNote: path, line: line, source: source)
+    }
+
+    public func preview(_ preview: PreviewController, openViewBlock key: String) {
+        // The key comes from the page; only a block the host evaluated itself can be opened.
+        guard let session, let source = viewBlockSources[key] else { return }
+        switch source {
+        case .saved(let name): session.openSavedView(name)
+        case .definition(let text): session.openNewView(definition: text)
+        }
     }
 
     public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {

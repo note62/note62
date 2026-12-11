@@ -18,3 +18,9 @@
 "tasks.placeholder" = "Pohled na úkoly";
 "tasks.empty" = "Žádné úkoly";
 "tasks.error" = "Chyba v bloku tasks";
+"view.placeholder" = "Pohled";
+"view.empty" = "Žádné poznámky nevyhovují";
+"view.error" = "Chyba v bloku view";
+"view.open" = "Otevřít jako pohled";
+"view.more" = "%d dalších se nezobrazuje";
+"view.undated" = "Bez termínu";

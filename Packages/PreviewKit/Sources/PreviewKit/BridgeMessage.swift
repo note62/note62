@@ -19,6 +19,9 @@ enum BridgeMessage {
     case toggleTask(line: Int, stamp: DocumentStamp)
     /// A circle in a ```` ```tasks ```` block: a task of any note, as the index knew it (`source` is its line then).
     case toggleViewTask(path: String, line: Int, source: String, stamp: DocumentStamp)
+    /// The button of a ```` ```view ```` block: open its view in the window. `key` names the block in
+    /// `PreviewEnvironment.viewBlocks`; the host looks the definition up itself.
+    case openViewBlock(key: String, stamp: DocumentStamp)
     case editLine(line: Int, stamp: DocumentStamp)
     case openNote(path: String?, target: String, fragment: String)
     case openURL(URL)
@@ -51,6 +54,9 @@ enum BridgeMessage {
                 let source = text(body["source"] ?? "", maxLength: maxSourceLength)
             else { return nil }
             return .toggleViewTask(path: path, line: line, source: source, stamp: stamp)
+        case "openViewBlock":
+            guard let stamp = stamp(body), let key = text(body["key"], maxLength: maxSourceLength) else { return nil }
+            return .openViewBlock(key: key, stamp: stamp)
         case "openNote":
             return openNote(body)
         case "openURL":

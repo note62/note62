@@ -75,7 +75,8 @@ public final class PreviewExporter {
         let css = Self.stylesheet(root: controller.schemeHandler.appRoot, usesMath: content.contains("class=\"katex"))
         let parts = PageParts(
             title: title,
-            content: Self.withoutVaultLinks(Self.inlineImages(in: content, vaultRoot: controller.vaultRoot)),
+            content: Self.withoutVaultLinks(
+                Self.withoutViewButtons(Self.inlineImages(in: content, vaultRoot: controller.vaultRoot))),
             css: css, rootStyle: page["style"] as? String ?? "", theme: page["theme"] as? String ?? "",
             language: page["lang"] as? String ?? "")
         return Self.standalone(parts)
@@ -157,6 +158,12 @@ public final class PreviewExporter {
     /// link text stays, the address goes.
     nonisolated static func withoutVaultLinks(_ html: String) -> String {
         html.replacingOccurrences(of: #"\shref="note62://vault/[^"]*""#, with: "", options: .regularExpression)
+    }
+
+    /// The button that opens a ```` ```view ```` block in the window does nothing in a file.
+    nonisolated static func withoutViewButtons(_ html: String) -> String {
+        html.replacingOccurrences(
+            of: #"<button type="button" class="view-open">[^<]*</button>"#, with: "", options: .regularExpression)
     }
 
     /// Images of the vault (`note62://vault/…`) become `data:` URIs. Only files the preview itself would serve

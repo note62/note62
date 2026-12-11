@@ -163,6 +163,20 @@ import Testing
         #expect(parse(["type": "toggleViewTask", "path": "A.md", "line": 1, "source": ""]) == nil)  // no stamp
     }
 
+    @Test func openingAViewBlockIsValidated() {
+        func message(_ key: Any) -> [String: Any] { ["type": "openViewBlock", "key": key, "rev": 2, "note": "N.md"] }
+        guard case .openViewBlock(let key, let stamp)? = parse(message("type: table")) else {
+            Issue.record("a valid message is accepted")
+            return
+        }
+        #expect(key == "type: table" && stamp == DocumentStamp(revision: 2, note: "N.md"))
+        #expect(parse(message(5)) == nil)
+        #expect(parse(message(String(repeating: "k", count: BridgeMessage.maxSourceLength + 1))) == nil)
+        #expect(parse(message("a\u{0}b")) == nil)
+        #expect(parse(message("type: table"), mainFrame: false) == nil)
+        #expect(parse(["type": "openViewBlock", "key": "type: table"]) == nil)  // no stamp
+    }
+
     @Test func blockKeysIgnoreIndentationBlankLinesAndLineEndings() {
         #expect(PreviewTaskView.key(forBlock: "view: today\n") == "view: today")
         #expect(PreviewTaskView.key(forBlock: "  view: tag \r\n\r\n tag: x\r") == "view: tag\ntag: x")
