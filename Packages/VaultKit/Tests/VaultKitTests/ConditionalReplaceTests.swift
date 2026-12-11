@@ -17,10 +17,11 @@ import Testing
     /// Runs `body` with `change` as the concurrent writer between the first check and the publication.
     private func withWriter<T>(
         _ vault: Vault, withoutExchange: Bool = false, change: @escaping @Sendable () -> Void,
-        run body: () throws -> T
+        afterExchange: (@Sendable () -> Void)? = nil, run body: () throws -> T
     ) rethrows -> T {
         let prefix = vault.rootURL.path
-        AtomicFile.replaceHook.set(prefix: prefix, afterCheck: change, withoutExchange: withoutExchange)
+        AtomicFile.replaceHook.set(
+            prefix: prefix, afterCheck: change, withoutExchange: withoutExchange, afterExchange: afterExchange)
         defer { AtomicFile.replaceHook.clear(prefix: prefix) }
         return try body()
     }
@@ -192,6 +193,54 @@ import Testing
             }
             let names = try FileManager.default.contentsOfDirectory(atPath: folder.url.path).sorted()
             #expect(names == [".note62", "Note.md"])
+        }
+    }
+
+    @Test func canonicallyEquivalentTextIsStillAChange() throws {
+        try withVault { vault, folder in
+            let composed = "caf\u{E9}\n"
+            let decomposed = "cafe\u{301}\n"
+            #expect(composed == decomposed)  // Swift's String equality ignores the difference
+            try folder.write("a.md", decomposed)
+            #expect(throws: VaultError.conflict("a.md")) {
+                try vault.replaceNote("agent\n", at: "a.md", ifUnchangedFrom: composed)
+            }
+            #expect(Array(try folder.read("a.md")) == Array(decomposed.utf8))
+        }
+    }
+
+    @Test func aFailedPutBackKeepsTheOtherWritersFile() throws {
+        try withVault { vault, folder in
+            try folder.write("a.md", "one\n")
+            let file = folder.path("a.md")
+            // Writer 1 changes the note after the check; the new content is then removed before the file can be
+            // exchanged back. The only copy of writer 1's text is the temporary file, which must stay.
+            let result = withWriter(
+                vault,
+                change: { try? "writer one\n".write(toFile: file, atomically: true, encoding: .utf8) },
+                afterExchange: { try? FileManager.default.removeItem(atPath: file) },
+                run: { Result { try vault.replaceNote("agent\n", at: "a.md", ifUnchangedFrom: "one\n") } })
+            #expect(throws: (any Error).self) { try result.get() }
+            let kept = try leftovers(folder)
+            #expect(kept.count == 1)
+            #expect(try text(folder, kept[0]) == "writer one\n")
+        }
+    }
+
+    @Test func aWriterBetweenTheTwoExchangesIsNotRemoved() throws {
+        try withVault { vault, folder in
+            try folder.write("a.md", "one\n")
+            let file = folder.path("a.md")
+            let result = withWriter(
+                vault,
+                change: { try? "writer one\n".write(toFile: file, atomically: true, encoding: .utf8) },
+                afterExchange: { try? "writer two\n".write(toFile: file, atomically: true, encoding: .utf8) },
+                run: { Result { try vault.replaceNote("agent\n", at: "a.md", ifUnchangedFrom: "one\n") } })
+            #expect(throws: (any Error).self) { try result.get() }
+            #expect(try text(folder, "a.md") == "writer one\n")
+            let kept = try leftovers(folder)
+            #expect(kept.count == 1)
+            #expect(try text(folder, kept[0]) == "writer two\n")
         }
     }
 }

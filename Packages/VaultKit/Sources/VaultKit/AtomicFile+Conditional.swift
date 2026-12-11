@@ -70,7 +70,9 @@ extension AtomicFile {
         }
         let temporaryName = try stageReplacement(data, inDirectory: directory, name: name, path: path)
         do {
-            try publishIfUnchanged(temporaryName, in: target, matches: matches)
+            try publishIfUnchanged(temporaryName, replacement: data, in: target, matches: matches)
+        } catch let kept as KeptTemporary {
+            throw kept.error  // the temporary file holds somebody's data and stays
         } catch {
             unlinkat(directory, temporaryName, 0)
             throw error
@@ -78,8 +80,13 @@ extension AtomicFile {
         _ = fsync(directory)
     }
 
+    /// The temporary file holds a file that could not be put back; it must not be removed.
+    private struct KeptTemporary: Error {
+        let error: VaultError
+    }
+
     private static func publishIfUnchanged(
-        _ temporaryName: String, in target: ReplaceTarget, matches: (Data) -> Bool
+        _ temporaryName: String, replacement: Data, in target: ReplaceTarget, matches: (Data) -> Bool
     ) throws {
         let (directory, name, path, hookKey) = (target.directory, target.name, target.path, target.hookKey)
         replaceHook.afterCheck(path: hookKey)
@@ -88,6 +95,7 @@ extension AtomicFile {
         if !replaceHook.exchangeUnsupported(path: hookKey) {
             switch AtomicMove.exchange(temporary, current) {
             case .done:
+                replaceHook.afterExchange(path: hookKey)
                 let previous = try? readRegular(inDirectory: directory, name: temporaryName, path: path)
                 if let previous, matches(previous) {
                     unlinkat(directory, temporaryName, 0)  // the replaced file
@@ -95,10 +103,21 @@ extension AtomicFile {
                 }
                 // Somebody else changed the note meanwhile: put its file back.
                 guard case .done = AtomicMove.exchange(temporary, current) else {
-                    throw VaultError.io(
-                        path: path,
-                        message: "the note was changed concurrently and could not be restored; its previous "
-                            + "version is kept as \(temporaryName)")
+                    throw KeptTemporary(
+                        error: VaultError.io(
+                            path: path,
+                            message: "the note was changed concurrently and could not be restored; its previous "
+                                + "version is kept as \(temporaryName)"))
+                }
+                // What is now under the temporary name must be our own file. When another writer replaced the
+                // note between the two exchanges, it is that writer's file, which must not be removed.
+                let ours = try? readRegular(inDirectory: directory, name: temporaryName, path: path)
+                guard ours == replacement else {
+                    throw KeptTemporary(
+                        error: VaultError.io(
+                            path: path,
+                            message: "the note was changed concurrently twice; the latest version is kept as "
+                                + temporaryName))
                 }
                 throw VaultError.conflict(path)
             case .failed(let code):
@@ -121,14 +140,22 @@ extension AtomicFile {
     /// between the first check and the publication (a concurrent writer), and a switch that pretends the
     /// exchange is not supported.
     final class ReplaceHook: @unchecked Sendable {
-        typealias Entry = (afterCheck: (@Sendable () -> Void)?, withoutExchange: Bool)
+        struct Entry {
+            let afterCheck: (@Sendable () -> Void)?
+            let withoutExchange: Bool
+            let afterExchange: (@Sendable () -> Void)?
+        }
 
         private let lock = NSLock()
         private var entries: [String: Entry] = [:]
 
-        func set(prefix: String, afterCheck: (@Sendable () -> Void)?, withoutExchange: Bool = false) {
+        func set(
+            prefix: String, afterCheck: (@Sendable () -> Void)?, withoutExchange: Bool = false,
+            afterExchange: (@Sendable () -> Void)? = nil
+        ) {
             lock.lock()
-            entries[prefix] = (afterCheck, withoutExchange)
+            entries[prefix] = Entry(
+                afterCheck: afterCheck, withoutExchange: withoutExchange, afterExchange: afterExchange)
             lock.unlock()
         }
 
@@ -145,6 +172,8 @@ extension AtomicFile {
         }
 
         func afterCheck(path: String) { entry(for: path)?.afterCheck?() }
+
+        func afterExchange(path: String) { entry(for: path)?.afterExchange?() }
 
         func exchangeUnsupported(path: String) -> Bool { entry(for: path)?.withoutExchange ?? false }
     }

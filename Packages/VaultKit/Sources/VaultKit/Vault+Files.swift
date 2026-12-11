@@ -482,12 +482,14 @@ extension Vault {
         let parts = try VaultPath.validatedComponents(path)
         let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
         defer { close(directory) }
-        let wanted = NoteText.normalized(expected)
+        let wantedBytes = Array(NoteText.normalized(expected).utf8)
         let target = AtomicFile.ReplaceTarget(
             directory: directory, name: parts[parts.count - 1], path: path, hookKey: url.path)
         try AtomicFile.replaceIfUnchanged(
             Data(text.utf8), in: target,
-            matches: { data in NoteText.decode(data).map(NoteText.normalized) == wanted })
+            // Compared by bytes: `String ==` treats canonically equivalent text (NFC and NFD) as equal and would
+            // hide a change that only recomposes characters.
+            matches: { data in NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes })
     }
 
     /// Creates a folder (and missing parents). Succeeds when it already exists.
