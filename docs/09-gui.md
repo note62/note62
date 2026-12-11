@@ -103,6 +103,15 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 - Nový vault dostane ukázkovou poznámku „Vítej v Note62“ s ukázkou formátu (smazatelná).
 - Prázdný pohled úkolů: „Dnes nic nehoří“ + nápověda k `- [ ] … @datum`.
 
+## Střední část: editor a náhled (Mac)
+
+- Otevřená poznámka je `OpenNote` v `SharedUI`: drží `EditorSession`, ukládá přes `Vault.writeNote` (atomicky, mimo hlavní vlákno; 1 s po poslední úpravě, nejdéle po 10 s psaní) a při přepnutí poznámky, zavření okna, ukončení aplikace a při přechodu aplikace do pozadí zapisuje neuložené změny hned. ⌘S uloží ihned. V liště se ukáže „Ukládání…“ nebo „Neuloženo“ (po chybě zápisu se zápis opakuje).
+- Změna souboru na disku (watcher) se načte a sloučí do editoru, když nejsou neuložené změny; jinak se zobrazí dialog „Poznámka se změnila na disku“: *Ponechat moji verzi* (další uložení přepíše disk) nebo *Načíst z disku*. Ozvěna vlastního zápisu (soubor se při zápisu normalizuje) se za změnu nebere.
+- Přepínač Editor / Náhled / Vedle sebe je v liště, ⌘E přepíná editor ↔ náhled, ⌘⇧E vedle sebe. Editor zůstává v okně i v režimu Náhled (jen skrytý), aby se nezahodila historie zpět a neuložený text. Režim se pamatuje pro okno (ne pro kartu, karty zatím nejsou).
+- Náhled dostává text z editoru po každé úpravě (PreviewKit ho zpožďuje a posílá jen změny). Klik na kroužek úkolu přepne úkol v editoru jako uživatelskou úpravu (jde vrátit zpět), klik na odkaz otevře poznámku ve vaultu (cíl se hledá podle docs/02: přesná cesta, název souboru, nejbližší ve stromu; aliasy čekají na index), dvojklik přepne do editoru, externí odkazy jdou do prohlížeče.
+- Barvy obou částí jsou z vestavěného tématu Note62 ve světlém a tmavém režimu (ThemeKit); výběr tématu přijde s nastavením.
+- Zatím chybí synchronizace posunu v režimu Vedle sebe (EditorKit nevystavuje pozici posunu) a umístění kurzoru na řádek po dvojkliku v náhledu.
+
 ## Přístupnost
 
 - VoiceOver popisky u chipů a kroužků úkolů („Úkol otevřený, termín zítra 9:30, priorita vysoká“).
@@ -116,4 +125,4 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 
 ## Ladicí argumenty (jen Debug build)
 
-Pro automatizaci a snímky obrazovky: `-N62OpenVault <složka>` otevře vault bez bookmarku a bez zapamatování, `-N62OpenNote <cesta ve vaultu>` rozbalí strom a otevře poznámku, `-N62Agent YES` zobrazí pravý panel, `-N62Screenshot <prefix>` po 4 a 9 s uloží okno do `<prefix>-1.png` a `-2.png` a aplikaci ukončí (kreslí okno sám, takže funguje i při zamčené obrazovce). Aplikace je sandboxovaná, proto musí vault ležet v jejím kontejneru (`~/Library/Containers/com.note62.app/Data/Documents/`).
+Pro automatizaci a snímky obrazovky: `-N62ViewMode editor|preview|split` nastaví režim střední části, `-N62DebugType <text>` po 2,5 s „napíše“ text na konec poznámky v editoru (přes textové zobrazení, jako by to byla klávesnice), `-N62DebugClick <CSS selektor>` po 3 s klikne na prvek náhledu (například `li.task button.task-circle` nebo `a.wikilink`), snímek okna pak ukazuje i obsah náhledu (web view se kreslí zvlášť). `-N62OpenVault <složka>` otevře vault bez bookmarku a bez zapamatování, `-N62OpenNote <cesta ve vaultu>` rozbalí strom a otevře poznámku, `-N62Agent YES` zobrazí pravý panel, `-N62Screenshot <prefix>` po 4 a 9 s uloží okno do `<prefix>-1.png` a `-2.png` a aplikaci ukončí (kreslí okno sám, takže funguje i při zamčené obrazovce). Aplikace je sandboxovaná, proto musí vault ležet v jejím kontejneru (`~/Library/Containers/com.note62.app/Data/Documents/`).
