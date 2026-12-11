@@ -67,6 +67,14 @@ public final class OpenNote {
         return editor.text.utf16.prefix(end).reduce(0) { $1 == 10 ? $0 + 1 : $0 }
     }
 
+    /// The text that is selected in the editor, `nil` when nothing is.
+    public var selectedText: String? {
+        let selection = editor.selection
+        let ns = editor.text as NSString
+        guard selection.length > 0, selection.location >= 0, NSMaxRange(selection) <= ns.length else { return nil }
+        return ns.substring(with: selection)
+    }
+
     // MARK: Saving
 
     private func handle(_ event: EditorEvent) {

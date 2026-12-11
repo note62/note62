@@ -129,6 +129,10 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | Agent | ACP agenti (cesty, vzdálené), API klíče, výchozí model, vyloučené složky |
 | Diagnostika | logy, přestavění indexu, reset synchronizace |
 
+Sekce Agent (hotová část, F7-3): klíč Anthropic API (jen v Keychainu, nikdy v souboru ani v logu; stav „uložen“, uložit, odebrat), model (výchozí nejnovější Sonnet, jde zadat i vlastní ID, platí od další zprávy) a vyloučené složky (cesty ve vaultu, platí pro všechny vaulty; změna seznamu začne novou konverzaci, aby v ní nezůstal text z nově vyloučených složek). Zbytek (ACP agenti, vzdálené) přijde s F7-2. Aplikace potřebuje entitlement `com.apple.security.network.client`.
+
+Panel agenta (záložka Agent): hlavička s modelem a tlačítkem nové konverzace, konverzace se streamovanými odpověďmi, u tahu řádek použitých nástrojů, karta „Návrh úpravy“ s diffem (změněné řádky s kontextem, ostatní sbaleno) a tlačítky Zamítnout / Schválit zápis, stavy zapsáno, zamítnuto a konflikt (poznámka se od návrhu změnila, nic se nezapsalo), pole zprávy s chipy kontextu (aktuální poznámka a výběr v editoru, jdou odpojit; zamčená a vyloučená poznámka chip nemá) a tlačítkem Odeslat / Zastavit. Bez klíče panel nabídne otevření Nastavení. Logika je ve view modelu `AgentPanelModel` v `SharedUI` nad `AgentSession` a `ProposalStore` z `AgentKit`. Rozšířené příznaky pro snímky: `-N62AgentDemo YES` (skriptovaný poskytovatel místo API, klíč jen v paměti) a `-N62AgentAsk <text>`.
+
 ## iPad
 
 - `NavigationSplitView` se třemi sloupci (levý panel, seznam poznámek ve složce, editor), v landscape volitelně i panel agenta jako inspektor.
@@ -144,6 +148,13 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 - Agent jako sheet zespodu.
 - Swipe akce v seznamech: připnout, přesunout, smazat. U úkolů: hotovo, zítra.
 - Rychlé zachycení: tlačítko „+“ v Poznámkách nabídne Nová poznámka / Do Inboxu / Úkol / Foto / Sken.
+
+### Stav první verze (F5-1)
+
+- Jeden `NavigationSplitView` se třemi sloupci (složky, poznámky složky, poznámka): na iPadu tři sloupce, na iPhonu se sám složí do zásobníku Složky → Poznámky → Poznámka.
+- Vault se vybírá systémovým výběrem složky (security-scoped bookmark, `AppModel` ze `SharedUI`), menu vaultů je v nabídce u názvu v prvním sloupci.
+- Poznámka: přepínač Editor / Náhled (na iPadu i Vedle sebe), ukládání přes `OpenNote`, hledání přes index v prvním sloupci.
+- Zatím chybí tab bar, lišta nad klávesnicí, rychlé zachycení, swipe akce, přílohy, zamčené poznámky a motivy z vaultu (viz issue F5).
 
 ## Prázdné stavy a onboarding
 

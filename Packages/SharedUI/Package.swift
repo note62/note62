@@ -1,4 +1,5 @@
 // swift-tools-version: 6.0
+// ci: apple-only (AppKit/UIKit/WebKit/SwiftUI; not built on Linux, see scripts/packages.py)
 import PackageDescription
 
 let package = Package(
@@ -12,10 +13,12 @@ let package = Package(
         .package(path: "../EditorKit"),
         .package(path: "../IndexKit"),
         .package(path: "../MarkdownKit"),
+        .package(path: "../PreviewKit"),
         .package(path: "../TasksKit"),
         .package(path: "../LockKit"),
         .package(path: "../ThemeKit"),
         .package(path: "../ViewsKit"),
+        .package(path: "../AgentKit"),
     ],
     targets: [
         .target(
@@ -25,16 +28,19 @@ let package = Package(
                 .product(name: "EditorKit", package: "EditorKit"),
                 .product(name: "IndexKit", package: "IndexKit"),
                 .product(name: "MarkdownKit", package: "MarkdownKit"),
+                .product(name: "PreviewKit", package: "PreviewKit"),
                 .product(name: "TasksKit", package: "TasksKit"),
                 .product(name: "LockKit", package: "LockKit"),
                 .product(name: "ThemeKit", package: "ThemeKit"),
                 .product(name: "ViewsKit", package: "ViewsKit"),
+                .product(name: "AgentKit", package: "AgentKit"),
             ]),
         .testTarget(
             name: "SharedUITests",
             dependencies: [
                 "SharedUI", .product(name: "TasksKit", package: "TasksKit"),
                 .product(name: "ViewsKit", package: "ViewsKit"),
+                .product(name: "AgentKit", package: "AgentKit"),
             ]),
     ]
 )

@@ -37,6 +37,7 @@ extension FocusedValues {
 /// The right panel: a switch between its tabs and the tab itself.
 struct InspectorPanel: View {
     let session: VaultSession
+    let agent: AgentPanelModel?
     @Binding var tab: InspectorTab
     let mode: ViewMode
     let host: PreviewHost
@@ -56,7 +57,11 @@ struct InspectorPanel: View {
             chrome.hairline.frame(height: 1)
             switch tab {
             case .agent:
-                AgentPanelPlaceholder()
+                if let agent {
+                    AgentPanelView(model: agent, session: session)
+                } else {
+                    Spacer()
+                }
             case .backlinks:
                 BacklinksPanel(session: session)
             case .outline:
