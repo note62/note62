@@ -30,6 +30,9 @@ public struct SyncReport: Sendable, Equatable {
     public var conflicts: [Conflict] = []
     /// Not synchronized because they are over the size limit.
     public var skipped: [String] = []
+    /// Groups of paths that differ only in letter case. A case-insensitive volume keeps them as one file, so
+    /// they are left alone (neither downloaded, uploaded nor deleted) until the user renames one of them.
+    public var collisions: [[String]] = []
     /// Paths that failed for a reason that concerns only them; the rest of the run went on.
     public var failed: [Failure] = []
     /// Paths still changing on the remote side while the run tried to write them; the next run decides again.

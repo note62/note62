@@ -97,12 +97,15 @@ public enum SyncAdapterError: Error, Equatable, Sendable {
     case unauthorized
     /// The file is over the limit of the server or a proxy.
     case tooLarge(String)
+    /// The server refused this one request (HTTP 400, 403, 409, 423 ...) without a problem of the account or the
+    /// connection: the file is reported as failed and the run goes on with the others.
+    case rejected(String)
 
     /// Errors that end the whole run (the rest are per file).
     var abortsRun: Bool {
         switch self {
         case .network, .server, .unauthorized: return true
-        case .preconditionFailed, .notFound, .alreadyExists, .tooLarge: return false
+        case .preconditionFailed, .notFound, .alreadyExists, .tooLarge, .rejected: return false
         }
     }
 }

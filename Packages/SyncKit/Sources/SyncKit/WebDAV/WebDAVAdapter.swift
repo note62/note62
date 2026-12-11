@@ -101,7 +101,8 @@ public actor WebDAVAdapter: SyncAdapter {
             // Derived from this very response (same form as in a listing), so the version always belongs to
             // the bytes returned, even when another client rewrites the file right after the download.
             version = "lm:\(lastModified)|\(response.body.count)"
-            statRacy = false
+            statRacy = Self.isFresh(
+                lastModified: lastModified, observed: response.headers["date"].flatMap(WebDAVSession.parseHTTPDate))
         } else if !profile.usableETags || version == nil {
             guard let current = try await stat(path) else { throw SyncAdapterError.notFound(path) }
             // The metadata must describe the downloaded bytes: a different size means a rewrite in between.
@@ -221,6 +222,12 @@ public actor WebDAVAdapter: SyncAdapter {
         return (observed ?? Date()).timeIntervalSince(modified) < 2
     }
 
+    /// Written less than two seconds before the server's answer (`observed`); unknown times count as settled.
+    private static func isFresh(lastModified: String?, observed: Date?) -> Bool {
+        guard let lastModified, let modified = WebDAVSession.parseHTTPDate(lastModified) else { return false }
+        return (observed ?? Date()).timeIntervalSince(modified) < 2
+    }
+
     /// `If-Match` uses strong comparison, so a weak validator is sent in its strong form.
     private static func strong(_ version: String) -> String {
         version.hasPrefix("W/") ? String(version.dropFirst(2)) : version
@@ -232,7 +239,11 @@ public actor WebDAVAdapter: SyncAdapter {
             let racy = isRacy(version: etag, lastModified: resource.lastModified, observed: resource.observed)
             return RemoteFileInfo(path: path, version: etag, size: size, isRacy: racy)
         }
-        return RemoteFileInfo(path: path, version: "lm:\(resource.lastModified ?? "")|\(size)", size: size)
+        // Time and size cannot see a rewrite of the same size within the same second: such a version is racy until
+        // the second is over (by the server's own clock, the `Date` header).
+        return RemoteFileInfo(
+            path: path, version: "lm:\(resource.lastModified ?? "")|\(size)", size: size,
+            isRacy: Self.isFresh(lastModified: resource.lastModified, observed: resource.observed))
     }
 }
 

@@ -247,7 +247,7 @@ extension SyncEngine {
                 localInfos[path] = try await local.stat(localName(path))
                 localHashes[path] = nil
             }
-            adoptRemoteAsBase(path, file: file, hash: remoteHash)
+            try await adoptRemoteAsBase(path, file: file, hash: remoteHash)
             report.merged.append(path)
             return .retry  // the merge result differs from the base, the next round uploads it
         }
@@ -262,14 +262,17 @@ extension SyncEngine {
                 id: UUID().uuidString.lowercased(), path: path, copyPath: copyPath,
                 baseHash: state.entries[path]?.hash, localHash: localHash, remoteHash: remoteHash,
                 createdAt: clock(), device: options.deviceName))
-        adoptRemoteAsBase(path, file: file, hash: remoteHash)
+        try await adoptRemoteAsBase(path, file: file, hash: remoteHash)
         report.conflicts.append(.init(path: path, copyPath: copyPath))
         return .retry  // the local version stays: the next round uploads it over the remote one
     }
 
     /// Records the remote version as the base. The size and time of the entry are made unmatchable, so the local
     /// file (which is different) is always hashed.
-    private func adoptRemoteAsBase(_ path: String, file: RemoteFile, hash: String) {
+    private func adoptRemoteAsBase(_ path: String, file: RemoteFile, hash: String) async throws {
+        // The content of a base is what the next three-way merge starts from: without it, a run interrupted before
+        // the merged file is uploaded could not merge again.
+        if Self.isMergeable(path) { try await storage.saveBaseContent(file.data, hash: hash) }
         state.entries[path] = SyncBaseEntry(
             hash: hash, size: Int64(file.data.count), modified: -1, remoteVersion: file.info.version,
             recordedAt: clock(), remoteRacy: file.info.isRacy)

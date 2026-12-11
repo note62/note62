@@ -108,7 +108,9 @@ public actor SyncEngine {
         operationsSinceSave = 0
         try await scanLocal()
         let listing = try await listRemote()
+        try await resolveCaseGroups()
         try guardAgainstBrokenListing()
+        try guardAgainstEmptyLocalScan()
         order = collectPaths()
         try await detectLocalMoves()
         try await detectRemoteMoves()
@@ -179,6 +181,23 @@ public actor SyncEngine {
         let missing = tracked.filter { remoteView.entries[$0] == nil }.count
         if missing >= 10 && missing * 2 >= known {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
+        }
+    }
+
+    /// A local scan that lacks most of the known files is more likely an unmounted or emptied folder than a user
+    /// who deleted them; the deletions would reach the server and every other device. A rename of many files
+    /// (as many new local files as missing ones) is not counted.
+    private func guardAgainstEmptyLocalScan() throws {
+        guard !options.allowMassLocalDeletion else { return }
+        let tracked = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
+        let gone = tracked.filter { path in
+            guard localInfos[path] == nil, case .present = initialRemote(path) else { return false }
+            return true
+        }.count
+        let created = localInfos.keys.filter { state.entries[$0] == nil }.count
+        let missing = max(0, gone - created)
+        if missing >= 10 && missing * 2 >= tracked.count {
+            throw SyncError.suspiciousLocalDeletion(missing: missing, known: tracked.count)
         }
     }
 

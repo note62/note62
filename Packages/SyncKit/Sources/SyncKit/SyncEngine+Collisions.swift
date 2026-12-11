@@ -1,0 +1,94 @@
+import Foundation
+import VaultKit
+
+/// Names that differ only in letter case (`a.md`, `A.md`). A case-insensitive volume (default APFS, HFS+) keeps
+/// them as one file, so a decision about one of them is a decision about the other: a "download" of `A.md` would
+/// find `a.md`, and the missing `a.md` on the server would then delete the very file that was just recorded.
+///
+/// The engine therefore looks at such groups before it decides anything:
+/// - a rename that only changes the case (`a.md` to `A.md`, on either side, with unchanged content) is applied as
+///   a rename on the other side;
+/// - every other group is left alone (neither downloaded, uploaded nor deleted) and reported in
+///   ``SyncReport/collisions``, so nothing is overwritten or lost until the user renames one of the files.
+extension SyncEngine {
+    func resolveCaseGroups() async throws {
+        var groups: [String: Set<String>] = [:]
+        func add(_ path: String) { groups[VaultPath.folded(path), default: []].insert(path) }
+        localInfos.keys.forEach(add)
+        remoteView.entries.keys.forEach(add)
+        for path in state.entries.keys where options.filter.isSyncable(path) && !skippedPaths.contains(path) {
+            add(path)
+        }
+        for names in groups.values where names.count > 1 {
+            let sorted = names.sorted()
+            if try await applyCaseRename(sorted) { continue }
+            skippedPaths.formUnion(sorted)
+            report.collisions.append(sorted)
+        }
+        report.collisions.sort { $0.lexicographicallyPrecedes($1) }
+    }
+
+    /// `true` when the group is a pure rename of the recorded file that could be applied on the other side.
+    private func applyCaseRename(_ names: [String]) async throws -> Bool {
+        guard names.count == 2 else { return false }
+        for (old, new) in [(names[0], names[1]), (names[1], names[0])] {
+            guard let base = state.entries[old], state.entries[new] == nil, !base.remoteRacy else { continue }
+            let oldLocal = localInfos[old] != nil
+            let newLocal = localInfos[new] != nil
+            switch (initialRemote(old), initialRemote(new)) {
+            case (.absent, .present(let version, let hash)) where oldLocal && !newLocal:
+                guard Self.unchanged(base, version: version, hash: hash),
+                    case .present(let localHash) = try await localState(old, fresh: false).state,
+                    localHash == base.hash
+                else { continue }
+                do { try await local.move(from: localName(old), to: new) } catch { return false }
+                guard let info = try await local.stat(new) else { return false }
+                localInfos[old] = nil
+                localNames[old] = nil
+                localInfos[new] = info
+                localHashes[old] = nil
+                localHashes[new] = base.hash
+                try await finishRename(from: old, to: new, base: base, info: info, version: version, racy: false)
+                return true
+            case (.present(let version, let hash), .absent) where newLocal && !oldLocal:
+                guard Self.unchanged(base, version: version, hash: hash),
+                    case .present(let localHash) = try await localState(new, fresh: false).state,
+                    localHash == base.hash, let info = localInfos[new]
+                else { continue }
+                let moved: RemoteFileInfo
+                do {
+                    moved = try await adapter.move(from: old, to: new)
+                } catch let error as SyncAdapterError where !error.abortsRun {
+                    return false  // for example a server that keeps both spellings as one file
+                }
+                // A server that changes the version on `MOVE` is not trusted: the old version stays in the entry.
+                let kept = RemoteVersion.same(moved.version, base.remoteVersion) ? moved.version : base.remoteVersion
+                try await finishRename(
+                    from: old, to: new, base: base, info: info, version: kept, racy: moved.isRacy)
+                return true
+            default:
+                continue
+            }
+        }
+        return false
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    private func finishRename(
+        from old: String, to new: String, base: SyncBaseEntry, info: LocalFileInfo, version: String, racy: Bool
+    ) async throws {
+        state.entries[old] = nil
+        state.entries[new] = SyncBaseEntry(
+            hash: base.hash, size: info.size, modified: info.modified, remoteVersion: version, recordedAt: clock(),
+            remoteRacy: racy)
+        try await countOperation()
+        handled.insert(old)
+        handled.insert(new)
+        report.moved.append(.init(from: old, to: new))
+    }
+
+    private static func unchanged(_ base: SyncBaseEntry, version: String, hash: String?) -> Bool {
+        if let hash { return hash == base.hash }
+        return RemoteVersion.same(version, base.remoteVersion)
+    }
+}

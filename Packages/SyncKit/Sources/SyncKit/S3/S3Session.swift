@@ -52,6 +52,8 @@ struct S3Session: Sendable {
         case (404, _): return .notFound(path)
         case (412, _), (409, "ConditionalRequestConflict"): return .preconditionFailed(path)
         case (413, _), (_, "EntityTooLarge"): return .tooLarge(path)
+        case (400..<500, _) where ![408, 429].contains(response.status):
+            return .rejected("\(operation): HTTP \(response.status)" + (code.map { " \($0)" } ?? ""))
         default: return .server("\(operation): HTTP \(response.status)" + (code.map { " \($0)" } ?? ""))
         }
     }

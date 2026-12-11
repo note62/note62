@@ -48,21 +48,30 @@ public func decideSync(base: SyncBaseEntry?, local: LocalState, remote: RemoteSt
     switch (local, remote) {
     case (.absent, .absent): return .forget
     case (.absent, .present(let version, let remoteHash)):
-        let unchanged = RemoteVersion.same(version, base.remoteVersion) && (remoteHash ?? base.hash) == base.hash
-        return unchanged ? .deleteRemote : .download
+        return remoteIsUnchanged(base: base, version: version, hash: remoteHash) ? .deleteRemote : .download
     case (.present(let localHash), .absent):
         return localHash == base.hash ? .deleteLocal : .upload
     case (.present(let localHash), .present(let version, let remoteHash)):
         let localChanged = localHash != base.hash
-        // A known remote hash beats the version: the engine looks at the content when a version cannot be trusted.
-        let remoteChanged = !RemoteVersion.same(version, base.remoteVersion) || (remoteHash ?? base.hash) != base.hash
+        // A known remote hash decides, in both directions: a changed version with the recorded content is no
+        // remote change, and the recorded version with another content is one (see `remoteIsUnchanged`).
+        let remoteChanged = !remoteIsUnchanged(base: base, version: version, hash: remoteHash)
         switch (localChanged, remoteChanged) {
-        case (false, false): return .nothing
+        case (false, false):
+            // The content is the recorded one; a version that moved anyway is only refreshed in the base.
+            return RemoteVersion.same(version, base.remoteVersion) ? .nothing : .adoptBase
         case (true, false): return .upload
         case (false, true): return remoteHash == localHash ? .adoptBase : .download
         case (true, true): return bothChanged(localHash: localHash, remoteHash: remoteHash)
         }
     }
+}
+
+/// Whether the remote file still has the recorded content. A known content hash decides (a server may change the
+/// version without changing the content, for example after a copy or a touch); without it the version does.
+private func remoteIsUnchanged(base: SyncBaseEntry, version: String, hash: String?) -> Bool {
+    if let hash { return hash == base.hash }
+    return RemoteVersion.same(version, base.remoteVersion)
 }
 
 private func bothChanged(localHash: String, remoteHash: String?) -> SyncDecision {

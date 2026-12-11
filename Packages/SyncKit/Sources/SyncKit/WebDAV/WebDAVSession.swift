@@ -93,6 +93,8 @@ struct WebDAVSession: Sendable {
         case 404: return .notFound(path)
         case 412: return .preconditionFailed(path)
         case 413, 507: return .tooLarge(path)
+        case 400..<500 where ![408, 429].contains(response.status):
+            return .rejected("\(operation): HTTP \(response.status)")  // this request only (403, 409, 423 ...)
         default: return .server("\(operation): HTTP \(response.status)")
         }
     }

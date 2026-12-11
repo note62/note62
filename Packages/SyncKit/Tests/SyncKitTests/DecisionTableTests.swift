@@ -56,6 +56,12 @@ import Testing
             name: "remote version changed, content equal", base: base, local: .present(hash: "B"),
             remote: .present(version: "v2", hash: "B"), expected: .adoptBase),
         Row(
+            name: "local changed, remote version moved but the known hash is the recorded one", base: base,
+            local: .present(hash: "L"), remote: .present(version: "v2", hash: "B"), expected: .upload),
+        Row(
+            name: "local deleted, remote version moved but the known hash is the recorded one", base: base,
+            local: .absent, remote: .present(version: "v2", hash: "B"), expected: .deleteRemote),
+        Row(
             name: "same version but a different known remote hash is a remote change", base: base,
             local: .present(hash: "B"), remote: .present(version: "v1", hash: "R"), expected: .download),
         Row(

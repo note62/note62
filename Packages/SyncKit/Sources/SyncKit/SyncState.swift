@@ -154,6 +154,10 @@ public enum SyncError: Error, Equatable, Sendable {
     /// The remote listing lacks so many known files that it looks like a failure of the server, not a deletion.
     /// Nothing was changed. Repeat with ``SyncOptions/allowMassRemoteDeletion`` after the user confirms.
     case suspiciousRemoteDeletion(missing: Int, known: Int)
+    /// The local scan lacks so many known files that it looks like a failure (an unmounted or emptied vault
+    /// folder), not a deletion by the user. Nothing was changed. Repeat with
+    /// ``SyncOptions/allowMassLocalDeletion`` after the user confirms.
+    case suspiciousLocalDeletion(missing: Int, known: Int)
 }
 
 /// Storage of the sync state and of the content of base versions (needed for the three-way merge of text).
@@ -234,6 +238,9 @@ public struct SyncOptions: Sendable, Equatable {
     /// Proceed even when a complete listing misses most of the known files (see
     /// ``SyncError/suspiciousRemoteDeletion(missing:known:)``).
     public var allowMassRemoteDeletion: Bool
+    /// Proceed even when the local scan misses most of the known files (see
+    /// ``SyncError/suspiciousLocalDeletion(missing:known:)``).
+    public var allowMassLocalDeletion: Bool
     /// Time zone of the date in conflict copy names.
     public var timeZone: TimeZone
     /// A file whose recorded modification time is closer than this (seconds) to the moment of recording is hashed
@@ -242,12 +249,14 @@ public struct SyncOptions: Sendable, Equatable {
 
     public init(
         deviceName: String, maximumFileSize: Int64 = 100 * 1024 * 1024, filter: SyncFilter = SyncFilter(),
-        allowMassRemoteDeletion: Bool = false, timeZone: TimeZone = .current, racyWindow: Double = 2
+        allowMassRemoteDeletion: Bool = false, allowMassLocalDeletion: Bool = false, timeZone: TimeZone = .current,
+        racyWindow: Double = 2
     ) {
         self.deviceName = deviceName
         self.maximumFileSize = maximumFileSize
         self.filter = filter
         self.allowMassRemoteDeletion = allowMassRemoteDeletion
+        self.allowMassLocalDeletion = allowMassLocalDeletion
         self.timeZone = timeZone
         self.racyWindow = racyWindow
     }
