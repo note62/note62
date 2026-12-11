@@ -50,6 +50,8 @@ struct NoteDetailView: View {
                 TaskViewPanel(session: session, model: taskView)
             }
         }
+        // An empty tab must not shrink the column: the bars stay at the top of the window.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder private var noteContent: some View {
