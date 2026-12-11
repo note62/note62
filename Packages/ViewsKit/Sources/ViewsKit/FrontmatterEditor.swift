@@ -71,8 +71,11 @@ enum FrontmatterEditor {
 
         let start = entry.line
         var end = frontmatter.entries.map(\.line).filter { $0 > start }.min() ?? closing
-        // Blank lines and comments after the value belong to what follows, not to the value.
-        while end > start + 1, isBlankOrComment(lines[end - 1].content) { end -= 1 }
+        // Blank lines and comments after the value belong to what follows, not to the value. In a block scalar or
+        // a multi-line string a `#` line is text when it is indented; only one at the start of the line is a
+        // comment (of the next key).
+        let multiline = splitKeyLine(lines[start].content).map { continuesOnNextLines($0.value) } ?? false
+        while end > start + 1, isBlankOrComment(lines[end - 1].content, indentedIsText: multiline) { end -= 1 }
         guard let value else {
             lines.removeSubrange(start..<end)
             return Edited(text: TextLines.join(lines))
@@ -213,9 +216,36 @@ enum FrontmatterEditor {
 
     // MARK: Reading a key line
 
-    private static func isBlankOrComment(_ line: String) -> Bool {
+    private static func isBlankOrComment(_ line: String, indentedIsText: Bool) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty || trimmed.hasPrefix("#")
+        if trimmed.isEmpty { return true }
+        if indentedIsText, line.first == " " || line.first == "\t" { return false }
+        return trimmed.hasPrefix("#")
+    }
+
+    /// Whether the value written on the key line goes on in the lines below it: a block scalar (`|`, `>`) or a
+    /// quoted string that is not closed.
+    private static func continuesOnNextLines(_ value: String) -> Bool {
+        guard let first = value.unicodeScalars.first else { return false }
+        if first == "|" || first == ">" { return true }
+        guard first == "\"" || first == "'" else { return false }
+        let scalars = Array(value.unicodeScalars)
+        var index = 1
+        while index < scalars.count {
+            if first == "\"", scalars[index] == "\\" {
+                index += 2
+                continue
+            }
+            if scalars[index] == first {
+                if first == "'", index + 1 < scalars.count, scalars[index + 1] == "'" {
+                    index += 2
+                    continue
+                }
+                return false
+            }
+            index += 1
+        }
+        return true
     }
 
     private static func isBlockListItem(_ line: String) -> Bool {
