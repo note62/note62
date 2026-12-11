@@ -50,6 +50,7 @@ public enum ProposalError: Error, Equatable, Sendable {
 public actor ProposalStore {
     private let access: AgentNoteAccess
     private var items: [EditProposal] = []
+    private var waiters: [UUID: [UUID: CheckedContinuation<ProposalStatus, Never>]] = [:]
     /// Test hook: runs after the checks and right before the write, where a concurrent writer could get in.
     var beforeWrite: (@Sendable () -> Void)?
 
@@ -83,7 +84,40 @@ public actor ProposalStore {
 
     public func reject(id: UUID) throws {
         let index = try pendingIndex(id)
-        items[index].status = .rejected
+        setStatus(.rejected, at: index)
+    }
+
+    /// Waits until the proposal is no longer pending (applied, rejected or conflicted) and returns its status.
+    /// Returns `nil` for an unknown proposal. Cancelling the waiting task returns the current status (`.pending`)
+    /// and leaves the proposal alone.
+    public func waitForResolution(id: UUID) async -> ProposalStatus? {
+        guard items.contains(where: { $0.id == id }) else { return nil }
+        let waiterID = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<ProposalStatus, Never>) in
+                let status = items.first { $0.id == id }?.status ?? .pending
+                if status != .pending || Task.isCancelled {
+                    continuation.resume(returning: status)
+                } else {
+                    waiters[id, default: [:]][waiterID] = continuation
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(proposal: id, waiter: waiterID) }
+        }
+    }
+
+    private func cancelWaiter(proposal: UUID, waiter: UUID) {
+        guard let continuation = waiters[proposal]?.removeValue(forKey: waiter) else { return }
+        if waiters[proposal]?.isEmpty == true { waiters[proposal] = nil }
+        continuation.resume(returning: items.first { $0.id == proposal }?.status ?? .pending)
+    }
+
+    private func setStatus(_ status: ProposalStatus, at index: Int) {
+        items[index].status = status
+        let id = items[index].id
+        guard let pending = waiters.removeValue(forKey: id) else { return }
+        for continuation in pending.values { continuation.resume(returning: status) }
     }
 
     /// Applies a proposal. `editedText` is the text the user changed by hand before approving (it replaces the
@@ -108,12 +142,12 @@ public actor ProposalStore {
         switch proposal.kind {
         case .edit:
             guard let current, NoteText.normalized(current) == proposal.baseText else {
-                items[index].status = .conflicted
+                setStatus(.conflicted, at: index)
                 throw ProposalError.conflict(proposal.path)
             }
         case .create:
             guard current == nil else {
-                items[index].status = .conflicted
+                setStatus(.conflicted, at: index)
                 throw ProposalError.conflict(proposal.path)
             }
         }
@@ -126,19 +160,19 @@ public actor ProposalStore {
                 // Published only while the path is free (no replacing rename), so a note that appeared in the
                 // meantime (an editor, sync) is never overwritten. A locked note of that name counts as taken.
                 guard !access.isPresent(proposal.path + Vault.lockedSuffix) else {
-                    items[index].status = .conflicted
+                    setStatus(.conflicted, at: index)
                     throw ProposalError.conflict(proposal.path)
                 }
                 let text = NoteText.normalized(editedText ?? proposal.proposedText)
                 try access.vault.createFile(Data(text.utf8), at: proposal.path)
             }
         } catch VaultError.alreadyExists {
-            items[index].status = .conflicted
+            setStatus(.conflicted, at: index)
             throw ProposalError.conflict(proposal.path)
         } catch let error as VaultError {
             throw ProposalError.vault(error)
         }
-        items[index].status = .applied
+        setStatus(.applied, at: index)
         return items[index]
     }
 

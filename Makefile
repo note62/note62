@@ -2,6 +2,8 @@
 export DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
 
 PACKAGES := $(sort $(dir $(wildcard Packages/*/Package.swift)))
+# Balíčky k testování (závislosti první, SharedUI poslední); jde přepsat: make test TEST_PACKAGES="Packages/VaultKit"
+TEST_PACKAGES ?= $(shell python3 scripts/packages.py list --platform macos)
 DERIVED  := .build/xcode
 # Bez podpisu, aby šlo sestavit i bez vývojářského účtu; pro podepsaný build přepište SIGNING=
 SIGNING  ?= CODE_SIGNING_ALLOWED=NO
@@ -19,9 +21,10 @@ build-ios:
 	xcodebuild -project Note62.xcodeproj -scheme Note62-iOS -destination 'generic/platform=iOS Simulator' \
 		-derivedDataPath $(DERIVED) $(SIGNING) build
 
+# Jedna sdílená build složka pro všechny balíčky (.build/spm), aby se společné závislosti překládaly jednou.
 test:
-	@set -e; for p in $(PACKAGES); do echo "== swift test $$p"; (cd $$p && swift test); done
+	@SKIP_BUILD=1 scripts/test-packages.sh $(TEST_PACKAGES)
 
 clean:
-	rm -rf $(DERIVED) Note62.xcodeproj
+	rm -rf $(DERIVED) .build/spm Note62.xcodeproj
 	@for p in $(PACKAGES); do rm -rf $$p/.build; done
