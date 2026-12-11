@@ -88,3 +88,13 @@ struct WindowChrome: NSViewRepresentable {
         }
     }
 }
+
+extension View {
+    /// No title and no background of the system window toolbar. The title bar is the app's own top bar
+    /// (`WindowChrome`); the toolbar background (a blur with the scroll edge effect) would be drawn over it
+    /// and cover all but its bottom edge.
+    func withoutWindowToolbarChrome() -> some View {
+        toolbar(removing: .title)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+    }
+}
