@@ -1,6 +1,7 @@
 import AgentKit
 import Foundation
 import IndexKit
+import IntelligenceKit
 import Observation
 import VaultKit
 
@@ -13,6 +14,11 @@ public final class AgentPanelModel {
     /// Makes the provider for a model ID. It is asked for every request, so a model changed in the settings
     /// applies to the next message without ending the conversation.
     public typealias ProviderFactory = @Sendable (_ model: String, _ secrets: any SecretStore) -> any AgentProvider
+    /// Makes the provider of a choice (with the model and the address of the settings); `nil` when the build has
+    /// none (the model of the device without `IntelligenceKit`). It is asked for every request, like
+    /// ``ProviderFactory``.
+    public typealias ProviderBuilder =
+        @Sendable (_ selection: ProviderSelection, _ secrets: any SecretStore) -> (any AgentProvider)?
 
     public internal(set) var entries: [AgentChatEntry] = []
     /// What is typed in the composer.
@@ -25,19 +31,29 @@ public final class AgentPanelModel {
 
     /// Which agent the conversation talks to: the direct API or an ACP agent of the settings.
     public internal(set) var backend: AgentBackend
+    /// The provider of the direct API (used while `backend` is `.api`). It starts as the one of the settings.
+    public internal(set) var provider: ProviderChoice
 
     @ObservationIgnored let vault: Vault
     @ObservationIgnored private let indexProvider: @MainActor () -> VaultIndex?
     @ObservationIgnored private let contextSource: @MainActor () -> AgentComposerContext
-    @ObservationIgnored private let willSend: @MainActor (_ path: String?) -> Bool
+    @ObservationIgnored let willSend: @MainActor (_ path: String?) -> Bool
+    /// The language model of this device (a fake in tests).
+    @ObservationIgnored let onDevice: any OnDeviceModel
+    /// Where the proposals of quick actions live (they need no index and no conversation with a model).
+    @ObservationIgnored var quickProposals: ProposalStore?
+    /// The excluded folders `quickProposals` was made with.
+    @ObservationIgnored var quickExcludedFolders: [String] = []
     @ObservationIgnored let settings: AgentSettingsModel
     @ObservationIgnored let acpLauncher: ACPAgentLauncher
     @ObservationIgnored let isSandboxed: Bool
     @ObservationIgnored let acpMCPServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
     @ObservationIgnored var acp = ACPState()
     @ObservationIgnored private var changesTask: Task<Void, Never>?
-    @ObservationIgnored private let makeProvider: ProviderFactory
-    @ObservationIgnored private let modelBox: ModelBox
+    @ObservationIgnored let makeProvider: ProviderBuilder
+    @ObservationIgnored let selectionBox: SelectionBox
+    /// The user picked a provider in this panel, so a change of the default in the settings does not move it.
+    @ObservationIgnored var providerChosenHere = false
 
     @ObservationIgnored private var built: Built?
     @ObservationIgnored var runTask: Task<Void, Never>?
@@ -52,6 +68,8 @@ public final class AgentPanelModel {
     @ObservationIgnored var flushTask: Task<Void, Never>?
     /// How many times streamed text was written to `entries` (tests check that the pieces are batched).
     @ObservationIgnored private(set) var textUpdates = 0
+    /// Test hook: awaited before each event of an ACP agent is handled (lets a test hold the stream back).
+    @ObservationIgnored var acpEventGate: (@MainActor (ACPEvent) async -> Void)?
     static let flushInterval: Duration = .milliseconds(60)
     /// What the user took off the chips (the note, or the text of the selection), until it changes.
     private var dismissedNote: String?
@@ -70,7 +88,11 @@ public final class AgentPanelModel {
     ///   - willSend: runs before a message is sent (`path` is `nil`) and before a proposal for `path` is approved:
     ///     the open note is written and it returns whether the file is now what the editor shows (the agent and the
     ///     check of the proposal read the file). Nothing happens when it returns `false`.
-    ///   - providerFactory: how the provider is made; the default is the Claude API with the key of the settings.
+    ///   - providerFactory: how the Claude provider is made; the default is the Claude API with the key of the
+    ///     settings.
+    ///   - providerBuilder: how the provider of any choice is made (it wins over `providerFactory`); the default
+    ///     builds the providers of the direct API and has none for the model of the device.
+    ///   - onDevice: the model of this device (Apple Foundation Models by default).
     ///   - acpLauncher: how an ACP agent is started; the default starts a process (a Mac outside the sandbox).
     ///   - isSandboxed: the build runs in the App Sandbox and cannot start agents (ADR 0004).
     ///   - mcpServers: the MCP servers handed to the agent in `session/new` (the MCP server of Note62, docs/08); it gets the capabilities the agent
@@ -81,22 +103,28 @@ public final class AgentPanelModel {
         vault: Vault, settings: AgentSettingsModel, indexProvider: @escaping @MainActor () -> VaultIndex?,
         context: @escaping @MainActor () -> AgentComposerContext = { AgentComposerContext() },
         willSend: @escaping @MainActor (_ path: String?) -> Bool = { _ in true },
-        providerFactory: ProviderFactory? = nil,
+        providerFactory: ProviderFactory? = nil, providerBuilder: ProviderBuilder? = nil,
+        onDevice: any OnDeviceModel = SystemOnDeviceModel.make(),
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system,
         isSandboxed: Bool = ACPSupport.isSandboxed,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] },
         vaultChanges: AsyncStream<[VaultChange]>? = nil
     ) {
+        self.onDevice = onDevice
         self.vault = vault
         self.settings = settings
         self.indexProvider = indexProvider
         contextSource = context
         self.willSend = willSend
         makeProvider =
-            providerFactory ?? { model, secrets in
-                ClaudeProvider(configuration: ClaudeConfiguration(model: model), secrets: secrets)
+            providerBuilder ?? { selection, secrets in
+                if selection.choice == .anthropic, let providerFactory {
+                    return providerFactory(selection.model ?? ClaudeConfiguration.defaultModel, secrets)
+                }
+                return selection.makeRemoteProvider(secrets: secrets)
             }
-        modelBox = ModelBox(settings.settings.model)
+        provider = settings.settings.provider
+        selectionBox = SelectionBox(settings.selection(for: settings.settings.provider))
         self.acpLauncher = acpLauncher
         self.isSandboxed = isSandboxed
         acpMCPServers = mcpServers
@@ -149,9 +177,15 @@ public final class AgentPanelModel {
             if settings.acpAgent(id) == nil { return .acpAgentMissing }
             return isSandboxed ? .acpSandboxed : .ready
         }
-        switch settings.keyState {
-        case .missing, .unavailable: return .needsAPIKey
-        case .unknown, .stored: break
+        if backend == .onDevice {
+            if case .unavailable(let reason) = onDevice.availability { return .onDeviceUnavailable(reason) }
+            return indexProvider() == nil ? .needsIndex : .ready
+        }
+        if let kind = provider.kind, kind.requiresAPIKey {
+            switch settings.keyState(for: kind) {
+            case .missing, .unavailable: return .needsAPIKey
+            case .unknown, .stored: break
+            }
         }
         return indexProvider() == nil ? .needsIndex : .ready
     }
@@ -241,7 +275,13 @@ public final class AgentPanelModel {
     /// Makes the settings take effect: a changed list of excluded folders starts a new conversation, because the
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
-        modelBox.value = settings.settings.model
+        if !providerChosenHere, provider != settings.settings.provider, backend == .api || backend == .onDevice {
+            // The default changed in the settings and nobody chose here: the panel follows it.
+            resetConversation(notice: nil)
+            provider = settings.settings.provider
+            backend = provider == .appleOnDevice ? .onDevice : .api
+        }
+        selectionBox.value = settings.selection(for: provider)
         if case .acp(let id) = backend, settings.acpAgent(id) == nil {
             // The agent was removed: its conversation is gone with it, the panel is back at the API.
             backend = .api
@@ -249,6 +289,10 @@ public final class AgentPanelModel {
             return
         }
         if let run = acp.run, run.excludedFolders != settings.settings.excludedFolders {
+            resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
+            return
+        }
+        if quickProposals != nil, quickExcludedFolders != settings.settings.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
@@ -274,6 +318,10 @@ public final class AgentPanelModel {
             }
         }
         built = nil
+        if let quick = quickProposals {
+            quickProposals = nil
+            Task { for proposal in await quick.pending { try? await quick.reject(id: proposal.id) } }
+        }
         dismissedNote = nil
         dismissedSelection = nil
         entries = []
@@ -296,7 +344,10 @@ public final class AgentPanelModel {
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let configuration = VaultToolsConfiguration(
             vault: vault, index: index, proposals: proposals, excludedFolders: excluded)
-        let provider = LiveProvider(box: modelBox, secrets: settings.secrets, make: makeProvider)
+        let provider: any AgentProvider =
+            backend == .onDevice
+            ? OnDeviceProvider(model: onDevice)
+            : LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
         let session = AgentSession(
             provider: provider, tools: vaultTools(configuration), proposals: proposals, access: configuration.access)
         built = Built(session: session, proposals: proposals, excludedFolders: excluded, index: index)
@@ -327,13 +378,13 @@ public final class AgentPanelModel {
         }
     }
 
-    private func fail(_ error: any Error) {
+    func fail(_ error: any Error) {
         if (error as? AgentError) == .cancelled || error is CancellationError {
             append(.notice(.cancelled))
             return
         }
         let failure = AgentFailure(error)
-        if failure == .missingAPIKey { Task { await settings.refreshKey() } }
+        if failure == .missingAPIKey, let kind = provider.kind { Task { await settings.refreshKey(for: kind) } }
         append(.failure(failure))
     }
 
@@ -432,9 +483,11 @@ public final class AgentPanelModel {
     }
 
     private func resolve(_ id: UUID, _ action: (ProposalStore) async throws -> Void) async {
-        guard let store = activeProposals, let index = proposalIndex(id),
-            case .proposal(_, _, false) = entries[index].kind
-        else { return }
+        guard let index = proposalIndex(id), case .proposal(_, _, false) = entries[index].kind else { return }
+        // The proposal lives in the store of the conversation or in the one of the quick actions.
+        var holder = activeProposals
+        if await holder?.proposal(id: id) == nil { holder = quickProposals }
+        guard let store = holder else { return }
         let turn = generation
         setBusy(id, true)
         var problem: ProposalProblem?
@@ -468,29 +521,34 @@ public final class AgentPanelModel {
     }
 }
 
-/// The model ID the provider uses, readable from the provider's task.
-private final class ModelBox: @unchecked Sendable {
+/// The provider and model the requests use, readable from the provider's task.
+final class SelectionBox: @unchecked Sendable {
     private let lock = NSLock()
-    private var current: String
+    private var current: ProviderSelection
 
-    init(_ value: String) { current = value }
+    init(_ value: ProviderSelection) { current = value }
 
-    var value: String {
+    var value: ProviderSelection {
         get { lock.withLock { current } }
         set { lock.withLock { current = newValue } }
     }
 }
 
-/// A provider that makes the real one for every request, with the model that is chosen at that moment.
+/// A provider that makes the real one for every request, with the choice that is made at that moment.
 private struct LiveProvider: AgentProvider {
-    let box: ModelBox
+    let box: SelectionBox
     let secrets: any SecretStore
-    let make: AgentPanelModel.ProviderFactory
+    let make: AgentPanelModel.ProviderBuilder
 
-    var id: String { "anthropic" }
+    var id: String { box.value.choice.rawValue }
 
     func respond(to request: ProviderRequest) -> AsyncThrowingStream<ProviderEvent, any Error> {
-        make(box.value, secrets).respond(to: request)
+        guard let provider = make(box.value, secrets) else {
+            return AsyncThrowingStream {
+                $0.finish(throwing: AgentError.malformedResponse("The provider is not available."))
+            }
+        }
+        return provider.respond(to: request)
     }
 }
 
@@ -498,6 +556,8 @@ extension AgentPanelModel {
     /// A model for a vault window: the open note and its selection come from the session.
     public convenience init(
         session: VaultSession, settings: AgentSettingsModel, providerFactory: ProviderFactory? = nil,
+        providerBuilder: ProviderBuilder? = nil,
+        onDevice: any OnDeviceModel = SystemOnDeviceModel.make(),
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system, isSandboxed: Bool = ACPSupport.isSandboxed,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] }
     ) {
@@ -517,7 +577,8 @@ extension AgentPanelModel {
                 guard let note = session?.openNote, path == nil || note.path == path else { return true }
                 note.flushNow()
                 return !note.isDirty
-            }, providerFactory: providerFactory, acpLauncher: acpLauncher, isSandboxed: isSandboxed,
-            mcpServers: mcpServers, vaultChanges: session.changes())
+            }, providerFactory: providerFactory, providerBuilder: providerBuilder, onDevice: onDevice,
+            acpLauncher: acpLauncher, isSandboxed: isSandboxed, mcpServers: mcpServers,
+            vaultChanges: session.changes())
     }
 }

@@ -14,6 +14,12 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var acpAgents: [ACPAgentSetting] = []
     /// The agent a new conversation starts with: the ID of one of `acpAgents`, `nil` for the direct API.
     public var defaultAgentID: String?
+    /// The provider of the direct API a new conversation starts with (docs/08, "Poskytovatelé").
+    public var provider = ProviderChoice.anthropic
+    /// The models of the providers other than Claude (the Claude model is `model`), by `ProviderChoice.rawValue`.
+    public var providerModels: [String: String] = [:]
+    /// The address of Ollama; `nil` is the default one. Only a loopback address is stored.
+    public var ollamaURL: URL?
 
     public init() {}
 
@@ -24,6 +30,11 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         excludedFolders = (try? container.decodeIfPresent([String].self, forKey: .excludedFolders)) ?? []
         acpAgents = (try? container.decodeIfPresent([ACPAgentSetting].self, forKey: .acpAgents)) ?? []
         defaultAgentID = try? container.decodeIfPresent(String.self, forKey: .defaultAgentID)
+        provider = (try? container.decodeIfPresent(ProviderChoice.self, forKey: .provider)) ?? defaults.provider
+        providerModels =
+            (try? container.decodeIfPresent([String: String].self, forKey: .providerModels)) ?? [:]
+        ollamaURL = (try? container.decodeIfPresent(URL.self, forKey: .ollamaURL))
+            .flatMap { ProviderCatalog.isValidOllamaEndpoint($0) ? $0 : nil }
     }
 }
 
@@ -82,7 +93,13 @@ public enum APIKeyState: Equatable, Sendable {
 @Observable
 public final class AgentSettingsModel {
     public private(set) var settings: AgentSettings
-    public internal(set) var keyState: APIKeyState = .unknown
+    /// The state of the key of every provider that has one, by provider.
+    public internal(set) var keyStates: [ProviderKind: APIKeyState] = [:]
+    /// The state of the Claude key.
+    public internal(set) var keyState: APIKeyState {
+        get { keyStates[.anthropic] ?? .unknown }
+        set { keyStates[.anthropic] = newValue }
+    }
     /// Accounts of the secret variables of ACP agents that have a stored value.
     public internal(set) var acpSecretsStored: Set<String> = []
     @ObservationIgnored public let secrets: any SecretStore
@@ -111,42 +128,53 @@ public final class AgentSettingsModel {
         return "Claude \(family.uppercased())\(parts[1].dropFirst()) \(parts[2...].joined(separator: "."))"
     }
 
-    /// The account name of the key in the secret store.
+    /// The account name of the Claude key in the secret store.
     public var keyAccount: String { account }
+
+    /// The account name of the key of a provider.
+    public func keyAccount(for kind: ProviderKind) -> String { kind == .anthropic ? account : kind.apiKeyAccount }
+
+    /// The state of the key of a provider (`.unknown` until it is asked for).
+    public func keyState(for kind: ProviderKind) -> APIKeyState { keyStates[kind] ?? .unknown }
 
     // MARK: Key
 
-    /// Looks the key up (the value is dropped at once).
-    public func refreshKey() async {
+    /// Looks the key of a provider up (the value is dropped at once).
+    public func refreshKey(for kind: ProviderKind = .anthropic) async {
         do {
-            keyState = try await secrets.secret(for: account) == nil ? .missing : .stored
+            keyStates[kind] = try await secrets.secret(for: keyAccount(for: kind)) == nil ? .missing : .stored
         } catch {
-            keyState = .unavailable(Self.describe(error))
+            keyStates[kind] = .unavailable(Self.describe(error))
         }
+    }
+
+    /// Looks the keys of all providers up.
+    public func refreshAllKeys() async {
+        for kind in ProviderKind.allCases { await refreshKey(for: kind) }
     }
 
     /// Stores the key. Leading and trailing white space (a pasted newline) is dropped; an empty value changes
     /// nothing. Returns whether the key was stored.
     @discardableResult
-    public func saveKey(_ key: String) async -> Bool {
+    public func saveKey(_ key: String, for kind: ProviderKind = .anthropic) async -> Bool {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
         do {
-            try await secrets.setSecret(trimmed, for: account)
-            keyState = .stored
+            try await secrets.setSecret(trimmed, for: keyAccount(for: kind))
+            keyStates[kind] = .stored
             return true
         } catch {
-            keyState = .unavailable(Self.describe(error))
+            keyStates[kind] = .unavailable(Self.describe(error))
             return false
         }
     }
 
-    public func removeKey() async {
+    public func removeKey(for kind: ProviderKind = .anthropic) async {
         do {
-            try await secrets.removeSecret(for: account)
-            keyState = .missing
+            try await secrets.removeSecret(for: keyAccount(for: kind))
+            keyStates[kind] = .missing
         } catch {
-            keyState = .unavailable(Self.describe(error))
+            keyStates[kind] = .unavailable(Self.describe(error))
         }
     }
 
@@ -161,6 +189,61 @@ public final class AgentSettingsModel {
         let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
         update { $0.model = trimmed.isEmpty ? ClaudeConfiguration.defaultModel : trimmed }
     }
+
+    // MARK: Provider
+
+    /// The model of a provider: the one the user chose, or the default of the provider.
+    public func model(for kind: ProviderKind) -> String {
+        if kind == .anthropic { return settings.model }
+        let stored = settings.providerModels[ProviderChoice(kind).rawValue]
+        return stored.flatMap { $0.isEmpty ? nil : $0 } ?? kind.defaultModel
+    }
+
+    /// Sets the model of a provider; an empty ID brings the default back.
+    public func setModel(_ id: String, for kind: ProviderKind) {
+        if kind == .anthropic { return setModel(id) }
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        update { $0.providerModels[ProviderChoice(kind).rawValue] = trimmed.isEmpty ? nil : trimmed }
+    }
+
+    /// Chooses the provider a new conversation starts with.
+    public func setProvider(_ choice: ProviderChoice) {
+        update { $0.provider = choice }
+    }
+
+    /// The address of Ollama as the settings hold it (the default one when none was set).
+    public var ollamaURL: URL { settings.ollamaURL ?? ProviderKind.ollama.defaultBaseURL }
+
+    /// Sets the address of Ollama. An empty text brings the default back. Only a loopback address is accepted
+    /// (Ollama runs on this machine); returns whether the text was accepted.
+    @discardableResult
+    public func setOllamaURL(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            update { $0.ollamaURL = nil }
+            return true
+        }
+        guard let url = URL(string: trimmed), ProviderCatalog.isValidOllamaEndpoint(url) else { return false }
+        update { $0.ollamaURL = url == ProviderKind.ollama.defaultBaseURL ? nil : url }
+        return true
+    }
+
+    /// The provider of a choice with the model and the address of the settings. The key is not part of it: the
+    /// provider reads it from the secret store for every request.
+    public func selection(for choice: ProviderChoice) -> ProviderSelection {
+        guard let kind = choice.kind else { return ProviderSelection(choice: choice) }
+        return ProviderSelection(
+            choice: choice, model: model(for: kind), baseURL: kind == .ollama ? ollamaURL : nil)
+    }
+
+    /// The provider of the direct API for the choice, `nil` for the model of the device (the app builds that one).
+    /// Whoever needs "the selected provider" (the quick actions, for example) asks for `settings.provider`.
+    public func makeProvider(for choice: ProviderChoice) -> (any AgentProvider)? {
+        selection(for: choice).makeRemoteProvider(secrets: secrets)
+    }
+
+    /// The provider chosen in the settings.
+    public func makeSelectedProvider() -> (any AgentProvider)? { makeProvider(for: settings.provider) }
 
     /// Adds a folder (a vault-relative path; `.` and `..` are refused, slashes at the ends dropped). Returns
     /// whether the list changed.

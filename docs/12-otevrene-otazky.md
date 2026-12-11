@@ -42,7 +42,8 @@
 | Podmíněné zápisy (`If-Match`) u S3-kompatibilních služeb (Garage aj.) | integrační test |
 | Velikost záznamu CloudKit pro malé soubory v `encryptedValues` | prototyp sync |
 | Siri / App Shortcuts v češtině | test na zařízení |
-| Čeština v Apple Foundation Models, v rozpoznávání textu Vision a v přepisu řeči v zařízení | test na zařízení s aktuálním systémem |
+| Čeština v Apple Foundation Models (`supportsLocale(cs)` je na macOS 27.2 `false`, ověřit i na jiných verzích), v rozpoznávání textu Vision a v přepisu řeči v zařízení | test na zařízení s aktuálním systémem |
+| Kvalita rychlých akcí AI v zařízení (limit vstupu 4 000 znaků je odhad, kontext modelu je řádově 4 096 tokenů) | test na Macu s Apple Intelligence, kde je model stažený |
 | Embeddingy pro češtinu: `NLContextualEmbedding` vs. malý model v Core ML | kvalita hledání na testovacím vaultu, velikost, rychlost |
 | Kresba PencilKit uložená uvnitř PNG | prototyp: velikost, zachování dat při kopírování a synchronizaci |
 | Swift na Linuxu arm64: GRDB, Hummingbird, paměť na Raspberry Pi | build v Dockeru, běh na Pi |

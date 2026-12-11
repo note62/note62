@@ -20,6 +20,8 @@ final class ACPRun {
     var failureShown = false
     /// How many turns the stream has told the end of (`ACPEvent.turnEnded`).
     var endedTurns = 0
+    /// The stream of events has ended: nothing more will arrive, so there is nothing to wait for.
+    var eventsFinished = false
 
     init(
         id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
@@ -83,7 +85,32 @@ extension AgentPanelModel {
 
     /// The agents the header offers: the API and the ACP agents of the settings.
     public var choices: [AgentBackend] {
-        [.api] + settings.settings.acpAgents.map { .acp($0.id) }
+        [.api, .onDevice] + settings.settings.acpAgents.map { .acp($0.id) }
+    }
+
+    /// The providers of the direct API the header offers.
+    public var providerChoices: [ProviderChoice] { ProviderChoice.allCases }
+
+    /// Whether the conversation talks to this provider (not to an ACP agent).
+    public func isSelected(_ choice: ProviderChoice) -> Bool {
+        if case .acp = backend { return false }
+        return provider == choice
+    }
+
+    /// The ACP agents of the settings the header offers.
+    public var acpChoices: [AgentBackend] { settings.settings.acpAgents.map { .acp($0.id) } }
+
+    /// Chooses the provider of the direct API and switches to it. The conversation ends (the providers do not
+    /// share it) and the next message starts a new one.
+    public func selectProvider(_ choice: ProviderChoice) {
+        providerChosenHere = true
+        let target: AgentBackend = choice == .appleOnDevice ? .onDevice : .api
+        guard choice != provider || backend != target else { return }
+        resetConversation(notice: nil)
+        backend = target
+        provider = choice
+        selectionBox.value = settings.selection(for: choice)
+        if let kind = choice.kind { Task { await settings.refreshKey(for: kind) } }
     }
 
     /// Switches to another agent. The conversation ends (the agents do not share it) and the next message starts a
@@ -93,6 +120,13 @@ extension AgentPanelModel {
         if case .acp(let id) = new, settings.acpAgent(id) == nil { return }
         resetConversation(notice: nil)
         backend = new
+        // The provider of the panel follows the backend: the device model is its own backend.
+        if new == .onDevice {
+            provider = .appleOnDevice
+        } else if new == .api, provider == .appleOnDevice {
+            provider = settings.settings.provider == .appleOnDevice ? .anthropic : settings.settings.provider
+            selectionBox.value = settings.selection(for: provider)
+        }
     }
 
     /// The name of the chosen ACP agent as set in the settings.
@@ -163,10 +197,12 @@ extension AgentPanelModel {
     }
 
     /// `prompt` returns when the agent answered, and the updates of the turn may still be on their way through the
-    /// stream: the end of the turn comes after the last of them (`ACPEvent.turnEnded`).
+    /// stream: the end of the turn comes after the last of them (`ACPEvent.turnEnded`). There is no time limit: the
+    /// client puts `turnEnded` into the stream before `prompt` returns, so it comes unless the stream ends first (the
+    /// agent is gone, the conversation was reset). A limit would end the turn before its last updates were handled
+    /// (on a slow machine), and they would land in the transcript after the turn was over.
     private func waitForTurnEnd(_ run: ACPRun, after count: Int, generation turn: Int) async {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while run.endedTurns == count, acp.run === run, turn == generation, ContinuousClock.now < deadline {
+        while run.endedTurns == count, !run.eventsFinished, acp.run === run, turn == generation {
             // A cancelled task would make `Task.sleep` throw at once and the loop would hold the main actor (and with
             // it the handler of the very event it waits for), so the pause runs in a task of its own.
             await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
@@ -223,8 +259,10 @@ extension AgentPanelModel {
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
                 excludedFolders: excluded)
             run.eventTask = Task { [weak self, weak run] in
+                defer { run?.eventsFinished = true }
                 for await event in events {
                     guard let self, let run else { return }
+                    await acpEventGate?(event)
                     handleACP(event, run: run)
                 }
             }

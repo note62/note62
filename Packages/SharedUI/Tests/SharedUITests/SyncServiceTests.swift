@@ -74,11 +74,10 @@ struct Rig {
         #expect(await eventually { service.indicator == .synced })
         #expect(service.runCount == 1)
         try rig.folder.write("B.md", "# B\n")
-        for _ in 0..<4 {
-            service.vaultDidChange([.changed("B.md")])
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        // Nothing runs while the changes keep coming faster than the pause.
+        // The whole burst arrives in one main-actor turn, so no timer can fire between its changes. (Sleeping 20 ms
+        // between them, under the 60 ms pause, let a loaded machine overrun the pause and start a run mid-burst.)
+        for _ in 0..<4 { service.vaultDidChange([.changed("B.md")]) }
+        // Nothing has run yet, and the four changes planned a single run.
         #expect(service.runCount == 1)
         #expect(await eventually { service.runCount == 2 && !service.isRunning })
         #expect(await rig.backend.server.text("B.md") == "# B\n")

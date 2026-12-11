@@ -25,7 +25,7 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 | Sanitizace HTML | DOMPurify na výsledném HTML, povolené schéma `note62:`; zdroj diagramu se nese jako text zástupného prvku |
 
 - Wikilinky a embedy rozlišuje Swift strana. JS dostane spolu s textem mapu `cíl → cesta` z indexu, takže JS nic nehledá.
-- Úkoly se vykreslí jako klikací kroužky. Klik pošle zprávu do Swiftu (`WKScriptMessageHandler`), Swift upraví řádek v souboru a náhled se překreslí.
+- Úkoly se vykreslí jako klikací čtverečky se zaoblenými rohy (prázdný, napůl vyplněný, s fajfkou, s mínusem), svisle vystředěné na první řádku textu (výška `1lh`, takže sedí při každé velikosti písma i u víceřádkového úkolu). Klik pošle zprávu do Swiftu (`WKScriptMessageHandler`), Swift upraví řádek v souboru a náhled se překreslí.
 - Blok ` ```tasks ` vykreslí Swift: pošle do JS hotový seznam úkolů z indexu.
 - Blok ` ```view ` (18) vyhodnotí Swift nad indexem a pošle do JS hotové texty tabulky, kanbanu nebo kalendáře (`PreviewEnvironment.viewBlocks`, klíč je text bloku jako u `tasks`); JS je jen vykreslí jako statické HTML. Poznámky v datech jsou indexy do seznamu cest od Swiftu, klik (otevření poznámky, tlačítko „Otevřít jako pohled“) se řeší podle těchto dat, ne podle DOM. Export blok kreslí staticky bez tlačítka, nevyhodnocený blok je zástupný text.
 

@@ -212,35 +212,39 @@ struct TaskRowView: View {
     }
 }
 
-/// The circle in front of a task, as in the preview: an empty ring, a half filled one, a filled one with a check, a
-/// struck-through one.
+/// The marker in front of a task, as in the preview: a rounded square, empty, half filled, filled with a check, or
+/// with a minus (cancelled).
 struct TaskCircle: View {
     let state: TaskState
     let label: LocalizedStringKey
     let action: () -> Void
     @Environment(\.chrome) private var chrome
 
+    private static let corner: CGFloat = 4
+
     var body: some View {
+        let square = RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
         Button(action: action) {
             ZStack {
                 switch state {
                 case .open:
-                    Circle().strokeBorder(chrome.faint, lineWidth: 1.5)
+                    square.strokeBorder(chrome.faint, lineWidth: 1.5)
                 case .inProgress:
-                    Circle().strokeBorder(chrome.accent, lineWidth: 1.5)
-                    Circle()
+                    square.strokeBorder(chrome.accent, lineWidth: 1.5)
+                    square
                         .fill(chrome.accent)
-                        .mask(alignment: .leading) { Rectangle().frame(width: 9) }
+                        .mask(alignment: .leading) { Rectangle().frame(width: 8) }
                 case .done:
-                    Circle().fill(chrome.accent)
+                    square.fill(chrome.accent)
                     Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
                 case .cancelled:
-                    Circle().strokeBorder(chrome.faint, lineWidth: 1.5)
+                    square.strokeBorder(chrome.faint, lineWidth: 1.5)
                     Rectangle().fill(chrome.faint).frame(width: 8, height: 1.5)
                 }
             }
-            .frame(width: 18, height: 18)
-            .contentShape(Circle())
+            .frame(width: 16, height: 16)
+            .padding(1)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label))

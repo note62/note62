@@ -27,7 +27,7 @@ struct MainWindowView: View {
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
     /// The conversation with the agent: it lives with the window, so hiding the panel or switching its tab keeps it.
-    @State private var agent: AgentPanelModel?
+    @State var agent: AgentPanelModel?
     @Environment(AgentSettingsModel.self) private var agentSettings
     @Environment(McpServerModel.self) private var mcp
     @Environment(\.openWindow) private var openWindow
@@ -66,7 +66,7 @@ struct MainWindowView: View {
                         width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
                         defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
                 }
-                NoteDetailView(session: session, mode: viewMode, host: host)
+                NoteDetailView(session: session, mode: viewMode, host: host, contextMenu: { editorContextMenu() })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if agentPanelVisible {
                     PanelDivider(
@@ -149,7 +149,7 @@ struct MainWindowView: View {
             session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #endif
         agent = panel
-        Task { await agentSettings.refreshKey() }
+        Task { await agentSettings.refreshAllKeys() }
         #if DEBUG
         if AgentDemo.isOn || AgentDemo.acpMode != nil { Task { await AgentDemo.ask(panel, vault: session.vault) } }
         #endif
@@ -409,7 +409,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
             },
-        ] + themeCommands + viewCommands + [
+        ] + themeCommands + viewCommands + quickActionCommands + [
             PaletteCommand(
                 id: "agentPanel",
                 title: agentPanelVisible && inspectorTab == .agent

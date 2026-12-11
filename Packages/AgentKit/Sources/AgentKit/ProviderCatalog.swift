@@ -112,6 +112,13 @@ public enum ProviderCatalog {
         }
     }
 
+    /// Whether `url` may be the address of Ollama in the settings: HTTP or HTTPS to a loopback host only, without
+    /// credentials, a query or a fragment (Ollama runs on this machine; the check is the one of ``ProviderEndpoint``).
+    public static func isValidOllamaEndpoint(_ url: URL) -> Bool {
+        guard ProviderEndpoint.isLoopback(url), (try? ProviderEndpoint.validate(url)) != nil else { return false }
+        return url.query == nil && url.fragment == nil
+    }
+
     /// The models installed in Ollama (`GET /v1/models`), sorted. Same endpoint rules as the chat: HTTPS, or HTTP to
     /// loopback only; a redirect is not followed. Fails with `AgentError.network` when Ollama does not run.
     public static func installedOllamaModels(

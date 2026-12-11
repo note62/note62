@@ -271,14 +271,31 @@ struct AgentPicker: View {
 
     var body: some View {
         Menu {
-            ForEach(model.choices, id: \.self) { choice in
-                Button {
-                    model.selectBackend(choice)
-                } label: {
-                    if choice == model.backend {
-                        Label(title(choice), systemImage: "checkmark")
-                    } else {
-                        Text(title(choice))
+            Section("Direct API") {
+                ForEach(model.providerChoices, id: \.self) { choice in
+                    Button {
+                        model.selectProvider(choice)
+                    } label: {
+                        if model.isSelected(choice) {
+                            Label(ProviderTitle.text(choice), systemImage: "checkmark")
+                        } else {
+                            Text(ProviderTitle.text(choice))
+                        }
+                    }
+                }
+            }
+            if !model.acpChoices.isEmpty {
+                Section("Agents") {
+                    ForEach(model.acpChoices, id: \.self) { choice in
+                        Button {
+                            model.selectBackend(choice)
+                        } label: {
+                            if choice == model.backend {
+                                Label(title(choice), systemImage: "checkmark")
+                            } else {
+                                Text(title(choice))
+                            }
+                        }
                     }
                 }
             }
@@ -306,15 +323,23 @@ struct AgentPicker: View {
 
     private func name(_ backend: AgentBackend) -> String {
         switch backend {
-        case .api: AgentSettingsModel.displayName(ofModel: settings.settings.model)
+        case .api:
+            model.provider == .anthropic
+                ? AgentSettingsModel.displayName(ofModel: settings.settings.model) : model.provider.displayName
+        case .onDevice: QuickActionText.onDeviceName
         case .acp(let id): settings.acpAgent(id)?.name ?? id
         }
     }
 
     private func title(_ backend: AgentBackend) -> String {
         switch backend {
-        case .api: String(localized: "\(name(backend)) · API")
-        case .acp: String(localized: "\(name(backend)) · ACP · local")
+        case .api:
+            if model.provider.isLocal { return String(localized: "\(name(backend)) · API · local") }
+            return String(localized: "\(name(backend)) · API")
+        case .onDevice:
+            return String(localized: "\(name(backend)) · offline")
+        case .acp:
+            return String(localized: "\(name(backend)) · ACP · local")
         }
     }
 }
