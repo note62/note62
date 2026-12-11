@@ -58,6 +58,10 @@ public struct TextStyle: Sendable, Hashable {
     public var taskState: TaskMarkerState?
     /// The font of highlighted text follows `highlight.bold` of the theme.
     public var followsHighlightBold = false
+    /// Text of a callout: the markers inside it (`>`) get the callout color.
+    public var inCallout = false
+    /// Text of a wikilink or an embed: the whole link, brackets and target, has the link color (as in the design).
+    public var inWikilink = false
 
     public init() {}
 
@@ -73,13 +77,22 @@ public struct TextStyle: Sendable, Hashable {
         result.chip = inner.chip ?? chip
         result.taskState = inner.taskState ?? taskState
         result.followsHighlightBold = followsHighlightBold || inner.followsHighlightBold
+        result.inCallout = inCallout || inner.inCallout
+        result.inWikilink = inWikilink || inner.inWikilink
+        if inCallout, inner.foreground == .syntaxMarker { result.foreground = .syntaxCallout }
+        if inWikilink, inner.foreground == .syntaxMarker || inner.foreground == .syntaxLinkTarget {
+            result.foreground = .syntaxLink
+        }
         return result
     }
 
     private init(
         foreground: ColorRole? = nil, background: ColorRole? = nil, bold: Bool = false, italic: Bool = false,
-        strikethrough: Bool = false, sizeScale: Double? = nil, chip: ChipKind? = nil
+        strikethrough: Bool = false, sizeScale: Double? = nil, chip: ChipKind? = nil, inCallout: Bool = false,
+        inWikilink: Bool = false
     ) {
+        self.inCallout = inCallout
+        self.inWikilink = inWikilink
         self.foreground = foreground
         self.background = background
         self.bold = bold
@@ -93,16 +106,16 @@ public struct TextStyle: Sendable, Hashable {
     /// The style of a token kind, from the table in docs/03.
     public static func style(for kind: TokenKind) -> TextStyle {
         switch kind {
-        case .frontmatter: TextStyle(foreground: .syntaxFrontmatter, background: .codeBG)
-        case .frontmatterDelimiter: TextStyle(foreground: .syntaxMarker, background: .codeBG)
+        case .frontmatter: TextStyle(foreground: .syntaxFrontmatter)
+        case .frontmatterDelimiter: TextStyle(foreground: .syntaxFrontmatter)
         case .frontmatterKey: TextStyle(foreground: .syntaxFrontmatterKey)
-        case .heading(let level): TextStyle(foreground: .heading, bold: true, sizeScale: headingScale(level))
+        case .heading(let level): TextStyle(foreground: .text, bold: true, sizeScale: headingScale(level))
         case .headingMarker: TextStyle(foreground: .syntaxMarker)
-        case .codeBlock, .indentedCode: TextStyle(foreground: .syntaxCode, background: .codeBG)
-        case .codeFence: TextStyle(foreground: .syntaxMarker, background: .codeBG)
+        case .codeBlock, .indentedCode: TextStyle(foreground: .syntaxCode)
+        case .codeFence: TextStyle(foreground: .syntaxMarker)
         case .codeLanguage: TextStyle(foreground: .syntaxCodeLanguage)
         case .quote: TextStyle(foreground: .syntaxQuote)
-        case .callout: TextStyle(foreground: .syntaxCallout)
+        case .callout: TextStyle(inCallout: true)
         case .quoteMarker: TextStyle(foreground: .syntaxMarker)
         case .calloutMarker: TextStyle(foreground: .syntaxCallout, bold: true)
         case .listMarker: TextStyle(foreground: .syntaxMarker)
@@ -115,8 +128,8 @@ public struct TextStyle: Sendable, Hashable {
         case .taskText(let state):
             switch state {
             case .open, .inProgress: TextStyle()
-            case .done: TextStyle(foreground: .textMuted)
-            case .cancelled: TextStyle(foreground: .textMuted, strikethrough: true)
+            case .done: TextStyle(foreground: .syntaxStrikethrough, strikethrough: true)
+            case .cancelled: TextStyle(foreground: .syntaxStrikethrough, strikethrough: true)
             }
         case .tableHeader: TextStyle(bold: true)
         case .tableDelimiter, .tableSeparator, .thematicBreak, .toc: TextStyle(foreground: .syntaxMarker)
@@ -133,7 +146,8 @@ public struct TextStyle: Sendable, Hashable {
                 return style
             }()
         case .inlineCode: TextStyle(foreground: .syntaxCode, background: .codeBG)
-        case .wikilink, .embed, .link, .image, .linkText, .url: TextStyle(foreground: .syntaxLink)
+        case .wikilink, .embed: TextStyle(foreground: .syntaxLink, inWikilink: true)
+        case .link, .image, .linkText, .url: TextStyle(foreground: .syntaxLink)
         case .linkTarget: TextStyle(foreground: .syntaxLinkTarget)
         case .math: TextStyle(foreground: .syntaxMath)
         case .tag: TextStyle(foreground: .tagFG, chip: .tag)
@@ -146,12 +160,12 @@ public struct TextStyle: Sendable, Hashable {
     }
     // swiftlint:enable cyclomatic_complexity
 
-    /// Heading sizes of docs/03: H1 1.4x, H2 1.25x, H3 1.1x.
+    /// Heading sizes of docs/03: H1 1.3x, H2 1.11x (15 pt next to 13.5 pt text in the design), H3 1.05x.
     static func headingScale(_ level: Int) -> Double {
         switch level {
-        case 1: 1.4
-        case 2: 1.25
-        case 3: 1.1
+        case 1: 1.3
+        case 2: 1.11
+        case 3: 1.05
         default: 1.0
         }
     }

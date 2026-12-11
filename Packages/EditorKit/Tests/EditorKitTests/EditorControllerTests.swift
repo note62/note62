@@ -174,7 +174,7 @@ private func makeController(
             storage.attribute(.font, at: string.range(of: "bold").location, effectiveRange: nil) as? NSFont)
         let plain = try #require(
             storage.attribute(.font, at: string.range(of: "text").location, effectiveRange: nil) as? NSFont)
-        #expect(title.pointSize == 28)
+        #expect(title.pointSize == 26)
         #expect(bold.pointSize == 20)
         #expect(bold.fontDescriptor.symbolicTraits.contains(.bold))
         #expect(plain.pointSize == 20)

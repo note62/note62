@@ -85,7 +85,7 @@ func firstDifference(_ left: NSTextStorage, _ right: NSTextStorage) -> Int? {
             storage.attributes(at: string.range(of: needle).location + offset, effectiveRange: nil)
         }
         let title = try #require(attributes(of: "Title")[.font] as? NSFont)
-        #expect(title.pointSize == style.fontSize * 1.4)
+        #expect(title.pointSize == style.fontSize * 1.3)
         let plain = attributes(of: "Text with")
         #expect((plain[.font] as? NSFont)?.pointSize == style.fontSize)
         #expect(attributes(of: "#tag")[.editorChip] as? String == "tag")
@@ -117,7 +117,7 @@ func firstDifference(_ left: NSTextStorage, _ right: NSTextStorage) -> Int? {
         let (storage, controller) = makeHighlighted(text, fully: false)
         #expect(!controller.isFullyStyled)
         let head = storage.attributes(at: 3, effectiveRange: nil)
-        #expect((head[.font] as? NSFont)?.pointSize == makeStyle().fontSize * 1.25)
+        #expect((head[.font] as? NSFont)?.pointSize == makeStyle().fontSize * 1.11)
         let tail = storage.attributes(at: storage.length - 10, effectiveRange: nil)
         #expect((tail[.font] as? NSFont)?.pointSize == makeStyle().fontSize)
         #expect(await waitUntilStyled(controller))
@@ -156,7 +156,9 @@ func firstDifference(_ left: NSTextStorage, _ right: NSTextStorage) -> Int? {
         let (storage, controller) = makeHighlighted(text)
         storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "````\n")
         // The first screen is right at once; below it the old styles stay until the slices get there.
-        #expect(storage.attributes(at: 10, effectiveRange: nil)[.backgroundColor] != nil)
+        #expect(
+            storage.attributes(at: 10, effectiveRange: nil)[.foregroundColor] as? NSColor
+                == makeStyle().color(.syntaxCode))
         #expect(await waitUntilStyled(controller))
         let fresh = makeHighlighted(storage.string).0
         #expect(firstDifference(storage, fresh) == nil)

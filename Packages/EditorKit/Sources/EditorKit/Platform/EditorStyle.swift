@@ -29,6 +29,8 @@ final class EditorStyle {
     let theme: Theme
     let appearance: Appearance
     let fontSize: CGFloat
+    /// The minimum height of a line; `nil` leaves it to the font.
+    let lineHeight: CGFloat?
     let tokens: ResolvedTokens
     private let fontName: String
     private var attributeCache: [TextStyle: [NSAttributedString.Key: Any]] = [:]
@@ -54,9 +56,11 @@ final class EditorStyle {
     ///   - appearance: falls back to the first appearance the theme defines when it has not this one.
     ///   - accent: the accent color of the user, replaces the `accent` token.
     init(
-        theme: Theme, appearance: Appearance, fontSize: CGFloat = EditorStyle.defaultFontSize, accent: RGBA? = nil
+        theme: Theme, appearance: Appearance, fontSize: CGFloat = EditorStyle.defaultFontSize, accent: RGBA? = nil,
+        lineHeight: CGFloat? = nil
     ) {
         let usable = theme.supports(appearance) ? appearance : (theme.appearances.first ?? .light)
+        self.lineHeight = lineHeight
         self.theme = theme
         self.appearance = usable
         self.fontSize = fontSize
@@ -88,8 +92,16 @@ final class EditorStyle {
     /// The attributes of text that no token covers.
     var baseAttributes: [NSAttributedString.Key: Any] {
         [
-            .font: baseFont, .foregroundColor: color(.text), .paragraphStyle: NSParagraphStyle.default,
+            .font: baseFont, .foregroundColor: color(.text), .paragraphStyle: lineStyle,
         ]
+    }
+
+    /// The paragraph style of a line without a hanging indent.
+    private var lineStyle: NSParagraphStyle {
+        guard let lineHeight else { return NSParagraphStyle.default }
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = lineHeight
+        return style
     }
 
     func attributes(for style: TextStyle) -> [NSAttributedString.Key: Any] {
@@ -117,6 +129,7 @@ final class EditorStyle {
     func hangingStyle(columns: Int) -> NSParagraphStyle {
         if let cached = paragraphCache[columns] { return cached }
         let style = NSMutableParagraphStyle()
+        if let lineHeight { style.minimumLineHeight = lineHeight }
         style.headIndent = CGFloat(columns) * characterWidth
         paragraphCache[columns] = style
         return style
@@ -130,9 +143,26 @@ final class EditorStyle {
         return made
     }
 
+    /// A family whose faces are named like the files of the font projects (`JetBrainsMono-SemiBoldItalic`): bold
+    /// text uses the SemiBold face, as in the design (docs/09). `nil` when the family has no such faces installed.
+    private static func styledFont(family: String, size: CGFloat, bold: Bool, italic: Bool) -> PlatformFont? {
+        guard !["system", "system-mono", "system-serif"].contains(family) else { return nil }
+        let base = family.replacingOccurrences(of: " ", with: "")
+        let weight = bold ? "SemiBold" : "Regular"
+        let face: String
+        switch (bold, italic) {
+        case (false, false): face = "Regular"
+        case (false, true): face = "Italic"
+        case (true, false): face = weight
+        case (true, true): face = weight + "Italic"
+        }
+        return PlatformFont(name: "\(base)-\(face)", size: size)
+    }
+
     /// `system-mono` and `system` are the system fonts, anything else a family name (the system monospaced font
     /// when the family is not installed).
     static func makeFont(name: String, size: CGFloat, bold: Bool, italic: Bool) -> PlatformFont {
+        if let styled = styledFont(family: name, size: size, bold: bold, italic: italic) { return styled }
         var font: PlatformFont
         switch name {
         case "system": font = PlatformFont.systemFont(ofSize: size)

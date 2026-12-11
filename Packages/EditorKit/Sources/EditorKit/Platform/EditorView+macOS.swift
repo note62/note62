@@ -133,6 +133,9 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         super.init()
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
+        // The window draws its own top bar over the whole width: the text never goes under a title bar.
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsets()
         scrollView.drawsBackground = true
         scrollView.documentView = textView
         textView.minSize = NSSize(width: 0, height: 0)
@@ -154,7 +157,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.shortcutHandler = { [weak self] chord in self?.handle(chord) ?? false }
         textView.clickHandler = { [weak self] index in self?.handleClick(at: index) ?? false }
         textView.horizontalInsetProvider = { [weak self] width in
-            self?.core.horizontalInset(forWidth: width, minimum: 24) ?? 24
+            guard let core = self?.core else { return 24 }
+            return core.horizontalInset(forWidth: width, minimum: core.configuration.horizontalMargin ?? 24)
         }
         textView.linkClickHandler = { [weak self] index, newTab in
             self?.core.session.openLink(at: index, inNewTab: newTab) ?? false
@@ -198,8 +202,11 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.insertionPointColor = style.cursorColor
         textView.selectedTextAttributes = [.backgroundColor: style.selectionColor]
         textView.typingAttributes = style.baseAttributes
+        let vertical = core.configuration.verticalMargin ?? 16
         if let inset = textView.horizontalInsetProvider?(textView.frame.width) {
-            textView.textContainerInset = NSSize(width: inset, height: 16)
+            textView.textContainerInset = NSSize(width: inset, height: vertical)
+        } else {
+            textView.textContainerInset = NSSize(width: textView.textContainerInset.width, height: vertical)
         }
     }
 
