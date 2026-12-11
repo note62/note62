@@ -50,15 +50,8 @@ enum BridgeMessage {
         case "toggleTask", "editLine":
             guard let line = integer(body["line"], in: 0...maxLine), let stamp = stamp(body) else { return nil }
             return type == "editLine" ? .editLine(line: line, stamp: stamp) : .toggleTask(line: line, stamp: stamp)
-        case "toggleViewTask":
-            guard let line = integer(body["line"], in: 0...maxLine), let stamp = stamp(body),
-                let path = body["path"] as? String, isVaultRelativePath(path),
-                let source = text(body["source"] ?? "", maxLength: maxSourceLength)
-            else { return nil }
-            return .toggleViewTask(path: path, line: line, source: source, stamp: stamp)
-        case "openViewBlock":
-            guard let stamp = stamp(body), let key = text(body["key"], maxLength: maxSourceLength) else { return nil }
-            return .openViewBlock(key: key, stamp: stamp)
+        case "toggleViewTask", "openViewBlock":
+            return parseViewMessage(type, body)
         case "openNote":
             return openNote(body)
         case "openNoteAtLine":
@@ -76,6 +69,19 @@ enum BridgeMessage {
         default:
             return nil
         }
+    }
+
+    /// The messages of the ```` ```tasks ```` and ```` ```view ```` blocks.
+    private static func parseViewMessage(_ type: String, _ body: [String: Any]) -> BridgeMessage? {
+        guard let stamp = stamp(body) else { return nil }
+        if type == "openViewBlock" {
+            guard let key = text(body["key"], maxLength: maxSourceLength) else { return nil }
+            return .openViewBlock(key: key, stamp: stamp)
+        }
+        guard let line = integer(body["line"], in: 0...maxLine), let path = body["path"] as? String,
+            isVaultRelativePath(path), let source = text(body["source"] ?? "", maxLength: maxSourceLength)
+        else { return nil }
+        return .toggleViewTask(path: path, line: line, source: source, stamp: stamp)
     }
 
     /// Replies to our own script calls and reports of the page (errors, timings).
