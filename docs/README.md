@@ -16,7 +16,7 @@ Tento adresář je podrobný návrh aplikace.
 | [06 – Synchronizace](06-sync.md) | Engine, WebDAV (primární) / S3 / CloudKit, konflikty, šifrování, historie verzí |
 | [07 – Úkoly](07-ukoly.md) | Gramatika, opakování, notifikace, pohledy, Připomínky/Kalendář |
 | [08 – Agent](08-agent.md) | ACP klient, přímá API, schvalování zápisů, nástroje |
-| [09 – GUI](09-gui.md) | macOS, iPad, iPhone, zkratky, nastavení |
+| [09 – GUI](09-gui.md) | macOS, iPad, iPhone, zkratky, nastavení; logo a ikona ([`Brand/`](../Brand/)), reference vzhledu ([`design/hlavni-okno.html`](design/hlavni-okno.html)) |
 | [10 – Systémové integrace](10-integrace.md) | Sdílení a web clipper, widgety, Zkratky, Spotlight |
 | [11 – Distribuce a vývoj](11-distribuce.md) | App Store + přímá verze, CI, testování, struktura repa |
 | [12 – Otevřené otázky](12-otevrene-otazky.md) | Co je potřeba rozhodnout nebo ověřit |

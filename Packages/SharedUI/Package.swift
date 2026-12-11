@@ -12,9 +12,9 @@ let package = Package(
         .package(path: "../EditorKit"),
         .package(path: "../IndexKit"),
         .package(path: "../MarkdownKit"),
+        .package(path: "../TasksKit"),
         .package(path: "../LockKit"),
         .package(path: "../ThemeKit"),
-        .package(path: "../TasksKit"),
         .package(path: "../ViewsKit"),
     ],
     targets: [
@@ -25,9 +25,9 @@ let package = Package(
                 .product(name: "EditorKit", package: "EditorKit"),
                 .product(name: "IndexKit", package: "IndexKit"),
                 .product(name: "MarkdownKit", package: "MarkdownKit"),
+                .product(name: "TasksKit", package: "TasksKit"),
                 .product(name: "LockKit", package: "LockKit"),
                 .product(name: "ThemeKit", package: "ThemeKit"),
-                .product(name: "TasksKit", package: "TasksKit"),
                 .product(name: "ViewsKit", package: "ViewsKit"),
             ]),
         .testTarget(

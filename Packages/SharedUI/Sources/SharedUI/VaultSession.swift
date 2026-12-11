@@ -148,6 +148,8 @@ public final class VaultSession {
             refreshOpenView()
         }
     }
+    /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
+    public internal(set) var taskCounts = TaskViewCounts()
     /// Vault paths of the notes opened last, the newest first.
     public internal(set) var recentPaths: [String]
     /// The tabs of the window; each has its own history. No tab until a note is opened.
@@ -165,6 +167,8 @@ public final class VaultSession {
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored var noteTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    /// Observers that refresh the task counts when the day changes.
+    @ObservationIgnored var dayObservers: [any NSObjectProtocol] = []
     @ObservationIgnored var indexTask: Task<Void, Never>?
     @ObservationIgnored var indexFollowTask: Task<Void, Never>?
     /// Watcher batches for the indexer, processed one after another.
@@ -263,6 +267,7 @@ public final class VaultSession {
         indexFollowTask = nil
         indexEvents?.finish()
         indexEvents = nil
+        stopDayWatch()
     }
 
     /// Rescans the whole vault.

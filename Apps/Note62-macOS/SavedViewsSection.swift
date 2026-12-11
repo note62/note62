@@ -1,18 +1,21 @@
 import SharedUI
 import SwiftUI
 
-/// The saved views (docs/18) in the left panel, above the tree, with a menu for a new one.
+/// The saved views (docs/18) in the left panel under the views of tasks, with a menu for a new one. Looks like the
+/// rows of the tree: the open view is a soft accent tile.
 struct SavedViewsSection: View {
     let session: VaultSession
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Views")
-                    .font(.caption.weight(.semibold))
+                Text("Saved Views")
+                    .chromeFont(11, .semibold)
+                    .tracking(0.66)
                     .textCase(.uppercase)
-                    .tracking(0.6)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(chrome.muted)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Menu {
                     ForEach(NewViewKind.allCases, id: \.self) { kind in
@@ -23,7 +26,7 @@ struct SavedViewsSection: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "plus")
+                    Image(systemName: "plus").chromeFont(12, .medium).foregroundStyle(chrome.muted)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -31,42 +34,46 @@ struct SavedViewsSection: View {
                 .help("New View")
                 .accessibilityLabel(Text("New View"))
             }
-            .padding(.horizontal, 12)
-            ScrollView {
-                VStack(spacing: 1) {
-                    ForEach(session.savedViews) { item in
-                        row(item)
-                    }
-                }
-                .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 6)
+            ForEach(session.savedViews) { item in
+                SavedViewRow(session: session, item: item)
             }
-            .frame(maxHeight: 132)
-            .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.bottom, 6)
     }
+}
 
-    private func row(_ item: SavedViewItem) -> some View {
+private struct SavedViewRow: View {
+    let session: VaultSession
+    let item: SavedViewItem
+    @Environment(\.chrome) private var chrome
+    @State private var hovering = false
+
+    var body: some View {
         let isOpen = session.openView?.name == item.name
-        return Button {
-            session.openSavedView(item.name)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: item.isReadable ? "rectangle.stack" : "exclamationmark.triangle")
-                    .foregroundStyle(item.isReadable ? Color.accentColor : .orange)
-                Text(item.name).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 6)
-            .frame(height: 26)
-            .background(isOpen ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 7))
-            .contentShape(Rectangle())
+        HStack(spacing: 8) {
+            Image(systemName: item.isReadable ? "rectangle.stack" : "exclamationmark.triangle")
+                .chromeFont(11)
+                .foregroundStyle(item.isReadable ? chrome.faint : chrome.dangerText)
+                .frame(width: 12)
+            Text(item.name).lineLimit(1).truncationMode(.tail)
         }
-        .buttonStyle(.plain)
-        .disabled(!item.isReadable)
+        .chromeFont(13, isOpen ? .semibold : .regular)
+        .foregroundStyle(isOpen ? chrome.accentText : chrome.text)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 7).fill(isOpen ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { if item.isReadable { session.openSavedView(item.name) } }
+        .onHover { hovering = $0 }
         .help(item.isReadable ? Text(item.name) : Text("This view cannot be read by this version of Note62."))
         .contextMenu {
             Button("Delete View", role: .destructive) { try? session.deleteSavedView(item.name) }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default) { if item.isReadable { session.openSavedView(item.name) } }
     }
 }

@@ -73,7 +73,7 @@ func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
 
 @Test func translucentColorsUseRgba() throws {
     let css = try #require(ThemeCSS.render(Theme.note62, appearance: .light))
-    #expect(css.contains("  --n62-tag-bg: rgba(31, 111, 235, 0.15);\n"))
+    #expect(css.contains("  --n62-selection: rgba(31, 111, 235, 0.25);\n"))
 }
 
 @Test func selectorIsSanitized() throws {

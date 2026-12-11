@@ -8,7 +8,6 @@ final class EditorTextView: NSTextView {
     /// Returns `true` when the shortcut was used.
     var shortcutHandler: ((KeyChord) -> Bool)?
     /// Gets the insertion point index of a click; returns `true` when the click was used.
-    var clickHandler: ((Int) -> Bool)?
     /// A click with ⌘ held: gets the insertion point index and whether ⌥ is held too; returns `true` when it was
     /// used (a link was opened).
     var linkClickHandler: ((Int, Bool) -> Bool)?
@@ -52,7 +51,6 @@ final class EditorTextView: NSTextView {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let index = characterIndexForInsertion(at: point)
         if flags.contains(.command), linkClickHandler?(index, flags.contains(.option)) == true { return }
-        if clickHandler?(index) == true { return }
         super.mouseDown(with: event)
     }
 
@@ -133,6 +131,9 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         super.init()
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
+        // The window draws its own top bar over the whole width: the text never goes under a title bar.
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsets()
         scrollView.drawsBackground = true
         scrollView.documentView = textView
         textView.minSize = NSSize(width: 0, height: 0)
@@ -152,9 +153,9 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.textLayoutManager?.delegate = core.fragmentFactory
         textView.setAccessibilityLabel(String(localized: "editor.accessibility.label", bundle: .module))
         textView.shortcutHandler = { [weak self] chord in self?.handle(chord) ?? false }
-        textView.clickHandler = { [weak self] index in self?.handleClick(at: index) ?? false }
         textView.horizontalInsetProvider = { [weak self] width in
-            self?.core.horizontalInset(forWidth: width, minimum: 24) ?? 24
+            guard let core = self?.core else { return 24 }
+            return core.horizontalInset(forWidth: width, minimum: core.configuration.horizontalMargin ?? 24)
         }
         textView.linkClickHandler = { [weak self] index, newTab in
             self?.core.session.openLink(at: index, inNewTab: newTab) ?? false
@@ -198,8 +199,11 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.insertionPointColor = style.cursorColor
         textView.selectedTextAttributes = [.backgroundColor: style.selectionColor]
         textView.typingAttributes = style.baseAttributes
+        let vertical = core.configuration.verticalMargin ?? 16
         if let inset = textView.horizontalInsetProvider?(textView.frame.width) {
-            textView.textContainerInset = NSSize(width: inset, height: 16)
+            textView.textContainerInset = NSSize(width: inset, height: vertical)
+        } else {
+            textView.textContainerInset = NSSize(width: textView.textContainerInset.width, height: vertical)
         }
     }
 
@@ -247,14 +251,6 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     private func handle(_ chord: KeyChord) -> Bool {
         guard let command = EditorKeyMap.command(for: chord) else { return false }
         return run(command)
-    }
-
-    private func handleClick(at index: Int) -> Bool {
-        guard textView.isEditable, let box = core.checkboxStart(near: index),
-            let edit = core.taskToggleEdit(boxStart: box)
-        else { return false }
-        apply(edit, keeping: textView.selectedRange())
-        return true
     }
 
     // MARK: NSTextViewDelegate

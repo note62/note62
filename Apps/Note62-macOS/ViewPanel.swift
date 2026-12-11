@@ -107,8 +107,18 @@ enum ViewText {
     }
 }
 
+/// A one point line in the color of the borders of the window.
+struct Hairline: View {
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        Rectangle().fill(chrome.border).frame(height: 1)
+    }
+}
+
 /// The middle column when a view is open: its toolbar and the table, board or calendar.
 struct ViewPanel: View {
+    @Environment(\.chrome) private var chrome
     let session: VaultSession
     let model: ViewPanelModel
 
@@ -118,22 +128,25 @@ struct ViewPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
+            Hairline()
             if let failure = model.actionFailure {
                 HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(chrome.dangerText)
                     Text(ViewText.message(failure)).lineLimit(2)
                     Spacer(minLength: 0)
                     Button("Dismiss") { model.dismissFailure() }.buttonStyle(.borderless)
                 }
-                .font(.callout)
+                .chromeFont(12)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                .background(.orange.opacity(0.12))
-                Divider()
+                .background(chrome.danger.opacity(0.12))
+                Hairline()
             }
             content
         }
+        .chromeFont(13)
+        .foregroundStyle(chrome.text)
+        .background(chrome.background)
         .sheet(isPresented: $editingDefinition) { ViewDefinitionSheet(model: model) }
         .sheet(isPresented: $saving) { SaveViewSheet(session: session) }
     }
@@ -141,16 +154,16 @@ struct ViewPanel: View {
     private var header: some View {
         HStack(spacing: 10) {
             Image(systemName: ViewText.symbol(of: model.definition.layout))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(chrome.accent)
                 .accessibilityHidden(true)
-            Text(ViewText.title(of: model)).font(.headline).lineLimit(1)
+            Text(ViewText.title(of: model)).chromeFont(14, .semibold).lineLimit(1)
             if model.hasUnsavedChanges {
                 Text(model.name == nil ? "Not saved" : "Changed")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .chromeFont(11)
+                    .foregroundStyle(chrome.muted)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
-                    .background(.quaternary, in: Capsule())
+                    .background(chrome.control, in: Capsule())
             }
             if model.isLoading { ProgressView().controlSize(.small) }
             Spacer(minLength: 0)
@@ -190,6 +203,7 @@ struct ViewPanel: View {
 
 /// The text of the definition (the body of a `view` block, docs/18), to read and change.
 struct ViewDefinitionSheet: View {
+    @Environment(\.chrome) private var chrome
     let model: ViewPanelModel
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -197,22 +211,22 @@ struct ViewDefinitionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Definition of the View").font(.headline)
+            Text("Definition of the View").chromeFont(14, .semibold)
             Text("The same text as in a view block in a note. Lists go in brackets, filters are joined with “and”.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .chromeFont(12)
+                .foregroundStyle(chrome.muted)
             TextEditor(text: $text)
                 .font(.system(.body, design: .monospaced))
                 .autocorrectionDisabled()
                 .frame(minWidth: 460, minHeight: 200)
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(chrome.border))
             if let error {
                 Label(
                     "Line \(error.line), column \(error.column): \(error.description)",
                     systemImage: "exclamationmark.triangle.fill"
                 )
-                .font(.callout)
-                .foregroundStyle(.red)
+                .chromeFont(12)
+                .foregroundStyle(chrome.danger)
             }
             HStack {
                 Spacer()
@@ -233,6 +247,7 @@ struct ViewDefinitionSheet: View {
 
 /// The name of a view to save.
 struct SaveViewSheet: View {
+    @Environment(\.chrome) private var chrome
     let session: VaultSession
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -240,12 +255,13 @@ struct SaveViewSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Save View").font(.headline)
+            Text("Save View").chromeFont(14, .semibold)
             TextField("Name", text: $name)
                 .frame(minWidth: 320)
                 .onSubmit(save)
             if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red)
+                Label(failure, systemImage: "exclamationmark.triangle.fill").chromeFont(12).foregroundStyle(
+                    chrome.danger)
             }
             HStack {
                 Spacer()

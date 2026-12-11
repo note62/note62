@@ -5,6 +5,7 @@ import ViewsKit
 /// A table of notes (docs/18): the columns are properties of the frontmatter and built-in values. A property
 /// is edited in place; the value is written to the frontmatter of the note.
 struct ViewTableView: View {
+    @Environment(\.chrome) private var chrome
     let session: VaultSession
     let model: ViewPanelModel
     let table: TableResult
@@ -41,7 +42,7 @@ struct ViewTableView: View {
                 }
                 .padding(.bottom, 16)
             }
-            .background(Color(nsColor: .textBackgroundColor))
+            .background(chrome.background)
         }
     }
 
@@ -49,26 +50,26 @@ struct ViewTableView: View {
         HStack(spacing: 0) {
             ForEach(table.columns, id: \.name) { column in
                 Text(column.name)
-                    .font(.caption.weight(.semibold))
+                    .chromeFont(11, .semibold)
                     .textCase(.uppercase)
-                    .tracking(0.6)
-                    .foregroundStyle(.secondary)
+                    .tracking(0.66)
+                    .foregroundStyle(chrome.muted)
                     .lineLimit(1)
                     .padding(.horizontal, 12)
                     .frame(width: width(column), alignment: .leading)
             }
         }
         .frame(height: 30)
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
+        .background(chrome.chrome)
+        .overlay(alignment: .bottom) { Hairline() }
     }
 
     private func groupHeader(_ group: TableGroup) -> some View {
         HStack(spacing: 6) {
             Text(group.key.isEmpty ? String(localized: "No value") : group.key.displayText).fontWeight(.semibold)
-            Text("\(group.rows.count)").foregroundStyle(.secondary)
+            Text("\(group.rows.count)").foregroundStyle(chrome.muted)
         }
-        .font(.callout)
+        .chromeFont(12)
         .padding(.horizontal, 12)
         .frame(height: 32, alignment: .leading)
     }
@@ -78,8 +79,8 @@ struct ViewTableView: View {
             ForEach(table.columns, id: \.name) { column in
                 let total = totals.first { $0.total.column == column.name }
                 Text(total.map { "\($0.total.operation.rawValue): \($0.value.displayText)" } ?? "")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .chromeFont(11, .medium)
+                    .foregroundStyle(chrome.muted)
                     .padding(.horizontal, 12)
                     .frame(width: width(column), alignment: .leading)
             }
@@ -97,7 +98,7 @@ struct ViewTableView: View {
             }
         }
         .frame(height: 32)
-        .overlay(alignment: .bottom) { Divider().opacity(0.5) }
+        .overlay(alignment: .bottom) { Hairline().opacity(0.5) }
     }
 
     @ViewBuilder private func cell(row: ViewsKit.TableRow, column: TableColumnInfo, value: ViewValue) -> some View {
@@ -105,7 +106,7 @@ struct ViewTableView: View {
             Button {
                 session.open(row.path)
             } label: {
-                Text(value.displayText).lineLimit(1).foregroundStyle(Color.accentColor)
+                Text(value.displayText).lineLimit(1).foregroundStyle(chrome.accent)
                     .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -116,7 +117,7 @@ struct ViewTableView: View {
             ViewTableCell(model: model, row: row, column: column.name, value: value)
         } else {
             Text(value.displayText).lineLimit(1)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(chrome.muted)
                 .padding(.horizontal, 12)
         }
     }
@@ -124,6 +125,7 @@ struct ViewTableView: View {
 
 /// One editable cell: the text is written when Return is pressed or the field loses the focus.
 private struct ViewTableCell: View {
+    @Environment(\.chrome) private var chrome
     let model: ViewPanelModel
     let row: ViewsKit.TableRow
     let column: String
@@ -140,11 +142,13 @@ private struct ViewTableCell: View {
             .focused($focused)
             .padding(.horizontal, 12)
             .frame(maxHeight: .infinity)
-            .background(focused ? Color.accentColor.opacity(0.08) : .clear)
+            .background(focused ? chrome.accent.opacity(0.08) : .clear)
             .overlay(alignment: .trailing) {
                 if focused, !isValid {
-                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red).padding(.trailing, 6)
-                        .help("This is not a value of the type of the column.")
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(chrome.danger).padding(
+                        .trailing, 6
+                    )
+                    .help("This is not a value of the type of the column.")
                 }
             }
             .onAppear { text = value.displayText }

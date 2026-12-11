@@ -17,6 +17,11 @@ public struct EditorConfiguration {
     public var fontSize: CGFloat?
     /// The width of a line in characters (docs/03: 72 by default), `nil` for the whole width.
     public var lineWidth: Int?
+    /// The space left and right of the text and above it, in points; `nil` is the default of the platform.
+    public var horizontalMargin: CGFloat?
+    public var verticalMargin: CGFloat?
+    /// A fixed minimum height of a line in points; `nil` is the height of the font.
+    public var lineHeight: CGFloat?
     /// Replaces the user's accent color of the theme.
     public var accent: RGBA?
     public var isEditable: Bool
@@ -27,11 +32,15 @@ public struct EditorConfiguration {
 
     public init(
         theme: Theme = .note62, fontSize: CGFloat? = nil, lineWidth: Int? = 72, accent: RGBA? = nil,
-        isEditable: Bool = true, taskToggle: (@MainActor (NSString, Int) -> TextEdit?)? = nil
+        isEditable: Bool = true, taskToggle: (@MainActor (NSString, Int) -> TextEdit?)? = nil,
+        horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil
     ) {
         self.theme = theme
         self.fontSize = fontSize
         self.lineWidth = lineWidth
+        self.horizontalMargin = horizontalMargin
+        self.verticalMargin = verticalMargin
+        self.lineHeight = lineHeight
         self.accent = accent
         self.isEditable = isEditable
         self.taskToggle = taskToggle
@@ -64,7 +73,8 @@ final class EditorCore {
     private static func makeStyle(_ configuration: EditorConfiguration, _ appearance: Appearance) -> EditorStyle {
         EditorStyle(
             theme: configuration.theme, appearance: appearance,
-            fontSize: configuration.fontSize ?? EditorStyle.defaultFontSize, accent: configuration.accent)
+            fontSize: configuration.fontSize ?? EditorStyle.defaultFontSize, accent: configuration.accent,
+            lineHeight: configuration.lineHeight)
     }
 
     var style: EditorStyle { chrome.style }
@@ -76,7 +86,11 @@ final class EditorCore {
         let restyle =
             newConfiguration.theme != configuration.theme || newConfiguration.fontSize != configuration.fontSize
             || newConfiguration.accent != configuration.accent || newAppearance != appearance
-        let widthChanged = newConfiguration.lineWidth != configuration.lineWidth
+            || newConfiguration.lineHeight != configuration.lineHeight
+        let widthChanged =
+            newConfiguration.lineWidth != configuration.lineWidth
+            || newConfiguration.horizontalMargin != configuration.horizontalMargin
+            || newConfiguration.verticalMargin != configuration.verticalMargin
         configuration = newConfiguration
         appearance = newAppearance
         // A new line width only moves the insets; the view recomputes them in the same place as for a style.
@@ -104,23 +118,6 @@ final class EditorCore {
             let box = EditorCommands.checkboxStart(in: text, at: location)
         else { return nil }
         return toggle(text, box)
-    }
-
-    /// The edit for the checkbox at `boxStart` (a click on its circle): the same as ⌘Enter on its line.
-    func taskToggleEdit(boxStart: Int) -> TextEdit? {
-        edit(for: .toggleTask, selection: NSRange(location: boxStart, length: 0))
-    }
-
-    /// The offset of the `[` of the checkbox that a click at `index` (an insertion point) hits.
-    func checkboxStart(near index: Int) -> Int? {
-        let storage = highlight.storage
-        for candidate in [index, index - 1] where candidate >= 0 && candidate < storage.length {
-            var effective = NSRange()
-            if storage.attribute(.editorTask, at: candidate, effectiveRange: &effective) != nil {
-                return effective.location
-            }
-        }
-        return nil
     }
 
     /// Another session for the same view: the old one keeps the text of the view, the new one shows its own.

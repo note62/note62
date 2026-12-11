@@ -5,6 +5,7 @@ import ViewsKit
 /// A board of notes or tasks (docs/18). A card dropped on another lane changes the state, the tag or the
 /// property of the lane in the file.
 struct ViewKanbanView: View {
+    @Environment(\.chrome) private var chrome
     let session: VaultSession
     let model: ViewPanelModel
     let board: KanbanBoard
@@ -18,7 +19,7 @@ struct ViewKanbanView: View {
             }
             .padding(16)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(chrome.background)
         .overlay {
             if board.cardCount == 0 {
                 ContentUnavailableView(
@@ -30,6 +31,7 @@ struct ViewKanbanView: View {
 }
 
 private struct LaneView: View {
+    @Environment(\.chrome) private var chrome
     let session: VaultSession
     let model: ViewPanelModel
     let board: KanbanBoard
@@ -41,14 +43,14 @@ private struct LaneView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text(ViewText.lane(lane.id, by: board.layout.by))
-                    .font(.caption.weight(.semibold))
+                    .chromeFont(11, .semibold)
                     .textCase(.uppercase)
-                    .tracking(0.6)
-                    .foregroundStyle(.secondary)
+                    .tracking(0.66)
+                    .foregroundStyle(chrome.muted)
                     .lineLimit(1)
                 Text(lane.limit.map { "\(lane.cards.count) / \($0)" } ?? "\(lane.cards.count)")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(lane.isOverLimit ? Color.red : .secondary)
+                    .chromeFont(11, .medium)
+                    .foregroundStyle(lane.isOverLimit ? chrome.danger : .secondary)
                     .help(lane.isOverLimit ? Text("More cards than the limit of the lane.") : Text(""))
                 Spacer(minLength: 0)
             }
@@ -69,11 +71,11 @@ private struct LaneView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(
             RoundedRectangle(cornerRadius: 10)
-                .fill(isTargeted ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04))
+                .fill(isTargeted ? chrome.accent.opacity(0.12) : chrome.chrome)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(lane.isOverLimit ? Color.red.opacity(0.6) : (isTargeted ? Color.accentColor : .clear))
+                .strokeBorder(lane.isOverLimit ? chrome.danger.opacity(0.6) : (isTargeted ? chrome.accent : .clear))
         )
         .dropDestination(for: ViewDragItem.self) { items, _ in
             guard let item = items.first else { return false }
@@ -86,39 +88,40 @@ private struct LaneView: View {
 }
 
 private struct CardView: View {
+    @Environment(\.chrome) private var chrome
     let card: KanbanCard
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(card.title)
-                .font(.body.weight(.medium))
+                .chromeFont(13, .medium)
                 .strikethrough(card.taskState == .done || card.taskState == .cancelled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
-                if let due = card.due { chip(Text(due.day.description), tint: .accentColor) }
+                if let due = card.due { chip(Text(due.day.description)) }
                 if let priority = card.priority {
-                    Text(priority.token).font(.caption.weight(.bold)).foregroundStyle(.orange)
+                    Text(priority.token).chromeFont(11, .bold).foregroundStyle(chrome.dangerText)
                 }
                 ForEach(card.tags, id: \.self) { tag in
-                    Text("#" + tag).font(.caption).foregroundStyle(.secondary)
+                    Text("#" + tag).chromeFont(11).foregroundStyle(chrome.muted)
                 }
             }
             if card.line != nil {
-                Text(card.notePath).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(card.notePath).chromeFont(11).foregroundStyle(chrome.muted).lineLimit(1)
             }
         }
         .padding(10)
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+        .background(chrome.background, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border))
         .contentShape(RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
     }
 
-    private func chip(_ text: Text, tint: Color) -> some View {
-        text.font(.caption.weight(.medium))
-            .foregroundStyle(tint)
+    private func chip(_ text: Text) -> some View {
+        text.chromeFont(11, .medium)
+            .foregroundStyle(chrome.accentText)
             .padding(.horizontal, 7)
             .padding(.vertical, 1)
-            .background(tint.opacity(0.12), in: Capsule())
+            .background(chrome.accentSoft, in: Capsule())
     }
 }
