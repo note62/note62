@@ -29,15 +29,23 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
     private let maxHeaderBytes = 16 * 1024
     private let maxBodyBytes: Int
     private let maxConnections = 16
-    private let readTimeoutSeconds = 10
+    private let requestTimeoutSeconds: Int
 
     private let lock = NSLock()
     private var descriptor: Int32 = -1
     private var connections = 0
+    private var loopExit: DispatchSemaphore?
 
-    /// - Parameter port: `0` lets the system pick a free port (tests).
-    public init(port: UInt16, maxBodyBytes: Int = MCPLimits().maxLineBytes, handler: @escaping Handler) {
+    /// - Parameters:
+    ///   - port: `0` lets the system pick a free port (tests).
+    ///   - requestTimeoutSeconds: The time a client has for sending the whole request (head and body), not for
+    ///     each read: a client that sends a byte every few seconds (slowloris) would hold a connection forever.
+    public init(
+        port: UInt16, maxBodyBytes: Int = MCPLimits().maxLineBytes, requestTimeoutSeconds: Int = 10,
+        handler: @escaping Handler
+    ) {
         requestedPort = port
+        self.requestTimeoutSeconds = requestTimeoutSeconds
         self.maxBodyBytes = maxBodyBytes
         self.handler = handler
     }
@@ -81,21 +89,30 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
             close(fd)
             throw LoopbackListenerError.cannotListen(port: requestedPort, reason: "No local address.")
         }
+        let exited = DispatchSemaphore(value: 0)
         lock.withLock {
             descriptor = fd
+            loopExit = exited
         }
-        let thread = Thread { [self] in acceptLoop(fd) }
+        let thread = Thread { [self] in
+            acceptLoop(fd)
+            exited.signal()
+        }
         thread.name = "note62.mcp.accept"
         thread.stackSize = 1 << 20
         thread.start()
         return actual
     }
 
-    /// Stops accepting. Requests that are running finish.
+    /// Stops accepting and returns once the port is released, so the listener (or another one) can start on the
+    /// same port at once. Requests that are running finish.
     public func stop() {
-        lock.withLock {
+        let exited = lock.withLock { () -> DispatchSemaphore? in
             descriptor = -1
+            defer { loopExit = nil }
+            return loopExit
         }
+        _ = exited?.wait(timeout: .now() + 2)
     }
 
     // MARK: Accepting
@@ -107,7 +124,7 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
         // `poll` with a timeout, so that `stop()` is noticed without closing a descriptor another thread waits on.
         while isActive(fd) {
             var item = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            let ready = poll(&item, 1, 200)
+            let ready = poll(&item, 1, 100)
             if ready < 0 && errno != EINTR { break }
             guard ready > 0, isActive(fd) else { continue }
             let client = accept(fd, nil, nil)
@@ -144,8 +161,7 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
     private func serve(_ client: Int32) {
         defer { close(client) }
         Self.noSigpipe(client)
-        var timeout = timeval(tv_sec: readTimeoutSeconds, tv_usec: 0)
-        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        var timeout = timeval(tv_sec: requestTimeoutSeconds, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         let localPort = boundAddress(client)?.port ?? 0
         let response: HTTPResponse
@@ -173,6 +189,7 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
     }
 
     private func readRequest(_ client: Int32, localPort: UInt16) -> Result<HTTPRequest, RequestFailure> {
+        let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(requestTimeoutSeconds) * 1_000_000_000
         var buffer = Data()
         let terminator = Data("\r\n\r\n".utf8)
         var headEnd: Range<Data.Index>?
@@ -180,8 +197,8 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
             if buffer.count > maxHeaderBytes {
                 return .failure(RequestFailure(response: .text(431, "Headers too large.")))
             }
-            guard let chunk = receive(client) else {
-                return .failure(RequestFailure(response: .text(400, "Incomplete request.")))
+            guard let chunk = receive(client, deadline: deadline) else {
+                return .failure(Self.incomplete("Incomplete request.", deadline: deadline))
             }
             buffer.append(chunk)
             headEnd = buffer.range(of: terminator)
@@ -214,8 +231,8 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
             write(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8), to: client)
         }
         while body.count < length {
-            guard let chunk = receive(client) else {
-                return .failure(RequestFailure(response: .text(400, "Incomplete body.")))
+            guard let chunk = receive(client, deadline: deadline) else {
+                return .failure(Self.incomplete("Incomplete body.", deadline: deadline))
             }
             body.append(chunk)
             if body.count > maxBodyBytes {
@@ -258,9 +275,23 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
         return .success(ParsedHead(method: String(requestLine[0]), target: String(requestLine[1]), headers: headers))
     }
 
-    private func receive(_ client: Int32) -> Data? {
+    private static func incomplete(_ message: String, deadline: UInt64) -> RequestFailure {
+        let late = DispatchTime.now().uptimeNanoseconds >= deadline
+        return RequestFailure(response: .text(late ? 408 : 400, late ? "The request took too long." : message))
+    }
+
+    /// One read that waits at most until `deadline` (uptime nanoseconds); `nil` at the end of the stream, on an
+    /// error and when the time is over.
+    private func receive(_ client: Int32, deadline: UInt64) -> Data? {
         var chunk = [UInt8](repeating: 0, count: 16 * 1024)
         while true {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now < deadline else { return nil }
+            let left = deadline - now
+            var timeout = timeval(
+                tv_sec: Int(left / 1_000_000_000), tv_usec: suseconds_t((left % 1_000_000_000) / 1_000))
+            if timeout.tv_sec == 0 && timeout.tv_usec == 0 { timeout.tv_usec = 1 }
+            setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
             let count = chunk.withUnsafeMutableBytes { recv(client, $0.baseAddress, $0.count, 0) }
             if count < 0 && errno == EINTR { continue }
             guard count > 0 else { return nil }
@@ -334,7 +365,7 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
 
     private static let reasons: [Int: String] = [
         100: "Continue", 200: "OK", 202: "Accepted", 204: "No Content", 400: "Bad Request", 401: "Unauthorized",
-        403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 411: "Length Required",
+        403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 408: "Request Timeout", 411: "Length Required",
         413: "Content Too Large", 415: "Unsupported Media Type", 431: "Request Header Fields Too Large",
         501: "Not Implemented", 503: "Service Unavailable",
     ]

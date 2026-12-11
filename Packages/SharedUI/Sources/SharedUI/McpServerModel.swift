@@ -1,3 +1,4 @@
+import AgentKit
 import Foundation
 import IndexKit
 import MCPKit
@@ -40,13 +41,23 @@ public final class McpServerModel {
     public private(set) var token: String?
 
     /// Folders the user excluded from agents; the server does not return them (docs/08, "Soukromí"). The app
-    /// fills this from the vault settings, once they have the list.
+    /// follows the agent settings with ``follow(_:)``; tests set this directly.
     @ObservationIgnored public var excludedFolders: @MainActor (VaultSession) -> [String] = { _ in [] }
 
     @ObservationIgnored private let store: any MCPTokenStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var server: LocalMCPServer?
     @ObservationIgnored private var attached: (owner: ObjectIdentifier, session: WeakSession)?
+    /// What the server was given last, so that the same vault is not handed over again (that would end the
+    /// sessions of the clients every time a window comes to the front).
+    @ObservationIgnored private var applied: AppliedVault?
+    @ObservationIgnored private weak var followedSettings: AgentSettingsModel?
+
+    private struct AppliedVault: Equatable {
+        var session: ObjectIdentifier
+        var index: ObjectIdentifier
+        var excluded: [String]
+    }
 
     private struct WeakSession {
         weak var value: VaultSession?
@@ -58,6 +69,28 @@ public final class McpServerModel {
         isEnabled = defaults.bool(forKey: Self.enabledKey)
         let saved = defaults.integer(forKey: Self.portKey)
         port = UInt16(exactly: saved).flatMap { $0 >= Self.minimumPort ? $0 : nil } ?? LocalMCPServer.defaultPort
+    }
+
+    /// Uses the folders excluded from agents in the settings of the agent (docs/08): the same list the agent panel
+    /// uses. A change of the list reaches a running server at once.
+    public func follow(_ settings: AgentSettingsModel) {
+        guard followedSettings !== settings else { return }
+        followedSettings = settings
+        excludedFolders = { [weak settings] _ in settings?.settings.excludedFolders ?? [] }
+        observeExcludedFolders()
+        applyVault()
+    }
+
+    private func observeExcludedFolders() {
+        guard let settings = followedSettings else { return }
+        withObservationTracking {
+            _ = settings.settings.excludedFolders
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.applyVault()
+                self?.observeExcludedFolders()
+            }
+        }
     }
 
     // MARK: Switching on and off
@@ -114,6 +147,7 @@ public final class McpServerModel {
             let server = LocalMCPServer(token: current, port: port)
             let actual = try server.start()
             self.server = server
+            applied = nil
             state = .running(port: actual)
             applyVault()
         } catch let error as LoopbackListenerError {
@@ -130,6 +164,7 @@ public final class McpServerModel {
     private func stop() {
         server?.stop()
         server = nil
+        applied = nil
         state = .off
         servedVaultName = nil
     }
@@ -163,10 +198,16 @@ public final class McpServerModel {
     private func applyVault() {
         guard let server else { return }
         if let session = attached?.session.value, let index = session.index {
-            server.setVault(
-                NoteToolsConfiguration(vault: session.vault, index: index, excludedFolders: excludedFolders(session)))
+            let excluded = excludedFolders(session)
+            let now = AppliedVault(
+                session: ObjectIdentifier(session), index: ObjectIdentifier(index), excluded: excluded)
+            guard now != applied else { return }
+            applied = now
+            server.setVault(NoteToolsConfiguration(vault: session.vault, index: index, excludedFolders: excluded))
             servedVaultName = session.vault.name
         } else {
+            guard applied != nil || servedVaultName != nil else { return }
+            applied = nil
             server.setVault(nil)
             servedVaultName = nil
         }
@@ -177,6 +218,21 @@ public final class McpServerModel {
     /// How a client reaches the server (URL and token); `nil` while the server is off. This is what the ACP
     /// client passes to an agent in `session/new` (docs/08): see ``MCPServerDescription/acpServer``.
     public var serverDescription: MCPServerDescription? { server?.description }
+
+    /// The MCP servers to hand to an agent in `session/new` of the ACP client (docs/08), for the vault of
+    /// `session`. Empty when the server is off, when it serves another vault (an agent working on one vault must
+    /// not get the notes of another through MCP) and when the agent does not speak MCP over HTTP (the client
+    /// refuses such a server).
+    public func acpServers(for session: VaultSession, capabilities: ACPAgentCapabilities) -> [ACPMCPServer] {
+        guard capabilities.mcpHTTP, let description = serverDescription,
+            let served = attached?.session.value, served === session, session.index != nil
+        else { return [] }
+        return [
+            .http(
+                name: description.name, url: description.url.absoluteString,
+                headers: ["Authorization": description.authorizationHeader])
+        ]
+    }
 
     /// The configuration to paste into `client`. With `revealToken` off the token is replaced by a placeholder
     /// (the text for the screen); the text to copy always has the real one.

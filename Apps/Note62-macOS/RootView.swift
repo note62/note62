@@ -156,11 +156,15 @@ struct RootView: View {
 private struct McpAttachment: ViewModifier {
     let model: AppModel
     @Environment(McpServerModel.self) private var mcp
+    @Environment(AgentSettingsModel.self) private var agentSettings
     @Environment(\.controlActiveState) private var controlActiveState
 
     func body(content: Content) -> some View {
         content
-            .task { mcp.startIfEnabled() }
+            .task {
+                mcp.follow(agentSettings)
+                mcp.startIfEnabled()
+            }
             .onChange(of: model.session?.index.map(ObjectIdentifier.init), initial: true) {
                 mcp.attach(session: model.session, owner: model)
             }

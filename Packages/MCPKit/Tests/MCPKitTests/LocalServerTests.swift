@@ -338,7 +338,48 @@ private final class LocalEnv: @unchecked Sendable {
         }
     }
 
+    @Test func aClientThatSendsSlowlyIsCutOffByTheTotalDeadline() async throws {
+        // One byte every 300 ms never trips a timeout of a single read, but the whole request has 1 s.
+        let listener = LoopbackHTTPListener(port: 0, requestTimeoutSeconds: 1) { _ in .text(200, "ok") }
+        let port = try listener.start()
+        defer { listener.stop() }
+        let fd = try #require(Self.connect(host: "127.0.0.1", port: port))
+        defer { close(fd) }
+        #if canImport(Darwin)
+        var noSigpipe: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigpipe, socklen_t(MemoryLayout<Int32>.size))
+        #endif
+        let head = Array("GET /mcp HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nX-Slow: ".utf8)
+        _ = head.withUnsafeBytes { send(fd, $0.baseAddress, $0.count, 0) }
+        for _ in 0..<8 {
+            try await Task.sleep(for: .milliseconds(300))
+            _ = send(fd, "a", 1, Self.noSignal)
+        }
+        var chunk = [UInt8](repeating: 0, count: 512)
+        let count = chunk.withUnsafeMutableBytes { recv(fd, $0.baseAddress, $0.count, 0) }
+        #expect(count > 0, "the server kept waiting")
+        let answer = String(bytes: chunk[0..<max(count, 0)], encoding: .utf8) ?? ""
+        #expect(answer.hasPrefix("HTTP/1.1 408 "), "\(answer.prefix(30))")
+    }
+
+    @Test func theSamePortIsFreeAsSoonAsStopReturns() throws {
+        let first = LoopbackHTTPListener(port: 0) { _ in .text(200, "ok") }
+        let port = try first.start()
+        first.stop()
+        let second = LoopbackHTTPListener(port: port) { _ in .text(200, "ok") }
+        #expect(throws: Never.self) { try second.start() }
+        second.stop()
+    }
+
     // MARK: Socket helpers
+
+    private static var noSignal: Int32 {
+        #if canImport(Darwin)
+        0
+        #else
+        Int32(MSG_NOSIGNAL)
+        #endif
+    }
 
     private static func nonLoopbackAddresses() -> [String] {
         var result: [String] = []
