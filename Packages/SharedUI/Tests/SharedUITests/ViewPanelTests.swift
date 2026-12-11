@@ -1,6 +1,6 @@
 import Foundation
-import Testing
 import TasksKit
+import Testing
 import VaultKit
 import ViewsKit
 
@@ -31,7 +31,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
 @Suite struct ViewPanelTests {
     @Test func aTableShowsTheNotesAndWritesACellToTheFile() async throws {
         let (session, folder) = try await viewsSession()
-        let model = try await openView(session, "type: table\nsource: folder:P\ncolumns: [title, status, price]\nsort: title")
+        let model = try await openView(
+            session, "type: table\nsource: folder:P\ncolumns: [title, status, price]\nsort: title")
         guard case .table(let table)? = model.result else { Issue.record("no table"); return }
         #expect(table.rows.map(\.title) == ["Kolo", "Zahrada"])
         let row = try #require(table.rows.first { $0.title == "Zahrada" })
@@ -66,7 +67,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
 
     @Test func movingACardOfANoteBoardChangesTheProperty() async throws {
         let (session, folder) = try await viewsSession()
-        let model = try await openView(session, "type: kanban\nitems: notes\nsource: folder:P\nby: status\nlanes: [idea, active, done]")
+        let model = try await openView(
+            session, "type: kanban\nitems: notes\nsource: folder:P\nby: status\nlanes: [idea, active, done]")
         guard case .kanban(let board)? = model.result else { Issue.record("no board"); return }
         #expect(board.lanes.map(\.id) == ["idea", "active", "done"])
         await model.moveCard("P/Kolo.md", toLane: "done")
@@ -116,7 +118,9 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         #expect(model.name == "Projekty")
         #expect(!model.hasUnsavedChanges)
         #expect(await eventually { session.savedViews == [SavedViewItem(name: "Projekty", isReadable: true)] })
-        #expect(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent(".note62/views/Projekty.json").path))
+        #expect(
+            FileManager.default.fileExists(
+                atPath: folder.url.appendingPathComponent(".note62/views/Projekty.json").path))
 
         session.closeView()
         session.openSavedView("Projekty")

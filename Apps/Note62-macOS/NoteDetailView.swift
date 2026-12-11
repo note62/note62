@@ -20,10 +20,15 @@ struct NoteDetailView: View {
         .onChange(of: previewIsHidden, initial: true) { if previewIsHidden { host.clear() } }
     }
 
-    private var previewIsHidden: Bool { session.openAttachmentPath != nil || session.openNote == nil }
+    private var previewIsHidden: Bool {
+        session.openView != nil || session.openAttachmentPath != nil || session.openNote == nil
+    }
 
     @ViewBuilder private var content: some View {
-        if let attachment = session.openAttachmentPath {
+        if let view = session.openView {
+            ViewPanel(session: session, model: view)
+                .id(view.id)
+        } else if let attachment = session.openAttachmentPath {
             AttachmentView(session: session, path: attachment)
         } else if let note = session.openNote {
             NoteWorkspace(session: session, note: note, mode: mode, host: host)

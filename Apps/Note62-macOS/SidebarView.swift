@@ -78,7 +78,12 @@ struct SidebarView: View {
             session.collapseSelection()
             return .handled
         }
-        .safeAreaInset(edge: .top, spacing: 0) { VaultMenu(session: session, model: model) }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                VaultMenu(session: session, model: model)
+                SavedViewsSection(session: session)
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { status }
         .overlay {
             if session.isLoading {

@@ -33,7 +33,7 @@ public final class ViewPanelModel: Identifiable {
     }
 
     let vault: Vault
-    @ObservationIgnored private let index: VaultIndex?
+    @ObservationIgnored var index: VaultIndex?
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var generation = 0
 
@@ -49,7 +49,8 @@ public final class ViewPanelModel: Identifiable {
         self.now = now
         let today = ViewContext(now: now())?.today
         self.month =
-            today.flatMap { TaskDate(year: $0.year, month: $0.month, day: 1) } ?? TaskDate(year: 2000, month: 1, day: 1)!
+            today.flatMap { TaskDate(year: $0.year, month: $0.month, day: 1) } ?? TaskDate(
+                year: 2000, month: 1, day: 1)!
     }
 
     /// Whether the definition differs from the saved one (a view that was not saved always does).

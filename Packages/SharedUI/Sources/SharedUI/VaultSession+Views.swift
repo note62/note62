@@ -61,8 +61,19 @@ extension VaultSession {
 
     /// Shows a new view made from `kind`.
     public func openNewView(_ kind: NewViewKind) {
-        guard case .success(let definition) = ViewDefinition.parse(block: kind.template) else { return }
-        show(ViewPanelModel(vault: vault, index: index, definition: definition, now: now))
+        openNewView(definition: kind.template)
+    }
+
+    /// Shows a new view made from the body of a `view` block. Returns what is wrong with it (nothing is shown then).
+    @discardableResult
+    public func openNewView(definition text: String) -> ViewDefinitionError? {
+        switch ViewDefinition.parse(block: text) {
+        case .failure(let error):
+            return error
+        case .success(let definition):
+            show(ViewPanelModel(vault: vault, index: index, definition: definition, now: now))
+            return nil
+        }
     }
 
     private func show(_ model: ViewPanelModel) {
@@ -80,6 +91,8 @@ extension VaultSession {
 
     func refreshOpenView() {
         guard let model = openView else { return }
+        // The index may have been opened after the view was.
+        model.index = index
         Task { await model.reload() }
     }
 

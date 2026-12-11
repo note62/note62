@@ -120,6 +120,13 @@ struct RootView: View {
             // `-N62OpenDaily YES` opens (and creates) today's daily note, `-N62NewFromTemplate <path>` creates a note
             // from that template.
             if UserDefaults.standard.bool(forKey: "N62OpenDaily") { await model.session?.openDailyNote() }
+            // `-N62OpenView table|noteBoard|taskBoard|calendar` opens a new view, `-N62ViewDefinition "<text>"` (lines
+            // separated by `\n`) opens one made from that definition (docs/18).
+            if let definition = UserDefaults.standard.string(forKey: "N62ViewDefinition") {
+                model.session?.openNewView(definition: definition.replacingOccurrences(of: "\\n", with: "\n"))
+            } else if let kind = UserDefaults.standard.string(forKey: "N62OpenView").flatMap(NewViewKind.init) {
+                model.session?.openNewView(kind)
+            }
             if let template = UserDefaults.standard.string(forKey: "N62NewFromTemplate") {
                 await model.session?.createNote(fromTemplate: template, named: "Untitled")
             }
