@@ -151,6 +151,14 @@ import Testing
         #expect(summary.added == 100)
     }
 
+    @Test func theExpandedCardShowsEveryChangedLine() {
+        // "Show all" of the card: nothing of what the user approves stays hidden.
+        let diff = lines((1...100).map { (.added, "line \($0)") })
+        let summary = ProposalDiffSummary(diff, maxRows: .max)
+        #expect(summary.rows.count == 100)
+        #expect(summary.omitted == 0)
+    }
+
     @Test func anEmptyDiffHasNoRows() {
         let summary = ProposalDiffSummary([])
         #expect(summary.rows.isEmpty)

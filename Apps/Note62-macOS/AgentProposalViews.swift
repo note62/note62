@@ -16,7 +16,7 @@ struct ProposalCard: View {
         VStack(spacing: 0) {
             header
             chrome.hairline.opacity(0.6).frame(height: 1)
-            DiffView(summary: ProposalDiffSummary(proposal.diff))
+            DiffView(diff: proposal.diff)
             footer
         }
         .background(chrome.background)
@@ -102,6 +102,7 @@ struct ProposalCard: View {
         switch problem {
         case .notAllowed: String(localized: "The agent may no longer change this note (locked or excluded).")
         case .writeFailed(let detail): String(localized: "The note could not be written: \(detail)")
+        case .noteNotSaved: String(localized: "The note is open with changes that could not be saved. Save it first.")
         }
     }
 }
@@ -128,10 +129,17 @@ private struct CardButtonStyle: ButtonStyle {
 
 /// The changed lines of a proposal in the monospaced system font, red and green as in the design.
 private struct DiffView: View {
-    let summary: ProposalDiffSummary
+    let diff: [DiffLine]
+    /// The card shows a part of a long diff; whoever approves has to be able to see all of it.
+    @State private var showsAll = false
     @Environment(\.chrome) private var chrome
 
+    private var summary: ProposalDiffSummary {
+        showsAll ? ProposalDiffSummary(diff, maxRows: .max) : ProposalDiffSummary(diff)
+    }
+
     var body: some View {
+        let summary = summary
         VStack(alignment: .leading, spacing: 0) {
             ForEach(summary.rows) { row in
                 switch row {
@@ -152,11 +160,17 @@ private struct DiffView: View {
                 }
             }
             if summary.omitted > 0 {
-                Text("\(summary.omitted) more lines")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(chrome.muted)
-                    .frame(minHeight: 20)
-                    .padding(.horizontal, 12)
+                Button {
+                    showsAll = true
+                } label: {
+                    Text("\(summary.omitted) more lines")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(chrome.accentText)
+                        .frame(minHeight: 20)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 12)
+                .help("Show all changed lines")
             }
         }
         .padding(.vertical, 8)

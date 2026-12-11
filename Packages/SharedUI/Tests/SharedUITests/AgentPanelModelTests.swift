@@ -303,59 +303,6 @@ import VaultKit
         #expect(try setup.folder.text("Personal/Garden.md") == "# Garden\n\n- [ ] Buy seeds\n")
     }
 
-    @Test func aChangeOfTheExcludedFoldersAppliesWithoutAnyViewCallingIt() async throws {
-        let setup = try await setup([[.text("One.")]])
-        defer { finish(setup) }
-        #expect(await ask(setup, "First"))
-        #expect(setup.panel.entries.count == 2)
-        // Nothing calls `applySettings()` (the panel is hidden): the model watches the settings itself.
-        setup.settings.addExcludedFolder("Personal")
-        #expect(await eventually { setup.panel.entries.map(\.kind) == [.notice(.foldersChanged)] })
-    }
-
-    @Test func aMessageWaitsForTheOpenNoteToBeWritten() async throws {
-        let setup = try await setup([[.text("Ok.")]])
-        defer { finish(setup) }
-        setup.session.open("Garden.md")
-        #expect(await eventually { setup.session.openNote != nil })
-        let note = try #require(setup.session.openNote)
-        let buffer = FakeBuffer()
-        note.editor.attach(buffer)
-        buffer.type("\n- [ ] Typed just now\n", in: note)
-        #expect(note.isDirty)
-
-        #expect(await ask(setup, "What is open?"))
-        let sent = setup.provider.requests.first?.messages.first?.text ?? ""
-        #expect(sent.contains("Typed just now"))
-    }
-
-    @Test func aMessageIsNotSentWhenTheNoteCannotBeWritten() async throws {
-        let setup = try await setup([[.text("Never.")]])
-        defer { finish(setup) }
-        let panel = AgentPanelModel(
-            vault: setup.session.vault, settings: setup.settings, indexProvider: { setup.session.index },
-            willSend: { false }, providerFactory: { _, _ in setup.provider })
-        panel.draft = "Question"
-        panel.send()
-        #expect(panel.entries.map(\.kind) == [.notice(.noteNotSaved)])
-        #expect(panel.draft == "Question")
-        #expect(!panel.isRunning)
-        #expect(setup.provider.requests.isEmpty)
-    }
-
-    @Test func theAgentIsReadyOnlyWhenTheIndexIsComplete() async throws {
-        let setup = try await setup([])
-        defer { finish(setup) }
-        #expect(setup.panel.availability == .ready)
-        // The index is opened before its first synchronization is done; it is not complete yet.
-        setup.session.indexState = .building
-        #expect(setup.panel.availability == .needsIndex)
-        setup.session.indexState = .failed("disk")
-        #expect(setup.panel.availability == .needsIndex)
-        setup.session.indexState = .ready
-        #expect(setup.panel.availability == .ready)
-    }
-
     @Test func streamedTextIsShownInBatches() async throws {
         let pieces = (0..<400).map { ScriptedAgentProvider.Step.text("w\($0) ") }
         let setup = try await setup([pieces])
@@ -472,5 +419,103 @@ import VaultKit
 extension TempFolder {
     fileprivate func text(_ path: String) throws -> String {
         try String(contentsOf: url.appendingPathComponent(path), encoding: .utf8)
+    }
+}
+
+// MARK: Settings, saving and approval
+
+extension AgentPanelModelTests {
+    @Test func aChangeOfTheExcludedFoldersAppliesWithoutAnyViewCallingIt() async throws {
+        let setup = try await setup([[.text("One.")]])
+        defer { finish(setup) }
+        #expect(await ask(setup, "First"))
+        #expect(setup.panel.entries.count == 2)
+        // Nothing calls `applySettings()` (the panel is hidden): the model watches the settings itself.
+        setup.settings.addExcludedFolder("Personal")
+        #expect(await eventually { setup.panel.entries.map(\.kind) == [.notice(.foldersChanged)] })
+    }
+
+    @Test func aMessageWaitsForTheOpenNoteToBeWritten() async throws {
+        let setup = try await setup([[.text("Ok.")]])
+        defer { finish(setup) }
+        setup.session.open("Garden.md")
+        #expect(await eventually { setup.session.openNote != nil })
+        let note = try #require(setup.session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("\n- [ ] Typed just now\n", in: note)
+        #expect(note.isDirty)
+
+        #expect(await ask(setup, "What is open?"))
+        let sent = setup.provider.requests.first?.messages.first?.text ?? ""
+        #expect(sent.contains("Typed just now"))
+    }
+
+    @Test func aMessageIsNotSentWhenTheNoteCannotBeWritten() async throws {
+        let setup = try await setup([[.text("Never.")]])
+        defer { finish(setup) }
+        let panel = AgentPanelModel(
+            vault: setup.session.vault, settings: setup.settings, indexProvider: { setup.session.index },
+            willSend: { _ in false }, providerFactory: { _, _ in setup.provider })
+        panel.draft = "Question"
+        panel.send()
+        #expect(panel.entries.map(\.kind) == [.notice(.noteNotSaved)])
+        #expect(panel.draft == "Question")
+        #expect(!panel.isRunning)
+        #expect(setup.provider.requests.isEmpty)
+    }
+
+    @Test func aProposalIsCheckedAgainstWhatWasTypedInTheNote() async throws {
+        let setup = try await setup([[editCall()], [.text("Suggested.")]])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Add a date"))
+        let (pending, _) = try #require(proposal(in: setup.panel))
+        // The user types into the note and approves before the autosave wrote it.
+        setup.session.open("Garden.md")
+        #expect(await eventually { setup.session.openNote != nil })
+        let note = try #require(setup.session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("- [ ] Typed meanwhile\n", in: note)
+
+        await setup.panel.approve(pending.id)
+        // The typed text reached the file first, so the store saw it: the proposal is a conflict and the file keeps
+        // what the user wrote (nothing is overwritten by the proposal or by the pending autosave).
+        #expect(proposal(in: setup.panel)?.0.status == .conflicted)
+        #expect(try setup.folder.text("Garden.md").contains("Typed meanwhile"))
+        #expect(try !setup.folder.text("Garden.md").contains("@2026-12-14"))
+    }
+
+    @Test func aProposalIsNotApprovedWhileTheNoteCannotBeWritten() async throws {
+        let setup = try await setup([[editCall()], [.text("Suggested.")]])
+        defer { finish(setup) }
+        let before = try setup.folder.text("Garden.md")
+        // The message goes out, but the note of the proposal cannot be written.
+        let panel = AgentPanelModel(
+            vault: setup.session.vault, settings: setup.settings, indexProvider: { setup.session.index },
+            willSend: { $0 == nil }, providerFactory: { _, _ in setup.provider })
+        panel.draft = "Add a date"
+        panel.send()
+        #expect(await eventually { !panel.isRunning })
+        let (pending, _) = try #require(proposal(in: panel))
+
+        await panel.approve(pending.id)
+        #expect(proposal(in: panel)?.1 == .noteNotSaved)
+        #expect(proposal(in: panel)?.0.status == .pending)
+        #expect(try setup.folder.text("Garden.md") == before)
+        panel.shutdown()
+    }
+
+    @Test func theAgentIsReadyOnlyWhenTheIndexIsComplete() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        #expect(setup.panel.availability == .ready)
+        // The index is opened before its first synchronization is done; it is not complete yet.
+        setup.session.indexState = .building
+        #expect(setup.panel.availability == .needsIndex)
+        setup.session.indexState = .failed("disk")
+        #expect(setup.panel.availability == .needsIndex)
+        setup.session.indexState = .ready
+        #expect(setup.panel.availability == .ready)
     }
 }

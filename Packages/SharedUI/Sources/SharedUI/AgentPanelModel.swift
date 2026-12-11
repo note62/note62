@@ -47,6 +47,9 @@ public enum ProposalProblem: Equatable, Sendable {
     /// The path is locked, ignored or excluded from the agent now.
     case notAllowed
     case writeFailed(String)
+    /// The note is open in the editor with changes that could not be written (or with an unsettled conflict), so
+    /// the proposal would be checked against an older text than the one on screen.
+    case noteNotSaved
 }
 
 /// One line of the conversation as the panel shows it.
@@ -111,7 +114,7 @@ public final class AgentPanelModel {
     @ObservationIgnored private let vault: Vault
     @ObservationIgnored private let indexProvider: @MainActor () -> VaultIndex?
     @ObservationIgnored private let contextSource: @MainActor () -> AgentComposerContext
-    @ObservationIgnored private let willSend: @MainActor () -> Bool
+    @ObservationIgnored private let willSend: @MainActor (_ path: String?) -> Bool
     @ObservationIgnored private let settings: AgentSettingsModel
     @ObservationIgnored private let makeProvider: ProviderFactory
     @ObservationIgnored private let modelBox: ModelBox
@@ -144,13 +147,15 @@ public final class AgentPanelModel {
     /// - Parameters:
     ///   - indexProvider: the index of the vault (`nil` while it is not ready).
     ///   - context: the open note and its selection.
-    ///   - willSend: runs before a message is sent: the open note is written and it returns whether the file is now
-    ///     what the editor shows (the agent reads the file). The message is not sent when it returns `false`.
+    ///   - willSend: runs before a message is sent (`path` is `nil`) and before a proposal for `path` is approved:
+    ///     the open note is written and it returns whether the file is now what the editor shows (the agent and the
+    ///     check of the proposal read the file). Nothing happens when it returns `false`.
     ///   - providerFactory: how the provider is made; the default is the Claude API with the key of the settings.
     public init(
         vault: Vault, settings: AgentSettingsModel, indexProvider: @escaping @MainActor () -> VaultIndex?,
         context: @escaping @MainActor () -> AgentComposerContext = { AgentComposerContext() },
-        willSend: @escaping @MainActor () -> Bool = { true }, providerFactory: ProviderFactory? = nil
+        willSend: @escaping @MainActor (_ path: String?) -> Bool = { _ in true },
+        providerFactory: ProviderFactory? = nil
     ) {
         self.vault = vault
         self.settings = settings
@@ -239,7 +244,7 @@ public final class AgentPanelModel {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         applySettings()
         refreshContext()
-        guard willSend() else {
+        guard willSend(nil) else {
             append(.notice(.noteNotSaved))
             return
         }
@@ -340,6 +345,9 @@ public final class AgentPanelModel {
             flushText()
             fail(error)
         }
+        // A cancelled turn ends its stream at once, but the session is busy until the turn itself has exited (a
+        // tool may still wait for the index): another message is refused until then.
+        await session.waitUntilIdle()
         if turn == generation {
             isRunning = false
             runTask = nil
@@ -431,6 +439,13 @@ public final class AgentPanelModel {
         // The excluded folders may have changed while the panel was not on screen (nothing watched the settings):
         // a proposal of the old conversation must not be written into a folder that is excluded now.
         applySettings()
+        // The store compares the proposal with the file: what was typed in the note must be in the file first.
+        if let index = proposalIndex(id), case .proposal(let proposal, _, false) = entries[index].kind {
+            guard willSend(proposal.path) else {
+                entries[index].kind = .proposal(proposal, problem: .noteNotSaved, isBusy: false)
+                return
+            }
+        }
         await resolve(id) { store in _ = try await store.approve(id: id) }
     }
 
@@ -517,9 +532,9 @@ extension AgentPanelModel {
                 let selection = note.selectedText.map { AgentContext.Selection(path: note.path, text: $0) }
                 return AgentComposerContext(note: note.path, selection: selection)
             },
-            willSend: { [weak session] in
+            willSend: { [weak session] path in
                 // `saveNow()` only queues the write; the agent reads the file, so the write has to be done.
-                guard let note = session?.openNote else { return true }
+                guard let note = session?.openNote, path == nil || note.path == path else { return true }
                 note.flushNow()
                 return !note.isDirty
             }, providerFactory: providerFactory)

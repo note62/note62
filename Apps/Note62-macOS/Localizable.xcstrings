@@ -5029,6 +5029,38 @@
         }
       }
     },
+    "The note is open with changes that could not be saved. Save it first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je otevřená s nezapsanými změnami, které se nepodařilo uložit. Nejdřív ji uložte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is open with changes that could not be saved. Save it first."
+          }
+        }
+      }
+    },
+    "Show all changed lines": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit všechny změněné řádky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all changed lines"
+          }
+        }
+      }
+    },
     "The open note could not be saved, so the message was not sent.": {
       "localizations": {
         "cs": {
