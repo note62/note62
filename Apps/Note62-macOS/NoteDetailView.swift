@@ -63,8 +63,9 @@ struct NoteDetailView: View {
                 ContentUnavailableView(
                     "No note selected",
                     systemImage: "doc.text",
-                    description: Text("Pick a note in the sidebar or press ⌘N to create a new one."))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    description: Text("Pick a note in the sidebar or press ⌘N to create a new one.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .locked(let path):
