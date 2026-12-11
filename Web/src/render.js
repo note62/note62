@@ -15,7 +15,7 @@ import wikilinksPlugin from "./plugins/wikilinks.js";
 import calloutsPlugin from "./plugins/callouts.js";
 import tasksPlugin from "./plugins/tasks.js";
 import { badgePlugin, blockIdPlugin, dataLinePlugin, fencesPlugin, linksPlugin, tagsPlugin } from "./plugins/blocks.js";
-import { frontmatterLength, own, slugify } from "./util.js";
+import { frontmatterSpan, own, slugify } from "./util.js";
 
 const interop = (m) => (m && m.default ? m.default : m);
 
@@ -166,18 +166,14 @@ function restrictTocToOwnLine(md) {
  * by empty lines, so `data-line` still matches the editor.
  */
 export function prepare(text) {
-  let src = text.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
-  const n = frontmatterLength(src);
-  let frontmatter = null;
-  if (n > 0) {
-    const lines = src.split("\n");
-    frontmatter = lines.slice(1, n - 1).join("\n");
-    src = "\n".repeat(n) + lines.slice(n).join("\n");
-  }
-  return { body: src, frontmatter, frontmatterLines: n };
+  let src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  if (src.includes("\r")) src = src.replace(/\r\n?/g, "\n");
+  const fm = frontmatterSpan(src);
+  if (fm.lines === 0) return { body: src, frontmatter: null, frontmatterLines: 0 };
+  return { body: "\n".repeat(fm.lines) + src.slice(fm.end), frontmatter: fm.inner, frontmatterLines: fm.lines };
 }
 
-function frontmatterHTML(yaml, labels) {
+export function frontmatterHTML(yaml, labels) {
   const rows = [];
   for (const line of yaml.split("\n")) {
     const m = /^([^\s#:][^:]*):\s*(.*)$/.exec(line);
@@ -197,6 +193,28 @@ export function renderMarkdown(text, env = {}) {
   // embedSeq numbers the transclusions of this render: their ids get a unique prefix
   const html = shared.render(body, { ...env, embedSeq: { n: 0 } });
   return (frontmatter !== null ? frontmatterHTML(frontmatter, env.labels) : "") + html;
+}
+
+/** The shared markdown-it instance of the top-level document (also used by the block renderer). */
+export function markdown() {
+  shared ||= create({ nested: false });
+  return shared;
+}
+
+/**
+ * Parses `body` (already prepared, see `prepare`) into tokens. With `fromLine` the text is a slice of a
+ * longer document that starts at that source line: empty lines stand in for the lines before it, so every
+ * `map` and `data-line` is absolute and no number needs fixing afterwards.
+ */
+export function parseBody(body, env, fromLine = 0) {
+  const src = fromLine > 0 ? "\n".repeat(fromLine) + body : body;
+  return markdown().parse(src, env);
+}
+
+/** HTML of a run of tokens (a block, or the whole document). */
+export function renderTokens(tokens, env) {
+  const md = markdown();
+  return md.renderer.render(tokens, md.options, env);
 }
 
 export { create as createMarkdown };

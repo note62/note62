@@ -69,6 +69,7 @@ export default function tasksPlugin(md) {
       first.content = first.content.slice(m[0].length).replace(/^ +/, "");
       const label = own(labels, "task." + state_) || state_;
       const button = new state.Token("html_inline", "", 0);
+      button.meta = { generated: true }; // not user HTML: the block splitter (segments.js) skips it
       button.content = `<button type="button" class="task-circle" data-state="${state_}" aria-label="${esc(label)}"></button>`;
 
       // highlight tokens in plain text children (never in code / links)
@@ -82,6 +83,7 @@ export default function tasksPlugin(md) {
         for (const piece of decorateTaskText(child.content, seen)) {
           const tok = new state.Token(piece.html ? "html_inline" : "text", "", 0);
           tok.content = piece.html || piece.text;
+          if (piece.html) tok.meta = { generated: true };
           out.push(tok);
         }
       }

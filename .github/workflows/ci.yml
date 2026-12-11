@@ -56,6 +56,13 @@ jobs:
       - name: Build iOS (simulator)
         run: make build-ios
 
+      - name: "Preview bundle (Web/) - tests and is it current"
+        run: |
+          cd Web
+          npm ci
+          npm test
+          npm run bundle:check
+
       - name: Package tests
         run: make test
 
