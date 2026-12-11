@@ -32,7 +32,12 @@ struct AgentSettingsView: View {
             await settings.refreshAllKeys()
             syncFields()
         }
-        .onChange(of: settings.settings.provider) { syncFields() }
+        .onChange(of: settings.settings.provider) { old, _ in
+            // The model typed for the outgoing provider is saved first: the section keeps its identity while the
+            // provider changes, so `onDisappear` does not run.
+            if let kind = old.kind, !modelField.isEmpty { settings.setModel(modelField, for: kind) }
+            syncFields()
+        }
     }
 
     private func syncFields() {
