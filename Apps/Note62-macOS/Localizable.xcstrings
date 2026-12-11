@@ -49,6 +49,22 @@
         }
       }
     },
+    "Alias: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alias: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alias: %@"
+          }
+        }
+      }
+    },
     "Cannot open vault “%@”": {
       "localizations": {
         "cs": {
@@ -141,6 +157,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Collapse"
+          }
+        }
+      }
+    },
+    "Command Palette…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paleta příkazů…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command Palette…"
           }
         }
       }
@@ -273,6 +305,22 @@
         }
       }
     },
+    "Indexing…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexuji…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing…"
+          }
+        }
+      }
+    },
     "Keep My Version": {
       "localizations": {
         "cs": {
@@ -301,6 +349,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Load from Disk"
+          }
+        }
+      }
+    },
+    "New Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Note"
           }
         }
       }
@@ -337,6 +401,38 @@
         }
       }
     },
+    "No command matches.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádný příkaz nevyhovuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No command matches."
+          }
+        }
+      }
+    },
+    "No note matches. Press Return to create “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic nevyhovuje. Enterem vytvoříte poznámku „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No note matches. Press Return to create “%@”."
+          }
+        }
+      }
+    },
     "No note selected": {
       "localizations": {
         "cs": {
@@ -365,6 +461,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No notes yet"
+          }
+        }
+      }
+    },
+    "No results.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic nenalezeno."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results."
           }
         }
       }
@@ -465,6 +577,22 @@
         }
       }
     },
+    "Open note by name…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít poznámku podle názvu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open note by name…"
+          }
+        }
+      }
+    },
     "Opening vault…": {
       "localizations": {
         "cs": {
@@ -513,6 +641,22 @@
         }
       }
     },
+    "Quick Open…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rychlé otevření…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Open…"
+          }
+        }
+      }
+    },
     "Reading vault…": {
       "localizations": {
         "cs": {
@@ -541,6 +685,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recent Vaults"
+          }
+        }
+      }
+    },
+    "Recently opened": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nedávno otevřeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently opened"
           }
         }
       }
@@ -593,6 +753,38 @@
         }
       }
     },
+    "Search in Vault…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat ve vaultu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search in Vault…"
+          }
+        }
+      }
+    },
+    "Search in the vault…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat ve vaultu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search in the vault…"
+          }
+        }
+      }
+    },
     "Show Agent Panel": {
       "localizations": {
         "cs": {
@@ -605,6 +797,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Agent Panel"
+          }
+        }
+      }
+    },
+    "Show Editor": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit editor"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Editor"
+          }
+        }
+      }
+    },
+    "Show Preview": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit náhled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Preview"
+          }
+        }
+      }
+    },
+    "Show Side by Side": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit vedle sebe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Side by Side"
           }
         }
       }
@@ -769,6 +1009,38 @@
         }
       }
     },
+    "The search failed: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledání selhalo: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The search failed: %@"
+          }
+        }
+      }
+    },
+    "The search index is not available.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index pro hledání není k dispozici."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The search index is not available."
+          }
+        }
+      }
+    },
     "The vault folder cannot be read.": {
       "localizations": {
         "cs": {
@@ -785,6 +1057,22 @@
         }
       }
     },
+    "This vault has no notes yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault zatím nemá žádné poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault has no notes yet."
+          }
+        }
+      }
+    },
     "This vault was created by a newer version of Note62. Update the app to open it.": {
       "localizations": {
         "cs": {
@@ -797,6 +1085,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "This vault was created by a newer version of Note62. Update the app to open it."
+          }
+        }
+      }
+    },
+    "Type a command…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte příkaz…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a command…"
+          }
+        }
+      }
+    },
+    "Type to search the text of all notes.\nOperators: tag:name  path:folder  \"exact phrase\"": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pište a hledá se v textu všech poznámek.\nOperátory: tag:název  path:složka  „přesná fráze“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type to search the text of all notes.\nOperators: tag:name  path:folder  \"exact phrase\""
+          }
+        }
+      }
+    },
+    "Untitled": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez názvu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled"
+          }
+        }
+      }
+    },
+    "Vault root": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kořen vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault root"
           }
         }
       }
@@ -893,6 +1245,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welcome to Note62.md"
+          }
+        }
+      }
+    },
+    "↩ Open   ↑↓ Choose   esc Close": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ Otevřít   ↑↓ Vybrat   esc Zavřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ Open   ↑↓ Choose   esc Close"
+          }
+        }
+      }
+    },
+    "↩ Open at the match   ↑↓ Choose   esc Close": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ Otevřít na výskytu   ↑↓ Vybrat   esc Zavřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ Open at the match   ↑↓ Choose   esc Close"
+          }
+        }
+      }
+    },
+    "↩ Run   ↑↓ Choose   esc Close": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ Spustit   ↑↓ Vybrat   esc Zavřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ Run   ↑↓ Choose   esc Close"
           }
         }
       }

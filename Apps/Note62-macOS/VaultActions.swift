@@ -40,10 +40,18 @@ struct Note62Commands: Commands {
     @FocusedValue(\.appModel) private var model
     @FocusedValue(\.agentPanelVisible) private var agentPanelVisible
     @FocusedValue(\.viewMode) private var viewMode
+    @FocusedValue(\.overlay) private var overlay
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
+            Button("New Note") {
+                if let session = model?.session {
+                    Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
+                }
+            }
+            .keyboardShortcut("n")
+            .disabled(model?.session == nil)
             Button("New Window") { openWindow(id: WindowID.main) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()
@@ -56,6 +64,16 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .disabled(model == nil)
+            Divider()
+            Button("Quick Open…") { overlay?.wrappedValue = .quickOpen }
+                .keyboardShortcut("o")
+                .disabled(overlay == nil)
+            Button("Search in Vault…") { overlay?.wrappedValue = .search }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(overlay == nil)
+            Button("Command Palette…") { overlay?.wrappedValue = .commands }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(overlay == nil)
         }
         CommandGroup(replacing: .saveItem) {
             Button("Save") { model?.session?.openNote?.saveNow() }

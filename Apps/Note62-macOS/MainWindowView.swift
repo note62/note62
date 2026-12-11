@@ -11,7 +11,9 @@ struct MainWindowView: View {
     let model: AppModel
     @Binding var agentPanelVisible: Bool
     @Binding var viewMode: ViewMode
+    @Binding var overlay: WindowOverlay?
     @State private var host = PreviewHost()
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         NavigationSplitView {
@@ -54,6 +56,87 @@ struct MainWindowView: View {
                     }
                 }
         }
+        .overlay { overlayPanel }
+        .animation(.easeOut(duration: 0.12), value: overlay)
+    }
+
+    @ViewBuilder private var overlayPanel: some View {
+        if let overlay {
+            OverlayBackdrop(onClose: closeOverlay) {
+                switch overlay {
+                case .quickOpen:
+                    QuickOpenView(session: session, initialQuery: Self.debugQuery, onClose: closeOverlay)
+                case .search:
+                    VaultSearchView(session: session, initialQuery: Self.debugQuery, onClose: closeOverlay)
+                case .commands:
+                    CommandPaletteView(commands: commands, initialQuery: Self.debugQuery, onClose: closeOverlay)
+                }
+            }
+            .id(overlay)
+        }
+    }
+
+    private func closeOverlay() { overlay = nil }
+
+    /// `-N62Query <text>` fills the field of the panel that `-N62Overlay` opens (Debug builds, screenshots).
+    private static var debugQuery: String {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "N62Query") ?? ""
+        #else
+        ""
+        #endif
+    }
+
+    /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.
+    private var commands: [PaletteCommand] {
+        let hasNote = session.openNote != nil
+        return [
+            PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
+                Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
+            },
+            PaletteCommand(id: "newWindow", title: String(localized: "New Window"), shortcut: "⇧⌘N") {
+                openWindow(id: WindowID.main)
+            },
+            PaletteCommand(id: "quickOpen", title: String(localized: "Quick Open…"), shortcut: "⌘O") {
+                overlay = .quickOpen
+            },
+            PaletteCommand(id: "search", title: String(localized: "Search in Vault…"), shortcut: "⇧⌘F") {
+                overlay = .search
+            },
+            PaletteCommand(id: "newVault", title: String(localized: "New Vault…")) {
+                VaultActions.createNewVault(in: model)
+            },
+            PaletteCommand(id: "openFolder", title: String(localized: "Open Folder…"), shortcut: "⇧⌘O") {
+                VaultActions.openExistingFolder(in: model)
+            },
+            PaletteCommand(id: "save", title: String(localized: "Save"), shortcut: "⌘S", isEnabled: hasNote) {
+                session.openNote?.saveNow()
+            },
+            PaletteCommand(id: "modeEditor", title: String(localized: "Show Editor"), isEnabled: hasNote) {
+                viewMode = .editor
+            },
+            PaletteCommand(
+                id: "modePreview", title: String(localized: "Show Preview"), shortcut: "⌘E", isEnabled: hasNote
+            ) {
+                viewMode = .preview
+            },
+            PaletteCommand(
+                id: "modeSplit", title: String(localized: "Show Side by Side"), shortcut: "⇧⌘E", isEnabled: hasNote
+            ) {
+                viewMode = .split
+            },
+            PaletteCommand(
+                id: "agentPanel",
+                title: agentPanelVisible
+                    ? String(localized: "Hide Agent Panel") : String(localized: "Show Agent Panel"),
+                shortcut: "⇧⌘A"
+            ) {
+                agentPanelVisible.toggle()
+            },
+            PaletteCommand(id: "closeVault", title: String(localized: "Close Vault")) {
+                model.closeVault()
+            },
+        ]
     }
 }
 

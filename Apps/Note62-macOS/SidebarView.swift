@@ -34,7 +34,12 @@ struct SidebarView: View {
     }
 
     @ViewBuilder private var status: some View {
-        if session.scanFailure != nil {
+        if session.indexState == .building {
+            Label("Indexing…", systemImage: "arrow.triangle.2.circlepath")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(8)
+        } else if session.scanFailure != nil {
             Label("The vault folder cannot be read.", systemImage: "exclamationmark.triangle")
                 .font(.caption)
                 .foregroundStyle(.secondary)

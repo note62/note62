@@ -1,0 +1,257 @@
+import SharedUI
+import SwiftUI
+
+private let listHeight: CGFloat = 340
+
+/// ⌘O: fuzzy search in the names, aliases and paths of the notes. Enter opens, with no match it creates a note.
+struct QuickOpenView: View {
+    let session: VaultSession
+    let onClose: () -> Void
+    @State private var model: QuickOpenModel
+
+    init(session: VaultSession, initialQuery: String = "", onClose: @escaping () -> Void) {
+        self.session = session
+        self.onClose = onClose
+        let model = QuickOpenModel(recents: session.recentPaths)
+        model.query = initialQuery
+        _model = State(initialValue: model)
+    }
+
+    var body: some View {
+        PalettePanel(
+            prompt: "Open note by name…", symbol: "magnifyingglass", query: $model.query,
+            onMove: { model.moveSelection(by: $0) }, onSubmit: submit, onClose: close,
+            content: { results },
+            footer: { Text("↩ Open   ↑↓ Choose   esc Close") }
+        )
+        .task { await reload() }
+        .onChange(of: session.indexRevision) { Task { await reload() } }
+        .onChange(of: session.root) { Task { await reload() } }
+    }
+
+    @ViewBuilder private var results: some View {
+        if model.canCreate {
+            PaletteMessage(
+                text: "No note matches. Press Return to create “\(model.trimmedQuery)”.", symbol: "plus.square")
+        } else if model.results.isEmpty {
+            PaletteMessage(text: "This vault has no notes yet.", symbol: "tray")
+        } else {
+            PaletteList(
+                count: model.results.count, selected: model.selectedIndex,
+                height: min(listHeight, CGFloat(model.results.count) * 46 + 12),
+                onSelect: { index in
+                    model.select(index)
+                    submit()
+                },
+                row: { index in QuickOpenRow(result: model.results[index]) })
+        }
+    }
+
+    private func reload() async {
+        model.setCandidates(await session.quickOpenCandidates())
+    }
+
+    private func submit() {
+        if let result = model.selected {
+            close()
+            session.open(result.path)
+        } else if model.canCreate {
+            let title = model.trimmedQuery
+            close()
+            Task { await session.createNote(named: title, text: "# \(title)\n") }
+        }
+    }
+
+    private func close() {
+        onClose()
+        EditorFocus.restore()
+    }
+}
+
+private struct QuickOpenRow: View {
+    let result: QuickOpenResult
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "doc.text")
+                .foregroundStyle(.secondary)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(result.title).lineLimit(1)
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if result.isRecent {
+                Image(systemName: "clock")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .help("Recently opened")
+                    .accessibilityLabel("Recently opened")
+            }
+        }
+    }
+
+    private var detail: String {
+        var parts: [String] = []
+        if let alias = result.matchedAlias { parts.append(String(localized: "Alias: \(alias)")) }
+        parts.append(result.folder.isEmpty ? String(localized: "Vault root") : result.folder)
+        return parts.joined(separator: "  ·  ")
+    }
+}
+
+/// ⇧⌘F: full text search in the vault. The result opens at the line of the first match.
+struct VaultSearchView: View {
+    let session: VaultSession
+    let onClose: () -> Void
+    @State private var model: VaultSearchModel
+
+    init(session: VaultSession, initialQuery: String = "", onClose: @escaping () -> Void) {
+        self.session = session
+        self.onClose = onClose
+        let model = VaultSearchModel(session: session)
+        model.query = initialQuery
+        _model = State(initialValue: model)
+    }
+
+    var body: some View {
+        PalettePanel(
+            prompt: "Search in the vault…", symbol: "text.magnifyingglass", query: $model.query,
+            onMove: { model.moveSelection(by: $0) }, onSubmit: submit, onClose: close,
+            content: { results },
+            footer: { footer }
+        )
+        .onChange(of: session.indexRevision) { model.refresh() }
+    }
+
+    @ViewBuilder private var results: some View {
+        switch model.phase {
+        case .idle:
+            PaletteMessage(
+                text: "Type to search the text of all notes.\nOperators: tag:name  path:folder  \"exact phrase\"")
+        case .searching:
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 90)
+        case .noResults:
+            PaletteMessage(text: "No results.", symbol: "magnifyingglass")
+        case .unavailable:
+            PaletteMessage(text: "The search index is not available.", symbol: "exclamationmark.triangle")
+        case .failed(let message):
+            PaletteMessage(text: "The search failed: \(message)", symbol: "exclamationmark.triangle")
+        case .results:
+            PaletteList(
+                count: model.results.count, selected: model.selectedIndex, height: listHeight,
+                onSelect: { index in
+                    model.select(index)
+                    submit()
+                },
+                row: { index in SearchResultRow(result: model.results[index]) })
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("↩ Open at the match   ↑↓ Choose   esc Close")
+            Spacer()
+            if session.indexState == .building {
+                Label("Indexing…", systemImage: "arrow.triangle.2.circlepath")
+            } else if case .failed = session.indexState {
+                Label("The search index is not available.", systemImage: "exclamationmark.triangle")
+            }
+        }
+    }
+
+    private func submit() {
+        guard let result = model.selected else { return }
+        close()
+        Task { await model.open(result) }
+    }
+
+    private func close() {
+        onClose()
+        EditorFocus.restore()
+    }
+}
+
+private struct SearchResultRow: View {
+    let result: SearchResult
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(result.title).fontWeight(.medium).lineLimit(1)
+                if !result.folder.isEmpty {
+                    Text(result.folder).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            if !result.snippet.isEmpty {
+                Text(result.attributedSnippet)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
+    }
+}
+
+/// ⇧⌘P: all commands of the app that can run now, with their shortcuts.
+struct CommandPaletteView: View {
+    let onClose: () -> Void
+    @State private var model: CommandPaletteModel
+
+    init(commands: [PaletteCommand], initialQuery: String = "", onClose: @escaping () -> Void) {
+        self.onClose = onClose
+        let model = CommandPaletteModel(
+            commands: commands,
+            recent: UserDefaults.standard.stringArray(forKey: "palette.recent") ?? [],
+            didChangeRecent: { UserDefaults.standard.set($0, forKey: "palette.recent") })
+        model.query = initialQuery
+        _model = State(initialValue: model)
+    }
+
+    var body: some View {
+        PalettePanel(
+            prompt: "Type a command…", symbol: "command", query: $model.query,
+            onMove: { model.moveSelection(by: $0) }, onSubmit: submit, onClose: close,
+            content: { results },
+            footer: { Text("↩ Run   ↑↓ Choose   esc Close") }
+        )
+    }
+
+    @ViewBuilder private var results: some View {
+        if model.results.isEmpty {
+            PaletteMessage(text: "No command matches.", symbol: "command")
+        } else {
+            PaletteList(
+                count: model.results.count, selected: model.selectedIndex,
+                height: min(listHeight, CGFloat(model.results.count) * 34 + 12),
+                onSelect: { index in
+                    model.select(index)
+                    submit()
+                },
+                row: { index in
+                    HStack {
+                        Text(model.results[index].title).lineLimit(1)
+                        Spacer(minLength: 12)
+                        if let shortcut = model.results[index].shortcut {
+                            Text(shortcut).font(.callout).foregroundStyle(.secondary)
+                        }
+                    }
+                })
+        }
+    }
+
+    private func submit() {
+        guard let command = model.runSelected() else { return }
+        close()
+        // The panel is gone first, so the command acts on the window under it.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            command.perform()
+        }
+    }
+
+    private func close() {
+        onClose()
+        EditorFocus.restore()
+    }
+}

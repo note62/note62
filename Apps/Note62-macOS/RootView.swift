@@ -4,8 +4,11 @@ import SwiftUI
 
 /// Content of one window: the welcome screen until a vault is open, then the three column window.
 struct RootView: View {
-    @State private var model = AppModel(store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() })
+    @State private var model = AppModel(
+        store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
+        recentsStore: UserDefaultsNoteRecentsStore())
     @State private var agentPanelVisible = false
+    @State private var overlay: WindowOverlay?
     @AppStorage("viewMode") private var viewMode = ViewMode.editor
 
     var body: some View {
@@ -18,13 +21,15 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .vault(let session):
                 MainWindowView(
-                    session: session, model: model, agentPanelVisible: $agentPanelVisible, viewMode: $viewMode)
+                    session: session, model: model, agentPanelVisible: $agentPanelVisible, viewMode: $viewMode,
+                    overlay: $overlay)
             }
         }
         .frame(minWidth: 760, minHeight: 440)
         .focusedSceneValue(\.appModel, model)
         .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
         .focusedSceneValue(\.viewMode, model.session == nil ? nil : $viewMode)
+        .focusedSceneValue(\.overlay, model.session == nil ? nil : $overlay)
         // Nothing typed is lost: the note is written when the app goes to the background or quits.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             model.session?.openNote?.saveNow()
@@ -79,6 +84,11 @@ struct RootView: View {
             if let note = UserDefaults.standard.string(forKey: "N62OpenNote") { model.session?.reveal(note) }
             if let mode = UserDefaults.standard.string(forKey: "N62ViewMode").flatMap(ViewMode.init) { viewMode = mode }
             agentPanelVisible = UserDefaults.standard.bool(forKey: "N62Agent")
+            // `-N62Overlay quickOpen|search|commands` (with `-N62Query <text>`) opens a panel.
+            if let panel = UserDefaults.standard.string(forKey: "N62Overlay").flatMap(WindowOverlay.init) {
+                await model.session?.waitForIndex()
+                overlay = panel
+            }
             return
         }
         #endif
