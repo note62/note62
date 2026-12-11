@@ -1,0 +1,93 @@
+import SharedUI
+import SwiftUI
+
+/// A row of the lists of the design (docs/09): 8 pt corners, the accent color on the selected one.
+struct SelectableRow: View {
+    let selected: Bool
+    let select: () -> Void
+    let title: Text
+    let systemImage: String
+    var count: Int?
+    var depth = 0
+    /// Folders with subfolders: whether they are open and how to toggle them.
+    var disclosure: (isExpanded: Bool, toggle: () -> Void)?
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
+            chevron
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .foregroundStyle(selected ? palette.accentText : palette.muted)
+                    .frame(width: 22)
+                title
+                    .fontWeight(selected ? .semibold : .regular)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if let count, count > 0 {
+                    Text(count, format: .number)
+                        .font(.footnote)
+                        .foregroundStyle(palette.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: select)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+        .foregroundStyle(selected ? palette.accentText : palette.text)
+        .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
+        .listRowSeparator(.hidden)
+        .listRowBackground(RowBackground(selected: selected))
+    }
+
+    @ViewBuilder private var chevron: some View {
+        if let disclosure {
+            Button(action: disclosure.toggle) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .rotationEffect(.degrees(disclosure.isExpanded ? 90 : 0))
+                    .foregroundStyle(palette.faint)
+                    .frame(width: 28, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(disclosure.isExpanded ? Text("Collapse") : Text("Expand"))
+        } else {
+            Color.clear.frame(width: 28, height: 1)
+        }
+    }
+}
+
+/// The background of a row of a list: the soft accent color when selected.
+struct RowBackground: View {
+    let selected: Bool
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(selected ? palette.accentSoft : Color.clear)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+    }
+}
+
+/// The title of a group in a list: small capitals, muted (docs/09).
+struct SectionTitle: View {
+    let text: LocalizedStringKey
+    @Environment(\.themePalette) private var palette
+
+    init(_ text: LocalizedStringKey) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .textCase(.uppercase)
+            .tracking(0.6)
+            .foregroundStyle(palette.muted)
+    }
+}
