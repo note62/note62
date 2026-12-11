@@ -79,9 +79,14 @@ enum LinkRendering {
                 // Never shorter than what was written; longer while the shorter form finds another file.
                 let writtenDepth = VaultPath.components(link.target).count
                 let first = max(1, min(writtenDepth, targetParts.count))
-                candidates = (first...max(first, targetParts.count)).map {
+                var named = (first...max(first, targetParts.count)).map {
                     leafSpelled(Array(targetParts.suffix($0))).joined(separator: "/")
                 }
+                // The last resort: a path from the note, which finds the file whatever else has the name.
+                var parts = relative(from: fromParts, to: targetParts)
+                if parts.first != ".." { parts.insert(".", at: 0) }
+                named.append(leafSpelled(parts).joined(separator: "/"))
+                candidates = named
             }
             return candidates.filter(isWritableInWikilink).map { Spelling(source: $0, logical: $0) }
         }
@@ -120,7 +125,8 @@ enum LinkRendering {
     /// outside ASCII when the destination was written that way.
     private static func encode(_ path: String, written: String, inAngleBrackets: Bool) -> String {
         let encodesNonASCII = hasEncodedNonASCII(written)
-        let alwaysEncoded: Set<UInt32> = [0x25, 0x23, 0x3C, 0x3E, 0x5C, 0x0A, 0x0D]  // % # < > \ and line breaks
+        // `%`, `#`, `|`, `<`, `>`, `\` and line breaks.
+        let alwaysEncoded: Set<UInt32> = [0x25, 0x23, 0x7C, 0x3C, 0x3E, 0x5C, 0x0A, 0x0D]
         let encodedOutsideBrackets: Set<UInt32> = [0x20, 0x28, 0x29, 0x5B, 0x5D, 0x22, 0x3F, 0x09]
         var result = ""
         for scalar in path.unicodeScalars {

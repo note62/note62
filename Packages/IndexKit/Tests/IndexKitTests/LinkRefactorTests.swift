@@ -163,7 +163,7 @@ struct LinkRefactorTests {
         let plan = try await fx.refactor.planRename("Old.md", to: "A|B.md")
         #expect(plan.warnings.map(\.kind) == [.cannotKeepLink])
         try await fx.perform(plan)
-        #expect(try fx.text("Other.md") == "[[Old]] [m](A%7CB.md)\n".replacingOccurrences(of: "%7C", with: "|"))
+        #expect(try fx.text("Other.md") == "[[Old]] [m](A%7CB.md)\n")
     }
 
     // MARK: Same names in several folders

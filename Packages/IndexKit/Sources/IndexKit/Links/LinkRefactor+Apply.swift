@@ -29,13 +29,23 @@ enum LinkChangeStep: Sendable, Hashable {
     case move(from: String, to: String)
     /// Checks that a note that is only moved is the one the index knew (SHA-256 of its bytes). Does nothing else.
     case verify(path: String, hash: String)
+    /// Checks that the notes in a folder are the ones the plan was made for (a note that appeared since would be
+    /// carried along with its links unchecked).
+    case members(folder: String, notes: [String])
+
+    var isCheck: Bool {
+        switch self {
+        case .verify, .members: return true
+        case .write, .move: return false
+        }
+    }
 
     var inverse: LinkChangeStep {
         switch self {
         case .write(let path, let expected, let new, let bom):
             return .write(path: path, expected: new, new: expected, bom: bom)
         case .move(let from, let to): return .move(from: to, to: from)
-        case .verify: return self
+        case .verify, .members: return self
         }
     }
 
@@ -44,6 +54,7 @@ enum LinkChangeStep: Sendable, Hashable {
         case .write(let path, _, _, _): return path
         case .move(let from, _): return from
         case .verify(let path, _): return path
+        case .members(let folder, _): return folder
         }
     }
 }
@@ -54,7 +65,10 @@ extension LinkRefactor {
     /// whether that worked. Nothing is done when a note is not what the plan was made from.
     @discardableResult
     public func apply(_ plan: LinkChangePlan) throws -> LinkChangeReceipt {
-        var steps: [LinkChangeStep] = plan.movedNoteHashes.sorted { $0.key < $1.key }.map {
+        var steps: [LinkChangeStep] = plan.movedFolderNotes.sorted { $0.key < $1.key }.map {
+            .members(folder: $0.key, notes: $0.value)
+        }
+        steps += plan.movedNoteHashes.sorted { $0.key < $1.key }.map {
             .verify(path: $0.key, hash: $0.value)
         }
         steps += plan.edits.map {
@@ -135,7 +149,7 @@ extension LinkRefactor {
             switch step {
             case .write(let path, let expected, _, _):
                 guard (try? vault.readNote(at: path)) == expected else { throw LinkRefactorError.planChanged(path) }
-            case .verify:
+            case .verify, .members:
                 try perform(step)
             case .move(let from, let to):
                 guard exists(from) else { throw LinkRefactorError.notFound(from) }
@@ -153,6 +167,9 @@ extension LinkRefactor {
             try vault.replaceNote((bom ? "\u{FEFF}" : "") + new, at: path)
         case .move(let from, let to):
             try vault.move(from: from, to: to)
+        case .members(let folder, let notes):
+            let current = try vault.scan(subtree: folder).notes.map { Keys.path($0.path) }.sorted()
+            guard current == notes.map(Keys.path).sorted() else { throw LinkRefactorError.planChanged(folder) }
         case .verify(let path, let hash):
             guard let text = try? vault.readNote(at: path), noteContentHash(text) == hash else {
                 throw LinkRefactorError.planChanged(path)
@@ -163,7 +180,7 @@ extension LinkRefactor {
     /// Undoes the steps in the opposite order. Returns a description of what could not be undone, nil when all was.
     private func rollBack(_ done: [LinkChangeStep]) -> String? {
         var problems: [String] = []
-        for step in done.reversed() {
+        for step in done.reversed() where !step.isCheck {
             do {
                 try perform(step.inverse)
             } catch {

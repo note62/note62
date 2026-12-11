@@ -73,6 +73,9 @@ public struct LinkChangePlan: Sendable, Hashable {
     /// SHA-256 of the notes that move without being rewritten, as the index knows them: `apply` refuses when one of
     /// them has changed since (the move would carry an edit the plan has not seen).
     public var movedNoteHashes: [String: String] = [:]
+    /// The notes found in a moved folder when the plan was made, by folder: `apply` refuses when there are others
+    /// by then (they would be carried along with links nobody checked).
+    public var movedFolderNotes: [String: [String]] = [:]
 
     /// Notes whose text changes.
     public var changedNoteCount: Int { edits.count }
@@ -168,7 +171,19 @@ public struct LinkRefactor: Sendable {
         let rewritten = Set(edits.map { Keys.path($0.path) })
         let unedited = movedNotes.filter { !rewritten.contains(Keys.path($0)) }
         let hashes = try await index.noteHashes(of: unedited)
-        return LinkChangePlan(moves: moves, edits: edits, warnings: warnings, movedNoteHashes: hashes)
+        var plan = LinkChangePlan(moves: moves, edits: edits, warnings: warnings, movedNoteHashes: hashes)
+        if kind == .folder { plan.movedFolderNotes[from] = try diskNotes(of: from, matching: movedNotes) }
+        return plan
+    }
+
+    /// The notes that are in the folder on the disk. They must be those the index knows (the plan is made from the
+    /// index): a note that is not indexed yet would be moved with its links unchecked.
+    private func diskNotes(of folder: String, matching indexed: [String]) throws -> [String] {
+        let onDisk = try vault.scan(subtree: folder).notes.map(\.path)
+        guard Set(onDisk.map(Keys.path)) == Set(indexed.map(Keys.path)) else {
+            throw LinkRefactorError.planChanged(folder)
+        }
+        return onDisk
     }
 
     /// The names (as links store them) of everything that moves, before and after, and of the aliases of the notes.

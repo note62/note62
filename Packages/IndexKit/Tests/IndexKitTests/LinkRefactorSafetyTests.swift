@@ -318,4 +318,49 @@ struct LinkRefactorSafetyTests {
         #expect(after[0].task.text == "[[Old]]")
         #expect(undone.moves.map(\.to) == ["Old.md"])
     }
+
+    @Test func aFolderMoveRefusesNotesThatAppearedAfterThePlan() async throws {
+        let fx = try LinkFixture(files: ["A/One.md": "1\n", "Target.md": "t\n"])
+        try await fx.sync()
+        let plan = try await fx.refactor.planMove(from: "A", to: "X/A")
+        #expect(plan.movedFolderNotes["A"] == ["A/One.md"])
+        try fx.env.write("A/New.md", "[t](../Target.md)\n")
+        let before = try fx.contents()
+        #expect(throws: LinkRefactorError.planChanged("A")) { try fx.refactor.apply(plan) }
+        #expect(try fx.contents() == before)
+    }
+
+    @Test func aFolderMoveIsNotPlannedWhileANoteInItIsNotIndexed() async throws {
+        let fx = try LinkFixture(files: ["A/One.md": "1\n"])
+        try await fx.sync()
+        try fx.env.write("A/Unindexed.md", "[t](../Target.md)\n")
+        await #expect(throws: LinkRefactorError.planChanged("A")) {
+            try await fx.refactor.planMove(from: "A", to: "X/A")
+        }
+    }
+
+    @Test func aPipeInANewNameDoesNotBreakATable() async throws {
+        let table = "| Name | Link |\n| --- | --- |\n| a | [x](Old.md) |\n\n| [y](<Old.md>) |\n| --- |\n| b |\n"
+        let fx = try LinkFixture(files: ["Old.md": "o\n", "Other.md": table])
+        try await fx.sync()
+        try await fx.perform(try await fx.refactor.planRename("Old.md", to: "New|1.md"))
+        #expect(
+            try fx.text("Other.md")
+                == "| Name | Link |\n| --- | --- |\n| a | [x](New%7C1.md) |\n\n| [y](<New%7C1.md>) |\n| --- |\n| b |\n")
+        #expect(try await fx.brokenLinks().isEmpty)
+    }
+
+    @Test func aRelativePathIsTheLastResortWhenNoNameSpellingFindsTheNote() async throws {
+        let fx = try LinkFixture(files: [
+            "Old.md": "o\n", "Sub/New.md": "n\n", "Sub/Other.md": "[[Old]] ![[Old]]\n", "Root.md": "[[Old]]\n",
+        ])
+        try await fx.sync()
+        let plan = try await fx.refactor.planRename("Old.md", to: "New.md")
+        #expect(plan.warnings.isEmpty)
+        try await fx.perform(plan)
+        #expect(try fx.text("Sub/Other.md") == "[[../New]] ![[../New]]\n")
+        // From the root the plain name is a tie, so it is a path from the root of the vault.
+        #expect(try fx.text("Root.md") == "[[New]]\n" || fx.text("Root.md") == "[[./New]]\n")
+        #expect(try await fx.brokenLinks().isEmpty)
+    }
 }
