@@ -3,7 +3,7 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The Settings window (⌘,): the Appearance pane (docs/09, docs/14) and the Tasks pane (notifications, docs/07).
+/// The Settings window (⌘,): the Appearance pane (docs/09, docs/14), the Tasks pane (notifications, docs/07) and the Agent pane.
 struct SettingsView: View {
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
@@ -15,6 +15,8 @@ struct SettingsView: View {
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
             TaskSettingsView()
                 .tabItem { Label("Tasks", systemImage: "checklist") }
+            AgentSettingsView()
+                .tabItem { Label("Agent", systemImage: "sparkles") }
         }
         .frame(width: 520)
         .preferredColorScheme(appearance.preferredColorScheme)

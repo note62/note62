@@ -387,3 +387,51 @@ struct AgentOverClaudeTests {
         #expect(await session.history.isEmpty)
     }
 }
+
+/// A flag that tests and tools of another task set and read.
+private final class TestGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
+}
+
+@Suite("Agent loop: cancelling")
+struct AgentCancelTests {
+    @Test func waitUntilIdleWaitsForATurnThatIgnoresTheCancellation() async throws {
+        let env = try await env()
+        let started = TestGate()
+        let release = TestGate()
+        // A tool that is busy with something that cannot be cancelled (an index query) and ignores the request.
+        let tool = AgentTool(
+            spec: ToolSpec(name: "slow", description: "Slow.", inputSchema: .object([:])),
+            run: { _ in
+                started.set()
+                while !release.isSet { try? await Task.sleep(for: .milliseconds(10)) }
+                return ToolOutput("done")
+            })
+        let call = ProviderResponse(
+            message: AgentMessage(role: .assistant, content: [.toolUse(id: "t1", name: "slow", input: .object([:]))]),
+            stopReason: .toolUse, usage: TokenUsage())
+        let session = AgentSession(
+            provider: ScriptedProvider([call, ScriptedProvider.reply("late")]), tools: [tool],
+            proposals: env.proposals, access: env.configuration.access)
+        let stream = await session.send("Hi")
+        let reader = Task { for try await _ in stream {} }
+        while !started.isSet { try await Task.sleep(for: .milliseconds(10)) }
+
+        reader.cancel()
+        await session.cancel()
+        let idle = TestGate()
+        Task {
+            await session.waitUntilIdle()
+            idle.set()
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!idle.isSet)
+
+        release.set()
+        for _ in 0..<500 where !idle.isSet { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(idle.isSet)
+    }
+}

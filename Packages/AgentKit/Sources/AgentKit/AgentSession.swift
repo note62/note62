@@ -139,6 +139,12 @@ public actor AgentSession {
         }
     }
 
+    /// Returns when the turn that is running (if any) has ended. Cancelling only asks the turn to stop: a tool
+    /// that is waiting for the index finishes first, and until then a new `send` is refused.
+    public func waitUntilIdle() async {
+        await turn?.value
+    }
+
     /// Cancels the running turn.
     public func cancel() {
         turn?.cancel()
