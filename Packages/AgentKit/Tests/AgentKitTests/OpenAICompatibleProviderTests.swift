@@ -40,7 +40,9 @@ enum ChatStream {
     static func toolCall(
         id: String, name: String, arguments: [String], text: String? = nil, prompt: Int = 20, completion: Int = 8
     ) -> [String] {
-        var parts = [chunk(delta: #"{"role":"assistant","content":\#(text.map { JSONValue.string($0).text } ?? "null")}"#)]
+        var parts = [
+            chunk(delta: #"{"role":"assistant","content":\#(text.map { JSONValue.string($0).text } ?? "null")}"#)
+        ]
         parts.append(
             chunk(
                 delta: #"{"tool_calls":[{"index":0,"id":"\#(id)","type":"function","#
@@ -94,7 +96,9 @@ private let chatKinds: [ProviderKind] = [.openAI, .githubModels, .ollama]
 struct ChatStreamTests {
     @Test(arguments: chatKinds)
     func streamsTextAndUsage(kind: ProviderKind) async throws {
-        let transport = MockTransport([ok(ChatStream.text(["Ahoj", ", světe", "!"], prompt: 42, completion: 7, cached: 2))])
+        let transport = MockTransport([
+            ok(ChatStream.text(["Ahoj", ", světe", "!"], prompt: 42, completion: 7, cached: 2))
+        ])
         let events = try await collect(chatProvider(kind, transport).respond(to: request()))
 
         #expect(events.prefix(3) == [.textDelta("Ahoj"), .textDelta(", světe"), .textDelta("!")])
@@ -197,7 +201,8 @@ struct ChatStreamTests {
                     + #""function":{"name":"read_note","arguments":"{\"path\":\"A.md\"}"}}]}"#),
             ChatStream.chunk(delta: "{}", finish: "stop"), ChatStream.done,
         ]
-        let events = try await collect(chatProvider(.ollama, MockTransport([ok(stream)]), key: nil).respond(to: request()))
+        let events = try await collect(
+            chatProvider(.ollama, MockTransport([ok(stream)]), key: nil).respond(to: request()))
         guard case .completed(let response) = events.last else {
             Issue.record("no completed event")
             return
@@ -211,8 +216,10 @@ struct ChatStreamTests {
 
     @Test func callWithoutArgumentsGetsEmptyObject() async throws {
         let events = try await collect(
-            chatProvider(.openAI, MockTransport([ok(ChatStream.toolCall(id: "t", name: "list_tasks", arguments: [""]))]))
-                .respond(to: request()))
+            chatProvider(
+                .openAI, MockTransport([ok(ChatStream.toolCall(id: "t", name: "list_tasks", arguments: [""]))])
+            )
+            .respond(to: request()))
         guard case .completed(let response) = events.last else {
             Issue.record("no completed event")
             return
@@ -234,7 +241,8 @@ struct ChatStreamTests {
 
     @Test func streamWithoutDoneIsAcceptedAfterTheFinishReason() async throws {
         let stream = [ChatStream.chunk(delta: #"{"content":"hi"}"#), ChatStream.chunk(delta: "{}", finish: "stop")]
-        let events = try await collect(chatProvider(.ollama, MockTransport([ok(stream)]), key: nil).respond(to: request()))
+        let events = try await collect(
+            chatProvider(.ollama, MockTransport([ok(stream)]), key: nil).respond(to: request()))
         guard case .completed(let response) = events.last else {
             Issue.record("no completed event")
             return
@@ -486,7 +494,8 @@ struct ChatErrorTests {
     }
 
     @Test(arguments: [
-        "http://192.168.1.5:11434", "http://ollama.local:11434", "http://127.0.0.1.evil.example", "http://0.0.0.0:11434",
+        "http://192.168.1.5:11434", "http://ollama.local:11434", "http://127.0.0.1.evil.example",
+        "http://0.0.0.0:11434",
         "http://[::2]:11434", "ftp://127.0.0.1", "http://user:pass@127.0.0.1:11434",
     ])
     func ollamaOverHTTPIsRefusedOutsideLoopback(address: String) async {

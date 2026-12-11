@@ -45,9 +45,9 @@ public struct GeminiProvider: AgentProvider {
         providerStream { continuation in
             let (http, key) = try await httpRequest(for: request)
             let exchange = StreamingExchange(transport: transport, retry: configuration.retry, sleep: sleep)
-            try await exchange.run(http, redact: key, makeAssembler: { GeminiStreamAssembler(signatures: signatures) }) {
-                continuation.yield($0)
-            }
+            try await exchange.run(
+                http, redact: key, makeAssembler: { GeminiStreamAssembler(signatures: signatures) },
+                deliver: { continuation.yield($0) })
         }
     }
 
@@ -223,7 +223,8 @@ struct GeminiStreamAssembler: StreamAssembling {
         }
         return [
             .completed(
-                ProviderResponse(message: AgentMessage(role: .assistant, content: content), stopReason: stop, usage: usage))
+                ProviderResponse(
+                    message: AgentMessage(role: .assistant, content: content), stopReason: stop, usage: usage))
         ]
     }
 

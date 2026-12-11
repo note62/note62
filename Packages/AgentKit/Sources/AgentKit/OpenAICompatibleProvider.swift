@@ -93,9 +93,9 @@ public struct OpenAICompatibleProvider: AgentProvider {
         providerStream { continuation in
             let (http, key) = try await httpRequest(for: request)
             let exchange = StreamingExchange(transport: transport, retry: configuration.retry, sleep: sleep)
-            try await exchange.run(http, redact: key, makeAssembler: { OpenAIStreamAssembler() }) {
-                continuation.yield($0)
-            }
+            try await exchange.run(
+                http, redact: key, makeAssembler: { OpenAIStreamAssembler() },
+                deliver: { continuation.yield($0) })
         }
     }
 
@@ -212,24 +212,31 @@ struct OpenAIStreamAssembler: StreamAssembling {
             output.append(.textDelta(piece))
         }
         for (offset, call) in (delta["tool_calls"]?.arrayValue ?? []).enumerated() {
-            let index = call["index"]?.intValue ?? offset
-            var pending = calls[index] ?? PendingCall(id: "")
-            if let id = call["id"]?.stringValue, !id.isEmpty { pending.id = id }
-            let function = call["function"]
-            if let name = function?["name"]?.stringValue, !name.isEmpty { pending.name = name }
-            switch function?["arguments"] {
-            case .string(let piece)?: pending.arguments += piece
-            case .object(let object)?: pending.arguments = JSONValue.object(object).text  // Ollama, whole at once
-            default: break
-            }
-            if !pending.started, !pending.name.isEmpty {
-                if pending.id.isEmpty { pending.id = "call_\(index)_\(UUID().uuidString.prefix(8))" }
-                pending.started = true
-                output.append(.toolUseStarted(id: pending.id, name: pending.name))
-            }
-            calls[index] = pending
+            if let started = apply(toolCall: call, offset: offset) { output.append(started) }
         }
         return output
+    }
+
+    /// Adds a piece of a tool call; returns the start event when the call becomes known.
+    private mutating func apply(toolCall call: JSONValue, offset: Int) -> ProviderEvent? {
+        let index = call["index"]?.intValue ?? offset
+        var pending = calls[index] ?? PendingCall(id: "")
+        if let id = call["id"]?.stringValue, !id.isEmpty { pending.id = id }
+        let function = call["function"]
+        if let name = function?["name"]?.stringValue, !name.isEmpty { pending.name = name }
+        switch function?["arguments"] {
+        case .string(let piece)?: pending.arguments += piece
+        case .object(let object)?: pending.arguments = JSONValue.object(object).text  // Ollama, whole at once
+        default: break
+        }
+        var started: ProviderEvent?
+        if !pending.started, !pending.name.isEmpty {
+            if pending.id.isEmpty { pending.id = "call_\(index)_\(UUID().uuidString.prefix(8))" }
+            pending.started = true
+            started = .toolUseStarted(id: pending.id, name: pending.name)
+        }
+        calls[index] = pending
+        return started
     }
 
     /// A server that closes the stream after the finish reason without `[DONE]` is accepted; any other early end is
@@ -279,7 +286,8 @@ struct OpenAIStreamAssembler: StreamAssembling {
         isComplete = true
         return [
             .completed(
-                ProviderResponse(message: AgentMessage(role: .assistant, content: content), stopReason: stop, usage: usage))
+                ProviderResponse(
+                    message: AgentMessage(role: .assistant, content: content), stopReason: stop, usage: usage))
         ]
     }
 }
