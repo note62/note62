@@ -2197,6 +2197,70 @@
         }
       }
     },
+    "Notification hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol s časem upozorní v daný čas. Tlačítka Hotovo, Odložit a Zítra změní úkol v jeho poznámce. Úkoly ze zamčených poznámek nikdy nevyvolají notifikaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task with a due time reminds at that time. The buttons Done, Snooze and Tomorrow change the task in its note. Tasks of locked notes never produce a notification."
+          }
+        }
+      }
+    },
+    "Notifications are turned off for Note62 in System Settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifikace Note62 jsou vypnuté v Nastavení systému."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are turned off for Note62 in System Settings."
+          }
+        }
+      }
+    },
+    "Notify of tasks with a due date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upozorňovat na úkoly s termínem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify of tasks with a due date"
+          }
+        }
+      }
+    },
+    "Notify of tasks without a time": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upozorňovat na úkoly bez času"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify of tasks without a time"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "cs": {
@@ -2257,6 +2321,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Folder…"
+          }
+        }
+      }
+    },
+    "Open System Settings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít Nastavení systému"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
           }
         }
       }
@@ -3157,6 +3237,38 @@
         }
       }
     },
+    "Snooze for": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odložit o"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze for"
+          }
+        }
+      }
+    },
+    "Snooze for %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odložit o %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze for %@"
+          }
+        }
+      }
+    },
     "Something went wrong.": {
       "localizations": {
         "cs": {
@@ -3233,6 +3345,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tabs"
+          }
+        }
+      }
+    },
+    "Tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks"
           }
         }
       }
@@ -3925,6 +4053,22 @@
         }
       }
     },
+    "Time for tasks without a time": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čas upozornění u úkolů bez času"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time for tasks without a time"
+          }
+        }
+      }
+    },
     "Today": {
       "localizations": {
         "cs": {
@@ -3937,6 +4081,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Today"
+          }
+        }
+      }
+    },
+    "Tomorrow": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zítra"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow"
           }
         }
       }
