@@ -14,3 +14,6 @@ Package.resolved
 
 # Local caches of external CLIs (e.g. Cloudflare) must never be committed.
 .cloudflare/
+
+# Local signing settings (Team ID); the template is Config/Local.xcconfig.example
+Config/Local.xcconfig
