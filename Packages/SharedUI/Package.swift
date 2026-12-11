@@ -43,6 +43,8 @@ let package = Package(
             name: "SharedUITests",
             dependencies: [
                 "SharedUI", .product(name: "SyncKit", package: "SyncKit"),
+                .product(name: "TasksKit", package: "TasksKit"),
+                .product(name: "ViewsKit", package: "ViewsKit"),
                 .product(name: "AgentKit", package: "AgentKit"),
             ]),
     ]

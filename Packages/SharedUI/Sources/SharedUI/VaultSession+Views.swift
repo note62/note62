@@ -1,0 +1,194 @@
+import Foundation
+import VaultKit
+import ViewsKit
+
+/// A saved view in the sidebar (docs/18). A file this version cannot read is listed, so the user sees it is
+/// there, but it cannot be opened.
+public struct SavedViewItem: Identifiable, Hashable, Sendable {
+    public let name: String
+    public let isReadable: Bool
+
+    public var id: String { name }
+}
+
+public enum ViewSaveError: Error, Sendable, Hashable {
+    /// A view of that name is saved already (and is not the open one).
+    case exists(String)
+}
+
+/// The kinds of new views the app offers, with a definition to start from.
+public enum NewViewKind: String, CaseIterable, Sendable {
+    case table
+    case noteBoard
+    case taskBoard
+    case calendar
+
+    /// The body of the `view` block the new view starts with; the user edits it.
+    public var template: String {
+        switch self {
+        case .table: "type: table\ncolumns: [title, status, due]\nsort: modified desc"
+        case .noteBoard: "type: kanban\nitems: notes\nby: status"
+        case .taskBoard: "type: kanban\nitems: tasks"
+        case .calendar: "type: calendar"
+        }
+    }
+}
+
+/// Views (docs/18): opening, creating and saving them. The model of an open view is ``ViewPanelModel``.
+/// What the session keeps to read the saved views: the task that looks for changes of the folder, and how many
+/// reads of the list were started.
+@MainActor
+final class SavedViewsWatch {
+    var task: Task<Void, Never>?
+    var refreshes = 0
+}
+
+extension VaultSession {
+    // MARK: Saved views
+
+    /// Reads the list of `.note62/views` again.
+    public func refreshSavedViews() {
+        let vault = vault
+        // Reads can overlap; only the newest one may set the list (an older one can finish later).
+        savedViewsWatch.refreshes += 1
+        let mine = savedViewsWatch.refreshes
+        Task { [weak self] in
+            let listed = await Task.detached(priority: .utility) { () -> [SavedViewItem] in
+                let entries = (try? SavedViewStore(vault: vault).list()) ?? []
+                return entries.map { entry in
+                    var readable = false
+                    if case .success(let view) = entry.view, case .success = view.parsedDefinition() { readable = true }
+                    return SavedViewItem(name: entry.name, isReadable: readable)
+                }
+            }.value
+            guard let self, mine == savedViewsWatch.refreshes else { return }
+            savedViews = listed
+        }
+    }
+
+    /// Reads the list, and again whenever the files of `.note62/views` change on disk (another window, a
+    /// synchronized device). The vault watcher never reports `.note62/`, so the folder is compared at an interval;
+    /// it holds a few small files. Starting it again replaces the running watch.
+    func startSavedViewsWatch(interval: Duration = .seconds(2)) {
+        savedViewsWatch.task?.cancel()
+        refreshSavedViews()
+        let vault = vault
+        // The first state is read here, so a change made right after the call is seen.
+        var last = Self.savedViewsSignature(vault)
+        savedViewsWatch.task = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled, let self else { return }
+                let current = await Task.detached(priority: .utility) { Self.savedViewsSignature(vault) }.value
+                if current != last {
+                    last = current
+                    self.refreshSavedViews()
+                }
+            }
+        }
+    }
+
+    func stopSavedViewsWatch() {
+        savedViewsWatch.task?.cancel()
+        savedViewsWatch.task = nil
+    }
+
+    /// Names, sizes and times of the files of `.note62/views`: it differs when a view was added, removed or changed.
+    nonisolated static func savedViewsSignature(_ vault: Vault) -> [String] {
+        let folder = vault.rootURL.appendingPathComponent(Vault.metadataFolderName, isDirectory: true)
+            .appendingPathComponent(SavedViewStore.folderName, isDirectory: true)
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)) ?? []
+        return files.filter { $0.pathExtension == "json" }.map { file in
+            let values = try? file.resourceValues(forKeys: Set(keys))
+            let time = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+            return "\(file.lastPathComponent)|\(values?.fileSize ?? 0)|\(time)"
+        }.sorted()
+    }
+
+    // MARK: Opening
+
+    /// Shows the saved view `name` in the middle column. Does nothing when it cannot be read.
+    public func openSavedView(_ name: String) {
+        guard let saved = try? SavedViewStore(vault: vault).load(name: name),
+            case .success(let definition) = saved.parsedDefinition()
+        else { return }
+        show(ViewPanelModel(vault: vault, index: index, definition: definition, name: name, now: now))
+    }
+
+    /// Shows a new view made from `kind`.
+    public func openNewView(_ kind: NewViewKind) {
+        openNewView(definition: kind.template)
+    }
+
+    /// Shows a new view made from the body of a `view` block. Returns what is wrong with it (nothing is shown then).
+    @discardableResult
+    public func openNewView(definition text: String) -> ViewDefinitionError? {
+        switch ViewDefinition.parse(block: text) {
+        case .failure(let error):
+            return error
+        case .success(let definition):
+            show(ViewPanelModel(vault: vault, index: index, definition: definition, now: now))
+            return nil
+        }
+    }
+
+    private func show(_ model: ViewPanelModel) {
+        // A note being edited is written before the view takes its place.
+        openNote?.flushNow()
+        openAttachmentPath = nil
+        openView = model
+        selection = nil
+        Task { await model.reload() }
+    }
+
+    public func closeView() {
+        openView = nil
+    }
+
+    func refreshOpenView() {
+        guard let model = openView else { return }
+        // The index may have been opened after the view was.
+        model.index = index
+        model.scheduleReload()
+    }
+
+    // MARK: Saving
+
+    /// Saves the open view under `name`. Saving the view under its own name replaces it; another view of that name
+    /// is replaced only with `replacing`, so "Save As" cannot destroy a view by accident.
+    /// - Throws: ``ViewSaveError/exists(_:)``, ``SavedViewError``, or a `VaultError`.
+    public func saveOpenView(as name: String, replacing: Bool = false) throws {
+        guard let model = openView else { return }
+        // The file name is normalized (NFC); the view has the same name as its file.
+        let name = name.precomposedStringWithCanonicalMapping
+        let store = SavedViewStore(vault: vault)
+        if !replacing, !Self.sameName(model.name, name) {
+            do {
+                _ = try store.load(name: name)
+                throw ViewSaveError.exists(name)
+            } catch SavedViewError.notFound {
+            } catch SavedViewError.invalidName {
+                // `save` says what is wrong with the name.
+            } catch let error as ViewSaveError {
+                throw error
+            } catch is SavedViewError {
+                // A file that cannot be read is still a file of that name.
+                throw ViewSaveError.exists(name)
+            }
+        }
+        try store.save(SavedView(name: name, definition: model.definition))
+        model.didSave(as: name)
+        refreshSavedViews()
+    }
+
+    public func deleteSavedView(_ name: String) throws {
+        try SavedViewStore(vault: vault).delete(name: name)
+        if Self.sameName(openView?.name, name) { openView?.didDelete() }
+        refreshSavedViews()
+    }
+
+    private static func sameName(_ lhs: String?, _ rhs: String) -> Bool {
+        lhs?.precomposedStringWithCanonicalMapping == rhs.precomposedStringWithCanonicalMapping
+    }
+}

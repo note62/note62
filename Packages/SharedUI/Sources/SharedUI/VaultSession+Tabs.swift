@@ -136,6 +136,7 @@ extension VaultSession {
         noteTask?.cancel()
         pendingReveal = nil
         openAttachmentPath = nil
+        openView = nil
         closeOpenNote()
         note = .none
     }
