@@ -1,0 +1,82 @@
+#if DEBUG
+import AppKit
+
+/// Debug builds only: `-N62Screenshot <prefix>` writes PNGs of the app window (`<prefix>-1.png` after 4 s,
+/// `<prefix>-2.png` after 9 s) and quits. It draws the window itself, so it also works when the screen is
+/// locked or no one is logged in to the display (CI, screenshots for pull requests). The rows of the sidebar
+/// table are drawn one by one, because `cacheDisplay` of the whole window leaves them out.
+@MainActor
+enum DebugScreenshot {
+    static func scheduleIfRequested() {
+        guard let prefix = UserDefaults.standard.string(forKey: "N62Screenshot") else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            capture(to: "\(prefix)-1.png")
+            try? await Task.sleep(for: .seconds(5))
+            capture(to: "\(prefix)-2.png")
+            NSApp.terminate(nil)
+        }
+    }
+
+    private static func tables(in view: NSView) -> [NSTableView] {
+        (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap { tables(in: $0) }
+    }
+
+    /// Draws `view` over an opaque `background` (transparent views would otherwise come out black).
+    private static func snapshot(_ view: NSView, background: NSColor) -> NSImage? {
+        let scale = 2
+        guard
+            let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * scale,
+                pixelsHigh: Int(view.bounds.height) * scale, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+            let context = NSGraphicsContext(bitmapImageRep: rep)
+        else { return nil }
+        rep.size = view.bounds.size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        context.cgContext.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+        background.setFill()
+        NSRect(origin: .zero, size: view.bounds.size).fill()
+        view.displayIgnoringOpacity(view.bounds, in: context)
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: view.bounds.size)
+        image.addRepresentation(rep)
+        return image
+    }
+
+    private static func capture(to path: String) {
+        guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }),
+            let frameView = window.contentView?.superview,
+            let base = snapshot(frameView, background: .windowBackgroundColor)
+        else { return }
+        let result = NSImage(size: frameView.bounds.size)
+        result.lockFocus()
+        base.draw(in: frameView.bounds)
+        for table in tables(in: frameView) {
+            let visible = table.rows(in: table.visibleRect)
+            let lastRow = table.rowView(atRow: visible.location + visible.length - 1, makeIfNecessary: true)
+            if let last = lastRow, visible.length > 0 {
+                // Below the last row the sidebar column would stay black.
+                let lastFrame = frameView.convert(last.bounds, from: last)
+                NSColor(white: 0.95, alpha: 1).setFill()
+                NSRect(x: lastFrame.minX, y: 0, width: lastFrame.width, height: lastFrame.minY).fill()
+            }
+            for row in visible.location..<(visible.location + visible.length) {
+                guard let rowView = table.rowView(atRow: row, makeIfNecessary: true) else { continue }
+                // The selection highlight comes out black offscreen: draw it by hand instead.
+                let selected = rowView.isSelected
+                rowView.isSelected = false
+                let gray = NSColor(white: 0.95, alpha: 1)
+                let background = selected ? (gray.blended(withFraction: 0.25, of: .controlAccentColor) ?? gray) : gray
+                let image = snapshot(rowView, background: background)
+                rowView.isSelected = selected
+                image?.draw(in: frameView.convert(rowView.bounds, from: rowView))
+            }
+        }
+        result.unlockFocus()
+        guard let tiff = result.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return }
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+}
+#endif
