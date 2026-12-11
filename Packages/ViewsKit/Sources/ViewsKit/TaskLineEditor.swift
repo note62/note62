@@ -71,35 +71,47 @@ enum TaskLineEditor {
         if new == task.text { return document }
         let source = task.source
         // The text starts behind the checkbox `[x]`, which follows the prefix and the bullet.
-        let head = task.prefix.unicodeScalars.count + task.bullet.unicodeScalars.count
+        let lead = task.prefix.unicodeScalars.count + task.bullet.unicodeScalars.count
         let scalars = Array(source.unicodeScalars)
-        guard let box = scalars[min(head, scalars.count)...].firstIndex(of: "["), box + 3 <= scalars.count else {
+        guard let box = scalars[min(lead, scalars.count)...].firstIndex(of: "["), box + 3 <= scalars.count else {
             throw ViewEditError.taskEditFailed("\(place): cannot find the text")
         }
         let tail = String(String.UnicodeScalarView(scalars[(box + 3)...]))
-        guard let found = tail.range(of: task.text) else {
-            throw ViewEditError.taskEditFailed("\(place): a token stands in the middle of the text")
-        }
-        var changed = tail
-        changed.replaceSubrange(found, with: new)
-        let updatedSource = String(String.UnicodeScalarView(scalars[...(box + 2)])) + changed
-
+        let head = String(String.UnicodeScalarView(scalars[...(box + 2)]))
         var lines = TextLines.split(document)
         guard line < lines.count else { throw ViewEditError.taskNotFound(path: path, line: line) }
-        lines[line].content = updatedSource
-        let result = TextLines.join(lines)
 
-        // Read again: the same task with the new text and nothing else.
+        // The text may also stand inside a token before it (`@2026-12-12 12`, `#a a`): every place where it is found
+        // is tried, and the first one after which the line reads as the same task with the new text wins.
+        var found = false
+        var searchFrom = tail.startIndex
+        while let range = tail.range(of: task.text, range: searchFrom..<tail.endIndex) {
+            found = true
+            var changed = tail
+            changed.replaceSubrange(range, with: new)
+            lines[line].content = head + changed
+            let result = TextLines.join(lines)
+            if isOnlyTheText(new, changedFrom: task, line: line, document: document, result: result) { return result }
+            searchFrom = tail.index(after: range.lowerBound)
+        }
+        if !found { throw ViewEditError.taskEditFailed("\(place): a token stands in the middle of the text") }
+        throw ViewEditError.taskEditFailed("\(place): cannot change the text")
+    }
+
+    /// Whether `result` holds the same task as `task` with the new text and nothing else changed. A tag written in
+    /// the new text is a tag of the task (`TaskItem.text` has no tags).
+    private static func isOnlyTheText(
+        _ new: String, changedFrom task: TaskItem, line: Int, document: String, result: String
+    ) -> Bool {
         let before = TaskItem.parseAll(in: document)
         let after = TaskItem.parseAll(in: result)
-        // A tag written in the new text is a tag of the task (`TaskItem.text` has no tags); nothing else changes.
-        let written = TaskItem.parse(line: "- [ ] " + new)
-        guard let written, let now = after.first(where: { $0.lineNumber == line }), now.text == written.text,
-            Set(now.tags) == Set(task.tags).union(written.tags), now.state == task.state,
-            now.due == task.due, now.priority == task.priority, now.recurrence == task.recurrence,
-            now.completedOn == task.completedOn, now.blockID == task.blockID, after.count == before.count
-        else { throw ViewEditError.taskEditFailed("\(place): cannot change the text") }
-        return result
+        guard let written = TaskItem.parse(line: "- [ ] " + new),
+            let now = after.first(where: { $0.lineNumber == line })
+        else { return false }
+        return now.text == written.text && Set(now.tags) == Set(task.tags).union(written.tags)
+            && now.state == task.state && now.due == task.due && now.priority == task.priority
+            && now.recurrence == task.recurrence && now.completedOn == task.completedOn && now.blockID == task.blockID
+            && after.count == before.count
     }
 
     // MARK: Lane tags
