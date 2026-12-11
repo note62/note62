@@ -37,6 +37,9 @@ public enum AgentNotice: Equatable, Sendable {
     case refusal
     /// The excluded folders changed, so the conversation started again (its text could contain what is excluded now).
     case foldersChanged
+    /// The open note could not be written, so the agent would read an older text than the editor shows; the
+    /// message was not sent (the draft is still there).
+    case noteNotSaved
 }
 
 /// What goes wrong when a proposal is approved, apart from a conflict (that is the status of the proposal).
@@ -108,7 +111,7 @@ public final class AgentPanelModel {
     @ObservationIgnored private let vault: Vault
     @ObservationIgnored private let indexProvider: @MainActor () -> VaultIndex?
     @ObservationIgnored private let contextSource: @MainActor () -> AgentComposerContext
-    @ObservationIgnored private let willSend: @MainActor () -> Void
+    @ObservationIgnored private let willSend: @MainActor () -> Bool
     @ObservationIgnored private let settings: AgentSettingsModel
     @ObservationIgnored private let makeProvider: ProviderFactory
     @ObservationIgnored private let modelBox: ModelBox
@@ -118,6 +121,7 @@ public final class AgentPanelModel {
     /// Changes with every new conversation; a turn of an older one does not touch the entries any more.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var cancelRequested = false
+    @ObservationIgnored private var isShutDown = false
     @ObservationIgnored private var nextID = 0
     /// Text that arrived and is not in `entries` yet: the answer is shown at most every `flushInterval`, not for
     /// every piece the stream delivers (each change redraws the transcript).
@@ -140,12 +144,13 @@ public final class AgentPanelModel {
     /// - Parameters:
     ///   - indexProvider: the index of the vault (`nil` while it is not ready).
     ///   - context: the open note and its selection.
-    ///   - willSend: runs before a message is sent (the open note is saved, so the agent reads what is on screen).
+    ///   - willSend: runs before a message is sent: the open note is written and it returns whether the file is now
+    ///     what the editor shows (the agent reads the file). The message is not sent when it returns `false`.
     ///   - providerFactory: how the provider is made; the default is the Claude API with the key of the settings.
     public init(
         vault: Vault, settings: AgentSettingsModel, indexProvider: @escaping @MainActor () -> VaultIndex?,
         context: @escaping @MainActor () -> AgentComposerContext = { AgentComposerContext() },
-        willSend: @escaping @MainActor () -> Void = {}, providerFactory: ProviderFactory? = nil
+        willSend: @escaping @MainActor () -> Bool = { true }, providerFactory: ProviderFactory? = nil
     ) {
         self.vault = vault
         self.settings = settings
@@ -157,10 +162,28 @@ public final class AgentPanelModel {
                 ClaudeProvider(configuration: ClaudeConfiguration(model: model), secrets: secrets)
             }
         modelBox = ModelBox(settings.settings.model)
+        watchSettings()
+    }
+
+    /// Applies a change of the settings whenever it happens, whether or not the panel is on screen: a turn that
+    /// runs while the panel is hidden must not go on with the folders that are excluded now.
+    private func watchSettings() {
+        guard !isShutDown else { return }
+        withObservationTracking {
+            _ = settings.settings
+        } onChange: { [weak self] in
+            // `onChange` runs before the value is set, so the change is applied right after it.
+            Task { @MainActor [weak self] in
+                guard let self, !isShutDown else { return }
+                applySettings()
+                watchSettings()
+            }
+        }
     }
 
     /// Cancels the running turn (the model is dropped with its window).
     public func shutdown() {
+        isShutDown = true
         generation += 1
         discardPendingText()
         runTask?.cancel()
@@ -197,6 +220,10 @@ public final class AgentPanelModel {
     /// a changed selection).
     public func refreshContext() {
         let fresh = contextSource()
+        // A dismissal lasts until the note (or the selection) changes: coming back to the same note or selecting
+        // the same text again attaches it again.
+        if fresh.note != dismissedNote { dismissedNote = nil }
+        if fresh.selection != dismissedSelection { dismissedSelection = nil }
         if fresh != context { context = fresh }
     }
 
@@ -212,7 +239,10 @@ public final class AgentPanelModel {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         applySettings()
         refreshContext()
-        willSend()
+        guard willSend() else {
+            append(.notice(.noteNotSaved))
+            return
+        }
         let attached = attachedContext
         let session: AgentSession
         do {
@@ -272,6 +302,8 @@ public final class AgentPanelModel {
             }
         }
         built = nil
+        dismissedNote = nil
+        dismissedSelection = nil
         entries = []
         usage = TokenUsage()
         if let notice { append(.notice(notice)) }
@@ -475,12 +507,21 @@ extension AgentPanelModel {
         session: VaultSession, settings: AgentSettingsModel, providerFactory: ProviderFactory? = nil
     ) {
         self.init(
-            vault: session.vault, settings: settings, indexProvider: { [weak session] in session?.index },
+            vault: session.vault, settings: settings,
+            indexProvider: { [weak session] in
+                // Only a finished synchronization makes the index complete: the tools read it without waiting.
+                session?.indexState == .ready ? session?.index : nil
+            },
             context: { [weak session] in
                 guard let note = session?.openNote else { return AgentComposerContext() }
                 let selection = note.selectedText.map { AgentContext.Selection(path: note.path, text: $0) }
                 return AgentComposerContext(note: note.path, selection: selection)
             },
-            willSend: { [weak session] in session?.openNote?.saveNow() }, providerFactory: providerFactory)
+            willSend: { [weak session] in
+                // `saveNow()` only queues the write; the agent reads the file, so the write has to be done.
+                guard let note = session?.openNote else { return true }
+                note.flushNow()
+                return !note.isDirty
+            }, providerFactory: providerFactory)
     }
 }

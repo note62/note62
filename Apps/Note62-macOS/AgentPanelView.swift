@@ -7,7 +7,6 @@ import SwiftUI
 struct AgentPanelView: View {
     let model: AgentPanelModel
     let session: VaultSession
-    @Environment(AgentSettingsModel.self) private var settings
     @Environment(\.openSettings) private var openSettings
     @Environment(\.chrome) private var chrome
 
@@ -30,7 +29,6 @@ struct AgentPanelView: View {
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
-        .onChange(of: settings.settings) { model.applySettings() }
     }
 }
 
@@ -359,6 +357,8 @@ private struct EntryView: View {
         case .refusal: String(localized: "The model did not answer this request.")
         case .foldersChanged:
             String(localized: "The excluded folders changed, so a new conversation started.")
+        case .noteNotSaved:
+            String(localized: "The open note could not be saved, so the message was not sent.")
         }
     }
 }

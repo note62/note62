@@ -5029,6 +5029,22 @@
         }
       }
     },
+    "The open note could not be saved, so the message was not sent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřenou poznámku se nepodařilo uložit, proto se zpráva neodeslala."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The open note could not be saved, so the message was not sent."
+          }
+        }
+      }
+    },
     "There is no API key. Add one in the settings.": {
       "localizations": {
         "cs": {

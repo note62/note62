@@ -303,6 +303,59 @@ import VaultKit
         #expect(try setup.folder.text("Personal/Garden.md") == "# Garden\n\n- [ ] Buy seeds\n")
     }
 
+    @Test func aChangeOfTheExcludedFoldersAppliesWithoutAnyViewCallingIt() async throws {
+        let setup = try await setup([[.text("One.")]])
+        defer { finish(setup) }
+        #expect(await ask(setup, "First"))
+        #expect(setup.panel.entries.count == 2)
+        // Nothing calls `applySettings()` (the panel is hidden): the model watches the settings itself.
+        setup.settings.addExcludedFolder("Personal")
+        #expect(await eventually { setup.panel.entries.map(\.kind) == [.notice(.foldersChanged)] })
+    }
+
+    @Test func aMessageWaitsForTheOpenNoteToBeWritten() async throws {
+        let setup = try await setup([[.text("Ok.")]])
+        defer { finish(setup) }
+        setup.session.open("Garden.md")
+        #expect(await eventually { setup.session.openNote != nil })
+        let note = try #require(setup.session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("\n- [ ] Typed just now\n", in: note)
+        #expect(note.isDirty)
+
+        #expect(await ask(setup, "What is open?"))
+        let sent = setup.provider.requests.first?.messages.first?.text ?? ""
+        #expect(sent.contains("Typed just now"))
+    }
+
+    @Test func aMessageIsNotSentWhenTheNoteCannotBeWritten() async throws {
+        let setup = try await setup([[.text("Never.")]])
+        defer { finish(setup) }
+        let panel = AgentPanelModel(
+            vault: setup.session.vault, settings: setup.settings, indexProvider: { setup.session.index },
+            willSend: { false }, providerFactory: { _, _ in setup.provider })
+        panel.draft = "Question"
+        panel.send()
+        #expect(panel.entries.map(\.kind) == [.notice(.noteNotSaved)])
+        #expect(panel.draft == "Question")
+        #expect(!panel.isRunning)
+        #expect(setup.provider.requests.isEmpty)
+    }
+
+    @Test func theAgentIsReadyOnlyWhenTheIndexIsComplete() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        #expect(setup.panel.availability == .ready)
+        // The index is opened before its first synchronization is done; it is not complete yet.
+        setup.session.indexState = .building
+        #expect(setup.panel.availability == .needsIndex)
+        setup.session.indexState = .failed("disk")
+        #expect(setup.panel.availability == .needsIndex)
+        setup.session.indexState = .ready
+        #expect(setup.panel.availability == .ready)
+    }
+
     @Test func streamedTextIsShownInBatches() async throws {
         let pieces = (0..<400).map { ScriptedAgentProvider.Step.text("w\($0) ") }
         let setup = try await setup([pieces])
@@ -347,6 +400,30 @@ import VaultKit
         source = AgentComposerContext(note: "Personal/Diary.md")
         panel.refreshContext()
         #expect(panel.attachedContext == AgentContext())
+    }
+
+    @Test func aDismissedChipComesBackWhenTheContextChangesAndReturns() async throws {
+        let setup = try await setup([], files: ["Garden.md": "# Garden\n", "Other.md": "# Other\n"])
+        defer { finish(setup) }
+        var source = AgentComposerContext(
+            note: "Garden.md", selection: AgentContext.Selection(path: "Garden.md", text: "Garden"))
+        let panel = AgentPanelModel(
+            vault: setup.session.vault, settings: setup.settings, indexProvider: { setup.session.index },
+            context: { source })
+        panel.refreshContext()
+        panel.dismissNoteChip()
+        panel.dismissSelectionChip()
+        #expect(panel.attachedContext == AgentContext())
+
+        // Another note, then back to the first one: it is attached again.
+        source = AgentComposerContext(note: "Other.md")
+        panel.refreshContext()
+        #expect(panel.attachedContext.currentNote == "Other.md")
+        source = AgentComposerContext(
+            note: "Garden.md", selection: AgentContext.Selection(path: "Garden.md", text: "Garden"))
+        panel.refreshContext()
+        #expect(panel.attachedContext.currentNote == "Garden.md")
+        #expect(panel.attachedContext.selection?.text == "Garden")
     }
 
     @Test func theSelectionIsSentAsAQuote() async throws {
