@@ -1,15 +1,17 @@
 // Browser entry of the preview (runs in WKWebView, loaded from note62://app/).
-// API for Swift (window.note62): update(payload), scrollToLine(line), setTheme(name), whenIdle(),
-// firstVisibleLine(). Messages to Swift go through webkit.messageHandlers.note62.
+// API for Swift (window.note62): update(payload), scrollToLine(line), setTheme(name), setThemeVariables(vars),
+// whenIdle(), firstVisibleLine(), verify(). Messages to Swift go through webkit.messageHandlers.note62.
 
 import DOMPurify from "dompurify";
 import morphdom from "morphdom";
-import { renderMarkdown } from "./render.js";
+import { canonicalChildren } from "./canon.js";
+import { PreviewDocument } from "./preview-doc.js";
 import { sanitize } from "./sanitize.js";
-import { localISODate, own, safePdfURL } from "./util.js";
+import { localISODate, safePdfURL } from "./util.js";
 import { hydrateDiagrams, sourceOf, setTheme as setDiagramTheme, stats as diagramStats, whenIdle as diagramsIdle } from "./diagrams.js";
 import { LineIndex } from "./lineindex.js";
-import { markOverdue } from "./hydrate.js";
+import { markOverdue, markOverdueIn } from "./hydrate.js";
+import { applyPatch, validTheme } from "./bridge.js";
 import "./preview.css";
 
 const content = document.getElementById("content");
@@ -36,7 +38,7 @@ let shown = { rev: null, note: "" };
 const forDocument = (message) => ({ ...message, rev: shown.rev, note: shown.note });
 let seq = 0;
 
-/** Keeps the element at the top of the viewport where it is while content above changes. */
+/** Keeps the element at the top of the viewport where it is while content above changes (full re-render). */
 function pickAnchor() {
   // morphdom keeps elements with an id (headings, block ids) but reuses unkeyed ones by position,
   // so the nearest element with an id above the viewport top is the reliable anchor
@@ -55,8 +57,19 @@ function pickAnchor() {
   return found >= 0 ? ids[found] : lineIndex.firstVisibleElement();
 }
 
-function withScrollAnchor(fn) {
-  const anchor = pickAnchor();
+/**
+ * Runs `fn` (a DOM change) and compensates the scroll position. `hint` is given for an incremental update: only
+ * the nodes in `hint.nodes` change, the element `hint.after` follows them. When that element is above the top
+ * of the viewport, the changed blocks are above it too and it is the anchor; otherwise nothing above the
+ * viewport moves and no correction is needed. (No scan of the document: a note of 1 MB has 10^4 blocks.)
+ */
+function withScrollAnchor(fn, hint) {
+  let anchor;
+  if (hint) {
+    anchor = hint.after && hint.after.getBoundingClientRect().top <= 1 ? hint.after : null;
+  } else {
+    anchor = pickAnchor();
+  }
   const before = anchor ? anchor.getBoundingClientRect().top : 0;
   fn();
   if (anchor && anchor.isConnected) {
@@ -68,33 +81,27 @@ function withScrollAnchor(fn) {
   }
 }
 
-function morphContent(fragment) {
-  const wrap = document.createElement("div");
-  wrap.id = "content";
-  wrap.appendChild(fragment);
-  morphdom(content, wrap, {
-    childrenOnly: true,
-    onBeforeElUpdated(from, to) {
-      if (from.isEqualNode(to)) return false;
-      // diagrams: keep the rendered SVG while the same (or a re-rendering) source is shown
-      if (from.classList.contains("diagram") && to.classList.contains("diagram")) {
-        if (from.dataset.hash === to.dataset.hash && from.dataset.done === from.dataset.hash) {
-          copyAttrs(from, to, ["data-line", "data-line-end"]);
-          return false;
-        }
-        copyAttrs(from, to, ["data-line", "data-line-end", "data-hash", "data-kind"]);
-        from._src = sourceOf(to);
-        return false; // stale SVG stays until the new one is ready (no flicker)
-      }
-      if (from.classList.contains("embed-pdf") && to.classList.contains("embed-pdf") && from.dataset.src === to.dataset.src && from.dataset.page === to.dataset.page) {
+const morphOptions = {
+  onBeforeElUpdated(from, to) {
+    if (from.isEqualNode(to)) return false;
+    // diagrams: keep the rendered SVG while the same (or a re-rendering) source is shown
+    if (from.classList.contains("diagram") && to.classList.contains("diagram")) {
+      if (from.dataset.hash === to.dataset.hash && from.dataset.done === from.dataset.hash) {
         copyAttrs(from, to, ["data-line", "data-line-end"]);
         return false;
       }
-      if (from.tagName === "DETAILS") to.open = from.open; // folded state belongs to the user
-      return true;
-    },
-  });
-}
+      copyAttrs(from, to, ["data-line", "data-line-end", "data-hash", "data-kind"]);
+      from._src = sourceOf(to);
+      return false; // stale SVG stays until the new one is ready (no flicker)
+    }
+    if (from.classList.contains("embed-pdf") && to.classList.contains("embed-pdf") && from.dataset.src === to.dataset.src && from.dataset.page === to.dataset.page) {
+      copyAttrs(from, to, ["data-line", "data-line-end"]);
+      return false;
+    }
+    if (from.tagName === "DETAILS") to.open = from.open; // folded state belongs to the user
+    return true;
+  },
+};
 
 function copyAttrs(from, to, names) {
   for (const n of names) {
@@ -104,61 +111,88 @@ function copyAttrs(from, to, names) {
   }
 }
 
-function hydrateStatic(today) {
-  markOverdue(content, today);
-  for (const el of content.querySelectorAll(".embed-pdf:not([data-ready])")) {
-    const url = safePdfURL(el.dataset.src, el.dataset.page);
-    el.dataset.ready = "1";
-    if (!url) continue; // forged placeholder (user HTML): leave the fallback link, no frame
-    const frame = document.createElement("iframe");
-    frame.className = "pdf-frame";
-    // no scripts, no top navigation, no forms: a PDF needs none of them
-    frame.setAttribute("sandbox", "allow-same-origin");
-    frame.src = url;
-    frame.setAttribute("loading", "lazy");
-    el.replaceChildren(frame);
+const deps = { sanitize: (html) => sanitize(DOMPurify, html, { RETURN_DOM_FRAGMENT: true }), morphdom, morphOptions };
+const doc = new PreviewDocument(content, deps);
+
+/** What Swift handed over last: the text, and the environment (links, notes, labels ...) of the render. */
+let current = { text: "", note: null, env: null, today: null };
+
+/** Static post-processing of nodes that were just rendered (`nodes` null: the whole page). */
+function hydrateStatic(nodes, today) {
+  const roots = nodes === null ? [content] : nodes.filter((n) => n.nodeType === 1);
+  if (nodes === null) markOverdue(content, today);
+  else markOverdueIn(roots, today);
+  for (const root of roots) {
+    const placeholders = root.matches(".embed-pdf:not([data-ready])") ? [root] : [];
+    for (const el of root.querySelectorAll(".embed-pdf:not([data-ready])")) placeholders.push(el);
+    for (const el of placeholders) {
+      const url = safePdfURL(el.dataset.src, el.dataset.page);
+      el.dataset.ready = "1";
+      if (!url) continue; // forged placeholder (user HTML): leave the fallback link, no frame
+      const frame = document.createElement("iframe");
+      frame.className = "pdf-frame";
+      // no scripts, no top navigation, no forms: a PDF needs none of them
+      frame.setAttribute("sandbox", "allow-same-origin");
+      frame.src = url;
+      frame.setAttribute("loading", "lazy");
+      el.replaceChildren(frame);
+    }
   }
 }
+
+let elementCount = 0;
 
 async function update(payload) {
   const my = ++seq;
   const t0 = performance.now();
-  labels = payload.labels && typeof payload.labels === "object" ? payload.labels : labels;
+  // the text arrives whole, or as the change against the text the page already holds
+  const text = typeof payload.text === "string" ? payload.text : applyPatch(current.text, payload.patch, shown.rev);
+  const note = typeof payload.notePath === "string" ? payload.notePath : "";
+  let envChanged = false;
+  if (payload.environment && typeof payload.environment === "object") {
+    const e = payload.environment;
+    labels = e.labels && typeof e.labels === "object" ? e.labels : {};
+    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews };
+    envChanged = true;
+  }
+  if (!current.env) {
+    current.env = { links: {}, notes: {}, noteLinks: {} };
+    envChanged = true;
+  }
+  if (note !== current.note) envChanged = true; // links in the note resolve relative to its path
   // which document revision (and note) this DOM shows: line-bound messages carry it so Swift can drop stale ones
-  shown = { rev: Number.isInteger(payload.rev) ? payload.rev : null, note: String(payload.notePath || "") };
-  // "today" comes from Swift (TaskEditing.todayString, local calendar) so both sides agree
+  shown = { rev: Number.isInteger(payload.rev) ? payload.rev : null, note };
+  // "today" comes from Swift (the local calendar of the task editor), so both sides agree
   const today = /^\d{4}-\d{2}-\d{2}$/.test(payload.today || "") ? payload.today : localISODate();
-  const theme = payload.theme || systemTheme();
+  const todayChanged = today !== current.today;
+  const theme = payload.theme || document.documentElement.dataset.theme || systemTheme();
   setDiagramTheme(theme, labels);
 
-  const html = renderMarkdown(payload.text, {
-    notePath: payload.notePath || "",
-    links: payload.links || {},
-    notes: payload.notes || {},
-    noteLinks: payload.noteLinks || {},
-    labels,
-    taskViews: payload.taskViews,
-  });
+  if (envChanged) current.renderEnv = { notePath: note, ...current.env, labels };
   const t1 = performance.now();
-  const fragment = sanitize(DOMPurify, html, { RETURN_DOM_FRAGMENT: true });
-  const t2 = performance.now();
-  withScrollAnchor(() => {
-    morphContent(fragment);
-    hydrateStatic(today);
+  const result = doc.update(text, current.renderEnv, {
+    envChanged,
+    around: (fn, hint) => withScrollAnchor(fn, hint),
   });
+  const t2 = performance.now();
+  current = { ...current, text, note, today };
+
+  const scope = result.changed;
+  hydrateStatic(scope === null || todayChanged ? null : scope, today);
   lineIndex.invalidate();
-  const t3 = performance.now();
   // diagrams: cache hits are applied synchronously, new ones render in the background
-  const diagrams = hydrateDiagrams(content, (apply) => withScrollAnchor(apply));
-  const t4 = performance.now();
+  const diagrams = hydrateDiagrams(content, (apply) => withScrollAnchor(apply), scope);
+  const t3 = performance.now();
+  if (result.mode !== "incremental" && result.mode !== "none") elementCount = content.getElementsByTagName("*").length;
   const timings = {
-    render: round(t1 - t0),
-    sanitize: round(t2 - t1),
-    morph: round(t3 - t2),
-    diagrams: round(t4 - t3),
-    total: round(t4 - t0),
-    htmlBytes: html.length,
-    elements: content.getElementsByTagName("*").length,
+    mode: result.mode,
+    prepare: round(t1 - t0),
+    render: round(t2 - t1),
+    hydrate: round(t3 - t2),
+    total: round(t3 - t0),
+    elements: elementCount,
+    blocks: doc.blocks ? doc.blocks.length : 0,
+    windowChars: result.window ? result.window.chars : 0,
   };
   diagrams.then(() => {
     if (my === seq) post({ type: "diagramsDone", ms: round(performance.now() - t0), stats: { ...diagramStats } });
@@ -169,14 +203,33 @@ async function update(payload) {
 
 const round = (n) => Math.round(n * 100) / 100;
 
-function setTheme(name) {
+/** `light`, `dark`, or anything else for the system setting. */
+let schemeRequest = "system";
+function setTheme(requested) {
+  schemeRequest = requested === "light" || requested === "dark" ? requested : "system";
+  const name = schemeRequest === "system" ? systemTheme() : schemeRequest;
   setDiagramTheme(name, labels);
   document.documentElement.dataset.theme = name;
   // diagrams need a re-render in the other theme
   hydrateDiagrams(content, (apply) => withScrollAnchor(apply));
 }
 
-window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", (e) => setTheme(e.matches ? "dark" : "light"));
+// CSS variables of the app theme (--n62-*), set one by one on the root element: a value is a single
+// property value, so it cannot carry a rule or a second declaration.
+let appliedVariables = [];
+function setThemeVariables(variables) {
+  const entries = variables && typeof variables === "object" ? Object.entries(variables) : [];
+  const accepted = entries.filter(([name, value]) => validTheme(name, value));
+  const style = document.documentElement.style;
+  for (const name of appliedVariables) style.removeProperty(name);
+  for (const [name, value] of accepted) style.setProperty(name, value);
+  appliedVariables = accepted.map(([name]) => name);
+  return { applied: accepted.length, rejected: entries.length - accepted.length };
+}
+
+window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
+  if (schemeRequest === "system") setTheme("system");
+});
 
 // ---- interaction -------------------------------------------------------------------------
 
@@ -258,11 +311,23 @@ window.addEventListener(
 window.note62 = {
   update,
   setTheme,
+  setThemeVariables,
   scrollToLine: (line) => lineIndex.scrollToLine(line),
   firstVisibleLine: () => lineIndex.lineAtTop(),
   whenIdle: () => diagramsIdle(),
   stats: () => ({ ...diagramStats }),
   info: () => ({ scrollY: window.scrollY, height: document.documentElement.scrollHeight, elements: content.getElementsByTagName("*").length }),
+  /** Self-check: is the page what a fresh render of the current text gives? (Used by the self-test.) */
+  verify() {
+    const root = document.createElement("div");
+    const fresh = new PreviewDocument(root, deps);
+    fresh.update(current.text, current.renderEnv || { notePath: "", links: {}, notes: {}, noteLinks: {} }, { envChanged: true });
+    const a = canonicalChildren(content);
+    const b = canonicalChildren(root);
+    let at = 0;
+    while (at < a.length && a[at] === b[at]) at++;
+    return { equal: a === b, at, shown: a.slice(Math.max(0, at - 60), at + 100), fresh: b.slice(Math.max(0, at - 60), at + 100), mode: doc.last.mode };
+  },
 };
 
 document.documentElement.dataset.theme = systemTheme();
