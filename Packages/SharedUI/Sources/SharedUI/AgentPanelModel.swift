@@ -61,6 +61,8 @@ public final class AgentPanelModel {
     @ObservationIgnored var flushTask: Task<Void, Never>?
     /// How many times streamed text was written to `entries` (tests check that the pieces are batched).
     @ObservationIgnored private(set) var textUpdates = 0
+    /// Test hook: awaited before each event of an ACP agent is handled (lets a test hold the stream back).
+    @ObservationIgnored var acpEventGate: (@MainActor (ACPEvent) async -> Void)?
     static let flushInterval: Duration = .milliseconds(60)
     /// What the user took off the chips (the note, or the text of the selection), until it changes.
     private var dismissedNote: String?
