@@ -75,8 +75,9 @@ extension VaultSession {
 
     /// Makes a tab the active one and shows its note.
     public func activateTab(_ id: UUID) {
-        // The active tab is activated again to leave a task view and show its note.
-        guard id != activeTabID || taskView != nil || openView != nil, let tab = tabs.first(where: { $0.id == id }) else { return }
+        // The active tab is activated again to leave a task view or a saved view and show its note.
+        guard id != activeTabID || taskView != nil || openView != nil, let tab = tabs.first(where: { $0.id == id })
+        else { return }
         recordCaret()
         activeTabID = id
         if let location = tab.history.current { showLocation(location) } else { showEmpty() }
