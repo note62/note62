@@ -1,0 +1,569 @@
+import Foundation
+import GRDB
+import VaultKit
+
+/// A task id that an app passes directly (docs/07: "Úpravy z aplikace ID předávají přímo"). After the app edits a
+/// note it tells the indexer which task is on which line now; the guess by text only applies to other changes.
+public struct TaskIdentityHint: Sendable, Hashable {
+    public var notePath: String
+    /// 0-based line the task is on after the edit.
+    public var line: Int
+    public var taskID: String
+
+    public init(notePath: String, line: Int, taskID: String) {
+        self.notePath = notePath
+        self.line = line
+        self.taskID = taskID
+    }
+}
+
+/// Reads the files of a vault and keeps a ``VaultIndex`` up to date. One indexer per vault and process: it is the
+/// only writer of the database.
+///
+/// A run compares the disk with the index (by mtime and size, and by the SHA-256 of the content of files whose
+/// mtime or size changed), removes what is gone, then reads, parses and writes the changed notes in batches. Each
+/// batch is one transaction, so readers always see a consistent index, and a run that is cancelled or fails stops
+/// between batches; the next run continues where it stopped. Parsing runs on a few tasks at once.
+///
+/// Runs never overlap: a run that starts while another one is in progress waits.
+///
+/// ```swift
+/// let indexer = VaultIndexer(vault: vault, index: index)
+/// let watcher = vault.makeWatcher()
+/// let stream = try watcher.startStream()          // armed before the first scan, so no change is lost
+/// try await indexer.sync()                         // compares the whole vault
+/// Task { await indexer.follow(stream) }            // then follows the changes
+/// ```
+public actor VaultIndexer {
+    public struct Configuration: Sendable {
+        /// Notes per transaction.
+        public var batchSize = 200
+        /// Notes parsed at the same time.
+        public var concurrency = max(1, min(ProcessInfo.processInfo.activeProcessorCount, 8))
+        /// How long the identity of a removed note and of removed tasks is kept for a move that arrives as a
+        /// removal and a later creation (seconds).
+        public var identityLifetime: TimeInterval = 3600
+        public var clock: @Sendable () -> Date = { Date() }
+
+        public init() {}
+    }
+
+    struct DiskItem: Sendable {
+        var path: String
+        var isNote: Bool
+        var size: Int
+        var mtime: Double
+    }
+
+    struct NoteRecord: Sendable {
+        var rowID: Int64
+        var path: String
+        var pathKey: String
+        var mtime: Double
+        var size: Int
+        var hash: String
+        var fold: String
+        /// Found by the folded path only: the same name in other letter case than the region says.
+        var foldOnly = false
+    }
+
+    struct AttachmentRecord: Sendable {
+        var path: String
+        var pathKey: String
+        var mtime: Double
+        var size: Int
+        var fold: String
+        var foldOnly = false
+    }
+
+    struct IssueRecord: Sendable {
+        var pathKey: String
+        var kind: String
+        var mtime: Double
+        var size: Int
+    }
+
+    struct Snapshot: Sendable {
+        var notes: [NoteRecord] = []
+        var attachments: [AttachmentRecord] = []
+        var issues: [IssueRecord] = []
+    }
+
+    struct WorkItem: Sendable {
+        var item: DiskItem
+        var existingHash: String?
+    }
+
+    private let vault: Vault
+    private let index: VaultIndex
+    private let configuration: Configuration
+    private var running = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var pendingHints: [String: [Int: String]] = [:]
+    private var forcedUIDs: [String: String] = [:]
+    /// Names in the folders looked at during the current run (for the spelling on the disk).
+    private var directoryNames: [String: [String]] = [:]
+
+    public init(vault: Vault, index: VaultIndex, configuration: Configuration = Configuration()) {
+        self.vault = vault
+        self.index = index
+        self.configuration = configuration
+    }
+
+    // MARK: Public API
+
+    /// Compares the whole vault with the index and brings the index up to date.
+    ///
+    /// - Parameter deep: also reads every note whose mtime and size did not change and compares its hash. Without
+    ///   it an edit that keeps both (to the resolution of the file system) is not noticed.
+    /// - Throws: `CancellationError` (the work done so far stays, it is consistent), ``IndexError`` or a
+    ///   `VaultError` when the vault folder cannot be read. Problems with single files are ``IndexIssue``s.
+    @discardableResult
+    public func sync(deep: Bool = false) async throws -> IndexReport {
+        try await run(regions: [Region(path: "", subtree: true)], deep: deep)
+    }
+
+    /// Brings the index up to date after the changes a ``VaultWatcher`` reported. Events say where to look: the
+    /// disk is checked, not the kind of the event.
+    @discardableResult
+    public func apply(_ changes: [VaultChange]) async throws -> IndexReport {
+        var regions: [Region] = []
+        for change in changes {
+            switch change {
+            case .rescan: regions.append(Region(path: "", subtree: true))
+            case .subtreeChanged(let path): regions.append(Region(path: path, subtree: true))
+            case .changed(let path): regions.append(Region(path: path, subtree: false))
+            }
+        }
+        guard !regions.isEmpty else { return IndexReport() }
+        return try await run(regions: regions, deep: false)
+    }
+
+    /// Applies the batches of a watcher stream until the stream ends or the task is cancelled. A failed run is
+    /// reported to `onReport` and the next batch is tried (a lost `rescan` is repaired by the next ``sync(deep:)``).
+    public func follow(
+        _ changes: AsyncStream<[VaultChange]>, onReport: (@Sendable (Result<IndexReport, Error>) -> Void)? = nil
+    ) async {
+        for await batch in changes {
+            if Task.isCancelled { return }
+            do {
+                let report = try await apply(batch)
+                onReport?(.success(report))
+            } catch is CancellationError {
+                return
+            } catch {
+                onReport?(.failure(error))
+            }
+        }
+    }
+
+    /// Tells the index that the app moved or renamed a note or a folder, so the notes keep their identity even when
+    /// the content changed as well. The files must already be at `to`. Runs the update for both paths.
+    @discardableResult
+    public func recordMove(from: String, to: String) async throws -> IndexReport {
+        let fromKey = Keys.path(from)
+        let region = Region(path: from, subtree: true)
+        let records = try await index.read { db -> [(uid: String, path: String)] in
+            let (condition, arguments) = region.sqlCondition(column: "path_key")
+            return try Row.fetchAll(db, sql: "SELECT uid, path FROM notes WHERE \(condition)", arguments: arguments)
+                .map { ($0["uid"], $0["path"]) }
+        }
+        let fromCount = VaultPath.components(fromKey).count
+        var mapped: [String] = []
+        for record in records {
+            let rest = VaultPath.components(record.path).dropFirst(fromCount)
+            let newPath = ([to] + rest).joined(separator: "/")
+            forcedUIDs[Keys.path(newPath)] = record.uid
+            mapped.append(Keys.path(newPath))
+        }
+        defer { for key in mapped { forcedUIDs[key] = nil } }
+        var isDirectory: ObjCBool = false
+        let isFolder =
+            (try? vault.url(for: to)).map {
+                FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory) && isDirectory.boolValue
+            } ?? false
+        return try await run(
+            regions: [Region(path: from, subtree: isFolder), Region(path: to, subtree: isFolder)], deep: false)
+    }
+
+    /// Remembers task ids the app passes for the next time the note is indexed.
+    public func expect(_ hints: [TaskIdentityHint]) {
+        for hint in hints { pendingHints[Keys.path(hint.notePath), default: [:]][hint.line] = hint.taskID }
+    }
+
+    // MARK: Run
+
+    private func acquire() async {
+        if running {
+            await withCheckedContinuation { waiters.append($0) }
+        } else {
+            running = true
+        }
+    }
+
+    private func release() {
+        if waiters.isEmpty { running = false } else { waiters.removeFirst().resume() }
+    }
+
+    private struct Listing: Sendable {
+        var region: Region
+        var items: [DiskItem] = []
+        var issues: [IndexIssue] = []
+    }
+
+    /// What differs between the disk and the index.
+    struct Difference: Sendable {
+        var removeNotes: [Int64] = []
+        var removeAttachments: [String] = []
+        var upsertAttachments: [DiskItem] = []
+        var work: [WorkItem] = []
+        var staleIssues: [String] = []
+    }
+
+    private func run(regions requested: [Region], deep: Bool) async throws -> IndexReport {
+        await acquire()
+        defer { release() }
+        try Task.checkCancellation()
+        directoryNames = [:]
+        defer { directoryNames = [:] }
+        let started = configuration.clock()
+        let now = started.timeIntervalSince1970
+
+        // 1. The disk and the index, restricted to the regions.
+        var disk: [String: DiskItem] = [:]
+        var listings: [Listing] = []
+        for region in Self.minimized(requested) {
+            let listing = try list(region)
+            for item in listing.items { disk[Keys.path(item.path)] = item }
+            listings.append(listing)
+        }
+        let regions = Self.minimized(listings.map(\.region))
+        let snapshot = try await index.read { db in try Self.snapshot(db, regions: regions) }
+
+        // 2. Removals, files and folder issues in one transaction.
+        let difference = Self.difference(disk: disk, snapshot: snapshot, deep: deep) { path in
+            self.canonicalPath(path).map { $0.unicodeScalars.elementsEqual(path.unicodeScalars) } ?? false
+        }
+        // (a note and the file of the same name in another letter case are one file on a case-insensitive volume)
+        var report = IndexReport()
+        let removals = try await removalTransaction(difference, listings: listings, now: now)
+        merge(&report, removals.report)
+
+        // 3. Notes in batches: read and parse outside the database, write in one transaction per batch.
+        let size = max(1, configuration.batchSize)
+        for start in stride(from: 0, to: difference.work.count, by: size) {
+            try Task.checkCancellation()
+            let batch = Array(difference.work[start..<min(start + size, difference.work.count)])
+            let state = try await writeBatch(batch, now: now)
+            merge(&report, state.report)
+        }
+
+        // 4. A task cut from one note and pasted into another keeps its id (also when an earlier run was cancelled).
+        try await index.write { db in try IndexWriter.reconcileTasks(db: db, now: now) }
+        report.duration = configuration.clock().timeIntervalSince(started)
+        return report
+    }
+
+    private func removalTransaction(
+        _ difference: Difference, listings: [Listing], now: Double
+    ) async throws -> WriteState {
+        let lifetime = configuration.identityLifetime
+        return try await index.write { db -> WriteState in
+            var state = WriteState()
+            try IndexWriter.purge(db: db, olderThan: now - lifetime)
+            for rowID in difference.removeNotes {
+                try IndexWriter.removeNote(rowID: rowID, db: db, now: now, state: &state)
+                state.report.removed += 1
+            }
+            for key in difference.removeAttachments {
+                try IndexWriter.removeAttachment(pathKey: key, db: db, state: &state)
+            }
+            for item in difference.upsertAttachments {
+                try IndexWriter.upsertAttachment(
+                    path: item.path, size: item.size, mtime: item.mtime, db: db, state: &state)
+            }
+            for key in difference.staleIssues {
+                try db.run("DELETE FROM issues WHERE path_key = ? AND mtime IS NOT NULL", [key])
+            }
+            for listing in listings {
+                try IndexWriter.replaceTreeIssues(db: db, region: listing.region, issues: listing.issues)
+            }
+            try IndexWriter.resolveLinks(db: db, state: &state)
+            return state
+        }
+    }
+
+    private func writeBatch(_ batch: [WorkItem], now: Double) async throws -> WriteState {
+        let kinds = try await parse(batch)
+        var writes: [NoteWrite] = []
+        for (item, kind) in zip(batch, kinds) {
+            let key = Keys.path(item.item.path)
+            writes.append(NoteWrite(kind: kind, forceUID: forcedUIDs[key], hints: pendingHints[key] ?? [:]))
+        }
+        let toWrite = writes
+        let state = try await index.write { db -> WriteState in
+            var state = WriteState()
+            for write in toWrite { try IndexWriter.apply(write, db: db, now: now, state: &state) }
+            try IndexWriter.resolveLinks(db: db, state: &state)
+            return state
+        }
+        for item in batch { pendingHints[Keys.path(item.item.path)] = nil }
+        return state
+    }
+
+    /// - Parameter spellingExists: whether a path exists on the disk spelled exactly like that (on a
+    ///   case-insensitive volume `A.md` is not there any more after the file was renamed to `a.md`, on a
+    ///   case-sensitive one both may be).
+    static func difference(
+        disk: [String: DiskItem], snapshot: Snapshot, deep: Bool, spellingExists: (String) -> Bool
+    ) -> Difference {
+        var result = Difference()
+        var known = Set<String>()
+        for record in snapshot.notes {
+            known.insert(record.pathKey)
+            guard let item = disk[record.pathKey], item.isNote else {
+                // A record found only by its folded path is the old spelling of a renamed file, or another file.
+                if !record.foldOnly || !spellingExists(record.path) { result.removeNotes.append(record.rowID) }
+                continue
+            }
+            if deep || item.mtime != record.mtime || item.size != record.size {
+                result.work.append(WorkItem(item: item, existingHash: record.hash))
+            }
+        }
+        let attachments = Dictionary(
+            snapshot.attachments.map { ($0.pathKey, $0) }, uniquingKeysWith: { first, _ in first })
+        for record in snapshot.attachments where disk[record.pathKey].map({ !$0.isNote }) != true {
+            if !record.foldOnly || !spellingExists(record.path) { result.removeAttachments.append(record.pathKey) }
+        }
+        let issues = Dictionary(grouping: snapshot.issues, by: \.pathKey)
+        for (key, item) in disk.sorted(by: { $0.key < $1.key }) {
+            if item.isNote {
+                guard !known.contains(key) else { continue }
+                // A file that is known not to be indexable and did not change is not read again.
+                let skipped =
+                    !deep
+                    && (issues[key]?.contains {
+                        $0.kind == IndexIssue.Kind.notUTF8.rawValue && $0.mtime == item.mtime && $0.size == item.size
+                    } ?? false)
+                if !skipped { result.work.append(WorkItem(item: item, existingHash: nil)) }
+            } else if let record = attachments[key] {
+                if record.mtime != item.mtime || record.size != item.size { result.upsertAttachments.append(item) }
+            } else {
+                result.upsertAttachments.append(item)
+            }
+        }
+        result.staleIssues = issues.keys.filter { disk[$0] == nil }
+        result.work.sort { Keys.path($0.item.path) < Keys.path($1.item.path) }
+        return result
+    }
+
+    private func merge(_ total: inout IndexReport, _ part: IndexReport) {
+        total.added += part.added
+        total.updated += part.updated
+        total.moved += part.moved
+        total.removed += part.removed
+        total.problems += part.problems
+        total.attachmentsChanged += part.attachmentsChanged
+    }
+
+}
+
+extension VaultIndexer {
+    // MARK: Disk
+
+    /// What is on the disk at a path and below it. Every region is compared as a subtree (the path and its
+    /// descendants), whatever the event said: a folder may have been replaced by a file or the other way round,
+    /// and the records below a path that is a file now have to go.
+    private func list(_ region: Region) throws -> Listing {
+        let subtree = Region(path: region.path, subtree: true)
+        if subtree.isRoot { return try scan(subtree) }
+        // The path is spelled the way the file system spells it: on a case-insensitive volume `a.md` and `A.md`
+        // are one file, and the items must not be there under both names.
+        let actual = canonicalPath(region.path) ?? region.path
+        var listing = try scan(Region(path: actual, subtree: true))
+        listing.region = subtree
+        if let item = regularFile(at: actual) { listing.items.append(item) }
+        return listing
+    }
+
+    private func names(in directory: String) -> [String] {
+        if let known = directoryNames[directory] { return known }
+        let url = directory.isEmpty ? vault.rootURL : try? vault.url(for: directory)
+        let names = url.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) } ?? []
+        directoryNames[directory] = names
+        return names
+    }
+
+    /// The path as the file system spells it (a folder listing, component by component): the same spelling when
+    /// it exists, else the one that equals it in letter case and Unicode form. Nil when it does not exist.
+    private func canonicalPath(_ path: String) -> String? {
+        var result: [String] = []
+        for component in VaultPath.components(path) {
+            let siblings = names(in: result.joined(separator: "/"))
+            if siblings.contains(where: { $0.unicodeScalars.elementsEqual(component.unicodeScalars) }) {
+                result.append(component)
+                continue
+            }
+            let wanted = VaultPath.folded(component)
+            guard let match = siblings.sorted().first(where: { VaultPath.folded($0) == wanted }) else { return nil }
+            result.append(match)
+        }
+        return result.joined(separator: "/")
+    }
+
+    /// The file at a path, nil for anything else (missing, folder, symbolic link, excluded).
+    private func regularFile(at path: String) -> DiskItem? {
+        guard let url = try? vault.url(for: path), !vault.isExcluded(path, isDirectory: false),
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+            attributes[.type] as? FileAttributeType == .typeRegular
+        else { return nil }
+        return DiskItem(
+            path: path, isNote: Keys.isNote(path), size: (attributes[.size] as? NSNumber)?.intValue ?? 0,
+            mtime: (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
+    }
+
+    private func scan(_ region: Region) throws -> Listing {
+        let tree: VaultTree
+        do {
+            tree = try vault.scan(subtree: region.path)
+        } catch let error as VaultError {
+            // An unreadable root must not erase the index; a path that is not valid is just empty.
+            if region.isRoot { throw error }
+            return Listing(region: region)
+        }
+        let items = tree.files.map {
+            DiskItem(
+                path: $0.path, isNote: $0.isNote, size: Int($0.size), mtime: $0.modified?.timeIntervalSince1970 ?? 0)
+        }
+        let issues = tree.issues.compactMap { issue -> IndexIssue? in
+            switch issue.kind {
+            case .symbolicLink: IndexIssue(path: issue.path, kind: .symbolicLink, message: issue.message)
+            case .unreadable: IndexIssue(path: issue.path, kind: .unreadable, message: issue.message)
+            case .duplicateDirectory: IndexIssue(path: issue.path, kind: .duplicateDirectory, message: issue.message)
+            case .notUTF8: nil
+            }
+        }
+        return Listing(region: region, items: items, issues: issues)
+    }
+
+    /// Drops duplicates and regions that lie inside a subtree that is also there.
+    private static func minimized(_ regions: [Region]) -> [Region] {
+        let unique = Array(Set(regions))
+        if unique.contains(where: \.isRoot) { return [Region(path: "", subtree: true)] }
+        return unique.filter { region in
+            !unique.contains { other in
+                other != region && other.subtree && other.contains(region.path)
+            }
+        }.sorted { $0.path < $1.path }
+    }
+
+    private static func snapshot(_ db: Database, regions: [Region]) throws -> Snapshot {
+        var snapshot = Snapshot()
+        for region in regions {
+            let (condition, arguments) = region.sqlCondition(column: "path_key")
+            snapshot.notes += try Row.fetchAll(
+                db, sql: "SELECT id, path, path_key, mtime, size, hash, path_fold FROM notes WHERE \(condition)",
+                arguments: arguments
+            ).map {
+                NoteRecord(
+                    rowID: $0["id"], path: $0["path"], pathKey: $0["path_key"], mtime: $0["mtime"], size: $0["size"],
+                    hash: $0["hash"], fold: $0["path_fold"])
+            }
+            snapshot.attachments += try Row.fetchAll(
+                db, sql: "SELECT path, path_key, mtime, size, path_fold FROM attachments WHERE \(condition)",
+                arguments: arguments
+            ).map {
+                AttachmentRecord(
+                    path: $0["path"], pathKey: $0["path_key"], mtime: $0["mtime"], size: $0["size"],
+                    fold: $0["path_fold"])
+            }
+            try addCaseVariants(of: region, db: db, to: &snapshot)
+            snapshot.issues += try Row.fetchAll(
+                db,
+                sql: "SELECT path_key, kind, mtime, size FROM issues WHERE mtime IS NOT NULL AND \(condition)",
+                arguments: arguments
+            ).map { IssueRecord(pathKey: $0["path_key"], kind: $0["kind"], mtime: $0["mtime"], size: $0["size"]) }
+        }
+        return snapshot
+    }
+
+    /// The records of the same path (and below it) in other letter case: after `a.md` is renamed to `A.md` the index
+    /// still has `a.md`, which must be found even when only the new name is reported.
+    private static func addCaseVariants(of region: Region, db: Database, to snapshot: inout Snapshot) throws {
+        guard !region.isRoot else { return }
+        let folded = VaultPath.folded(region.path)
+        let noteKeys = Set(snapshot.notes.map(\.pathKey))
+        let attachmentKeys = Set(snapshot.attachments.map(\.pathKey))
+        let range = "path_fold >= ? AND path_fold < ?"
+        let notes = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT id, path, path_key, mtime, size, hash, path_fold FROM notes
+                WHERE path_fold = ? OR (\(range))
+                """, arguments: [Keys.fold(path: region.path), folded + "/", folded + "0"])
+        for row in notes where !noteKeys.contains(row["path_key"] as String) {
+            snapshot.notes.append(
+                NoteRecord(
+                    rowID: row["id"], path: row["path"], pathKey: row["path_key"], mtime: row["mtime"],
+                    size: row["size"], hash: row["hash"], fold: row["path_fold"], foldOnly: true))
+        }
+        let attachments = try Row.fetchAll(
+            db,
+            sql: "SELECT path, path_key, mtime, size, path_fold FROM attachments WHERE path_fold = ? OR (\(range))",
+            arguments: [folded, folded + "/", folded + "0"])
+        for row in attachments where !attachmentKeys.contains(row["path_key"] as String) {
+            snapshot.attachments.append(
+                AttachmentRecord(
+                    path: row["path"], pathKey: row["path_key"], mtime: row["mtime"], size: row["size"],
+                    fold: row["path_fold"], foldOnly: true))
+        }
+    }
+
+    // MARK: Parsing
+
+    private func parse(_ batch: [WorkItem]) async throws -> [NoteWrite.Kind] {
+        let vault = self.vault
+        let workers = max(1, min(configuration.concurrency, batch.count))
+        return try await withThrowingTaskGroup(of: [(Int, NoteWrite.Kind)].self) { group in
+            for worker in 0..<workers {
+                group.addTask {
+                    var output: [(Int, NoteWrite.Kind)] = []
+                    var position = worker
+                    while position < batch.count {
+                        try Task.checkCancellation()
+                        output.append((position, Self.load(batch[position], vault: vault)))
+                        position += workers
+                    }
+                    return output
+                }
+            }
+            var all: [(Int, NoteWrite.Kind)] = []
+            for try await part in group { all += part }
+            return all.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+    }
+
+    private static func load(_ work: WorkItem, vault: Vault) -> NoteWrite.Kind {
+        let item = work.item
+        let data: Data
+        do {
+            data = try Data(contentsOf: try vault.url(for: item.path))
+        } catch VaultError.symbolicLink {
+            return .problem(
+                path: item.path, kind: .symbolicLink, message: "symbolic links are not followed", mtime: item.mtime,
+                size: item.size)
+        } catch {
+            return .problem(
+                path: item.path, kind: .unreadable, message: (error as NSError).localizedDescription,
+                mtime: item.mtime, size: item.size)
+        }
+        guard let text = NoteText.decode(data) else {
+            return .problem(
+                path: item.path, kind: .notUTF8, message: "invalid UTF-8", mtime: item.mtime, size: item.size)
+        }
+        let hash = sha256Hex(data)
+        if hash == work.existingHash { return .unchanged(path: item.path, mtime: item.mtime, size: item.size) }
+        return .parsed(
+            NoteParser.parse(text: text, path: item.path, mtime: item.mtime, size: item.size, hash: hash))
+    }
+}
