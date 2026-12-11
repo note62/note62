@@ -113,6 +113,9 @@ public final class VaultSession {
     public internal(set) var note: NoteState = .none
     /// The note in the editor (text, saving, conflicts); `nil` while no note is loaded.
     public internal(set) var openNote: OpenNote?
+    /// Notes that were closed in the editor while their last write failed: they keep trying to save (the text is
+    /// not lost) until it is written; quitting and `saveOpenNote()` write them too.
+    @ObservationIgnored var unsavedClosedNotes: [OpenNote] = []
     /// True until the first scan is done.
     public private(set) var isLoading = true
     /// Set when the vault could not be scanned (the folder was moved away, ...).
@@ -225,6 +228,8 @@ public final class VaultSession {
         recordCaret()
         persistWorkspace()
         openNote?.close()
+        for kept in unsavedClosedNotes { kept.close() }
+        unsavedClosedNotes = []
         locks.lock()
         watchTask?.cancel()
         watchTask = nil
@@ -366,6 +371,8 @@ public final class VaultSession {
     /// Writes the unsaved changes of the open note now (the app is quitting, the window closes).
     public func saveOpenNote() {
         openNote?.flushNow()
+        for kept in unsavedClosedNotes { kept.flushNow() }
+        unsavedClosedNotes.removeAll { !$0.isDirty }
         recordCaret()
         persistWorkspace()
     }
@@ -385,7 +392,8 @@ public final class VaultSession {
     }
 
     func closeOpenNote() {
-        openNote?.close()
+        unsavedClosedNotes.removeAll { !$0.isDirty }
+        if let closing = openNote, !closing.close() { unsavedClosedNotes.append(closing) }
         openNote = nil
     }
 

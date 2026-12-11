@@ -34,6 +34,30 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         #expect(note.text == "# A\n")
     }
 
+    @Test func aNoteThatCannotBeSavedWhenItIsLeftIsKeptUntilItIsWritten() async throws {
+        let folder = try TempFolder()
+        try folder.write("Sub/A.md", "# A\n")
+        try folder.write("B.md", "# B\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openAndAttach(session, "Sub/A.md"))
+        // A file where the folder was makes the write fail.
+        try folder.remove("Sub")
+        try folder.write("Sub", "in the way")
+        buffer.type(" edited", in: note)
+        session.select("B.md")
+        #expect(await eventually { session.openNote?.path == "B.md" })
+        #expect(session.unsavedClosedNotes.count == 1)
+        #expect(note.isDirty)
+        // The disk is fine again: the text that was typed is written, nothing was lost.
+        try folder.remove("Sub")
+        try folder.write("Sub/A.md", "# A\n")
+        session.saveOpenNote()
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Sub/A.md"), encoding: .utf8) == "# A\n edited\n")
+        #expect(session.unsavedClosedNotes.isEmpty)
+    }
+
     @Test func switchingNotesSavesTheChangesOfTheFirst() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\n")

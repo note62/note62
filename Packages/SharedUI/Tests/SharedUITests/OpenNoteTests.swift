@@ -94,6 +94,36 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(buffer.text == "# A\r\nxy")
     }
 
+    @Test func aSaveThatIsStillWaitingNeverLandsAfterTheClosingWrite() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("a", in: note)
+        note.saveNow()
+        buffer.type("b", in: note)
+        note.close()
+        // The write of the older text has to be in the queue before the closing write, so it cannot come after it.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try onDisk(folder, "A.md") == "# A\nab\n")
+    }
+
+    @Test func anOlderVersionRestoredOnDiskIsNotTakenForTheEchoOfAWrite() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "A.md")
+        buffer.type("A", in: note)
+        #expect(await eventually { note.status == .saved })
+        let versionA = try onDisk(folder, "A.md")
+        note.diskDidChange(versionA)  // the watcher reports the write
+        buffer.type("B", in: note)
+        #expect(await eventually { note.status == .saved && (try? onDisk(folder, "A.md")) != versionA })
+        note.diskDidChange(try onDisk(folder, "A.md"))
+        // Another app restores the first version: that is a change, not an echo.
+        note.diskDidChange(versionA)
+        #expect(buffer.text == versionA)
+        #expect(note.text == versionA)
+    }
+
     @Test func aChangeOnDiskIsMergedWhenNothingIsUnsaved() throws {
         let folder = try TempFolder()
         try folder.write("A.md", "one\n")
@@ -143,6 +173,22 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(!note.isDirty)
         note.close()
         #expect(try onDisk(folder, "A.md") == "one\n")
+    }
+
+    @Test func aNoteWhoseLastWriteFailedStaysOpenWhenItIsClosed() throws {
+        let folder = try TempFolder()
+        try folder.write("Sub/A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "Sub/A.md", delay: .seconds(60))
+        try folder.remove("Sub")
+        try folder.write("Sub", "in the way")
+        buffer.type("x", in: note)
+        #expect(!note.close())
+        #expect(note.isDirty)
+        if case .failed = note.status {} else { Issue.record("not failed") }
+        try folder.remove("Sub")
+        try folder.write("Sub/A.md", "one\n")
+        #expect(note.close())
+        #expect(try onDisk(folder, "Sub/A.md") == "one\nx\n")
     }
 
     @Test func aFailedWriteIsReportedAndRetried() async throws {

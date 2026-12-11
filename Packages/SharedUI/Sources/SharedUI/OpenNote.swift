@@ -33,8 +33,10 @@ public final class OpenNote {
     @ObservationIgnored private let writer: Writer
     /// Writes of one note never overlap, and a write at closing waits for the ones that started before.
     @ObservationIgnored private let queue = DispatchQueue(label: "com.note62.write")
-    /// What the last writes stored (normalized): the watcher reports them back, which is no change.
-    @ObservationIgnored private var recentWrites: [String] = []
+    /// What the writes stored (normalized) and the watcher has not reported back yet: such a report is no change.
+    /// An entry is dropped when it is reported (and every older one with it), and all of them when something else is
+    /// reported, so a write that comes back later (another app restores an older version) is a real change.
+    @ObservationIgnored private var pendingEchoes: [String] = []
     @ObservationIgnored private var closed = false
 
     public init(
@@ -82,32 +84,34 @@ public final class OpenNote {
     private func save(_ request: SaveRequest) {
         status = .saving
         let writer = writer
-        let queue = queue
-        Task { [weak self] in
-            let result: Result<String, WriteFailure> = await withCheckedContinuation { continuation in
-                queue.async {
-                    do {
-                        continuation.resume(returning: .success(try writer(request.text)))
-                    } catch {
-                        continuation.resume(returning: .failure(WriteFailure(message: NoteFailure(error).message)))
-                    }
-                }
+        // The write is queued right here, not from a task that starts later: a closing write (`flushNow`) waits
+        // for the queue and must find every older write in it, or the older text would land after the newer one.
+        queue.async { [weak self] in
+            let result: Result<String, WriteFailure>
+            do {
+                result = .success(try writer(request.text))
+            } catch {
+                result = .failure(WriteFailure(message: NoteFailure(error).message))
             }
-            self?.saved(request, result)
+            Task { @MainActor in self?.saved(request, result) }
         }
     }
 
     private func saved(_ request: SaveRequest, _ result: Result<String, WriteFailure>) {
         switch result {
         case .success(let written):
-            recentWrites.append(written)
-            if recentWrites.count > 4 { recentWrites.removeFirst() }
+            expectEcho(of: written)
             editor.didSave(request)
             status = editor.isDirty ? .unsaved : .saved
         case .failure(let failure):
             editor.saveFailed(request)
             status = .failed(failure.message)
         }
+    }
+
+    private func expectEcho(of written: String) {
+        pendingEchoes.append(written)
+        if pendingEchoes.count > 8 { pendingEchoes.removeFirst() }
     }
 
     /// ⌘S: writes the unsaved changes now (without waiting for the debounce).
@@ -123,7 +127,7 @@ public final class OpenNote {
         let writer = writer
         do {
             let written = try queue.sync { try writer(text) }
-            recentWrites.append(written)
+            expectEcho(of: written)
             status = .saved
             editor.didWriteDirectly(text)
         } catch {
@@ -131,13 +135,18 @@ public final class OpenNote {
         }
     }
 
-    /// The note is closed: unsaved changes are written, the session lets go of the callbacks.
-    public func close() {
-        guard !closed else { return }
-        closed = true
+    /// The note is closed: unsaved changes are written, the session lets go of the callbacks. Returns `false`
+    /// when the write failed (the disk is full, the file is not writable): nothing is closed then, the text is
+    /// still here and the saving goes on, so the owner has to keep the note until it is saved.
+    @discardableResult
+    public func close() -> Bool {
+        guard !closed else { return true }
         flushNow()
+        if case .failed = status, editor.isDirty, editor.conflict == nil { return false }
+        closed = true
         editor.onEvent = nil
         editor.onTextChange = nil
+        return true
     }
 
     // MARK: Changes on disk
@@ -145,7 +154,11 @@ public final class OpenNote {
     /// The file was read again after the watcher reported a change.
     public func diskDidChange(_ disk: String) {
         guard !closed else { return }
-        if recentWrites.contains(disk) { return }
+        if let echo = pendingEchoes.lastIndex(of: disk) {
+            pendingEchoes.removeSubrange(0...echo)
+            return
+        }
+        pendingEchoes.removeAll()
         editor.externalChange(disk)
         conflict = editor.conflict
     }
