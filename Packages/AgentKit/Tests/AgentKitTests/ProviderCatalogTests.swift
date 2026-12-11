@@ -22,6 +22,9 @@ struct ProviderCatalogTests {
             #expect(!kind.apiKeyAccount.isEmpty)
         }
         #expect(ProviderKind.ollama.requiresAPIKey == false)
+        #expect(ProviderKind.allCases.filter(\.isLocal) == [.ollama])
+        // The brand carries no translatable text: the settings add the localized "local" label.
+        #expect(ProviderKind.ollama.displayName == "Ollama")
         #expect(ProviderKind.allCases.filter(\.requiresAPIKey).count == 3)
         // The accounts of the keys must not collide.
         #expect(Set(ProviderKind.allCases.map(\.apiKeyAccount)).count == ProviderKind.allCases.count)

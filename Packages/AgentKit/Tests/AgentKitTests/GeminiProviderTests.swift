@@ -172,6 +172,34 @@ struct GeminiStreamTests {
         #expect(failed?["response"]?["error"]?.stringValue == "boom")
     }
 
+    @Test func signaturesOfTheActiveTurnSurviveTheLimit() {
+        let signatures = GeminiSignatures(limit: 3, hardLimit: 100)
+        let request = ProviderRequest(
+            system: "",
+            messages: [
+                AgentMessage(role: .user, text: "old question"),
+                AgentMessage(role: .assistant, content: [.toolUse(id: "old", name: "t", input: .object([:]))]),
+                AgentMessage(role: .user, text: "question"),
+                AgentMessage(role: .assistant, content: [.toolUse(id: "a", name: "t", input: .object([:]))]),
+                AgentMessage(role: .user, content: [.toolResult(toolUseID: "a", content: "x", isError: false)]),
+                AgentMessage(role: .assistant, content: [.toolUse(id: "b", name: "t", input: .object([:]))]),
+            ],
+            tools: [], maxOutputTokens: 10)
+        #expect(GeminiProvider.activeTurnCallIDs(request.messages) == ["a", "b"])
+
+        signatures.remember("s-old", for: "old")
+        signatures.remember("s-a", for: "a")
+        signatures.remember("s-b", for: "b")
+        _ = GeminiProvider.body(for: request, signatures: signatures)
+        // Other conversations fill the memory far beyond the limit.
+        for index in 0..<20 { signatures.remember("x", for: "other\(index)") }
+        #expect(signatures.signature(for: "a") == "s-a")
+        #expect(signatures.signature(for: "b") == "s-b")
+        #expect(signatures.signature(for: "old") == nil)
+        // The unprotected ones stay within the limit.
+        #expect((0..<20).filter { signatures.signature(for: "other\($0)") != nil }.count <= 3)
+    }
+
     @Test func finishReasonsMapToStopReasons() async throws {
         for (reason, expected) in [
             ("MAX_TOKENS", StopReason.maxTokens), ("SAFETY", .refusal), ("OTHER", .other("OTHER")),

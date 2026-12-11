@@ -13,9 +13,13 @@ public enum ProviderKind: String, Sendable, Hashable, Codable, CaseIterable {
         case .anthropic: "Anthropic (Claude)"
         case .openAI: "OpenAI"
         case .gemini: "Google Gemini"
-        case .ollama: "Ollama (local)"
+        case .ollama: "Ollama"
         }
     }
+
+    /// True for a provider that runs on this machine. The settings add the (localized) "local" label themselves;
+    /// ``displayName`` is only the brand, which is not translated.
+    public var isLocal: Bool { self == .ollama }
 
     public var defaultModel: String {
         switch self {

@@ -83,6 +83,7 @@ public struct GeminiProvider: AgentProvider {
         for message in request.messages {
             for call in message.toolUses { names[call.id] = call.name }
         }
+        signatures.protect(activeTurnCallIDs(request.messages))
         var object: [String: JSONValue] = [
             "contents": .array(request.messages.compactMap { wire($0, names: names, signatures: signatures) }),
             "generationConfig": ["maxOutputTokens": .int(request.maxOutputTokens)],
@@ -104,6 +105,13 @@ public struct GeminiProvider: AgentProvider {
             ]
         }
         return .object(object)
+    }
+
+    /// The IDs of the calls in the active turn: everything after the last message that carries user text (a message
+    /// with only tool results continues the turn). Gemini 3 rejects these calls without their signature.
+    static func activeTurnCallIDs(_ messages: [AgentMessage]) -> Set<String> {
+        let start = messages.lastIndex { $0.role == .user && !$0.text.isEmpty }.map { $0 + 1 } ?? 0
+        return Set(messages[start...].flatMap { $0.toolUses.map(\.id) })
     }
 
     private static func wire(
@@ -142,20 +150,41 @@ public struct GeminiProvider: AgentProvider {
 
 /// Gemini 3 asks for the `thoughtSignature` of a function call to be sent back with it. The conversation model has
 /// no room for it, so the provider remembers the signatures of the calls it has received (by call ID).
+///
+/// The memory is bounded, but the signatures of the calls of an active turn (``protect(_:)``, set from every request
+/// that is built) are evicted last: only the unprotected ones go over the soft limit, so a long turn or other
+/// conversations cannot push out what the turn still needs. A hard limit keeps the memory bounded regardless.
 final class GeminiSignatures: @unchecked Sendable {
     static let shared = GeminiSignatures()
 
     private let lock = NSLock()
     private var values: [String: String] = [:]
     private var order: [String] = []
-    private let limit = 256
+    private var protected: Set<String> = []
+    private let limit: Int
+    private let hardLimit: Int
+
+    init(limit: Int = 256, hardLimit: Int = 4096) {
+        self.limit = limit
+        self.hardLimit = hardLimit
+    }
 
     func signature(for id: String) -> String? { lock.withLock { values[id] } }
+
+    /// Marks the calls of the active turn: they stay while their turn is running (until the hard limit).
+    func protect(_ ids: Set<String>) {
+        lock.withLock { protected.formUnion(ids) }
+    }
 
     func remember(_ signature: String, for id: String) {
         lock.withLock {
             if values.updateValue(signature, forKey: id) == nil { order.append(id) }
-            while order.count > limit { values[order.removeFirst()] = nil }
+            // Over the soft limit the oldest unprotected signature goes first.
+            while order.count > limit, let index = order.firstIndex(where: { !protected.contains($0) && $0 != id }) {
+                values[order.remove(at: index)] = nil
+            }
+            while order.count > hardLimit { values[order.removeFirst()] = nil }
+            protected.formIntersection(values.keys)
         }
     }
 }
