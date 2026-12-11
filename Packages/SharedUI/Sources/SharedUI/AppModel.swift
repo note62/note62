@@ -1,0 +1,186 @@
+import Foundation
+import Observation
+import VaultKit
+
+/// State of one app window: no vault yet (welcome screen), opening a vault, or a vault is open.
+/// Remembers the vaults (bookmarks) and restores the last one.
+@MainActor
+@Observable
+public final class AppModel {
+    public enum Phase {
+        case welcome
+        case opening
+        case vault(VaultSession)
+    }
+
+    public private(set) var phase: Phase = .welcome
+    public private(set) var recents: [RecentVault]
+    /// The last failure to open a vault; the view shows it and clears it.
+    public var failure: OpenFailure?
+
+    @ObservationIgnored private let store: any VaultStore
+    @ObservationIgnored private let bookmarks: BookmarkService
+    @ObservationIgnored private let welcomeNote: @MainActor () -> WelcomeNote
+    @ObservationIgnored private let watcherBackend: VaultWatchBackend
+    /// Identifies the latest request to open a vault; results of older requests are dropped.
+    @ObservationIgnored private var openRequest = 0
+    @ObservationIgnored private let now: @MainActor () -> Date
+
+    public init(
+        store: any VaultStore,
+        bookmarks: BookmarkService = .live,
+        welcomeNote: @escaping @MainActor () -> WelcomeNote,
+        watcherBackend: VaultWatchBackend = .automatic,
+        now: @escaping @MainActor () -> Date = { Date() }
+    ) {
+        self.store = store
+        self.bookmarks = bookmarks
+        self.welcomeNote = welcomeNote
+        self.watcherBackend = watcherBackend
+        self.now = now
+        self.recents = store.recents.sorted { $0.lastOpened > $1.lastOpened }
+    }
+
+    /// The open vault, if any.
+    public var session: VaultSession? {
+        if case .vault(let session) = phase { return session }
+        return nil
+    }
+
+    // MARK: - Opening
+
+    /// Opens the vault used last. Without one (or when it cannot be opened) the welcome screen stays.
+    public func restoreLastVault() async {
+        guard session == nil, let id = store.lastVaultID, let recent = recents.first(where: { $0.id == id }) else {
+            return
+        }
+        await open(recent: recent)
+    }
+
+    /// Opens a vault from the list of remembered vaults.
+    public func open(recent: RecentVault) async {
+        let name = recent.name
+        let token = beginOpening()
+        let resolved: (url: URL, isStale: Bool)
+        do {
+            resolved = try bookmarks.resolve(recent.bookmark)
+        } catch {
+            fail(.bookmarkUnresolvable(name: name), token: token)
+            return
+        }
+        let scope = SecurityScope(url: resolved.url)
+        // A stale bookmark still resolves, but must be replaced by a fresh one or it stops working soon.
+        var fresh: Data?
+        if resolved.isStale { fresh = try? bookmarks.make(resolved.url) }
+        await open(
+            scope: scope, name: name, bookmark: fresh ?? recent.bookmark, welcome: false,
+            token: token)
+    }
+
+    /// Opens a folder the user has just chosen (a folder from `NSOpenPanel` carries security-scoped access).
+    /// - Parameter createWelcomeNote: for a new vault: writes the sample note when the folder has no notes.
+    public func open(folder url: URL, createWelcomeNote: Bool = false, remember: Bool = true) async {
+        let token = beginOpening()
+        let scope = SecurityScope(url: url)
+        let bookmark: Data?
+        if remember {
+            do {
+                bookmark = try bookmarks.make(url)
+            } catch {
+                fail(
+                    .other(name: url.lastPathComponent, message: (error as NSError).localizedDescription), token: token)
+                return
+            }
+        } else {
+            bookmark = nil
+        }
+        await open(
+            scope: scope, name: url.lastPathComponent, bookmark: bookmark, welcome: createWelcomeNote,
+            token: token)
+    }
+
+    private func open(scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool, token: Int) async {
+        let note = welcome ? welcomeNote() : nil
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<Vault, OpenFailure> in
+            do {
+                let vault = try Vault.open(at: scope.url)
+                // Never overwrite an existing file: an ignore rule can hide notes from the scan.
+                if let note, try vault.scan().notes.isEmpty {
+                    let target = vault.rootURL.appendingPathComponent(note.fileName)
+                    if (try? FileManager.default.attributesOfItem(atPath: target.path)) == nil {
+                        _ = try vault.writeNote(note.text, to: note.fileName)
+                    }
+                }
+                return .success(vault)
+            } catch {
+                return .failure(OpenFailure(error, name: name))
+            }
+        }.value
+        // A newer request to open a vault replaced this one while it was running.
+        guard token == openRequest else { return }
+        switch result {
+        case .failure(let failure):
+            fail(failure, token: token)
+        case .success(let vault):
+            if let bookmark { remember(vault, bookmark: bookmark) }
+            let session = VaultSession(vault: vault, scope: scope, watcherBackend: watcherBackend)
+            phase = .vault(session)
+            await session.start()
+            if let note, session.root.item(at: note.fileName) != nil { session.select(note.fileName) }
+        }
+    }
+
+    private func beginOpening() -> Int {
+        openRequest += 1
+        session?.stop()
+        phase = .opening
+        return openRequest
+    }
+
+    private func fail(_ failure: OpenFailure, token: Int) {
+        guard token == openRequest else { return }
+        phase = .welcome
+        self.failure = failure
+    }
+
+    private func remember(_ vault: Vault, bookmark: Data) {
+        // Merge into what is stored now: other windows may have changed the list since this model loaded it.
+        var list = store.recents.filter { $0.id != vault.id }
+        list.insert(RecentVault(id: vault.id, name: vault.name, bookmark: bookmark, lastOpened: now()), at: 0)
+        store.recents = list
+        recents = Self.sorted(list)
+        store.lastVaultID = vault.id
+    }
+
+    private static func sorted(_ list: [RecentVault]) -> [RecentVault] {
+        list.sorted { $0.lastOpened > $1.lastOpened }
+    }
+
+    /// Reloads the list of vaults from the shared store (other windows may have changed it).
+    public func refreshRecents() {
+        let list = Self.sorted(store.recents)
+        if list != recents { recents = list }
+    }
+
+    // MARK: - Closing and forgetting
+
+    /// Closes the open vault and returns to the welcome screen. The vault stays in the list of vaults.
+    public func closeVault() {
+        session?.stop()
+        phase = .welcome
+        store.lastVaultID = nil
+    }
+
+    /// Stops watching (the window is going away) without touching the remembered last vault.
+    public func shutdown() {
+        session?.stop()
+    }
+
+    /// Removes a vault from the list of remembered vaults (the folder on disk is left alone).
+    public func forget(_ recent: RecentVault) {
+        let list = store.recents.filter { $0.id != recent.id }
+        store.recents = list
+        recents = Self.sorted(list)
+        if store.lastVaultID == recent.id { store.lastVaultID = nil }
+    }
+}
