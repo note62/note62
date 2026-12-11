@@ -34,6 +34,10 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     private var watches: [Int32: String] = [:]  // wd -> relative directory path ("" = root); guarded by `lock`
     private var sink: ChangeSink?
     private var running = false
+    /// Incremented by every `start`. The reader thread and the queued batches of an earlier start carry
+    /// their own number and stop working (or are dropped) as soon as it no longer matches, even if the
+    /// watcher was started again meanwhile; two inotify instances never mix their descriptors.
+    private var generation = 0
     private let worker = DispatchQueue(label: "note62.vaultkit.inotify")
     /// Polling that covers the whole vault once inotify cannot (watch limit reached, root replaced).
     private var fallback: PollingWatcher?
@@ -79,7 +83,9 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         }
         sink = ChangeSink(handler)
         running = true
-        let thread = Thread { [self] in readLoop(descriptor) }
+        generation += 1
+        let myGeneration = generation
+        let thread = Thread { [self] in readLoop(descriptor, generation: myGeneration) }
         thread.name = "note62.vaultkit.inotify-reader"
         thread.start()
     }
@@ -150,10 +156,10 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
 
     // MARK: Reading
 
-    private func readLoop(_ descriptor: Int32) {
+    private func readLoop(_ descriptor: Int32, generation: Int) {
         var buffer = [UInt8](repeating: 0, count: 256 * 1024)
         let headerSize = MemoryLayout<inotify_event>.size
-        while isRunning {
+        while isCurrent(generation) {
             var pollDescriptor = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
             let ready = poll(&pollDescriptor, 1, 200)
             if ready <= 0 { continue }
@@ -183,7 +189,7 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
                 offset += headerSize + length
             }
             let batch = events
-            worker.async { [self] in handle(batch) }
+            worker.async { [self] in handle(batch, generation: generation) }
         }
         lock.lock()
         if fd == descriptor {
@@ -194,18 +200,18 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         lock.unlock()
     }
 
-    private var isRunning: Bool {
+    private func isCurrent(_ generation: Int) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return running
+        return running && self.generation == generation
     }
 
     // MARK: Handling
 
-    private func handle(_ events: [RawEvent]) {
+    private func handle(_ events: [RawEvent], generation: Int) {
         lock.lock()
         defer { lock.unlock() }
-        guard running, let sink else { return }
+        guard running, self.generation == generation, let sink else { return }
         var changes: [VaultChange] = []
         // Two phases: first everything that goes away (disarm), only then the arming of folders that
         // appeared. A batch can contain both for the same path (`RENAME_EXCHANGE` of two folders, a folder
@@ -306,9 +312,18 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         }
     }
 
+    private func withLock<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+
     /// Test hook: behaves as if the kernel reported a queue overflow.
     func simulateOverflowForTesting() {
-        worker.async { [self] in handle([RawEvent(wd: -1, mask: UInt32(IN_Q_OVERFLOW), name: "")]) }
+        worker.async { [self] in
+            let current = withLock { generation }
+            handle([RawEvent(wd: -1, mask: UInt32(IN_Q_OVERFLOW), name: "")], generation: current)
+        }
     }
 }
 #endif
