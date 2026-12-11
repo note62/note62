@@ -1,0 +1,405 @@
+import Foundation
+import IndexKit
+import TasksKit
+import VaultKit
+
+/// What a tool returns to the loop.
+public struct ToolOutput: Sendable {
+    /// The text the model gets as the tool result.
+    public var text: String
+    /// Set by the tools that suggest a change (`propose_edit`, `create_note`).
+    public var proposal: EditProposal?
+
+    public init(_ text: String, proposal: EditProposal? = nil) {
+        self.text = text
+        self.proposal = proposal
+    }
+}
+
+/// A tool of the agent loop: the spec the model sees and the code that runs it.
+public struct AgentTool: Sendable {
+    public let spec: ToolSpec
+    public let run: @Sendable (JSONValue) async throws -> ToolOutput
+
+    public init(spec: ToolSpec, run: @escaping @Sendable (JSONValue) async throws -> ToolOutput) {
+        self.spec = spec
+        self.run = run
+    }
+}
+
+/// What the note tools work on and the limits they keep.
+public struct VaultToolsConfiguration: Sendable {
+    public var access: AgentNoteAccess
+    public var index: VaultIndex
+    public var proposals: ProposalStore
+    /// `search_notes` and `list_tasks` return at most this many items.
+    public var maxResults = 30
+    /// `read_note` returns at most this many characters (the default, and the largest value the model may ask for).
+    public var defaultNoteCharacters = 20_000
+    public var maxNoteCharacters = 100_000
+    /// Files above this size are not read.
+    public var maxFileBytes = 4 * 1_048_576
+    /// A proposal may write at most this many characters into a note.
+    public var maxProposalCharacters = 500_000
+    public var maxSnippetCharacters = 300
+    /// The current time, for the "today" of the task views.
+    public var clock: @Sendable () -> Date = { Date() }
+    public var timeZone: TimeZone = .current
+
+    public init(vault: Vault, index: VaultIndex, proposals: ProposalStore, excludedFolders: [String] = []) {
+        access = AgentNoteAccess(vault: vault, excludedFolders: excludedFolders)
+        self.index = index
+        self.proposals = proposals
+    }
+}
+
+/// The five tools of docs/08: three read, two only suggest.
+///
+/// | Tool | Does |
+/// | --- | --- |
+/// | `read_note` | the text of a note, a range of lines |
+/// | `search_notes` | full text search over the index |
+/// | `list_tasks` | task views of docs/07 |
+/// | `propose_edit` | suggests replacing a passage of a note (a diff to approve, nothing is written) |
+/// | `create_note` | suggests a new note (a diff to approve, nothing is written) |
+public func vaultTools(_ configuration: VaultToolsConfiguration) -> [AgentTool] {
+    [
+        readNoteTool(configuration), searchNotesTool(configuration), listTasksTool(configuration),
+        proposeEditTool(configuration), createNoteTool(configuration),
+    ]
+}
+
+// MARK: - Arguments
+
+struct ToolArguments {
+    let object: [String: JSONValue]
+
+    init(_ value: JSONValue, allowed: Set<String>) throws {
+        guard let object = value.objectValue else { throw ToolError("The arguments must be a JSON object.") }
+        if let unknown = object.keys.sorted().first(where: { !allowed.contains($0) }) {
+            throw ToolError("Unknown argument '\(unknown)'.")
+        }
+        self.object = object
+    }
+
+    func string(_ name: String) throws -> String? {
+        guard let value = object[name], value != .null else { return nil }
+        guard let text = value.stringValue else { throw ToolError("Argument '\(name)' must be a string.") }
+        return text
+    }
+
+    func requiredString(_ name: String) throws -> String {
+        guard let text = try string(name) else { throw ToolError("Argument '\(name)' is required.") }
+        return text
+    }
+
+    func int(_ name: String, in range: ClosedRange<Int>) throws -> Int? {
+        guard let value = object[name], value != .null else { return nil }
+        guard let number = value.intValue, range.contains(number) else {
+            throw ToolError("Argument '\(name)' must be an integer from \(range.lowerBound) to \(range.upperBound).")
+        }
+        return number
+    }
+}
+
+private func schema(_ properties: [String: JSONValue], required: [String] = []) -> JSONValue {
+    var object: [String: JSONValue] = ["type": "object", "properties": .object(properties)]
+    if !required.isEmpty { object["required"] = .array(required.map { .string($0) }) }
+    return .object(object)
+}
+
+// MARK: - read_note
+
+private func readNoteTool(_ config: VaultToolsConfiguration) -> AgentTool {
+    AgentTool(
+        spec: ToolSpec(
+            name: "read_note",
+            description:
+                "The Markdown text of a note, whole or a range of lines. Long notes are cut at 'max_characters'; "
+                + "the result then says where to continue ('nextStartLine'). Lines are 1-based. "
+                + "A locked note cannot be read.",
+            inputSchema: schema(
+                [
+                    "path": ["type": "string", "description": "Vault-relative path, e.g. 'Projects/Plan.md'."],
+                    "start_line": ["type": "integer", "minimum": 1],
+                    "end_line": ["type": "integer", "minimum": 1],
+                    "max_characters": ["type": "integer", "minimum": 1, "maximum": .int(config.maxNoteCharacters)],
+                ], required: ["path"]))
+    ) { input in
+        let arguments = try ToolArguments(input, allowed: ["path", "start_line", "end_line", "max_characters"])
+        let path = try config.access.normalizedPath(try arguments.requiredString("path"))
+        let start = try arguments.int("start_line", in: 1...Int.max) ?? 1
+        let end = try arguments.int("end_line", in: 1...Int.max)
+        let budget =
+            try arguments.int("max_characters", in: 1...config.maxNoteCharacters) ?? config.defaultNoteCharacters
+        if let end, end < start { throw ToolError("'end_line' must not be before 'start_line'.") }
+
+        let text = NoteText.normalized(try config.access.readText(path, maxBytes: config.maxFileBytes))
+        try Task.checkCancellation()
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        if lines.last?.isEmpty == true { lines.removeLast() }
+        if !lines.isEmpty && start > lines.count {
+            throw ToolError("'start_line' is beyond the end of the note (\(lines.count) lines).")
+        }
+        let last = min(end ?? lines.count, lines.count)
+        var taken = start - 1
+        var used = 0
+        var chunk: [Substring] = []
+        while taken < last {
+            let line = lines[taken]
+            if used + line.count + 1 > budget {
+                if chunk.isEmpty {
+                    chunk.append(line.prefix(budget))
+                    taken += 1
+                }
+                break
+            }
+            chunk.append(line)
+            used += line.count + 1
+            taken += 1
+        }
+        var result: [String: JSONValue] = [
+            "path": .string(path), "totalLines": .int(lines.count), "startLine": .int(start),
+            "endLine": .int(taken), "truncated": .bool(taken < last), "text": .string(chunk.joined(separator: "\n")),
+        ]
+        if taken < last { result["nextStartLine"] = .int(taken + 1) }
+        return ToolOutput(JSONValue.object(result).text)
+    }
+}
+
+// MARK: - search_notes
+
+private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
+    AgentTool(
+        spec: ToolSpec(
+            name: "search_notes",
+            description:
+                "Full text search over the titles and bodies of the notes. Case and diacritics do not matter; "
+                + "all words must be in the note, \"quoted words\" are a phrase. Returns path, title and a snippet "
+                + "with the match in **bold**. Locked notes are never searched.",
+            inputSchema: schema(
+                [
+                    "query": ["type": "string", "minLength": 1, "maxLength": 500],
+                    "folder": [
+                        "type": "string", "description": "Only notes in this folder (vault-relative) and below.",
+                    ],
+                    "limit": ["type": "integer", "minimum": 1, "maximum": .int(config.maxResults)],
+                ], required: ["query"]))
+    ) { input in
+        let arguments = try ToolArguments(input, allowed: ["query", "folder", "limit"])
+        let query = try arguments.requiredString("query").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty, query.count <= 500 else { throw ToolError("The query must have 1 to 500 characters.") }
+        let folder = try config.access.normalizedPath(try arguments.string("folder") ?? "")
+        let limit = try arguments.int("limit", in: 1...config.maxResults) ?? min(10, config.maxResults)
+        if !folder.isEmpty && config.access.isHidden(folder, isDirectory: true) {
+            return ToolOutput(JSONValue.object(["results": []]).text)
+        }
+        // Hidden notes are removed after the query, so ask for more until the page is full.
+        var fetch = limit * 2
+        var visible: [SearchHit] = []
+        while true {
+            try Task.checkCancellation()
+            let hits = try await config.index.search(query, limit: fetch, folder: folder.isEmpty ? nil : folder)
+            visible = hits.filter { config.access.canUse($0.note.path) }
+            if visible.count >= limit || hits.count < fetch || fetch >= 500 { break }
+            fetch = min(500, fetch * 3)
+        }
+        let results = visible.prefix(limit).map { hit -> JSONValue in
+            [
+                "path": .string(hit.note.path), "title": .string(hit.note.title),
+                "snippet": .string(snippetText(hit.snippet, limit: config.maxSnippetCharacters)),
+                "modified": .string(hit.note.modified.ISO8601Format()),
+            ]
+        }
+        return ToolOutput(JSONValue.object(["results": .array(Array(results))]).text)
+    }
+}
+
+private func snippetText(_ snippet: Snippet, limit: Int) -> String {
+    var result = ""
+    var position = snippet.text.startIndex
+    for range in snippet.highlights.sorted(by: { $0.lowerBound < $1.lowerBound }) where range.lowerBound >= position {
+        result += snippet.text[position..<range.lowerBound] + "**" + snippet.text[range] + "**"
+        position = range.upperBound
+    }
+    result += snippet.text[position...]
+    return result.count > limit ? String(result.prefix(limit)) + "…" : result
+}
+
+// MARK: - list_tasks
+
+private func listTasksTool(_ config: VaultToolsConfiguration) -> AgentTool {
+    let views = TaskView.allCases.map { JSONValue.string($0.rawValue) }
+    return AgentTool(
+        spec: ToolSpec(
+            name: "list_tasks",
+            description:
+                "Tasks of the vault by view: today, overdue, upcoming, in-progress, no-date, tag, done. "
+                + "Tasks of locked notes are not included. Lines are 1-based.",
+            inputSchema: schema([
+                "view": ["type": "string", "enum": .array(views), "description": "The view (default 'today')."],
+                "folder": ["type": "string", "description": "Only tasks of notes in this folder and below."],
+                "tag": [
+                    "type": "string", "description": "Only tasks with this tag, without '#'. The view 'tag' needs it.",
+                ],
+                "limit": ["type": "integer", "minimum": 1, "maximum": .int(config.maxResults)],
+            ]))
+    ) { input in
+        let arguments = try ToolArguments(input, allowed: ["view", "folder", "tag", "limit"])
+        var view = TaskView.today
+        if let name = try arguments.string("view") {
+            guard let parsed = TaskView(rawValue: name) else {
+                throw ToolError(
+                    "Unknown view '\(name)'. Use: \(TaskView.allCases.map(\.rawValue).joined(separator: ", ")).")
+            }
+            view = parsed
+        }
+        let folder = try config.access.normalizedPath(try arguments.string("folder") ?? "")
+        var tag = try arguments.string("tag")
+        if tag?.hasPrefix("#") == true { tag?.removeFirst() }
+        if view == .tag && (tag ?? "").isEmpty { throw ToolError("The 'tag' view needs the 'tag' argument.") }
+        let limit = try arguments.int("limit", in: 1...config.maxResults) ?? min(20, config.maxResults)
+        guard let context = TaskViewContext(now: config.clock(), timeZone: config.timeZone) else {
+            throw ToolError("The current date is out of range.")
+        }
+        let query = TaskQuery(view: view, folder: folder.isEmpty ? nil : folder, tag: tag)
+        let groups = try await config.index.tasks(query, context: context)
+        var items: [JSONValue] = []
+        for group in groups {
+            for task in group.tasks where config.access.canUse(task.notePath) {
+                items.append(taskJSON(task, group: group.kind))
+            }
+        }
+        let result: [String: JSONValue] = [
+            "today": .string(context.today.description), "total": .int(items.count),
+            "tasks": .array(Array(items.prefix(limit))),
+        ]
+        return ToolOutput(JSONValue.object(result).text)
+    }
+}
+
+private func taskJSON(_ indexed: IndexedTask, group: TaskGroupKind) -> JSONValue {
+    let task = indexed.task
+    let state: String
+    switch task.state {
+    case .open: state = "open"
+    case .inProgress: state = "in-progress"
+    case .done: state = "done"
+    case .cancelled: state = "cancelled"
+    }
+    let label: String
+    switch group {
+    case .overdue: label = "overdue"
+    case .today: label = "today"
+    case .day(let date): label = date.description
+    case .all: label = "all"
+    }
+    var item: [String: JSONValue] = [
+        "path": .string(indexed.notePath), "line": .int(indexed.line + 1), "state": .string(state),
+        "text": .string(task.text), "group": .string(label), "tags": .array(task.tags.map { .string($0) }),
+    ]
+    if let due = task.due { item["due"] = .string(due.date.description + (due.time.map { " \($0)" } ?? "")) }
+    if let priority = task.priority { item["priority"] = .string(["low", "medium", "high"][priority.rawValue - 1]) }
+    if let done = task.completedOn { item["done"] = .string(done.description) }
+    return .object(item)
+}
+
+// MARK: - propose_edit and create_note
+
+private func lineEndings(_ text: String) -> String {
+    text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+}
+
+private func proposeEditTool(_ config: VaultToolsConfiguration) -> AgentTool {
+    AgentTool(
+        spec: ToolSpec(
+            name: "propose_edit",
+            description:
+                "Suggests a change of an existing note: 'old_text' (it must occur exactly once in the note, copy it "
+                + "from read_note) is replaced with 'new_text' (may be empty to delete). Nothing is written: the user "
+                + "sees a diff and approves or rejects it. Make several small suggestions instead of one big one.",
+            inputSchema: schema(
+                [
+                    "path": ["type": "string", "description": "Vault-relative path of an existing note."],
+                    "old_text": ["type": "string", "minLength": 1],
+                    "new_text": ["type": "string"],
+                    "summary": ["type": "string", "description": "One sentence: what the change does and why."],
+                ], required: ["path", "old_text", "new_text", "summary"]))
+    ) { input in
+        let arguments = try ToolArguments(input, allowed: ["path", "old_text", "new_text", "summary"])
+        let path = try config.access.normalizedPath(try arguments.requiredString("path"))
+        let old = lineEndings(try arguments.requiredString("old_text"))
+        let new = lineEndings(try arguments.requiredString("new_text"))
+        let summary = String(try arguments.requiredString("summary").prefix(500))
+        guard !old.isEmpty else { throw ToolError("'old_text' must not be empty.") }
+        guard old != new else { throw ToolError("'old_text' and 'new_text' are the same.") }
+
+        let base = NoteText.normalized(try config.access.readText(path, maxBytes: config.maxFileBytes))
+        var matches = 0
+        var searchRange = base.startIndex..<base.endIndex
+        var found: Range<String.Index>?
+        while let range = base.range(of: old, range: searchRange) {
+            matches += 1
+            found = range
+            if matches > 1 { break }
+            searchRange = range.upperBound..<base.endIndex
+        }
+        guard matches == 1, let found else {
+            throw ToolError(
+                matches == 0
+                    ? "'old_text' was not found in the note. Read the note again and copy the passage exactly."
+                    : "'old_text' occurs more than once. Include more surrounding text to make it unique.")
+        }
+        var proposed = base
+        proposed.replaceSubrange(found, with: new)
+        proposed = NoteText.normalized(proposed)
+        guard proposed.count <= config.maxProposalCharacters else { throw ToolError("The result would be too large.") }
+        let proposal = await config.proposals.add(
+            kind: .edit, path: path, summary: summary, base: base, proposed: proposed)
+        return ToolOutput(
+            "Proposal \(proposal.id.uuidString) recorded. Nothing was written: the user has to approve it.",
+            proposal: proposal)
+    }
+}
+
+private func createNoteTool(_ config: VaultToolsConfiguration) -> AgentTool {
+    AgentTool(
+        spec: ToolSpec(
+            name: "create_note",
+            description:
+                "Suggests a new Markdown note. The path must not exist yet. Nothing is written: the user sees the "
+                + "text and approves or rejects it.",
+            inputSchema: schema(
+                [
+                    "path": ["type": "string", "description": "Vault-relative path ending with '.md'."],
+                    "content": ["type": "string", "description": "The whole Markdown text of the note."],
+                    "summary": ["type": "string", "description": "One sentence: what the note is for."],
+                ], required: ["path", "content", "summary"]))
+    ) { input in
+        let arguments = try ToolArguments(input, allowed: ["path", "content", "summary"])
+        let path = try config.access.normalizedPath(try arguments.requiredString("path"))
+        let content = NoteText.normalized(lineEndings(try arguments.requiredString("content")))
+        let summary = String(try arguments.requiredString("summary").prefix(500))
+        guard AgentNoteAccess.isMarkdown(path), !AgentNoteAccess.isLocked(path) else {
+            throw ToolError("The path must end with '.md'.")
+        }
+        guard config.access.canUse(path) else { throw ToolError("This path is not available to the agent.") }
+        guard !content.isEmpty else { throw ToolError("The content must not be empty.") }
+        guard content.count <= config.maxProposalCharacters else { throw ToolError("The note would be too large.") }
+        do {
+            _ = try config.access.vault.readNote(at: path)
+            throw ToolError("A note with this path already exists. Use propose_edit to change it.")
+        } catch VaultError.notFound {
+            // Free, as it should be.
+        } catch let error as ToolError {
+            throw error
+        } catch {
+            throw ToolError("This path is not available to the agent.")
+        }
+        let proposal = await config.proposals.add(
+            kind: .create, path: path, summary: summary, base: "", proposed: content)
+        return ToolOutput(
+            "Proposal \(proposal.id.uuidString) recorded. Nothing was written: the user has to approve it.",
+            proposal: proposal)
+    }
+}
