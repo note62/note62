@@ -73,7 +73,7 @@ public final class AppModel {
         var fresh: Data?
         if resolved.isStale { fresh = try? bookmarks.make(resolved.url) }
         await open(
-            url: resolved.url, scope: scope, name: name, bookmark: fresh ?? recent.bookmark, welcome: false,
+            scope: scope, name: name, bookmark: fresh ?? recent.bookmark, welcome: false,
             token: token)
     }
 
@@ -95,21 +95,21 @@ public final class AppModel {
             bookmark = nil
         }
         await open(
-            url: url, scope: scope, name: url.lastPathComponent, bookmark: bookmark, welcome: createWelcomeNote,
+            scope: scope, name: url.lastPathComponent, bookmark: bookmark, welcome: createWelcomeNote,
             token: token)
     }
 
-    private func open(url: URL, scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool, token: Int) async {
+    private func open(scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool, token: Int) async {
         let note = welcome ? welcomeNote() : nil
         let result = await Task.detached(priority: .userInitiated) { () -> Result<Vault, OpenFailure> in
             do {
-                let vault = try Vault.open(at: url)
+                let vault = try Vault.open(at: scope.url)
                 // Never overwrite an existing file: an ignore rule can hide notes from the scan.
-                let target = vault.rootURL.appendingPathComponent(note?.fileName ?? "")
-                if let note, try vault.scan().notes.isEmpty,
-                    (try? FileManager.default.attributesOfItem(atPath: target.path)) == nil
-                {
-                    _ = try vault.writeNote(note.text, to: note.fileName)
+                if let note, try vault.scan().notes.isEmpty {
+                    let target = vault.rootURL.appendingPathComponent(note.fileName)
+                    if (try? FileManager.default.attributesOfItem(atPath: target.path)) == nil {
+                        _ = try vault.writeNote(note.text, to: note.fileName)
+                    }
                 }
                 return .success(vault)
             } catch {
