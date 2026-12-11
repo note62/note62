@@ -98,7 +98,7 @@ jobs:
         run: |
           set -e
           swift --version
-          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/LockKit Packages/SyncKit Packages/EditorKit Tools/gen-vault Tools/n62; do
+          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/ViewsKit Packages/LockKit Packages/SyncKit Packages/EditorKit Tools/gen-vault Tools/n62; do
             echo "== $p"
             swift build --package-path "$p"
             swift test --package-path "$p"
