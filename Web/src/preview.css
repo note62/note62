@@ -84,7 +84,7 @@ li.task > ul, li.task > ol { margin-left: 0; }
   border: 1.6px solid var(--n62-text-muted); border-radius: 50%; background: transparent;
   vertical-align: -0.15em; position: relative; cursor: pointer; flex: none;
 }
-.transclusion .task-circle, .tasks-view .task-circle { cursor: default; }
+.transclusion .task-circle { cursor: default; }
 .task-circle[data-state="progress"] { border-color: var(--n62-accent); background: linear-gradient(90deg, var(--n62-accent) 50%, transparent 50%); }
 .task-circle[data-state="done"] { border-color: var(--n62-accent); background: var(--n62-accent); }
 .task-circle[data-state="done"]::after { content: ""; position: absolute; left: 0.3em; top: 0.1em; width: 0.28em; height: 0.52em; border: solid var(--n62-background); border-width: 0 2px 2px 0; transform: rotate(45deg); }
@@ -95,6 +95,12 @@ li.task-cancelled { text-decoration: line-through; }
 .chip-date.overdue { color: var(--n62-danger); background: color-mix(in srgb, var(--n62-danger) 12%, transparent); }
 .chip-priority { color: #b25e00; font-weight: 700; }
 .tasks-block { border: 1px dashed var(--n62-border); border-radius: 8px; padding: 0.4em 1em; color: var(--n62-text-muted); margin: 1em 0; }
+.tasks-block .tasks-view { margin: 0.2em 0; padding-left: 0; }
+.tasks-block li.task { margin-left: 0; color: var(--n62-text); line-height: 1.7; }
+.tasks-block li.task-done, .tasks-block li.task-cancelled { color: var(--n62-text-muted); }
+.tasks-group { margin-top: 0.5em; font-size: 0.82em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.tasks-error { color: var(--n62-danger); margin: 0.4em 0; }
+.task-note { margin-left: 0.4em; font-size: 0.82em; }
 
 /* callouts */
 .callout { --c: #0a84ff; margin: 1em 0; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); background: color-mix(in srgb, var(--c) 9%, transparent); overflow: hidden; color: var(--n62-text); }
