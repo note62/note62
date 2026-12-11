@@ -37,7 +37,7 @@ public struct ThemeOption: Sendable, Equatable {
     /// An entry of a `select` option.
     public struct Choice: Sendable, Equatable {
         public var id: String
-        public var label: String
+        public var label: ThemeText
     }
 
     public enum Kind: Sendable, Equatable {
@@ -51,7 +51,7 @@ public struct ThemeOption: Sendable, Equatable {
 
     /// Letters and digits, starting with a letter (`chromeAmount`).
     public var id: String
-    public var label: String
+    public var label: ThemeText
     public var kind: Kind
 
     /// The value used until the user changes it.
@@ -161,7 +161,7 @@ enum ThemeOptionParser {
         return id
     }
 
-    private static func parseLabel(_ value: JSONValue?, path: String, issues: inout Issues) -> String? {
+    private static func parseLabel(_ value: JSONValue?, path: String, issues: inout Issues) -> ThemeText? {
         guard case .string(let label)? = value, !label.isEmpty, label.count <= 100 else {
             issues.add(path, "expected a non-empty string of at most 100 characters")
             return nil
@@ -170,7 +170,7 @@ enum ThemeOptionParser {
             issues.add(path, "must not contain control characters")
             return nil
         }
-        return label
+        return .literal(label)
     }
 
     private static func number(_ value: JSONValue?, path: String, issues: inout Issues) -> Double? {

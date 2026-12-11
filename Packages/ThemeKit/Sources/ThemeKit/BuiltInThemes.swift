@@ -5,7 +5,7 @@ extension Theme {
     /// same validating code as user themes.
     public static let note62: Theme = {
         do {
-            return try ThemeParser.parse(Data(BuiltInThemeSources.note62.utf8), base: nil)
+            return try ThemeParser.parse(Data(BuiltInThemeSources.note62.utf8), base: nil).localizingBuiltIn()
         } catch {
             fatalError("Built-in theme note62 is invalid: \(error)")
         }
@@ -22,10 +22,25 @@ extension Theme {
 
     private static func builtIn(_ source: String) -> Theme {
         do {
-            return try Theme(json: Data(source.utf8))
+            return try Theme(json: Data(source.utf8)).localizingBuiltIn()
         } catch {
             fatalError("A built-in theme is invalid: \(error)")
         }
+    }
+}
+
+extension Theme {
+    /// A built-in theme whose option labels (written in its source as localization keys) are
+    /// `ThemeText.localized`, and whose name is translated through `localizedName`.
+    fileprivate func localizingBuiltIn() -> Theme {
+        let translated = options.map { option -> ThemeOption in
+            var copy = option
+            if case .literal(let key) = option.label { copy.label = .localized(key: key) }
+            return copy
+        }
+        return Theme(
+            id: id, name: name, version: version, author: author, appearances: appearances, fonts: fonts,
+            options: translated, tokens: tokens, resolved: resolvedTokens, nameKey: "theme.name." + id)
     }
 }
 
@@ -113,11 +128,11 @@ enum BuiltInThemeSources {
           },
           "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" },
           "options": [
-            { "id": "tintedChrome", "label": "Tónovaný rámec", "type": "toggle", "default": true },
-            { "id": "chromeAmount", "label": "Síla tónování", "type": "slider", "min": 0, "max": 0.3, "default": 0.1 },
-            { "id": "boldFolders", "label": "Tučné složky", "type": "toggle", "default": true },
-            { "id": "dimFolders", "label": "Ztlumené složky", "type": "folders", "default": [] },
-            { "id": "headingRule", "label": "Linka pod H1 a H2", "type": "toggle", "default": true }
+            { "id": "tintedChrome", "label": "theme.option.tintedChrome", "type": "toggle", "default": true },
+            { "id": "chromeAmount", "label": "theme.option.chromeAmount", "type": "slider", "min": 0, "max": 0.3, "default": 0.1 },
+            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": true },
+            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
+            { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": true }
           ]
         }
         """#
@@ -125,7 +140,7 @@ enum BuiltInThemeSources {
     static let paper = #"""
         {
           "id": "paper",
-          "name": "Papír",
+          "name": "Paper",
           "version": "1.0.0",
           "author": "Note62",
           "appearances": ["light", "dark"],
@@ -149,8 +164,8 @@ enum BuiltInThemeSources {
           },
           "fonts": { "editor": "system-serif", "preview": "system-serif" },
           "options": [
-            { "id": "boldFolders", "label": "Tučné složky", "type": "toggle", "default": false },
-            { "id": "headingRule", "label": "Linka pod H1 a H2", "type": "toggle", "default": false }
+            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
+            { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": false }
           ]
         }
         """#
@@ -158,7 +173,7 @@ enum BuiltInThemeSources {
     static let highContrast = #"""
         {
           "id": "high-contrast",
-          "name": "Vysoký kontrast",
+          "name": "High contrast",
           "version": "1.0.0",
           "author": "Note62",
           "appearances": ["light", "dark"],
@@ -209,7 +224,7 @@ enum BuiltInThemeSources {
             }
           },
           "options": [
-            { "id": "boldFolders", "label": "Tučné složky", "type": "toggle", "default": true }
+            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": true }
           ]
         }
         """#

@@ -20,10 +20,21 @@ public struct Theme: Sendable, Equatable {
     /// Tokens of each declared appearance after merging with the default theme: always complete.
     let tokens: [Appearance: TokenSet]
     private let resolvedBase: [Appearance: ResolvedTokens]
+    /// The localization key of the name of a built-in theme; `nil` for user themes.
+    let nameKey: String?
+
+    var resolvedTokens: [Appearance: ResolvedTokens] { resolvedBase }
+
+    /// The name to show: translated for the built-in themes, the `name` of `theme.json` for user themes.
+    public func localizedName(languages: [String] = Locale.preferredLanguages) -> String {
+        guard let nameKey else { return name }
+        return ThemeText.localized(key: nameKey).resolved(languages: languages)
+    }
 
     init(
         id: String, name: String, version: String, author: String?, appearances: [Appearance], fonts: ThemeFonts,
-        options: [ThemeOption], tokens: [Appearance: TokenSet], resolved: [Appearance: ResolvedTokens]
+        options: [ThemeOption], tokens: [Appearance: TokenSet], resolved: [Appearance: ResolvedTokens],
+        nameKey: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -34,6 +45,7 @@ public struct Theme: Sendable, Equatable {
         self.options = options
         self.tokens = tokens
         self.resolvedBase = resolved
+        self.nameKey = nameKey
     }
 
     /// Reads and validates a `theme.json`. Tokens the theme does not define come from the default theme `note62`.
