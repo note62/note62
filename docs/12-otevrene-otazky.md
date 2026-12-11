@@ -4,7 +4,7 @@
 
 | # | Otázka | Návrh |
 | --- | --- | --- |
-| 1 | Cenový model: zdarma / jednorázová platba / předplatné / zdarma + placené funkce (sync, agent) | Note62 nemá serverové náklady (sync jde přes iCloud nebo vlastní úložiště uživatele), takže dává smysl jednorázová platba nebo zdarma |
+| 1 | Cenový model: zdarma / jednorázová platba / předplatné / zdarma + placené funkce (sync, agent) – **směr:** základní verze zdarma (web i Mac App Store) a Pro s předplatným z webu, podrobnosti otevřené v [11](11-distribuce.md#cenový-model-směr-podrobnosti-otevřené) | Note62 nemá serverové náklady (sync jde přes iCloud nebo vlastní úložiště uživatele), takže dává smysl jednorázová platba nebo zdarma |
 | 2 | Úkoly: přidat „kdy začít“ (odložení do určitého dne)? | zatím ne |
 | 3 | Opakování od dokončení (`every 2 weeks!`)? | ano, hodí se pro údržbu (výměna filtru, zálivka) |
 | 4 | Historie verzí jen lokálně, nebo synchronizovaná? | jen lokálně |
@@ -15,7 +15,7 @@
 | 9 | Písmo UI: Inter, nebo systémové SF Pro | SF Pro pro UI (nativní vzhled), Inter jen na webu a v logu – ke zvážení proti GUI návrhu |
 | 10 | Export celé složky jako statický web | později |
 | 11 | Apple Watch | později |
-| 12 | Vzdálený agent pro iOS: vlastní kopie vaultu na serveru, nebo vše přes ACP `fs` a MCP v telefonu | rozhodne prototyp |
+| 12 | Vzdálený agent pro iOS: vlastní kopie vaultu na serveru, nebo vše přes ACP `fs` a MCP v telefonu | rozhodne prototyp; MCP je v každém případě jen lokální (aplikace nebo `note62d` uživatele), bez cloudového prostředníka – **rozhodnuto** |
 | 13 | Stejné bundle ID pro obě Mac verze? | ověřit dopad na CloudKit a App Group |
 | 14 | ~~Headless: jak se dostane k vaultu?~~ | **rozhodnuto:** `note62d` je WebDAV sync server, sync přes WebDAV je primární ([06](06-sync.md), [13](13-headless.md)) |
 | 15 | Headless: smí agent přes MCP zapisovat rovnou, nebo jen návrhy do Inboxu? | rovnou, s historií verzí a auditním logem; tokeny read/write |

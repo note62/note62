@@ -14,7 +14,7 @@ Návrh hlavního okna pro Mac: [Note62 – macOS GUI (canvas)](https://claude.ai
 ### Okno
 
 - Tři sloupce: levý panel (240 pt), střed, panel agenta (340 pt, skrývatelný ⌘⇧A). Implementace: `NavigationSplitView` (levý panel + střed) s `.inspector` pro panel agenta. Pod nimi běží `NSSplitViewController`, takže okno má sjednocenou lištu, přepínač panelu, šířky sloupců i obnovu stavu jako nativní okno, a stejný kód jde použít na iPadu. Vlastní `NSSplitViewController` přijde, až bude potřeba něco, co SwiftUI nenabídne (například karty nad editorem).
-- Horní lišta sjednocená s titulkem okna: skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (⇧⌘F), přepínač Editor / Náhled / Vedle sebe, stav synchronizace, tlačítko Agent.
+- Horní lišta sjednocená s titulkem okna: skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (⌘K), přepínač Editor / Náhled / Vedle sebe, stav synchronizace, tlačítko Agent.
 - Vlastní karty nad editorem (ne systémové karty oken). Klik v levém panelu nahradí aktuální kartu, pokud není připnutá, ⌘-klik otevře novou kartu.
 - Více oken (⌘⇧N nové okno) a poznámka v samostatném okně (dvojklik na kartu).
 - Režim soustředění (⌃⌘F): skryje panely, celá obrazovka, jen editor.
@@ -42,7 +42,7 @@ Přepínatelné záložky: **Agent**, **Zpětné odkazy**, **Osnova**, **Vlastno
 ### Rychlé otevření a hledání
 
 - **⌘O Rychlé otevření:** fuzzy hledání názvů a aliasů, nedávné nahoře. Enter otevře v aktivní kartě, ⌘Enter otevře v nové kartě (poznámka, kterou už má otevřenou nějaká karta, se jen aktivuje), když nic neodpovídá, Enter vytvoří novou poznámku.
-- **⇧⌘F Hledání ve vaultu:** fulltext přes FTS5 s operátory `tag:`, `path:`, `task:`, uvozovky pro frázi. Výsledky s úryvky. Enter otevře poznámku na řádku prvního výskytu.
+- **⌘K Hledání ve vaultu:** fulltext přes FTS5 s operátory `tag:`, `path:`, `task:`, uvozovky pro frázi. Výsledky s úryvky. Enter otevře poznámku na řádku prvního výskytu.
 - **⌘⇧P Paleta příkazů:** všechny příkazy aplikace s jejich zkratkami.
 
 Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteView`) jsou plovoucí okna přes hlavní okno, logika je ve view modelech v `SharedUI` (`QuickOpenModel`, `VaultSearchModel`, `CommandPaletteModel`).
@@ -51,7 +51,7 @@ Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteV
 - **Rychlé otevření:** každé slovo dotazu se musí shodovat (podřetězec nebo písmena za sebou) s názvem, aliasem nebo cestou, bez ohledu na velikost písmen a diakritiku. Pořadí: přesný název, začátek názvu, začátek slova, ostatní; nedávno otevřené poznámky (pamatují se pro každý vault) mají malý náskok a při prázdném dotazu jsou nahoře. Když nic nevyhovuje, Enter vytvoří poznámku s názvem podle dotazu ve složce vybrané položky.
 - **Hledání:** operátory `tag:` a `path:` zužují výsledky (samotné operátory vypíšou odpovídající poznámky), `task:` zatím chybí. Řádek výskytu se určuje při otevření z textu poznámky (první řádek s nejvíce slovy dotazu), editor ho označí a odroluje na něj.
 - **Paleta příkazů:** příkazy, které jdou v daném okamžiku spustit, s jejich zkratkami; naposledy použité nahoře. ⌘N (nová poznámka) vytvoří „Bez názvu“ ve složce vybrané položky.
-- Zatím chybí: ⌘Enter v hledání ve vaultu (v rychlém otevření funguje), živý náhled výsledku hledání, zkratka ⌘K (kolize s vložením odkazu v editoru, viz [03](03-editor.md); do rozhodnutí se nepoužívá).
+- Zatím chybí: ⌘Enter v hledání ve vaultu (v rychlém otevření funguje), živý náhled výsledku hledání.
 
 ![Hledání ve vaultu](screenshots/f2-4-hledani-ve-vaultu.jpg)
 ![Rychlé otevření podle aliasu](screenshots/f2-4-rychle-otevreni.jpg)
@@ -64,7 +64,8 @@ Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteV
 | ⌘N / ⌘⇧N | nová poznámka / nové okno |
 | ⌘⇧O | otevřít složku s vaultem |
 | ⌘O | rychlé otevření |
-| ⌘⇧F | hledání ve vaultu |
+| ⌘K | hledání ve vaultu |
+| ⇧⌘K | v editoru vložení odkazu (viz [03](03-editor.md)) |
 | ⌘⇧P | paleta příkazů |
 | ⌘D | dnešní denní poznámka |
 | ⌘E / ⌘⇧E | editor ↔ náhled / vedle sebe |

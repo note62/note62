@@ -129,6 +129,49 @@ private func makeController(
         _ = controller
     }
 
+    @Test func aKeyThatOnlyMovesTheSelectionIsNotAnEdit() {
+        let table = "| a | b |\n| - | - |\n| c | d |"
+        let (controller, session, _, _) = makeController(table, selection: NSRange(location: 2, length: 0))
+        #expect(controller.textView(controller.textView, doCommandBy: #selector(NSResponder.insertTab(_:))))
+        #expect(controller.textView.selectedRange() == NSRange(location: 6, length: 1))
+        #expect(!session.isDirty)
+        // A closing bracket typed in front of the completed one only jumps over it.
+        let (second, secondSession, _, _) = makeController("(a)", selection: NSRange(location: 2, length: 0))
+        let allowed = second.textView(
+            second.textView, shouldChangeTextIn: NSRange(location: 2, length: 0), replacementString: ")")
+        #expect(!allowed)
+        #expect(second.textView.selectedRange() == NSRange(location: 3, length: 0))
+        #expect(second.textView.string == "(a)")
+        #expect(!secondSession.isDirty)
+    }
+
+    @Test func anotherSessionForTheSameViewTakesOver() {
+        let (controller, first, _, _) = makeController("one")
+        controller.textView.insertText("!", replacementRange: NSRange(location: 3, length: 0))
+        let second = EditorSession(text: "two", clock: ManualClock())
+        controller.use(second)
+        #expect(controller.textView.string == "two")
+        #expect(!second.isDirty)
+        controller.textView.insertText("?", replacementRange: NSRange(location: 3, length: 0))
+        #expect(second.isDirty)
+        // The first session keeps what its view had.
+        let again = StringBuffer()
+        first.attach(again)
+        #expect(again.text == "one!")
+        #expect(first.isDirty)
+    }
+
+    @Test func aNewLineWidthMovesTheInsets() {
+        let (controller, _, _, _) = makeController("text")
+        controller.textView.setFrameSize(NSSize(width: 2000, height: 600))
+        let narrow = controller.textView.textContainerInset.width
+        #expect(narrow > 24)
+        var configuration = EditorConfiguration()
+        configuration.lineWidth = nil
+        controller.update(configuration: configuration, appearance: .light)
+        #expect(controller.textView.textContainerInset.width == 24)
+    }
+
     @Test func anUnknownShortcutIsNotHandled() {
         let (controller, _, _, _) = makeController("word")
         #expect(controller.textView.shortcutHandler?(KeyChord("q", .command)) == false)
