@@ -43,12 +43,16 @@ extension SyncEngine {
                 else { continue }
                 do { try await local.move(from: localName(old), to: new) } catch { return false }
                 guard let info = try await local.stat(new) else { return false }
+                // The file was hashed before the move: verify what was really moved (as `detectRemoteMoves` does),
+                // or an edit in between would be recorded under the old hash and never uploaded.
+                let verified = (try? await local.read(new)).map { ContentHash.sha256Hex($0) == base.hash } ?? false
                 localInfos[old] = nil
                 localNames[old] = nil
                 localInfos[new] = info
                 localHashes[old] = nil
-                localHashes[new] = base.hash
-                try await finishRename(from: old, to: new, base: base, info: info, version: version, racy: false)
+                localHashes[new] = verified ? base.hash : nil
+                try await finishRename(
+                    from: old, to: new, base: base, info: info, version: version, racy: false, verified: verified)
                 return true
             case (.present(let version, let hash), .absent) where newLocal && !oldLocal:
                 guard Self.unchanged(base, version: version, hash: hash),
@@ -64,7 +68,7 @@ extension SyncEngine {
                 // A server that changes the version on `MOVE` is not trusted: the old version stays in the entry.
                 let kept = RemoteVersion.same(moved.version, base.remoteVersion) ? moved.version : base.remoteVersion
                 try await finishRename(
-                    from: old, to: new, base: base, info: info, version: kept, racy: moved.isRacy)
+                    from: old, to: new, base: base, info: info, version: kept, racy: moved.isRacy, verified: true)
                 return true
             default:
                 continue
@@ -75,14 +79,18 @@ extension SyncEngine {
 
     // swiftlint:disable:next function_parameter_count
     private func finishRename(
-        from old: String, to new: String, base: SyncBaseEntry, info: LocalFileInfo, version: String, racy: Bool
+        from old: String, to new: String, base: SyncBaseEntry, info: LocalFileInfo, version: String, racy: Bool,
+        verified: Bool
     ) async throws {
         state.entries[old] = nil
+        // Content that is not the recorded one makes the size and time of the entry unmatchable: the file is
+        // hashed again and goes through the normal decision (an edited file is uploaded).
         state.entries[new] = SyncBaseEntry(
-            hash: base.hash, size: info.size, modified: info.modified, remoteVersion: version, recordedAt: clock(),
-            remoteRacy: racy)
+            hash: base.hash, size: verified ? info.size : -1, modified: verified ? info.modified : -1,
+            remoteVersion: version, recordedAt: clock(), remoteRacy: racy)
         try await countOperation()
         handled.insert(old)
+        guard verified else { return }
         handled.insert(new)
         report.moved.append(.init(from: old, to: new))
     }

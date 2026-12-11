@@ -34,6 +34,14 @@ public protocol SyncLocalStore: Sendable {
     func move(from source: String, to destination: String) async throws
     /// Moves the file into the vault trash (recoverable).
     func trash(_ path: String) async throws
+    /// Whether the store leaves `path` out of its scans on purpose (the vault's ignore rules). The engine then
+    /// does not decide anything about it: an ignored file is neither uploaded, downloaded nor deleted, and a file
+    /// that was synchronized before it was ignored is not taken for a deleted one.
+    func isIgnored(_ path: String) -> Bool
+}
+
+extension SyncLocalStore {
+    public func isIgnored(_ path: String) -> Bool { false }
 }
 
 /// ``SyncLocalStore`` over a ``Vault``: scanning, moves and the trash are the vault's, bytes are written atomically
@@ -117,5 +125,9 @@ public struct VaultLocalStore: SyncLocalStore {
 
     public func trash(_ path: String) async throws {
         try vault.moveToTrash(path)
+    }
+
+    public func isIgnored(_ path: String) -> Bool {
+        vault.isExcluded(path, isDirectory: false)
     }
 }

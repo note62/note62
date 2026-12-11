@@ -142,7 +142,11 @@ public actor S3Adapter: SyncAdapter {
         if current.size != Int64(data.count) || (current.contentHash.map { $0 != hash } ?? false) {
             throw SyncAdapterError.preconditionFailed(path)
         }
-        return current
+        // Only the hash written with the object proves that the version belongs to these bytes; an object without
+        // it (replaced by a client that does not write it) may be someone else's: untrusted until read.
+        var verified = current
+        if current.contentHash != hash { verified.isRacy = true }
+        return verified
     }
 
     public func move(from source: String, to destination: String) async throws -> RemoteFileInfo {

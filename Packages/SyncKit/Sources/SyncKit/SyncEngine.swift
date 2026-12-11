@@ -108,6 +108,7 @@ public actor SyncEngine {
         operationsSinceSave = 0
         try await scanLocal()
         let listing = try await listRemote()
+        excludeIgnoredPaths()
         try await resolveCaseGroups()
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()
@@ -182,6 +183,13 @@ public actor SyncEngine {
         if missing >= 10 && missing * 2 >= known {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
         }
+    }
+
+    /// Paths the local store ignores on purpose are not decided about, whatever the base and the server say.
+    private func excludeIgnoredPaths() {
+        var known = Set(state.entries.keys)
+        known.formUnion(remoteView.entries.keys)
+        for path in known where local.isIgnored(path) { skippedPaths.insert(path) }
     }
 
     /// A local scan that lacks most of the known files is more likely an unmounted or emptied folder than a user
