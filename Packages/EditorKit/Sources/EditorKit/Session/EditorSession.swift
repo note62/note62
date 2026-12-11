@@ -1,0 +1,261 @@
+import Foundation
+
+/// The text of an editor as the session sees it. The platform text view implements it; tests use a string.
+@MainActor
+public protocol EditorBuffer: AnyObject {
+    /// The whole current text.
+    var text: String { get }
+    /// Replaces a part of the text by program (a merged change from disk), not as an edit of the user: the
+    /// selection moves with it and the session is not told about an edit.
+    func replace(_ range: NSRange, with replacement: String)
+    /// Replaces the whole text (a note was opened) and forgets the undo history.
+    func load(_ text: String)
+}
+
+/// A request to write the note: the app writes `text` to the file and answers with `didSave(_:)`.
+public struct SaveRequest: Sendable, Equatable {
+    public enum Reason: Sendable, Equatable {
+        /// The debounce ran out, or the text did not stop changing for too long.
+        case autosave
+        /// `flush()`: the window loses focus or closes.
+        case flush
+    }
+
+    public let text: String
+    /// Counts the edits; a request is up to date while it equals `EditorSession.revision`.
+    public let revision: Int
+    public let reason: Reason
+}
+
+/// The three versions of a note when a change on disk meets unsaved changes in the editor.
+public struct ExternalConflict: Sendable, Equatable {
+    /// The text the editor was opened or last saved with.
+    public let base: String
+    /// The text in the editor.
+    public let local: String
+    /// The text on disk now.
+    public let disk: String
+}
+
+/// What `EditorSession.externalChange(_:)` did.
+public enum ExternalChangeResult: Sendable, Equatable {
+    /// The disk has the text the editor knows (the echo of its own write, or the same text).
+    case unchanged
+    /// The editor had no unsaved changes: the new text is in the buffer, `TextDiff` is what changed.
+    case merged(TextDiff)
+    /// Unsaved changes and a different text on disk: nothing was changed, saving is paused until
+    /// `resolveConflict(_:)`.
+    case conflict(ExternalConflict)
+}
+
+public enum ConflictResolution: Sendable, Equatable {
+    /// The editor text wins; the next save overwrites the disk.
+    case keepLocal
+    /// The disk text replaces the editor text.
+    case useDisk
+}
+
+/// What the app is told about.
+public enum EditorEvent: Sendable, Equatable {
+    case dirtyChanged(Bool)
+    case saveRequested(SaveRequest)
+    case externalChangeMerged(TextDiff)
+    case conflictDetected(ExternalConflict)
+}
+
+/// The model of one open note: whether it has unsaved changes, when to save, and what to do with a change on
+/// disk. It does not write files (docs/01: the app does that through `VaultKit`); it asks with
+/// `EditorEvent.saveRequested` and learns the result with `didSave(_:)`.
+@MainActor
+public final class EditorSession {
+    /// Called for every event. Set it before the editor shows.
+    public var onEvent: ((EditorEvent) -> Void)?
+
+    /// The text the editor is opened with; the buffer gets it when it is attached.
+    public private(set) var initialText: String
+    /// The text of the file as far as the editor knows: the text it was opened or last saved with, or the
+    /// last text merged from disk.
+    public private(set) var baseline: String
+    public private(set) var isDirty = false
+    /// Counts the edits of the user.
+    public private(set) var revision = 0
+    /// Set from the detection of a conflict until `resolveConflict(_:)`; no autosave meanwhile.
+    public private(set) var conflict: ExternalConflict?
+    /// The selection of the text view, for the outline, the status bar and the like.
+    public internal(set) var selection = NSRange(location: 0, length: 0)
+
+    private weak var buffer: (any EditorBuffer)?
+    private let autosaveDelay: Duration
+    private let maxDelay: Duration
+    private let clock: any Clock<Duration>
+    private var debounceTask: Task<Void, Never>?
+    private var maxWaitTask: Task<Void, Never>?
+    private var inFlight: SaveRequest?
+    private var flushAfterSave = false
+
+    /// - Parameters:
+    ///   - autosaveDelay: how long after the last edit the note is saved.
+    ///   - maxDelay: the longest a note stays unsaved while the user keeps typing.
+    public init(
+        text: String, autosaveDelay: Duration = .seconds(1), maxDelay: Duration = .seconds(10),
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
+        initialText = text
+        baseline = text
+        self.autosaveDelay = autosaveDelay
+        self.maxDelay = maxDelay
+        self.clock = clock
+    }
+
+    /// Connects the text view; it shows `initialText`.
+    public func attach(_ buffer: any EditorBuffer) {
+        self.buffer = buffer
+        buffer.load(initialText)
+    }
+
+    /// Opens other content in the same editor (the file was replaced, or another note is shown).
+    public func open(text: String) {
+        cancelTimers()
+        initialText = text
+        baseline = text
+        inFlight = nil
+        conflict = nil
+        flushAfterSave = false
+        setDirty(false)
+        buffer?.load(text)
+    }
+
+    // MARK: Edits and saving
+
+    /// The platform calls this after every edit of the user.
+    public func userDidEdit() {
+        revision += 1
+        if !isDirty {
+            setDirty(true)
+            startMaxWait()
+        }
+        if conflict == nil { scheduleAutosave() }
+    }
+
+    /// Saves now when there are unsaved changes (the window loses focus, the note closes, ⌘S).
+    public func flush() {
+        requestSave(.flush)
+    }
+
+    /// The app wrote `request` to disk.
+    public func didSave(_ request: SaveRequest) {
+        baseline = request.text
+        if inFlight == request { inFlight = nil }
+        if request.revision == revision {
+            cancelTimers()
+            setDirty(false)
+        } else if isDirty, conflict == nil {
+            scheduleAutosave()
+        }
+        if flushAfterSave {
+            flushAfterSave = false
+            requestSave(.flush)
+        }
+    }
+
+    /// The app could not write `request`. The changes stay unsaved and the save is tried again.
+    public func saveFailed(_ request: SaveRequest) {
+        if inFlight == request { inFlight = nil }
+        flushAfterSave = false
+        if isDirty, conflict == nil { scheduleAutosave() }
+    }
+
+    private func requestSave(_ reason: SaveRequest.Reason) {
+        guard isDirty, conflict == nil, let buffer else { return }
+        guard inFlight == nil else {
+            // The write in progress is not the latest text: save once more when it finishes.
+            if reason == .flush { flushAfterSave = true }
+            return
+        }
+        debounceTask?.cancel()
+        maxWaitTask?.cancel()
+        let request = SaveRequest(text: buffer.text, revision: revision, reason: reason)
+        inFlight = request
+        onEvent?(.saveRequested(request))
+    }
+
+    private func scheduleAutosave() {
+        debounceTask?.cancel()
+        let delay = autosaveDelay
+        let clock = clock
+        debounceTask = Task { [weak self] in
+            guard (try? await clock.sleep(for: delay)) != nil, !Task.isCancelled else { return }
+            self?.requestSave(.autosave)
+        }
+    }
+
+    private func startMaxWait() {
+        maxWaitTask?.cancel()
+        let delay = maxDelay
+        let clock = clock
+        maxWaitTask = Task { [weak self] in
+            guard (try? await clock.sleep(for: delay)) != nil, !Task.isCancelled else { return }
+            self?.requestSave(.autosave)
+        }
+    }
+
+    private func cancelTimers() {
+        debounceTask?.cancel()
+        maxWaitTask?.cancel()
+        debounceTask = nil
+        maxWaitTask = nil
+    }
+
+    private func setDirty(_ value: Bool) {
+        guard isDirty != value else { return }
+        isDirty = value
+        onEvent?(.dirtyChanged(value))
+    }
+
+    // MARK: Changes on disk
+
+    /// The app read a file that changed outside the editor. Without unsaved changes the new text goes into the
+    /// buffer (as the smallest replacement, so the caret stays), with them it is a conflict.
+    @discardableResult
+    public func externalChange(_ disk: String) -> ExternalChangeResult {
+        // The echo of our own write, or nothing new.
+        if disk == baseline || disk == inFlight?.text { return .unchanged }
+        let local = buffer?.text ?? baseline
+        if disk == local {
+            baseline = disk
+            if inFlight == nil { cancelTimers() }
+            setDirty(false)
+            return .unchanged
+        }
+        if !isDirty {
+            let diff =
+                TextDiff.between(local, disk) ?? TextDiff(range: NSRange(location: 0, length: 0), replacement: "")
+            buffer?.replace(diff.range, with: diff.replacement)
+            baseline = disk
+            onEvent?(.externalChangeMerged(diff))
+            return .merged(diff)
+        }
+        let found = ExternalConflict(base: baseline, local: local, disk: disk)
+        conflict = found
+        cancelTimers()
+        onEvent?(.conflictDetected(found))
+        return .conflict(found)
+    }
+
+    /// Settles a conflict. Saving continues afterwards.
+    public func resolveConflict(_ resolution: ConflictResolution) {
+        guard let found = conflict else { return }
+        conflict = nil
+        baseline = found.disk
+        switch resolution {
+        case .keepLocal:
+            scheduleAutosave()
+            startMaxWait()
+        case .useDisk:
+            let current = buffer?.text ?? found.local
+            if let diff = TextDiff.between(current, found.disk) { buffer?.replace(diff.range, with: diff.replacement) }
+            cancelTimers()
+            setDirty(false)
+        }
+    }
+}
