@@ -1,0 +1,254 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// Bookmark service that stores the path as "bookmark data" and can report a bookmark as stale or broken.
+final class FakeBookmarks: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _stale = false
+    private var _broken = false
+    private var _made = 0
+
+    var stale: Bool {
+        get { lock.withLock { _stale } }
+        set { lock.withLock { _stale = newValue } }
+    }
+    var broken: Bool {
+        get { lock.withLock { _broken } }
+        set { lock.withLock { _broken = newValue } }
+    }
+    var made: Int { lock.withLock { _made } }
+
+    var service: BookmarkService {
+        BookmarkService(
+            make: { [self] url in
+                let number = lock.withLock { () -> Int in
+                    _made += 1
+                    return _made
+                }
+                return Data("bookmark\(number):\(url.path)".utf8)
+            },
+            resolve: { [self] data in
+                if broken { throw CocoaError(.fileReadCorruptFile) }
+                let text = String(bytes: data, encoding: .utf8) ?? ""
+                let path = String(text.drop { $0 != ":" }.dropFirst())
+                return (URL(fileURLWithPath: path, isDirectory: true), stale)
+            }
+        )
+    }
+}
+
+@MainActor
+@Suite struct AppModelTests {
+    private let welcome = WelcomeNote(fileName: "Welcome.md", text: "# Welcome\n")
+
+    private func makeModel(
+        store: InMemoryVaultStore = InMemoryVaultStore(), bookmarks: FakeBookmarks = FakeBookmarks()
+    ) -> AppModel {
+        AppModel(
+            store: store, bookmarks: bookmarks.service, welcomeNote: { [welcome] in welcome },
+            watcherBackend: .polling(interval: 0.1))
+    }
+
+    @Test func startsOnWelcomeScreenWithoutLastVault() async {
+        let model = makeModel()
+        await model.restoreLastVault()
+        #expect(model.session == nil)
+        #expect(model.failure == nil)
+    }
+
+    @Test func openingFolderRemembersItAndRestoresIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md")
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+
+        let first = makeModel(store: store, bookmarks: bookmarks)
+        await first.open(folder: folder.url)
+        let session = try #require(first.session)
+        #expect(session.root.item(at: "a.md") != nil)
+        #expect(store.recents.count == 1)
+        #expect(store.lastVaultID == session.vault.id)
+        #expect(store.recents.first?.name == folder.url.lastPathComponent)
+        first.shutdown()
+
+        // A new window restores the last vault from the stored bookmark.
+        let second = makeModel(store: store, bookmarks: bookmarks)
+        await second.restoreLastVault()
+        let restored = try #require(second.session)
+        #expect(restored.vault.id == session.vault.id)
+        #expect(restored.root.item(at: "a.md") != nil)
+        second.shutdown()
+    }
+
+    @Test func staleBookmarkIsRefreshed() async throws {
+        let folder = try TempFolder()
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+        let model = makeModel(store: store, bookmarks: bookmarks)
+        await model.open(folder: folder.url)
+        model.closeVault()
+        #expect(bookmarks.made == 1)
+        let before = try #require(store.recents.first).bookmark
+
+        bookmarks.stale = true
+        await model.open(recent: try #require(model.recents.first))
+        #expect(model.session != nil)
+        #expect(bookmarks.made == 2)
+        let after = try #require(store.recents.first).bookmark
+        #expect(after != before)
+        #expect(String(bytes: after, encoding: .utf8)?.hasPrefix("bookmark2:") == true)
+        model.shutdown()
+    }
+
+    @Test func unresolvableBookmarkShowsFailureAndKeepsEntry() async throws {
+        let folder = try TempFolder()
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+        let model = makeModel(store: store, bookmarks: bookmarks)
+        await model.open(folder: folder.url)
+        model.shutdown()
+
+        let again = makeModel(store: store, bookmarks: bookmarks)
+        bookmarks.broken = true
+        await again.restoreLastVault()
+        #expect(again.session == nil)
+        #expect(again.failure == .bookmarkUnresolvable(name: folder.url.lastPathComponent))
+        #expect(again.recents.count == 1)
+    }
+
+    @Test func missingFolderShowsFailure() async throws {
+        let folder = try TempFolder()
+        let store = InMemoryVaultStore()
+        let model = makeModel(store: store)
+        await model.open(folder: folder.url)
+        model.closeVault()
+        try FileManager.default.removeItem(at: folder.url)
+        await model.open(recent: try #require(model.recents.first))
+        #expect(model.session == nil)
+        #expect(model.failure == .folderMissing(name: folder.url.lastPathComponent))
+    }
+
+    @Test func newerFormatShowsFailure() async throws {
+        let folder = try TempFolder()
+        try folder.write(
+            ".note62/vault.json",
+            "{\"vaultID\":\"\(UUID().uuidString)\",\"formatVersion\":99,\"name\":\"Future\"}")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        #expect(model.session == nil)
+        #expect(model.failure == .newerFormat(name: folder.url.lastPathComponent))
+    }
+
+    @Test func newVaultGetsWelcomeNoteAndItIsOpened() async throws {
+        let folder = try TempFolder()
+        let model = makeModel()
+        await model.open(folder: folder.url, createWelcomeNote: true)
+        let session = try #require(model.session)
+        #expect(folder.exists("Welcome.md"))
+        #expect(session.selection == "Welcome.md")
+        #expect(await eventually { session.note == .loaded(path: "Welcome.md", text: "# Welcome\n") })
+        model.shutdown()
+    }
+
+    @Test func existingNotesPreventWelcomeNote() async throws {
+        let folder = try TempFolder()
+        try folder.write("mine.md")
+        let model = makeModel()
+        await model.open(folder: folder.url, createWelcomeNote: true)
+        #expect(!folder.exists("Welcome.md"))
+        #expect(model.session?.selection == nil)
+        model.shutdown()
+    }
+
+    @Test func openingExistingFolderDoesNotWriteWelcomeNote() async throws {
+        let folder = try TempFolder()
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        #expect(!folder.exists("Welcome.md"))
+        model.shutdown()
+    }
+
+    @Test func recentsAreOrderedAndDeduplicatedByVaultID() async throws {
+        let one = try TempFolder()
+        let two = try TempFolder()
+        let store = InMemoryVaultStore()
+        var clock = Date(timeIntervalSince1970: 1000)
+        let model = AppModel(
+            store: store, bookmarks: FakeBookmarks().service, welcomeNote: { WelcomeNote(fileName: "w.md", text: "w") },
+            watcherBackend: .polling(interval: 0.1), now: { clock })
+        await model.open(folder: one.url)
+        clock += 10
+        await model.open(folder: two.url)
+        clock += 10
+        await model.open(folder: one.url)
+        #expect(model.recents.map(\.name) == [one.url.lastPathComponent, two.url.lastPathComponent])
+        #expect(store.recents.count == 2)
+        model.shutdown()
+    }
+
+    @Test func switchingVaultStopsPreviousSession() async throws {
+        let one = try TempFolder()
+        let two = try TempFolder()
+        let model = makeModel()
+        await model.open(folder: one.url)
+        let first = try #require(model.session)
+        await model.open(folder: two.url)
+        let second = try #require(model.session)
+        #expect(first !== second)
+        #expect(second.vault.name == two.url.lastPathComponent)
+        model.shutdown()
+    }
+
+    @Test func closingVaultForgetsLastButKeepsRecent() async throws {
+        let folder = try TempFolder()
+        let store = InMemoryVaultStore()
+        let model = makeModel(store: store)
+        await model.open(folder: folder.url)
+        model.closeVault()
+        #expect(model.session == nil)
+        #expect(store.lastVaultID == nil)
+        #expect(store.recents.count == 1)
+    }
+
+    @Test func forgetRemovesEntry() async throws {
+        let folder = try TempFolder()
+        let store = InMemoryVaultStore()
+        let model = makeModel(store: store)
+        await model.open(folder: folder.url)
+        model.closeVault()
+        model.forget(try #require(model.recents.first))
+        #expect(model.recents.isEmpty)
+        #expect(store.recents.isEmpty)
+    }
+
+    @Test func unrememberedOpenLeavesStoreUntouched() async throws {
+        let folder = try TempFolder()
+        let store = InMemoryVaultStore()
+        let model = makeModel(store: store)
+        await model.open(folder: folder.url, remember: false)
+        #expect(model.session != nil)
+        #expect(store.recents.isEmpty)
+        #expect(store.lastVaultID == nil)
+        model.shutdown()
+    }
+
+    @Test func userDefaultsStoreRoundTrips() throws {
+        let suite = "note62.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = UserDefaultsVaultStore(defaults: defaults)
+        let id = UUID()
+        store.recents = [
+            RecentVault(id: id, name: "V", bookmark: Data([1, 2]), lastOpened: Date(timeIntervalSince1970: 5))
+        ]
+        store.lastVaultID = id
+        let reloaded = UserDefaultsVaultStore(defaults: defaults)
+        #expect(reloaded.recents.first?.bookmark == Data([1, 2]))
+        #expect(reloaded.lastVaultID == id)
+        reloaded.lastVaultID = nil
+        #expect(store.lastVaultID == nil)
+    }
+}
