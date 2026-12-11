@@ -66,6 +66,12 @@ public actor ACPClient {
     private var appliedTexts: [String: String] = [:]
     private var ownProposals: [UUID: String] = [:]
     private var closed = false
+    /// Test hook: runs right after a proposal of `fs/write_text_file` is made.
+    var afterProposalCreated: (@Sendable () async -> Void)?
+
+    func setAfterProposalCreated(_ hook: (@Sendable () async -> Void)?) {
+        afterProposalCreated = hook
+    }
 
     /// - Parameters:
     ///   - transport: the channel to the agent.
@@ -258,7 +264,18 @@ public actor ACPClient {
     /// approved proposal of this client become an `ACPEvent.externalChange`; the panel offers to undo them from the
     /// version history. Between turns nothing is reported (the user's own edits are not the agent's).
     public func vaultDidChange(_ changes: [VaultChange]) {
-        guard !closed, sessions.values.contains(where: \.promptActive) else { return }
+        guard !closed else { return }
+        // What an approved write left in a note says "own write" only until the note changes to something else
+        // (also between turns): later the same text is a different write, made by someone else.
+        for change in changes {
+            switch change {
+            case .rescan: appliedTexts = [:]
+            case .subtreeChanged(let path):
+                appliedTexts = appliedTexts.filter { !VaultPath.isDescendant($0.key, of: path) }
+            case .changed(let path): if appliedTexts[path] != nil, !isOwnWrite(path) { appliedTexts[path] = nil }
+            }
+        }
+        guard sessions.values.contains(where: \.promptActive) else { return }
         var paths: [String] = []
         var rescan = false
         for change in changes {
@@ -386,7 +403,7 @@ public actor ACPClient {
         let endsWithNewline = lines.last == ""
         if endsWithNewline { lines.removeLast() }
         let from = min((startLine ?? 1) - 1, lines.count)
-        let to = limit.map { min(from + $0, lines.count) } ?? lines.count
+        let to = limit.map { from + min($0, lines.count - from) } ?? lines.count
         let slice = lines[from..<to]
         var content = slice.joined(separator: "\n")
         if !slice.isEmpty, endsWithNewline || to < lines.count { content += "\n" }
@@ -425,6 +442,7 @@ public actor ACPClient {
             kind: current == nil ? .create : .edit, path: relative,
             summary: "The agent wants to write this file (ACP).",
             base: base, proposed: proposed)
+        try await rejectIfEnded(proposal)
         ownProposals[proposal.id] = relative
         sessions[sessionID]?.proposals.insert(proposal.id)
         eventSink.yield(.proposalCreated(sessionID: sessionID, proposal))
@@ -448,6 +466,15 @@ public actor ACPClient {
             // Cancelled while waiting: the proposal stays for the user, the agent gets no success.
             throw ACPError.rpc(code: ACPErrorCode.requestCancelled, message: "Request cancelled")
         }
+    }
+
+    /// The connection may have ended while a proposal was being made: `connectionEnded` did not know it, so it is
+    /// rejected here and the agent gets no success.
+    private func rejectIfEnded(_ proposal: EditProposal) async throws {
+        await afterProposalCreated?()
+        guard closed || Task.isCancelled else { return }
+        try? await proposals.reject(id: proposal.id)
+        throw ACPError.rpc(code: ACPErrorCode.requestCancelled, message: "Request cancelled")
     }
 
     // MARK: - Ending

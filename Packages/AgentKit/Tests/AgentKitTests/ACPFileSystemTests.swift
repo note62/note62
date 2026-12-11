@@ -47,6 +47,9 @@ struct ACPReadTests {
         #expect(await readRequest(rig, path, line: 2, limit: 1)["result"]?["content"]?.stringValue == "two\n")
         #expect(await readRequest(rig, path, limit: 2)["result"]?["content"]?.stringValue == "one\ntwo\n")
         #expect(await readRequest(rig, path, line: 3, limit: 5)["result"]?["content"]?.stringValue == "three\n")
+        // A huge limit of the agent must not overflow the arithmetic (it would crash the application).
+        #expect(
+            await readRequest(rig, path, line: 2, limit: Int.max)["result"]?["content"]?.stringValue == "two\nthree\n")
         #expect(await readRequest(rig, path, line: 9)["result"]?["content"]?.stringValue == "")
         #expect(await readRequest(rig, path, line: 0)["error"]?["code"]?.intValue == ACPErrorCode.invalidParams)
         await rig.client.shutdown()
@@ -247,6 +250,22 @@ struct ACPWriteTests {
         await rig.client.shutdown()
     }
 
+    @Test func aProposalMadeWhileTheConnectionEndsIsRejected() async throws {
+        let rig = try await harness()
+        let client = rig.client
+        // The connection ends right after the proposal was made, before the client registered it.
+        await client.setAfterProposalCreated { await client.shutdown() }
+        // No answer comes back: the connection is gone.
+        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "agent\n") }
+        defer { request.cancel() }
+        await eventually("proposal rejected") {
+            let all = await rig.env.proposals.proposals
+            return all.count == 1 && all[0].status == .rejected
+        }
+        #expect(await rig.log.proposals().isEmpty)
+        #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
+    }
+
     @Test func aCrashRejectsTheWaitingProposal() async throws {
         let rig = try await harness()
         let turn = Task { try await rig.client.prompt(session: "sess-1", [.text("write")]) }
@@ -315,6 +334,32 @@ struct ACPExternalChangeTests {
         await eventually("one event") { await rig.log.externalChanges().count == 1 }
         try await Task.sleep(for: .milliseconds(100))
         #expect(await rig.log.externalChanges().count == 1)
+        turn.cancel()
+        _ = try? await turn.value
+        await rig.client.shutdown()
+    }
+}
+
+@Suite("ACP own writes")
+struct ACPOwnWriteTests {
+    @Test func anEarlierApprovedTextIsNoLongerAnOwnWriteOnceTheNoteChanged() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], cancelGrace: .milliseconds(50))
+        let session = try await rig.openSession()
+        let write = Task { await writeRequest(rig, rig.path("Plan.md"), "two\n") }
+        await eventually("proposal") { await rig.log.proposals().count == 1 }
+        try await rig.env.proposals.approve(id: try #require(await rig.log.proposals().first).id)
+        _ = await write.value
+
+        // Between turns the user changes the note; the client learns about it.
+        try rig.env.write("Plan.md", "three, by the user\n")
+        await rig.client.vaultDidChange([.changed("Plan.md")])
+
+        // In a later turn the agent restores the approved text with its own tools: not an approved write.
+        let turn = Task { try await rig.client.prompt(session: session, [.text("work")]) }
+        await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
+        try rig.env.write("Plan.md", "two\n")
+        await rig.client.vaultDidChange([.changed("Plan.md")])
+        await eventually("outside change") { await rig.log.externalChanges().count == 1 }
         turn.cancel()
         _ = try? await turn.value
         await rig.client.shutdown()

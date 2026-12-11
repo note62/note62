@@ -55,4 +55,32 @@ struct PipeTransportTests {
         await transport.close()
         try fromPeer.fileHandleForWriting.close()
     }
+
+    @Test func closingDoesNotWaitForAWriteBlockedOnAFullPipe() async throws {
+        // The peer never reads, so a message larger than the pipe buffer blocks the write. Closing must still
+        // return, or the shutdown of an agent could never reach SIGTERM and SIGKILL.
+        let toPeer = Pipe()
+        let fromPeer = Pipe()
+        let transport = PipeTransport(input: fromPeer.fileHandleForReading, output: toPeer.fileHandleForWriting)
+        let big = Data(repeating: 0x61, count: 1_048_576)
+        Task { try? await transport.send(big) }
+        try await Task.sleep(for: .milliseconds(200))
+
+        let closed = Flag()
+        Task {
+            await transport.close()
+            closed.set()
+        }
+        await eventually(timeout: .seconds(3), "close returns") { closed.isSet }
+        // Cleanup: with the reader gone the blocked write fails and the queue closes the handle.
+        try toPeer.fileHandleForReading.close()
+        try fromPeer.fileHandleForWriting.close()
+    }
+}
+
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
 }

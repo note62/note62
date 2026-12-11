@@ -142,13 +142,11 @@ public final class PipeTransport: ACPTransport, @unchecked Sendable {
             return previous
         }
         guard !wasClosed else { return }
-        // Behind the queued writes, so a last message is not cut off.
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            writeQueue.async { [output] in
-                try? output.close()
-                done.resume()
-            }
-        }
+        // The handle is closed behind the queued writes, so a last message is not cut off. `close()` does not wait
+        // for it: a write blocked on a full pipe (the agent does not read) would block the shutdown, and with it the
+        // escalation to SIGTERM and SIGKILL of `ACPAgentProcess.terminate`. The blocked write fails when the peer
+        // goes away, and the queue then closes the handle.
+        writeQueue.async { [output] in try? output.close() }
         continuation.finish()
     }
 }

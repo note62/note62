@@ -52,9 +52,11 @@ public enum LoginShellPath {
     public static func resolve(_ name: String, searchPath: String) -> URL? {
         let manager = FileManager.default
         if name.contains("/") {
+            // A relative path would be taken against the working directory of the application.
+            guard name.hasPrefix("/") else { return nil }
             return manager.isExecutableFile(atPath: name) ? URL(fileURLWithPath: name) : nil
         }
-        for directory in searchPath.split(separator: ":") where !directory.isEmpty {
+        for directory in searchPath.split(separator: ":") where directory.hasPrefix("/") {
             let candidate = URL(fileURLWithPath: String(directory), isDirectory: true).appendingPathComponent(name)
             var isDirectory: ObjCBool = false
             let isFile = manager.fileExists(atPath: candidate.path, isDirectory: &isDirectory) && !isDirectory.boolValue
@@ -66,6 +68,34 @@ public enum LoginShellPath {
     /// Directories where Homebrew and the common installers put binaries; the fallback when the shell cannot be
     /// asked.
     static let fallbackDirectories = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+}
+
+/// The environment of an agent process: that of the application without what looks like a secret. The agent gets
+/// no tokens or keys the application happens to have (the user gives an agent its own in
+/// `ACPAgentCommand.environment`), and Note62 never adds any.
+public enum ACPAgentEnvironment {
+    private static let secretWords = [
+        "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "APIKEY", "API_KEY", "PRIVATE_KEY", "ACCESS_KEY",
+    ]
+    private static let secretPrefixes = [
+        "AWS_", "AZURE_", "GITHUB_", "GH_", "ANTHROPIC_", "OPENAI_", "GEMINI_", "GOOGLE_",
+    ]
+    static func isSecretName(_ name: String) -> Bool {
+        let upper = name.uppercased()
+        if secretPrefixes.contains(where: { upper.hasPrefix($0) }) || upper.hasSuffix("_KEY") { return true }
+        return secretWords.contains { upper.contains($0) }
+    }
+
+    /// - Parameters:
+    ///   - base: the environment of the application.
+    ///   - path: the PATH for the agent.
+    ///   - command: its own variables are added last and are not filtered.
+    public static func make(base: [String: String], path: String, command: ACPAgentCommand) -> [String: String] {
+        var environment = base.filter { !isSecretName($0.key) }
+        environment["PATH"] = path
+        for (key, value) in command.environment { environment[key] = value }
+        return environment
+    }
 }
 
 #if os(macOS)
@@ -87,7 +117,14 @@ extension LoginShellPath {
                     continuation.resume(returning: nil)
                     return
                 }
-                let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
+                // A shell that ignores SIGTERM is killed, so reading its output cannot wait forever.
+                let watchdog = DispatchWorkItem {
+                    guard process.isRunning else { return }
+                    process.terminate()
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
+                        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                    }
+                }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
                 let data = output.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
@@ -125,11 +162,25 @@ public final class ACPAgentProcess: @unchecked Sendable {
     public static func launch(
         _ command: ACPAgentCommand, workingDirectory: URL, searchPath: String? = nil
     ) async throws -> ACPAgentProcess {
+        try await launch(
+            command, workingDirectory: workingDirectory, searchPath: searchPath,
+            applicationEnvironment: ProcessInfo.processInfo.environment)
+    }
+
+    static func launch(
+        _ command: ACPAgentCommand, workingDirectory: URL, searchPath: String?,
+        applicationEnvironment: [String: String]
+    ) async throws -> ACPAgentProcess {
+        // The Mac App Store build runs in the App Sandbox, which forbids starting the agent (ADR 0004); the system
+        // error would only say "not permitted".
+        if applicationEnvironment["APP_SANDBOX_CONTAINER_ID"] != nil {
+            throw ACPError.launchFailed("Local agents cannot be started from a sandboxed application.")
+        }
         var path = searchPath
         if path == nil { path = await LoginShellPath.read() }
         let resolvedPath =
             path
-            ?? ([ProcessInfo.processInfo.environment["PATH"]].compactMap { $0 } + LoginShellPath.fallbackDirectories)
+            ?? ([applicationEnvironment["PATH"]].compactMap { $0 } + LoginShellPath.fallbackDirectories)
             .joined(separator: ":")
         guard let executable = LoginShellPath.resolve(command.executable, searchPath: resolvedPath) else {
             throw ACPError.launchFailed("The command '\(command.executable)' was not found.")
@@ -139,10 +190,8 @@ public final class ACPAgentProcess: @unchecked Sendable {
         process.executableURL = executable
         process.arguments = command.arguments
         process.currentDirectoryURL = workingDirectory
-        var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = resolvedPath
-        for (key, value) in command.environment { environment[key] = value }
-        process.environment = environment
+        process.environment = ACPAgentEnvironment.make(
+            base: applicationEnvironment, path: resolvedPath, command: command)
         let input = Pipe()
         let output = Pipe()
         let errors = Pipe()
@@ -183,11 +232,13 @@ public final class ACPAgentProcess: @unchecked Sendable {
 
     /// Ends the agent: closes its input, waits a little, then asks it to terminate and finally kills it.
     public func terminate(grace: Duration = .seconds(2)) async {
+        // Does not wait for blocked writes (see `PipeTransport.close`), so the escalation below is always reached.
         await transport.close()
         if await waitForExit(grace) { return }
         process.terminate()
         if await waitForExit(grace) { return }
         kill(process.processIdentifier, SIGKILL)
+        _ = await waitForExit(grace)
     }
 
     private func waitForExit(_ duration: Duration) async -> Bool {

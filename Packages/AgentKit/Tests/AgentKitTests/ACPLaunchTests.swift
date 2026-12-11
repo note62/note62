@@ -47,6 +47,29 @@ struct ACPLaunchTests {
         #expect(LoginShellPath.resolve(first.appendingPathComponent("agent").path, searchPath: searchPath) == nil)
     }
 
+    @Test func relativeCommandsAndSearchDirectoriesAreNotResolved() throws {
+        #expect(LoginShellPath.resolve("./sh", searchPath: "/bin") == nil)
+        #expect(LoginShellPath.resolve("bin/sh", searchPath: "/") == nil)
+        #expect(LoginShellPath.resolve("sh", searchPath: "bin:.:/bin")?.path == "/bin/sh")
+        #expect(LoginShellPath.resolve("sh", searchPath: "bin:.") == nil)
+    }
+
+    @Test func theEnvironmentOfAnAgentHasNoSecretsOfTheApplication() {
+        let base = [
+            "PATH": "/old", "HOME": "/home/u", "LANG": "en_US.UTF-8", "GITHUB_TOKEN": "a", "AWS_ACCESS_KEY_ID": "b",
+            "ANTHROPIC_API_KEY": "c", "MY_SERVICE_SECRET": "d", "DB_PASSWORD": "e", "STRIPE_KEY": "f",
+            "NODE_OPTIONS": "--x",
+        ]
+        let command = ACPAgentCommand(
+            id: "a", name: "a", executable: "a", environment: ["ANTHROPIC_API_KEY": "own", "EXTRA": "1"])
+        let environment = ACPAgentEnvironment.make(base: base, path: "/new", command: command)
+        #expect(
+            environment == [
+                "PATH": "/new", "HOME": "/home/u", "LANG": "en_US.UTF-8", "NODE_OPTIONS": "--x",
+                "ANTHROPIC_API_KEY": "own", "EXTRA": "1",
+            ])
+    }
+
     @Test func presetsAreEditableConfiguration() throws {
         let presets = ACPAgentCommand.presets
         #expect(Set(presets.map(\.id)).count == presets.count)
@@ -120,6 +143,50 @@ struct ACPProcessTests {
         #expect(value["v"]?.stringValue == "hello")
         #expect(value["p"]?.stringValue?.hasSuffix(directory.lastPathComponent) == true)
         await process.terminate()
+    }
+
+    @Test func aSandboxedApplicationDoesNotStartAgents() async throws {
+        let command = ACPAgentCommand(id: "cat", name: "cat", executable: "cat")
+        await #expect(throws: ACPError.self) {
+            try await ACPAgentProcess.launch(
+                command, workingDirectory: workingDirectory(), searchPath: "/bin:/usr/bin",
+                applicationEnvironment: ["APP_SANDBOX_CONTAINER_ID": "cz.example"])
+        }
+    }
+
+    @Test func terminatingKillsAnAgentThatIgnoresSIGTERMAndDoesNotReadItsInput() async throws {
+        // Ignores SIGTERM (inherited by `sleep`) and never reads stdin, so a large message blocks the writer.
+        let command = ACPAgentCommand(
+            id: "sh", name: "sh", executable: "sh", arguments: ["-c", "trap '' TERM; exec sleep 60"])
+        let process = try await ACPAgentProcess.launch(
+            command, workingDirectory: workingDirectory(), searchPath: "/bin:/usr/bin")
+        Task { try? await process.transport.send(Data(repeating: 0x61, count: 1_048_576)) }
+        try await Task.sleep(for: .milliseconds(200))
+
+        let done = Flag()
+        Task {
+            await process.terminate(grace: .milliseconds(300))
+            done.set()
+        }
+        await eventually(timeout: .seconds(5), "terminate returns") { done.isSet }
+        #expect(!process.isRunning)
+    }
+
+    @Test func aLoginShellThatHangsIsKilledAfterTheTimeout() async throws {
+        let directory = workingDirectory().appendingPathComponent("acp-shell-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let shell = directory.appendingPathComponent("shell")
+        try Data("#!/bin/sh\ntrap '' TERM\nexec sleep 60\n".utf8).write(to: shell)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
+
+        let finished = Flag()
+        Task {
+            let path = await LoginShellPath.read(shell: shell.path, timeout: 0.3)
+            #expect(path == nil)
+            finished.set()
+        }
+        await eventually(timeout: .seconds(8), "the read gives up") { finished.isSet }
     }
 
     @Test func theLoginShellAnswersWithAPath() async throws {
