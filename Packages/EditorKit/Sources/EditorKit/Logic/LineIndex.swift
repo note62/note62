@@ -50,7 +50,8 @@ struct LineIndex: Equatable {
         var position = 0
         while position < replacement.length {
             let found = replacement.range(
-                of: "\n", options: [], range: NSRange(location: position, length: replacement.length - position))
+                of: "\n", options: [.literal], range: NSRange(location: position, length: replacement.length - position)
+            )
             if found.location == NSNotFound { break }
             added.append(Int32(clamping: range.location + found.location + 1))
             position = found.location + 1
@@ -59,13 +60,14 @@ struct LineIndex: Equatable {
         let last = firstIndex(greaterThan: range.location + range.length)
         let delta = replacement.length - range.length
         if delta != 0, last < starts.count {
-            var amount = Int32(clamping: delta)
             #if canImport(Accelerate)
+            var amount = Int32(clamping: delta)
             starts.withUnsafeMutableBufferPointer { buffer in
                 let tail = buffer.baseAddress! + last
                 vDSP_vsaddi(tail, 1, &amount, tail, 1, vDSP_Length(buffer.count - last))
             }
             #else
+            let amount = Int32(clamping: delta)
             for index in last..<starts.count { starts[index] &+= amount }
             #endif
         }

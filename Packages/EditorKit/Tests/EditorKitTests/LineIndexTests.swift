@@ -27,19 +27,37 @@ import Testing
         #expect(index.count == 1)
     }
 
+    /// The UTF-16 offsets at which a text can be cut without splitting a surrogate pair (every edit of a text view
+    /// is aligned like this; a lone surrogate cannot be kept by a Swift `String`, so the text of the test could
+    /// not be built from one on every platform).
+    private func cutPoints(_ text: String) -> [Int] {
+        var points = [0]
+        var offset = 0
+        for scalar in text.unicodeScalars {
+            offset += scalar.value > 0xFFFF ? 2 : 1
+            points.append(offset)
+        }
+        return points
+    }
+
     @Test func editsGiveTheSameIndexAsBuildingItAgain() {
-        var text = "alpha\nbeta\ngamma\n\ndelta" as NSString
-        var index = LineIndex(text)
+        var text = "alpha\nbeta\ngamma\n\ndelta"
+        var index = LineIndex(text as NSString)
         var generator = SystemRandomNumberGenerator()
-        let pieces = ["", "x", "\n", "ab\ncd", "\n\n", "line\n", "é\n😀"]
+        let pieces = ["", "x", "\n", "ab\ncd", "\n\n", "line\n", "é\n😀", "\r\n"]
         for _ in 0..<500 {
-            let location = Int.random(in: 0...text.length, using: &generator)
-            let length = Int.random(in: 0...min(6, text.length - location), using: &generator)
-            let replacement = pieces.randomElement(using: &generator)! as NSString
-            let range = NSRange(location: location, length: length)
-            text = text.replacingCharacters(in: range, with: replacement as String) as NSString
-            index.replace(range, with: replacement)
-            #expect(index == LineIndex(text))
+            let points = cutPoints(text)
+            let first = Int.random(in: 0..<points.count, using: &generator)
+            let last = min(points.count - 1, first + Int.random(in: 0...6, using: &generator))
+            let range = NSRange(location: points[first], length: points[last] - points[first])
+            let replacement = pieces.randomElement(using: &generator)!
+            let units = Array(text.utf16)
+            let edited =
+                units[..<range.location] + Array(replacement.utf16) + units[(range.location + range.length)...]
+            text = String(decoding: edited, as: UTF16.self)
+            index.replace(range, with: replacement as NSString)
+            #expect(index.length == text.utf16.count)
+            #expect(index == LineIndex(text as NSString))
         }
     }
 
