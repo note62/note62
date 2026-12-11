@@ -228,4 +228,27 @@ struct LinkRefactorSafetyTests {
         try fx.refactor.undo(receipt)
         #expect(fx.env.exists("A/Note.md"))
     }
+
+    @Test(arguments: [
+        "Release:2026.md", "a?b.md", "a b#c.md", "x<y>.md", "q\"r.md", "it's.md", "back\\slash.md", "100%.md",
+        "(paren).md", "[brackets].md", "čeština ěšč.md", "mailto:x.md", "-dash.md", "~tilde.md",
+    ])
+    func anyNameIsReadBackFromTheLinksThatPointToIt(_ name: String) async throws {
+        let fx = try LinkFixture(files: [
+            "Old.md": "x\n", "sub/Deep.md": "d\n",
+            "Other.md": "[a](Old.md) [b](<Old.md>) [c](./Old.md#H) ![d](Old.md) [[Old]]\n",
+            "sub/Inner.md": "[e](../Old.md) [f](<../Old.md>)\n",
+        ])
+        try await fx.sync()
+        let plan = try await fx.refactor.planRename("Old.md", to: name)
+        try await fx.perform(plan)
+        // Whatever was written, the index reads every link as pointing to the renamed note.
+        // A name with `#`, `[` or `]` cannot be written in a wikilink: that link stays (broken) and is reported.
+        let wikiLinkable = !name.contains("#") && !name.contains("[") && !name.contains("]")
+        #expect(try await fx.brokenLinks() == (wikiLinkable ? [] : ["Other.md: Old"]), "\(name): \(plan.warnings)")
+        let note = try #require(try await fx.index.note(atPath: name))
+        let linking = try await fx.index.backlinks(to: note.id).map(\.source.path)
+        #expect(Set(linking) == ["Other.md", "sub/Inner.md"], "\(name)")
+        #expect(wikiLinkable || !plan.warnings.isEmpty)
+    }
 }

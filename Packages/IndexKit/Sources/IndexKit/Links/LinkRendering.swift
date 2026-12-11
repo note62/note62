@@ -49,7 +49,10 @@ enum LinkRendering {
         case .markdown, .image:
             let absolute = link.target.hasPrefix("/")
             var parts = absolute ? targetParts : relative(from: fromParts, to: targetParts)
-            if !absolute, link.target.hasPrefix("./"), parts.first != ".." { parts.insert(".", at: 0) }
+            if !absolute, parts.first != "..", link.target.hasPrefix("./") || parts.first?.contains(":") == true {
+                // `./` keeps a first segment like `Release:2026.md` from being read as the scheme of a URL.
+                parts.insert(".", at: 0)
+            }
             let logical = (absolute ? "/" : "") + parts.joined(separator: "/")
             let openedAngle = pathRange.lowerBound > 0 && units[pathRange.lowerBound - 1] == 0x3C  // `<`
             return [
