@@ -33,7 +33,7 @@ struct TabBarView: View {
                 session.newTab()
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .medium))
+                    .chromeFont(12, .medium)
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
@@ -89,7 +89,7 @@ private struct TabItemView: View {
                 .fixedSize()
             Button(action: close) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
+                    .chromeFont(9, .semibold)
                     .frame(width: 16, height: 16)
                     .contentShape(Rectangle())
             }
@@ -99,7 +99,7 @@ private struct TabItemView: View {
             .help("Close tab (⌘W)")
             .accessibilityLabel(Text("Close Tab"))
         }
-        .font(.system(size: 12.5, weight: isActive ? .semibold : .regular))
+        .chromeFont(12.5, isActive ? .semibold : .regular)
         .foregroundStyle(isActive ? chrome.text : chrome.muted)
         .padding(.horizontal, 12)
         .frame(height: 31)

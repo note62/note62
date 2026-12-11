@@ -30,7 +30,7 @@ func waitUntilStyled(_ controller: HighlightController, seconds: Double = 60) as
 }
 
 private let attributeKeys: [NSAttributedString.Key] = [
-    .font, .foregroundColor, .backgroundColor, .strikethroughStyle, .paragraphStyle, .editorChip, .editorTask,
+    .font, .foregroundColor, .backgroundColor, .strikethroughStyle, .paragraphStyle, .editorChip,
 ]
 
 /// The first position where the attributes of two storages differ, or `nil`.
@@ -91,10 +91,12 @@ func firstDifference(_ left: NSTextStorage, _ right: NSTextStorage) -> Int? {
         #expect(attributes(of: "#tag")[.editorChip] as? String == "tag")
         #expect(attributes(of: "@2026-12-11")[.editorChip] as? String == "date")
         #expect(attributes(of: "#notATag")[.editorChip] == nil)
+        // A checkbox is plain text in the editor, not a circle drawn over invisible characters.
         let box = attributes(of: "[ ]")
-        #expect((box[.editorTask] as? NSNumber)?.intValue == 0)
-        #expect(box[.foregroundColor] as? NSColor == NSColor.clear)
-        #expect((attributes(of: "[x]")[.editorTask] as? NSNumber)?.intValue == 2)
+        #expect(box[.foregroundColor] as? NSColor == style.color(.syntaxMarker))
+        let done = attributes(of: "[x]")
+        #expect(done[.foregroundColor] as? NSColor == style.color(.syntaxStrikethrough))
+        #expect(done[.strikethroughStyle] != nil)
         #expect(attributes(of: "code", offset: 0)[.backgroundColor] != nil)
         let bold = try #require(attributes(of: "bold")[.font] as? NSFont)
         #expect(bold.fontDescriptor.symbolicTraits.contains(.bold))

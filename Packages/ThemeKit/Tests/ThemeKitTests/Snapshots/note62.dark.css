@@ -37,7 +37,7 @@
   --n62-syntax-block-id: #8B949E;
   --n62-highlight-weight: 700;
   --n62-font-ui: system-ui, -apple-system, sans-serif;
-  --n62-font-editor: "JetBrains Mono", monospace;
+  --n62-font-editor: ui-monospace, SFMono-Regular, Menlo, monospace;
   --n62-font-preview: system-ui, -apple-system, sans-serif;
   --n62-opt-tinted-chrome: 1;
   --n62-opt-chrome-amount: 0.1;

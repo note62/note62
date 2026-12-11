@@ -120,23 +120,6 @@ final class EditorCore {
         return toggle(text, box)
     }
 
-    /// The edit for the checkbox at `boxStart` (a click on its circle): the same as ⌘Enter on its line.
-    func taskToggleEdit(boxStart: Int) -> TextEdit? {
-        edit(for: .toggleTask, selection: NSRange(location: boxStart, length: 0))
-    }
-
-    /// The offset of the `[` of the checkbox that a click at `index` (an insertion point) hits.
-    func checkboxStart(near index: Int) -> Int? {
-        let storage = highlight.storage
-        for candidate in [index, index - 1] where candidate >= 0 && candidate < storage.length {
-            var effective = NSRange()
-            if storage.attribute(.editorTask, at: candidate, effectiveRange: &effective) != nil {
-                return effective.location
-            }
-        }
-        return nil
-    }
-
     /// Another session for the same view: the old one keeps the text of the view, the new one shows its own.
     func rebind(to newSession: EditorSession, buffer: any EditorBuffer) {
         guard newSession !== session else { return }

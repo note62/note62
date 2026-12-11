@@ -126,7 +126,7 @@ enum BuiltInThemeSources {
               }
             }
           },
-          "fonts": { "ui": "system", "editor": "JetBrains Mono", "preview": "system" },
+          "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" },
           "options": [
             { "id": "tintedChrome", "label": "theme.option.tintedChrome", "type": "toggle", "default": true },
             { "id": "chromeAmount", "label": "theme.option.chromeAmount", "type": "slider", "min": 0, "max": 0.3, "default": 0.1 },

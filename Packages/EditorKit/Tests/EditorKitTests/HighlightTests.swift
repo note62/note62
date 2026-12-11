@@ -67,11 +67,13 @@ private func style(of piece: String, in text: String) -> TextStyle? {
 
     @Test func tasks() {
         let open = styled("- [ ] open")
-        #expect(open.first { $0.text == "[ ]" }?.style.taskState == .open)
+        #expect(open.first { $0.text == "[ ]" }?.style.foreground == .syntaxMarker)
         #expect(style(of: "open", in: "- [ ] open")?.foreground == nil)
-        #expect(style(of: "[@]", in: "- [@] doing")?.taskState == .inProgress)
-        let done = styled("- [x] finished")
-        #expect(done.first { $0.text == "[x]" }?.style.taskState == .done)
+        #expect(style(of: "[@]", in: "- [@] doing")?.foreground == .accent)
+        #expect(style(of: "[@]", in: "- [@] doing")?.bold == true)
+        #expect(style(of: "[x]", in: "- [x] finished")?.foreground == .syntaxStrikethrough)
+        #expect(style(of: "[x]", in: "- [x] finished")?.strikethrough == true)
+        #expect(style(of: "[-]", in: "- [-] dropped")?.strikethrough == true)
         #expect(style(of: "finished", in: "- [x] finished")?.foreground == .syntaxStrikethrough)
         #expect(style(of: "dropped", in: "- [-] dropped")?.strikethrough == true)
         #expect(style(of: "!!", in: "- [ ] a !!")?.foreground == .syntaxPriority)

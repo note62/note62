@@ -1765,6 +1765,22 @@
         }
       }
     },
+    "New Note (⌘N)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová poznámka (⌘N)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Note (⌘N)"
+          }
+        }
+      }
+    },
     "New Note from Template": {
       "localizations": {
         "cs": {
@@ -2753,6 +2769,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset Password and Unlock"
+          }
+        }
+      }
+    },
+    "Resize Agent Panel": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit šířku panelu agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resize Agent Panel"
+          }
+        }
+      }
+    },
+    "Resize Sidebar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit šířku postranního panelu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resize Sidebar"
           }
         }
       }

@@ -5,7 +5,7 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 ## Základ
 
 - macOS `NSTextView`, iOS `UITextView`, obojí s TextKit 2 (`NSTextLayoutManager`). Společná logika (zvýraznění, příkazy, našeptávání) je v `EditorKit` nad protokolem, platformní je jen tenký obal.
-- Písmo JetBrains Mono (přibalené), velikost nastavitelná, výchozí 14 pt na Macu a 16 pt na iOS. Volitelně proporcionální písmo (Inter) pro text a monospace jen pro kód – rozhodne prototyp.
+- Výchozí neproporcionální písmo prostředí (SF Mono na Macu, systémový monospace na iOS; aplikace žádné písmo nepřibaluje). Rodinu nastavuje téma (`fonts.editor`, [14](14-temata.md)), velikost je nastavení aplikace, výchozí 14 pt na Macu (okno podle makety 13,5 pt na řádku 24 pt) a 16 pt na iOS. Volitelně proporcionální písmo pro text a monospace jen pro kód – rozhodne prototyp.
 - Šířka řádku omezená na čitelnou míru (výchozí 72 znaků, nastavitelné, nebo přes celou šířku).
 - Měkké zalamování, odsazené pokračování odrážek (pokračující řádek odrážky začíná pod textem, ne pod `-`).
 
@@ -28,7 +28,7 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 | `#tag` | fialový text (chip bez pozadí) |
 | `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený, dnes oranžový |
 | `!`, `!!`, `!!!` | oranžová až červená |
-| `- [ ]`, `- [@]`, `- [x]`, `- [-]` | klikací kroužek; hotový a zrušený úkol šedý a přeškrtnutý |
+| `- [ ]`, `- [@]`, `- [x]`, `- [-]` | značka zůstává viditelným textem: `[ ]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací kroužky jsou jen v [náhledu](04-nahled.md) |
 | callout `> [!warning]` | značka `[!warning]` a `>` v akcentové barvě, text běžný |
 | kód | monospace, blok bez pozadí; inline kód s jemným pozadím |
 | frontmatter | bez pozadí, šedé hodnoty, klíče fialově |
@@ -56,7 +56,7 @@ Podrobnosti, které tabulka neříká (implementace v `EditorKit`, `Logic/`):
 - **Enter** pokračuje i v položce uvnitř citace (`> - a` → `> - `), očísluje další položku (`9.` → `10.`) a úkol po hotovém nebo zrušeném úkolu začne otevřený. Enter uprostřed textu přenese zbytek řádku do nové položky. Enter ve značce položky (kurzor před textem) ani s výběrem se nemění. Prázdná položka v citaci nechá `> `.
 - **Tab / ⇧Tab** odsadí o 4 mezery (jedna úroveň), předsadí o až 4 mezery nebo jeden tabulátor; platí pro všechny vybrané řádky seznamu. Mimo seznam a tabulku se nic nemění (výchozí chování). V tabulce vybere obsah další (předchozí) buňky, přeskočí oddělovací řádek, mezi řádky přechází; v první a poslední buňce tabulky klávesu jen spotřebuje.
 - **⌥↑ / ⌥↓** přesune řádek, vybrané řádky, nebo položku seznamu i s podpoložkami. Položka zůstane pod svým rodičem (z posledního sourozence se nepřesune ven). Funguje i na poslední řádek bez konce řádku a zachová `\r\n`.
-- **⌘Enter** přepne úkol otevřený/rozpracovaný → hotový (před blokové ID se doplní `done:YYYY-MM-DD`, gregoriánské datum v časovém pásmu uživatele bez ohledu na zobrazený kalendář) a hotový/zrušený → otevřený (`done:` se odstraní; platí první `done:` mimo kód, odkaz a komentář, jako v [07](07-ukoly.md)); z obyčejné odrážky udělá otevřený úkol. Kroužek úkolu na klik dělá totéž. Opakovaný úkol (`every …`) vyžaduje také nový výskyt, který umí `TasksKit`; `EditorConfiguration.taskToggle` proto dovolí aplikaci převzít přepnutí kliknutím i ⌘Enter.
+- **⌘Enter** přepne úkol otevřený/rozpracovaný → hotový (před blokové ID se doplní `done:YYYY-MM-DD`, gregoriánské datum v časovém pásmu uživatele bez ohledu na zobrazený kalendář) a hotový/zrušený → otevřený (`done:` se odstraní; platí první `done:` mimo kód, odkaz a komentář, jako v [07](07-ukoly.md)); z obyčejné odrážky udělá otevřený úkol. V editoru se na značku neklikne, stav se mění jen zkratkami; klik na kroužek v náhledu dělá totéž. Opakovaný úkol (`every …`) vyžaduje také nový výskyt, který umí `TasksKit`; `EditorConfiguration.taskToggle` proto dovolí aplikaci převzít přepnutí kliknutím i ⌘Enter.
 - **Párování**: bez výběru se doplní `)`, `]` a `` ` ``, ne před slovem (`(slovo`) a ne jako třetí `` ` `` ohrady; napsání zavíracího znaku přeskočí doplněný (zavírací `)` a `]` jen když je v řádku otevřená závorka). Backspace v prázdném páru smaže oba znaky. S výběrem `(`, `[`, `` ` ``, `"`, `*`, `_`, `=` výběr obalí.
 - **⌘B, ⌘I, ⌘⇧X, ⌘⇧H** obalení také odebere (znaky kolem výběru nebo uvnitř něj); bez výběru vloží dvojici se kurzorem uprostřed. **⌘/** přepíná `%% %%` nad výběrem, jinak nad celým řádkem.
 

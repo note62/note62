@@ -51,26 +51,15 @@ struct TopBarView: View {
     }
 }
 
-/// The word mark: "N", a dot instead of the "o", "te62" in Barlow Condensed ExtraBold (SIL OFL, bundled).
+/// The logo "N●te62": the official vector (`Brand/`), in the asset catalog with a variant for the dark appearance.
+/// Its letters are 24 pt high, like in the design; the overlap of the letters and the dot is part of the drawing.
 struct Wordmark: View {
-    @Environment(\.chrome) private var chrome
-
     var body: some View {
-        HStack(alignment: .lastTextBaseline, spacing: 0) {
-            Text(verbatim: "N").kerning(-1.92)
-            Circle()
-                .fill(chrome.accent)
-                .frame(width: 12, height: 12)
-                .padding(.leading, -0.84)
-                .padding(.trailing, -2.52)
-                .zIndex(1)
-            Text(verbatim: "te62").kerning(-1.92)
-        }
-        .font(.custom("BarlowCondensed-ExtraBold", size: 24))
-        .foregroundStyle(chrome.text)
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Note62"))
+        Image("Logo")
+            .resizable()
+            .scaledToFit()
+            .frame(height: 144 * 24 / 140)
+            .accessibilityLabel(Text(verbatim: "Note62"))
     }
 }
 
@@ -87,7 +76,7 @@ struct BarButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .medium))
+                .chromeFont(14, .medium)
                 .frame(width: 30, height: 30)
                 .foregroundStyle(chrome.muted.opacity(isEnabled ? 1 : 0.4))
                 .background(RoundedRectangle(cornerRadius: 7).fill(hovering && isEnabled ? chrome.hover : .clear))
@@ -108,16 +97,16 @@ private struct SearchButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
+                Image(systemName: "magnifyingglass").chromeFont(13, .medium)
                 Text("Search Vault").lineLimit(1)
                 Spacer(minLength: 0)
                 Text(verbatim: "⌘K")
-                    .font(.system(size: 11.5))
+                    .chromeFont(11.5)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
                     .overlay(RoundedRectangle(cornerRadius: 5).stroke(chrome.border))
             }
-            .font(.system(size: 13))
+            .chromeFont(13)
             .foregroundStyle(chrome.muted)
             .padding(.horizontal, 10)
             .frame(minWidth: 140, idealWidth: 240, maxWidth: 240)
@@ -145,7 +134,7 @@ struct ViewModeSwitch: View {
                     mode = item
                 } label: {
                     Text(item.title)
-                        .font(.system(size: 12.5, weight: mode == item ? .semibold : .medium))
+                        .chromeFont(12.5, mode == item ? .semibold : .medium)
                         .foregroundStyle(mode == item ? chrome.text : chrome.muted)
                         .padding(.horizontal, 12)
                         .frame(height: 26)
@@ -181,7 +170,7 @@ private struct SyncPill: View {
             Circle().fill(chrome.faint).frame(width: 8, height: 8)
             Text("Sync Off").lineLimit(1)
         }
-        .font(.system(size: 12.5, weight: .medium))
+        .chromeFont(12.5, .medium)
         .foregroundStyle(chrome.muted)
         .padding(.horizontal, 11)
         .frame(height: 30)
@@ -200,10 +189,10 @@ private struct AgentButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                Image(systemName: "sparkle").font(.system(size: 13, weight: .semibold))
+                Image(systemName: "sparkle").chromeFont(13, .semibold)
                 Text("Agent")
             }
-            .font(.system(size: 13, weight: .semibold))
+            .chromeFont(13, .semibold)
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
             .frame(height: 32)

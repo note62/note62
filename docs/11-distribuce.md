@@ -50,16 +50,9 @@ Import a export `.note62theme` ([14](14-temata.md)) je zip složky tématu. Rozh
 - Čte i zapisuje archivy a vystačí si bez dalších závislostí; psát vlastní čtečku zipu by bylo víc kódu a rizik (cesty mimo složku, zip bomby), které stejně musíme ošetřit.
 - Použití v ThemeKitu: `ThemePackage` ([14](14-temata.md)). Verze v `Package.swift` je `.upToNextMinor(from: "0.9.21")`: záplaty ano, nová minor verze až vědomě.
 
-### Písma v aplikaci
+### Písma
 
-Do aplikace pro Mac se přibalují dvě písma, obě pod **SIL Open Font License 1.1** (smí se přibalovat a redistribuovat, jen se nesmí prodávat samostatně):
-
-| Písmo | Soubory | Použití | Licence |
-| --- | --- | --- | --- |
-| JetBrains Mono (v2.304) | Regular, Italic, SemiBold, SemiBold Italic | editor (téma Note62: `fonts.editor`) | `OFL-JetBrainsMono.txt` |
-| Barlow Condensed | ExtraBold | slovní logo „N●te62“ v liště okna | `OFL-BarlowCondensed.txt` |
-
-Soubory a texty licencí jsou v `Apps/Note62-macOS/Fonts/`. Aplikace je při startu registruje jen pro svůj proces (`CTFontManagerRegisterFontURLs`, `BundledFonts`), do systému se neinstalují. Když písmo chybí (testy, jiná platforma), editor spadne na systémové monospace písmo. Inter se nepřibaluje: rozhraní používá systémové písmo, které lépe sedí k nativním prvkům (docs/09). Pro iOS se písma přidají s tamním oknem.
+Aplikace **nepřibaluje žádné písmo**. Rozhraní používá systémové písmo, editor výchozí neproporcionální písmo prostředí (na Macu SF Mono přes `NSFont.monospacedSystemFont`, na iOS `UIFont.monospacedSystemFont`) a logo je vektor (`Brand/`, [09](09-gui.md)). Jiné písmo si volí téma (`fonts.ui`, `fonts.editor`, `fonts.preview`, [14](14-temata.md)); není-li v systému, použije se výchozí. Díky tomu odpadají licence písem (OFL) i jejich registrace.
 
 ### SQLite v `note62d`
 

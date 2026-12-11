@@ -45,14 +45,16 @@ hotovo    = "done:" YYYY "-" MM "-" DD
 
 ## Stavy
 
-| Zápis | Stav | Zobrazení |
-| --- | --- | --- |
-| `[ ]` | otevřený | prázdný kroužek |
-| `[@]` | rozpracovaný | napůl vyplněný kroužek |
-| `[x]` | hotový | vyplněný kroužek s fajfkou, text šedě |
-| `[-]` | zrušený | přeškrtnutý kroužek, text přeškrtnutý |
+| Zápis | Stav | Náhled | Editor (text, podle makety) |
+| --- | --- | --- | --- |
+| `[ ]` | otevřený | prázdný kroužek | `[ ]` šedě tlumeně (`#9AA1AD`, jako ostatní syntaxe) |
+| `[@]` | rozpracovaný | napůl vyplněný kroužek | `[@]` modře tučně (akcent) |
+| `[x]` | hotový | vyplněný kroužek s fajfkou, text šedě | `[x]` i text šedě (`#8A919C`) přeškrtnutě |
+| `[-]` | zrušený | přeškrtnutý kroužek, text přeškrtnutý | `[-]` i text šedě přeškrtnutě |
 
-- Klik: otevřený ↔ hotový, rozpracovaný → hotový. Podržení (dlouhý stisk, pravé tlačítko) nabídne všechny stavy.
+Klikací kroužky jsou **jen v náhledu**; editor ukazuje značky jako text a stav se v něm mění zkratkami (⌘Enter, ⌘⇧. a ⌘⇧-, viz [03](03-editor.md)).
+
+- Klik v náhledu: otevřený ↔ hotový, rozpracovaný → hotový. Podržení (dlouhý stisk, pravé tlačítko) nabídne všechny stavy.
 - Při označení jako hotový se doplní `done:YYYY-MM-DD`, při znovuotevření se odstraní.
 
 ## Identita úkolu

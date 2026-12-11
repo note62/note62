@@ -54,8 +54,6 @@ public struct TextStyle: Sendable, Hashable {
     /// Font size relative to the editor font; headings.
     public var sizeScale: Double?
     public var chip: ChipKind?
-    /// A task checkbox: its text is invisible and the editor draws a circle over it.
-    public var taskState: TaskMarkerState?
     /// The font of highlighted text follows `highlight.bold` of the theme.
     public var followsHighlightBold = false
     /// Text of a callout: the markers inside it (`>`) get the callout color.
@@ -75,7 +73,6 @@ public struct TextStyle: Sendable, Hashable {
         result.strikethrough = strikethrough || inner.strikethrough
         result.sizeScale = inner.sizeScale ?? sizeScale
         result.chip = inner.chip ?? chip
-        result.taskState = inner.taskState ?? taskState
         result.followsHighlightBold = followsHighlightBold || inner.followsHighlightBold
         result.inCallout = inCallout || inner.inCallout
         result.inWikilink = inWikilink || inner.inWikilink
@@ -119,12 +116,14 @@ public struct TextStyle: Sendable, Hashable {
         case .quoteMarker: TextStyle(foreground: .syntaxMarker)
         case .calloutMarker: TextStyle(foreground: .syntaxCallout, bold: true)
         case .listMarker: TextStyle(foreground: .syntaxMarker)
+        // The checkbox stays visible text (docs/03): `[ ]` quiet like the other syntax, `[@]` accent and bold, `[x]` and
+        // `[-]` grey and struck through. Clickable circles are only in the preview.
         case .taskCheckbox(let state):
-            {
-                var style = TextStyle(foreground: .syntaxMarker)
-                style.taskState = state
-                return style
-            }()
+            switch state {
+            case .open: TextStyle(foreground: .syntaxMarker)
+            case .inProgress: TextStyle(foreground: .accent, bold: true)
+            case .done, .cancelled: TextStyle(foreground: .syntaxStrikethrough, strikethrough: true)
+            }
         case .taskText(let state):
             switch state {
             case .open, .inProgress: TextStyle()

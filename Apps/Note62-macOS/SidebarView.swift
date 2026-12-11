@@ -8,10 +8,9 @@ import VaultKit
 /// a new note. Drawn by hand instead of a `List`, so that the rows look like the design (the selection is a soft
 /// accent tile with a dot, not the system highlight); the keyboard (arrows) works as in a list.
 struct SidebarView: View {
-    static let width: CGFloat = 264
-
     let session: VaultSession
     let model: AppModel
+    let width: CGFloat
     @Binding var lockFlow: LockFlow?
     @Binding var refactor: RefactorModel?
     @Environment(AppearanceModel.self) private var appearance
@@ -69,10 +68,9 @@ struct SidebarView: View {
             .padding(.horizontal, 10)
             .padding(.bottom, 14)
         }
-        .frame(width: Self.width)
+        .frame(width: width)
         .frame(maxHeight: .infinity)
         .background(chrome.chrome)
-        .overlay(alignment: .trailing) { chrome.hairline.frame(width: 1) }
         .overlay {
             if session.isLoading {
                 ProgressView("Reading vault…")
@@ -205,7 +203,7 @@ private struct SectionHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 11, weight: .semibold))
+            .chromeFont(11, .semibold)
             .tracking(0.66)
             .textCase(.uppercase)
             .foregroundStyle(chrome.muted)
@@ -236,11 +234,11 @@ private struct TaskViewsSection: View {
             marker
             Text(title).frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: String(count))
-                .font(.system(size: 12, weight: alert && count > 0 ? .semibold : .regular))
+                .chromeFont(12, alert && count > 0 ? .semibold : .regular)
                 .foregroundStyle(alert && count > 0 ? chrome.dangerText : chrome.muted)
                 .monospacedDigit()
         }
-        .font(.system(size: 13))
+        .chromeFont(13)
         .foregroundStyle(chrome.text)
         .padding(.horizontal, 10)
         .frame(height: 28)
@@ -301,7 +299,7 @@ private struct SidebarRow: View {
             if row.item.isFolder {
                 Button(action: toggle) {
                     Image(systemName: row.isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .chromeFont(9, .semibold)
                         .frame(width: 12, height: 16)
                         .contentShape(Rectangle())
                 }
@@ -314,13 +312,13 @@ private struct SidebarRow: View {
                 Circle().fill(chrome.accent).frame(width: 7, height: 7)
             }
             if let symbol = Self.symbol(for: row.item) {
-                Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(chrome.muted)
+                Image(systemName: symbol).chromeFont(11).foregroundStyle(chrome.muted)
             }
             Text(row.item.displayName)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-        .font(.system(size: 13, weight: isSelected || boldFolder ? .semibold : .regular))
+        .chromeFont(13, isSelected || boldFolder ? .semibold : .regular)
         .foregroundStyle(isSelected ? chrome.accentText : chrome.text)
         .opacity(dimmed ? 0.55 : 1)
         .padding(.leading, 10 + CGFloat(row.depth) * 18)
@@ -347,12 +345,12 @@ private struct NewNoteButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 13, weight: .medium))
+                Image(systemName: "plus").chromeFont(13, .medium)
                 Text("New Note")
                 Spacer(minLength: 0)
-                Text(verbatim: "⌘N").font(.system(size: 11.5)).foregroundStyle(chrome.muted)
+                Text(verbatim: "⌘N").chromeFont(11.5).foregroundStyle(chrome.muted)
             }
-            .font(.system(size: 13))
+            .chromeFont(13)
             .foregroundStyle(chrome.text.opacity(0.8))
             .padding(.horizontal, 10)
             .frame(height: 28)
@@ -395,16 +393,16 @@ private struct VaultMenu: View {
         } label: {
             HStack(spacing: 10) {
                 Text(String(session.vault.name.prefix(1)).uppercased())
-                    .font(.system(size: 11))
+                    .chromeFont(11)
                     .foregroundStyle(chrome.background)
                     .frame(width: 22, height: 22)
                     .background(RoundedRectangle(cornerRadius: 6).fill(chrome.text))
                 Text(session.vault.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .chromeFont(13, .semibold)
                     .foregroundStyle(chrome.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(
+                Image(systemName: "chevron.down").chromeFont(10, .semibold).foregroundStyle(
                     chrome.muted)
             }
             .padding(.horizontal, 10)

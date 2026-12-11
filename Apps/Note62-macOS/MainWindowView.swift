@@ -8,7 +8,7 @@ import ThemeKit
 /// The window with a vault: the top bar over sidebar | note | agent panel (docs/09).
 ///
 /// The top bar, the sidebar and the tabs are drawn by the app (`TopBarView`, `SidebarView`, `TabBarView`), because
-/// the design differs from the system toolbar and sidebar. The agent panel is an `inspector`. The window has no
+/// the design differs from the system toolbar and sidebar. The agent panel has its own divider. The window has no
 /// title bar of its own: `WindowChrome` puts the traffic lights into the top bar.
 struct MainWindowView: View {
     let session: VaultSession
@@ -21,11 +21,21 @@ struct MainWindowView: View {
     @State private var lockFlow: LockFlow?
     @State private var refactor: RefactorModel?
     @AppStorage("sidebarVisible") private var sidebarVisible = true
+    @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
+    @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
     @Environment(\.openWindow) private var openWindow
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+
+    private var clampedSidebarWidth: CGFloat {
+        CGFloat(min(max(sidebarWidth, PanelWidth.sidebarRange.lowerBound), PanelWidth.sidebarRange.upperBound))
+    }
+
+    private var clampedAgentWidth: CGFloat {
+        CGFloat(min(max(agentPanelWidth, PanelWidth.agentRange.lowerBound), PanelWidth.agentRange.upperBound))
+    }
 
     /// The colors of the window around the editor, from the theme.
     private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
@@ -43,14 +53,22 @@ struct MainWindowView: View {
                 isFullScreen: isFullScreen)
             HStack(spacing: 0) {
                 if sidebarVisible {
-                    SidebarView(session: session, model: model, lockFlow: $lockFlow, refactor: $refactor)
+                    SidebarView(
+                        session: session, model: model, width: clampedSidebarWidth, lockFlow: $lockFlow,
+                        refactor: $refactor)
+                    PanelDivider(
+                        width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
+                        defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
                 }
                 NoteDetailView(session: session, mode: viewMode, host: host)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .inspector(isPresented: $agentPanelVisible) {
-                        InspectorPanel(session: session, tab: $inspectorTab, mode: viewMode, host: host)
-                            .inspectorColumnWidth(min: 320, ideal: 340, max: 380)
-                    }
+                if agentPanelVisible {
+                    PanelDivider(
+                        width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
+                        defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
+                    InspectorPanel(session: session, tab: $inspectorTab, mode: viewMode, host: host)
+                        .frame(width: clampedAgentWidth)
+                }
             }
         }
         .background(chrome.background)
@@ -378,7 +396,7 @@ struct BreadcrumbView: View {
             ForEach(Array(crumbs.enumerated()), id: \.offset) { index, crumb in
                 if index > 0 {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .chromeFont(9, .semibold)
                         .foregroundStyle(chrome.faint)
                         .accessibilityHidden(true)
                 }
@@ -391,7 +409,7 @@ struct BreadcrumbView: View {
                 }
             }
         }
-        .font(.system(size: 13))
+        .chromeFont(13)
         .lineLimit(1)
         .accessibilityElement(children: .contain)
     }

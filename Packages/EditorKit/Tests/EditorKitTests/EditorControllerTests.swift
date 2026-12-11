@@ -197,29 +197,6 @@ private func makeController(
         #expect(controller.textView.shortcutHandler?(KeyChord("q", .command)) == false)
     }
 
-    @Test func aClickOnTheCircleTogglesTheTaskAndKeepsTheCaret() throws {
-        let (controller, _, _, _) = makeController("- [ ] a\nnext", selection: NSRange(location: 10, length: 0))
-        controller.core.highlight.styleAllNow()
-        #expect(controller.textView.clickHandler?(2) == true)
-        #expect(controller.textView.string.hasPrefix("- [x] a done:"))
-        let shift = controller.textView.string.utf16.count - "- [x] a\nnext".utf16.count
-        #expect(controller.textView.selectedRange().location == 10 + shift)
-        #expect(controller.textView.clickHandler?(40) == false)
-    }
-
-    @Test func aCustomTaskToggleReplacesTheDefault() {
-        var configuration = EditorConfiguration()
-        configuration.taskToggle = { _, box in
-            TextEdit(
-                range: NSRange(location: box + 1, length: 1), replacement: "-",
-                selection: NSRange(location: 0, length: 0))
-        }
-        let (controller, _, _, _) = makeController("- [ ] a", configuration: configuration)
-        controller.core.highlight.styleAllNow()
-        #expect(controller.textView.clickHandler?(2) == true)
-        #expect(controller.textView.string == "- [-] a")
-    }
-
     @Test func typingStartsTheAutosave() async {
         let (controller, session, recorder, clock) = makeController("a")
         controller.textView.insertText("b", replacementRange: NSRange(location: 1, length: 0))

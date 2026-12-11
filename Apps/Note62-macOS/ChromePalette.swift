@@ -1,3 +1,4 @@
+import AppKit
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -20,6 +21,8 @@ struct ChromePalette: Equatable {
     var accentSoft: Color
     /// Text on `accentSoft`.
     var accentText: Color
+    /// The font of the window (`fonts.ui` of the theme): `system` or the name of an installed family.
+    var uiFont: String
     /// Overdue tasks.
     var danger: Color
     var dangerText: Color
@@ -37,6 +40,7 @@ struct ChromePalette: Equatable {
         accent = tokens[.accent].color
         accentSoft = tokens[.dateBG].color
         accentText = tokens[.dateFG].color
+        uiFont = active.theme.fonts.ui
         let dark = active.appearance == .dark
         danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
         dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
@@ -47,6 +51,19 @@ struct ChromePalette: Equatable {
 
     private static var fallbackTokens: ResolvedTokens {
         Theme.note62.resolved(.light) ?? { preconditionFailure("The built-in theme has no light appearance") }()
+    }
+
+    /// The font of the window at `size`: the one the theme names when the system has it, otherwise the system font.
+    func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        switch uiFont {
+        case "system-mono": return .system(size: size, weight: weight, design: .monospaced)
+        case "system-serif": return .system(size: size, weight: weight, design: .serif)
+        case "system": return .system(size: size, weight: weight)
+        default:
+            let installed =
+                NSFont(name: uiFont, size: size) != nil || NSFontManager.shared.availableFontFamilies.contains(uiFont)
+            return installed ? .custom(uiFont, size: size).weight(weight) : .system(size: size, weight: weight)
+        }
     }
 
     /// A hairline between the parts of the window.
@@ -65,4 +82,21 @@ extension Color {
 
 extension EnvironmentValues {
     @Entry var chrome = ChromePalette.fallback
+}
+
+extension View {
+    /// The font of the window from the theme (`ChromePalette.font`).
+    func chromeFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View {
+        modifier(ChromeFont(size: size, weight: weight))
+    }
+}
+
+private struct ChromeFont: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+    @Environment(\.chrome) private var chrome
+
+    func body(content: Content) -> some View {
+        content.font(chrome.font(size, weight))
+    }
 }

@@ -65,3 +65,10 @@ func builtInThemeMeetsAAForTextOnItsBackgrounds(id: String, appearance: Appearan
 @Test func darkAndLightAreDistinct() {
     #expect(Theme.note62.resolved(.light) != Theme.note62.resolved(.dark))
 }
+
+@Test func theDefaultThemeUsesOnlySystemFonts() {
+    // The app bundles no font (docs/09, docs/14): the default theme names the system keywords, a theme may name a family.
+    #expect(Theme.note62.fonts.ui == "system")
+    #expect(Theme.note62.fonts.editor == "system-mono")
+    #expect(Theme.note62.fonts.preview == "system")
+}

@@ -99,7 +99,7 @@ Pořadí uvnitř fáze:
 
 ## Fáze 3 – Úkoly a pohledy
 
-- Úkoly v editoru: kroužky, stavy, ⌘Enter, `done:`, opakování, popover s datem a časem, našeptávání `every` a `#`.
+- Úkoly v editoru: stavy (značky jako text, kroužky jen v náhledu), ⌘Enter, `done:`, opakování, popover s datem a časem, našeptávání `every` a `#`.
 - Pohledy v levém panelu, blok ` ```tasks ` v náhledu, úpravy úkolu přímo v pohledu.
 - Notifikace s akcemi (Hotovo, Odložit, Zítra).
 - ViewsKit ([18](18-pohledy.md)): tabulkový pohled nad frontmatterem s úpravou hodnot, kanban úkolů a poznámek, kalendář úkolů s přetahováním termínů, blok ` ```view `.

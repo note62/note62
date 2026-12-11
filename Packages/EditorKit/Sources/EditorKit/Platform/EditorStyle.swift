@@ -18,8 +18,6 @@ typealias PlatformColor = UIColor
 extension NSAttributedString.Key {
     /// Value: the raw value of a `ChipKind`. The text stays in the file; only the drawing differs.
     static let editorChip = NSAttributedString.Key("note62.chip")
-    /// Value: an `NSNumber` with the `rawValue` of `TaskDrawing`: 0 open, 1 in progress, 2 done, 3 cancelled.
-    static let editorTask = NSAttributedString.Key("note62.task")
 }
 
 /// The look of the editor: fonts and the colors of one appearance of a theme, and the attributes of the
@@ -116,11 +114,6 @@ final class EditorStyle {
         if let background = style.background { result[.backgroundColor] = color(background) }
         if style.strikethrough { result[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         if let chip = style.chip { result[.editorChip] = chip.rawValue }
-        if let task = style.taskState {
-            // The text of the checkbox is invisible; the circle is drawn over it.
-            result[.foregroundColor] = PlatformColor.clear
-            result[.editorTask] = NSNumber(value: TaskDrawing(task).rawValue)
-        }
         attributeCache[style] = result
         return result
     }
@@ -143,33 +136,32 @@ final class EditorStyle {
         return made
     }
 
-    /// A family whose faces are named like the files of the font projects (`JetBrainsMono-SemiBoldItalic`): bold
-    /// text uses the SemiBold face, as in the design (docs/09). `nil` when the family has no such faces installed.
-    private static func styledFont(family: String, size: CGFloat, bold: Bool, italic: Bool) -> PlatformFont? {
-        guard !["system", "system-mono", "system-serif"].contains(family) else { return nil }
-        let base = family.replacingOccurrences(of: " ", with: "")
-        let weight = bold ? "SemiBold" : "Regular"
-        let face: String
-        switch (bold, italic) {
-        case (false, false): face = "Regular"
-        case (false, true): face = "Italic"
-        case (true, false): face = weight
-        case (true, true): face = weight + "Italic"
-        }
-        return PlatformFont(name: "\(base)-\(face)", size: size)
+    /// The font of a family or a full or PostScript name, `nil` when the system has no such font.
+    private static func installedFont(named name: String, size: CGFloat) -> PlatformFont? {
+        if let exact = PlatformFont(name: name, size: size) { return exact }
+        #if canImport(AppKit)
+        guard NSFontManager.shared.availableFontFamilies.contains(name) else { return nil }
+        return PlatformFont(descriptor: NSFontDescriptor(fontAttributes: [.family: name]), size: size)
+        #else
+        guard UIFont.familyNames.contains(name) else { return nil }
+        return PlatformFont(descriptor: UIFontDescriptor(fontAttributes: [.family: name]), size: size)
+        #endif
     }
 
     /// `system-mono` and `system` are the system fonts, anything else a family name (the system monospaced font
     /// when the family is not installed).
     static func makeFont(name: String, size: CGFloat, bold: Bool, italic: Bool) -> PlatformFont {
-        if let styled = styledFont(family: name, size: size, bold: bold, italic: italic) { return styled }
         var font: PlatformFont
         switch name {
         case "system": font = PlatformFont.systemFont(ofSize: size)
         case "system-mono": font = PlatformFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        case "system-serif":
+            let base = PlatformFont.systemFont(ofSize: size)
+            font = base.fontDescriptor.withDesign(.serif).flatMap { PlatformFont(descriptor: $0, size: size) } ?? base
         default:
+            // A family that is not installed gives the system monospaced font, never a proportional one.
             font =
-                PlatformFont(name: name, size: size)
+                installedFont(named: name, size: size)
                 ?? PlatformFont.monospacedSystemFont(ofSize: size, weight: .regular)
         }
         guard bold || italic else { return font }
@@ -187,23 +179,6 @@ final class EditorStyle {
         }
         #endif
         return font
-    }
-}
-
-/// The state of a task as the editor draws it.
-enum TaskDrawing: Int {
-    case open = 0
-    case inProgress = 1
-    case done = 2
-    case cancelled = 3
-
-    init(_ state: TaskMarkerState) {
-        switch state {
-        case .open: self = .open
-        case .inProgress: self = .inProgress
-        case .done: self = .done
-        case .cancelled: self = .cancelled
-        }
     }
 }
 

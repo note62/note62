@@ -24,7 +24,7 @@ struct StatusBarView: View {
             Spacer(minLength: 0)
             SaveStatusView(status: note.status)
         }
-        .font(.system(size: 11.5))
+        .chromeFont(11.5)
         .foregroundStyle(chrome.muted)
         .monospacedDigit()
         .padding(.horizontal, 18)
