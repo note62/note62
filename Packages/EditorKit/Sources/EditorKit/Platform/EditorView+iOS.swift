@@ -270,6 +270,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     // MARK: EditorBuffer
 
+    func applyUserEdit(_ edit: TextEdit) {
+        apply(edit, keeping: textView.selectedRange)
+    }
+
     var text: String { textView.text }
 
     func replace(_ range: NSRange, with replacement: String) {
@@ -290,6 +294,11 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         isProgrammatic = false
         textView.undoManager?.removeAllActions()
         textView.selectedRange = NSRange(location: 0, length: 0)
+    }
+
+    func reveal(_ range: NSRange) {
+        textView.selectedRange = range
+        textView.scrollRangeToVisible(range)
     }
 }
 

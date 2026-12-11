@@ -52,6 +52,10 @@ struct TaskColumns: Sendable, Hashable {
         ].joined(separator: "\u{1F}")
     }
 
+    /// What the index stores of ``fullKey`` to find a task again (`orphan_tasks`, `pending_tasks`, `pending_hints`): a
+    /// digest, because the text of a task of a note that was locked (docs/16) must not stay in the index.
+    var keyDigest: String { noteContentHash(fullKey) }
+
     static func recurrenceText(_ recurrence: TaskRecurrence?) -> String? {
         switch recurrence {
         case nil: return nil

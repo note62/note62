@@ -44,6 +44,19 @@ import Testing
         }
     }
 
+    @Test func aNoteWithALockedSiblingIsNeverCreatedAsAPlainFile() throws {
+        try withVault { vault, folder in
+            try folder.write("Secret.md.n62lock", "locked")
+            #expect(throws: VaultError.alreadyExists("Secret.md")) { try vault.writeNote("plain", to: "Secret.md") }
+            #expect(!FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("Secret.md").path))
+            // A plain note that exists is still written (a note that is being locked is written until it is gone).
+            try folder.write("Other.md", "x")
+            try folder.write("Other.md.n62lock", "locked")
+            try vault.writeNote("y", to: "Other.md")
+            #expect(try vault.readNote(at: "Other.md") == "y\n")
+        }
+    }
+
     @Test func overwritesAtomicallyAndLeavesNoTemporaryFiles() throws {
         try withVault { vault, folder in
             try vault.writeNote("one", to: "a.md")
@@ -189,6 +202,44 @@ import Testing
             #expect(vault.relativePath(of: folder.url.appendingPathComponent("a/b.md")) == "a/b.md")
             #expect(vault.relativePath(of: folder.url) == "")
             #expect(vault.relativePath(of: folder.url.deletingLastPathComponent().appendingPathComponent("zz")) == nil)
+        }
+    }
+}
+
+@Suite struct CreateFileTests {
+    @Test func createsFileWithFoldersAndExactBytes() throws {
+        try withVault { vault, folder in
+            let bytes = Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0xFF])
+            try vault.createFile(bytes, at: "Notes/attachments/a.png")
+            #expect(try folder.read("Notes/attachments/a.png") == bytes)
+            let names = try FileManager.default.contentsOfDirectory(atPath: folder.path("Notes/attachments"))
+            #expect(names == ["a.png"])
+        }
+    }
+
+    @Test func neverReplacesAnExistingFile() throws {
+        try withVault { vault, folder in
+            try vault.createFile(Data([1]), at: "a.bin")
+            #expect(throws: VaultError.alreadyExists("a.bin")) { try vault.createFile(Data([2]), at: "a.bin") }
+            #expect(try folder.read("a.bin") == Data([1]))
+            let names = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+            #expect(names.filter { $0.hasPrefix(TemporaryFile.prefix) }.isEmpty)
+        }
+    }
+
+    @Test func refusesProtectedAndEscapingPaths() throws {
+        try withVault { vault, _ in
+            #expect(throws: VaultError.self) { try vault.createFile(Data(), at: ".note62/x") }
+            #expect(throws: VaultError.self) { try vault.createFile(Data(), at: "../x") }
+        }
+    }
+
+    @Test func refusesToGoThroughASymbolicLink() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("real")
+            try folder.symlink("link", to: folder.path("real"))
+            #expect(throws: VaultError.symbolicLink("link/a.png")) { try vault.createFile(Data(), at: "link/a.png") }
+            #expect(!folder.exists("real/a.png"))
         }
     }
 }

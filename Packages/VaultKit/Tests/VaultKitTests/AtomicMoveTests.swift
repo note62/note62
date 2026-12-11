@@ -29,6 +29,61 @@ import Testing
     }
 
     @Test(arguments: modes)
+    func createFileNeverReplacesAndLeavesNoTemporaryFile(mode: AtomicMove.Mode) throws {
+        try withVault { vault, folder in
+            try withMode(mode) {
+                try vault.createFile(Data([1]), at: "Notes/a.bin")
+                #expect(throws: VaultError.alreadyExists("Notes/a.bin")) {
+                    try vault.createFile(Data([2]), at: "Notes/a.bin")
+                }
+            }
+            #expect(try folder.read("Notes/a.bin") == Data([1]))
+            let names = try FileManager.default.contentsOfDirectory(atPath: folder.path("Notes"))
+            #expect(names == ["a.bin"])
+        }
+    }
+
+    @Test(arguments: modes)
+    func createFileRefusesALinkAtTheName(mode: AtomicMove.Mode) throws {
+        try withVault { vault, folder in
+            let outside = try TempFolder("outside")
+            defer { outside.cleanup() }
+            try folder.symlink("dangling.bin", to: outside.path("target.bin"))
+            _ = withMode(mode) {
+                #expect(throws: VaultError.symbolicLink("dangling.bin")) {
+                    try vault.createFile(Data([1]), at: "dangling.bin")
+                }
+            }
+            #expect(!FileManager.default.fileExists(atPath: outside.path("target.bin")))
+            let names = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+            #expect(names.filter { $0.hasPrefix(TemporaryFile.prefix) }.isEmpty)
+        }
+    }
+
+    @Test(arguments: modes)
+    func concurrentCreateFileHasExactlyOneWinner(mode: AtomicMove.Mode) throws {
+        try withVault { vault, folder in
+            let outcomes = OutcomeBox()
+            _ = withMode(mode) {
+                DispatchQueue.concurrentPerform(iterations: 16) { index in
+                    do {
+                        try vault.createFile(Data([UInt8(index)]), at: "race.bin")
+                        outcomes.addWinner()
+                    } catch let error as VaultError {
+                        outcomes.add(error)
+                    } catch {
+                        outcomes.add(.io(path: "race.bin", message: "\(error)"))
+                    }
+                }
+            }
+            #expect(outcomes.winners == 1)
+            #expect(outcomes.losers.count == 15)
+            let content = try folder.read("race.bin")
+            #expect(content.count == 1)
+        }
+    }
+
+    @Test(arguments: modes)
     func concurrentFileMovesToOneDestinationLoseNothing(mode: AtomicMove.Mode) throws {
         try withVault { vault, folder in
             let sources = (0..<32).map { "src\($0).md" }

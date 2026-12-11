@@ -22,8 +22,12 @@
 import { frontmatterHTML, parseBody, prepare, renderTokens } from "./render.js";
 import { groupBlocks, separable } from "./segments.js";
 
-/** A reference definition (`[label]: url`) anywhere in a window forces a full render: it changes links elsewhere. */
-const REFERENCE_DEFINITION = /^ {0,3}\[[^\]\n]*\]:/m;
+/**
+ * A reference definition (`[label]: url`) anywhere in a window forces a full render: it changes links elsewhere.
+ * A definition may sit in a container too (`> [x]: url`, `- [x]: url`, `1. [x]: url`); such a line is taken for a
+ * definition although it might be code (a false alarm only costs a full render).
+ */
+const REFERENCE_DEFINITION = /^(?:[ \t]*(?:>|[-+*][ \t]|\d{1,9}[.)][ \t]))*[ \t]*\[[^\]\n]*\]:/m;
 const RESYNC_ATTEMPTS = 2;
 const LOOKAHEAD_LINES = 2;
 
