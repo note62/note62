@@ -1,0 +1,13 @@
+.git
+**/.build
+**/.swiftpm
+Apps
+Web
+docs
+Prototypes
+Brand
+Fixtures
+Config
+Tools/gen-vault
+Tools/n62
+Tools/note62-mcp

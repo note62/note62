@@ -1,0 +1,40 @@
+# Example configuration of note62d (docs/13-headless.md). Copy it to note62d.toml and change it.
+# Every setting can also come from a NOTE62D_* environment variable, which wins over this file.
+#
+# The tokens below are placeholders and are refused at start. Make your own, for example with
+#   openssl rand -hex 24
+# and do not commit the real file.
+
+[vault]
+path = "/data/vault"          # NOTE62D_VAULT; the folder needs .note62/vault.json (Note62 creates it)
+index_dir = "/data/index"     # NOTE62D_INDEX_DIR; only the search index lives here, it can be deleted any time
+exclude = ["Private"]         # NOTE62D_EXCLUDE; folders hidden from agents and from the calendars
+# allow_init = false          # NOTE62D_ALLOW_INIT; true opens a folder that is not a vault yet
+
+[server]
+host = "127.0.0.1"            # NOTE62D_HOST; use 0.0.0.0 in a container, and put TLS in front (reverse proxy)
+port = 8062                   # NOTE62D_PORT
+timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "today" in task views
+# allowed_origins = ["https://notes.example.org"]   # NOTE62D_ALLOWED_ORIGINS; see docs/13
+
+# Tokens of the MCP endpoint (POST /mcp, header "Authorization: Bearer <token>").
+# NOTE62D_TOKENS="claude:read:<secret>,codex:write:<secret>"
+[[tokens]]
+name = "claude"
+token = "change-me-read-token-from-openssl"
+permission = "read"           # read: read-only tools; write: all tools
+
+# Calendar feeds: GET /ical/<token>/tasks.ics (events) and /ical/<token>/tasks-vtodo.ics (to-dos).
+# The token is in the URL, so it must differ from the MCP tokens. NOTE62D_ICAL_FEEDS="name:<secret>,…"
+[[ical.feeds]]
+name = "All"
+token = "change-me-calendar-token-from-openssl"
+
+[[ical.feeds]]
+name = "Work"
+token = "change-me-work-calendar-token-openssl"
+folder = "Work"               # only notes in this folder
+# tag = "bike"                # only tasks with this tag
+event_minutes = 30            # length of an event with a time (default 15)
+alarm_minutes = 10            # reminder before an event with a time (default: none)
+completed_days = 7            # keep tasks done in the last 7 days (default: leave them out)
