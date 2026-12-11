@@ -39,27 +39,6 @@ enum AppearanceSetup {
     }
 }
 
-extension AppearanceModel {
-    /// The theme of a window: the appearance and contrast SwiftUI reports (they already include a forced mode).
-    func active(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast) -> ActiveTheme {
-        active(system: scheme == .dark ? .dark : .light, increaseContrast: contrast == .increased)
-    }
-
-    /// `nil` follows the system.
-    var preferredColorScheme: ColorScheme? {
-        switch settings.mode {
-        case .system: nil
-        case .light: .light
-        case .dark: .dark
-        }
-    }
-}
-
-extension ActiveTheme {
-    /// The accent color for SwiftUI (`tint`).
-    var tint: Color { effectiveAccent.color }
-}
-
 extension AppearanceMode {
     var title: LocalizedStringKey {
         switch self {

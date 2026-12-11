@@ -1,0 +1,34 @@
+import SwiftUI
+import Testing
+import ThemeKit
+
+@testable import SharedUI
+
+@Suite struct NoteWorkspaceTests {
+    @Test func sideBySideNeedsRoom() {
+        #expect(NoteWorkspace.layout(.split, width: 580, minimumSplitWidth: 640) == .editor)
+        #expect(NoteWorkspace.layout(.split, width: 640, minimumSplitWidth: 640) == .split)
+        // The Mac has no limit.
+        #expect(NoteWorkspace.layout(.split, width: 100, minimumSplitWidth: 0) == .split)
+    }
+
+    @Test func otherModesDoNotDependOnWidth() {
+        #expect(NoteWorkspace.layout(.editor, width: 100, minimumSplitWidth: 640) == .editor)
+        #expect(NoteWorkspace.layout(.preview, width: 100, minimumSplitWidth: 640) == .preview)
+    }
+}
+
+@Suite struct ThemePaletteTests {
+    @Test func followsTheAppearance() {
+        let light = ThemePalette(ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:]))
+        let dark = ThemePalette(ActiveTheme(theme: .note62, appearance: .dark, accent: nil, options: [:]))
+        #expect(light != dark)
+        #expect(light.background != dark.background)
+        #expect(light.danger != dark.danger)
+    }
+
+    @Test func fallbackIsTheLightDefaultTheme() {
+        let light = ThemePalette(ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:]))
+        #expect(ThemePalette.fallback == light)
+    }
+}
