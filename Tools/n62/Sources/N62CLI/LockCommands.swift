@@ -146,8 +146,9 @@ struct LockCommand: ParsableCommand, CLIExecutable {
     /// The primary public key of the vault. The first time (no keys yet) a pair is created under an exclusive
     /// lock, and the keys are read again after the lock was taken: two first `lock`s at once (or while one waits
     /// for the password) must end with one pair, or notes locked with the losing pair could not be unlocked.
-    private func resolvePublicKey(storage: LockKeyStorage, environment: CLIEnvironment) throws -> (LockPublicKey, Bool)
-    {
+    private func resolvePublicKey(
+        storage: LockKeyStorage, environment: CLIEnvironment
+    ) throws -> (LockPublicKey, Bool) {
         if let existing = try existingPublicKey(storage) { return (existing, false) }
         try requireNoOrphanKeys(storage)
         let password = try PasswordSource.readNew(environment)  // may wait for the user: outside of the lock
