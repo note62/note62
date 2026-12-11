@@ -1,0 +1,155 @@
+#if canImport(AppKit) || canImport(UIKit)
+import CoreGraphics
+import Foundation
+import MarkdownKit
+import ThemeKit
+
+#if canImport(AppKit)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// How the editor looks and behaves; `EditorView` takes it.
+public struct EditorConfiguration {
+    public var theme: Theme
+    /// In points; `nil` is the default of the platform (14 pt on the Mac, 16 pt on iOS).
+    public var fontSize: CGFloat?
+    /// The width of a line in characters (docs/03: 72 by default), `nil` for the whole width.
+    public var lineWidth: Int?
+    /// Replaces the user's accent color of the theme.
+    public var accent: RGBA?
+    public var isEditable: Bool
+    /// Overrides what a click on the checkbox of a task (and ⌘Enter) does, for example with `TasksKit`, which
+    /// also creates the next occurrence of a recurring task. Gets the text and the offset of the checkbox
+    /// `[`; `nil` means the default edit.
+    public var taskToggle: (@MainActor (NSString, Int) -> TextEdit?)?
+
+    public init(
+        theme: Theme = .note62, fontSize: CGFloat? = nil, lineWidth: Int? = 72, accent: RGBA? = nil,
+        isEditable: Bool = true, taskToggle: (@MainActor (NSString, Int) -> TextEdit?)? = nil
+    ) {
+        self.theme = theme
+        self.fontSize = fontSize
+        self.lineWidth = lineWidth
+        self.accent = accent
+        self.isEditable = isEditable
+        self.taskToggle = taskToggle
+    }
+}
+
+/// What the AppKit and the UIKit editor have in common: the style, the highlighting, the chrome of the layout
+/// fragments and the dispatch of commands.
+@MainActor
+final class EditorCore {
+    private(set) var session: EditorSession
+    let chrome: EditorChrome
+    let highlight: HighlightController
+    let fragmentFactory: FragmentFactory
+    private(set) var configuration: EditorConfiguration
+    private(set) var appearance: Appearance
+    /// The URL on the pasteboard, asked for when ⇧⌘K is pressed.
+    var clipboardURL: () -> String? = { nil }
+
+    init(storage: NSTextStorage, session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
+        self.session = session
+        self.configuration = configuration
+        self.appearance = appearance
+        let style = EditorCore.makeStyle(configuration, appearance)
+        chrome = EditorChrome(style: style)
+        highlight = HighlightController(storage: storage, style: style)
+        fragmentFactory = FragmentFactory(chrome: chrome)
+    }
+
+    private static func makeStyle(_ configuration: EditorConfiguration, _ appearance: Appearance) -> EditorStyle {
+        EditorStyle(
+            theme: configuration.theme, appearance: appearance,
+            fontSize: configuration.fontSize ?? EditorStyle.defaultFontSize, accent: configuration.accent)
+    }
+
+    var style: EditorStyle { chrome.style }
+
+    /// Applies a changed configuration or appearance. Returns `true` when the style changed and the view
+    /// has to update its colors and insets.
+    @discardableResult
+    func update(configuration newConfiguration: EditorConfiguration, appearance newAppearance: Appearance) -> Bool {
+        let restyle =
+            newConfiguration.theme != configuration.theme || newConfiguration.fontSize != configuration.fontSize
+            || newConfiguration.accent != configuration.accent || newAppearance != appearance
+        let widthChanged = newConfiguration.lineWidth != configuration.lineWidth
+        configuration = newConfiguration
+        appearance = newAppearance
+        // A new line width only moves the insets; the view recomputes them in the same place as for a style.
+        guard restyle else { return widthChanged }
+        let style = EditorCore.makeStyle(newConfiguration, newAppearance)
+        chrome.style = style
+        highlight.style = style
+        return true
+    }
+
+    // MARK: Commands
+
+    func edit(for command: EditorCommand, selection: NSRange) -> TextEdit? {
+        let text = highlight.storage.string as NSString
+        if command == .toggleTask, let custom = customToggle(text, at: selection.location) { return custom }
+        let context = EditorContext(
+            lineKind: highlight.lineKind(at: selection.location),
+            clipboardURL: command == .link ? clipboardURL() : nil)
+        return EditorCommands.edit(command, in: text, selection: selection, context: context)
+    }
+
+    /// The app may do the toggle of a task itself (a recurring task needs its next occurrence).
+    private func customToggle(_ text: NSString, at location: Int) -> TextEdit? {
+        guard let toggle = configuration.taskToggle,
+            let box = EditorCommands.checkboxStart(in: text, at: location)
+        else { return nil }
+        return toggle(text, box)
+    }
+
+    /// The edit for the checkbox at `boxStart` (a click on its circle): the same as ⌘Enter on its line.
+    func taskToggleEdit(boxStart: Int) -> TextEdit? {
+        edit(for: .toggleTask, selection: NSRange(location: boxStart, length: 0))
+    }
+
+    /// The offset of the `[` of the checkbox that a click at `index` (an insertion point) hits.
+    func checkboxStart(near index: Int) -> Int? {
+        let storage = highlight.storage
+        for candidate in [index, index - 1] where candidate >= 0 && candidate < storage.length {
+            var effective = NSRange()
+            if storage.attribute(.editorTask, at: candidate, effectiveRange: &effective) != nil {
+                return effective.location
+            }
+        }
+        return nil
+    }
+
+    /// Another session for the same view: the old one keeps the text of the view, the new one shows its own.
+    func rebind(to newSession: EditorSession, buffer: any EditorBuffer) {
+        guard newSession !== session else { return }
+        session.detach()
+        session = newSession
+        newSession.attach(buffer)
+    }
+
+    /// Remembers the selection for the chips (a chip shows its text while the caret is in it) and tells the
+    /// layout which lines to draw again.
+    func selectionDidChange(to selection: NSRange, invalidate: (NSRange) -> Void) {
+        let old = chrome.selection
+        chrome.selection = selection
+        session.selection = selection
+        let length = highlight.storage.length
+        guard length > 0 else { return }
+        let string = highlight.storage.string as NSString
+        for location in [old.location, selection.location, selection.location + selection.length] {
+            invalidate(string.lineRange(for: NSRange(location: min(location, length), length: 0)))
+        }
+    }
+
+    /// The horizontal inset that centers a column of `lineWidth` characters in a view `width` wide.
+    func horizontalInset(forWidth width: CGFloat, minimum: CGFloat) -> CGFloat {
+        guard let columns = configuration.lineWidth else { return minimum }
+        let content = CGFloat(columns) * style.characterWidth
+        return max(minimum, (width - content) / 2)
+    }
+}
+#endif
