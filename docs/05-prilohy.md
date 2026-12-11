@@ -12,6 +12,8 @@
 ## Přesun poznámky
 
 - Přesune-li se poznámka do jiné složky, přílohy, na které odkazuje **jen ona**, se přesunou do `attachments/` cílové složky.
+- Cíl je `attachments/<původní název>`. Existuje-li tam už soubor stejného jména (nebo by tam dvě přílohy skončily pod jedním jménem), příloha zůstane na místě a plán to ohlásí varováním; odkaz se přepíše tak, aby mířil na místo, kde příloha je.
+- Přesouvá-li se celá složka, přílohy v ní jdou s ní a jinak se neřeší. Přejmenování poznámky ve stejné složce přílohy nepřesouvá.
 - Přílohy, na které odkazují i jiné poznámky, zůstanou na místě. Odkazy fungují dál, protože jsou podle názvu.
 - Smazání poznámky nabídne smazat i přílohy, na které nikdo jiný neodkazuje (do koše systému / koše vaultu, viz [06](06-sync.md)).
 

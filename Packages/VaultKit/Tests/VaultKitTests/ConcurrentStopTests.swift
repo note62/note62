@@ -82,7 +82,9 @@ private final class WatcherBox: @unchecked Sendable {
         try withVault { vault, _ in
             let watcher = vault.makeWatcher(backend: backend)
             let writing = FlagBox()
+            let writerDone = DispatchSemaphore(value: 0)
             let writer = Thread {
+                defer { writerDone.signal() }
                 var index = 0
                 while !writing.value {
                     _ = try? vault.writeNote("w\(index)", to: "w\(index % 20).md")
@@ -95,16 +97,27 @@ private final class WatcherBox: @unchecked Sendable {
                 try watcher.start { _ in }
                 watcher.stop()
             }
+            // Join the writer: a write still in flight would otherwise land in the last run and be reported
+            // as a legitimate change. Writes made by the earlier runs are all done once this returns.
             writing.set()
-            Thread.sleep(forTimeInterval: 0.05)  // let the last scans of the stopped runs finish
+            #expect(writerDone.wait(timeout: .now() + 10) == .success, "writer did not finish")
+
+            // A native backend may still report the writer's last writes late (FSEvents coalesces and
+            // delivers with latency). Events arrive in order, so once a marker written now is reported, every
+            // earlier write has been delivered to this throwaway run and cannot show up in the next one.
+            let drain = ChangeCollector()
+            try watcher.start(drain.handler)
+            try vault.writeNote("drain", to: "drain.md")
+            #expect(drain.waitFor(.changed("drain.md")))
+            watcher.stop()
 
             let collector = ChangeCollector()
             try watcher.start(collector.handler)
             defer { watcher.stop() }
             try vault.writeNote("last", to: "final.md")
             #expect(collector.waitFor(.changed("final.md")))
-            // Nothing from the earlier runs leaked into the last run's stream: changes of the 20 files the
-            // writer used were all made before this run started.
+            // Nothing from the earlier runs leaked into the last run's stream: the writer was joined above, so
+            // every change of the 20 files it used happened before this run started.
             #expect(
                 !collector.all.contains { change in
                     if case .changed(let path) = change { return path.hasPrefix("w") && path != "final.md" }
