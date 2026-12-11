@@ -21,6 +21,8 @@ enum BridgeMessage {
     case toggleViewTask(path: String, line: Int, source: String, stamp: DocumentStamp)
     case editLine(line: Int, stamp: DocumentStamp)
     case openNote(path: String?, target: String, fragment: String)
+    /// The source link of a task in a ```` ```tasks ```` block: the note `path`, opened with `line` (0-based) shown.
+    case openNoteAtLine(path: String, line: Int)
     case openURL(URL)
     case scrolled(line: Double)
 
@@ -53,6 +55,11 @@ enum BridgeMessage {
             return .toggleViewTask(path: path, line: line, source: source, stamp: stamp)
         case "openNote":
             return openNote(body)
+        case "openNoteAtLine":
+            guard let path = body["path"] as? String, isVaultRelativePath(path),
+                let line = integer(body["line"], in: 0...maxLine)
+            else { return nil }
+            return .openNoteAtLine(path: path, line: line)
         case "openURL":
             guard let text = body["url"] as? String, let url = openableURL(text) else { return nil }
             return .openURL(url)

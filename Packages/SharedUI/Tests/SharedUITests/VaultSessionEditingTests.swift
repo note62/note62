@@ -58,6 +58,31 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         #expect(session.unsavedClosedNotes.isEmpty)
     }
 
+    @Test func aTaskChangeGoesThroughANoteThatIsKeptAfterAFailedSave() async throws {
+        let folder = try TempFolder()
+        try folder.write("Sub/A.md", "- [ ] one\n")
+        try folder.write("B.md", "# B\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openAndAttach(session, "Sub/A.md"))
+        try folder.remove("Sub")
+        try folder.write("Sub", "in the way")
+        buffer.type(" x", in: note)
+        session.select("B.md")
+        #expect(await eventually { session.openNote?.path == "B.md" })
+        #expect(session.unsavedClosedNotes.count == 1)
+        // The change is made in the kept editor, not on disk behind its back: the retry cannot overwrite it.
+        let kept = try #require(session.unsavedClosedNotes.first)
+        let source = try #require(kept.editor.text.split(separator: "\n").first.map(String.init))
+        #expect(try session.editTask(inNote: "Sub/A.md", line: 0, source: source, change: .setText("two")))
+        #expect(kept.editor.text.contains("two"))
+        try folder.remove("Sub")
+        try folder.write("Sub/A.md", "- [ ] one\n")
+        session.saveOpenNote()
+        let written = try String(contentsOf: folder.url.appendingPathComponent("Sub/A.md"), encoding: .utf8)
+        #expect(written.contains("two"))
+    }
+
     @Test func switchingNotesSavesTheChangesOfTheFirst() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\n")

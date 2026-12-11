@@ -23,6 +23,12 @@ import Testing
         #expect(updated == "  - [ ] Buy milk #shop #home @2026-12-12\r\n")
     }
 
+    @Test func givesATitleToATaskThatHasOnlyTokens() throws {
+        #expect(try apply(.setText("Call"), to: "- [ ] @2026-12-12\n") == "- [ ] Call @2026-12-12\n")
+        #expect(try apply(.setText("Call"), to: "- [ ] #home\n") == "- [ ] Call #home\n")
+        #expect(try apply(.setText("Call"), to: "- [ ] @2026-12-12 !!\n") == "- [ ] Call @2026-12-12 !!\n")
+    }
+
     @Test func refusesATextThatIsNotJustText() {
         let text = "- [ ] Buy milk @2026-12-12\n"
         #expect(throws: ViewEditError.self) { try apply(.setText("Buy milk @2026-12-20"), to: text) }

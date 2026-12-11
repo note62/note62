@@ -12,6 +12,8 @@ public protocol PreviewControllerDelegate: AnyObject {
     func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String)
     /// A link to a note or an attachment was clicked. `path` is what the host's link map resolved, nil when it did not.
     func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String)
+    /// The source link of a task in a ```` ```tasks ```` block was clicked: show the note `path` at `line` (0-based).
+    func preview(_ preview: PreviewController, openNote path: String, atLine line: Int)
     /// A web or mail link was clicked (only `http`, `https` and `mailto` ever arrive here).
     func preview(_ preview: PreviewController, openURL url: URL)
     /// A block was double-clicked: the editor should jump to this line.
@@ -24,6 +26,7 @@ extension PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) {}
     public func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String) {}
     public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {}
+    public func preview(_ preview: PreviewController, openNote path: String, atLine line: Int) {}
     public func preview(_ preview: PreviewController, openURL url: URL) {}
     public func preview(_ preview: PreviewController, editLine line: Int) {}
     public func preview(_ preview: PreviewController, didScrollToLine line: Double) {}
@@ -446,6 +449,8 @@ public final class PreviewController {
             if isCurrent(stamp) { delegate?.preview(self, editLine: line) }
         case .openNote(let path, let target, let fragment):
             delegate?.preview(self, openNote: path, target: target, fragment: fragment)
+        case .openNoteAtLine(let path, let line):
+            delegate?.preview(self, openNote: path, atLine: line)
         case .openURL(let url):
             delegate?.preview(self, openURL: url)
         case .scrolled(let line):

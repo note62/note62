@@ -205,6 +205,20 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         }
     }
 
+    @Test func theActiveTabLeavesTheViewWhenItIsClickedAgain() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "- [ ] one @\(try day(0))\n")
+        let session = try await taskSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        #expect(await eventually { session.openNote?.path == "A.md" })
+        let tab = try #require(session.activeTabID)
+        _ = session.showTaskView(.today)
+        session.activateTab(tab)
+        #expect(session.taskView == nil)
+        #expect(session.openNote?.path == "A.md")
+    }
+
     @Test func openingANoteLeavesTheView() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "- [ ] one @\(try day(0))\n")

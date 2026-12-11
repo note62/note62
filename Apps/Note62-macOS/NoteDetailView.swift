@@ -26,10 +26,22 @@ struct NoteDetailView: View {
         session.openAttachmentPath != nil || session.openNote == nil || session.taskView != nil
     }
 
+    /// The task view covers the note without removing it: the editor of the note stays alive underneath (it keeps
+    /// its undo history, and a task changed in the view is one edit that can be undone after coming back).
     @ViewBuilder private var content: some View {
-        if let taskView = session.taskView {
-            TaskViewPanel(session: session, model: taskView)
-        } else if let attachment = session.openAttachmentPath {
+        ZStack {
+            noteContent
+                .opacity(session.taskView == nil ? 1 : 0)
+                .allowsHitTesting(session.taskView == nil)
+                .accessibilityHidden(session.taskView != nil)
+            if let taskView = session.taskView {
+                TaskViewPanel(session: session, model: taskView)
+            }
+        }
+    }
+
+    @ViewBuilder private var noteContent: some View {
+        if let attachment = session.openAttachmentPath {
             AttachmentView(session: session, path: attachment)
         } else if let note = session.openNote {
             NoteWorkspace(session: session, note: note, mode: mode, host: host) { theme in

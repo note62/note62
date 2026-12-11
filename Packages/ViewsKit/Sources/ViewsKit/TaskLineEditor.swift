@@ -83,6 +83,25 @@ enum TaskLineEditor {
 
         // The text may also stand inside a token before it (`@2026-12-12 12`, `#a a`): every place where it is found
         // is tried, and the first one after which the line reads as the same task with the new text wins.
+        if task.text.isEmpty {
+            // A task that only holds tokens (`- [ ] @2026-12-12`) has no text to replace: the new one is inserted
+            // at the first place where the line still reads as the same task (before, between or after the tokens).
+            var position = tail.startIndex
+            while true {
+                let before = tail[..<position]
+                let after = tail[position...]
+                let gapBefore = before.last.map { !$0.isWhitespace } ?? false
+                let gapAfter = after.first.map { !$0.isWhitespace } ?? false
+                lines[line].content = head + before + (gapBefore ? " " : "") + new + (gapAfter ? " " : "") + after
+                let result = TextLines.join(lines)
+                if isOnlyTheText(new, changedFrom: task, line: line, document: document, result: result) {
+                    return result
+                }
+                guard position < tail.endIndex else { break }
+                position = tail.index(after: position)
+            }
+            throw ViewEditError.taskEditFailed("\(place): cannot change the text")
+        }
         var found = false
         var searchFrom = tail.startIndex
         while let range = tail.range(of: task.text, range: searchFrom..<tail.endIndex) {
