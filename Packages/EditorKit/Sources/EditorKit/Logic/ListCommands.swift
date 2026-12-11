@@ -212,34 +212,65 @@ enum TableNavigation {
         return meaningful.contains(0x2D) && meaningful.allSatisfy { $0 == 0x7C || $0 == 0x2D || $0 == 0x3A }
     }
 
+    /// How many characters in front of the row belong to its containers (quotes, a list marker, indentation).
+    static func prefixLength(of line: String) -> Int {
+        if let item = ListLine.parse(line) { return item.markerStart + (item.contentStart - item.markerStart) }
+        var index = 0
+        let units = Array(line.utf16)
+        while index < units.count {
+            if units[index] == 0x20 || units[index] == 0x09 {
+                index += 1
+            } else if units[index] == 0x3E {
+                index += 1
+            } else {
+                break
+            }
+        }
+        return index
+    }
+
+    /// A row without its container prefix.
+    private struct Row {
+        var cells: [Range<Int>]
+        var units: [UInt16]
+        /// How far the prefix reaches.
+        var offset: Int
+    }
+
+    private static func row(_ text: NSString, _ content: NSRange) -> Row {
+        let line = text.substring(with: content)
+        let offset = min(prefixLength(of: line), line.utf16.count)
+        let units = Array(line.utf16.dropFirst(offset))
+        return Row(cells: cells(of: units), units: units, offset: offset)
+    }
+
+    private static func select(_ cell: Range<Int>, of row: Row, at start: Int) -> TextEdit {
+        let target = target(in: cell, of: row.units)
+        return .moveSelection(to: NSRange(location: start + row.offset + target.location, length: target.length))
+    }
+
     static func move(in text: NSString, selection: NSRange, forward: Bool) -> TextEdit? {
         let parts = text.lineParts(at: selection.location)
-        let line = Array(text.substring(with: parts.content).utf16)
-        let rowCells = cells(of: line)
-        guard !rowCells.isEmpty else { return nil }
-        let caret = selection.location - parts.content.location
-        let current = rowCells.firstIndex { caret <= $0.upperBound } ?? rowCells.count - 1
-        func select(_ cell: Range<Int>, of row: [UInt16], at start: Int) -> TextEdit {
-            let target = target(in: cell, of: row)
-            return .moveSelection(to: NSRange(location: start + target.location, length: target.length))
+        let current = row(text, parts.content)
+        guard !current.cells.isEmpty else { return nil }
+        let caret = selection.location - parts.content.location - current.offset
+        let index = current.cells.firstIndex { caret <= $0.upperBound } ?? current.cells.count - 1
+        if forward, index + 1 < current.cells.count {
+            return select(current.cells[index + 1], of: current, at: parts.content.location)
         }
-        if forward, current + 1 < rowCells.count {
-            return select(rowCells[current + 1], of: line, at: parts.content.location)
-        }
-        if !forward, current > 0 { return select(rowCells[current - 1], of: line, at: parts.content.location) }
+        if !forward, index > 0 { return select(current.cells[index - 1], of: current, at: parts.content.location) }
         // Another row: the next or the previous one, never the delimiter row.
         var probe = forward ? parts.full.location + parts.full.length : parts.full.location - 1
         while probe >= 0, probe < text.length {
             let rowParts = text.lineParts(at: probe)
-            let row = Array(text.substring(with: rowParts.content).utf16)
-            let neighbors = cells(of: row)
-            if neighbors.isEmpty { break }
-            if isDelimiterRow(row) {
+            let neighbor = row(text, rowParts.content)
+            if neighbor.cells.isEmpty { break }
+            if isDelimiterRow(neighbor.units) {
                 probe = forward ? rowParts.full.location + rowParts.full.length : rowParts.full.location - 1
                 continue
             }
-            let cell = forward ? neighbors[0] : neighbors[neighbors.count - 1]
-            return select(cell, of: row, at: rowParts.content.location)
+            let cell = forward ? neighbor.cells[0] : neighbor.cells[neighbor.cells.count - 1]
+            return select(cell, of: neighbor, at: rowParts.content.location)
         }
         // The first or the last cell of the table: the key is handled and nothing moves.
         return .moveSelection(to: selection)

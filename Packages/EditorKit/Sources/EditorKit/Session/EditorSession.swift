@@ -27,6 +27,9 @@ public struct SaveRequest: Sendable, Equatable {
     /// Counts the notes opened in the session (`EditorSession.open(text:)`); the result of a write for an
     /// earlier note is ignored.
     public let generation: Int
+    /// Tells this write from every other one; `didSave` and `saveFailed` take the request back, and a result
+    /// for a request that is no longer the current write is ignored.
+    public let token: Int
     public let reason: Reason
 }
 
@@ -97,6 +100,10 @@ public final class EditorSession {
     private var debounceTask: Task<Void, Never>?
     private var maxWaitTask: Task<Void, Never>?
     private var inFlight: SaveRequest?
+    /// The write in progress was overtaken (a conflict, a change from disk): its result says nothing about the
+    /// text the editor has now.
+    private var inFlightIsStale = false
+    private var nextToken = 0
     private var flushAfterSave = false
 
     /// - Parameters:
@@ -146,6 +153,7 @@ public final class EditorSession {
         detachedText = nil
         baseline = text
         inFlight = nil
+        inFlightIsStale = false
         conflict = nil
         flushAfterSave = false
         setDirty(false)
@@ -170,12 +178,17 @@ public final class EditorSession {
 
     /// The app wrote `request` to disk.
     public func didSave(_ request: SaveRequest) {
-        guard request.generation == generation else { return }
-        if inFlight == request { inFlight = nil }
-        if conflict != nil {
-            // The disk changed while the write was out: the conflict stands, the note stays unsaved, and
-            // `resolveConflict` decides what is saved next.
+        guard request.generation == generation, inFlight == request else { return }
+        let overtaken = inFlightIsStale
+        inFlight = nil
+        inFlightIsStale = false
+        if overtaken {
+            // A conflict or a change from disk came while the write was out: its result does not say what the
+            // disk has now. What is still unsaved goes out again (not during a conflict, `resolveConflict`
+            // decides then).
+            let reason: SaveRequest.Reason = flushAfterSave ? .flush : .autosave
             flushAfterSave = false
+            if conflict == nil { requestSave(reason) }
             return
         }
         baseline = request.text
@@ -195,8 +208,9 @@ public final class EditorSession {
 
     /// The app could not write `request`. The changes stay unsaved and the save is tried again.
     public func saveFailed(_ request: SaveRequest) {
-        guard request.generation == generation else { return }
-        if inFlight == request { inFlight = nil }
+        guard request.generation == generation, inFlight == request else { return }
+        inFlight = nil
+        inFlightIsStale = false
         flushAfterSave = false
         if isDirty, conflict == nil {
             scheduleAutosave()
@@ -212,9 +226,17 @@ public final class EditorSession {
             return
         }
         cancelTimers()
-        let request = SaveRequest(text: currentText, revision: revision, generation: generation, reason: reason)
+        nextToken += 1
+        let request = SaveRequest(
+            text: currentText, revision: revision, generation: generation, token: nextToken, reason: reason)
         inFlight = request
+        inFlightIsStale = false
         onEvent?(.saveRequested(request))
+    }
+
+    /// The state of the note changed in a way that makes the result of a write in progress meaningless.
+    private func overtakeWrite() {
+        if inFlight != nil { inFlightIsStale = true }
     }
 
     private func scheduleAutosave() {
@@ -263,6 +285,7 @@ public final class EditorSession {
             // The disk has what the editor has: nothing is unsaved, and an open conflict is gone.
             baseline = disk
             conflict = nil
+            overtakeWrite()
             if inFlight == nil { cancelTimers() }
             setDirty(false)
             return .unchanged
@@ -272,6 +295,7 @@ public final class EditorSession {
             if conflict != nil, disk == baseline {
                 // The disk went back to the text the editor started from: no conflict, saving continues.
                 conflict = nil
+                overtakeWrite()
                 if isDirty {
                     scheduleAutosave()
                     if maxWaitTask == nil { startMaxWait() }
@@ -289,11 +313,13 @@ public final class EditorSession {
                 detachedText = disk
             }
             baseline = disk
+            overtakeWrite()
             onEvent?(.externalChangeMerged(diff))
             return .merged(diff)
         }
         let found = ExternalConflict(base: baseline, local: local, disk: disk)
         conflict = found
+        overtakeWrite()
         cancelTimers()
         onEvent?(.conflictDetected(found))
         return .conflict(found)
@@ -304,6 +330,7 @@ public final class EditorSession {
         guard let found = conflict else { return }
         conflict = nil
         baseline = found.disk
+        overtakeWrite()
         switch resolution {
         case .keepLocal:
             scheduleAutosave()

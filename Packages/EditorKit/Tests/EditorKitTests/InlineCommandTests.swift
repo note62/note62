@@ -21,6 +21,21 @@ import Testing
         #expect(run(.toggleTask, input) == expected)
     }
 
+    @Test(arguments: [
+        ("-  [ ] task|", "-  [x] task done:2026-12-11|"),
+        ("-\t[ ] task|", "-\t[x] task done:2026-12-11|"),
+        ("1.  [ ] task|", "1.  [x] task done:2026-12-11|"),
+        ("- [ ]   task|", "- [x]   task done:2026-12-11|"),
+        ("    -  [@] nested|", "    -  [x] nested done:2026-12-11|"),
+    ])
+    func spacesAroundTheCheckboxAsInMarkdownKit(input: String, expected: String) {
+        #expect(run(.toggleTask, input) == expected)
+    }
+
+    @Test func enterAfterATaskWithMoreSpaces() {
+        #expect(run(.newline, "-  [ ] task|") == "-  [ ] task\n- [ ] |")
+    }
+
     @Test func anOldDoneIsReplaced() {
         #expect(run(.toggleTask, "- [@] a done:2026-01-01|") == "- [x] a done:2026-12-11|")
     }
