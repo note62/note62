@@ -1,1 +1,17 @@
 "editor.accessibility.label" = "Note editor";
+"date.accessibility.label" = "Date picker";
+"date.today" = "Today";
+"date.tomorrow" = "Tomorrow";
+"date.inAWeek" = "In a week";
+"date.nextMonday" = "Next Monday";
+"date.noTime" = "No time";
+"date.cancel" = "Cancel";
+"date.time" = "Time";
+"date.timePlaceholder" = "HH:MM";
+"date.repeat" = "Repeat";
+"date.repeat.none" = "None";
+"date.repeat.day" = "Every day";
+"date.repeat.week" = "Every week";
+"date.repeat.month" = "Every month";
+"date.repeat.year" = "Every year";
+"date.hint" = "Arrows day and week, PgUp/PgDn month, Tab time, Enter inserts, Esc closes";

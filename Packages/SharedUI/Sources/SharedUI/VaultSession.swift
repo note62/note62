@@ -194,6 +194,8 @@ public final class VaultSession {
     @ObservationIgnored var indexedNotes: [IndexedNote] = []
     /// Folded alias to the notes that have it.
     @ObservationIgnored var linkAliases: [String: [String]] = [:]
+    /// The tags of the index with their counts, for the suggestions after `#`.
+    @ObservationIgnored var editorTags: [EditorTag] = []
     /// The title of the "create note" suggestion; the app sets a localized one.
     @ObservationIgnored public var createNoteSuggestionTitle: @MainActor (String) -> String = { "Create “\($0)”" }
     /// The words the ```` ```tasks ```` blocks of the preview show themselves; the app sets localized ones.

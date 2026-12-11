@@ -11,6 +11,8 @@ final class EditorTextView: NSTextView {
     /// A click with ⌘ held: gets the insertion point index and whether ⌥ is held too; returns `true` when it was
     /// used (a link was opened).
     var linkClickHandler: ((Int, Bool) -> Bool)?
+    /// A plain click that left the caret at an index (a click on a date chip opens the date popover).
+    var plainClickHandler: ((Int) -> Void)?
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
     /// Takes files or an image that were pasted or dropped (at the range); returns `true` when it was used.
     var attachmentHandler: ((EditorAttachment, NSRange) -> Bool)?
@@ -52,6 +54,10 @@ final class EditorTextView: NSTextView {
         let index = characterIndexForInsertion(at: point)
         if flags.contains(.command), linkClickHandler?(index, flags.contains(.option)) == true { return }
         super.mouseDown(with: event)
+        let plain = flags.isDisjoint(with: [.command, .shift, .option, .control])
+        if plain, event.clickCount == 1, isEditable, selectedRange().length == 0 {
+            plainClickHandler?(selectedRange().location)
+        }
     }
 
     // MARK: Attachments
@@ -121,6 +127,10 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     var popup: CompletionPopupView?
     var completion: LinkCompletionContext?
     var completionCheck: Task<Void, Never>?
+    var datePopup: DatePopupView?
+    var dateContext: DatePickContext?
+    /// The next edit is the one that put a suggestion or a date into the text: no list is shown for it.
+    var suppressCompletion = false
     var decorationTask: Task<Void, Never>?
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
@@ -160,6 +170,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.linkClickHandler = { [weak self] index, newTab in
             self?.core.session.openLink(at: index, inNewTab: newTab) ?? false
         }
+        textView.plainClickHandler = { [weak self] index in self?.showDatePopup(forClickAt: index) }
         textView.registerForDraggedTypes([.fileURL, .png, .tiff])
         textView.attachmentHandler = { [weak self] payload, range in
             self?.insertAttachment(payload, replacing: range) ?? false
@@ -257,6 +268,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func textViewDidChangeSelection(_ notification: Notification) {
         if popup != nil { validateCompletion() }
+        if datePopup != nil { validateDate() }
         core.selectionDidChange(to: textView.selectedRange()) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -288,6 +300,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     }
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if datePopup != nil, handleDateCommand(commandSelector) { return true }
         if popup != nil, handleCompletionCommand(commandSelector) { return true }
         switch commandSelector {
         case #selector(NSResponder.insertNewline(_:)): return run(.newline)
@@ -322,6 +335,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func load(_ text: String) {
         hideCompletion()
+        hideDate()
         scheduleLinkDecoration()
         isProgrammatic = true
         core.highlight.load(text)

@@ -9,6 +9,10 @@ public struct LinkCompletionContext: Equatable, Sendable {
         case heading(note: String)
         /// After `#^`: a block of `note`.
         case block(note: String)
+        /// After `every ` in a task: the recurrence (`TokenCompletion`).
+        case recurrence
+        /// After `#`: an existing tag (`TokenCompletion`).
+        case tag
     }
 
     /// What follows the part that is replaced.
@@ -48,6 +52,8 @@ public struct LinkSuggestion: Equatable, Sendable, Identifiable {
         case block
         /// The note named by the query does not exist; accepting it creates it.
         case create
+        case recurrence
+        case tag
     }
 
     public var kind: Kind
@@ -121,6 +127,12 @@ public enum LinkCompletion {
     public static func edit(accepting suggestion: LinkSuggestion, in context: LinkCompletionContext) -> TextEdit {
         let insert = suggestion.insertText
         let length = (insert as NSString).length
+        // `every …` and `#tag` are not links: the typed part is replaced and nothing is added.
+        if context.stage == .recurrence || context.stage == .tag {
+            return TextEdit(
+                range: context.range, replacement: insert,
+                selection: NSRange(location: context.range.location + length, length: 0))
+        }
         switch context.trailing {
         case .open:
             return TextEdit(

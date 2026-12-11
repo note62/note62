@@ -72,6 +72,8 @@ private struct CompletionList: View {
         case .heading: "number"
         case .block: "text.quote"
         case .create: "plus.circle"
+        case .recurrence: "arrow.triangle.2.circlepath"
+        case .tag: "number.square"
         }
     }
 }

@@ -48,6 +48,7 @@ public struct TaskItem: Sendable, Hashable {
     private var dueRange: Range<Int>?
     private var priorityRange: Range<Int>?
     private var doneRange: Range<Int>?
+    private var recurrenceRange: Range<Int>?
     /// Start of a `%%` comment that opens on this line and continues on the following lines.
     private var openComment: Int?
 
@@ -116,7 +117,7 @@ public struct TaskItem: Sendable, Hashable {
             hasExtraDueDates: tokens.extraDue,
             markerIndex: markerIndex, textBase: textBase, insertionPoint: insertion,
             dueRange: tokens.due?.range, priorityRange: tokens.priority?.range, doneRange: tokens.done?.range,
-            openComment: openComment)
+            recurrenceRange: tokens.recurrenceRange, openComment: openComment)
         item.attachedText = []
         return item
     }
@@ -126,7 +127,8 @@ public struct TaskItem: Sendable, Hashable {
         state: TaskState, text: String, due: TaskDue?, priority: TaskPriority?, recurrence: TaskRecurrence?,
         tags: [String], completedOn: TaskDate?, blockID: String?, hasExtraDueDates: Bool,
         markerIndex: Int, textBase: Int, insertionPoint: Int,
-        dueRange: Range<Int>?, priorityRange: Range<Int>?, doneRange: Range<Int>?, openComment: Int?
+        dueRange: Range<Int>?, priorityRange: Range<Int>?, doneRange: Range<Int>?,
+        recurrenceRange: Range<Int>?, openComment: Int?
     ) {
         self.source = source
         self.lineEnding = lineEnding
@@ -149,6 +151,7 @@ public struct TaskItem: Sendable, Hashable {
         self.dueRange = dueRange
         self.priorityRange = priorityRange
         self.doneRange = doneRange
+        self.recurrenceRange = recurrenceRange
         self.openComment = openComment
     }
 
@@ -179,6 +182,13 @@ public struct TaskItem: Sendable, Hashable {
     public mutating func setPriority(_ newPriority: TaskPriority?) {
         guard newPriority != priority else { return }
         editToken(priorityRange, newPriority?.token)
+    }
+
+    /// Sets, replaces or (with nil) removes the recurrence (`every week`). A new one is written at the end of the
+    /// text, like the other tokens.
+    public mutating func setRecurrence(_ newRecurrence: TaskRecurrence?) {
+        guard newRecurrence != recurrence else { return }
+        editToken(recurrenceRange, newRecurrence.map { $0.token })
     }
 
     /// Sets, replaces or (with nil) removes the `done:` token.

@@ -17,7 +17,9 @@ enum DebugScreenshot {
             Task {
                 try? await Task.sleep(for: .seconds(2.5))
                 guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }),
-                    let textView = textViews(in: window.contentView?.superview ?? NSView()).first
+                    let textView = textViews(in: window.contentView?.superview ?? NSView()).max(by: {
+                        $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height
+                    })
                 else { return }
                 textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
                 textView.insertText(text, replacementRange: textView.selectedRange())
