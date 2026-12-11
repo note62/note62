@@ -8441,6 +8441,22 @@
         }
       }
     },
+    "The model on this device does not support the language of the app. Set up another provider.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model v tomto zařízení nepodporuje jazyk aplikace. Nastavte jiného poskytovatele."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model on this device does not support the language of the app. Set up another provider."
+          }
+        }
+      }
+    },
     "The model on this device failed: %@": {
       "localizations": {
         "cs": {

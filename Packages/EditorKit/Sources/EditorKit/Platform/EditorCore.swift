@@ -10,7 +10,6 @@ import AppKit
 import UIKit
 #endif
 
-/// How the editor looks and behaves; `EditorView` takes it.
 /// An item the app adds to the context menu of the editor (the AI quick actions, docs/08).
 public struct EditorMenuItem {
     public var title: String
@@ -35,6 +34,7 @@ public struct EditorContextMenu {
     }
 }
 
+/// How the editor looks and behaves; `EditorView` takes it.
 public struct EditorConfiguration {
     public var theme: Theme
     /// In points; `nil` is the default of the platform (14 pt on the Mac, 16 pt on iOS).

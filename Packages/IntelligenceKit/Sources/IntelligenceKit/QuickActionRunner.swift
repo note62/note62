@@ -92,6 +92,7 @@ public struct QuickActionRunner: Sendable {
                 switch reason {
                 case .onDeviceUnavailable(let why)?: throw OnDeviceError.unavailable(why)
                 case .inputTooLong(let limit)?: throw QuickActionError.inputTooLong(limit: limit)
+                case .languageNotSupported?: throw QuickActionError.languageNotSupported
                 default: throw OnDeviceError.unavailable(.unknown)
                 }
             }
@@ -100,6 +101,8 @@ public struct QuickActionRunner: Sendable {
             }
             answer = try await generate(with: provider, request: request, input: input)
         }
+        // A cancelled run must not leave a proposal behind (the stream of a cancelled task just ends).
+        try Task.checkCancellation()
         let proposed = try request.action.apply(answer: answer ?? "", to: base, scope: request.scope)
         let proposal = try await proposals.propose(
             path: request.path, summary: request.summary, base: base, proposed: proposed)
@@ -115,6 +118,8 @@ public struct QuickActionRunner: Sendable {
         for try await event in provider.respond(to: providerRequest) {
             if case .completed(let response) = event { return response.message.text }
         }
+        // A cancelled task ends the stream without an error; that is a cancellation, not an empty answer.
+        try Task.checkCancellation()
         throw QuickActionError.emptyAnswer
     }
 }

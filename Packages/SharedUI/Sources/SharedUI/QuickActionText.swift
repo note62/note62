@@ -68,6 +68,13 @@ public enum QuickActionText {
         case .selectionAmbiguous:
             String(localized: "The selected text occurs more than once in the note. Select a longer passage.")
         case .inputTooLong(let limit): String(localized: "The text is too long (more than \(limit) characters).")
+        case .languageNotSupported:
+            String(
+                localized:
+                    """
+                    The model on this device does not support the language of the app. \
+                    Set up another provider.
+                    """)
         }
     }
 
