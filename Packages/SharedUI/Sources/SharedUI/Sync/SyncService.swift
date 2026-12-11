@@ -313,6 +313,20 @@ public final class SyncService {
         return built
     }
 
+    // MARK: Conflicts
+
+    /// The engine the conflict window works with: the one of the runs when there is one, otherwise a new one.
+    public func conflictEngine() async throws -> SyncEngine {
+        if let engine { return engine }
+        return try await engine(allowMassDeletion: false)
+    }
+
+    /// The conflict window settled or reloaded conflicts: the pill shows the new count.
+    public func conflictsDidChange(open count: Int) {
+        guard account.isEnabled else { return }
+        openConflicts = count
+    }
+
     // MARK: Account
 
     /// Tests the connection of `draft` with the capability probe (it needs about 15 requests and a second or two).
