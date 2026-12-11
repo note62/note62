@@ -3,16 +3,21 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The Settings window (⌘,). So far it has the Appearance pane (docs/09, docs/14).
+/// The Settings window (⌘,): the Appearance pane (docs/09, docs/14) and the Synchronization pane (docs/06).
 struct SettingsView: View {
+    @AppStorage(SettingsTab.storageKey) private var tab = SettingsTab.appearance
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             AppearanceSettingsView()
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
+                .tag(SettingsTab.appearance)
+            SyncSettingsView()
+                .tabItem { Label("Synchronization", systemImage: "arrow.triangle.2.circlepath") }
+                .tag(SettingsTab.sync)
         }
         .frame(width: 520)
         .preferredColorScheme(appearance.preferredColorScheme)

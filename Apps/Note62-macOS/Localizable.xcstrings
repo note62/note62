@@ -1,6 +1,110 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld conflicts": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld konflikt"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld konflikty"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld konfliktu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld konfliktů"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld conflict"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld conflicts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files could not be synchronized.": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld soubor se nepodařilo synchronizovat."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld soubory se nepodařilo synchronizovat."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld souboru se nepodařilo synchronizovat."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld souborů se nepodařilo synchronizovat."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file could not be synchronized."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files could not be synchronized."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes could not be processed. First: %@": {
       "localizations": {
         "cs": {
@@ -213,6 +317,22 @@
         }
       }
     },
+    "Access Key ID": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access Key ID"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access Key ID"
+          }
+        }
+      }
+    },
     "Add Markdown files to this folder and they will show up here.": {
       "localizations": {
         "cs": {
@@ -225,6 +345,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Markdown files to this folder and they will show up here."
+          }
+        }
+      }
+    },
+    "Address": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
           }
         }
       }
@@ -341,6 +477,22 @@
         }
       }
     },
+    "Apply Changes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použít změny"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply Changes"
+          }
+        }
+      }
+    },
     "Back": {
       "localizations": {
         "cs": {
@@ -417,6 +569,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Backlinks are not available"
+          }
+        }
+      }
+    },
+    "Bucket": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bucket"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bucket"
           }
         }
       }
@@ -661,6 +829,22 @@
         }
       }
     },
+    "Conflicts Need Your Attention": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikty čekají na vaše rozhodnutí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflicts Need Your Attention"
+          }
+        }
+      }
+    },
     "Copy": {
       "localizations": {
         "cs": {
@@ -837,6 +1021,22 @@
         }
       }
     },
+    "Deleted": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazáno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted"
+          }
+        }
+      }
+    },
     "Dismiss": {
       "localizations": {
         "cs": {
@@ -865,6 +1065,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Done"
+          }
+        }
+      }
+    },
+    "Downloaded": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Staženo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded"
           }
         }
       }
@@ -933,6 +1149,22 @@
         }
       }
     },
+    "Endpoint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endpoint"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endpoint"
+          }
+        }
+      }
+    },
     "Enter a password.": {
       "localizations": {
         "cs": {
@@ -945,6 +1177,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enter a password."
+          }
+        }
+      }
+    },
+    "Enter the user name and the password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte jméno a heslo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the user name and the password."
+          }
+        }
+      }
+    },
+    "Everything Is Synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vše je synchronizováno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything Is Synchronized"
           }
         }
       }
@@ -1041,6 +1305,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export as PDF…"
+          }
+        }
+      }
+    },
+    "Folder in the Bucket": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka v bucketu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder in the Bucket"
           }
         }
       }
@@ -1281,6 +1561,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep My Version"
+          }
+        }
+      }
+    },
+    "Last Sync": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poslední synchronizace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Sync"
           }
         }
       }
@@ -1669,6 +1965,38 @@
         }
       }
     },
+    "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na jedné straně chybí mnoho souborů. Vypadá to na selhání, ne na smazání, proto se nic nesmazalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted."
+          }
+        }
+      }
+    },
+    "Merged": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sloučeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged"
+          }
+        }
+      }
+    },
     "Move": {
       "localizations": {
         "cs": {
@@ -1889,6 +2217,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "New tab (⌘T)"
+          }
+        }
+      }
+    },
+    "Next Attempt": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Další pokus"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Attempt"
           }
         }
       }
@@ -2197,6 +2541,22 @@
         }
       }
     },
+    "Nothing to synchronize.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není co synchronizovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to synchronize."
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "cs": {
@@ -2257,6 +2617,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Folder…"
+          }
+        }
+      }
+    },
+    "Open a vault to set up its synchronization.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřete vault a nastavte jeho synchronizaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault to set up its synchronization."
           }
         }
       }
@@ -2405,6 +2781,22 @@
         }
       }
     },
+    "Path-style addressing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresování path-style"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Path-style addressing"
+          }
+        }
+      }
+    },
     "Pick a note in the sidebar.": {
       "localizations": {
         "cs": {
@@ -2497,6 +2889,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Projects, Archive/2024"
+          }
+        }
+      }
+    },
+    "Protection against concurrent writes: no. Changes are checked before every overwrite.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana proti souběžným zápisům: žádná. Změny se před každým přepsáním ověřují."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protection against concurrent writes: no. Changes are checked before every overwrite."
+          }
+        }
+      }
+    },
+    "Protection against concurrent writes: partial. Changes are checked before every overwrite.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana proti souběžným zápisům: jen částečná. Změny se před každým přepsáním ověřují."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protection against concurrent writes: partial. Changes are checked before every overwrite."
+          }
+        }
+      }
+    },
+    "Protection against concurrent writes: yes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana proti souběžným zápisům: ano"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protection against concurrent writes: yes"
           }
         }
       }
@@ -2613,6 +3053,22 @@
         }
       }
     },
+    "Region": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region"
+          }
+        }
+      }
+    },
     "Reload Themes": {
       "localizations": {
         "cs": {
@@ -2625,6 +3081,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reload Themes"
+          }
+        }
+      }
+    },
+    "Remove Credentials…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit přihlašovací údaje…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Credentials…"
           }
         }
       }
@@ -2805,6 +3277,22 @@
         }
       }
     },
+    "S3": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3"
+          }
+        }
+      }
+    },
     "Save": {
       "localizations": {
         "cs": {
@@ -2913,6 +3401,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search in the vault…"
+          }
+        }
+      }
+    },
+    "Secret Access Key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secret Access Key"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secret Access Key"
+          }
+        }
+      }
+    },
+    "Server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server"
+          }
+        }
+      }
+    },
+    "Server Type": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typ serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server Type"
           }
         }
       }
@@ -3141,6 +3677,22 @@
         }
       }
     },
+    "Show the state of the synchronization": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit stav synchronizace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the state of the synchronization"
+          }
+        }
+      }
+    },
     "Side by Side": {
       "localizations": {
         "cs": {
@@ -3153,6 +3705,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Side by Side"
+          }
+        }
+      }
+    },
+    "Skipped, too large": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přeskočeno, příliš velké"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped, too large"
           }
         }
       }
@@ -3173,6 +3741,70 @@
         }
       }
     },
+    "Stored in the Keychain": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloženo v Klíčence"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stored in the Keychain"
+          }
+        }
+      }
+    },
+    "Sync Conflicts": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikty synchronizace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Conflicts"
+          }
+        }
+      }
+    },
+    "Sync Error": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chyba synchronizace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Error"
+          }
+        }
+      }
+    },
+    "Sync Now": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizovat teď"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Now"
+          }
+        }
+      }
+    },
     "Sync Off": {
       "localizations": {
         "cs": {
@@ -3189,18 +3821,146 @@
         }
       }
     },
-    "Synchronization is not set up yet.": {
+    "Synchronization": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronizace zatím není nastavená."
+            "value": "Synchronizace"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronization is not set up yet."
+            "value": "Synchronization"
+          }
+        }
+      }
+    },
+    "Synchronization Failed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace selhala"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronization Failed"
+          }
+        }
+      }
+    },
+    "Synchronization Is Off": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace je vypnutá"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronization Is Off"
+          }
+        }
+      }
+    },
+    "Synchronization of this vault is off. Set up a WebDAV or S3 server in Settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace tohoto vaultu je vypnutá. Server WebDAV nebo S3 nastavíte v Nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronization of this vault is off. Set up a WebDAV or S3 server in Settings."
+          }
+        }
+      }
+    },
+    "Synchronize Anyway": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesto synchronizovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronize Anyway"
+          }
+        }
+      }
+    },
+    "Synchronize this vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizovat tento vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronize this vault"
+          }
+        }
+      }
+    },
+    "Synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizováno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronized"
+          }
+        }
+      }
+    },
+    "Synchronizing…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizuje se…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizing…"
+          }
+        }
+      }
+    },
+    "Syncing…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizuje se…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing…"
           }
         }
       }
@@ -3233,6 +3993,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tabs"
+          }
+        }
+      }
+    },
+    "Test Connection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otestovat spojení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test Connection"
+          }
+        }
+      }
+    },
+    "Test the connection first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív otestujte spojení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test the connection first."
+          }
+        }
+      }
+    },
+    "The Keychain refused to store the credentials.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíčenka odmítla uložit přihlašovací údaje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Keychain refused to store the credentials."
+          }
+        }
+      }
+    },
+    "The address or the bucket is not valid.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nebo bucket není platný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address or the bucket is not valid."
           }
         }
       }
@@ -3317,6 +4141,22 @@
         }
       }
     },
+    "The connection works.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení funguje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection works."
+          }
+        }
+      }
+    },
     "The file could not be written.": {
       "localizations": {
         "cs": {
@@ -3377,6 +4217,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file was changed by another app while you had unsaved changes here."
+          }
+        }
+      }
+    },
+    "The first synchronization is running.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probíhá první synchronizace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first synchronization is running."
           }
         }
       }
@@ -3685,6 +4541,22 @@
         }
       }
     },
+    "The other version was saved as a note next to the original, with “konflikt” in its name. Compare them and delete the one you do not need.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Druhá verze se uložila jako poznámka vedle originálu, s „konflikt“ v názvu. Porovnejte je a tu, kterou nepotřebujete, smažte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other version was saved as a note next to the original, with “konflikt” in its name. Compare them and delete the one you do not need."
+          }
+        }
+      }
+    },
     "The password is wrong.": {
       "localizations": {
         "cs": {
@@ -3749,6 +4621,86 @@
         }
       }
     },
+    "The server answered with an error. The next attempt follows by itself.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server odpověděl chybou. Další pokus proběhne sám."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server answered with an error. The next attempt follows by itself."
+          }
+        }
+      }
+    },
+    "The server cannot be reached. The next attempt follows by itself.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server není dostupný. Další pokus proběhne sám."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server cannot be reached. The next attempt follows by itself."
+          }
+        }
+      }
+    },
+    "The server did not accept the credentials. Check the user name and password in Settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nepřijal přihlašovací údaje. Zkontrolujte jméno a heslo v Nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not accept the credentials. Check the user name and password in Settings."
+          }
+        }
+      }
+    },
+    "The synchronization failed. The next attempt follows by itself.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace selhala. Další pokus proběhne sám."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The synchronization failed. The next attempt follows by itself."
+          }
+        }
+      }
+    },
+    "The synchronization is not set up completely. Test the connection in Settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace není nastavená celá. Otestujte spojení v Nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The synchronization is not set up completely. Test the connection in Settings."
+          }
+        }
+      }
+    },
     "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text.": {
       "localizations": {
         "cs": {
@@ -3793,6 +4745,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The theme “%@” was not loaded."
+          }
+        }
+      }
+    },
+    "The user name and the password are kept in the Keychain of this Mac, never in a file or in a log. Locked notes are sent only as encrypted files.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jméno a heslo jsou v Klíčence tohoto Macu, nikdy v souboru ani v logu. Zamčené poznámky se odesílají jen jako zašifrované soubory."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The user name and the password are kept in the Keychain of this Mac, never in a file or in a log. Locked notes are sent only as encrypted files."
           }
         }
       }
@@ -3953,6 +4921,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Touch ID is not available for this vault yet. Unlock with the password once."
+          }
+        }
+      }
+    },
+    "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapnutí nejdřív otestuje spojení. První běh nahraje vault a stáhne, co je na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server."
           }
         }
       }
@@ -4229,6 +5213,22 @@
         }
       }
     },
+    "Uploaded": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahráno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uploaded"
+          }
+        }
+      }
+    },
     "Use High Contrast when the system asks for more contrast": {
       "localizations": {
         "cs": {
@@ -4257,6 +5257,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use Theme Accent"
+          }
+        }
+      }
+    },
+    "User": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uživatel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User"
           }
         }
       }
@@ -4337,6 +5353,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Views"
+          }
+        }
+      }
+    },
+    "WebDAV": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV"
           }
         }
       }
