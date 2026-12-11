@@ -311,4 +311,52 @@ import Testing
         // A comment that is never closed is plain text, so the block is there.
         #expect(ViewBlock.find(in: "%%\n```view\ntype: table\n```\n").count == 1)
     }
+
+    @Test func namesWithColonsAndApostrophesSurviveSerialization() throws {
+        for block in [
+            "type: table\ncolumns: [\"a:b\"]",
+            "type: table\ncolumns: [\"cost:number\", \"due date\":date]",
+            "type: kanban\nby: status\nlanes: [\"O'Reilly\", done]",
+            "type: table\nsource: folder:\"O'Reilly, x\"\nsort: \"it's\"",
+        ] {
+            let definition = try parseDefinition(block)
+            #expect(try parseDefinition(definition.blockText) == definition, "\(block)")
+        }
+        let column = try parseDefinition("type: table\ncolumns: [\"cost:number\"]")
+        guard case .table(let table) = column.layout else { return }
+        #expect(table.columns == [ViewColumn(name: "cost:number")])
+        let lanes = try parseDefinition("type: kanban\nby: status\nlanes: [\"O'Reilly\", done]")
+        guard case .kanban(let board) = lanes.layout else { return }
+        #expect(board.lanes == ["O'Reilly", "done"])
+    }
+
+    @Test func lanesThatDifferOnlyInCaseOrNormalizationAreDuplicates() {
+        for lanes in ["open, OPEN", "čeká, ČEKÁ", "c\u{030C}eka\u{0301}, čeká"] {
+            let by = lanes.hasPrefix("open") ? "" : "by: tag\n"
+            let result = ViewDefinition.parse(block: "type: kanban\nitems: tasks\n\(by)lanes: [\(lanes)]")
+            #expect(throws: ViewDefinitionError.self) { try result.get() }
+        }
+        #expect(throws: ViewDefinitionError.self) {
+            try ViewDefinition.parse(block: "type: kanban\nby: status\nlanes: [A, a]").get()
+        }
+    }
+
+    @Test func namesWithSpacesAndOperatorsRoundTripInSortGroupTotalsAndFilters() throws {
+        let definition = ViewDefinition(
+            filters: [
+                ViewFilter(field: "due date", condition: .greaterOrEqual("2026-12-01")),
+                ViewFilter(field: "a=b", condition: .equals("x and y")),
+            ],
+            sort: [ViewSort(column: "due date", direction: .descending), ViewSort(column: "title")],
+            layout: .table(
+                TableLayout(
+                    columns: [ViewColumn(name: "due date", type: .date)],
+                    group: ViewSort(column: "my area"),
+                    totals: [ViewTotal(column: "unit price", operation: .sum)])))
+        #expect(try parseDefinition(definition.blockText) == definition)
+        let written = try parseDefinition(
+            "type: table\nsort: \"due date\" desc, title\nfilter: \"due date\" >= 2026-12-01\ntotals: \"a b\" count")
+        #expect(written.sort == [ViewSort(column: "due date", direction: .descending), ViewSort(column: "title")])
+        #expect(written.filters == [ViewFilter(field: "due date", condition: .greaterOrEqual("2026-12-01"))])
+    }
 }
