@@ -23,6 +23,7 @@ extension SyncEngine {
             let sorted = names.sorted()
             if try await applyCaseRename(sorted) { continue }
             skippedPaths.formUnion(sorted)
+            remoteScopeNarrowed = true
             report.collisions.append(sorted)
         }
         report.collisions.sort { $0.lexicographicallyPrecedes($1) }
@@ -42,6 +43,7 @@ extension SyncEngine {
                     localHash == base.hash
                 else { continue }
                 do { try await local.move(from: localName(old), to: new) } catch { return false }
+                try await alignFolderCase(of: new)
                 guard let info = try await local.stat(new) else { return false }
                 // The file was hashed before the move: verify what was really moved (as `detectRemoteMoves` does),
                 // or an edit in between would be recorded under the old hash and never uploaded.
@@ -75,6 +77,28 @@ extension SyncEngine {
             }
         }
         return false
+    }
+
+    /// A case-insensitive volume moves the file into the folder that already exists under another spelling
+    /// (`Notes/a.md` to `notes/a.md` leaves the folder `Notes`), so the disk would not match the name that is
+    /// recorded. The folders themselves are then renamed too (a rename of the same folder, only its case changes);
+    /// on a case-sensitive volume the move created the folder and the spellings agree already.
+    private func alignFolderCase(of wanted: String) async throws {
+        let wantedParts = wanted.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard wantedParts.count > 1 else { return }
+        let folded = VaultPath.folded(wanted)
+        guard let actual = try await local.scan().map(\.path).first(where: { VaultPath.folded($0) == folded }) else {
+            return
+        }
+        var parts = actual.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == wantedParts.count else { return }
+        for index in 0..<(parts.count - 1)
+        where !parts[index].unicodeScalars.elementsEqual(wantedParts[index].unicodeScalars) {
+            let source = parts[0...index].joined(separator: "/")
+            let destination = (Array(wantedParts[0..<index]) + [wantedParts[index]]).joined(separator: "/")
+            do { try await local.move(from: source, to: destination) } catch { return }
+            parts[index] = wantedParts[index]
+        }
     }
 
     // swiftlint:disable:next function_parameter_count

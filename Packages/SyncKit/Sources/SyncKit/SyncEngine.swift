@@ -32,6 +32,10 @@ public actor SyncEngine {
     /// Files left out of this run because they exceed ``SyncOptions/maximumFileSize`` on either side. They are not
     /// "absent": neither the decisions nor the deletion safeguard see them, so nothing is deleted because of them.
     var skippedPaths: Set<String> = []
+    /// A remote change was left out of this run (filter, ignore rules, size limit, name collision). The change token
+    /// must not move past it: the path may be included again later, and an incremental listing would never
+    /// report that change a second time.
+    var remoteScopeNarrowed = false
     var localHashes: [String: String] = [:]
     var remoteView = RemoteView()
     var order: [String] = []
@@ -102,6 +106,7 @@ public actor SyncEngine {
         localInfos = [:]
         localNames = [:]
         skippedPaths = []
+        remoteScopeNarrowed = false
         localHashes = [:]
         handled = []
         remoteRacy = [:]
@@ -124,7 +129,9 @@ public actor SyncEngine {
             try await processGuarded(path)
         }
 
-        if report.failed.isEmpty && report.deferred.isEmpty { state.remoteToken = listing.token }
+        if report.failed.isEmpty && report.deferred.isEmpty && !remoteScopeNarrowed {
+            state.remoteToken = listing.token
+        }
         expireResolvedConflicts()
         var keep = Set(state.entries.values.map(\.hash))
         for conflict in state.conflicts { keep.formUnion(conflict.contentHashes) }
@@ -157,10 +164,14 @@ public actor SyncEngine {
         view.isComplete = listing.isComplete
         for entry in listing.entries {
             let path = VaultPath.normalized(entry.path)
-            guard options.filter.isSyncable(path) else { continue }
+            guard options.filter.isSyncable(path) else {
+                remoteScopeNarrowed = true
+                continue
+            }
             if entry.size > options.maximumFileSize {
                 report.skipped.append(path)
                 skippedPaths.insert(path)
+                remoteScopeNarrowed = true
                 continue
             }
             var normalized = entry
@@ -168,7 +179,11 @@ public actor SyncEngine {
             view.entries[path] = normalized
             remoteRacy[path] = entry.isRacy
         }
-        for path in listing.deleted { view.deleted.insert(VaultPath.normalized(path)) }
+        for path in listing.deleted {
+            let normalized = VaultPath.normalized(path)
+            if !options.filter.isSyncable(normalized) { remoteScopeNarrowed = true }
+            view.deleted.insert(normalized)
+        }
         remoteView = view
         return listing
     }
@@ -189,7 +204,11 @@ public actor SyncEngine {
     private func excludeIgnoredPaths() {
         var known = Set(state.entries.keys)
         known.formUnion(remoteView.entries.keys)
-        for path in known where local.isIgnored(path) { skippedPaths.insert(path) }
+        for path in known where local.isIgnored(path) {
+            skippedPaths.insert(path)
+            if remoteView.entries[path] != nil { remoteScopeNarrowed = true }
+        }
+        for path in remoteView.deleted where local.isIgnored(path) { remoteScopeNarrowed = true }
     }
 
     /// A local scan that lacks most of the known files is more likely an unmounted or emptied folder than a user
