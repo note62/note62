@@ -65,6 +65,38 @@
         }
       }
     },
+    "Back": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpět"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "Back (⌘[)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpět (⌘[)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back (⌘[)"
+          }
+        }
+      }
+    },
     "Cannot open vault “%@”": {
       "localizations": {
         "cs": {
@@ -129,6 +161,38 @@
         }
       }
     },
+    "Close Other Tabs": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zavřít ostatní karty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Other Tabs"
+          }
+        }
+      }
+    },
+    "Close Tab": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zavřít kartu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Tab"
+          }
+        }
+      }
+    },
     "Close Vault": {
       "localizations": {
         "cs": {
@@ -141,6 +205,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close Vault"
+          }
+        }
+      }
+    },
+    "Close tab (⌘W)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zavřít kartu (⌘W)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close tab (⌘W)"
           }
         }
       }
@@ -289,6 +369,70 @@
         }
       }
     },
+    "Forward": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vpřed"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward"
+          }
+        }
+      }
+    },
+    "Forward (⌘])": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vpřed (⌘])"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward (⌘])"
+          }
+        }
+      }
+    },
+    "Go": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go"
+          }
+        }
+      }
+    },
+    "Headings of the note show up here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadpisy poznámky se ukážou tady."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Headings of the note show up here."
+          }
+        }
+      }
+    },
     "Hide Agent Panel": {
       "localizations": {
         "cs": {
@@ -301,6 +445,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide Agent Panel"
+          }
+        }
+      }
+    },
+    "Hide Outline": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrýt osnovu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Outline"
           }
         }
       }
@@ -369,6 +529,22 @@
         }
       }
     },
+    "New Tab": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová karta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Tab"
+          }
+        }
+      }
+    },
     "New Vault…": {
       "localizations": {
         "cs": {
@@ -401,6 +577,38 @@
         }
       }
     },
+    "New tab (⌘T)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová karta (⌘T)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New tab (⌘T)"
+          }
+        }
+      }
+    },
+    "Next Tab": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Další karta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Tab"
+          }
+        }
+      }
+    },
     "No command matches.": {
       "localizations": {
         "cs": {
@@ -413,6 +621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No command matches."
+          }
+        }
+      }
+    },
+    "No headings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné nadpisy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No headings"
           }
         }
       }
@@ -577,6 +801,22 @@
         }
       }
     },
+    "Open in New Tab": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít v nové kartě"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in New Tab"
+          }
+        }
+      }
+    },
     "Open note by name…": {
       "localizations": {
         "cs": {
@@ -609,6 +849,38 @@
         }
       }
     },
+    "Outline": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Osnova"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline"
+          }
+        }
+      }
+    },
+    "Panel": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel"
+          }
+        }
+      }
+    },
     "Pick a note in the sidebar.": {
       "localizations": {
         "cs": {
@@ -637,6 +909,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Preview"
+          }
+        }
+      }
+    },
+    "Previous Tab": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Předchozí karta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Tab"
           }
         }
       }
@@ -817,6 +1105,22 @@
         }
       }
     },
+    "Show Outline": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit osnovu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Outline"
+          }
+        }
+      }
+    },
     "Show Preview": {
       "localizations": {
         "cs": {
@@ -877,6 +1181,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Side by Side"
+          }
+        }
+      }
+    },
+    "Tabs": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabs"
           }
         }
       }
@@ -1249,18 +1569,18 @@
         }
       }
     },
-    "↩ Open   ↑↓ Choose   esc Close": {
+    "↩ Open   ⌘↩ Open in New Tab   ↑↓ Choose   esc Close": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "↩ Otevřít   ↑↓ Vybrat   esc Zavřít"
+            "value": "↩ Otevřít   ⌘↩ Otevřít v nové kartě   ↑↓ Výběr   esc Zavřít"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "↩ Open   ↑↓ Choose   esc Close"
+            "value": "↩ Open   ⌘↩ Open in New Tab   ↑↓ Choose   esc Close"
           }
         }
       }

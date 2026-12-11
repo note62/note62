@@ -11,6 +11,13 @@ struct NoteDetailView: View {
     let host: PreviewHost
 
     var body: some View {
+        VStack(spacing: 0) {
+            if !session.tabs.isEmpty { TabBarView(session: session) }
+            content
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         if let note = session.openNote {
             NoteWorkspace(session: session, note: note, mode: mode, host: host)
                 .id(note.path)

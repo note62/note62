@@ -24,6 +24,8 @@ struct PalettePanel<Content: View, Footer: View>: View {
     @Binding var query: String
     let onMove: (Int) -> Void
     let onSubmit: () -> Void
+    /// ⌘Return, when the panel has an alternative way to open the selected item.
+    var onSubmitAlternate: (() -> Void)?
     let onClose: () -> Void
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
@@ -48,6 +50,11 @@ struct PalettePanel<Content: View, Footer: View>: View {
                     }
                     .onKeyPress(.downArrow) {
                         onMove(1)
+                        return .handled
+                    }
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.contains(.command), let onSubmitAlternate else { return .ignored }
+                        onSubmitAlternate()
                         return .handled
                     }
                     .onKeyPress(.escape) {

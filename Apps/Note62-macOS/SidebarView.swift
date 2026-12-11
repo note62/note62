@@ -1,3 +1,4 @@
+import AppKit
 import SharedUI
 import SwiftUI
 
@@ -7,8 +8,14 @@ struct SidebarView: View {
     let model: AppModel
 
     var body: some View {
-        List(session.rows, selection: Binding(get: { session.selection }, set: { session.select($0) })) { row in
+        List(session.rows, selection: Binding(get: { session.selection }, set: { choose($0) })) { row in
             SidebarRow(row: row) { session.toggle(row.id) }
+                .contextMenu {
+                    if row.item.kind == .note {
+                        Button("Open") { session.open(row.id) }
+                        Button("Open in New Tab") { session.open(row.id, inNewTab: true) }
+                    }
+                }
         }
         .listStyle(.sidebar)
         .onKeyPress(.rightArrow) {
@@ -31,6 +38,15 @@ struct SidebarView: View {
                     description: Text("Add Markdown files to this folder and they will show up here."))
             }
         }
+    }
+
+    /// A click selects (a note replaces the one in the tab); ⌘-click opens a note in a new tab.
+    private func choose(_ path: String?) {
+        if NSEvent.modifierFlags.contains(.command) {
+            if let path, session.root.item(at: path)?.kind == .note { session.open(path, inNewTab: true) }
+            return
+        }
+        session.select(path)
     }
 
     @ViewBuilder private var status: some View {

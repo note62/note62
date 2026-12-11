@@ -41,6 +41,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.agentPanelVisible) private var agentPanelVisible
     @FocusedValue(\.viewMode) private var viewMode
     @FocusedValue(\.overlay) private var overlay
+    @FocusedValue(\.inspectorTab) private var inspectorTab
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -54,6 +55,9 @@ struct Note62Commands: Commands {
             .disabled(model?.session == nil)
             Button("New Window") { openWindow(id: WindowID.main) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Tab") { model?.session?.newTab() }
+                .keyboardShortcut("t")
+                .disabled(model?.session == nil)
             Divider()
             Button("New Vault…") {
                 if let model { VaultActions.createNewVault(in: model) }
@@ -76,6 +80,14 @@ struct Note62Commands: Commands {
                 .disabled(overlay == nil)
         }
         CommandGroup(replacing: .saveItem) {
+            Button("Close Tab") {
+                if let session = model?.session, !session.tabs.isEmpty {
+                    session.closeActiveTab()
+                } else {
+                    NSApp.keyWindow?.performClose(nil)
+                }
+            }
+            .keyboardShortcut("w")
             Button("Save") { model?.session?.openNote?.saveNow() }
                 .keyboardShortcut("s")
                 .disabled(model?.session?.openNote == nil)
@@ -91,11 +103,41 @@ struct Note62Commands: Commands {
             .disabled(viewMode == nil)
         }
         CommandGroup(after: .sidebar) {
-            Button(agentPanelVisible?.wrappedValue == true ? "Hide Agent Panel" : "Show Agent Panel") {
-                agentPanelVisible?.wrappedValue.toggle()
+            Button(
+                agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .agent
+                    ? "Hide Agent Panel" : "Show Agent Panel"
+            ) {
+                if let agentPanelVisible, let inspectorTab {
+                    InspectorTab.agent.toggle(visible: agentPanelVisible, current: inspectorTab)
+                }
             }
             .keyboardShortcut("a", modifiers: [.command, .shift])
-            .disabled(agentPanelVisible == nil)
+            .disabled(agentPanelVisible == nil || inspectorTab == nil)
+            Button(
+                agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .outline
+                    ? "Hide Outline" : "Show Outline"
+            ) {
+                if let agentPanelVisible, let inspectorTab {
+                    InspectorTab.outline.toggle(visible: agentPanelVisible, current: inspectorTab)
+                }
+            }
+            .keyboardShortcut("o", modifiers: [.command, .option])
+            .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
+        }
+        CommandMenu("Go") {
+            Button("Back") { model?.session?.goBack() }
+                .keyboardShortcut("[")
+                .disabled(model?.session?.canGoBack != true)
+            Button("Forward") { model?.session?.goForward() }
+                .keyboardShortcut("]")
+                .disabled(model?.session?.canGoForward != true)
+            Divider()
+            Button("Next Tab") { model?.session?.nextTab() }
+                .keyboardShortcut(.tab, modifiers: .control)
+                .disabled((model?.session?.tabs.count ?? 0) < 2)
+            Button("Previous Tab") { model?.session?.previousTab() }
+                .keyboardShortcut(.tab, modifiers: [.control, .shift])
+                .disabled((model?.session?.tabs.count ?? 0) < 2)
         }
     }
 }

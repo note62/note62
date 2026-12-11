@@ -20,9 +20,10 @@ struct QuickOpenView: View {
     var body: some View {
         PalettePanel(
             prompt: "Open note by name…", symbol: "magnifyingglass", query: $model.query,
-            onMove: { model.moveSelection(by: $0) }, onSubmit: submit, onClose: close,
+            onMove: { model.moveSelection(by: $0) }, onSubmit: { submit() },
+            onSubmitAlternate: { submit(inNewTab: true) }, onClose: close,
             content: { results },
-            footer: { Text("↩ Open   ↑↓ Choose   esc Close") }
+            footer: { Text("↩ Open   ⌘↩ Open in New Tab   ↑↓ Choose   esc Close") }
         )
         .task { await reload() }
         .onChange(of: session.indexRevision) { Task { await reload() } }
@@ -51,10 +52,10 @@ struct QuickOpenView: View {
         model.setCandidates(await session.quickOpenCandidates())
     }
 
-    private func submit() {
+    private func submit(inNewTab: Bool = false) {
         if let result = model.selected {
             close()
-            session.open(result.path)
+            session.open(result.path, inNewTab: inNewTab)
         } else if model.canCreate {
             let title = model.trimmedQuery
             close()

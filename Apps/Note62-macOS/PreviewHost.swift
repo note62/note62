@@ -12,6 +12,8 @@ final class PreviewHost: PreviewControllerDelegate {
     private var linkIndex: NoteLinkIndex?
     /// Switches the window to the editor (double click in the preview).
     var showEditor: () -> Void = {}
+    /// The source line at the top of the preview after the user scrolled it (the outline follows it).
+    var onVisibleLine: ((Int) -> Void)?
 
     private(set) lazy var controller: PreviewController = {
         let controller = PreviewController(vaultRoot: session?.vault.rootURL)
@@ -74,5 +76,9 @@ final class PreviewHost: PreviewControllerDelegate {
 
     func preview(_ preview: PreviewController, editLine line: Int) {
         showEditor()
+    }
+
+    func preview(_ preview: PreviewController, didScrollToLine line: Double) {
+        onVisibleLine?(Int(line))
     }
 }

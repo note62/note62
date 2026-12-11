@@ -10,6 +10,7 @@ struct MainWindowView: View {
     let session: VaultSession
     let model: AppModel
     @Binding var agentPanelVisible: Bool
+    @Binding var inspectorTab: InspectorTab
     @Binding var viewMode: ViewMode
     @Binding var overlay: WindowOverlay?
     @State private var host = PreviewHost()
@@ -23,12 +24,28 @@ struct MainWindowView: View {
             NoteDetailView(session: session, mode: viewMode, host: host)
                 .onAppear { host.showEditor = { viewMode = .editor } }
                 .inspector(isPresented: $agentPanelVisible) {
-                    AgentPanelPlaceholder()
+                    InspectorPanel(session: session, tab: $inspectorTab, mode: viewMode, host: host)
                         .inspectorColumnWidth(min: 280, ideal: 340, max: 480)
                 }
                 .navigationTitle(session.vault.name)
                 .toolbar(removing: .title)
                 .toolbar {
+                    ToolbarItemGroup(placement: .navigation) {
+                        Button {
+                            session.goBack()
+                        } label: {
+                            Label("Back", systemImage: "chevron.backward")
+                        }
+                        .disabled(!session.canGoBack)
+                        .help("Back (⌘[)")
+                        Button {
+                            session.goForward()
+                        } label: {
+                            Label("Forward", systemImage: "chevron.forward")
+                        }
+                        .disabled(!session.canGoForward)
+                        .help("Forward (⌘])")
+                    }
                     ToolbarItem(placement: .principal) {
                         BreadcrumbView(session: session)
                     }
@@ -48,7 +65,7 @@ struct MainWindowView: View {
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
-                            agentPanelVisible.toggle()
+                            InspectorTab.agent.toggle(visible: $agentPanelVisible, current: $inspectorTab)
                         } label: {
                             Label("Agent Panel", systemImage: "sidebar.trailing")
                         }
@@ -103,6 +120,38 @@ struct MainWindowView: View {
             PaletteCommand(id: "search", title: String(localized: "Search in Vault…"), shortcut: "⇧⌘F") {
                 overlay = .search
             },
+            PaletteCommand(id: "newTab", title: String(localized: "New Tab"), shortcut: "⌘T") {
+                session.newTab()
+            },
+            PaletteCommand(
+                id: "closeTab", title: String(localized: "Close Tab"), shortcut: "⌘W", isEnabled: !session.tabs.isEmpty
+            ) {
+                session.closeActiveTab()
+            },
+            PaletteCommand(
+                id: "nextTab", title: String(localized: "Next Tab"), shortcut: "⌃Tab", isEnabled: session.tabs.count > 1
+            ) {
+                session.nextTab()
+            },
+            PaletteCommand(
+                id: "previousTab", title: String(localized: "Previous Tab"), shortcut: "⌃⇧Tab",
+                isEnabled: session.tabs.count > 1
+            ) {
+                session.previousTab()
+            },
+            PaletteCommand(id: "back", title: String(localized: "Back"), shortcut: "⌘[", isEnabled: session.canGoBack) {
+                session.goBack()
+            },
+            PaletteCommand(
+                id: "forward", title: String(localized: "Forward"), shortcut: "⌘]", isEnabled: session.canGoForward
+            ) {
+                session.goForward()
+            },
+            PaletteCommand(
+                id: "outline", title: String(localized: "Show Outline"), shortcut: "⌥⌘O", isEnabled: hasNote
+            ) {
+                InspectorTab.outline.toggle(visible: $agentPanelVisible, current: $inspectorTab)
+            },
             PaletteCommand(id: "newVault", title: String(localized: "New Vault…")) {
                 VaultActions.createNewVault(in: model)
             },
@@ -127,11 +176,11 @@ struct MainWindowView: View {
             },
             PaletteCommand(
                 id: "agentPanel",
-                title: agentPanelVisible
+                title: agentPanelVisible && inspectorTab == .agent
                     ? String(localized: "Hide Agent Panel") : String(localized: "Show Agent Panel"),
                 shortcut: "⇧⌘A"
             ) {
-                agentPanelVisible.toggle()
+                InspectorTab.agent.toggle(visible: $agentPanelVisible, current: $inspectorTab)
             },
             PaletteCommand(id: "closeVault", title: String(localized: "Close Vault")) {
                 model.closeVault()

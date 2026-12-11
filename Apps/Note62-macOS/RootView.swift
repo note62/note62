@@ -6,8 +6,9 @@ import SwiftUI
 struct RootView: View {
     @State private var model = AppModel(
         store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
-        recentsStore: UserDefaultsNoteRecentsStore())
+        recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore)
     @State private var agentPanelVisible = false
+    @State private var inspectorTab = InspectorTab.agent
     @State private var overlay: WindowOverlay?
     @AppStorage("viewMode") private var viewMode = ViewMode.editor
 
@@ -21,13 +22,14 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .vault(let session):
                 MainWindowView(
-                    session: session, model: model, agentPanelVisible: $agentPanelVisible, viewMode: $viewMode,
-                    overlay: $overlay)
+                    session: session, model: model, agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab,
+                    viewMode: $viewMode, overlay: $overlay)
             }
         }
         .frame(minWidth: 760, minHeight: 440)
         .focusedSceneValue(\.appModel, model)
         .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
+        .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)
         .focusedSceneValue(\.viewMode, model.session == nil ? nil : $viewMode)
         .focusedSceneValue(\.overlay, model.session == nil ? nil : $overlay)
         // Nothing typed is lost: the note is written when the app goes to the background or quits.
@@ -51,6 +53,16 @@ struct RootView: View {
         }
         .task { await start() }
         .onDisappear { model.shutdown() }
+    }
+
+    /// Tabs and expanded folders are remembered per vault. Debug runs on a folder given with `-N62OpenVault` leave
+    /// no trace (a copy of a vault has the same ID as the original).
+    private static var workspaceStore: (any WorkspaceStore)? {
+        #if DEBUG
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: "N62OpenVault") != nil, !defaults.bool(forKey: "N62Remember") { return nil }
+        #endif
+        return UserDefaultsWorkspaceStore()
     }
 
     private func start() async {
@@ -86,8 +98,17 @@ struct RootView: View {
                 let line = UserDefaults.standard.string(forKey: "N62OpenLine").flatMap { Int($0) }
                 model.session?.open(note, line: line)
             }
+            // `-N62OpenTabs a.md,b.md` opens every note in a tab of its own (the last one is active).
+            if let tabs = UserDefaults.standard.string(forKey: "N62OpenTabs") {
+                for path in tabs.split(separator: ",").map(String.init) { model.session?.open(path, inNewTab: true) }
+            }
+            if let panel = UserDefaults.standard.string(forKey: "N62Panel").flatMap(InspectorTab.init) {
+                inspectorTab = panel
+            }
             if let mode = UserDefaults.standard.string(forKey: "N62ViewMode").flatMap(ViewMode.init) { viewMode = mode }
-            agentPanelVisible = UserDefaults.standard.bool(forKey: "N62Agent")
+            agentPanelVisible =
+                UserDefaults.standard.bool(forKey: "N62Agent")
+                || UserDefaults.standard.string(forKey: "N62Panel") != nil
             // `-N62Overlay quickOpen|search|commands` (with `-N62Query <text>`) opens a panel once the index is
             // ready; the state of the index goes to `<prefix>-index.txt` with `-N62Screenshot`.
             await model.session?.waitForIndex()
