@@ -1,0 +1,395 @@
+import Foundation
+import Testing
+
+@testable import SyncKit
+
+@Suite struct WebDAVAdapterTests {
+    static let baseURL = URL(string: "http://fake.test/dav/vault/")!
+    static let noSleep: @Sendable (TimeInterval) async -> Void = { _ in }
+
+    private func makeAdapter(
+        _ server: FakeWebDAVServer, credentials: StaticCredentialProvider = StaticCredentialProvider(nil)
+    ) async throws -> WebDAVAdapter {
+        let profile = try await WebDAVAdapter.probe(
+            baseURL: Self.baseURL, credentials: credentials, transport: server, sleep: Self.noSleep)
+        return WebDAVAdapter(
+            baseURL: Self.baseURL, credentials: credentials, profile: profile, transport: server, sleep: Self.noSleep)
+    }
+
+    // MARK: Parsing and encoding
+
+    @Test func multistatusParsingIgnoresFailedPropstatAndReadsAbsoluteHrefs() throws {
+        let xml = """
+            <?xml version="1.0"?>
+            <d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">
+              <d:response><d:href>/dav/vault/</d:href>
+                <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype><d:getetag>"dir1"</d:getetag></d:prop>
+                  <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+              <d:response><d:href>http://host/dav/vault/Pozn%C3%A1mka%20a.md</d:href>
+                <d:propstat><d:prop><d:getetag>W/"abc"</d:getetag><d:getcontentlength>12</d:getcontentlength>
+                  <d:getlastmodified>Thu, 10 Dec 2026 15:23:15 GMT</d:getlastmodified><d:resourcetype/></d:prop>
+                  <d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+                <d:propstat><d:prop><d:getetag/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>
+              </d:response>
+            </d:multistatus>
+            """
+        let resources = try WebDAVMultistatus.parse(Data(xml.utf8))
+        #expect(resources.count == 2)
+        #expect(resources[0].isCollection && resources[0].etag == "\"dir1\"")
+        #expect(!resources[1].isCollection)
+        #expect(resources[1].etag == "W/\"abc\"")  // not overwritten by the empty one of the 404 block
+        #expect(resources[1].contentLength == 12)
+        #expect(resources[1].lastModified == "Thu, 10 Dec 2026 15:23:15 GMT")
+    }
+
+    @Test func malformedAnswerIsAServerError() {
+        #expect(throws: SyncAdapterError.self) { try WebDAVMultistatus.parse(Data("<not xml".utf8)) }
+    }
+
+    @Test func pathsAreEncodedByScalarsInNFC() {
+        #expect(WebDAVSession.encode("a b/c+d#e%f&g?h.md") == "a%20b/c%2Bd%23e%25f%26g%3Fh.md")
+        #expect(WebDAVSession.encode("e\u{301}") == "%C3%A9")  // NFD input is sent as NFC
+        #expect(WebDAVSession.encode("Složka/kůň") == "Slo%C5%BEka/k%C5%AF%C5%88")
+    }
+
+    @Test func hrefsAreMappedBackToVaultPaths() {
+        let session = WebDAVSession(
+            baseURL: URL(string: "https://h/remote.php/dav/files/me/My%20Vault/")!,
+            credentials: StaticCredentialProvider(nil),
+            transport: FakeWebDAVServer())
+        #expect(
+            session.relativePath(ofHref: "/remote.php/dav/files/me/My%20Vault/Notes/a%20b.md")?.raw == "Notes/a b.md")
+        #expect(session.relativePath(ofHref: "https://h/remote.php/dav/files/me/My%20Vault/Notes/")?.raw == "Notes")
+        #expect(session.relativePath(ofHref: "/remote.php/dav/files/me/My%20Vault/")?.raw == "")
+        #expect(session.relativePath(ofHref: "/remote.php/dav/files/other/x.md") == nil)
+    }
+
+    // MARK: Probe
+
+    @Test func probeOfAServerLikeNextcloudOrRcloneFindsEverythingItNeeds() async throws {
+        let server = FakeWebDAVServer(quirks: .init(folderETags: true))
+        let profile = try await WebDAVAdapter.probe(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server, sleep: Self.noSleep)
+        #expect(profile.usableETags && profile.conditionalMatch && profile.conditionalCreate)
+        #expect(profile.folderETags)
+        #expect(!profile.depthInfinity)
+        #expect(profile.protection == .yes && !profile.isLimited)
+        #expect(profile.capabilities.contains(.conditionalWrite))
+        #expect(server.filePaths().isEmpty)  // the probe folder is gone
+    }
+
+    @Test func probeOfAServerThatIgnoresConditionsIsLimited() async throws {
+        let server = FakeWebDAVServer(quirks: .init(honorsConditions: false))
+        let profile = try await WebDAVAdapter.probe(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server, sleep: Self.noSleep)
+        #expect(profile.usableETags)
+        #expect(!profile.conditionalMatch && !profile.conditionalCreate)
+        #expect(profile.isLimited && profile.protection == .partial)
+        #expect(!profile.capabilities.contains(.conditionalWrite))
+    }
+
+    @Test func probeOfAServerWithoutETagsIsLimited() async throws {
+        let server = FakeWebDAVServer(quirks: .init(etags: false, honorsConditions: false, putReturnsETag: false))
+        let profile = try await WebDAVAdapter.probe(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server, sleep: Self.noSleep)
+        #expect(!profile.usableETags)
+        #expect(profile.isLimited && profile.protection == .no)
+    }
+
+    @Test func probeDetectsNote62dFromOptionsHeaders() async throws {
+        let server = FakeWebDAVServer(
+            quirks: .init(extraOptionsHeaders: [
+                "X-Note62-Server": "note62d/1.2", "X-Note62-Features": "changes, Notify",
+            ]))
+        let profile = try await WebDAVAdapter.probe(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server, sleep: Self.noSleep)
+        #expect(profile.note62d == Note62dInfo(version: "1.2", features: ["changes", "notify"]))
+        let plain = try await WebDAVAdapter.probe(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: FakeWebDAVServer(),
+            sleep: Self.noSleep)
+        #expect(plain.note62d == nil)
+    }
+
+    @Test func profileSurvivesTheAccountStorage() throws {
+        var profile = WebDAVServerProfile()
+        profile.usableETags = true
+        profile.note62d = Note62dInfo(version: "1", features: ["changes"])
+        let decoded = try JSONDecoder().decode(WebDAVServerProfile.self, from: JSONEncoder().encode(profile))
+        #expect(decoded == profile)
+    }
+
+    // MARK: Contract
+
+    @Test func contractOnAFullServer() async throws {
+        try await runAdapterContract(try await makeAdapter(FakeWebDAVServer()))
+    }
+
+    @Test func contractOnAServerWithoutConditions() async throws {
+        try await runAdapterContract(try await makeAdapter(FakeWebDAVServer(quirks: .init(honorsConditions: false))))
+    }
+
+    @Test func contractOnAServerWithoutETags() async throws {
+        let server = FakeWebDAVServer(quirks: .init(etags: false, honorsConditions: false, putReturnsETag: false))
+        try await runAdapterContract(try await makeAdapter(server))
+    }
+
+    @Test func contractOfTheInMemoryAdapterIsTheSame() async throws {
+        try await runAdapterContract(InMemorySyncAdapter(server: InMemoryRemoteServer()))
+    }
+
+    // MARK: Requests
+
+    @Test func conditionsAreSentAsHeaders() async throws {
+        let server = FakeWebDAVServer()
+        let adapter = try await makeAdapter(server)
+        let created = try await adapter.write("a.md", data: Data("1".utf8), condition: .createOnly)
+        _ = try await adapter.write("a.md", data: Data("2".utf8), condition: .matches(version: created.version))
+        let puts = server.recordedRequests().filter { $0.method == "PUT" && $0.url.lastPathComponent == "a.md" }
+        #expect(puts.count == 2)
+        #expect(puts[0].headers["If-None-Match"] == "*")
+        #expect(puts[1].headers["If-Match"] == created.version)
+    }
+
+    @Test func listingSendsAnExplicitDepthAndNeverInfinity() async throws {
+        let server = FakeWebDAVServer()
+        let adapter = try await makeAdapter(server)
+        _ = try await adapter.write("A/B/c.md", data: Data("x".utf8), condition: .createOnly)
+        _ = try await adapter.list(since: nil)
+        let listing = server.recordedRequests().suffix(3)
+        #expect(listing.allSatisfy { $0.method == "PROPFIND" && $0.headers["Depth"] == "1" })
+        #expect(
+            listing.map(\.url.absoluteString) == [
+                "http://fake.test/dav/vault/", "http://fake.test/dav/vault/A/", "http://fake.test/dav/vault/A/B/",
+            ])
+    }
+
+    @Test func foldersAreSentWithATrailingSlashAndMoveHasOverwriteF() async throws {
+        let server = FakeWebDAVServer()
+        let adapter = try await makeAdapter(server)
+        _ = try await adapter.write("A/b.md", data: Data("x".utf8), condition: .createOnly)
+        _ = try await adapter.move(from: "A/b.md", to: "C/D/b.md")
+        let requests = server.recordedRequests()
+        #expect(requests.filter { $0.method == "MKCOL" }.allSatisfy { $0.url.absoluteString.hasSuffix("/") })
+        let move = try #require(requests.first { $0.method == "MOVE" })
+        #expect(move.headers["Overwrite"] == "F")
+        #expect(move.headers["Destination"] == "http://fake.test/dav/vault/C/D/b.md")
+    }
+
+    @Test func listingSkipsExcludedFoldersAndReportsNamesThatAreNotNFC() async throws {
+        let server = FakeWebDAVServer()
+        let adapter = try await makeAdapter(server)
+        _ = try await adapter.write(".git/config", data: Data("x".utf8), condition: .createOnly)
+        _ = try await adapter.write("fine.md", data: Data("x".utf8), condition: .createOnly)
+        _ = try await adapter.write("cafe\u{301}.md", data: Data("x".utf8), condition: .createOnly)
+        // The adapter sends NFC, so the fake stored the composed name; add a decomposed one the way another client could.
+        _ = try await server.send(
+            WebDAVRequest(
+                method: "PUT", url: URL(string: "http://fake.test/dav/vault/cafe%CC%81%202.md")!, body: Data("y".utf8)))
+        let listing = try await adapter.list(since: nil)
+        #expect(listing.entries.map(\.path) == ["café.md", "fine.md"])
+        #expect(await adapter.listingIssues() == ["name not in NFC on the server: cafe\u{301} 2.md"])
+    }
+
+    // MARK: Limited mode and weak ETags
+
+    @Test func versionsOfAServerWithoutETagsComeFromTimeAndSize() async throws {
+        let server = FakeWebDAVServer(quirks: .init(etags: false, honorsConditions: false, putReturnsETag: false))
+        let adapter = try await makeAdapter(server)
+        let info = try await adapter.write("a.md", data: Data("12345".utf8), condition: .createOnly)
+        #expect(info.version.hasPrefix("lm:") && info.version.hasSuffix("|5"))
+        #expect(!adapter.capabilities.contains(.conditionalWrite))
+        let requests = server.recordedRequests().filter { $0.method == "PUT" && $0.url.lastPathComponent == "a.md" }
+        #expect(requests.allSatisfy { $0.headers["If-Match"] == nil && $0.headers["If-None-Match"] == nil })
+    }
+
+    @Test func weakETagIsSentStrongAndRetriedAfterASecond() async throws {
+        let server = FakeWebDAVServer(quirks: .init(weakETagsForFreshFiles: true))
+        let sleeps = SleepRecorder()
+        let profile = try await WebDAVAdapter.probe(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server,
+            sleep: { server.advanceClock(Int($0.rounded(.up))) })
+        let adapter = WebDAVAdapter(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), profile: profile, transport: server,
+            sleep: { seconds in
+                sleeps.add(seconds)
+                server.advanceClock(2)
+            })
+        let created = try await adapter.write("a.md", data: Data("1".utf8), condition: .createOnly)
+        #expect(created.version.hasPrefix("W/"))  // changed in this very second
+        // The weak version is sent in strong form, the server refuses it while the file is fresh, the adapter
+        // waits out the second and retries with the then strong version.
+        let second = try await adapter.write(
+            "a.md", data: Data("2".utf8), condition: .matches(version: created.version))
+        #expect(try await adapter.read("a.md").data == Data("2".utf8))
+        #expect(!second.version.isEmpty)
+        let fresh = try await adapter.write("b.md", data: Data("1".utf8), condition: .createOnly)
+        _ = try await adapter.write("b.md", data: Data("2".utf8), condition: .matches(version: fresh.version))
+        #expect(sleeps.values == [1.5, 1.5])
+        #expect(try await adapter.read("b.md").data == Data("2".utf8))
+    }
+
+    @Test func realConflictIsNotRetriedAway() async throws {
+        let server = FakeWebDAVServer()
+        let adapter = try await makeAdapter(server)
+        let created = try await adapter.write("a.md", data: Data("1".utf8), condition: .createOnly)
+        _ = try await adapter.write(
+            "a.md", data: Data("other client".utf8), condition: .matches(version: created.version))
+        await #expect(throws: SyncAdapterError.preconditionFailed("a.md")) {
+            try await adapter.write("a.md", data: Data("mine".utf8), condition: .matches(version: created.version))
+        }
+        #expect(try await adapter.read("a.md").data == Data("other client".utf8))
+    }
+
+    // MARK: Credentials and errors
+
+    @Test func basicAndBearerAuthorizationAreSent() async throws {
+        let basic = FakeWebDAVServer(
+            quirks: .init(requiredAuthorization: "Basic " + Data("me:s3cret".utf8).base64EncodedString()))
+        let provider = StaticCredentialProvider(.basic(user: "me", password: "s3cret"))
+        let adapter = try await makeAdapter(basic, credentials: provider)
+        _ = try await adapter.write("a.md", data: Data("1".utf8), condition: .createOnly)
+
+        let bearer = FakeWebDAVServer(quirks: .init(requiredAuthorization: "Bearer tok-123"))
+        let tokenAdapter = try await makeAdapter(
+            bearer, credentials: StaticCredentialProvider(.bearer(token: "tok-123")))
+        #expect(try await tokenAdapter.list(since: nil).entries.isEmpty)
+    }
+
+    @Test func wrongPasswordIsAnAuthenticationErrorWithoutTheSecret() async throws {
+        let server = FakeWebDAVServer(quirks: .init(requiredAuthorization: "Basic right"))
+        let provider = StaticCredentialProvider(.basic(user: "me", password: "s3cret-password"))
+        let error = await #expect(throws: SyncAdapterError.self) {
+            try await WebDAVAdapter.probe(
+                baseURL: Self.baseURL, credentials: provider, transport: server, sleep: Self.noSleep)
+        }
+        #expect(error == .unauthorized)
+        #expect(!"\(String(describing: error))".contains("s3cret"))
+    }
+
+    @Test func credentialsNeverShowInDescriptions() {
+        let credentials: [WebDAVCredential] = [.basic(user: "me", password: "s3cret"), .bearer(token: "tok-123")]
+        for credential in credentials {
+            let text = "\(credential) \(String(reflecting: credential)) \(String(describing: credential))"
+            #expect(!text.contains("s3cret") && !text.contains("tok-123"))
+        }
+        #expect("\(credentials[0])".contains("me"))
+    }
+
+    @Test func identifierHasNoCredentials() async throws {
+        let profile = WebDAVServerProfile()
+        let adapter = WebDAVAdapter(
+            baseURL: URL(string: "https://me:s3cret@host/dav/")!, credentials: StaticCredentialProvider(nil),
+            profile: profile, transport: FakeWebDAVServer())
+        #expect(adapter.identifier == "https://host/dav/")
+    }
+
+    @Test func serverErrorsAndLostConnectionsAreClassified() async throws {
+        let server = FakeWebDAVServer()
+        let adapter = try await makeAdapter(server)
+        server.failBefore = { $0.method == "GET" }
+        await #expect(throws: SyncAdapterError.network("fake network failure")) { try await adapter.read("a.md") }
+        server.failBefore = nil
+        await #expect(throws: SyncAdapterError.notFound("a.md")) { try await adapter.read("a.md") }
+        let missingRoot = WebDAVAdapter(
+            baseURL: URL(string: "http://fake.test/elsewhere/")!, credentials: StaticCredentialProvider(nil),
+            profile: WebDAVServerProfile(), transport: server)
+        await #expect(throws: SyncAdapterError.notFound("root folder")) { try await missingRoot.list(since: nil) }
+    }
+
+    // MARK: Engine over WebDAV
+
+    @Test func twoDevicesConvergeThroughWebDAV() async throws {
+        let server = FakeWebDAVServer()
+        let clock = TestClock()
+        let first = TestDevice(
+            "Mac", clock: clock, adapter: try await makeAdapter(server), hooks: AdapterHooks())
+        let second = TestDevice(
+            "Phone", clock: clock, adapter: try await makeAdapter(server), hooks: AdapterHooks())
+        await first.edit("Notes/a.md", "1\n2\n3\n4\n5\n")
+        try await first.sync()
+        try await second.sync()
+        await first.edit("Notes/a.md", "ONE\n2\n3\n4\n5\n")
+        await second.edit("Notes/a.md", "1\n2\n3\n4\nFIVE\n")
+        try await first.sync()
+        let report = try await second.sync()
+        #expect(report.merged == ["Notes/a.md"])
+        try await first.sync()
+        #expect(await first.local.text("Notes/a.md") == "ONE\n2\n3\n4\nFIVE\n")
+        #expect(await second.local.text("Notes/a.md") == "ONE\n2\n3\n4\nFIVE\n")
+
+        await first.local.remove("Notes/a.md")
+        await first.edit("Moved/a.md", "ONE\n2\n3\n4\nFIVE\n")
+        let moved = try await first.sync()
+        #expect(moved.moved == [.init(from: "Notes/a.md", to: "Moved/a.md")])
+        try await second.sync()
+        #expect(await second.local.paths() == ["Moved/a.md"])
+        #expect(server.filePaths() == ["Moved/a.md"])
+    }
+
+    @Test func lostAnswerOfAPutIsRecoveredOnAnyServer() async throws {
+        for quirks in [FakeWebDAVServer.Quirks(), .init(etags: false, honorsConditions: false, putReturnsETag: false)] {
+            let server = FakeWebDAVServer(quirks: quirks)
+            let clock = TestClock()
+            let device = TestDevice("Mac", clock: clock, adapter: try await makeAdapter(server), hooks: AdapterHooks())
+            await device.edit("a.md", "data\n")
+            let attempts = AttemptCounter()
+            server.failBefore = { request in request.method == "PUT" && attempts.next() == 1 }
+            await #expect(throws: SyncAdapterError.self) { try await device.sync() }
+            server.failBefore = nil
+            let report = try await device.sync()
+            #expect(report.conflicts.isEmpty)
+            #expect(server.fileData("a.md") == Data("data\n".utf8))
+        }
+    }
+
+    // MARK: Fuzz over WebDAV
+
+    @Test func fuzzWithWebDAVAdapterAgainstTheInProcessServer() async throws {
+        let seeds = Int(ProcessInfo.processInfo.environment["SYNCKIT_FUZZ_SEEDS"] ?? "") ?? 15
+        for seed in 1...UInt64(seeds) {
+            let server = FakeWebDAVServer(quirks: seed % 3 == 0 ? .init(honorsConditions: false) : .init())
+            let profile = try await WebDAVAdapter.probe(
+                baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server,
+                sleep: Self.noSleep)
+            let endpoint = WebDAVEndpoint(
+                baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server, profile: profile)
+            let scenario = FuzzScenario(seed: seed, steps: 60, backend: WebDAVFuzzBackend(endpoint: endpoint))
+            let violations = await scenario.run()
+            if !violations.isEmpty {
+                let trace = scenario.ledger.trace.suffix(60).joined(separator: "\n")
+                Issue.record(
+                    Comment(rawValue: "webdav fuzz seed \(seed): \(violations.joined(separator: "\n"))\n\(trace)"))
+                return
+            }
+        }
+    }
+}
+
+final class SleepRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [TimeInterval] = []
+
+    func add(_ value: TimeInterval) {
+        lock.lock()
+        items.append(value)
+        lock.unlock()
+    }
+
+    var values: [TimeInterval] {
+        lock.lock()
+        defer { lock.unlock() }
+        return items
+    }
+}
+
+final class AttemptCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func next() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        count += 1
+        return count
+    }
+}

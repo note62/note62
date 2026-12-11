@@ -69,6 +69,8 @@ U Markdown souborů se navíc ukládá **obsah base verze** (`base/<hash>` vedle
 
 ### WebDAV (primární)
 
+Implementace: `WebDAVAdapter` v `SyncKit` (`Sources/SyncKit/WebDAV/`). HTTP přes `URLSession` (na Linuxu `FoundationNetworking`) za protokolem `WebDAVTransport`, XML přes `XMLParser`, bez nové závislosti. Přihlášení Basic nebo Bearer přes `WebDAVCredentialProvider` (Keychain je na straně aplikace; heslo ani token se nikdy nevypisují). Výsledek capability probe (`WebDAVServerProfile`, JSON) se ukládá u účtu. Adaptér zatím nepřeskakuje nezměněné podsložky podle jejich ETagu (probe jen zjistí, zda to server umí) a `note62d` jen rozpozná (viz [13](13-headless.md)).
+
 WebDAV je hlavní a první implementovaný způsob synchronizace. Funguje s běžnými servery (Nextcloud, ownCloud, Synology, Apache `mod_dav`, nginx s modulem dav, `rclone serve webdav`) i s headless `note62d`, který je referenčním WebDAV serverem pro Note62 (viz [13](13-headless.md)).
 
 - Nastavení: URL, uživatel, heslo nebo app password (Keychain), kořenová složka.

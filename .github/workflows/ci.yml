@@ -98,3 +98,51 @@ jobs:
             swift build --package-path "$p"
             swift test --package-path "$p"
           done
+
+  webdav:
+    name: WebDAV (integration)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Servers are started with `docker run` (not `services:`), because the Apache config and the rclone
+      # command line cannot be passed to a service container. Test passwords only (see Prototypes/WebDAV).
+      - name: Start Apache (mod_dav) and rclone
+        run: |
+          set -e
+          docker run -d --name apache -p 8082:80 \
+            -v "$PWD/Prototypes/WebDAV/conf/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro" \
+            docker.io/library/httpd:2.4 \
+            sh -c "mkdir -p /usr/local/apache2/dav/data && chown -R daemon:daemon /usr/local/apache2/dav && exec httpd-foreground"
+          docker run -d --name rclone -p 8084:80 docker.io/rclone/rclone:latest \
+            serve webdav /data --addr :80 --user test --pass test-rclone-pw-62
+          for url in http://localhost:8082/ http://localhost:8084/; do
+            for i in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -u test:test-rclone-pw-62 "$url" || true)
+              [ "$code" = "200" ] && break
+              sleep 1
+            done
+            echo "$url -> $code"
+          done
+
+      - name: Tests against Apache and rclone
+        run: |
+          set -e
+          run_tests() {
+            docker run --rm --network host -v "$PWD:/work" -w /work \
+              -e SYNCKIT_WEBDAV_URL="$1" -e SYNCKIT_WEBDAV_USER="$2" -e SYNCKIT_WEBDAV_PASSWORD="$3" \
+              -e SYNCKIT_WEBDAV_FUZZ_SEEDS=4 -e SYNCKIT_WEBDAV_FUZZ_STEPS=40 \
+              docker.io/library/swift:6.0-noble \
+              swift test --package-path Packages/SyncKit --filter WebDAVIntegrationTests
+          }
+          echo "== Apache"
+          run_tests http://localhost:8082/ "" ""
+          echo "== rclone"
+          run_tests http://localhost:8084/ test test-rclone-pw-62
+
+      - name: Server logs
+        if: failure()
+        run: |
+          docker logs apache 2>&1 | tail -50
+          docker logs rclone 2>&1 | tail -50

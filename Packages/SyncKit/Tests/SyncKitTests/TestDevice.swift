@@ -16,17 +16,28 @@ struct TestDevice: Sendable {
         _ name: String, server: InMemoryRemoteServer, clock: TestClock,
         capabilities: SyncCapabilities = .full, options: ((inout SyncOptions) -> Void)? = nil
     ) {
+        let hooks = AdapterHooks()
+        self.init(
+            name, clock: clock, adapter: InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: hooks),
+            hooks: hooks, options: options)
+    }
+
+    /// A device whose adapter is any adapter; `hooks` must be the ones the adapter was built with.
+    init(
+        _ name: String, clock: TestClock, adapter: any SyncAdapter, hooks: AdapterHooks,
+        options: ((inout SyncOptions) -> Void)? = nil
+    ) {
         self.name = name
         self.clock = clock
         local = InMemoryLocalStore(clock: clock)
         storage = InMemoryStateStorage()
         history = InMemorySyncHistory()
-        hooks = AdapterHooks()
+        self.hooks = hooks
         var syncOptions = SyncOptions(deviceName: name, timeZone: TimeZone(identifier: "UTC")!)
         options?(&syncOptions)
         engine = SyncEngine(
-            local: local, adapter: InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: hooks),
-            storage: storage, history: history, options: syncOptions, clock: { [clock] in clock.now })
+            local: local, adapter: adapter, storage: storage, history: history, options: syncOptions,
+            clock: { [clock] in clock.now })
     }
 
     /// Lets time pass (so that edits get new modification times), then runs a synchronization.

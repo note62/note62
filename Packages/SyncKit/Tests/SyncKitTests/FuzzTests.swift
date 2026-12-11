@@ -37,46 +37,84 @@ import Testing
     }
 }
 
+/// The server side of a fuzz scenario: where devices connect and how "another client" changes files.
+protocol FuzzBackend: Sendable {
+    /// True when every connection honors conditional writes (then writes in the middle of a run are safe).
+    var allowsInterleaving: Bool { get }
+    func connect(device index: Int, roller: Roller, hooks: AdapterHooks) async throws -> any SyncAdapter
+    func put(_ path: String, _ data: Data) async throws
+    func remove(_ path: String) async throws
+    func data(_ path: String) async throws -> Data?
+    func snapshot() async throws -> [String: Data]
+    func tearDown() async
+}
+
+/// The in-memory server with a random capability set per device.
+final class InMemoryBackend: FuzzBackend, @unchecked Sendable {
+    let server = InMemoryRemoteServer()
+    private var interleaving = true
+
+    var allowsInterleaving: Bool { interleaving }
+
+    func connect(device index: Int, roller: Roller, hooks: AdapterHooks) async throws -> any SyncAdapter {
+        let options: [SyncCapabilities] = [
+            .full, [.conditionalWrite, .changeToken, .serverSideMove], [.conditionalWrite, .contentHash], [],
+        ]
+        let capabilities = roller.pick(options)
+        if !capabilities.contains(.conditionalWrite) { interleaving = false }
+        return InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: hooks)
+    }
+
+    func put(_ path: String, _ data: Data) async throws { await server.put(path, data) }
+    func remove(_ path: String) async throws { await server.remove(path) }
+    func data(_ path: String) async throws -> Data? { await server.data(path) }
+    func snapshot() async throws -> [String: Data] { await server.snapshot }
+    func tearDown() async {}
+}
+
 final class FuzzScenario: @unchecked Sendable {
     let seed: UInt64
     let steps: Int
     let roller: Roller
     let ledger = Ledger()
-    let user: FuzzUser
-    let server = InMemoryRemoteServer()
+    var user: FuzzUser
+    let backend: any FuzzBackend
     let clock = TestClock()
     var devices: [TestDevice] = []
-    private let allowInterleaving: Bool
+    private var allowInterleaving = false
 
-    init(seed: UInt64, steps: Int) {
+    init(seed: UInt64, steps: Int, backend: any FuzzBackend = InMemoryBackend(), uniqueSizes: Bool = false) {
         self.seed = seed
         self.steps = steps
+        self.backend = backend
         let roller = Roller(seed: seed &* 0x9E37_79B9 &+ 17)
         self.roller = roller
-        user = FuzzUser(ledger: ledger, roller: roller)
-        let options: [SyncCapabilities] = [
-            .full, [.conditionalWrite, .changeToken, .serverSideMove], [.conditionalWrite, .contentHash], [],
-        ]
-        let count = 2 + roller.int(2)
-        var picked: [SyncCapabilities] = []
-        for _ in 0..<count { picked.append(roller.pick(options)) }
-        // A server that cannot refuse stale writes is only safe when nobody writes in the middle of a run.
-        allowInterleaving = picked.allSatisfy { $0.contains(.conditionalWrite) }
-        let names = ["Mac", "Phone", "Pad"]
-        var created: [TestDevice] = []
-        for index in 0..<count {
-            created.append(TestDevice(names[index], server: server, clock: clock, capabilities: picked[index]))
-        }
-        devices = created
-        let described = (0..<count).map { "\(names[$0])=\(picked[$0].rawValue)" }.joined(separator: " ")
-        ledger.log("seed \(seed): devices \(described)")
+        user = FuzzUser(ledger: ledger, roller: roller, uniqueSizes: uniqueSizes)
     }
 
     func run() async -> [String] {
+        do {
+            let count = 2 + roller.int(2)
+            let names = ["Mac", "Phone", "Pad"]
+            for index in 0..<count {
+                let hooks = AdapterHooks()
+                let adapter = try await backend.connect(device: index, roller: roller, hooks: hooks)
+                devices.append(
+                    TestDevice(
+                        names[index], clock: clock, adapter: FaultInjectingAdapter(adapter, hooks: hooks), hooks: hooks)
+                )
+            }
+            allowInterleaving = backend.allowsInterleaving
+            ledger.log("seed \(seed): \(count) devices, interleaving \(allowInterleaving)")
+        } catch {
+            return ["setup failed: \(error)"]
+        }
         for step in 0..<steps {
             await perform(step: step)
         }
-        return await settleAndCheck()
+        let violations = await settleAndCheck()
+        await backend.tearDown()
+        return violations
     }
 
     // MARK: Steps
@@ -96,7 +134,7 @@ final class FuzzScenario: @unchecked Sendable {
         let path = user.randomPath()
         let new = user.edit(path, current: await device.local.data(path))
         await device.local.put(path, new)
-        ledger.log("\(device.name) edits \(path)")
+        ledger.log("\(device.name) edits \(path) -> \(Ledger.tokens(in: new).sorted().joined(separator: ","))")
     }
 
     private func userDelete(_ device: TestDevice) async {
@@ -124,13 +162,31 @@ final class FuzzScenario: @unchecked Sendable {
     private func remoteClient() async {
         let path = user.randomPath()
         if roller.chance(25) {
-            guard let data = await server.data(path) else { return }
+            guard let data = try? await backend.data(path) else { return }
             user.deleted(data)
-            await server.remove(path)
+            try? await backend.remove(path)
             ledger.log("client deletes \(path) on the server")
         } else {
-            await server.put(path, user.edit(path, current: await server.data(path)))
+            await clientEdit(path)
             ledger.log("client edits \(path) on the server")
+        }
+    }
+
+    private func clientEdit(_ path: String) async {
+        await Self.clientEdit(path, backend: backend, user: user, ledger: ledger)
+    }
+
+    /// A write of the other client can fail (the server is real); then the edit did not happen, so its content
+    /// is not owed to anybody.
+    static func clientEdit(_ path: String, backend: any FuzzBackend, user: FuzzUser, ledger: Ledger) async {
+        let current = try? await backend.data(path)
+        let new = user.edit(path, current: current)
+        ledger.log("    client writes \(path): \(Ledger.tokens(in: new).sorted().joined(separator: ","))")
+        do {
+            try await backend.put(path, new)
+        } catch {
+            ledger.markRemoved(Ledger.tokens(in: new))
+            ledger.log("  (the client's write failed: \(error))")
         }
     }
 
@@ -146,13 +202,13 @@ final class FuzzScenario: @unchecked Sendable {
         }
         if allowInterleaving && roller.chance(30) {
             let user = self.user
-            let server = self.server
+            let backend = self.backend
             let ledger = self.ledger
             let flag = OnceFlag()
             device.hooks.setInterleave { operation, path in
                 guard operation == "write" || operation == "delete", !path.isEmpty, flag.take() else { return }
                 ledger.log("  (during sync) client edits \(path) on the server")
-                await server.put(path, user.edit(path, current: await server.data(path)))
+                await FuzzScenario.clientEdit(path, backend: backend, user: user, ledger: ledger)
             }
         }
         if roller.chance(25) {
@@ -166,7 +222,9 @@ final class FuzzScenario: @unchecked Sendable {
                 }
                 let path = user.randomPath()
                 ledger.log("  (during sync) \(name) user edits \(path)")
-                await store.put(path, user.edit(path, current: await store.data(path)))
+                let new = user.edit(path, current: await store.data(path))
+                ledger.log("    \(name) writes \(path): \(Ledger.tokens(in: new).sorted().joined(separator: ","))")
+                await store.put(path, new)
             }
         }
         ledger.log("\(device.name) syncs\(faulty ? " with failures" : "")")
@@ -187,9 +245,18 @@ final class FuzzScenario: @unchecked Sendable {
     private var unexpected: [String] = []
 
     private func summary(_ report: SyncReport) -> String {
-        "up \(report.uploaded.count) down \(report.downloaded.count) delR \(report.deletedRemote.count) "
-            + "delL \(report.deletedLocal.count) moved \(report.moved.count) merged \(report.merged.count) "
-            + "conflicts \(report.conflicts.count) failed \(report.failed.count) deferred \(report.deferred.count)"
+        var parts: [String] = []
+        func add(_ name: String, _ items: [String]) { if !items.isEmpty { parts.append("\(name) \(items)") } }
+        add("up", report.uploaded)
+        add("down", report.downloaded)
+        add("delRemote", report.deletedRemote)
+        add("delLocal", report.deletedLocal)
+        add("moved", report.moved.map { "\($0.from)->\($0.to)" })
+        add("merged", report.merged)
+        add("conflicts", report.conflicts.map { "\($0.path)=>\($0.copyPath)" })
+        add("failed", report.failed.map { "\($0.path): \($0.message)" })
+        add("deferred", report.deferred)
+        return parts.isEmpty ? "no changes" : parts.joined(separator: "; ")
     }
 
     // MARK: Invariants
@@ -216,7 +283,7 @@ final class FuzzScenario: @unchecked Sendable {
         }
         if !settled { violations.append("no convergence after 10 quiet rounds") }
 
-        let serverFiles = await server.snapshot
+        let serverFiles = (try? await backend.snapshot()) ?? [:]
         var present: Set<String> = []
         for data in serverFiles.values { present.formUnion(Ledger.tokens(in: data)) }
         for device in devices {
@@ -232,7 +299,12 @@ final class FuzzScenario: @unchecked Sendable {
             for record in await device.history.records { present.formUnion(Ledger.tokens(in: record.data)) }
         }
         let lost = ledger.all.subtracting(ledger.removed).subtracting(present).sorted()
-        if !lost.isEmpty { violations.append("lost content: \(lost.prefix(10))") }
+        if !lost.isEmpty {
+            violations.append("lost content: \(lost.prefix(10))")
+            for (path, data) in serverFiles.sorted(by: { $0.key < $1.key }) {
+                violations.append("  server \(path): \(Ledger.tokens(in: data).sorted().joined(separator: ","))")
+            }
+        }
         return violations
     }
 }

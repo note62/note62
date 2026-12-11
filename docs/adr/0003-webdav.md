@@ -131,3 +131,11 @@ Bez bodů 5 a 6 server funguje, ale adaptér nemůže zaručit ochranu proti př
 - Netestovány souběžní klienti ve stejné milisekundě (jen sekvenční zápisy).
 - K rozhodnutí: zobrazovat servery bez `If-Match` jako „podporováno s omezením“ (návrh), nebo je blokovat?
 - K rozhodnutí: přidat do CI opakovatelný test kompatibility (service kontejnery v GitHub Actions) pro „Testy kompatibility“ z [06-sync.md](../06-sync.md); zatím nepřidáno.
+
+## Doplnění z implementace adaptéru (F4-2, issue #40)
+
+Zjištěno při testech adaptéru proti Apache `mod_dav` (bez změny závěrů výše):
+
+- **MOVE do neexistující složky:** Apache 2.4.67 odpovídá `500` („Could not rename resource“), ne `409`. Adaptér při neúspěšném `MOVE` (mimo 412 a 401) vytvoří cílovou složku a zkusí to jednou znovu.
+- **`DELETE` s `If-Match` na čerstvý soubor:** stejně jako u `PUT` Apache odmítne (412) slabý ETag v silné podobě, dokud soubor není starší než sekunda. Adaptér i u `DELETE` počká 1,5 s, znovu zjistí verzi a zopakuje.
+- **ETag z velikosti a času po sekundách:** Apache na macOS (systémový `httpd`) vrátil stejný ETag pro dva různé soubory stejné velikosti vytvořené po sobě v téže sekundě (smazání a nové vytvoření). Je to stejná třída rizika jako bod 5 (Nextcloud): `If-Match` ani porovnání verzí takovou změnu nepozná. Na Linuxu v kontejneru ADR naměřil jiné chování (0 z 12 shodných dvojic). Fuzz test proti skutečnému serveru proto zapisuje obsah vždy jiné velikosti.

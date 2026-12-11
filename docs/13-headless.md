@@ -18,7 +18,7 @@ Server bez GUI, který běží trvale např. na Raspberry Pi nebo jiném počít
 
 ## Vault
 
-Rozhodnuto: **`note62d` je WebDAV sync server** a zároveň má vault u sebe. Aplikace se s ním synchronizují WebDAV adaptérem (06), který rozpozná rozšíření `note62d` (změny od tokenu, WebSocket s oznámením). Vault na serveru je obyčejná složka, takže nad ní běží index, MCP i iCal.
+Rozhodnuto: **`note62d` je WebDAV sync server** a zároveň má vault u sebe. Aplikace se s ním synchronizují WebDAV adaptérem (06), který rozpozná rozšíření `note62d` (změny od tokenu, WebSocket s oznámením). Rozpoznání: odpověď na `OPTIONS` kořene vaultu nese hlavičky `X-Note62-Server: note62d/<verze>` a `X-Note62-Features: changes, notify` (seznam oddělený čárkami); klient je čte při capability probe (`Note62dInfo`), bez nich se chová jako k obecnému WebDAV. Vault na serveru je obyčejná složka, takže nad ní běží index, MCP i iCal.
 
 Další možnosti, jak vault na server dostat:
 
