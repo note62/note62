@@ -124,41 +124,56 @@ final class LineNumberRulerView: NSRulerView {
         area.clip()
         style.backgroundColor.setFill()
         area.fill()
-        guard let textView, let manager = textView.textLayoutManager,
-            let content = manager.textContentManager
-        else { return }
+        guard let textView else { return }
         let caretLine = index.line(at: textView.selectedRange().location)
         let regular = attributes(current: false)
         let strong = attributes(current: true)
         let origin = textView.textContainerOrigin
-        let visible = textView.visibleRect
-        var drawn = false
-
-        func draw(line: Int, baseline: CGFloat) {
-            let label = String(line + 1) as NSString
-            let attrs = line == caretLine ? strong : regular
+        for number in visibleNumbers() {
+            let label = String(number.line + 1) as NSString
+            let attrs = number.line == caretLine ? strong : regular
             let font = attrs[.font] as? NSFont ?? numberFont
             let width = label.size(withAttributes: attrs).width
-            let point = convert(NSPoint(x: 0, y: baseline + origin.y), from: textView)
+            let point = convert(NSPoint(x: 0, y: number.baseline + origin.y), from: textView)
             label.draw(
                 at: NSPoint(x: bounds.width - Self.trailing - width, y: point.y - font.ascender), withAttributes: attrs)
-            drawn = true
         }
+    }
+
+    /// The numbers to draw: the 0-based line and the baseline of its first visual line (in the coordinates of the
+    /// text container), for the lines in view.
+    ///
+    /// A paragraph is one layout fragment with a line fragment for every wrapped line; a number belongs to the
+    /// line fragments that start a new logical line. The last line of a text that ends with `\n` is empty and is
+    /// the extra line fragment of the last paragraph (or a fragment of its own), so it is numbered like the others.
+    func visibleNumbers() -> [(line: Int, baseline: CGFloat)] {
+        guard let textView, let manager = textView.textLayoutManager, let content = manager.textContentManager
+        else { return [] }
+        let origin = textView.textContainerOrigin
+        let visible = textView.visibleRect
+        let documentStart = content.documentRange.location
+        var numbers: [(line: Int, baseline: CGFloat)] = []
+        var last = -1
 
         // Start at the fragment at the top of what is in view; ensuresLayout lays out only what is walked over.
         let top = NSPoint(x: 0, y: max(0, visible.minY - origin.y))
-        let start = manager.textLayoutFragment(for: top)?.rangeInElement.location ?? content.documentRange.location
-        manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
+        let start = manager.textLayoutFragment(for: top)?.rangeInElement.location ?? documentStart
+        let options: NSTextLayoutFragment.EnumerationOptions = [.ensuresLayout, .ensuresExtraLineFragment]
+        manager.enumerateTextLayoutFragments(from: start, options: options) { fragment in
             let frame = fragment.layoutFragmentFrame
             if frame.minY + origin.y > visible.maxY { return false }
-            guard let first = fragment.textLineFragments.first else { return true }
-            let offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-            let baseline = frame.minY + first.typographicBounds.minY + first.glyphOrigin.y
-            draw(line: index.line(at: offset), baseline: baseline)
+            let base = content.offset(from: documentStart, to: fragment.rangeInElement.location)
+            for lineFragment in fragment.textLineFragments {
+                let line = index.line(at: base + lineFragment.characterRange.location)
+                guard line > last else { continue }
+                last = line
+                numbers.append((line, frame.minY + lineFragment.typographicBounds.minY + lineFragment.glyphOrigin.y))
+            }
             return true
         }
         // An empty text has no fragment yet: it still has line 1.
-        if !drawn, index.length == 0 { draw(line: 0, baseline: textView.font?.ascender ?? 12) }
+        if numbers.isEmpty, index.length == 0 { numbers.append((0, textView.font?.ascender ?? 12)) }
+        return numbers
     }
 
     private func attributes(current: Bool) -> [NSAttributedString.Key: Any] {

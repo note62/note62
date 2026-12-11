@@ -42,6 +42,30 @@ private func makeController(
         #expect(!controller.scrollView.rulersVisible)
     }
 
+    /// The numbers the gutter draws for `text` in a narrow window.
+    private func gutterLines(_ text: String) -> [Int] {
+        var configuration = EditorConfiguration()
+        configuration.showsLineNumbers = true
+        let (controller, _, _, _) = makeController(text, configuration: configuration)
+        controller.scrollView.frame = NSRect(x: 0, y: 0, width: 240, height: 600)
+        controller.scrollView.layoutSubtreeIfNeeded()
+        let ruler = controller.scrollView.verticalRulerView as? LineNumberRulerView
+        return ruler?.visibleNumbers().map(\.line) ?? []
+    }
+
+    @Test func theGutterNumbersEveryLogicalLineOnce() {
+        let wrapped = String(repeating: "word ", count: 60)
+        #expect(gutterLines("a\nb\n\nc") == [0, 1, 2, 3])
+        #expect(gutterLines("first\n\(wrapped)\nlast") == [0, 1, 2])
+    }
+
+    @Test func theGutterNumbersTheFinalEmptyLine() {
+        #expect(gutterLines("a\n") == [0, 1])
+        #expect(gutterLines("a\nb\n") == [0, 1, 2])
+        #expect(gutterLines("\n") == [0, 1])
+        #expect(gutterLines("") == [0])
+    }
+
     @Test func enterContinuesAList() {
         let (controller, session, _, _) = makeController("- a")
         let handled = controller.textView(controller.textView, doCommandBy: #selector(NSResponder.insertNewline(_:)))
