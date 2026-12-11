@@ -115,7 +115,8 @@ extension VaultSession {
             pendingReveal = nil
         }
         if inNewTab {
-            if let existing = tabs.first(where: { $0.path.map { VaultPath.normalized($0) } == VaultPath.normalized(path) }) {
+            let normalized = VaultPath.normalized(path)
+            if let existing = tabs.first(where: { $0.path.map { VaultPath.normalized($0) } == normalized }) {
                 activateTab(existing.id)
                 expandAncestors(of: path)
                 selection = path
