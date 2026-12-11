@@ -1,6 +1,9 @@
 name: Note62
 options:
   bundleIdPrefix: com.note62
+configFiles:
+  Debug: Config/Shared.xcconfig
+  Release: Config/Shared.xcconfig
 settings:
   base:
     SWIFT_VERSION: "6.0"
