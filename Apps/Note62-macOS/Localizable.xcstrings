@@ -713,6 +713,22 @@
         }
       }
     },
+    "A view shows notes or tasks as a table, a board or a calendar. Create one with +.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled ukazuje poznámky nebo úkoly jako tabulku, nástěnku nebo kalendář. Vytvoříš ho tlačítkem +."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A view shows notes or tasks as a table, a board or a calendar. Create one with +."
+          }
+        }
+      }
+    },
     "A view with this name exists. Replace it?": {
       "localizations": {
         "cs": {
@@ -2089,6 +2105,22 @@
         }
       }
     },
+    "Collapse All": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sbalit vše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse All"
+          }
+        }
+      }
+    },
     "Collapsed": {
       "localizations": {
         "cs": {
@@ -2405,6 +2437,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom Themes"
+          }
+        }
+      }
+    },
+    "Daily Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denní poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily Note"
           }
         }
       }
@@ -3093,6 +3141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fetch"
+          }
+        }
+      }
+    },
+    "Files": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files"
           }
         }
       }
@@ -4329,6 +4393,38 @@
         }
       }
     },
+    "Name (A to Z)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název (A–Z)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name (A to Z)"
+          }
+        }
+      }
+    },
+    "Name (Z to A)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název (Z–A)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name (Z to A)"
+          }
+        }
+      }
+    },
     "Never": {
       "localizations": {
         "cs": {
@@ -4421,6 +4517,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Conversation"
+          }
+        }
+      }
+    },
+    "New Folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová složka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Folder"
           }
         }
       }
@@ -4773,6 +4885,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "No Priority"
+          }
+        }
+      }
+    },
+    "No saved views": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné uložené pohledy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved views"
+          }
+        }
+      }
+    },
+    "No tags": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné tagy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tags"
           }
         }
       }
@@ -5621,6 +5765,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open the note on the line of the task"
+          }
+        }
+      }
+    },
+    "Open today’s daily note (⌘D)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít dnešní denní poznámku (⌘D)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open today’s daily note (⌘D)"
           }
         }
       }
@@ -6601,6 +6761,22 @@
         }
       }
     },
+    "Ribbon": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lišta ikon"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ribbon"
+          }
+        }
+      }
+    },
     "Run": {
       "localizations": {
         "cs": {
@@ -7001,6 +7177,22 @@
         }
       }
     },
+    "Settings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        }
+      }
+    },
     "Settings…": {
       "localizations": {
         "cs": {
@@ -7013,6 +7205,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Settings…"
+          }
+        }
+      }
+    },
+    "Settings… (⌘,)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení… (⌘,)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings… (⌘,)"
           }
         }
       }
@@ -7401,6 +7609,22 @@
         }
       }
     },
+    "Sort": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Řadit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort"
+          }
+        }
+      }
+    },
     "Status": {
       "localizations": {
         "cs": {
@@ -7781,6 +8005,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tag"
+          }
+        }
+      }
+    },
+    "Tags": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags"
+          }
+        }
+      }
+    },
+    "Tags of open tasks, like #home, show up here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tady se objeví tagy otevřených úkolů, třeba #doma."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags of open tasks, like #home, show up here."
           }
         }
       }
