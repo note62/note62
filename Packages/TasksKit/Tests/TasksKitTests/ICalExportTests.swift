@@ -190,7 +190,8 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(root.name == "VCALENDAR")
     #expect(root.value("VERSION") == "2.0")
     #expect(root.value("PRODID") != nil)
-    #expect(root.value("METHOD") == "PUBLISH")
+    // A subscribed calendar is not a scheduling message: no METHOD (RFC 5546 needs it only for iTIP).
+    #expect(root.value("METHOD") == nil)
     #expect(root.value("X-WR-CALNAME") == "Note62")
     #expect(root.value("X-WR-TIMEZONE") == "Europe/Prague")
     #expect(root.children.isEmpty)
@@ -203,8 +204,8 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(event.value("DTSTAMP") == "20261211T120000Z")
     #expect(event.property("DTSTART")?.parameters["TZID"] == "Europe/Prague")
     #expect(event.value("DTSTART") == "20261211T093000")
-    #expect(event.property("DTEND")?.parameters["TZID"] == "Europe/Prague")
-    #expect(event.value("DTEND") == "20261211T094500")
+    #expect(event.value("DTEND") == nil)
+    #expect(event.value("DURATION") == "PT15M")
     #expect(event.value("SUMMARY") == "Zavolat do servisu !!")
     #expect(event.value("PRIORITY") == "5")
 }
@@ -213,7 +214,8 @@ private func uids(_ root: ICalNode) -> [String] {
     let root = export([task("- [ ] Pozdní @2026-12-31 23:50", id: "n1")], configuration(minutes: 30))
     let event = try #require(root.nodes(named: "VEVENT").first)
     #expect(event.value("DTSTART") == "20261231T235000")
-    #expect(event.value("DTEND") == "20270101T002000")
+    #expect(event.value("DTEND") == nil)
+    #expect(event.value("DURATION") == "PT30M")
 }
 
 @Test func allDayTaskUsesDateValues() throws {
@@ -317,8 +319,8 @@ private func uids(_ root: ICalNode) -> [String] {
         events.compactMap { $0.value("DTSTART") } == [
             "20260329T015000", "20260329T023000", "20260329T031000", "20261025T023000",
         ])
-    // 01:50 + 15 minutes is not shifted by the change at 02:00 (wall clock arithmetic).
-    #expect(events[0].value("DTEND") == "20260329T020500")
+    // The length is elapsed time, so no end is computed in wall clock time across the change.
+    #expect(events.allSatisfy { $0.value("DTEND") == nil && $0.value("DURATION") == "PT15M" })
 }
 
 // MARK: Selection
@@ -431,4 +433,31 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(text.hasPrefix("BEGIN:VCALENDAR\r\n"))
     #expect(text.hasSuffix("END:VCALENDAR\r\n"))
     #expect(!text.replacingOccurrences(of: "\r\n", with: "").contains("\n"))
+}
+
+@Test func durationFormat() throws {
+    let long = export([task("- [ ] A @2026-12-12 10:00", id: "a")], configuration(minutes: 90))
+    #expect(long.nodes(named: "VEVENT").first?.value("DURATION") == "PT1H30M")
+    let hour = export([task("- [ ] A @2026-12-12 10:00", id: "a")], configuration(minutes: 60))
+    #expect(hour.nodes(named: "VEVENT").first?.value("DURATION") == "PT1H")
+    let clamped = export([task("- [ ] A @2026-12-12 10:00", id: "a")], configuration(minutes: 0))
+    #expect(clamped.nodes(named: "VEVENT").first?.value("DURATION") == "PT1M")
+}
+
+/// The start of an event on the change day is written as the wall clock time the user typed; the offsets around
+/// it come from the VTIMEZONE, so a client resolves 02:50 (spring, does not exist) and 02:30 (autumn, twice)
+/// with the offset before the change.
+@Test func changeDayStartsAreKeptAsWrittenWithTheOffsetsAroundThem() throws {
+    let root = export(
+        [task("- [ ] Jaro @2026-03-29 02:50", id: "a"), task("- [ ] Podzim @2026-10-25 02:30", id: "b")],
+        configuration())
+    let events = root.nodes(named: "VEVENT")
+    #expect(events[0].value("DTSTART") == "20260329T025000")
+    #expect(events[0].value("DURATION") == "PT15M")
+    #expect(events[1].value("DTSTART") == "20261025T023000")
+    let zone = try #require(root.nodes(named: "VTIMEZONE").first)
+    let spring = try #require(zone.children.first { $0.value("DTSTART") == "20260329T020000" })
+    #expect(spring.value("TZOFFSETFROM") == "+0100" && spring.value("TZOFFSETTO") == "+0200")
+    let autumn = try #require(zone.children.first { $0.value("DTSTART") == "20261025T030000" })
+    #expect(autumn.value("TZOFFSETFROM") == "+0200" && autumn.value("TZOFFSETTO") == "+0100")
 }

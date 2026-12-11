@@ -94,7 +94,6 @@ public enum ICalExport {
         writer.add("VERSION", "2.0")
         writer.add("PRODID", "-//Note62//TasksKit iCal//EN")
         writer.add("CALSCALE", "GREGORIAN")
-        writer.add("METHOD", "PUBLISH")
         writer.add("X-WR-CALNAME", ICalWriter.escapeText(configuration.calendarName))
         writer.add("X-WR-TIMEZONE", ICalWriter.escapeText(utc ? "UTC" : configuration.timeZone.identifier))
         let timedYears = selected.compactMap { $0.entry.task.due }.filter { $0.time != nil }.map { $0.date.year }
@@ -202,7 +201,7 @@ private struct ItemContext {
     }
 
     private func writeEventTimes(_ due: TaskDue, to writer: inout ICalWriter) {
-        guard let time = due.time else {
+        guard due.time != nil else {
             writer.add("DTSTART", parameters: [("VALUE", "DATE")], ICalFormat.date(due.date))
             if let next = due.date.adding(days: 1) {
                 writer.add("DTEND", parameters: [("VALUE", "DATE")], ICalFormat.date(next))
@@ -210,11 +209,14 @@ private struct ItemContext {
             return
         }
         writeValue("DTSTART", due, to: &writer)
-        let minutes = time.hour * 60 + time.minute + min(max(configuration.eventMinutes, 1), 1440)
-        // Out of range (the last day of year 9999): an event without an end is still valid.
-        guard let endDate = due.date.adding(days: minutes / 1440) else { return }
-        guard let endTime = TaskTime(hour: minutes % 1440 / 60, minute: minutes % 60) else { return }
-        writeValue("DTEND", TaskDue(date: endDate, time: endTime), to: &writer)
+        // `DURATION`, not a `DTEND` computed in wall clock time: the length is elapsed time (RFC 5545, 3.3.5), so
+        // an event that spans a daylight saving change keeps its length. A start that does not exist (spring,
+        // 02:00-03:00) or exists twice (autumn) is read by the client with the offset before the change, as RFC
+        // 5545 says: 02:50 on the spring change day is 03:50 local time, the first 02:30 in autumn is the summer one.
+        let minutes = min(max(configuration.eventMinutes, 1), 1440)
+        let hours = minutes / 60 > 0 ? "\(minutes / 60)H" : ""
+        let rest = minutes % 60 > 0 ? "\(minutes % 60)M" : ""
+        writer.add("DURATION", "PT" + hours + rest)
     }
 
     /// A property with a date or a date-time in the configured zone.
