@@ -179,3 +179,41 @@ import Testing
         }
     }
 }
+
+@Suite struct CreateFileTests {
+    @Test func createsFileWithFoldersAndExactBytes() throws {
+        try withVault { vault, folder in
+            let bytes = Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0xFF])
+            try vault.createFile(bytes, at: "Notes/attachments/a.png")
+            #expect(try folder.read("Notes/attachments/a.png") == bytes)
+            let names = try FileManager.default.contentsOfDirectory(atPath: folder.path("Notes/attachments"))
+            #expect(names == ["a.png"])
+        }
+    }
+
+    @Test func neverReplacesAnExistingFile() throws {
+        try withVault { vault, folder in
+            try vault.createFile(Data([1]), at: "a.bin")
+            #expect(throws: VaultError.alreadyExists("a.bin")) { try vault.createFile(Data([2]), at: "a.bin") }
+            #expect(try folder.read("a.bin") == Data([1]))
+            let names = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+            #expect(names.filter { $0.hasPrefix(TemporaryFile.prefix) }.isEmpty)
+        }
+    }
+
+    @Test func refusesProtectedAndEscapingPaths() throws {
+        try withVault { vault, _ in
+            #expect(throws: VaultError.self) { try vault.createFile(Data(), at: ".note62/x") }
+            #expect(throws: VaultError.self) { try vault.createFile(Data(), at: "../x") }
+        }
+    }
+
+    @Test func refusesToGoThroughASymbolicLink() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("real")
+            try folder.symlink("link", to: folder.path("real"))
+            #expect(throws: VaultError.symbolicLink("link/a.png")) { try vault.createFile(Data(), at: "link/a.png") }
+            #expect(!folder.exists("real/a.png"))
+        }
+    }
+}

@@ -250,6 +250,18 @@ extension Vault {
         return normalized
     }
 
+    /// Creates a file with arbitrary content (an attachment) atomically and never replaces: the content is
+    /// written to a temporary file, `fsync`ed and published only while `path` does not exist, so a reader sees
+    /// either nothing or the whole file. Missing folders are created.
+    /// - Throws: ``VaultError/alreadyExists(_:)`` when `path` exists (also when another writer was first),
+    ///   ``VaultError/invalidPath(_:)``, ``VaultError/symbolicLink(_:)``.
+    public func createFile(_ data: Data, at path: String) throws {
+        let url = try url(for: path)
+        if FileKind.of(path: url.path) != .missing { throw VaultError.alreadyExists(path) }
+        try createFolders(for: url.deletingLastPathComponent())
+        guard try AtomicFile.createExclusively(data, at: url) else { throw VaultError.alreadyExists(path) }
+    }
+
     /// Creates a folder (and missing parents). Succeeds when it already exists.
     public func createDirectory(at path: String) throws {
         let url = try url(for: path)
