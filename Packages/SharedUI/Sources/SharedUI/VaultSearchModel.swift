@@ -163,7 +163,11 @@ public final class VaultSearchModel {
 
     // MARK: Index query (off the main thread)
 
-    nonisolated static func find(_ query: SearchQuery, _ index: VaultIndex, limit: Int) async throws -> [SearchResult] {
+    /// - Parameter batch: how many ranked matches are fetched when `tag:` or `path:` filter them afterwards (more
+    ///   are fetched until `limit` notes pass the filters or the matches run out).
+    nonisolated static func find(
+        _ query: SearchQuery, _ index: VaultIndex, limit: Int, batch: Int = 500
+    ) async throws -> [SearchResult] {
         var allowed: Set<String>?
         for tag in query.tags {
             let paths = Set(try await index.notes(taggedWith: tag).map { VaultPath.normalized($0.path) })
@@ -178,17 +182,23 @@ public final class VaultSearchModel {
         }
 
         if !query.text.isEmpty {
-            // Ask for more than `limit` when notes are filtered out afterwards.
-            let hits = try await index.search(query.text, limit: allowed == nil && query.paths.isEmpty ? limit : 500)
-            var results: [SearchResult] = []
-            for hit in hits where keep(hit.note) {
-                results.append(
-                    SearchResult(
-                        path: hit.note.path, title: hit.note.title, folder: VaultPath.parent(of: hit.note.path),
-                        snippet: hit.snippet.text, highlights: offsets(of: hit.snippet)))
-                if results.count == limit { break }
+            // The filters run after the ranking: with a common word the notes that pass them may all be beyond
+            // the first matches, so more are fetched until enough pass or the matches are exhausted.
+            let filtered = allowed != nil || !query.paths.isEmpty
+            var fetch = filtered ? max(batch, limit) : limit
+            while true {
+                let hits = try await index.search(query.text, limit: fetch)
+                var results: [SearchResult] = []
+                for hit in hits where keep(hit.note) {
+                    results.append(
+                        SearchResult(
+                            path: hit.note.path, title: hit.note.title, folder: VaultPath.parent(of: hit.note.path),
+                            snippet: hit.snippet.text, highlights: offsets(of: hit.snippet)))
+                    if results.count == limit { break }
+                }
+                if results.count == limit || hits.count < fetch || !filtered || fetch >= maxFiltered { return results }
+                fetch = min(fetch * 4, maxFiltered)
             }
-            return results
         }
         // Only operators: the notes that match them, by path.
         return try await index.notes().filter(keep).prefix(limit).map {
@@ -196,6 +206,9 @@ public final class VaultSearchModel {
                 path: $0.path, title: $0.title, folder: VaultPath.parent(of: $0.path), snippet: "", highlights: [])
         }
     }
+
+    /// The most matches that are fetched to apply `tag:` and `path:` to.
+    private nonisolated static let maxFiltered = 100_000
 
     private nonisolated static func offsets(of snippet: Snippet) -> [Range<Int>] {
         snippet.highlights.map { range in

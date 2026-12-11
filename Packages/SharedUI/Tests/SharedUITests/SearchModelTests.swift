@@ -112,6 +112,24 @@ import VaultKit
         #expect(model.phase == .noResults)
     }
 
+    @Test func filtersApplyToMatchesBeyondTheFirstBatch() async throws {
+        let folder = try TempFolder()
+        for number in 1...9 { try folder.write("Other/N\(number).md", "---\ntags: [other]\n---\ncommon word\n") }
+        try folder.write("Target/Z.md", "---\ntags: [target]\n---\ncommon word\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let index = try #require(session.index)
+        // Only two ranked matches are fetched at a time and the note that passes the filter ranks last.
+        let byPath = try await VaultSearchModel.find(SearchQuery("common path:Target"), index, limit: 5, batch: 2)
+        #expect(byPath.map(\.path) == ["Target/Z.md"])
+        let byTag = try await VaultSearchModel.find(SearchQuery("common tag:target"), index, limit: 5, batch: 2)
+        #expect(byTag.map(\.path) == ["Target/Z.md"])
+        let capped = try await VaultSearchModel.find(SearchQuery("common path:Other"), index, limit: 4, batch: 2)
+        #expect(capped.count == 4)
+        let none = try await VaultSearchModel.find(SearchQuery("common path:Nowhere"), index, limit: 5, batch: 2)
+        #expect(none.isEmpty)
+    }
+
     @Test func theIndexFollowsChangesOfTheFiles() async throws {
         let folder = try sampleFolder()
         let session = try await makeIndexedSession(folder)

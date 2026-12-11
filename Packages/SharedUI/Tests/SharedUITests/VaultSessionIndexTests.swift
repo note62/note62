@@ -30,6 +30,15 @@ import VaultKit
         #expect(notes.count == 3)
     }
 
+    @Test func quickOpenListsNotesAndNoAttachments() async throws {
+        let folder = try folderWithNotes()
+        try folder.write("attachments/photo.png", "png")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let paths = await session.quickOpenCandidates().map(\.path)
+        #expect(Set(paths) == ["Inbox.md", "Garden.md", "Sub/Deep.md"])
+    }
+
     @Test func withoutALocationThereIsNoIndex() async throws {
         let folder = try folderWithNotes()
         let session = try await makeSession(folder)

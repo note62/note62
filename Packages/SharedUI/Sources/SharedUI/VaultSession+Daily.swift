@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import VaultKit
 
 /// A template of the vault: a note in the templates folder.
@@ -81,6 +82,12 @@ extension VaultSession {
             open(path)
             return path
         }
+        // A locked daily note lives in `<path>.n62lock`: it is the note of the day, not a reason to create a plain one.
+        let lockedPath = path + "." + LockedFile.pathExtension
+        if root.item(at: lockedPath)?.kind == .note {
+            open(lockedPath)
+            return lockedPath
+        }
         let vault = vault
         let settings = settings
         let template = settings.dailyTemplate.flatMap { resolveTemplate($0)?.path }
@@ -93,6 +100,8 @@ extension VaultSession {
                 text = rendered.text
                 line = rendered.cursorLine
             }
+            // The tree may not show a note that was just locked: the disk says.
+            if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + lockedPath) { return .existedLocked }
             do {
                 try vault.createFile(Data(NoteText.normalized(text).utf8), at: path)
                 return .created(line)
@@ -109,6 +118,10 @@ extension VaultSession {
         case .existed:
             await handle([.changed(path)])
             open(path)
+        case .existedLocked:
+            await handle([.changed(lockedPath)])
+            open(lockedPath)
+            return lockedPath
         case .failed:
             return nil
         }
@@ -132,5 +145,6 @@ extension VaultSession {
 private enum DailyOutcome: Sendable {
     case created(Int?)
     case existed
+    case existedLocked
     case failed
 }

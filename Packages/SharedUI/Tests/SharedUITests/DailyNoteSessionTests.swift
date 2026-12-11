@@ -51,6 +51,47 @@ private func content(_ folder: TempFolder, _ path: String) throws -> String {
         session.stop()
     }
 
+    @Test func aLockedDailyNoteIsOpenedNotReplacedByAPlainOne() async throws {
+        let folder = try TempFolder()
+        try folder.write("Journal/2026-12-11.md.n62lock", "locked")
+        let session = try await dailySession(folder)
+        #expect(await session.openDailyNote() == "Journal/2026-12-11.md.n62lock")
+        session.stop()
+        #expect(
+            !FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("Journal/2026-12-11.md").path))
+    }
+
+    @Test func aLockedDailyNoteTheTreeDoesNotKnowYetIsKept() async throws {
+        let folder = try TempFolder()
+        let session = try await dailySession(folder)
+        try folder.write("Journal/2026-12-11.md.n62lock", "locked")
+        #expect(await session.openDailyNote() == "Journal/2026-12-11.md.n62lock")
+        session.stop()
+        #expect(
+            !FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("Journal/2026-12-11.md").path))
+    }
+
+    @Test func aNewNoteNeverReplacesAFileThatIsThereAlready() async throws {
+        let folder = try TempFolder()
+        try folder.write("Sync.md", "mine\n")
+        try folder.write("Sync 2.md.n62lock", "locked")
+        let vault = try Vault.open(at: folder.url)
+        let path = VaultSession.writeNewNote(vault: vault, name: "Sync", folder: "", text: "new")
+        #expect(path == "Sync 3.md")
+        #expect(try content(folder, "Sync.md") == "mine\n")
+        #expect(try content(folder, "Sync 3.md") == "new\n")
+        // Two creators at once get two notes.
+        let names = await withTaskGroup(of: String?.self) { group in
+            for _ in 0..<6 {
+                group.addTask { VaultSession.writeNewNote(vault: vault, name: "Race", folder: "", text: "x") }
+            }
+            var found: [String?] = []
+            for await name in group { found.append(name) }
+            return found
+        }
+        #expect(Set(names.compactMap { $0 }).count == 6)
+    }
+
     @Test func newDailyNoteComesFromTheTemplateOfTheSettings() async throws {
         let folder = try TempFolder()
         try folder.write(

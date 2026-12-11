@@ -46,6 +46,33 @@ import Testing
         #expect(result?.isAmbiguous == true)
     }
 
+    @Test func notesThatDifferInCaseOnlyKeepTheirOwnSpelling() {
+        let root = TreeItem(
+            id: "", name: "Vault", kind: .folder,
+            children: [note("Foo.md"), note("foo.md"), note("Inbox.md")])
+        let index = NoteLinkIndex(root: root)
+        #expect(index.resolve("Foo", from: "Inbox.md")?.path == "Foo.md")
+        #expect(index.resolve("foo", from: "Inbox.md")?.path == "foo.md")
+        #expect(index.resolve("FOO", from: "Inbox.md")?.isAmbiguous == true)
+        let targets = index.targets(from: "Inbox.md")
+        #expect(targets["Foo"]?.path == "Foo.md")
+        #expect(targets["foo"]?.path == "foo.md")
+    }
+
+    @Test func anExactCaseMatchWinsBeforeTheFolderDistance() {
+        let root = TreeItem(
+            id: "", name: "Vault", kind: .folder,
+            children: [
+                folder("A", [note("A/Main.md"), note("A/foo.md")]),
+                folder("B", [note("B/Foo.md")]),
+            ])
+        let index = NoteLinkIndex(root: root)
+        // Like `LinkResolver`: the exact spelling is not the nearest, but it wins.
+        #expect(index.resolve("Foo", from: "A/Main.md") == NoteLinkTarget(path: "B/Foo.md"))
+        #expect(index.resolve("foo", from: "A/Main.md") == NoteLinkTarget(path: "A/foo.md"))
+        #expect(index.resolve("FOO", from: "A/Main.md")?.path == "A/foo.md")
+    }
+
     @Test func unknownTargetsAreNil() {
         #expect(index.resolve("Nothing", from: "Inbox.md") == nil)
         #expect(index.resolve("", from: "Inbox.md") == nil)

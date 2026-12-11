@@ -1,6 +1,7 @@
 import EditorKit
 import Foundation
 import IndexKit
+import LockKit
 import VaultKit
 
 // Search index, quick open and new notes of a `VaultSession`.
@@ -80,7 +81,7 @@ extension VaultSession {
             for child in item.children {
                 if child.isFolder {
                     walk(child)
-                } else {
+                } else if child.kind == .note {
                     let match = known[VaultPath.normalized(child.id)]
                     result.append(
                         QuickOpenCandidate(
@@ -180,14 +181,25 @@ extension VaultSession {
         return String(result.prefix(120)).trimmingCharacters(in: .whitespaces)
     }
 
+    /// Creates the note under the first free name (`Name.md`, `Name 2.md`, ...). The file is created exclusively, so
+    /// a note that another window, app or sync put there in the meantime is never replaced: the next number is tried.
+    /// A locked note of the name (`Name.md.n62lock`) takes the name too.
     nonisolated static func writeNewNote(vault: Vault, name: String, folder: String, text: String) -> String? {
         let base = fileName(forTitle: name)
         guard !base.isEmpty else { return nil }
+        let data = Data(NoteText.normalized(text).utf8)
         for number in 1..<1000 {
             let file = number == 1 ? "\(base).md" : "\(base) \(number).md"
             let path = VaultPath.join(folder, file)
-            if !FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) {
-                return (try? vault.writeNote(text, to: path)) == nil ? nil : path
+            let locked = vault.rootURL.path + "/" + path + "." + LockedFile.pathExtension
+            if FileManager.default.fileExists(atPath: locked) { continue }
+            do {
+                try vault.createFile(data, at: path)
+                return path
+            } catch VaultError.alreadyExists {
+                continue
+            } catch {
+                return nil
             }
         }
         return nil
