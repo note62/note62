@@ -154,38 +154,62 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # MinIO is started with `docker run` (a service container cannot take the `server /data` command). The
-      # official `minio/minio` image is no longer on Docker Hub, so the community fork `pgsty/minio` is used,
-      # pinned by digest (release 2026-08-04). The keys are made up for this run and masked in the log.
-      - name: Start MinIO
+      # Garage (single node) is started with `docker run`: it needs a config file and, after the start, a layout,
+      # a bucket and a key made with its CLI. The image is the official `dxflrs/garage` (v2.6.0), pinned by digest.
+      # The secrets are made up for this run and masked in the log; nothing of them is stored.
+      - name: Start Garage
         run: |
           set -e
-          ACCESS_KEY="note62$(openssl rand -hex 6)"
-          SECRET_KEY="$(openssl rand -hex 20)"
+          ACCESS_KEY="GK$(openssl rand -hex 12)"
+          SECRET_KEY="$(openssl rand -hex 32)"
+          RPC_SECRET="$(openssl rand -hex 32)"
           echo "::add-mask::$ACCESS_KEY"
           echo "::add-mask::$SECRET_KEY"
+          echo "::add-mask::$RPC_SECRET"
           echo "SYNCKIT_S3_ACCESS_KEY=$ACCESS_KEY" >> "$GITHUB_ENV"
           echo "SYNCKIT_S3_SECRET_KEY=$SECRET_KEY" >> "$GITHUB_ENV"
-          MINIO_ROOT_USER="$ACCESS_KEY" MINIO_ROOT_PASSWORD="$SECRET_KEY" \
-            docker run -d --name minio -p 9000:9000 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD \
-            docker.io/pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372 server /data
+          cat > "$RUNNER_TEMP/garage.toml" <<TOML
+          metadata_dir = "/var/lib/garage/meta"
+          data_dir = "/var/lib/garage/data"
+          db_engine = "sqlite"
+          replication_factor = 1
+          rpc_bind_addr = "127.0.0.1:3901"
+          rpc_public_addr = "127.0.0.1:3901"
+          rpc_secret = "$RPC_SECRET"
+
+          [s3_api]
+          s3_region = "garage"
+          api_bind_addr = "0.0.0.0:3900"
+          TOML
+          docker run -d --name garage --network host \
+            -v "$RUNNER_TEMP/garage.toml:/etc/garage.toml:ro" \
+            docker.io/dxflrs/garage@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
           for i in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9000/minio/health/ready || true)
-            [ "$code" = "200" ] && break
+            docker exec garage /garage status >/dev/null 2>&1 && break
             sleep 1
           done
-          echo "MinIO ready: $code"
-          [ "$code" = "200" ]
+          NODE="$(docker exec garage /garage node id -q | cut -d@ -f1)"
+          docker exec garage /garage layout assign -z dc1 -c 1G "$NODE"
+          docker exec garage /garage layout apply --version 1
+          docker exec garage /garage bucket create note62-it
+          docker exec garage /garage key import --yes -n note62-it "$ACCESS_KEY" "$SECRET_KEY"
+          docker exec garage /garage bucket allow --read --write --owner note62-it --key note62-it
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3900/ || true)
+            [ "$code" != "000" ] && break
+            sleep 1
+          done
+          echo "Garage S3 answers: $code"
 
-      - name: Tests against MinIO
+      - name: Tests against Garage
         run: |
           docker run --rm --network host -v "$PWD:/work" -w /work \
-            -e SYNCKIT_S3_ENDPOINT=http://localhost:9000 -e SYNCKIT_S3_BUCKET=note62-it \
-            -e SYNCKIT_S3_REGION=us-east-1 -e SYNCKIT_S3_ACCESS_KEY -e SYNCKIT_S3_SECRET_KEY \
+            -e SYNCKIT_S3_ENDPOINT=http://localhost:3900 -e SYNCKIT_S3_BUCKET=note62-it \
+            -e SYNCKIT_S3_REGION=garage -e SYNCKIT_S3_ACCESS_KEY -e SYNCKIT_S3_SECRET_KEY \
             -e SYNCKIT_S3_FUZZ_SEEDS=4 -e SYNCKIT_S3_FUZZ_STEPS=40 \
             docker.io/library/swift:6.0-noble \
             swift test --package-path Packages/SyncKit --filter S3IntegrationTests
 
       - name: Server log
         if: failure()
-        run: docker logs minio 2>&1 | tail -50
+        run: docker logs garage 2>&1 | tail -50

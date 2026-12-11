@@ -37,7 +37,7 @@ import Testing
 
 private let s3ServerIsConfigured = S3IntegrationServer.configured != nil
 
-/// Tests against a real S3 service, run in CI against MinIO (see `.github/workflows/ci.yml`). Skipped unless
+/// Tests against a real S3 service, run in CI against Garage (see `.github/workflows/ci.yml`). Skipped unless
 /// `SYNCKIT_S3_ENDPOINT` and `SYNCKIT_S3_BUCKET` are set (see ``S3IntegrationServer``). Every test works under
 /// its own prefix and removes its objects afterwards.
 @Suite(.enabled(if: s3ServerIsConfigured, "SYNCKIT_S3_ENDPOINT is not set"))

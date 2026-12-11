@@ -1,10 +1,10 @@
 import Foundation
 
-/// Where the vault lives on an S3 compatible service (AWS S3, MinIO, Cloudflare R2, Backblaze B2, ...).
+/// Where the vault lives on an S3 compatible service (AWS S3, Garage, Cloudflare R2, Backblaze B2, ...).
 public struct S3Configuration: Sendable, Equatable, Codable {
     /// How the bucket is put into the URL.
     public enum Addressing: String, Sendable, Codable {
-        /// `https://endpoint/bucket/key`: MinIO, Ceph, most self-hosted services.
+        /// `https://endpoint/bucket/key`: Garage, MinIO, Ceph, most self-hosted services.
         case pathStyle
         /// `https://bucket.endpoint/key`: AWS S3 (bucket names with dots do not match its TLS certificate).
         case virtualHost
@@ -13,7 +13,7 @@ public struct S3Configuration: Sendable, Equatable, Codable {
     /// Service endpoint without the bucket: `https://s3.eu-central-1.amazonaws.com`, `http://localhost:9000`,
     /// `https://<account>.r2.cloudflarestorage.com`.
     public var endpoint: URL
-    /// Region used in the signature (`us-east-1` for MinIO by default, `auto` for Cloudflare R2).
+    /// Region used in the signature (`garage` for Garage, `auto` for Cloudflare R2).
     public var region: String
     public var bucket: String
     /// The vault folder inside the bucket, without leading and trailing slash; empty for the whole bucket.

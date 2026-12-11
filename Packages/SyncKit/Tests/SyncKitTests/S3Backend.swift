@@ -117,7 +117,9 @@ struct S3IntegrationServer: Sendable {
         let bucketLevel = S3Configuration(endpoint: endpoint, region: region, bucket: bucket, addressing: addressing)
         let bucketSession = S3Session(
             configuration: bucketLevel, credentials: credentials, transport: transport, now: { Date() })
-        _ = try await bucketSession.send("PUT")  // 200 created, 409 already there
+        // Created when missing (200; 409 when it exists). A service whose key may not create buckets answers 403:
+        // the bucket is then made beforehand.
+        _ = try? await bucketSession.send("PUT")
         let configuration = S3Configuration(
             endpoint: endpoint, region: region, bucket: bucket, prefix: "note62-it-" + UUID().uuidString.lowercased(),
             addressing: addressing)
