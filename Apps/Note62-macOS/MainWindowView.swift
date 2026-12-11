@@ -81,7 +81,7 @@ struct MainWindowView: View {
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.chrome, chrome)
         .navigationTitle(session.vault.name)
-        .toolbar(removing: .title)
+        .withoutWindowToolbarChrome()
         .onAppear {
             host.showEditor = { viewMode = .editor }
             connectLinks()
@@ -132,9 +132,8 @@ struct MainWindowView: View {
         #else
         let factory: AgentPanelModel.ProviderFactory? = nil
         #endif
-        let servedSession = session
         let mcpServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { [mcp] capabilities in
-            mcp.acpServers(for: servedSession, capabilities: capabilities)
+            mcp.acpServers(for: session, capabilities: capabilities)
         }
         #if DEBUG
         let panel =
