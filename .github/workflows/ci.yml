@@ -87,6 +87,7 @@ jobs:
             Packages/*/.build
             Tools/gen-vault/.build
             Tools/note62-mcp/.build
+            Tools/n62/.build
           key: spm-linux-swift62-${{ hashFiles('Packages/*/Package.swift', 'Tools/*/Package.swift') }}
           restore-keys: spm-linux-swift62-
 
@@ -98,7 +99,7 @@ jobs:
         run: |
           set -e
           swift --version
-          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/LockKit Packages/SyncKit Packages/EditorKit Packages/MCPKit Tools/gen-vault; do
+          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/LockKit Packages/SyncKit Packages/EditorKit Packages/MCPKit Tools/gen-vault Tools/n62; do
             echo "== $p"
             swift build --package-path "$p"
             swift test --package-path "$p"
