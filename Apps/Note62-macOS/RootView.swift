@@ -127,6 +127,16 @@ struct RootView: View {
             if let template = UserDefaults.standard.string(forKey: "N62NewFromTemplate") {
                 await model.session?.createNote(fromTemplate: template, named: "Untitled")
             }
+            // `-N62TaskView today|overdue|upcoming|in-progress|no-date|done|tag:<name>` shows a view of tasks.
+            if let name = UserDefaults.standard.string(forKey: "N62TaskView") {
+                let kinds: [String: TaskViewKind] = [
+                    "today": .today, "overdue": .overdue, "upcoming": .upcoming, "in-progress": .inProgress,
+                    "no-date": .noDate, "done": .done,
+                ]
+                if let kind = kinds[name] ?? (name.hasPrefix("tag:") ? .tag(String(name.dropFirst(4))) : nil) {
+                    model.session?.showTaskView(kind)
+                }
+            }
             if let panel = UserDefaults.standard.string(forKey: "N62Panel").flatMap(InspectorTab.init) {
                 inspectorTab = panel
             }

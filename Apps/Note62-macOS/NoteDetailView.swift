@@ -13,17 +13,23 @@ struct NoteDetailView: View {
         VStack(spacing: 0) {
             if !session.tabs.isEmpty { TabBarView(session: session) }
             content
-            if let note = session.openNote, session.openAttachmentPath == nil { StatusBarView(note: note) }
+            if let note = session.openNote, session.openAttachmentPath == nil, session.taskView == nil {
+                StatusBarView(note: note)
+            }
         }
         // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a
         // closed tab, an attachment shown instead of the note).
         .onChange(of: previewIsHidden, initial: true) { if previewIsHidden { host.clear() } }
     }
 
-    private var previewIsHidden: Bool { session.openAttachmentPath != nil || session.openNote == nil }
+    private var previewIsHidden: Bool {
+        session.openAttachmentPath != nil || session.openNote == nil || session.taskView != nil
+    }
 
     @ViewBuilder private var content: some View {
-        if let attachment = session.openAttachmentPath {
+        if let taskView = session.taskView {
+            TaskViewPanel(session: session, model: taskView)
+        } else if let attachment = session.openAttachmentPath {
             AttachmentView(session: session, path: attachment)
         } else if let note = session.openNote {
             NoteWorkspace(session: session, note: note, mode: mode, host: host) { theme in

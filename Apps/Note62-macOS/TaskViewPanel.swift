@@ -1,0 +1,291 @@
+import SharedUI
+import SwiftUI
+import TasksKit
+
+/// A view of tasks in the middle column (docs/07 "Pohledy", docs/09): Today, Overdue, Upcoming, In Progress, No
+/// Date, a tag and Done, with the filters folder, tag and priority over it. The tasks are edited right here (state,
+/// due date, priority, text); every change goes into the note the task is from.
+struct TaskViewPanel: View {
+    let session: VaultSession
+    let model: TaskViewModel
+    @Environment(\.chrome) private var chrome
+
+    /// Everything that makes the tasks of the view be evaluated again.
+    private struct Trigger: Hashable {
+        var index: Int
+        var day: Int
+        var kind: TaskViewKind
+        var doneDays: Int
+        var stale: Bool
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider().overlay(chrome.border)
+            content
+            if let failure = model.failure {
+                FailureBar(failure: failure) { model.dismissFailure() }
+            }
+        }
+        .background(chrome.background)
+        .task(
+            id: Trigger(
+                index: session.indexRevision, day: session.dayRevision, kind: model.kind, doneDays: model.doneDays,
+                stale: model.needsReload)
+        ) {
+            await model.reload()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(TaskViewTitle.text(model.kind))
+    }
+
+    // MARK: Header and filters
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                TaskViewTitle.text(model.kind)
+                    .chromeFont(20, .semibold)
+                    .foregroundStyle(chrome.text)
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(model.count) tasks")
+                    .chromeFont(13)
+                    .foregroundStyle(chrome.muted)
+                    .monospacedDigit()
+                Spacer(minLength: 0)
+            }
+            TaskFilterBar(model: model)
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 24)
+        .padding(.bottom, 14)
+    }
+
+    @ViewBuilder private var content: some View {
+        if !model.isLoaded {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.sections.isEmpty {
+            empty
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(model.sections) { section in
+                        TaskSectionHeader(section: section, session: session, showsTitle: section.kind != .all)
+                        ForEach(section.rows) { row in
+                            TaskRowView(row: row, model: model)
+                            Divider().overlay(chrome.border.opacity(0.5)).padding(.leading, 48)
+                        }
+                    }
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 24)
+            }
+        }
+    }
+
+    @ViewBuilder private var empty: some View {
+        if model.isFiltered {
+            ContentUnavailableView {
+                Label("No tasks match the filters", systemImage: "line.3.horizontal.decrease.circle")
+            } actions: {
+                Button("Clear Filters") { model.clearFilters() }
+            }
+        } else if model.kind == .today {
+            ContentUnavailableView(
+                "Nothing is burning today", systemImage: "checkmark.circle",
+                description: Text("A task with a date looks like `- [ ] Call the plumber @2026-12-24`."))
+        } else {
+            ContentUnavailableView("No tasks here", systemImage: "checkmark.circle")
+        }
+    }
+}
+
+/// The names of the views.
+enum TaskViewTitle {
+    static func text(_ kind: TaskViewKind) -> Text {
+        switch kind {
+        case .today: Text("Today")
+        case .overdue: Text("Overdue")
+        case .upcoming: Text("Upcoming")
+        case .inProgress: Text("In Progress")
+        case .noDate: Text("No Date")
+        case .done: Text("Done")
+        case .tag(let name): Text(verbatim: "#\(name)")
+        }
+    }
+}
+
+// MARK: - Filters
+
+/// The chips over the list: folder, tag and priority (and the look back of the done view).
+private struct TaskFilterBar: View {
+    @Bindable var model: TaskViewModel
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(spacing: 8) {
+            FilterChip(title: model.folder.map { Text(verbatim: $0) } ?? Text("Folder"), isOn: model.folder != nil) {
+                Button("All Folders") { model.folder = nil }
+                if !model.folders.isEmpty { Divider() }
+                ForEach(model.folders, id: \.self) { folder in
+                    Toggle(folder, isOn: Binding(get: { model.folder == folder }, set: { model.folder = $0 ? folder : nil }))
+                }
+            }
+            FilterChip(
+                title: model.selectedTag.map { Text(verbatim: "#\($0)") } ?? Text("Tag"), isOn: model.selectedTag != nil
+            ) {
+                if case .tag = model.kind {
+                } else {
+                    Button("Any Tag") { model.selectedTag = nil }
+                    if !model.tags.isEmpty { Divider() }
+                }
+                ForEach(tagChoices, id: \.self) { tag in
+                    Toggle(
+                        isOn: Binding(get: { model.selectedTag == tag }, set: { model.selectedTag = $0 ? tag : nil })
+                    ) { Text(verbatim: "#\(tag)") }
+                }
+            }
+            FilterChip(title: model.priority.map { Text(verbatim: $0.token) } ?? Text("Priority"), isOn: model.priority != nil) {
+                Button("Any Priority") { model.priority = nil }
+                Divider()
+                ForEach([TaskPriority.high, .medium, .low], id: \.self) { priority in
+                    Toggle(
+                        priority.token,
+                        isOn: Binding(get: { model.priority == priority }, set: { model.priority = $0 ? priority : nil }))
+                }
+            }
+            if model.kind == .done {
+                Picker("Look back", selection: $model.doneDays) {
+                    Text("7 days").tag(7)
+                    Text("30 days").tag(30)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 150)
+            }
+            if model.isFiltered {
+                Button("Clear") { model.clearFilters() }
+                    .buttonStyle(.plain)
+                    .chromeFont(12, .medium)
+                    .foregroundStyle(chrome.accentText)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// The tags to choose from; a view by tag keeps its own tag in the list, so it can be left for another one.
+    private var tagChoices: [String] {
+        var tags = model.tags
+        if case .tag(let name) = model.kind, !tags.contains(name) { tags.insert(name, at: 0) }
+        return tags
+    }
+}
+
+/// A chip of the design (26 pt high, rounded, 12 pt text); a filter that is on is tinted with the accent.
+private struct FilterChip<Content: View>: View {
+    let title: Text
+    let isOn: Bool
+    @ViewBuilder let menu: Content
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        Menu {
+            menu
+        } label: {
+            HStack(spacing: 4) {
+                title.lineLimit(1)
+                Image(systemName: "chevron.down").chromeFont(8, .semibold)
+            }
+            .chromeFont(12, .medium)
+            .foregroundStyle(isOn ? chrome.accentText : chrome.text)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(Capsule().fill(isOn ? chrome.accentSoft : chrome.background))
+            .overlay(Capsule().strokeBorder(isOn ? chrome.accent : chrome.border))
+            .contentShape(Capsule())
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+}
+
+// MARK: - Sections and failures
+
+private struct TaskSectionHeader: View {
+    let section: TaskViewSection
+    let session: VaultSession
+    let showsTitle: Bool
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        if showsTitle {
+            Text(title)
+                .chromeFont(11, .semibold)
+                .tracking(0.66)
+                .textCase(.uppercase)
+                .foregroundStyle(section.kind == .overdue ? chrome.dangerText : chrome.muted)
+                .padding(.top, 18)
+                .padding(.bottom, 6)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private var title: String {
+        switch section.kind {
+        case .overdue: String(localized: "Overdue")
+        case .today: String(localized: "Today")
+        case .day(let date): TaskDates.date(date).map(session.taskTexts.day) ?? "\(date)"
+        case .all: ""
+        }
+    }
+}
+
+private struct FailureBar: View {
+    let failure: TaskEditFailure
+    let dismiss: () -> Void
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(chrome.dangerText)
+            Text(message).lineLimit(2)
+            Spacer(minLength: 0)
+            Button(action: dismiss) { Image(systemName: "xmark") }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Dismiss"))
+        }
+        .chromeFont(12.5)
+        .foregroundStyle(chrome.text)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 10)
+        .background(chrome.chrome)
+        .overlay(alignment: .top) { Divider().overlay(chrome.border) }
+    }
+
+    private var message: LocalizedStringKey {
+        switch failure {
+        case .stale: "The note changed in the meantime. The view was read again, try the change once more."
+        case .refused: "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields."
+        case .unavailable: "The note cannot be written."
+        }
+    }
+}
+
+/// Dates of tasks as `Date` and back (the calendar of the person, the day written in the note).
+enum TaskDates {
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }
+
+    /// Noon of the day, so that a day more or less is never in doubt.
+    static func date(_ day: TaskDate) -> Date? {
+        calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12))
+    }
+
+    static func day(_ date: Date) -> TaskDate? { TaskDate(date, in: .current) }
+}

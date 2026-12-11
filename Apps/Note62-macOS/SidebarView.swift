@@ -29,7 +29,7 @@ struct SidebarView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         VaultMenu(session: session, model: model)
-                        TaskViewsSection(counts: session.taskCounts)
+                        TaskViewsSection(session: session)
                         VStack(alignment: .leading, spacing: 0) {
                             SectionHeader(title: "Notes")
                             ForEach(session.rows) { row in
@@ -219,60 +219,129 @@ private struct SectionHeader: View {
     }
 }
 
-/// Today, Overdue, In Progress and Upcoming with the number of tasks, from the index of the vault (docs/07). The
-/// views of tasks themselves are not in the app yet, so the rows only show the numbers.
+/// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, Overdue, In
+/// Progress, Upcoming, No Date, Done and the tags of the open tasks. A click shows the view in the middle column.
 private struct TaskViewsSection: View {
-    let counts: TaskViewCounts
+    let session: VaultSession
     @Environment(\.chrome) private var chrome
+    @AppStorage("tagViewsExpanded") private var tagsExpanded = true
+
+    private var counts: TaskViewCounts { session.taskCounts }
+    private var shown: TaskViewKind? { session.taskView?.kind }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: "Views")
-            row("Today", count: counts.today, marker: .filled(chrome.accent))
-            row("Overdue", count: counts.overdue, marker: .filled(chrome.danger), alert: true)
-            row("In Progress", count: counts.inProgress, marker: .half(chrome.accent))
-            row("Upcoming", count: counts.upcoming, marker: .ring(chrome.faint))
+            row("Today", .today, count: counts.today, marker: .filled(chrome.accent))
+            row("Overdue", .overdue, count: counts.overdue, marker: .filled(chrome.danger), alert: true)
+            row("In Progress", .inProgress, count: counts.inProgress, marker: .half(chrome.accent))
+            row("Upcoming", .upcoming, count: counts.upcoming, marker: .ring(chrome.faint))
+            row("No Date", .noDate, count: nil, marker: .ring(chrome.muted))
+            row("Done", .done, count: nil, marker: .filled(chrome.faint))
+            if !session.taskTags.isEmpty { tags }
         }
     }
 
-    private func row(_ title: LocalizedStringKey, count: Int, marker: Marker, alert: Bool = false) -> some View {
-        HStack(spacing: 8) {
-            marker
-            Text(title).frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: String(count))
-                .chromeFont(12, alert && count > 0 ? .semibold : .regular)
-                .foregroundStyle(alert && count > 0 ? chrome.dangerText : chrome.muted)
-                .monospacedDigit()
-        }
-        .chromeFont(13)
-        .foregroundStyle(chrome.text)
-        .padding(.horizontal, 10)
-        .frame(height: 28)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// The 8 pt marker in front of a view: a filled, a half filled or an empty circle.
-    private enum Marker: View {
-        case filled(Color)
-        case half(Color)
-        case ring(Color)
-
-        var body: some View {
-            switch self {
-            case .filled(let color):
-                Circle().fill(color).frame(width: 8, height: 8)
-            case .half(let color):
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            stops: [.init(color: color, location: 0.5), .init(color: .clear, location: 0.5)],
-                            startPoint: .leading, endPoint: .trailing)
-                    )
-                    .overlay(Circle().strokeBorder(color, lineWidth: 2))
-                    .frame(width: 8, height: 8)
-            case .ring(let color):
-                Circle().strokeBorder(color, lineWidth: 2).frame(width: 8, height: 8)
+    /// "By Tag": the tags of the open tasks, a click shows the tasks with that tag.
+    @ViewBuilder private var tags: some View {
+        Button {
+            tagsExpanded.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: tagsExpanded ? "chevron.down" : "chevron.right")
+                    .chromeFont(9, .semibold)
+                    .frame(width: 8)
+                Text("By Tag").frame(maxWidth: .infinity, alignment: .leading)
             }
+            .chromeFont(13)
+            .foregroundStyle(chrome.text)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("By Tag"))
+        .accessibilityValue(tagsExpanded ? Text("Expanded") : Text("Collapsed"))
+        if tagsExpanded {
+            ForEach(session.taskTags) { tag in
+                TaskViewListRow(
+                    title: Text(verbatim: "#\(tag.name)"), count: tag.count, marker: nil, alert: false,
+                    isSelected: shown == .tag(tag.name), indent: 18
+                ) { session.showTaskView(.tag(tag.name)) }
+            }
+        }
+    }
+
+    private func row(
+        _ title: LocalizedStringKey, _ kind: TaskViewKind, count: Int?, marker: Marker, alert: Bool = false
+    ) -> some View {
+        TaskViewListRow(
+            title: Text(title), count: count, marker: marker, alert: alert, isSelected: shown == kind, indent: 0
+        ) { session.showTaskView(kind) }
+    }
+}
+
+/// A row of the views: the marker, the name and the number; selected, it is the soft accent tile of the tree.
+private struct TaskViewListRow: View {
+    let title: Text
+    let count: Int?
+    let marker: Marker?
+    let alert: Bool
+    let isSelected: Bool
+    let indent: CGFloat
+    let choose: () -> Void
+    @Environment(\.chrome) private var chrome
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let marker { marker }
+            title.frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
+            if let count {
+                Text(verbatim: String(count))
+                    .chromeFont(12, alert && count > 0 ? .semibold : .regular)
+                    .foregroundStyle(alert && count > 0 ? chrome.dangerText : chrome.muted)
+                    .monospacedDigit()
+            }
+        }
+        .chromeFont(13, isSelected ? .semibold : .regular)
+        .foregroundStyle(isSelected ? chrome.accentText : chrome.text)
+        .padding(.leading, 10 + indent)
+        .padding(.trailing, 10)
+        .frame(height: 28)
+        .background(
+            RoundedRectangle(cornerRadius: 7).fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
+        )
+        .contentShape(Rectangle())
+        .onTapGesture(perform: choose)
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, choose)
+    }
+}
+
+/// The 8 pt marker in front of a view: a filled, a half filled or an empty circle.
+private enum Marker: View {
+    case filled(Color)
+    case half(Color)
+    case ring(Color)
+
+    var body: some View {
+        switch self {
+        case .filled(let color):
+            Circle().fill(color).frame(width: 8, height: 8)
+        case .half(let color):
+            Circle()
+                .fill(
+                    LinearGradient(
+                        stops: [.init(color: color, location: 0.5), .init(color: .clear, location: 0.5)],
+                        startPoint: .leading, endPoint: .trailing)
+                )
+                .overlay(Circle().strokeBorder(color, lineWidth: 2))
+                .frame(width: 8, height: 8)
+        case .ring(let color):
+            Circle().strokeBorder(color, lineWidth: 2).frame(width: 8, height: 8)
         }
     }
 }
