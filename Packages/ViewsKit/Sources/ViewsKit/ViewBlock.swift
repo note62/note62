@@ -1,4 +1,5 @@
 import Foundation
+import MarkdownKit
 
 // MARK: Finding blocks in a note
 
@@ -20,10 +21,17 @@ public struct ViewBlock: Sendable, Hashable {
     /// comments are not recognized, as for `tasks` blocks.
     public static func find(in note: String) -> [ViewBlock] {
         let lines = TextLines.split(note).map(\.content)
+        // Lines that start inside a `%% %%` comment (the line of the opening `%%` itself starts before it).
+        var hidden = Set<Int>()
+        if note.contains("%%") {
+            for comment in MarkdownDocument(note).comments where comment.location.lines.count > 1 {
+                hidden.formUnion((comment.location.lines.lowerBound + 1)...comment.location.lines.upperBound)
+            }
+        }
         var blocks: [ViewBlock] = []
         var number = 0
         while number < lines.count {
-            guard let open = fence(lines[number]) else {
+            guard !hidden.contains(number), let open = fence(lines[number]) else {
                 number += 1
                 continue
             }

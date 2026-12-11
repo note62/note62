@@ -286,4 +286,29 @@ import Testing
         #expect(blocks.count == 1)
         #expect(try blocks[0].definition.get().source.folder == "A")
     }
+
+    @Test func operandsWithQuotesInTheMiddleAreQuoted() throws {
+        let definition = try parseDefinition("type: table\nfilter: title = \"O'Reilly\" and status = active")
+        #expect(definition.filters.count == 2)
+        #expect(try parseDefinition(definition.blockText) == definition)
+        let saved = SavedView(name: "Knihy", definition: definition)
+        #expect(try saved.parsedDefinition().get() == definition)
+        let quoted = ViewDefinition(
+            filters: [
+                ViewFilter(field: "a", condition: .equals("5\" screen")),
+                ViewFilter(field: "b", condition: .equals("x")),
+            ],
+            layout: .table(TableLayout()))
+        #expect(try parseDefinition(quoted.blockText) == quoted)
+    }
+
+    @Test func aBlockInAMultilineCommentIsNotAView() {
+        let hidden = "a\n%%\n```view\ntype: table\n```\n%%\nb\n"
+        #expect(ViewBlock.find(in: hidden).isEmpty)
+        let both = hidden + "```view\ntype: kanban\nby: status\n```\n"
+        let blocks = ViewBlock.find(in: both)
+        #expect(blocks.count == 1 && blocks[0].startLine == 7)
+        // A comment that is never closed is plain text, so the block is there.
+        #expect(ViewBlock.find(in: "%%\n```view\ntype: table\n```\n").count == 1)
+    }
 }
