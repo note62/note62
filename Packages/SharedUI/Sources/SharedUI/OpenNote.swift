@@ -202,7 +202,10 @@ public final class OpenNote {
         // The disk has the text of the editor, only normalized (the final newline): the same file is reported again
         // (every write and every read of it can come as a change of its own), and loading it would only add the
         // newline to the text the user is typing in.
-        if editor.conflict == nil, disk == NoteText.normalized(editor.text) { return }
+        if editor.conflict == nil, disk == NoteText.normalized(editor.text) {
+            editor.acknowledgeDisk(disk)
+            return
+        }
         pendingEchoes.removeAll()
         editor.externalChange(disk)
         conflict = editor.conflict

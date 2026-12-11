@@ -299,4 +299,19 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(note.conflict == nil)
         #expect(!note.isDirty)
     }
+
+    @Test func aRepeatedReportAfterTypingAgainIsNoConflict() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("x", in: note)
+        note.flushNow()
+        note.diskDidChange("one\nx\n")  // the echo of the write
+        note.diskDidChange("one\nx\n")  // reported again while clean
+        buffer.type("y", in: note)
+        note.diskDidChange("one\nx\n")  // and once more after typing: still the saved file
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nxy")
+        #expect(note.isDirty)
+    }
 }
