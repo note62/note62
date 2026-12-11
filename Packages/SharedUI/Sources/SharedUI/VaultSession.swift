@@ -28,6 +28,8 @@ public enum NoteFailure: Error, Equatable, Sendable {
     case notFound
     case notUTF8
     case symbolicLink
+    /// The file is bigger than VaultKit reads (`VaultError.fileTooLarge`).
+    case tooLarge
     case other(String)
 
     init(_ error: Error) {
@@ -35,6 +37,7 @@ public enum NoteFailure: Error, Equatable, Sendable {
         case .notFound?: self = .notFound
         case .notUTF8?: self = .notUTF8
         case .symbolicLink?: self = .symbolicLink
+        case .fileTooLarge?: self = .tooLarge
         default: self = .other((error as NSError).localizedDescription)
         }
     }

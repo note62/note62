@@ -56,6 +56,7 @@ struct NoteDetailView: View {
         case .notFound: String(localized: "The note no longer exists.")
         case .notUTF8: String(localized: "The file is not valid UTF-8 text.")
         case .symbolicLink: String(localized: "The note is a symbolic link, which Note62 does not follow.")
+        case .tooLarge: String(localized: "The file is too large to be shown as a note.")
         case .other(let message): message
         }
     }

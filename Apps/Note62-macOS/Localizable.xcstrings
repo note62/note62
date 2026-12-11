@@ -3057,6 +3057,22 @@
         }
       }
     },
+    "The file is too large to be shown as a note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor je příliš velký, než aby šel zobrazit jako poznámka."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is too large to be shown as a note."
+          }
+        }
+      }
+    },
     "The file was changed by another app while you had unsaved changes here.": {
       "localizations": {
         "cs": {

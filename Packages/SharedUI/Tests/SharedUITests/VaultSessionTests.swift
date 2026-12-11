@@ -15,6 +15,11 @@ import VaultKit
         return folder
     }
 
+    @Test func aFileThatIsTooLargeHasItsOwnFailure() {
+        #expect(NoteFailure(VaultError.fileTooLarge("big.md")) == .tooLarge)
+        #expect(NoteFailure(VaultError.notFound("a.md")) == .notFound)
+    }
+
     @Test func initialScanListsTopLevelCollapsed() async throws {
         let folder = try sampleFolder()
         let session = try await makeSession(folder)
