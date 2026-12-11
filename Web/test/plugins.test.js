@@ -178,7 +178,10 @@ describe("tasks", () => {
     const h = render("```tasks\nview: tag\n  tag: kolo\n```\n", { taskViews: { "view: tag\ntag: kolo": { items: [item, { ...item, state: "done", group: "Dnes" }] } } });
     expect(h).toContain('<div class="tasks-group">Po termínu</div>');
     expect(h).toContain('<div class="tasks-group">Dnes</div>');
-    expect(h).toContain('data-task-path="Projects/A.md" data-task-line="4"');
+    expect(h).toContain('data-task-block="view: tag\ntag: kolo" data-task-index="0"');
+    // the note, line and source of a task are looked up from what Swift supplied, not written into the page
+    expect(h).not.toContain("data-task-path");
+    expect(h).not.toContain("data-task-source");
     expect(h).toContain("Zavolat &lt;b&gt;");
     expect(h).toContain("chip-date overdue");
     expect(h).toContain("chip-priority p2");

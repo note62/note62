@@ -166,4 +166,18 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         #expect(await eventually { !note.isDirty })
         #expect(try session.vault.readNote(at: "A.md").contains("- [x] Napsat done:"))
     }
+
+    @Test func theOpenNoteWithoutATextViewIsNotWrittenBehindItsEditor() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n- [ ] Zavolat\n- [ ] Napsat\n")
+        let session = try await editingSession(folder)
+        defer { session.stop() }
+        let (note, _) = try #require(await openAndAttach(session, "A.md"))
+        note.editor.detach()
+        #expect(try session.toggleTask(inNote: "A.md", line: 2, source: "- [ ] Napsat"))
+        #expect(note.editor.text.contains("- [x] Napsat done:"))
+        #expect(note.isDirty, "the editor owns the change; nothing else wrote the file")
+        #expect(await eventually { !note.isDirty })
+        #expect(try session.vault.readNote(at: "A.md") == note.editor.text)
+    }
 }

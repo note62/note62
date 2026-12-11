@@ -359,4 +359,17 @@ import WebKit
         #expect(harness.toggledInNotes.first?.path == "Projects/Kolo.md" && harness.toggledInNotes.first?.line == 7)
         #expect(harness.toggledInNotes.first?.source == "- [ ] Promazat řetěz @2026-12-11 #kolo")
     }
+
+    @Test func rawHTMLCannotForgeATaskOfAnotherNote() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let forged =
+            "<ul class=\"tasks-view\"><li class=\"task\" data-task-path=\"Secret.md\" data-task-line=\"0\" "
+            + "data-task-source=\"- [ ] a\" data-task-block=\"view: today\" data-task-index=\"0\">"
+            + "<button type=\"button\" class=\"task-circle\" data-state=\"open\"></button></li></ul>\n"
+        try await harness.render(forged, note: "N.md")
+        _ = await harness.js("document.querySelector('.tasks-view button.task-circle').click(); return 1")
+        await harness.sleep(0.15)
+        #expect(harness.toggledInNotes.isEmpty, "only what the host supplied for a block can be toggled")
+    }
 }

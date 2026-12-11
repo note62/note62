@@ -56,7 +56,17 @@ private func makeSession(_ text: String) -> (EditorSession, StringBuffer) {
         #expect(session.applyTextChange(to: "# T\n- [x] one done:2026-12-11\n- [ ] two\n"))
         #expect(buffer.text == "# T\n- [x] one done:2026-12-11\n- [ ] two\n")
         #expect(!session.applyTextChange(to: buffer.text))
-        #expect(!EditorSession(text: "a").applyTextChange(to: "b"), "without a text view there is nothing to edit")
+    }
+
+    @Test func applyTextChangeWithoutATextViewEditsTheRetainedText() {
+        let (session, _) = makeSession("# T\n- [ ] one\n")
+        session.detach()
+        #expect(session.applyTextChange(to: "# T\n- [x] one\n"))
+        #expect(session.text == "# T\n- [x] one\n")
+        #expect(session.isDirty, "the change is an edit of the user, saved by the autosave")
+        #expect(!session.applyTextChange(to: "# T\n- [x] one\n"))
+        let never = EditorSession(text: "a", clock: ManualClock())
+        #expect(never.applyTextChange(to: "b") && never.text == "b" && never.isDirty)
     }
 
     @Test func replacingKeepsSurrogatePairsWhole() {

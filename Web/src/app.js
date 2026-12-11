@@ -246,12 +246,17 @@ document.addEventListener("click", (event) => {
   const circle = target.closest("button.task-circle");
   if (circle) {
     const li = circle.closest("li.task");
-    const viewItem = circle.closest("li[data-task-path]");
+    const viewItem = circle.closest("li[data-task-block]");
     if (viewItem && viewItem.closest(".tasks-view")) {
-      // a task of a ```tasks block: it may be in another note, so the message carries the note and the line
-      const line = Number(viewItem.dataset.taskLine);
-      if (Number.isInteger(line) && line >= 0) {
-        post(forDocument({ type: "toggleViewTask", path: viewItem.dataset.taskPath, line, source: viewItem.dataset.taskSource || "" }));
+      // A task of a ```tasks block: it may be in another note, so the message carries that note and the line. They
+      // are not read from the page (raw HTML of a note could forge them) but looked up in what Swift supplied.
+      const views = current.env && current.env.taskViews;
+      const view = views && Object.hasOwn(views, viewItem.dataset.taskBlock) ? views[viewItem.dataset.taskBlock] : null;
+      const items = view && (Array.isArray(view) ? view : view.items);
+      const index = Number(viewItem.dataset.taskIndex);
+      const item = Array.isArray(items) && Number.isInteger(index) ? items[index] : null;
+      if (item && typeof item.path === "string" && Number.isInteger(item.line) && item.line >= 0) {
+        post(forDocument({ type: "toggleViewTask", path: item.path, line: item.line, source: String(item.source || "") }));
       }
       event.preventDefault();
       return;

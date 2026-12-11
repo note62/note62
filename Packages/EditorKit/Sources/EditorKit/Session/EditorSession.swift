@@ -190,11 +190,18 @@ public final class EditorSession {
     }
 
     /// Replaces the text by `updated`, which somebody else computed from the current text (a task changed in a
-    /// view, docs/07): the change is one edit of the user, so it is saved and can be undone. Returns `false`, and
-    /// changes nothing, when no text view is attached or the text is the same.
+    /// view, docs/07): the change is one edit of the user, so it is saved and can be undone. Without a text view
+    /// the retained text changes (and is saved as an edit of the user), so a note with unsaved edits never gets
+    /// a second writer. Returns `false`, and changes nothing, when the text is the same.
     @discardableResult
     public func applyTextChange(to updated: String) -> Bool {
-        guard let buffer, buffer.text != updated else { return false }
+        guard let buffer else {
+            guard currentText != updated else { return false }
+            detachedText = updated
+            userDidEdit()
+            return true
+        }
+        guard buffer.text != updated else { return false }
         let caret = min(selection.location, (updated as NSString).length)
         buffer.applyUserEdit(
             TextEdit.replacing(buffer.text, with: updated, selection: NSRange(location: caret, length: 0)))
