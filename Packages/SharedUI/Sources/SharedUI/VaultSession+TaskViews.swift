@@ -12,6 +12,7 @@ extension VaultSession {
             return taskView
         }
         let model = TaskViewModel(session: self, kind: kind)
+        openView = nil
         taskView = model
         return model
     }

@@ -30,6 +30,7 @@ struct SidebarView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         VaultMenu(session: session, model: model)
                         TaskViewsSection(session: session)
+                        SavedViewsSection(session: session)
                         VStack(alignment: .leading, spacing: 0) {
                             SectionHeader(title: "Notes")
                             ForEach(session.rows) { row in

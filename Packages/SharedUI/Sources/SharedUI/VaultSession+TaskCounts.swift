@@ -61,10 +61,18 @@ extension VaultSession {
         }
     }
 
-    /// Today may be another day: the counts and every view relative to today are evaluated again.
+    /// Ends what the session does on a timer or a notification.
+    func stopPeriodicWatches() {
+        stopDayWatch()
+        stopSavedViewsWatch()
+    }
+
+    /// Today may be another day: the counts and every view relative to today are evaluated again, and so is the
+    /// open view (what it shows and the day its edits use).
     func dayDidChange() {
         dayRevision += 1
         refreshTaskCounts()
+        refreshOpenView()
     }
 
     func stopDayWatch() {

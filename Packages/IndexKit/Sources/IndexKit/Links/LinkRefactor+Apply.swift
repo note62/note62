@@ -164,7 +164,12 @@ extension LinkRefactor {
         switch step {
         case .write(let path, let expected, let new, let bom):
             guard try vault.readNote(at: path) == expected else { throw LinkRefactorError.planChanged(path) }
-            try vault.replaceNote((bom ? "\u{FEFF}" : "") + new, at: path)
+            do {
+                // The note is checked again at the moment of the replacement, not only before it.
+                try vault.replaceNote((bom ? "\u{FEFF}" : "") + new, at: path, ifUnchangedFrom: expected)
+            } catch VaultError.conflict {
+                throw LinkRefactorError.planChanged(path)
+            }
         case .move(let from, let to):
             try vault.move(from: from, to: to)
         case .members(let folder, let notes):

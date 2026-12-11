@@ -23,7 +23,8 @@ struct NoteDetailView: View {
     }
 
     private var previewIsHidden: Bool {
-        session.openAttachmentPath != nil || session.openNote == nil || session.taskView != nil
+        session.openView != nil || session.openAttachmentPath != nil || session.openNote == nil
+            || session.taskView != nil
     }
 
     /// The task view covers the note without removing it: the editor of the note stays alive underneath (it keeps
@@ -41,7 +42,10 @@ struct NoteDetailView: View {
     }
 
     @ViewBuilder private var noteContent: some View {
-        if let attachment = session.openAttachmentPath {
+        if let view = session.openView {
+            ViewPanel(session: session, model: view)
+                .id(view.id)
+        } else if let attachment = session.openAttachmentPath {
             AttachmentView(session: session, path: attachment)
         } else if let note = session.openNote {
             NoteWorkspace(session: session, note: note, mode: mode, host: host) { theme in

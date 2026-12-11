@@ -1,0 +1,201 @@
+import Foundation
+import SyncKit
+
+/// Which kind of server a vault synchronizes with (`docs/06-sync.md`).
+public enum SyncAdapterKind: String, Codable, CaseIterable, Sendable, Identifiable {
+    case webDAV
+    case s3
+
+    public var id: String { rawValue }
+}
+
+/// How well the server protects against concurrent writes, as the capability probe measured it.
+public enum SyncProtection: String, Codable, Sendable, Equatable {
+    case full
+    case partial
+    case none
+}
+
+/// The synchronization account of one vault: where the files go. It holds no secret (the user name, the password,
+/// the access key and the secret key live in the Keychain, see ``SyncSecret``), so it may be stored as a plain file
+/// outside the vault (`Application Support/Note62/<vaultID>/sync/account.json`).
+public struct SyncAccount: Codable, Equatable, Sendable {
+    public var kind: SyncAdapterKind
+    public var isEnabled: Bool
+    /// The vault folder on the WebDAV server.
+    public var webDAVURL: String
+    public var s3Endpoint: String
+    public var s3Region: String
+    public var s3Bucket: String
+    /// The vault folder inside the bucket.
+    public var s3Prefix: String
+    /// `https://endpoint/bucket/key` (most servers) instead of `https://bucket.endpoint/key` (AWS).
+    public var s3PathStyle: Bool
+    /// Result of the last successful test of the connection; cleared when the connection changes.
+    public var webDAVProfile: WebDAVServerProfile?
+    public var s3Profile: S3ServerProfile?
+    public var protection: SyncProtection?
+    public var testedAt: Date?
+
+    public init(
+        kind: SyncAdapterKind = .webDAV, isEnabled: Bool = false, webDAVURL: String = "", s3Endpoint: String = "",
+        s3Region: String = "", s3Bucket: String = "", s3Prefix: String = "", s3PathStyle: Bool = true
+    ) {
+        self.kind = kind
+        self.isEnabled = isEnabled
+        self.webDAVURL = webDAVURL
+        self.s3Endpoint = s3Endpoint
+        self.s3Region = s3Region
+        self.s3Bucket = s3Bucket
+        self.s3Prefix = s3Prefix
+        self.s3PathStyle = s3PathStyle
+    }
+
+    /// True when the fields that decide where the files go are the same (the probe result is still valid).
+    func sameConnection(as other: SyncAccount) -> Bool {
+        kind == other.kind && webDAVURL == other.webDAVURL && s3Endpoint == other.s3Endpoint
+            && s3Region == other.s3Region && s3Bucket == other.s3Bucket && s3Prefix == other.s3Prefix
+            && s3PathStyle == other.s3PathStyle
+    }
+
+    /// Drops the probe result.
+    mutating func forgetProbe() {
+        webDAVProfile = nil
+        s3Profile = nil
+        protection = nil
+        testedAt = nil
+    }
+
+    /// Whether the capability probe has run for the current connection.
+    public var isTested: Bool {
+        switch kind {
+        case .webDAV: webDAVProfile != nil
+        case .s3: s3Profile != nil
+        }
+    }
+
+    /// The remote folder as URL (WebDAV), `nil` for a text that is not an http(s) URL.
+    var webDAVBaseURL: URL? {
+        Self.httpURL(webDAVURL)
+    }
+
+    var s3Configuration: S3Configuration? {
+        let region = s3Region.trimmingCharacters(in: .whitespaces)
+        let bucket = s3Bucket.trimmingCharacters(in: .whitespaces)
+        guard let endpoint = Self.httpURL(s3Endpoint), !bucket.isEmpty, !region.isEmpty else { return nil }
+        return S3Configuration(
+            endpoint: endpoint, region: region, bucket: bucket, prefix: s3Prefix,
+            addressing: s3PathStyle ? .pathStyle : .virtualHost)
+    }
+
+    private static func httpURL(_ text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
+            scheme == "http" || scheme == "https", url.host?.isEmpty == false,
+            // `https://user:password@host/` would put the password into account.json and into the requests.
+            url.user == nil, url.password == nil
+        else { return nil }
+        return url
+    }
+}
+
+/// The secrets of an account. They live only in the Keychain and in memory: never in a file, a log or an error
+/// message (the description is redacted).
+public enum SyncSecret: Codable, Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
+    case webDAV(user: String, password: String)
+    case s3(accessKeyID: String, secretAccessKey: String)
+
+    public var description: String {
+        switch self {
+        case .webDAV: "SyncSecret.webDAV(<redacted>)"
+        case .s3: "SyncSecret.s3(<redacted>)"
+        }
+    }
+
+    public var debugDescription: String { description }
+
+    /// The kind of account the secret belongs to.
+    public var kind: SyncAdapterKind {
+        switch self {
+        case .webDAV: .webDAV
+        case .s3: .s3
+        }
+    }
+
+    /// The user name or the access key ID, which the settings show again (the secret part is never shown).
+    public var identity: String {
+        switch self {
+        case .webDAV(let user, _): user
+        case .s3(let accessKeyID, _): accessKeyID
+        }
+    }
+}
+
+/// Where the secrets live (the Keychain in the app, a dictionary in tests).
+public protocol SyncCredentialStore: Sendable {
+    func secret(for vault: UUID) async throws -> SyncSecret?
+    func setSecret(_ secret: SyncSecret, for vault: UUID) async throws
+    func removeSecret(for vault: UUID) async throws
+}
+
+/// Where the accounts (without secrets) live.
+public protocol SyncAccountStore: Sendable {
+    func load(vault: UUID) -> SyncAccount?
+    func save(_ account: SyncAccount, vault: UUID) throws
+}
+
+/// The account in `Application Support/Note62/<vaultID>/sync/account.json`, next to the sync state.
+public struct FileSyncAccountStore: SyncAccountStore {
+    private let applicationSupport: URL
+
+    public init(applicationSupport: URL) {
+        self.applicationSupport = applicationSupport
+    }
+
+    private func url(_ vault: UUID) -> URL {
+        VaultSupportFolders.sync(applicationSupport: applicationSupport, vaultID: vault)
+            .appendingPathComponent("account.json")
+    }
+
+    public func load(vault: UUID) -> SyncAccount? {
+        guard let data = try? Data(contentsOf: url(vault)) else { return nil }
+        return try? JSONDecoder().decode(SyncAccount.self, from: data)
+    }
+
+    public func save(_ account: SyncAccount, vault: UUID) throws {
+        let file = url(vault)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try encoder.encode(account).write(to: file, options: .atomic)
+    }
+}
+
+/// Accounts and secrets in memory, for tests and the debug runs of the app (nothing is stored on disk).
+public final class InMemorySyncStores: SyncAccountStore, SyncCredentialStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var accounts: [UUID: SyncAccount] = [:]
+    private var secrets: [UUID: SyncSecret] = [:]
+
+    public init() {}
+
+    public func load(vault: UUID) -> SyncAccount? {
+        lock.withLock { accounts[vault] }
+    }
+
+    public func save(_ account: SyncAccount, vault: UUID) throws {
+        lock.withLock { accounts[vault] = account }
+    }
+
+    public func secret(for vault: UUID) async throws -> SyncSecret? {
+        lock.withLock { secrets[vault] }
+    }
+
+    public func setSecret(_ secret: SyncSecret, for vault: UUID) async throws {
+        lock.withLock { secrets[vault] = secret }
+    }
+
+    public func removeSecret(for vault: UUID) async throws {
+        lock.withLock { secrets[vault] = nil }
+    }
+}
