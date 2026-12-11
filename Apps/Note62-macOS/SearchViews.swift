@@ -101,7 +101,7 @@ private struct QuickOpenRow: View {
     }
 }
 
-/// ⇧⌘F: full text search in the vault. The result opens at the line of the first match.
+/// ⌘K: full text search in the vault. The result opens at the line of the first match.
 struct VaultSearchView: View {
     let session: VaultSession
     let onClose: () -> Void

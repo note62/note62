@@ -73,7 +73,7 @@ public struct IgnoreRules: Sendable, Equatable {
             matchesFullPath = anchored || text.contains("/")
             self.caseInsensitive = caseInsensitive
             if caseInsensitive {
-                scalars = Array(String(String.UnicodeScalarView(text)).lowercased().unicodeScalars)
+                scalars = Array(VaultPath.folded(String(String.UnicodeScalarView(text))).unicodeScalars)
             } else {
                 scalars = text
             }
@@ -83,7 +83,7 @@ public struct IgnoreRules: Sendable, Equatable {
             if directoryOnly && !isDirectory { return false }
             let subject = matchesFullPath ? fullPath : name
             guard caseInsensitive else { return Glob.match(scalars, subject) }
-            let folded = String(String.UnicodeScalarView(subject)).lowercased()
+            let folded = VaultPath.folded(String(String.UnicodeScalarView(subject)))
             return Glob.match(scalars, Array(folded.unicodeScalars))
         }
     }

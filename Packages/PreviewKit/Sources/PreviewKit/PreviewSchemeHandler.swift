@@ -79,6 +79,9 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         let resolved = candidate.resolvingSymlinksInPath()
         let rootPath = root.resolvingSymlinksInPath().path
         guard resolved.path == rootPath || resolved.path.hasPrefix(rootPath + "/") else { return .forbidden }
+        // an alias (symlink) must not reach a hidden file or folder either: check the path it resolves to
+        let target = resolved.path.dropFirst(rootPath.count).split(separator: "/")
+        if target.contains(where: { $0.hasPrefix(".") }) { return .forbidden }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDirectory), !isDirectory.boolValue
         else {
