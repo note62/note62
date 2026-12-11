@@ -24,6 +24,9 @@ struct MainWindowView: View {
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
+    /// The conversation with the agent: it lives with the window, so hiding the panel or switching its tab keeps it.
+    @State private var agent: AgentPanelModel?
+    @Environment(AgentSettingsModel.self) private var agentSettings
     @Environment(\.openWindow) private var openWindow
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
@@ -66,7 +69,7 @@ struct MainWindowView: View {
                     PanelDivider(
                         width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
                         defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
-                    InspectorPanel(session: session, tab: $inspectorTab, mode: viewMode, host: host)
+                    InspectorPanel(session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host)
                         .frame(width: clampedAgentWidth)
                 }
             }
@@ -80,6 +83,8 @@ struct MainWindowView: View {
             host.showEditor = { viewMode = .editor }
             connectLinks()
         }
+        .onChange(of: ObjectIdentifier(session), initial: true) { makeAgent() }
+        .onDisappear { agent?.shutdown() }
         .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
         .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
         .alert(
@@ -112,6 +117,22 @@ struct MainWindowView: View {
         #if DEBUG
         .task { await debugLock() }
         .task { await debugRefactor() }
+        #endif
+    }
+
+    /// A conversation for the vault of this window (a new vault in the window starts a new one).
+    private func makeAgent() {
+        agent?.shutdown()
+        #if DEBUG
+        let factory = AgentDemo.isOn ? AgentDemo.makeFactory() : nil
+        #else
+        let factory: AgentPanelModel.ProviderFactory? = nil
+        #endif
+        let panel = AgentPanelModel(session: session, settings: agentSettings, providerFactory: factory)
+        agent = panel
+        Task { await agentSettings.refreshKey() }
+        #if DEBUG
+        if AgentDemo.isOn { Task { await AgentDemo.ask(panel) } }
         #endif
     }
 
@@ -406,16 +427,5 @@ struct BreadcrumbView: View {
         .chromeFont(13)
         .lineLimit(1)
         .accessibilityElement(children: .contain)
-    }
-}
-
-/// Placeholder of the right panel; the agent, backlinks and outline come in later tasks.
-struct AgentPanelPlaceholder: View {
-    var body: some View {
-        ContentUnavailableView(
-            "Agent",
-            systemImage: "sparkles",
-            description: Text("The agent panel will appear here.")
-        )
     }
 }

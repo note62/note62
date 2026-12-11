@@ -3,17 +3,6 @@ import MCPKit
 import SharedUI
 import SwiftUI
 
-/// Settings › Agent. Holds the MCP server of the app (docs/08); the agent panel adds its own sections here.
-struct AgentSettingsPane: View {
-    var body: some View {
-        Form {
-            McpSettingsSection()
-        }
-        .formStyle(.grouped)
-        .padding(.vertical, 4)
-    }
-}
-
 /// The switch, the address, the configuration for the clients and the token of the MCP server. The logic is in
 /// `McpServerModel` and MCPKit; this only shows it.
 struct McpSettingsSection: View {
