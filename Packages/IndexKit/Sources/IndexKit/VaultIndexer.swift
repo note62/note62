@@ -224,6 +224,7 @@ public actor VaultIndexer {
         await acquire()
         defer { release() }
         try Task.checkCancellation()
+        try vault.verifyRoot()
         directoryNames = [:]
         defer { directoryNames = [:] }
         let started = configuration.clock()
@@ -241,6 +242,7 @@ public actor VaultIndexer {
         let snapshot = try await index.read { db in try Self.snapshot(db, regions: regions) }
 
         // 2. Removals, files and folder issues in one transaction.
+        try vault.verifyRoot()  // the vault must still be the folder it was when the disk was read
         let difference = Self.difference(disk: disk, snapshot: snapshot, deep: deep) { path in
             self.canonicalPath(path).map { $0.unicodeScalars.elementsEqual(path.unicodeScalars) } ?? false
         }
@@ -426,9 +428,9 @@ extension VaultIndexer {
         let tree: VaultTree
         do {
             tree = try vault.scan(subtree: region.path)
-        } catch let error as VaultError {
-            // An unreadable root must not erase the index; a path that is not valid is just empty.
-            if region.isRoot { throw error }
+        } catch VaultError.invalidPath {
+            // A path that cannot be a folder of the vault is just empty. Every other failure (the root was moved
+            // or replaced, it cannot be read) must not erase the index.
             return Listing(region: region)
         }
         let items = tree.files.map {
@@ -543,25 +545,27 @@ extension VaultIndexer {
         }
     }
 
-    private static func load(_ work: WorkItem, vault: Vault) -> NoteWrite.Kind {
+    /// Reads a note the way VaultKit does (`openat` with `O_NOFOLLOW` along the path), so that a link put in place
+    /// of the note or of a folder after the scan is not followed. The hash is the one of the text as VaultKit gives
+    /// it (UTF-8 without a BOM), the same for every run.
+    static func load(_ work: WorkItem, vault: Vault) -> NoteWrite.Kind {
         let item = work.item
-        let data: Data
+        let text: String
         do {
-            data = try Data(contentsOf: try vault.url(for: item.path))
+            text = try vault.readNote(at: item.path)
         } catch VaultError.symbolicLink {
             return .problem(
                 path: item.path, kind: .symbolicLink, message: "symbolic links are not followed", mtime: item.mtime,
                 size: item.size)
+        } catch VaultError.notUTF8 {
+            return .problem(
+                path: item.path, kind: .notUTF8, message: "invalid UTF-8", mtime: item.mtime, size: item.size)
         } catch {
             return .problem(
                 path: item.path, kind: .unreadable, message: (error as NSError).localizedDescription,
                 mtime: item.mtime, size: item.size)
         }
-        guard let text = NoteText.decode(data) else {
-            return .problem(
-                path: item.path, kind: .notUTF8, message: "invalid UTF-8", mtime: item.mtime, size: item.size)
-        }
-        let hash = sha256Hex(data)
+        let hash = sha256Hex(Data(text.utf8))
         if hash == work.existingHash { return .unchanged(path: item.path, mtime: item.mtime, size: item.size) }
         return .parsed(
             NoteParser.parse(text: text, path: item.path, mtime: item.mtime, size: item.size, hash: hash))

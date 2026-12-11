@@ -254,6 +254,10 @@ enum IndexWriter {
         let assigned = TaskIdentityMatcher.assign(
             noteID: uid, old: old, new: columns, lines: lines, hints: hints, acceptableHints: acceptable)
         let kept = Set(assigned.compactMap { $0 })
+        // A task that was written provisionally and is rewritten now: its candidate key must be its current one.
+        for (ordinal, id) in assigned.enumerated() where owned.contains(id ?? "") {
+            try db.run("UPDATE pending_tasks SET key = ? WHERE task_id = ?", [columns[ordinal].fullKey, id])
+        }
         for task in old where !task.id.contains("^") && !kept.contains(task.id) {
             try db.run(
                 "INSERT OR REPLACE INTO orphan_tasks(task_id, key, removed_at) VALUES (?,?,?)",

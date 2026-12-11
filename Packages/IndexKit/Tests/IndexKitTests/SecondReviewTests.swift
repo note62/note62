@@ -226,6 +226,9 @@ struct SecondReviewTests {
         #expect(try await index.task(id: alfa.id)?.notePath == "a.md")
     }
 
+}
+
+extension SecondReviewTests {
     // MARK: A rename that only changes the letter case
 
     /// Renames `from` to `to` (they differ in letter case only) through a temporary name.
@@ -348,6 +351,96 @@ struct SecondReviewTests {
         try FileManager.default.removeItem(at: folder.appendingPathComponent("A.md"))
         try await indexer.apply([.changed("a.md")])
         #expect(try await index.notes().map(\.path) == ["a.md"])  // only when the other one is really gone
+    }
+
+    // MARK: Reading through VaultKit
+
+    @Test func aLinkPutInPlaceOfANoteOrAFolderIsNotFollowed() throws {
+        let outside = env.root.deletingLastPathComponent().appendingPathComponent("outside-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        try "# Tajné\n".write(to: outside.appendingPathComponent("secret.md"), atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            atPath: env.path("a.md"), withDestinationPath: outside.appendingPathComponent("secret.md").path)
+        try FileManager.default.createSymbolicLink(atPath: env.path("dir"), withDestinationPath: outside.path)
+
+        // as if the files were regular a moment ago, when the scan listed them
+        for path in ["a.md", "dir/secret.md"] {
+            let item = VaultIndexer.DiskItem(path: path, isNote: true, size: 8, mtime: 1)
+            let kind = VaultIndexer.load(VaultIndexer.WorkItem(item: item, existingHash: nil), vault: env.vault)
+            guard case .problem(_, let problem, _, _, _) = kind else {
+                Issue.record("\(path) was read: \(kind)")
+                continue
+            }
+            #expect(problem == .symbolicLink)
+        }
+    }
+
+    @Test func theHashOfANoteIsTheSameWithAndWithoutABOM() throws {
+        try env.writeData("a.md", Data([0xEF, 0xBB, 0xBF] + Array("# A\n".utf8)))
+        try env.write("b.md", "# A\n")
+        let item = { (path: String) in VaultIndexer.DiskItem(path: path, isNote: true, size: 1, mtime: 1) }
+        let hashes = ["a.md", "b.md"].map { path -> String in
+            guard
+                case .parsed(let note) = VaultIndexer.load(
+                    VaultIndexer.WorkItem(item: item(path), existingHash: nil), vault: env.vault)
+            else { return "" }
+            return note.hash
+        }
+        #expect(hashes[0] == hashes[1] && !hashes[0].isEmpty)
+    }
+
+    // MARK: A moved root
+
+    @Test func aMovedVaultRootIsAnErrorAndErasesNothing() async throws {
+        try env.write("Notes/a.md", "# A\n\n- [ ] Úkol\n")
+        try env.write("b.md", "# B\n")
+        try await indexer.sync()
+        let before = try await index.dump()
+        let moved = env.root.deletingLastPathComponent().appendingPathComponent("moved-\(UUID().uuidString)")
+        try FileManager.default.moveItem(at: env.root, to: moved)
+        defer { try? FileManager.default.moveItem(at: moved, to: env.root) }
+        for changes in [[VaultChange.subtreeChanged("Notes")], [.changed("Notes/a.md")], [.rescan]] {
+            await #expect(throws: VaultError.self) { try await indexer.apply(changes) }
+        }
+        await #expect(throws: VaultError.self) { try await indexer.sync() }
+        #expect(try await index.dump() == before)
+    }
+
+    // MARK: Candidates of an interrupted run
+
+    @Test func aProvisionalTaskThatWasEditedDoesNotTakeTheIdOfAMovedTask() async throws {
+        try env.write("a.md", "# A\n")
+        try env.write("b.md", "# B\n")
+        try env.write("z.md", "# Z\n\n- [ ] Vyřídit pojistku @2026-12-18\n")
+        try await indexer.sync()
+        let source = try #require(await index.note(atPath: "z.md"))
+        let original = try #require(await index.tasks(inNote: source.id).first).id
+
+        // a cancelled run: the copy in a.md is indexed, the removal from z.md is not
+        try env.write("a.md", "# A\n\n- [ ] Vyřídit pojistku @2026-12-18\n")
+        let data = try Data(contentsOf: URL(fileURLWithPath: env.path("a.md")))
+        let attributes = try FileManager.default.attributesOfItem(atPath: env.path("a.md"))
+        let parsed = NoteParser.parse(
+            text: String(bytes: data, encoding: .utf8) ?? "", path: "a.md",
+            mtime: (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0, size: data.count,
+            hash: sha256Hex(data))
+        try await index.write { db in
+            var state = WriteState()
+            try IndexWriter.apply(NoteWrite(kind: .parsed(parsed)), db: db, now: 1, state: &state)
+            try IndexWriter.resolveLinks(db: db, state: &state)
+        }
+        // before the retry the user changes the task in a.md and pastes the original into b.md
+        try env.write("a.md", "# A\n\n- [ ] Vyřídit pojistku jinak @2026-12-19\n")
+        try env.write("b.md", "# B\n\n- [ ] Vyřídit pojistku @2026-12-18\n")
+        try env.write("z.md", "# Z\n")
+        try await indexer.sync()
+
+        let b = try #require(await index.note(atPath: "b.md"))
+        let a = try #require(await index.note(atPath: "a.md"))
+        #expect(try await index.tasks(inNote: b.id).first?.id == original)
+        #expect(try await index.tasks(inNote: a.id).first?.id != original)
+        #expect(try await index.count("pending_tasks") == 0)
     }
 
     // MARK: A hint follows its task
