@@ -1,6 +1,7 @@
 import AgentKit
 import Foundation
 import IndexKit
+import IntelligenceKit
 import Observation
 import VaultKit
 
@@ -36,17 +37,23 @@ public final class AgentPanelModel {
     @ObservationIgnored let vault: Vault
     @ObservationIgnored private let indexProvider: @MainActor () -> VaultIndex?
     @ObservationIgnored private let contextSource: @MainActor () -> AgentComposerContext
-    @ObservationIgnored private let willSend: @MainActor (_ path: String?) -> Bool
+    @ObservationIgnored let willSend: @MainActor (_ path: String?) -> Bool
+    /// The language model of this device (a fake in tests).
+    @ObservationIgnored let onDevice: any OnDeviceModel
+    /// Where the proposals of quick actions live (they need no index and no conversation with a model).
+    @ObservationIgnored var quickProposals: ProposalStore?
+    /// The excluded folders `quickProposals` was made with.
+    @ObservationIgnored var quickExcludedFolders: [String] = []
     @ObservationIgnored let settings: AgentSettingsModel
     @ObservationIgnored let acpLauncher: ACPAgentLauncher
     @ObservationIgnored let isSandboxed: Bool
     @ObservationIgnored let acpMCPServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
     @ObservationIgnored var acp = ACPState()
     @ObservationIgnored private var changesTask: Task<Void, Never>?
-    @ObservationIgnored private let makeProvider: ProviderBuilder
-    @ObservationIgnored private let selectionBox: SelectionBox
+    @ObservationIgnored let makeProvider: ProviderBuilder
+    @ObservationIgnored let selectionBox: SelectionBox
     /// The user picked a provider in this panel, so a change of the default in the settings does not move it.
-    @ObservationIgnored private var providerChosenHere = false
+    @ObservationIgnored var providerChosenHere = false
 
     @ObservationIgnored private var built: Built?
     @ObservationIgnored var runTask: Task<Void, Never>?
@@ -85,6 +92,7 @@ public final class AgentPanelModel {
     ///     settings.
     ///   - providerBuilder: how the provider of any choice is made (it wins over `providerFactory`); the default
     ///     builds the providers of the direct API and has none for the model of the device.
+    ///   - onDevice: the model of this device (Apple Foundation Models by default).
     ///   - acpLauncher: how an ACP agent is started; the default starts a process (a Mac outside the sandbox).
     ///   - isSandboxed: the build runs in the App Sandbox and cannot start agents (ADR 0004).
     ///   - mcpServers: the MCP servers handed to the agent in `session/new` (the MCP server of Note62, docs/08); it gets the capabilities the agent
@@ -96,11 +104,13 @@ public final class AgentPanelModel {
         context: @escaping @MainActor () -> AgentComposerContext = { AgentComposerContext() },
         willSend: @escaping @MainActor (_ path: String?) -> Bool = { _ in true },
         providerFactory: ProviderFactory? = nil, providerBuilder: ProviderBuilder? = nil,
+        onDevice: any OnDeviceModel = SystemOnDeviceModel.make(),
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system,
         isSandboxed: Bool = ACPSupport.isSandboxed,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] },
         vaultChanges: AsyncStream<[VaultChange]>? = nil
     ) {
+        self.onDevice = onDevice
         self.vault = vault
         self.settings = settings
         self.indexProvider = indexProvider
@@ -167,13 +177,11 @@ public final class AgentPanelModel {
             if settings.acpAgent(id) == nil { return .acpAgentMissing }
             return isSandboxed ? .acpSandboxed : .ready
         }
-        guard let kind = provider.kind else {
-            // The model of the device has no key; it only has to exist in this build.
-            let selection = settings.selection(for: provider)
-            guard makeProvider(selection, settings.secrets) != nil else { return .providerUnavailable(provider) }
+        if backend == .onDevice {
+            if case .unavailable(let reason) = onDevice.availability { return .onDeviceUnavailable(reason) }
             return indexProvider() == nil ? .needsIndex : .ready
         }
-        if kind.requiresAPIKey {
+        if let kind = provider.kind, kind.requiresAPIKey {
             switch settings.keyState(for: kind) {
             case .missing, .unavailable: return .needsAPIKey
             case .unknown, .stored: break
@@ -267,10 +275,11 @@ public final class AgentPanelModel {
     /// Makes the settings take effect: a changed list of excluded folders starts a new conversation, because the
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
-        if !providerChosenHere, provider != settings.settings.provider, backend == .api {
+        if !providerChosenHere, provider != settings.settings.provider, backend == .api || backend == .onDevice {
             // The default changed in the settings and nobody chose here: the panel follows it.
-            provider = settings.settings.provider
             resetConversation(notice: nil)
+            provider = settings.settings.provider
+            backend = provider == .appleOnDevice ? .onDevice : .api
         }
         selectionBox.value = settings.selection(for: provider)
         if case .acp(let id) = backend, settings.acpAgent(id) == nil {
@@ -283,22 +292,14 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
+        if quickProposals != nil, quickExcludedFolders != settings.settings.excludedFolders {
+            resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
+            return
+        }
         guard let built else { return }
         if built.excludedFolders != settings.settings.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
         }
-    }
-
-    /// Chooses the provider of the direct API and switches to it. The conversation ends (the providers do not
-    /// share it) and the next message starts a new one.
-    public func selectProvider(_ choice: ProviderChoice) {
-        providerChosenHere = true
-        guard choice != provider || backend != .api else { return }
-        resetConversation(notice: nil)
-        backend = .api
-        provider = choice
-        selectionBox.value = settings.selection(for: choice)
-        if let kind = choice.kind { Task { await settings.refreshKey(for: kind) } }
     }
 
     func resetConversation(notice: AgentNotice?) {
@@ -317,6 +318,10 @@ public final class AgentPanelModel {
             }
         }
         built = nil
+        if let quick = quickProposals {
+            quickProposals = nil
+            Task { for proposal in await quick.pending { try? await quick.reject(id: proposal.id) } }
+        }
         dismissedNote = nil
         dismissedSelection = nil
         entries = []
@@ -339,7 +344,10 @@ public final class AgentPanelModel {
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let configuration = VaultToolsConfiguration(
             vault: vault, index: index, proposals: proposals, excludedFolders: excluded)
-        let provider = LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
+        let provider: any AgentProvider =
+            backend == .onDevice
+            ? OnDeviceProvider(model: onDevice)
+            : LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
         let session = AgentSession(
             provider: provider, tools: vaultTools(configuration), proposals: proposals, access: configuration.access)
         built = Built(session: session, proposals: proposals, excludedFolders: excluded, index: index)
@@ -370,7 +378,7 @@ public final class AgentPanelModel {
         }
     }
 
-    private func fail(_ error: any Error) {
+    func fail(_ error: any Error) {
         if (error as? AgentError) == .cancelled || error is CancellationError {
             append(.notice(.cancelled))
             return
@@ -475,9 +483,11 @@ public final class AgentPanelModel {
     }
 
     private func resolve(_ id: UUID, _ action: (ProposalStore) async throws -> Void) async {
-        guard let store = activeProposals, let index = proposalIndex(id),
-            case .proposal(_, _, false) = entries[index].kind
-        else { return }
+        guard let index = proposalIndex(id), case .proposal(_, _, false) = entries[index].kind else { return }
+        // The proposal lives in the store of the conversation or in the one of the quick actions.
+        var holder = activeProposals
+        if await holder?.proposal(id: id) == nil { holder = quickProposals }
+        guard let store = holder else { return }
         let turn = generation
         setBusy(id, true)
         var problem: ProposalProblem?
@@ -512,7 +522,7 @@ public final class AgentPanelModel {
 }
 
 /// The provider and model the requests use, readable from the provider's task.
-private final class SelectionBox: @unchecked Sendable {
+final class SelectionBox: @unchecked Sendable {
     private let lock = NSLock()
     private var current: ProviderSelection
 
@@ -547,6 +557,7 @@ extension AgentPanelModel {
     public convenience init(
         session: VaultSession, settings: AgentSettingsModel, providerFactory: ProviderFactory? = nil,
         providerBuilder: ProviderBuilder? = nil,
+        onDevice: any OnDeviceModel = SystemOnDeviceModel.make(),
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system, isSandboxed: Bool = ACPSupport.isSandboxed,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] }
     ) {
@@ -566,7 +577,8 @@ extension AgentPanelModel {
                 guard let note = session?.openNote, path == nil || note.path == path else { return true }
                 note.flushNow()
                 return !note.isDirty
-            }, providerFactory: providerFactory, providerBuilder: providerBuilder, acpLauncher: acpLauncher,
-            isSandboxed: isSandboxed, mcpServers: mcpServers, vaultChanges: session.changes())
+            }, providerFactory: providerFactory, providerBuilder: providerBuilder, onDevice: onDevice,
+            acpLauncher: acpLauncher, isSandboxed: isSandboxed, mcpServers: mcpServers,
+            vaultChanges: session.changes())
     }
 }

@@ -84,12 +84,6 @@ private struct AgentEmptyState: View {
                 )
                 .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("Open Settings…", action: openSettings).controlSize(.regular)
-            case .providerUnavailable(let choice):
-                Text("This provider is not available").chromeFont(15, .semibold).foregroundStyle(chrome.text)
-                Text(
-                    "\(ProviderTitle.text(choice)) is not available in this build or on this Mac. Choose another provider."
-                )
-                .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
             case .needsIndex:
                 Text("Indexing the vault…").chromeFont(15, .semibold).foregroundStyle(chrome.text)
                 Text("The agent can search the notes as soon as the index is ready.")
@@ -104,6 +98,11 @@ private struct AgentEmptyState: View {
                     """
                 )
                 .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                Button("Use the API") { model.selectBackend(.api) }.controlSize(.regular)
+            case .onDeviceUnavailable(let reason):
+                Text("AI on this device is not available").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text(QuickActionText.reason(reason))
+                    .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("Use the API") { model.selectBackend(.api) }.controlSize(.regular)
             case .acpAgentMissing:
                 Text("This agent is not set up").chromeFont(15, .semibold).foregroundStyle(chrome.text)
@@ -122,10 +121,20 @@ private struct AgentEmptyState: View {
 
     private var readyTitle: String {
         if let name = model.acpAgentName { return String(localized: "Ask \(name)") }
+        if model.backend == .onDevice { return String(localized: "Ask Apple Intelligence") }
         return String(localized: "Ask about your notes")
     }
 
     private var readyText: String {
+        if model.backend == .onDevice {
+            return String(
+                localized:
+                    """
+                    The model runs on this Mac, offline and without a key. It is small: it answers about the open note, \
+                    and every change is a proposal you approve.
+                    """
+            )
+        }
         if model.acpAgentName != nil {
             return String(
                 localized:
@@ -397,6 +406,7 @@ private struct EntryView: View {
         case .noteNotSaved:
             String(localized: "The open note could not be saved, so the message was not sent.")
         case .turnLimit: String(localized: "The agent stopped at its limit of requests in one turn.")
+        case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
         }
     }
 }
@@ -437,6 +447,9 @@ private struct FailureView: View {
         case .acpAgentMissing: String(localized: "This agent is no longer in the settings.")
         case .acpLaunch(let detail): String(localized: "The agent could not be started: \(detail)")
         case .acpDisconnected(let detail): String(localized: "The agent stopped: \(detail)")
+        case .quickAction(let error): QuickActionText.failure(error)
+        case .onDevice(let error): QuickActionText.failure(error)
+        case .noteNotAvailable: String(localized: "This note is locked or excluded from the agent.")
         case .other(let detail): detail
         }
     }

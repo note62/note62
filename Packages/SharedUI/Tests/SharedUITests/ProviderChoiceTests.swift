@@ -1,9 +1,23 @@
 import AgentKit
 import Foundation
+import IntelligenceKit
 import Testing
 import VaultKit
 
 @testable import SharedUI
+
+/// A model of the device that answers with a fixed text.
+private final class FakeDeviceModel: OnDeviceModel, @unchecked Sendable {
+    var availability: OnDeviceAvailability
+    init(availability: OnDeviceAvailability = .available) { self.availability = availability }
+
+    func respond(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield("Device answer.")
+            continuation.finish()
+        }
+    }
+}
 
 /// The choice of the AI provider in the settings and in the panel, over fake providers: nothing here opens a
 /// connection or reads a real key.
@@ -152,7 +166,7 @@ import VaultKit
     /// A panel whose builder serves a fake provider per choice (none for the device unless `withDevice`).
     private func setup(
         defaultProvider: ProviderChoice = .anthropic, keys: [ProviderKind] = [.anthropic, .openAI, .gemini],
-        withDevice: Bool = false
+        device: FakeDeviceModel = FakeDeviceModel()
     ) async throws -> Setup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n\n- [ ] Water the plants\n")
@@ -171,9 +185,8 @@ import VaultKit
             session: session, settings: settings,
             providerBuilder: { selection, _ in
                 log.record(selection)
-                if selection.choice == .appleOnDevice && !withDevice { return nil }
                 return providers[selection.choice]
-            })
+            }, onDevice: device)
         return Setup(folder: folder, session: session, settings: settings, panel: panel, log: log, providers: providers)
     }
 
@@ -267,22 +280,60 @@ import VaultKit
         #expect(setup.log.selections.last?.baseURL == ProviderKind.ollama.defaultBaseURL)
     }
 
-    @Test func theDeviceModelIsUnavailableInABuildWithoutIt() async throws {
-        let setup = try await setup()
+    @Test func theDeviceModelIsItsOwnBackendAndSaysWhyItCannotBeUsed() async throws {
+        let device = FakeDeviceModel(availability: .unavailable(.modelNotReady))
+        let setup = try await setup(keys: [], device: device)
         defer { finish(setup) }
         setup.panel.selectProvider(.appleOnDevice)
-        #expect(setup.panel.availability == .providerUnavailable(.appleOnDevice))
+        #expect(setup.panel.backend == .onDevice)
+        #expect(setup.panel.isSelected(.appleOnDevice))
+        #expect(!setup.panel.isSelected(.openAI))
+        #expect(setup.panel.availability == .onDeviceUnavailable(.modelNotReady))
         setup.panel.draft = "Hello"
         #expect(!setup.panel.canSend)
+        device.availability = .available
+        #expect(setup.panel.availability == .ready)
     }
 
-    @Test func theDeviceModelWorksWhenTheAppProvidesIt() async throws {
-        let setup = try await setup(keys: [], withDevice: true)
+    @Test func aDefaultOfTheDeviceModelStartsThePanelOnTheDevice() async throws {
+        let setup = try await setup(defaultProvider: .appleOnDevice, keys: [])
         defer { finish(setup) }
-        setup.panel.selectProvider(.appleOnDevice)
-        #expect(setup.panel.availability == .ready)
-        #expect(await ask(setup, "Hi"))
-        #expect(setup.providers[.appleOnDevice]?.requests.count == 1)
+        #expect(setup.panel.backend == .onDevice)
+        #expect(setup.panel.provider == .appleOnDevice)
+        // Back to the API: the provider is a remote one again.
+        setup.panel.selectBackend(.api)
+        #expect(setup.panel.provider == .anthropic)
+        setup.panel.selectProvider(.gemini)
+        #expect(setup.panel.backend == .api)
+        #expect(setup.panel.isSelected(.gemini))
+    }
+
+    @Test func theQuickActionFallbackIsTheProviderSelectedInTheSettings() async throws {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "# Garden\n\n- [ ] Buy sedds\n")
+        let session = try await makeIndexedSession(folder)
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let secrets = InMemorySecretStore([ProviderKind.openAI.apiKeyAccount: "k"])
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: secrets)
+        settings.setProvider(.openAI)
+        settings.setModel("gpt-4o", for: .openAI)
+        let fake = ScriptedAgentProvider([[.text("Buy seeds")]])
+        let log = SelectionLog()
+        let context = AgentComposerContext(
+            note: "Garden.md", selection: AgentContext.Selection(path: "Garden.md", text: "Buy sedds"))
+        let panel = AgentPanelModel(
+            vault: session.vault, settings: settings, indexProvider: { session.index }, context: { context },
+            providerBuilder: { selection, _ in
+                log.record(selection)
+                return fake
+            }, onDevice: FakeDeviceModel(availability: .unavailable(.deviceNotEligible)))
+        defer { panel.shutdown() }
+        panel.runQuickAction(.fixSpelling, on: .selection)
+        #expect(await eventually { fake.requests.count == 1 && !panel.isRunning })
+        #expect(log.selections.contains { $0.choice == .openAI && $0.model == "gpt-4o" })
     }
 
     @Test func goingBackFromAnAcpAgentKeepsTheChosenProvider() async throws {

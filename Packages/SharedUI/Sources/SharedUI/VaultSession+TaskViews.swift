@@ -3,23 +3,17 @@ import IndexKit
 import TasksKit
 
 extension VaultSession {
-    /// Shows a view of tasks in the middle column (a click on a row of the sidebar). The view keeps being the
-    /// same model when another one is picked, so the column does not flicker; opening a note shows the note again.
+    /// Opens a view of tasks (a click on a row of the sidebar) in a tab of its own; a tab that shows the view
+    /// already is activated instead.
     @discardableResult
     public func showTaskView(_ kind: TaskViewKind) -> TaskViewModel {
-        if let taskView {
-            taskView.select(kind)
-            return taskView
-        }
-        let model = TaskViewModel(session: self, kind: kind)
-        openView = nil
-        taskView = model
-        return model
+        openInTab(.tasks(kind))
+        return taskView ?? TaskViewModel(session: self, kind: kind)
     }
 
-    /// Goes back to the note.
+    /// Closes the tab of the view (back to the note of the tab next to it).
     public func closeTaskView() {
-        taskView = nil
+        if activeTab?.view != nil { closeActiveTab() } else { taskView = nil }
     }
 
     /// Reads the tags of the open and in-progress tasks again (with the counts, after every change of the index

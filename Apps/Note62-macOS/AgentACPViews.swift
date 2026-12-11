@@ -276,7 +276,7 @@ struct AgentPicker: View {
                     Button {
                         model.selectProvider(choice)
                     } label: {
-                        if model.backend == .api && model.provider == choice {
+                        if model.isSelected(choice) {
                             Label(ProviderTitle.text(choice), systemImage: "checkmark")
                         } else {
                             Text(ProviderTitle.text(choice))
@@ -326,6 +326,7 @@ struct AgentPicker: View {
         case .api:
             model.provider == .anthropic
                 ? AgentSettingsModel.displayName(ofModel: settings.settings.model) : model.provider.displayName
+        case .onDevice: QuickActionText.onDeviceName
         case .acp(let id): settings.acpAgent(id)?.name ?? id
         }
     }
@@ -335,6 +336,8 @@ struct AgentPicker: View {
         case .api:
             if model.provider.isLocal { return String(localized: "\(name(backend)) · API · local") }
             return String(localized: "\(name(backend)) · API")
+        case .onDevice:
+            return String(localized: "\(name(backend)) · offline")
         case .acp:
             return String(localized: "\(name(backend)) · ACP · local")
         }

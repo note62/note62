@@ -51,6 +51,24 @@ struct ProposalTests {
         #expect(await env.proposals.pending.count == 1)
     }
 
+    @Test func aCallerCanProposeAChangeItMadeItself() async throws {
+        let env = try await Env(files: ["Plan.md": "one\r\ntwo\r\n", "Secret/Note.md": "x\n"], excluded: ["Secret"])
+        let base = try await env.proposals.currentText(of: "Plan.md")
+        #expect(base == "one\ntwo\n")
+
+        let proposal = try await env.proposals.propose(path: "Plan.md", summary: "S", base: base, proposed: "one\n2")
+
+        #expect(proposal.status == .pending)
+        #expect(proposal.proposedText == "one\n2\n")
+        #expect(try env.read("Plan.md") == "one\r\ntwo\r\n")
+        await #expect(throws: ProposalError.notAllowed("Secret/Note.md")) {
+            try await env.proposals.currentText(of: "Secret/Note.md")
+        }
+        await #expect(throws: ProposalError.notAllowed("Secret/Note.md")) {
+            try await env.proposals.propose(path: "Secret/Note.md", summary: "S", base: "x\n", proposed: "y\n")
+        }
+    }
+
     @Test func approveWritesAtomicallyThroughTheVault() async throws {
         let env = try await Env(files: ["Plan.md": "one\ntwo\n"])
         let proposal = try #require(

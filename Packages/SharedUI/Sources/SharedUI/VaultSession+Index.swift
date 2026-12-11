@@ -144,25 +144,17 @@ extension VaultSession {
 
     /// Opens a note from quick open, a search result or a link, and shows `line` (0-based) when given. The note
     /// replaces the one in the active tab, or goes to a tab of its own with `inNewTab` (⌘Enter, ⌘-click); a
-    /// note that a tab shows already is not opened twice then, that tab is activated.
+    /// note that a tab shows already is never opened twice, that tab is activated.
     public func open(_ path: String, line: Int? = nil, inNewTab: Bool = false) {
         guard root.item(at: path)?.kind == .note else { return }
-        if let line {
-            pendingReveal = (path, line)
-        } else {
-            pendingReveal = nil
+        // A note that a tab shows already is not opened twice: that tab is activated and shows `line`.
+        if let existing = tabShowing(path) {
+            pendingReveal = line.map { (path, $0) }
+            focusTab(existing, line: line)
+            return
         }
-        if inNewTab {
-            let normalized = VaultPath.normalized(path)
-            if let existing = tabs.first(where: { $0.path.map { VaultPath.normalized($0) } == normalized }) {
-                activateTab(existing.id)
-                expandAncestors(of: path)
-                selection = path
-                applyPendingReveal(path)
-                return
-            }
-            insertTab()
-        }
+        pendingReveal = line.map { (path, $0) }
+        if inNewTab { insertTab() }
         reveal(path)
         applyPendingReveal(path)
     }

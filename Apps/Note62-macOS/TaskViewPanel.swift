@@ -9,6 +9,7 @@ struct TaskViewPanel: View {
     let session: VaultSession
     let model: TaskViewModel
     @Environment(\.chrome) private var chrome
+    @Environment(\.controlActiveState) private var controlActiveState
 
     /// Everything that makes the tasks of the view be evaluated again.
     private struct Trigger: Hashable {
@@ -36,6 +37,11 @@ struct TaskViewPanel: View {
         ) {
             await model.reload()
         }
+        // A task completed here leaves the view when the window goes to the background or the view is left.
+        .onChange(of: controlActiveState) {
+            if controlActiveState == .inactive { model.flushPendingRemovals() }
+        }
+        .onDisappear { model.flushPendingRemovals() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(TaskViewTitle.text(model.kind))
     }
@@ -49,7 +55,7 @@ struct TaskViewPanel: View {
                     .chromeFont(20, .semibold)
                     .foregroundStyle(chrome.text)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(model.count) tasks")
+                Text("\(model.headerCount) tasks")
                     .chromeFont(13)
                     .foregroundStyle(chrome.muted)
                     .monospacedDigit()
@@ -73,11 +79,15 @@ struct TaskViewPanel: View {
                     ForEach(model.sections) { section in
                         TaskSectionHeader(section: section, session: session, showsTitle: section.kind != .all)
                         ForEach(section.rows) { row in
-                            TaskRowView(row: row, model: model)
-                            Divider().overlay(chrome.border.opacity(0.5)).padding(.leading, 48)
+                            VStack(spacing: 0) {
+                                TaskRowView(row: row, model: model)
+                                Divider().overlay(chrome.border.opacity(0.5)).padding(.leading, 48)
+                            }
+                            .transition(.opacity)
                         }
                     }
                 }
+                .animation(.easeOut(duration: 0.25), value: model.sections.flatMap { $0.rows.map(\.id) })
                 .padding(.horizontal, 28)
                 .padding(.bottom, 24)
             }
@@ -112,6 +122,32 @@ enum TaskViewTitle {
         case .noDate: Text("No Date")
         case .done: Text("Done")
         case .tag(let name): Text(verbatim: "#\(name)")
+        }
+    }
+
+    /// The title of a tab that shows the view.
+    static func string(_ kind: TaskViewKind) -> String {
+        switch kind {
+        case .today: String(localized: "Today")
+        case .overdue: String(localized: "Overdue")
+        case .upcoming: String(localized: "Upcoming")
+        case .inProgress: String(localized: "In Progress")
+        case .noDate: String(localized: "No Date")
+        case .done: String(localized: "Done")
+        case .tag(let name): "#\(name)"
+        }
+    }
+
+    /// The small icon of the tab of a view.
+    static func symbol(_ kind: TaskViewKind) -> String {
+        switch kind {
+        case .today: "sun.max"
+        case .overdue: "exclamationmark.circle"
+        case .upcoming: "calendar"
+        case .inProgress: "circle.lefthalf.filled"
+        case .noDate: "tray"
+        case .done: "checkmark.circle"
+        case .tag: "number"
         }
     }
 }
