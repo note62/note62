@@ -30,7 +30,9 @@ import Testing
         #expect(board.lanes.map(\.isOverLimit) == [false, true, false, false])
         #expect(board.cardCount == 7)
         let garden = board.lanes[1].cards[0]
-        #expect(garden.due == ViewDate(day: day(2026, 12, 20)) && garden.priority == .medium && garden.tags == [])
+        #expect(
+            garden.due == ViewDate(day: day(2026, 12, 20)) && garden.priority == .medium
+                && garden.tags == ["dům", "zahrada"])
         #expect(garden.id == "Projects/Zahrada.md" && garden.line == nil)
     }
 
@@ -227,5 +229,22 @@ import Testing
             "Tasks/Plan.md",
             try env.read("Tasks/Plan.md").replacingOccurrences(of: "Koupit semínka", with: "Koupit něco"))
         #expect(throws: ViewEditError.self) { try ViewEditor(vault: env.vault).apply(stale) }
+    }
+
+    // MARK: Priorities that are not 1...3
+
+    @Test func aPriorityOutsideTheRangeIsIgnoredAndNeverTraps() throws {
+        let notes = [
+            ViewNote(path: "a.md", title: "A", properties: ["status": .text("x"), "priority": .number(1e300)]),
+            ViewNote(path: "b.md", title: "B", properties: ["status": .text("x"), "priority": .number(2.5)]),
+            ViewNote(path: "c.md", title: "C", properties: ["status": .text("x"), "priority": .number(-4)]),
+            ViewNote(path: "d.md", title: "D", properties: ["status": .text("x"), "priority": .number(3)]),
+            ViewNote(path: "e.md", title: "E", properties: ["status": .text("x"), "priority": .number(.infinity)]),
+        ]
+        let definition = try parseDefinition("type: kanban\nby: status")
+        let board = definition.evaluateKanban(notes: notes, context: testContext)
+        let cards = board.lanes.flatMap(\.cards)
+        #expect(cards.map(\.title) == ["D", "A", "B", "C", "E"])  // `3` first, the rest by title
+        #expect(cards.map(\.priority) == [.high, nil, nil, nil, nil])
     }
 }

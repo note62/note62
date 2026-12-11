@@ -158,10 +158,7 @@ extension ViewDefinition {
             }
             var due: ViewDate?
             if case .date(let date)? = note.properties["due"] { due = date }
-            var priority: TaskPriority?
-            if case .number(let number)? = note.properties["priority"] {
-                priority = TaskPriority(rawValue: Int(number))
-            }
+            let priority = Self.priority(of: note)
             cards.append(
                 (
                     lane,
@@ -214,16 +211,21 @@ extension ViewDefinition {
 
     private static func fold(_ text: String) -> String { text.precomposedStringWithCanonicalMapping.lowercased() }
 
+    /// The priority of a note: a whole number 1...3 in the `priority` property, otherwise none. Never traps.
+    private static func priority(of note: ViewNote) -> TaskPriority? {
+        guard case .number(let number)? = note.properties["priority"], number.isFinite, number == number.rounded(),
+            let level = Int(exactly: number)
+        else { return nil }
+        return TaskPriority(rawValue: level)
+    }
+
     /// Due date, priority (`3` first), title, path.
     private static func noteCardOrder(_ lhs: ViewNote, _ rhs: ViewNote) -> Bool {
         func due(_ note: ViewNote) -> ViewDate? {
             if case .date(let date)? = note.properties["due"] { return date }
             return nil
         }
-        func priority(_ note: ViewNote) -> Int {
-            if case .number(let number)? = note.properties["priority"] { return Int(number) }
-            return 0
-        }
+        func priority(_ note: ViewNote) -> Int { Self.priority(of: note)?.rawValue ?? 0 }
         switch (due(lhs), due(rhs)) {
         case (let a?, let b?) where a != b: return a < b
         case (nil, _?): return false
