@@ -1,0 +1,189 @@
+import Foundation
+
+/// A quick action over a selection or a whole note (docs/08, docs/17).
+public enum QuickAction: String, Sendable, Hashable, CaseIterable {
+    case summarize
+    case translate
+    case fixSpelling
+    case convertToTasks
+    case explain
+}
+
+/// What an action works on.
+public enum QuickActionScope: Sendable, Hashable {
+    /// The selected text of the note (exactly as the editor reports it).
+    case selection(String)
+    /// The whole note; its front matter is left out of the text and never changed.
+    case note
+}
+
+public enum QuickActionError: Error, Equatable, Sendable {
+    /// The model returned nothing usable.
+    case emptyAnswer
+    /// The answer is what the note says already.
+    case noChange
+    /// The selected text is not in the saved note (the note changed, or the text spans something that was edited).
+    case selectionNotFound
+    /// The selected text occurs more than once, so it is not clear which place it is.
+    case selectionAmbiguous
+    /// The text is longer than the provider takes.
+    case inputTooLong(limit: Int)
+}
+
+extension QuickAction {
+    /// What the model is told to do. The text itself comes as the prompt, so it is never taken for an instruction.
+    func instructions(targetLanguage: String) -> String {
+        let common =
+            "You work on a Markdown note. Answer only with the result, without an introduction, a comment or a "
+            + "code fence. Keep the Markdown formatting, links and [[wikilinks]] as they are. "
+        switch self {
+        case .summarize:
+            return common
+                + "Summarize the text in a few short sentences, in the language of the text. "
+                + "Do not add anything that is not in the text."
+        case .translate:
+            return common + "Translate the text into \(targetLanguage). Keep the structure and the meaning."
+        case .fixSpelling:
+            return common
+                + "Fix spelling, grammar and punctuation of the text, in its own language. "
+                + "Change nothing else: keep the wording, the order and the line breaks."
+        case .convertToTasks:
+            return common
+                + "Turn the text into a list of tasks, one per line, each in the form `- [ ] task`. "
+                + "Write the tasks in the language of the text and keep dates and tags (such as @2026-12-31 or #tag) "
+                + "as they are. Do not invent tasks."
+        case .explain:
+            return common
+                + "Explain the text in simple words, in the language of the text, in a few short sentences."
+        }
+    }
+
+    /// Where the answer goes in the note.
+    enum Placement { case replace, quote, append }
+
+    func placement(for scope: QuickActionScope) -> Placement {
+        switch self {
+        case .translate, .fixSpelling: .replace
+        case .summarize, .explain: .quote
+        case .convertToTasks: if case .selection = scope { .replace } else { .append }
+        }
+    }
+
+    /// The note after the action: the answer replaces the text, or follows it as a quotation, or is appended.
+    /// `base` is the note as the proposal will see it (normalized).
+    func apply(answer rawAnswer: String, to base: String, scope: QuickActionScope) throws -> String {
+        let answer = cleaned(rawAnswer)
+        guard !answer.isEmpty else { throw QuickActionError.emptyAnswer }
+        let result: String
+        switch scope {
+        case .selection(let selected):
+            let range = try Self.locate(selected, in: base)
+            switch placement(for: scope) {
+            case .replace:
+                var text = base
+                text.replaceSubrange(range, with: Self.keepingEdges(of: String(base[range]), around: answer))
+                result = text
+            case .quote, .append:
+                var text = base
+                let end = text[range.upperBound...].firstIndex(of: "\n") ?? text.endIndex
+                text.insert(contentsOf: "\n\n" + Self.quoted(answer) + "\n", at: end)
+                result = text
+            }
+        case .note:
+            let (front, body) = NoteParts.split(base)
+            switch placement(for: scope) {
+            case .replace: result = front + answer + "\n"
+            case .quote: result = front + Self.quoted(answer) + "\n" + (body.isEmpty ? "" : "\n" + body)
+            case .append: result = front + body + (body.isEmpty ? "" : "\n") + answer + "\n"
+            }
+        }
+        let normalized = Self.normalize(result)
+        guard normalized != Self.normalize(base) else { throw QuickActionError.noChange }
+        return normalized
+    }
+
+    /// The text to hand to the model for the scope (without the front matter of a note).
+    static func input(for scope: QuickActionScope, in base: String) -> String {
+        switch scope {
+        case .selection(let text): text
+        case .note: NoteParts.split(base).body
+        }
+    }
+
+    // MARK: Helpers
+
+    private static func normalize(_ text: String) -> String {
+        var text = text
+        while text.hasSuffix("\n") { text.removeLast() }
+        return text.isEmpty ? "" : text + "\n"
+    }
+
+    private static func locate(_ selected: String, in base: String) throws -> Range<String.Index> {
+        let needle = selected.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        guard !needle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw QuickActionError.selectionNotFound
+        }
+        guard let first = base.range(of: needle) else { throw QuickActionError.selectionNotFound }
+        if base.range(of: needle, range: first.upperBound..<base.endIndex) != nil {
+            throw QuickActionError.selectionAmbiguous
+        }
+        return first
+    }
+
+    /// The answer with the white space the selection had at its ends (the diff then shows only what changed).
+    private static func keepingEdges(of original: String, around answer: String) -> String {
+        let leading = original.prefix { $0.isWhitespace }
+        let trailing = original.reversed().prefix { $0.isWhitespace }.reversed()
+        if leading.count == original.count { return answer }
+        return String(leading) + answer + String(trailing)
+    }
+
+    private static func quoted(_ answer: String) -> String {
+        answer.split(separator: "\n", omittingEmptySubsequences: false).map { $0.isEmpty ? ">" : "> " + $0 }
+            .joined(separator: "\n")
+    }
+
+    /// Takes off what small models add: a code fence around the whole answer and, for tasks, bullets of another form.
+    private func cleaned(_ answer: String) -> String {
+        var text = answer.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("```"), text.hasSuffix("```"), text.count > 6 {
+            var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            lines.removeFirst()
+            lines.removeLast()
+            text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard self == .convertToTasks else { return text }
+        let tasks = text.split(separator: "\n").compactMap { line -> String? in
+            var item = line.trimmingCharacters(in: .whitespaces)
+            for marker in ["- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "- ", "* ", "• "] where item.hasPrefix(marker) {
+                item.removeFirst(marker.count)
+                break
+            }
+            // "1. " and "1) " numbering.
+            if let match = item.firstMatch(of: /^\d{1,3}[.)]\s+/) { item.removeFirst(match.output.count) }
+            item = item.trimmingCharacters(in: .whitespaces)
+            return item.isEmpty ? nil : "- [ ] " + item
+        }
+        return tasks.joined(separator: "\n")
+    }
+}
+
+/// The front matter of a note and the rest.
+enum NoteParts {
+    /// `front` is empty, or the block from the first `---` line to the closing `---` line with its line break.
+    static func split(_ text: String) -> (front: String, body: String) {
+        guard text.hasPrefix("---\n") else { return ("", text) }
+        var offset = text.index(text.startIndex, offsetBy: 4)
+        while offset < text.endIndex {
+            let lineEnd = text[offset...].firstIndex(of: "\n") ?? text.endIndex
+            let line = text[offset..<lineEnd]
+            if line == "---" || line == "..." {
+                let end = lineEnd == text.endIndex ? lineEnd : text.index(after: lineEnd)
+                return (String(text[..<end]), String(text[end...]))
+            }
+            guard lineEnd < text.endIndex else { break }
+            offset = text.index(after: lineEnd)
+        }
+        return ("", text)
+    }
+}
