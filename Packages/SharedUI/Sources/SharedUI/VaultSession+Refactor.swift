@@ -167,16 +167,19 @@ extension VaultSession {
         let (refactor, indexer) = try await refactorTools()
         let receipt = outcome.receipt
         let shown = (selection: selection, attachment: openAttachmentPath)
+        let undone: LinkChangeReceipt
         do {
-            try await Task.detached(priority: .userInitiated) { try refactor.undo(receipt) }.value
+            undone = try await Task.detached(priority: .userInitiated) { try refactor.undo(receipt) }.value
         } catch let error as LinkRefactorError {
             throw RefactorError.refactor(error)
         } catch {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
-        let back = receipt.moves.reversed().map { ($0.to, $0.from) }
-        let restored = receipt.editedNotes.map(\.before)
-        await didChangeFiles(moves: back, edited: restored, indexer: indexer, rewrites: nil, shown: shown)
+        // The undo is an operation of its own: its receipt tells the index what moved back and which notes got
+        // their old text (the tasks of those notes keep their ids, docs/01).
+        await didChangeFiles(
+            moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths, indexer: indexer,
+            rewrites: undone, shown: shown)
         lastRefactor = nil
     }
 
