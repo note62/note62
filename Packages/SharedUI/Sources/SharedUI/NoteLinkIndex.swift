@@ -55,7 +55,10 @@ public struct NoteLinkIndex: Sendable {
         guard let candidates = byName[Self.fold((name as NSString).lastPathComponent)] else { return nil }
         // `Folder/Name`: only notes whose path ends with it.
         let suffix = "/" + key
-        let matching = name.contains("/") ? candidates.filter { Self.fold(($0.path as NSString).deletingPathExtension).hasSuffix(suffix) } : candidates
+        let matching =
+            name.contains("/")
+            ? candidates.filter { Self.fold(($0.path as NSString).deletingPathExtension).hasSuffix(suffix) }
+            : candidates
         guard !matching.isEmpty else { return nil }
         if matching.count == 1 { return NoteLinkTarget(path: matching[0].path) }
         let from = Array(VaultPath.components(note).dropLast())
@@ -66,7 +69,8 @@ public struct NoteLinkIndex: Sendable {
         if tie {
             let written = (name as NSString).lastPathComponent
             let exact = ranked.filter {
-                $0.1 == best.1 && (($0.0.path as NSString).lastPathComponent as NSString).deletingPathExtension == written
+                $0.1 == best.1
+                    && (($0.0.path as NSString).lastPathComponent as NSString).deletingPathExtension == written
             }
             if exact.count == 1 { return NoteLinkTarget(path: exact[0].0.path) }
         }
