@@ -153,4 +153,54 @@ struct LinkRefactorSafetyTests {
         try await fx.perform(try await fx.refactor.planMove(from: "a/n.md", to: "b/n.md"))
         #expect(try fx.text("b/n.md") == "[x](../a/missing.md) [[../a/gone]] [[nothing]]\n")
     }
+
+    @Test func refusesToMoveIntoAnIgnoredPlace() async throws {
+        let fx = try LinkFixture(files: ["N.md": "x\n", "dir/M.md": "m\n"])
+        try await fx.sync()
+        let ignoring = try Vault.open(at: fx.env.root, ignore: IgnoreRules(patterns: ["Archive/"]))
+        let refactor = LinkRefactor(vault: ignoring, index: fx.index)
+        await #expect(throws: LinkRefactorError.invalidDestination("Archive/N.md")) {
+            try await refactor.planMove(from: "N.md", to: "Archive/N.md")
+        }
+        await #expect(throws: LinkRefactorError.invalidDestination("Archive")) {
+            try await refactor.planMove(from: "dir", to: "Archive")
+        }
+    }
+
+    @Test func aMovedNoteThatChangedSinceThePlanIsNotMoved() async throws {
+        let fx = try LinkFixture(files: ["N.md": "no links\n", "dir/M.md": "m\n"])
+        try await fx.sync()
+        let plan = try await fx.refactor.planMove(from: "N.md", to: "dir/N.md")
+        #expect(plan.edits.isEmpty)
+        try fx.env.write("N.md", "an edit made after the plan\n")
+        let before = try fx.contents()
+        #expect(throws: LinkRefactorError.planChanged("N.md")) { try fx.refactor.apply(plan) }
+        #expect(try fx.contents() == before)
+        // The same for a folder.
+        let folderPlan = try await fx.refactor.planMove(from: "dir", to: "moved")
+        try fx.env.write("dir/M.md", "changed\n")
+        #expect(throws: LinkRefactorError.planChanged("dir/M.md")) { try fx.refactor.apply(folderPlan) }
+        #expect(fx.env.exists("dir/M.md"))
+    }
+
+    @Test func anAttachmentStaysWhenItsFolderIsBlockedByAFile() async throws {
+        let fx = try LinkFixture(
+            files: ["a/N.md": "![](p.png)\n"], binary: ["a/p.png", "b/attachments"])
+        try await fx.sync()
+        let plan = try await fx.refactor.planMove(from: "a/N.md", to: "b/N.md")
+        #expect(plan.moves.map(\.to) == ["b/N.md"])
+        #expect(plan.warnings.map(\.kind) == [.attachmentNotMoved])
+        try await fx.perform(plan)
+        #expect(try fx.text("b/N.md") == "![](../a/p.png)\n")
+    }
+
+    @Test func aDestinationWithParenthesesInAngleBracketsIsReadBack() async throws {
+        let fx = try LinkFixture(files: ["Old.md": "x\n", "Other.md": "[x](<Old.md>) [y](Old.md)\n"])
+        try await fx.sync()
+        let plan = try await fx.refactor.planRename("Old.md", to: "New).md")
+        #expect(plan.warnings.isEmpty)
+        try await fx.perform(plan)
+        #expect(try fx.text("Other.md") == "[x](<New).md>) [y](New%29.md)\n")
+        #expect(try await fx.brokenLinks().isEmpty)
+    }
 }

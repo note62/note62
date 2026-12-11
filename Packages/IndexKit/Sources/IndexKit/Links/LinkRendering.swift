@@ -11,6 +11,8 @@ enum LinkRendering {
     struct Spelling {
         var source: String
         var logical: String
+        /// The destination of a Markdown link is written between `<` and `>`.
+        var angled = false
     }
 
     /// A link in the text of a note, with the span of its path.
@@ -50,7 +52,11 @@ enum LinkRendering {
             if !absolute, link.target.hasPrefix("./"), parts.first != ".." { parts.insert(".", at: 0) }
             let logical = (absolute ? "/" : "") + parts.joined(separator: "/")
             let openedAngle = pathRange.lowerBound > 0 && units[pathRange.lowerBound - 1] == 0x3C  // `<`
-            return [Spelling(source: encode(logical, written: written, inAngleBrackets: openedAngle), logical: logical)]
+            return [
+                Spelling(
+                    source: encode(logical, written: written, inAngleBrackets: openedAngle), logical: logical,
+                    angled: openedAngle)
+            ]
         case .wikilink, .embed:
             let keepsExtension = !parsed.pointsToNote || link.target.lowercased().hasSuffix(".md")
             func leafSpelled(_ parts: [String]) -> [String] {
@@ -81,7 +87,8 @@ enum LinkRendering {
     /// The link the new spelling makes, read by MarkdownKit as it will be when the note is read again.
     static func reparsed(_ spelling: Spelling, like link: Link) -> ParsedLink? {
         let text: String
-        let destination = spelling.source.contains(" ") ? "<" + spelling.source + ">" : spelling.source
+        let destination =
+            spelling.angled || spelling.source.contains(" ") ? "<" + spelling.source + ">" : spelling.source
         switch link.kind {
         case .wikilink: text = "[[" + spelling.source + "]]"
         case .embed: text = "![[" + spelling.source + "]]"

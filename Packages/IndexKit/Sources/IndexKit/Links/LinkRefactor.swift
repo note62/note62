@@ -70,6 +70,9 @@ public struct LinkChangePlan: Sendable, Hashable {
     public var moves: [PlannedMove]
     public var edits: [PlannedNoteEdit]
     public var warnings: [LinkWarning]
+    /// SHA-256 of the notes that move without being rewritten, as the index knows them: `apply` refuses when one of
+    /// them has changed since (the move would carry an edit the plan has not seen).
+    public var movedNoteHashes: [String: String] = [:]
 
     /// Notes whose text changes.
     public var changedNoteCount: Int { edits.count }
@@ -162,7 +165,10 @@ public struct LinkRefactor: Sendable {
         sourcePaths.sort { Keys.path($0) < Keys.path($1) }
 
         let edits = try planEdits(of: sourcePaths, map: map, before: before, after: after, warnings: &warnings)
-        return LinkChangePlan(moves: moves, edits: edits, warnings: warnings)
+        let rewritten = Set(edits.map { Keys.path($0.path) })
+        let unedited = movedNotes.filter { !rewritten.contains(Keys.path($0)) }
+        let hashes = try await index.noteHashes(of: unedited)
+        return LinkChangePlan(moves: moves, edits: edits, warnings: warnings, movedNoteHashes: hashes)
     }
 
     /// The names (as links store them) of everything that moves, before and after, and of the aliases of the notes.
@@ -225,6 +231,8 @@ public struct LinkRefactor: Sendable {
         case .folder: break
         }
         if VaultPath.isDescendant(to, of: from) { throw LinkRefactorError.movedIntoItself(to) }
+        // An item moved into an ignored place would drop out of the vault, and its links would break.
+        if vault.isExcluded(to, isDirectory: kind == .folder) { throw LinkRefactorError.invalidDestination(to) }
         // A change of the letter case only is a rename of the item itself.
         if VaultPath.folded(from) == VaultPath.folded(to) { return }
         let exists =
@@ -260,6 +268,14 @@ public struct LinkRefactor: Sendable {
             guard others.isEmpty else { continue }
             if Keys.path(VaultPath.parent(of: path)) == Keys.path(folder) { continue }
             let target = VaultPath.join(folder, VaultPath.name(of: path))
+            if isBlocked(target, in: snapshot) {
+                warnings.append(
+                    LinkWarning(
+                        kind: .attachmentNotMoved, path: path,
+                        message: "A file is where the folder of \(target) should be; the attachment stays where it is.")
+                )
+                continue
+            }
             if vault.isExcluded(target, isDirectory: false) {
                 warnings.append(
                     LinkWarning(
@@ -281,6 +297,21 @@ public struct LinkRefactor: Sendable {
             moves.append(PlannedMove(from: path, to: target, kind: .attachment, reason: .exclusiveAttachment))
         }
         return (moves, warnings)
+    }
+
+    /// A part of the path above the target is a file (a note, an attachment or something on the disk).
+    private func isBlocked(_ target: String, in snapshot: LinkSnapshot) -> Bool {
+        var folder = VaultPath.parent(of: target)
+        while !folder.isEmpty {
+            if snapshot.containsFile(at: folder) || snapshot.containsNote(at: folder) { return true }
+            var isDirectory: ObjCBool = false
+            let url = try? vault.url(for: folder)
+            let present =
+                url.map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory) } ?? false
+            if present && !isDirectory.boolValue { return true }
+            folder = VaultPath.parent(of: folder)
+        }
+        return false
     }
 
     // MARK: The links of one note
@@ -436,6 +467,19 @@ extension VaultIndex {
                         SELECT DISTINCT n.path FROM links l JOIN notes n ON n.id = l.from_note
                         WHERE l.name_key IN (\(marks))
                         """, arguments: StatementArguments(chunk))
+            }
+            return result
+        }
+    }
+
+    /// The stored hash of each note, by path.
+    func noteHashes(of paths: [String]) async throws -> [String: String] {
+        try await read { db in
+            var result: [String: String] = [:]
+            for path in paths {
+                let hash = try String.fetchOne(
+                    db, sql: "SELECT hash FROM notes WHERE path_key = ?", arguments: [Keys.path(path)])
+                if let hash { result[path] = hash }
             }
             return result
         }

@@ -25,12 +25,15 @@ enum LinkChangeStep: Sendable, Hashable {
     /// Replaces the text of a note; `expected` is what must be in it now (without a BOM).
     case write(path: String, expected: String, new: String, bom: Bool)
     case move(from: String, to: String)
+    /// Checks that a note that is only moved is the one the index knew (SHA-256 of its bytes). Does nothing else.
+    case verify(path: String, hash: String)
 
     var inverse: LinkChangeStep {
         switch self {
         case .write(let path, let expected, let new, let bom):
             return .write(path: path, expected: new, new: expected, bom: bom)
         case .move(let from, let to): return .move(from: to, to: from)
+        case .verify: return self
         }
     }
 
@@ -38,6 +41,7 @@ enum LinkChangeStep: Sendable, Hashable {
         switch self {
         case .write(let path, _, _, _): return path
         case .move(let from, _): return from
+        case .verify(let path, _): return path
         }
     }
 }
@@ -48,7 +52,10 @@ extension LinkRefactor {
     /// whether that worked. Nothing is done when a note is not what the plan was made from.
     @discardableResult
     public func apply(_ plan: LinkChangePlan) throws -> LinkChangeReceipt {
-        var steps: [LinkChangeStep] = plan.edits.map {
+        var steps: [LinkChangeStep] = plan.movedNoteHashes.sorted { $0.key < $1.key }.map {
+            .verify(path: $0.key, hash: $0.value)
+        }
+        steps += plan.edits.map {
             .write(path: $0.path, expected: $0.originalText, new: $0.newText, bom: $0.hadBOM)
         }
         steps += plan.moves.map { .move(from: $0.from, to: $0.to) }
@@ -107,6 +114,8 @@ extension LinkRefactor {
             switch step {
             case .write(let path, let expected, _, _):
                 guard (try? vault.readNote(at: path)) == expected else { throw LinkRefactorError.planChanged(path) }
+            case .verify:
+                try perform(step)
             case .move(let from, let to):
                 guard exists(from) else { throw LinkRefactorError.notFound(from) }
                 if VaultPath.folded(from) != VaultPath.folded(to), exists(to) {
@@ -123,6 +132,9 @@ extension LinkRefactor {
             try vault.replaceNote((bom ? "\u{FEFF}" : "") + new, at: path)
         case .move(let from, let to):
             try vault.move(from: from, to: to)
+        case .verify(let path, let hash):
+            let data = try? Data(contentsOf: try vault.url(for: path))
+            guard let data, sha256Hex(data) == hash else { throw LinkRefactorError.planChanged(path) }
         }
     }
 
