@@ -111,6 +111,8 @@ public final class VaultSession {
     public let locks: VaultLockModel
     /// The synchronization of the vault (docs/06); `nil` when the app has none (tests, tools).
     public let sync: SyncService?
+    /// This session uses ``sync`` (several windows of a vault share it; it stops with the last one).
+    @ObservationIgnored private var syncAttached = false
     /// The `attachments` folders are hidden in the tree unless this is on (docs/05).
     public var showsAttachmentFolders = false {
         didSet { if showsAttachmentFolders != oldValue { rebuildRows() } }
@@ -197,7 +199,7 @@ public final class VaultSession {
         lockServices: LockServices = LockServices(), sync: SyncServices? = nil
     ) {
         self.vault = vault
-        self.sync = sync.map { SyncService(vault: vault, services: $0) }
+        self.sync = sync.map { SyncService.shared(vault: vault, services: $0) }
         self.locks = VaultLockModel(vaultRoot: vault.rootURL, services: lockServices)
         self.workspaceStore = workspaceStore
         self.scope = scope
@@ -231,7 +233,8 @@ public final class VaultSession {
         if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
-        sync?.start()
+        syncAttached = sync != nil
+        sync?.attach()
         if let stream {
             watchTask = Task { [weak self] in
                 for await batch in stream {
@@ -251,7 +254,8 @@ public final class VaultSession {
         for kept in unsavedClosedNotes { kept.close() }
         unsavedClosedNotes = []
         locks.lock()
-        sync?.stop()
+        if syncAttached { sync?.detach() }
+        syncAttached = false
         watchTask?.cancel()
         watchTask = nil
         noteTask?.cancel()

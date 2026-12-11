@@ -38,6 +38,9 @@ public final class SyncSettingsModel {
     /// The probe result for exactly the connection that is in the form now.
     @ObservationIgnored private var tested: SyncAccount?
     @ObservationIgnored private var loading = false
+    /// Grows with every edit of the form and with every load: a result of an operation that started under an
+    /// older revision (a test) belongs to a form that is gone.
+    @ObservationIgnored private var revision = 0
 
     public init(service: SyncService) {
         self.service = service
@@ -47,6 +50,7 @@ public final class SyncSettingsModel {
     public func load() async {
         let account = service.account
         let stored = await service.storedCredentials()
+        revision += 1
         loading = true
         kind = account.kind
         webDAVURL = account.webDAVURL
@@ -72,6 +76,7 @@ public final class SyncSettingsModel {
 
     private func draftChanged() {
         guard !loading else { return }
+        revision += 1
         tested = nil
         testState = .idle
         setupError = nil
@@ -128,15 +133,16 @@ public final class SyncSettingsModel {
         setupError = nil
         testState = .testing
         let snapshot = draft
+        let started = revision
         do {
             let secret = try secretToUse()
             let result = try await service.testConnection(snapshot, secret: secret)
             // The form changed while the probe ran: its result belongs to another connection.
-            guard snapshot.sameConnection(as: draft), !loading else { return }
+            guard started == revision, !loading else { return }
             tested = result
             testState = .passed(result.protection ?? .none)
         } catch {
-            guard snapshot.sameConnection(as: draft) else { return }
+            guard started == revision, !loading else { return }
             tested = nil
             testState = .failed(SyncFailure(error))
         }
@@ -164,12 +170,16 @@ public final class SyncSettingsModel {
             setupError = (error as? SyncSetupError) ?? .missingCredentials
             return
         }
+        let saving = revision
         await perform { try await self.service.save(account, secret: secret) }
         if setupError == nil {
-            loading = true
-            password = ""
-            secretKey = ""
-            loading = false
+            // What the user typed while the account was being saved stays in the form.
+            if saving == revision {
+                loading = true
+                password = ""
+                secretKey = ""
+                loading = false
+            }
             let stored = await service.storedCredentials()
             hasStoredSecret = stored != nil
             storedKind = stored?.kind

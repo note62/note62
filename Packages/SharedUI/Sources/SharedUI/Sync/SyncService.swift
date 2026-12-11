@@ -64,6 +64,8 @@ public final class SyncService {
     public private(set) var lastReport: SyncReport?
     /// Why the last run failed; cleared by a run that works.
     public private(set) var failure: SyncFailure?
+    /// Files the last run could not transfer (the run itself went through): the notes in them are not synchronized.
+    public private(set) var failedFiles: [SyncReport.Failure] = []
     /// When the next run starts by itself (after a failure: when the retry comes), `nil` when none is planned.
     public private(set) var nextRun: Date?
     /// How many conflicts wait for the user (``SyncEngine/conflicts(includeResolved:)``).
@@ -89,10 +91,21 @@ public final class SyncService {
     /// Grows whenever the service stops or the account changes; a run of an older generation drops its result.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var started = false
+    /// How many sessions of the vault (windows) use the service: it stops with the last one.
+    @ObservationIgnored private var attachments = 0
+    /// Greater than zero while the account or the secrets are being replaced: no run starts meanwhile.
+    @ObservationIgnored private var reconfiguring = 0
     /// The latest run of each vault, also of a service that was stopped: a cancelled run ends only when the
     /// engine notices it, and a new run of the same vault (a restart, a changed account, the vault opened again)
     /// must not work on the same state and the same files at the same time.
     private static var lastRuns: [UUID: Task<Void, Never>] = [:]
+    /// The services alive now, one per vault: all windows of a vault share its synchronization.
+    private static var shared: [UUID: WeakService] = [:]
+
+    private final class WeakService {
+        weak var service: SyncService?
+        init(_ service: SyncService) { self.service = service }
+    }
 
     public init(
         vault: Vault, accounts: any SyncAccountStore, credentials: any SyncCredentialStore,
@@ -115,6 +128,28 @@ public final class SyncService {
             schedule: services.schedule)
     }
 
+    /// The service of `vault` that all its windows share: the same vault open in two windows must not run two
+    /// engines, and turning the synchronization off in one window has to stop it in the other.
+    public static func shared(vault: Vault, services: SyncServices) -> SyncService {
+        if let existing = shared[vault.id]?.service { return existing }
+        let created = SyncService(vault: vault, services: services)
+        shared[vault.id] = WeakService(created)
+        shared = shared.filter { $0.value.service != nil }
+        return created
+    }
+
+    /// A session of the vault begins to use the service; it starts with the first one.
+    public func attach() {
+        attachments += 1
+        start()
+    }
+
+    /// A session of the vault is done with the service; it stops with the last one.
+    public func detach() {
+        attachments = max(0, attachments - 1)
+        if attachments == 0 { stop() }
+    }
+
     // MARK: State for the UI
 
     public var isEnabled: Bool { account.isEnabled }
@@ -122,7 +157,7 @@ public final class SyncService {
     public var indicator: SyncIndicator {
         if !account.isEnabled { return .off }
         if isRunning { return .syncing }
-        if failure != nil { return .error }
+        if failure != nil || !failedFiles.isEmpty { return .error }
         if openConflicts > 0 { return .conflicts }
         // Before the first run ends the service is about to run (the start), which is "in progress" too.
         return lastRun == nil ? .syncing : .synced
@@ -209,7 +244,7 @@ public final class SyncService {
     }
 
     private func startRun(allowMassDeletion: Bool = false) {
-        guard started, account.isEnabled, !isRunning else { return }
+        guard started, account.isEnabled, !isRunning, reconfiguring == 0 else { return }
         timer?.cancel()
         timer = nil
         nextRun = nil
@@ -247,7 +282,9 @@ public final class SyncService {
         switch outcome {
         case .success(let report):
             // A run that found nothing to do keeps the summary of the last one that did something.
-            if !report.madeNoChanges || lastReport == nil { lastReport = report }
+            // A run with files that failed is never hidden by a later one that found nothing: the user must see it.
+            if !report.madeNoChanges || !report.failed.isEmpty || lastReport == nil { lastReport = report }
+            failedFiles = report.failed
             lastRun = clock()
             failure = nil
             consecutiveFailures = 0
@@ -315,14 +352,17 @@ public final class SyncService {
         var updated = new
         // Without the result of a test of this connection the synchronization cannot run.
         if !updated.isTested { updated.isEnabled = false }
+        // The run that is going works with the old server: it has to be over before the secrets change, or it
+        // could send the new password there.
+        await quiesce()
+        defer { resume() }
         if let secret {
             do { try await credentials.setSecret(secret, for: vault.id) } catch { throw Self.keychain(error) }
         }
         try accounts.save(updated, vault: vault.id)
         let wasEnabled = account.isEnabled
         account = updated
-        resetAfterAccountChange()
-        if updated.isEnabled && started { startRun() } else if wasEnabled && !updated.isEnabled { clearState() }
+        if wasEnabled && !updated.isEnabled { clearState() }
     }
 
     /// Turns the synchronization of this vault on or off. Turning it on needs a tested connection and secrets.
@@ -340,22 +380,32 @@ public final class SyncService {
                 throw Self.keychain(error)
             }
         }
+        await quiesce()
+        defer { resume() }
         var updated = account
         updated.isEnabled = on
         try accounts.save(updated, vault: vault.id)
         account = updated
-        resetAfterAccountChange()
-        if on {
-            if started { startRun() }
-        } else {
-            clearState()
-        }
+        if !on { clearState() }
     }
 
     /// Forgets the secrets of this vault in the Keychain and turns the synchronization off.
     public func removeCredentials() async throws {
         if account.isEnabled { try await setEnabled(false) }
         do { try await credentials.removeSecret(for: vault.id) } catch { throw Self.keychain(error) }
+    }
+
+    /// Stops the run in progress and waits until it has really ended. No run starts until ``resume()``.
+    private func quiesce() async {
+        reconfiguring += 1
+        resetAfterAccountChange()
+        await Self.lastRuns[vault.id]?.value
+    }
+
+    /// The account and the secrets are settled: the run that belongs to them starts (when it is on).
+    private func resume() {
+        reconfiguring -= 1
+        if started { startRun() }
     }
 
     private func resetAfterAccountChange() {
@@ -374,6 +424,7 @@ public final class SyncService {
     /// Off: what the popover would show about the last runs is no longer true.
     private func clearState() {
         failure = nil
+        failedFiles = []
         consecutiveFailures = 0
         openConflicts = 0
         lastRun = nil

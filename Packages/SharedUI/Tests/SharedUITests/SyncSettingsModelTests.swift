@@ -182,4 +182,75 @@ private struct Setup {
         #expect(try await setup.stores.secret(for: setup.vault.id) == nil)
         setup.service.stop()
     }
+
+    @Test func aProbeThatStartedBeforeANewPasswordWasTypedIsDiscarded() async throws {
+        let setup = try Setup()
+        let gate = ProbeGate()
+        let service = SyncService(
+            vault: setup.vault,
+            services: SyncServices(
+                accounts: setup.stores, credentials: setup.stores,
+                backend: GatedBackend(base: setup.backend, gate: gate),
+                schedule: SyncSchedule(debounce: .milliseconds(60), interval: .seconds(30))))
+        let model = SyncSettingsModel(service: service)
+        await model.load()
+        model.webDAVURL = "https://example.test/dav/"
+        model.user = "tester"
+        model.password = "old-password"
+        let testing = Task { @MainActor in await model.test() }
+        #expect(await eventually { gate.isHolding })
+        model.password = "new-password"
+        gate.release()
+        await testing.value
+        // The result belongs to the old password: the form is untested and nothing is stored.
+        #expect(model.testState == .idle)
+        await model.apply(enable: false)
+        #expect(try await setup.stores.secret(for: setup.vault.id) == .webDAV(user: "tester", password: "new-password"))
+        service.stop()
+    }
+}
+
+/// Holds the first probe until released.
+private final class ProbeGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var released = false
+    private var holding = false
+
+    var isHolding: Bool { lock.withLock { holding } }
+
+    func wait() async {
+        await withCheckedContinuation { next in
+            let resumeNow = lock.withLock { () -> Bool in
+                if released { return true }
+                continuation = next
+                holding = true
+                return false
+            }
+            if resumeNow { next.resume() }
+        }
+    }
+
+    func release() {
+        let waiting = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            released = true
+            defer { continuation = nil }
+            return continuation
+        }
+        waiting?.resume()
+    }
+}
+
+private struct GatedBackend: SyncBackend {
+    let base: MemorySyncBackend
+    let gate: ProbeGate
+
+    func probe(_ account: SyncAccount, secret: SyncSecret) async throws -> SyncAccount {
+        await gate.wait()
+        return try await base.probe(account, secret: secret)
+    }
+
+    func makeEngine(account: SyncAccount, vault: Vault, allowMassDeletion: Bool) async throws -> SyncEngine {
+        try await base.makeEngine(account: account, vault: vault, allowMassDeletion: allowMassDeletion)
+    }
 }

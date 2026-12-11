@@ -252,6 +252,49 @@ private struct Rig {
         reopened.stop()
     }
 
+    @Test func aFileThatFailsIsNotReportedAsSynchronized() async throws {
+        let rig = try await Rig(files: ["A.md": "# A\n", "Bad.md": "# Bad\n"])
+        // The local file cannot be read: the run goes on with the rest and records the file as failed.
+        let bad = rig.folder.url.appendingPathComponent("Bad.md").path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: bad)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: bad) }
+        let service = rig.service()
+        service.start()
+        #expect(await eventually { service.lastRun != nil && !service.isRunning })
+        #expect(service.indicator == .error)
+        #expect(service.failedFiles.map(\.path) == ["Bad.md"])
+        // A later run that transfers nothing must not hide the report with the failure.
+        await service.syncNow()
+        #expect(service.indicator == .error)
+        #expect(service.lastReport?.failed.map(\.path) == ["Bad.md"])
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: bad)
+        await service.syncNow()
+        #expect(service.indicator == .synced)
+        #expect(service.failedFiles.isEmpty)
+        service.stop()
+    }
+
+    @Test func newSecretsReplaceTheOldOnlyAfterTheRunOfTheOldServerHasEnded() async throws {
+        let rig = try await Rig()
+        let probe = ListProbe()
+        rig.backend.adapterHooks.setInterleave { operation, _ in
+            if operation == "list" { await probe.enter() }
+        }
+        let service = rig.service()
+        service.start()
+        #expect(await eventually { probe.calls == 1 })
+        let replacement = SyncSecret.webDAV(user: "other", password: "password-of-another-server")
+        let account = service.account
+        let saving = Task { @MainActor in try await service.save(account, secret: replacement) }
+        try await Task.sleep(for: .milliseconds(200))
+        // The run still hangs in a request to the old server: it must not see the new password.
+        #expect(try await rig.stores.secret(for: rig.vault.id) == testSecret)
+        probe.release()
+        try await saving.value
+        #expect(try await rig.stores.secret(for: rig.vault.id) == replacement)
+        service.stop()
+    }
+
     @Test func conflictsAreCountedForThePill() async throws {
         let rig = try await Rig(files: ["A.md": "one\n"])
         let service = rig.service()
@@ -326,6 +369,30 @@ private struct Rig {
         try rig.folder.write("B.md", "# B\n")
         try await Task.sleep(for: .milliseconds(250))
         #expect(service.runCount == 1)
+    }
+
+    @Test func windowsOfOneVaultShareTheServiceAndItStopsWithTheLastOne() async throws {
+        let rig = try await Rig()
+        let first = VaultSession(vault: rig.vault, watcherBackend: .polling(interval: 0.05), sync: rig.services)
+        let second = VaultSession(vault: rig.vault, watcherBackend: .polling(interval: 0.05), sync: rig.services)
+        await first.start()
+        await second.start()
+        let service = try #require(first.sync)
+        #expect(second.sync === service)
+        #expect(await eventually { service.indicator == .synced })
+        // Closing one window does not stop the other one.
+        first.stop()
+        service.vaultDidChange([.rescan])
+        #expect(await eventually { service.runCount == 2 })
+        // Turning it off in a window turns it off for all of them.
+        try await second.sync?.setEnabled(false)
+        #expect(service.indicator == .off)
+        try await service.setEnabled(true)
+        second.stop()
+        let runs = service.runCount
+        service.vaultDidChange([.rescan])
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(service.runCount == runs)
     }
 
     @MainActor
