@@ -44,12 +44,70 @@ public struct SyncBaseEntry: Codable, Sendable, Equatable {
     }
 }
 
+/// How a conflict was resolved (``SyncEngine/resolve(_:with:)``).
+public enum ConflictResolutionKind: String, Codable, Sendable, Equatable {
+    /// The local version stays, the copy with the remote one is removed.
+    case keepMine
+    /// The remote version replaces the local one, the copy is removed.
+    case keepRemote
+    /// A result made by the user replaces the local version, the copy is removed.
+    case custom
+    /// Both files stay as they are.
+    case keepBoth
+}
+
+/// A file whose local and remote versions could not be merged (`docs/06-sync.md`, point 4 of the algorithm): the
+/// local version stayed where it was, the remote one was saved as `copyPath`. Open conflicts are listed in the
+/// synchronization window until the user decides. The contents of the three versions are kept in the base store of
+/// the state under their hashes for as long as the conflict is open and for a while after it is resolved, so the
+/// resolution can be undone.
+public struct SyncConflict: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    /// The file in conflict; it holds the local version.
+    public var path: String
+    /// The file with the remote version.
+    public var copyPath: String
+    /// Hash of the last synchronized version (the base of the comparison), when there was one.
+    public var baseHash: String?
+    public var localHash: String
+    public var remoteHash: String
+    /// Seconds since 1970.
+    public var createdAt: Double
+    /// Device that found the conflict.
+    public var device: String
+    public var resolution: ConflictResolutionKind?
+    public var resolvedAt: Double?
+    /// Hash of the file at `path` right after the resolution (`nil` when it was removed), used by the undo.
+    public var resultHash: String?
+
+    public var isOpen: Bool { resolution == nil }
+
+    public init(
+        id: String, path: String, copyPath: String, baseHash: String?, localHash: String, remoteHash: String,
+        createdAt: Double, device: String
+    ) {
+        self.id = id
+        self.path = path
+        self.copyPath = copyPath
+        self.baseHash = baseHash
+        self.localHash = localHash
+        self.remoteHash = remoteHash
+        self.createdAt = createdAt
+        self.device = device
+    }
+
+    /// Hashes whose content has to be kept for this conflict.
+    var contentHashes: Set<String> {
+        Set([baseHash, localHash, remoteHash, resultHash].compactMap { $0 })
+    }
+}
+
 /// Persistent state of one synchronized vault on one device. Stored per vault outside the vault (in
 /// `Application Support/Note62/<vaultID>/`), see `docs/06-sync.md`. Deleting it is always safe ("Reset
 /// synchronization"): the next run compares both sides by content hash and conflicts instead of overwriting.
 ///
 /// Format (version 1, JSON): `formatVersion`, `remoteIdentifier`, `remoteToken`, `entries` (path to
-/// ``SyncBaseEntry``). A file that is absent on both sides has no entry; there are no tombstones, because both
+/// ``SyncBaseEntry``), `conflicts` (``SyncConflict``). A file that is absent on both sides has no entry; there are no tombstones, because both
 /// sides absent and no entry is the same as "never existed" for the decision table.
 public struct SyncState: Codable, Sendable, Equatable {
     public static let currentFormatVersion = 1
@@ -60,15 +118,31 @@ public struct SyncState: Codable, Sendable, Equatable {
     /// Change token of the last complete or incremental listing.
     public var remoteToken: String?
     public var entries: [String: SyncBaseEntry]
+    /// Open and recently resolved conflicts, oldest first.
+    public var conflicts: [SyncConflict]
 
     public init(
         formatVersion: Int = SyncState.currentFormatVersion, remoteIdentifier: String? = nil,
-        remoteToken: String? = nil, entries: [String: SyncBaseEntry] = [:]
+        remoteToken: String? = nil, entries: [String: SyncBaseEntry] = [:], conflicts: [SyncConflict] = []
     ) {
         self.formatVersion = formatVersion
         self.remoteIdentifier = remoteIdentifier
         self.remoteToken = remoteToken
         self.entries = entries
+        self.conflicts = conflicts
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case formatVersion, remoteIdentifier, remoteToken, entries, conflicts
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        formatVersion = try container.decode(Int.self, forKey: .formatVersion)
+        remoteIdentifier = try container.decodeIfPresent(String.self, forKey: .remoteIdentifier)
+        remoteToken = try container.decodeIfPresent(String.self, forKey: .remoteToken)
+        entries = try container.decode([String: SyncBaseEntry].self, forKey: .entries)
+        conflicts = try container.decodeIfPresent([SyncConflict].self, forKey: .conflicts) ?? []
     }
 }
 
@@ -98,13 +172,23 @@ public protocol SyncHistory: Sendable {
     func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws
 }
 
-public enum SyncHistoryReason: String, Sendable, Equatable {
+public enum SyncHistoryReason: String, Codable, Sendable, Equatable {
     /// A local file is replaced by a newer remote version.
     case replacedByRemote
     /// A local file is removed because it was deleted remotely.
     case deletedByRemote
     /// A local text is replaced by the merge result.
     case replacedByMerge
+    /// The note was saved in the editor (snapshot at most every 10 minutes).
+    case saved
+    /// The file was replaced by an older version restored from the history.
+    case beforeRestore
+    /// A file is replaced or removed by resolving a conflict.
+    case beforeConflictResolution
+    /// The local version of a file in conflict.
+    case conflictLocal
+    /// The remote version of a file in conflict.
+    case conflictRemote
 }
 
 /// History that keeps nothing. For tests and for platforms where the history is not available.

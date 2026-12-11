@@ -1,0 +1,228 @@
+import Foundation
+import Testing
+
+@testable import SyncKit
+
+@Suite struct ConflictTests {
+    let server = InMemoryRemoteServer()
+    let clock = TestClock()
+
+    /// Phone and Mac with a conflict on `Notes/a.md` ("a b c" on the Mac, "a PHONE c" on the phone, base "a b c" with
+    /// the middle line changed on both sides); the phone found it.
+    private struct Fixture {
+        var mac: TestDevice
+        var phone: TestDevice
+        var conflict: SyncConflict
+    }
+
+    private func conflict() async throws -> Fixture {
+        let mac = TestDevice("Mac", server: server, clock: clock)
+        let phone = TestDevice("Phone", server: server, clock: clock)
+        await mac.edit("Notes/a.md", "a\nb\nc\n")
+        try await mac.sync()
+        try await phone.sync()
+        await mac.edit("Notes/a.md", "a\nMAC\nc\n")
+        await phone.edit("Notes/a.md", "a\nPHONE\nc\n")
+        try await mac.sync()
+        let report = try await phone.sync()
+        #expect(report.conflicts.count == 1)
+        let open = try await phone.engine.conflicts()
+        return Fixture(mac: mac, phone: phone, conflict: try #require(open.first))
+    }
+
+    @Test func openConflictsAreListedWithTheirDetail() async throws {
+        let fixture = try await conflict()
+        let (phone, found) = (fixture.phone, fixture.conflict)
+        #expect(found.path == "Notes/a.md" && found.isOpen)
+        #expect(found.copyPath.hasPrefix("Notes/a (konflikt Phone "))
+        #expect(found.device == "Phone")
+        let detail = try await phone.engine.detail(of: found.id)
+        #expect(detail.local == Data("a\nPHONE\nc\n".utf8))
+        #expect(detail.remote == Data("a\nMAC\nc\n".utf8))
+        #expect(detail.base == Data("a\nb\nc\n".utf8))
+        #expect(detail.currentLocal == detail.local)
+        #expect(detail.currentCopy == detail.remote)
+        // The three versions are in the history of the device, too.
+        let reasons = try await phone.versions.versions(of: "Notes/a.md").map(\.reason)
+        #expect(reasons.contains(.conflictLocal) && reasons.contains(.conflictRemote))
+    }
+
+    @Test func theListSurvivesARestartOfTheEngine() async throws {
+        let fixture = try await conflict()
+        let (phone, found) = (fixture.phone, fixture.conflict)
+        let again = SyncEngine(
+            local: phone.local, adapter: InMemorySyncAdapter(server: server), storage: phone.storage,
+            options: SyncOptions(deviceName: "Phone"), clock: { [clock] in clock.now })
+        #expect(try await again.conflicts().map(\.id) == [found.id])
+        #expect(try await again.detail(of: found.id).remote == Data("a\nMAC\nc\n".utf8))
+        // And it is still there after a synchronization that does not touch the file (contents are not pruned).
+        try await phone.sync()
+        #expect(try await phone.engine.detail(of: found.id).base == Data("a\nb\nc\n".utf8))
+    }
+
+    @Test func keepMineRemovesTheCopyEverywhereAfterSync() async throws {
+        let fixture = try await conflict()
+        let (mac, phone, found) = (fixture.mac, fixture.phone, fixture.conflict)
+        try await phone.sync()  // the copy reaches the server
+        #expect(await server.text(found.copyPath) == "a\nMAC\nc\n")
+        try await phone.engine.resolve(found.id, with: .keepMine)
+        #expect(await phone.local.text("Notes/a.md") == "a\nPHONE\nc\n")
+        #expect(await phone.local.text(found.copyPath) == nil)
+        #expect(await phone.local.trashed.map(\.path).contains(found.copyPath))
+        #expect(try await phone.engine.conflicts().isEmpty)
+
+        try await phone.sync()
+        try await mac.sync()
+        try await phone.sync()
+        #expect(await server.paths() == ["Notes/a.md"])
+        #expect(await server.text("Notes/a.md") == "a\nPHONE\nc\n")
+        #expect(await mac.local.paths() == ["Notes/a.md"])
+        #expect(await mac.local.text("Notes/a.md") == "a\nPHONE\nc\n")
+    }
+
+    @Test func keepRemoteReplacesTheLocalFileAndKeepsItInTheHistory() async throws {
+        let fixture = try await conflict()
+        let (mac, phone, found) = (fixture.mac, fixture.phone, fixture.conflict)
+        try await phone.engine.resolve(found.id, with: .keepRemote)
+        #expect(await phone.local.text("Notes/a.md") == "a\nMAC\nc\n")
+        #expect(await phone.local.text(found.copyPath) == nil)
+        // The replaced local version is in the history (saved when the conflict arose, so it is not saved twice).
+        let history = try await phone.versions.versions(of: "Notes/a.md")
+        let replaced = try #require(history.first { $0.hash == found.localHash })
+        #expect(try await phone.versions.data(for: replaced) == Data("a\nPHONE\nc\n".utf8))
+
+        try await phone.sync()
+        try await mac.sync()
+        try await phone.sync()
+        #expect(await server.paths() == ["Notes/a.md"])
+        #expect(await server.text("Notes/a.md") == "a\nMAC\nc\n")
+        #expect(await mac.local.text("Notes/a.md") == "a\nMAC\nc\n")
+    }
+
+    @Test func keepBothLeavesBothFilesAsOrdinaryNotes() async throws {
+        let fixture = try await conflict()
+        let (mac, phone, found) = (fixture.mac, fixture.phone, fixture.conflict)
+        try await phone.engine.resolve(found.id, with: .keepBoth)
+        #expect(try await phone.engine.conflicts().isEmpty)
+        try await phone.sync()
+        try await mac.sync()
+        #expect(await mac.local.text(found.copyPath) == "a\nMAC\nc\n")
+        #expect(await mac.local.text("Notes/a.md") == "a\nPHONE\nc\n")
+        #expect(await server.paths().count == 2)
+    }
+
+    @Test func aCustomResultReplacesTheFileAndTheCopyGoes() async throws {
+        let fixture = try await conflict()
+        let (mac, phone, found) = (fixture.mac, fixture.phone, fixture.conflict)
+        let merged = Data("a\nPHONE and MAC\nc\n".utf8)
+        try await phone.engine.resolve(found.id, with: .custom(merged))
+        #expect(await phone.local.data("Notes/a.md") == merged)
+        #expect(await phone.local.text(found.copyPath) == nil)
+        try await phone.sync()
+        try await mac.sync()
+        #expect(await mac.local.data("Notes/a.md") == merged)
+        #expect(await server.paths() == ["Notes/a.md"])
+    }
+
+    @Test func aResolvedConflictCanBeTakenBack() async throws {
+        let fixture = try await conflict()
+        let (phone, found) = (fixture.phone, fixture.conflict)
+        try await phone.engine.resolve(found.id, with: .keepRemote)
+        let resolved = try #require(try await phone.engine.conflicts(includeResolved: true).first)
+        #expect(resolved.resolution == .keepRemote && resolved.resolvedAt != nil)
+        #expect(try await phone.engine.conflicts().isEmpty)
+
+        try await phone.engine.undoResolution(of: found.id)
+        #expect(await phone.local.text("Notes/a.md") == "a\nPHONE\nc\n")
+        #expect(await phone.local.text(found.copyPath) == "a\nMAC\nc\n")
+        let reopened = try #require(try await phone.engine.conflicts().first)
+        #expect(reopened.id == found.id && reopened.isOpen)
+        // And it can be resolved the other way.
+        try await phone.engine.resolve(found.id, with: .keepMine)
+        #expect(await phone.local.text("Notes/a.md") == "a\nPHONE\nc\n")
+        #expect(await phone.local.text(found.copyPath) == nil)
+    }
+
+    @Test func undoRefusesWhenTheFileChangedAfterTheResolution() async throws {
+        let fixture = try await conflict()
+        let (phone, found) = (fixture.phone, fixture.conflict)
+        try await phone.engine.resolve(found.id, with: .keepRemote)
+        await phone.edit("Notes/a.md", "typed after resolving\n")
+        await #expect(throws: ConflictError.changedMeanwhile("Notes/a.md")) {
+            try await phone.engine.undoResolution(of: found.id)
+        }
+        #expect(await phone.local.text("Notes/a.md") == "typed after resolving\n")
+    }
+
+    @Test func actionsOnTheWrongConflictOrState() async throws {
+        let fixture = try await conflict()
+        let (phone, found) = (fixture.phone, fixture.conflict)
+        await #expect(throws: ConflictError.notFound("nope")) {
+            try await phone.engine.resolve("nope", with: .keepBoth)
+        }
+        await #expect(throws: ConflictError.notResolved(found.id)) {
+            try await phone.engine.undoResolution(of: found.id)
+        }
+        try await phone.engine.resolve(found.id, with: .keepBoth)
+        await #expect(throws: ConflictError.notOpen(found.id)) {
+            try await phone.engine.resolve(found.id, with: .keepMine)
+        }
+    }
+
+    @Test func resolvingNeverOverwritesAFileThatChangedMeanwhile() async throws {
+        let fixture = try await conflict()
+        let (phone, found) = (fixture.phone, fixture.conflict)
+        let once = OnceFlag()
+        await phone.local.setBeforeOperation { store, operation in
+            if operation == "write", once.take() { await store.put("Notes/a.md", "typed during the resolution\n") }
+        }
+        await #expect(throws: ConflictError.changedMeanwhile("Notes/a.md")) {
+            try await phone.engine.resolve(found.id, with: .keepRemote)
+        }
+        await phone.local.setBeforeOperation(nil)
+        #expect(await phone.local.text("Notes/a.md") == "typed during the resolution\n")
+        #expect(try await phone.engine.conflicts().map(\.id) == [found.id])  // still open
+    }
+
+    @Test func resolvedConflictsExpireAfterThirtyDays() async throws {
+        let fixture = try await conflict()
+        let (phone, found) = (fixture.phone, fixture.conflict)
+        try await phone.engine.resolve(found.id, with: .keepBoth)
+        clock.advance(by: 29 * 86400)
+        try await phone.engine.sync()
+        #expect(try await phone.engine.conflicts(includeResolved: true).count == 1)
+        clock.advance(by: 2 * 86400)
+        try await phone.engine.sync()
+        #expect(try await phone.engine.conflicts(includeResolved: true).isEmpty)
+        // Their contents are pruned with them (the state keeps what the entries and conflicts use).
+        #expect(try await phone.storage.baseContent(hash: try #require(found.baseHash)) == nil)
+    }
+
+    @Test func conflictsOfNonTextFilesHaveNoBase() async throws {
+        let mac = TestDevice("Mac", server: server, clock: clock)
+        let phone = TestDevice("Phone", server: server, clock: clock)
+        await mac.edit("scan.pdf", "v1")
+        try await mac.sync()
+        try await phone.sync()
+        await mac.edit("scan.pdf", "mac")
+        await phone.edit("scan.pdf", "phone")
+        try await mac.sync()
+        try await phone.sync()
+        let found = try #require(try await phone.engine.conflicts().first)
+        let detail = try await phone.engine.detail(of: found.id)
+        #expect(detail.base == nil)
+        #expect(detail.local == Data("phone".utf8) && detail.remote == Data("mac".utf8))
+    }
+
+    @Test func conflictOfFilesCreatedOnBothSidesHasNoBaseHash() async throws {
+        let mac = TestDevice("Mac", server: server, clock: clock)
+        let phone = TestDevice("Phone", server: server, clock: clock)
+        await mac.edit("new.md", "mac\n")
+        await phone.edit("new.md", "phone\n")
+        try await mac.sync()
+        try await phone.sync()
+        let found = try #require(try await phone.engine.conflicts().first)
+        #expect(found.baseHash == nil)
+        #expect(try await phone.engine.detail(of: found.id).base == nil)
+    }
+}

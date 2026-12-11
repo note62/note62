@@ -241,8 +241,17 @@ extension SyncEngine {
             return .retry  // the merge result differs from the base, the next round uploads it
         }
         let copyPath = try await saveConflictCopy(of: path, data: file.data)
+        // The three versions stay available for the conflict window; the history gets both as well.
+        try await storage.saveBaseContent(localData, hash: localHash)
+        try await storage.saveBaseContent(file.data, hash: remoteHash)
+        try await history.preserve(path: path, data: localData, reason: .conflictLocal)
+        try await history.preserve(path: path, data: file.data, reason: .conflictRemote)
+        state.conflicts.append(
+            SyncConflict(
+                id: UUID().uuidString.lowercased(), path: path, copyPath: copyPath,
+                baseHash: state.entries[path]?.hash, localHash: localHash, remoteHash: remoteHash,
+                createdAt: clock(), device: options.deviceName))
         adoptRemoteAsBase(path, file: file, hash: remoteHash)
-        if Self.isMergeable(path) { try await storage.saveBaseContent(file.data, hash: remoteHash) }
         report.conflicts.append(.init(path: path, copyPath: copyPath))
         return .retry  // the local version stays: the next round uploads it over the remote one
     }

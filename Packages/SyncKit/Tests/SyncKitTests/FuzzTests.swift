@@ -214,7 +214,9 @@ final class FuzzScenario: @unchecked Sendable {
                 await FuzzScenario.clientEdit(path, backend: backend, user: user, ledger: ledger)
             }
         }
-        if roller.chance(25) {
+        let userEditsDuringSync = roller.chance(25)
+        let before = await device.local.files
+        if userEditsDuringSync {
             let user = self.user
             let roller = self.roller
             let ledger = self.ledger
@@ -243,6 +245,38 @@ final class FuzzScenario: @unchecked Sendable {
         device.hooks.setFault(nil)
         device.hooks.setInterleave(nil)
         await device.local.setBeforeOperation(nil)
+        if !userEditsDuringSync { await checkHistory(of: device, before: before) }
+    }
+
+    /// Every version that a synchronization replaced or removed on a device can be found in its history: the
+    /// content of a file before the run is still in the file, in another file (a move), or in the history.
+    private func checkHistory(of device: TestDevice, before: [String: InMemoryLocalStore.Item]) async {
+        let after = await device.local.files
+        let afterHashes = Set(after.values.map { ContentHash.sha256Hex($0.data) })
+        var historyHashes: Set<String> = []
+        for path in (try? await device.versions.paths()) ?? [] {
+            for version in (try? await device.versions.versions(of: path)) ?? [] { historyHashes.insert(version.hash) }
+        }
+        for (path, item) in before.sorted(by: { $0.key < $1.key }) where after[path]?.data != item.data {
+            let hash = ContentHash.sha256Hex(item.data)
+            if !afterHashes.contains(hash) && !historyHashes.contains(hash) {
+                historyViolations.append("\(device.name): the version of \(path) before the run is not in the history")
+            }
+        }
+    }
+
+    private var historyViolations: [String] = []
+
+    /// Every version in the index of a device has its content.
+    private func historyIndexProblems(of device: TestDevice) async -> [String] {
+        var problems: [String] = []
+        for path in (try? await device.versions.paths()) ?? [] {
+            for version in (try? await device.versions.versions(of: path)) ?? [] {
+                let content = try? await device.versions.data(for: version)
+                if content == nil { problems.append("\(device.name): history version of \(path) has no content") }
+            }
+        }
+        return problems
     }
 
     private var unexpected: [String] = []
@@ -265,7 +299,7 @@ final class FuzzScenario: @unchecked Sendable {
     // MARK: Invariants
 
     private func settleAndCheck() async -> [String] {
-        var violations = unexpected
+        var violations = unexpected + historyViolations
         ledger.log("--- network is quiet, settling")
         var settled = false
         for round in 0..<10 where !settled {
@@ -302,6 +336,7 @@ final class FuzzScenario: @unchecked Sendable {
             for item in await device.local.trashed { present.formUnion(Ledger.tokens(in: item.data)) }
             for record in await device.history.records { present.formUnion(Ledger.tokens(in: record.data)) }
         }
+        for device in devices { violations += await historyIndexProblems(of: device) }
         let lost = ledger.all.subtracting(ledger.removed).subtracting(present).sorted()
         if !lost.isEmpty {
             violations.append("lost content: \(lost.prefix(10))")

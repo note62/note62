@@ -43,7 +43,7 @@ import VaultKit
         let storage = FileSyncStateStorage(directory: directory)
         try await storage.saveState(SyncState(remoteToken: "7"))
         let json = try String(contentsOf: directory.appendingPathComponent("state.json"), encoding: .utf8)
-        #expect(json == #"{"entries":{},"formatVersion":1,"remoteToken":"7"}"#)
+        #expect(json == #"{"conflicts":[],"entries":{},"formatVersion":1,"remoteToken":"7"}"#)
     }
 
     @Test func corruptStateFileStartsOverInsteadOfFailing() async throws {

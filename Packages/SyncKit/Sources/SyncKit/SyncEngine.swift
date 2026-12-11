@@ -32,7 +32,7 @@ public actor SyncEngine {
     var handled: Set<String> = []
     /// `isRacy` of the remote files seen in this run (listing, `stat`, `read`), by path.
     var remoteRacy: [String: Bool] = [:]
-    private var isRunning = false
+    var isRunning = false
     private var operationsSinceSave = 0
 
     struct RemoteView {
@@ -72,7 +72,7 @@ public actor SyncEngine {
         return report
     }
 
-    private func loadState() async throws {
+    func loadState() async throws {
         var loaded: SyncState?
         do {
             loaded = try await storage.loadState()
@@ -114,7 +114,10 @@ public actor SyncEngine {
         }
 
         if report.failed.isEmpty && report.deferred.isEmpty { state.remoteToken = listing.token }
-        try await storage.pruneBaseContent(keeping: Set(state.entries.values.map(\.hash)))
+        expireResolvedConflicts()
+        var keep = Set(state.entries.values.map(\.hash))
+        for conflict in state.conflicts { keep.formUnion(conflict.contentHashes) }
+        try await storage.pruneBaseContent(keeping: keep)
         try await storage.saveState(state)
     }
 
