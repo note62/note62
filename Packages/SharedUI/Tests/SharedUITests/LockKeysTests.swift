@@ -147,6 +147,25 @@ import VaultKit
         #expect(await store.has(try session.locks.publicKey().kid), "a password unlock stores the key again")
     }
 
+    @Test func anUnlockThatIsStillRunningWhenTheNotesLockDoesNotUnlockThem() async throws {
+        let folder = try lockNotesFolder()
+        let store = GatedKeyStore()
+        let session = try await makeLockSession(folder, services: lockServices(store: store))
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        session.lockNotes()
+        await store.holdLoads()
+        let model = session.locks
+        let unlocking = Task { @MainActor in try await model.unlockWithBiometrics() }
+        for _ in 0..<300 where !(await store.isWaiting) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(await store.isWaiting)
+        // The screen locks while the unlock is going on.
+        session.lockNotes()
+        await store.release()
+        await #expect(throws: LockModelError.interrupted) { try await unlocking.value }
+        #expect(session.locks.state == .locked)
+    }
+
     @Test func aFailingKeychainLeavesThePasswordWorking() async throws {
         let folder = try lockNotesFolder()
         let store = MemoryKeyStore()

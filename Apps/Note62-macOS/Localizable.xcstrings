@@ -3345,6 +3345,22 @@
         }
       }
     },
+    "The notes were locked while they were being unlocked. Try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky se zamkly, zatímco se odemykaly. Zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes were locked while they were being unlocked. Try again."
+          }
+        }
+      }
+    },
     "The open note could not be saved, so it stays open. Fix the problem and lock again with ⌘L.": {
       "localizations": {
         "cs": {

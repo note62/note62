@@ -49,6 +49,7 @@ enum LockText {
             String(localized: "The recovery key is not valid. Check all 24 words.")
         case .noRecoveryKey: String(localized: "No recovery key was created for this vault.")
         case .notUnlocked: String(localized: "Unlock the notes first.")
+        case .interrupted: String(localized: "The notes were locked while they were being unlocked. Try again.")
         case .biometricsUnavailable:
             String(localized: "Touch ID is not available for this vault yet. Unlock with the password once.")
         case .failed: String(localized: "The keys could not be used.")

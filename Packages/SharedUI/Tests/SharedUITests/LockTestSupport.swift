@@ -22,6 +22,36 @@ actor MemoryKeyStore: LockDeviceKeyStore {
     func remove(kid: String) async throws { items[kid] = nil }
 }
 
+/// A key store whose `load` waits until the test lets it go: the unlock is "in progress" for as long as it wants.
+actor GatedKeyStore: LockDeviceKeyStore {
+    private let inner = MemoryKeyStore()
+    private var gate: CheckedContinuation<Void, Never>?
+    private(set) var isWaiting = false
+    private var holds = false
+
+    func holdLoads() { holds = true }
+
+    func release() {
+        holds = false
+        gate?.resume()
+        gate = nil
+    }
+
+    func store(rawPrivateKey: Data, kid: String) async throws {
+        try await inner.store(rawPrivateKey: rawPrivateKey, kid: kid)
+    }
+    func remove(kid: String) async throws { try await inner.remove(kid: kid) }
+
+    func load(kid: String) async throws -> Data? {
+        if holds {
+            isWaiting = true
+            await withCheckedContinuation { gate = $0 }
+            isWaiting = false
+        }
+        return try await inner.load(kid: kid)
+    }
+}
+
 final class Flag: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false

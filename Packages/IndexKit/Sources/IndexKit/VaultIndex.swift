@@ -242,12 +242,15 @@ public final class VaultIndex: Sendable {
         try capabilityCheck.get()
     }
 
-    /// Writes the write-ahead log into the database file and empties it. Rows deleted before are zeroed in the file
-    /// (`secure_delete`), but their earlier versions stay in the log until then: this is what makes the text of a
-    /// note that was just locked (docs/16) disappear from the files of the index.
+    /// Makes the text of notes that were removed (locked, docs/16) disappear from the files of the index. Rows
+    /// deleted before are zeroed in the file (`secure_delete`), but the words of the full text index stay in its
+    /// segments (a removal only marks them) until they are merged, and earlier versions of the pages stay in the
+    /// write-ahead log: the segments are merged (`optimize`) and the log is written into the database file and
+    /// emptied.
     public func scrub() async throws {
         do {
             try await pool.barrierWriteWithoutTransaction { db in
+                try db.execute(sql: "INSERT INTO notes_fts(notes_fts) VALUES('optimize')")
                 try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
             }
         } catch {

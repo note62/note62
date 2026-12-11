@@ -57,6 +57,9 @@ public enum LockModelError: Error, Equatable, Sendable {
     case invalidRecoveryKey
     case noRecoveryKey
     case notUnlocked
+    /// The notes were locked (the screen locked, the Mac went to sleep) while the key was being derived: nothing was
+    /// unlocked.
+    case interrupted
     /// Touch ID is not available, nothing is stored for it (or the biometry set changed), or it was cancelled.
     case biometricsUnavailable
     case failed(String)
@@ -90,6 +93,8 @@ public final class VaultLockModel {
     public private(set) var problem: String?
     /// The last locking was postponed because the open note could not be saved.
     public private(set) var lockBlocked = false
+    /// Counts the requests to lock. An unlock that started before one of them must not unlock afterwards.
+    private var lockRequests = 0
     /// The unlocked key could not be stored in the Keychain (for example an unsigned build): Touch ID is not
     /// offered, the password still works.
     public private(set) var deviceKeyStoreFailed = false
@@ -173,6 +178,7 @@ public final class VaultLockModel {
         let kdf = services.kdf
         let policy = services.policy
         let created: LockKeyFile.Created
+        let requests = lockRequests
         do {
             created = try await Task.detached(priority: .userInitiated) {
                 let pair = try LockKeyFile.create(
@@ -191,6 +197,7 @@ public final class VaultLockModel {
             refresh()
             throw LockModelError.from(error)
         }
+        try ensureNotLocked(since: requests)
         activate(created.unlocked, files: [created.file])
         await rememberOnDevice(created.unlocked)
         return created.recoveryKey
@@ -202,7 +209,9 @@ public final class VaultLockModel {
         guard !password.isEmpty else { throw LockModelError.emptyPassword }
         let (file, files) = try loadForUnlock()
         let policy = services.policy
+        let requests = lockRequests
         let key = try await openKey { try file.unlock(password: password, policy: policy) }
+        try ensureNotLocked(since: requests)
         activate(key, files: files)
         await rememberOnDevice(key)
     }
@@ -211,9 +220,11 @@ public final class VaultLockModel {
     public func unlockWithBiometrics() async throws {
         guard biometricsAvailable, let store = services.keyStore else { throw LockModelError.biometricsUnavailable }
         let (file, files) = try loadForUnlock()
+        let requests = lockRequests
         let raw: Data?
         do { raw = try await store.load(kid: file.kid) } catch { throw LockModelError.biometricsUnavailable }
         guard let raw else { throw LockModelError.biometricsUnavailable }  // never stored or invalidated
+        try ensureNotLocked(since: requests)
         do {
             let key = try UnlockedKey(kid: file.kid, rawPrivateKey: raw, matching: file)
             activate(key, files: files)
@@ -228,7 +239,9 @@ public final class VaultLockModel {
     public func unlock(recoveryPhrase: String) async throws {
         let (file, files) = try loadForUnlock()
         let recovery = try parse(recoveryPhrase)
+        let requests = lockRequests
         let key = try await openKey { try file.unlock(recoveryKey: recovery) }
+        try ensureNotLocked(since: requests)
         activate(key, files: files)
         await rememberOnDevice(key)
     }
@@ -242,6 +255,7 @@ public final class VaultLockModel {
         let kdf = services.kdf
         let policy = services.policy
         let result: (key: UnlockedKey, file: LockKeyFile)
+        let requests = lockRequests
         do {
             result = try await Task.detached(priority: .userInitiated) {
                 let key = try file.unlock(recoveryKey: recovery)
@@ -251,6 +265,8 @@ public final class VaultLockModel {
                 return (key, changed)
             }.value
         } catch { throw LockModelError.from(error) }
+        // The new password is saved; the notes stay locked when they were locked meanwhile.
+        try ensureNotLocked(since: requests)
         activate(result.key, files: files.map { $0.kid == result.file.kid ? result.file : $0 })
         await rememberOnDevice(result.key)
     }
@@ -291,6 +307,12 @@ public final class VaultLockModel {
         }
     }
 
+    /// Throws when the notes were asked to lock after `requests` was read: the unlock is dropped, so the key that
+    /// was derived in the meantime never gets into the session.
+    private func ensureNotLocked(since requests: Int) throws {
+        guard requests == lockRequests else { throw LockModelError.interrupted }
+    }
+
     private func activate(_ key: UnlockedKey, files: [LockKeyFile]) {
         session = LockSession(primary: key, keyFiles: files)
         state = .unlocked
@@ -317,6 +339,7 @@ public final class VaultLockModel {
     /// not possible and the notes stay unlocked.
     @discardableResult
     public func lock() -> Bool {
+        lockRequests += 1
         guard state == .unlocked else { return true }
         if let willLock, !willLock() {
             lockBlocked = true
