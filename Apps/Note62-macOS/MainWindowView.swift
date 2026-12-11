@@ -146,7 +146,7 @@ struct MainWindowView: View {
             ?? AgentPanelModel(
                 session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #else
-        let panel = AgentPanelModel(
+        let panel = AgentPanelModel.forBuild(
             session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #endif
         agent = panel

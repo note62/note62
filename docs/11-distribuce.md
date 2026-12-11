@@ -33,7 +33,8 @@ Navazuje otázka 1 v [12](12-otevrene-otazky.md).
 
 ## Identifikátory (návrh)
 
-- Bundle ID: `com.note62.app` (iOS i Mac App Store), `com.note62.app.direct` (přímá verze) – nebo stejné ID pro obě Mac verze, aby sdílely nastavení. Ověřit dopad na CloudKit a App Group.
+- Bundle ID: `com.note62.app` (iOS i Mac App Store), `com.note62.app.direct` (přímá verze). **Rozhodnuto (F7-7a):** přímá verze má vlastní ID. Sdílet ID mezi Mac App Store a Developer ID buildem by znamenalo sdílet i kontejner v `~/Library/Containers` a CloudKit/App Group, které se u sandboxové a nesandboxové aplikace liší (jiné podpisové profily, jiná cesta k datům), a bez ověření na podepsaných buildech to není bezpečné. Nastavení se proto mezi verzemi nesdílí (vault i poznámky jsou v souborech, takže se nic neztrácí). Otevřené: ověřit na podepsaných buildech, zda jde sdílet CloudKit kontejner a App Group a případně ID sjednotit.
+- Cíle v `project.yml`: `Note62-macOS` (Mac App Store, App Sandbox) a `Note62-macOS-Direct` (Developer ID, Hardened Runtime, bez App Sandboxu). Sdílejí zdroje z `Apps/Note62-macOS` a liší se jen entitlements (`Apps/Note62-macOS-Direct/`), bundle ID a podmínkou kompilace `NOTE62_DIRECT`. Sestavení: `make build-macos-direct` (ve výchozím stavu bez podpisu). V přímé verzi fungují lokální ACP agenti přes stdio; sandboxová verze hlásí, že je nespustí (ADR 0004). Sparkle, notarizace, DMG a appcast jsou mimo (F7-7b).
 - App Group: `group.com.note62.app` (widgety, Share extension).
 - CloudKit kontejner: `iCloud.com.note62.app`.
 

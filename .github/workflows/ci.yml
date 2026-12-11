@@ -29,6 +29,7 @@ jobs:
       run_macos: ${{ steps.plan.outputs.run_macos }}
       macos_packages: ${{ steps.plan.outputs.macos_packages }}
       build_macos: ${{ steps.plan.outputs.build_macos }}
+      build_macos_direct: ${{ steps.plan.outputs.build_macos_direct }}
       build_ios: ${{ steps.plan.outputs.build_ios }}
       web: ${{ steps.plan.outputs.web }}
       lint: ${{ steps.plan.outputs.lint }}
@@ -108,7 +109,7 @@ jobs:
 
       - name: Install tools
         env:
-          NEED_XCODEGEN: ${{ needs.changes.outputs.build_macos == 'true' || needs.changes.outputs.build_ios == 'true' }}
+          NEED_XCODEGEN: ${{ needs.changes.outputs.build_macos == 'true' || needs.changes.outputs.build_macos_direct == 'true' || needs.changes.outputs.build_ios == 'true' }}
           NEED_LINT: ${{ needs.changes.outputs.lint }}
         run: |
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
@@ -135,12 +136,16 @@ jobs:
         run: make test TEST_PACKAGES="$TEST_PACKAGES"
 
       - name: Generate project
-        if: needs.changes.outputs.build_macos == 'true' || needs.changes.outputs.build_ios == 'true'
+        if: needs.changes.outputs.build_macos == 'true' || needs.changes.outputs.build_macos_direct == 'true' || needs.changes.outputs.build_ios == 'true'
         run: make generate
 
       - name: Build macOS
         if: needs.changes.outputs.build_macos == 'true'
         run: make build-macos
+
+      - name: Build macOS (direct version)
+        if: needs.changes.outputs.build_macos_direct == 'true'
+        run: make build-macos-direct
 
       - name: Build iOS (simulator)
         if: needs.changes.outputs.build_ios == 'true'

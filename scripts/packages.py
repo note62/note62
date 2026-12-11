@@ -251,6 +251,7 @@ def plan(args):
                    for f in files)
 
     build_macos = app_changed("Note62-macOS")
+    build_macos_direct = app_changed("Note62-macOS-Direct")
     build_ios = app_changed("Note62-iOS")
     web = everything or any(f.startswith(("Web/", "Packages/PreviewKit/")) for f in files)
     swift_files = any(f.endswith(".swift") and f.startswith(("Apps/", "Packages/", "Tools/")) for f in files)
@@ -258,9 +259,10 @@ def plan(args):
     sync = everything or "Packages/SyncKit" in affected or any(f.startswith("Prototypes/WebDAV/") for f in files)
 
     out = {
-        "run_macos": flag(everything or build_macos or build_ios or web or lint or mac_packages),
+        "run_macos": flag(everything or build_macos or build_macos_direct or build_ios or web or lint or mac_packages),
         "macos_packages": " ".join(mac_packages),
         "build_macos": flag(build_macos),
+        "build_macos_direct": flag(build_macos_direct),
         "build_ios": flag(build_ios),
         "web": flag(web),
         "lint": flag(lint),

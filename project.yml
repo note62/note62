@@ -77,6 +77,42 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_APP_SANDBOX: YES
         ENABLE_HARDENED_RUNTIME: YES
+  Note62-macOS-Direct:
+    type: application
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: Apps/Note62-macOS
+        excludes:
+          - Note62.entitlements
+      - Apps/Note62-macOS-Direct
+    entitlements:
+      path: Apps/Note62-macOS-Direct/Note62-Direct.entitlements
+    dependencies:
+      - package: VaultKit
+      - package: MarkdownKit
+      - package: IndexKit
+      - package: EditorKit
+      - package: PreviewKit
+      - package: SyncKit
+      - package: TasksKit
+      - package: AgentKit
+      - package: ThemeKit
+      - package: LockKit
+      - package: MCPKit
+      - package: IntelligenceKit
+      - package: ViewsKit
+      - package: SharedUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.note62.app.direct
+        PRODUCT_NAME: Note62
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Note62
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NOTE62_DIRECT"
   Note62-iOS:
     type: application
     platform: iOS

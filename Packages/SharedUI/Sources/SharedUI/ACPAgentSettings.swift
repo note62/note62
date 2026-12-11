@@ -103,7 +103,15 @@ public enum ACPSupport {
     /// The Mac App Store build runs in the App Sandbox, which forbids starting an agent (ADR 0004). Only the
     /// sandbox sets this variable, the same check `ACPAgentProcess.launch` makes.
     public static var isSandboxed: Bool {
-        ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+        isSandboxed(isDirectBuild: false)
+    }
+
+    /// Whether the running build is sandboxed. The direct version (`NOTE62_DIRECT`, no App Sandbox) says so itself
+    /// with `isDirectBuild`, so it never falls back to the sandbox message; otherwise the environment decides.
+    public static func isSandboxed(
+        isDirectBuild: Bool, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        !isDirectBuild && environment["APP_SANDBOX_CONTAINER_ID"] != nil
     }
 }
 

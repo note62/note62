@@ -8,13 +8,17 @@ DERIVED  := .build/xcode
 # Bez podpisu, aby šlo sestavit i bez vývojářského účtu; pro podepsaný build přepište SIGNING=
 SIGNING  ?= CODE_SIGNING_ALLOWED=NO
 
-.PHONY: generate build-macos build-ios test clean
+.PHONY: generate build-macos build-macos-direct build-ios test clean
 
 generate:
 	xcodegen generate --spec project.yml
 
 build-macos:
 	xcodebuild -project Note62.xcodeproj -scheme Note62-macOS -destination 'platform=macOS' \
+		-derivedDataPath $(DERIVED) $(SIGNING) build
+
+build-macos-direct:
+	xcodebuild -project Note62.xcodeproj -scheme Note62-macOS-Direct -destination 'platform=macOS' \
 		-derivedDataPath $(DERIVED) $(SIGNING) build
 
 build-ios:
