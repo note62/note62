@@ -144,7 +144,9 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         let session = try await taskSession(folder)
         defer { session.stop() }
         #expect(
-            await eventually { session.taskTags == [TaskTagCount(name: "a", count: 2), TaskTagCount(name: "b", count: 2)] })
+            await eventually {
+                session.taskTags == [TaskTagCount(name: "a", count: 2), TaskTagCount(name: "b", count: 2)]
+            })
     }
 
     @Test func theDoneViewLooksBackSevenOrThirtyDays() async throws {
@@ -198,7 +200,8 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         #expect(model.sections.flatMap(\.rows).allSatisfy { !$0.notePath.hasSuffix(".n62lock") })
         // Even a stale row of the view cannot write into it.
         #expect(throws: (any Error).self) {
-            try session.editTask(inNote: "Secret.md.n62lock", line: 0, source: "- [ ] hidden", change: .setPriority(.high))
+            try session.editTask(
+                inNote: "Secret.md.n62lock", line: 0, source: "- [ ] hidden", change: .setPriority(.high))
         }
     }
 

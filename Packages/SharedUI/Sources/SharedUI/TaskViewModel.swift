@@ -173,7 +173,8 @@ public final class TaskViewModel {
         // A locked note shows nothing of itself, its tasks included (docs/16).
         let tasks = groups.flatMap(\.tasks).filter { !session.isLockedPath($0.notePath) }
         let groupOf = Dictionary(
-            groups.flatMap { group in group.tasks.map { ($0.id, group.kind) } }, uniquingKeysWith: { first, _ in first })
+            groups.flatMap { group in group.tasks.map { ($0.id, group.kind) } }, uniquingKeysWith: { first, _ in first }
+        )
         loaded = tasks
         kinds = groupOf
         order = groups.map(\.kind)
@@ -270,9 +271,10 @@ public final class TaskViewModel {
                 inNote: row.notePath, line: row.line, source: row.task.source, change: change)
             // The edit of the open note is in its editor only; it is written now, so that the index (which reads
             // the files) and with it the view follow the change.
-            if changed, let open = session.openNote, VaultPath.normalized(open.path) == VaultPath.normalized(row.notePath) {
-                open.flushNow()
+            let open = session.openNote.flatMap {
+                VaultPath.normalized($0.path) == VaultPath.normalized(row.notePath) ? $0 : nil
             }
+            if changed { open?.flushNow() }
         } catch let error as ViewEditError {
             switch error {
             case .stale, .taskNotFound:

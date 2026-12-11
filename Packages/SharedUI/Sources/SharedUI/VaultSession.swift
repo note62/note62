@@ -100,7 +100,9 @@ public final class VaultSession {
     /// Selected sidebar item (a folder or a note).
     public internal(set) var selection: String?
     /// The attachment (an image or a PDF) shown in the middle column instead of the note; `nil` shows the note.
-    public internal(set) var openAttachmentPath: String?
+    public internal(set) var openAttachmentPath: String? {
+        didSet { if openAttachmentPath != nil { taskView = nil } }
+    }
     /// Why an attachment could not be stored (the app shows it once and clears it).
     public var attachmentFailure: AttachmentFailure?
     /// How links to new attachments are written (a setting of the vault).
@@ -143,7 +145,6 @@ public final class VaultSession {
     }
     /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
     public internal(set) var taskCounts = TaskViewCounts()
-    /// The tags of the open and in-progress tasks with their numbers (the sidebar, "by tag").
     public internal(set) var taskTags: [TaskTagCount] = []
     /// The view of tasks shown in the middle column instead of a note; `nil` shows the note.
     public internal(set) var taskView: TaskViewModel?
@@ -351,11 +352,7 @@ public final class VaultSession {
         guard let path, let item = root.item(at: path) else { return }
         switch item.kind {
         case .note: navigate(to: path)
-        case .attachment:
-            if item.attachmentKind.hasPreview {
-                openAttachmentPath = path
-                taskView = nil
-            }
+        case .attachment: if item.attachmentKind.hasPreview { openAttachmentPath = path }
         case .folder: break
         }
     }

@@ -129,7 +129,9 @@ private struct TaskFilterBar: View {
                 Button("All Folders") { model.folder = nil }
                 if !model.folders.isEmpty { Divider() }
                 ForEach(model.folders, id: \.self) { folder in
-                    Toggle(folder, isOn: Binding(get: { model.folder == folder }, set: { model.folder = $0 ? folder : nil }))
+                    Toggle(
+                        folder,
+                        isOn: Binding(get: { model.folder == folder }, set: { model.folder = $0 ? folder : nil }))
                 }
             }
             FilterChip(
@@ -146,13 +148,16 @@ private struct TaskFilterBar: View {
                     ) { Text(verbatim: "#\(tag)") }
                 }
             }
-            FilterChip(title: model.priority.map { Text(verbatim: $0.token) } ?? Text("Priority"), isOn: model.priority != nil) {
+            FilterChip(
+                title: model.priority.map { Text(verbatim: $0.token) } ?? Text("Priority"), isOn: model.priority != nil
+            ) {
                 Button("Any Priority") { model.priority = nil }
                 Divider()
                 ForEach([TaskPriority.high, .medium, .low], id: \.self) { priority in
                     Toggle(
                         priority.token,
-                        isOn: Binding(get: { model.priority == priority }, set: { model.priority = $0 ? priority : nil }))
+                        isOn: Binding(
+                            get: { model.priority == priority }, set: { model.priority = $0 ? priority : nil }))
                 }
             }
             if model.kind == .done {
@@ -268,7 +273,8 @@ private struct FailureBar: View {
     private var message: LocalizedStringKey {
         switch failure {
         case .stale: "The note changed in the meantime. The view was read again, try the change once more."
-        case .refused: "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields."
+        case .refused:
+            "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields."
         case .unavailable: "The note cannot be written."
         }
     }

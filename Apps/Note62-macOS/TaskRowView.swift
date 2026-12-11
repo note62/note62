@@ -135,7 +135,8 @@ struct TaskRowView: View {
             ForEach([TaskPriority.high, .medium, .low], id: \.self) { priority in
                 Toggle(
                     priority.token,
-                    isOn: Binding(get: { task.priority == priority }, set: { _ in model.setPriority(priority, of: row) }))
+                    isOn: Binding(
+                        get: { task.priority == priority }, set: { _ in model.setPriority(priority, of: row) }))
             }
         } label: {
             if let priority = task.priority {

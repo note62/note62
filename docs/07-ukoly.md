@@ -118,6 +118,7 @@ Pevné pohledy místo dotazovacího jazyka:
   - Filtr `folder` platí pro složku a její podsložky (cesta od kořene vaultu, rozlišuje velikost, porovnání v NFC); filtr `priority` je přesná shoda. `include: done|cancelled` přidá do pohledu další stavy, ostatní podmínky pohledu (termín, tag) platí dál. `limit` ořízne seřazený seznam.
 - Každý úkol v pohledu ukazuje odkaz na zdrojovou poznámku. Klik otevře poznámku na řádku úkolu.
 - Úpravy přímo v pohledu: stav, termín (popover), priorita, text. Vždy se zapisuje do zdrojového souboru.
+- **Implementace (SharedUI, Mac):** `VaultSession.editTask(inNote:line:source:change:)` je jediná cesta zápisu. Otevřená poznámka se mění v editoru (`applyTextChange`, jedna úprava s možností zpět, neuložený text zůstane a uloží se hned, aby index a pohled změnu viděly), jiná zápisem přes `ViewEditor`. Řádek se hledá podle `source`, který pohled viděl; když ho nejde najít jednoznačně, nic se nezapíše a pohled se načte znovu. Dokončení opakovaného úkolu funguje jako ⌘Enter. Změna textu (`TaskChange.setText`) mění jen text: datum, prioritu a opakování text obsahovat nesmí (změna se odmítne), `#tag` v novém textu přidá tag. Text úkolu s tokenem uprostřed (`Koupit @2026-12-24 mléko`) se v pohledu upravit nedá. Zamčené poznámky se nezobrazují a nezapisuje se do nich.
 
 ### Blok `tasks` v poznámce
 
