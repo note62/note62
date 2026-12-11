@@ -12,7 +12,7 @@ struct AgentPanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AgentHeader(model: model)
+            AgentHeader(model: model) { openSettings() }
             chrome.hairline.frame(height: 1)
             if model.entries.isEmpty {
                 AgentEmptyState(model: model) { openSettings() }
@@ -36,25 +36,12 @@ struct AgentPanelView: View {
 
 private struct AgentHeader: View {
     let model: AgentPanelModel
-    @Environment(AgentSettingsModel.self) private var settings
+    let openSettings: () -> Void
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 7) {
-                Circle().fill(chrome.accent).frame(width: 8, height: 8).accessibilityHidden(true)
-                Text(AgentSettingsModel.displayName(ofModel: settings.settings.model))
-                    .chromeFont(13, .semibold)
-                    .foregroundStyle(chrome.text)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(chrome.background, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border))
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text("Model \(AgentSettingsModel.displayName(ofModel: settings.settings.model))"))
-            Text("API").chromeFont(12).foregroundStyle(chrome.muted)
+            AgentPicker(model: model, openSettings: openSettings)
             Spacer(minLength: 0)
             Button {
                 model.newConversation()
@@ -99,17 +86,50 @@ private struct AgentEmptyState: View {
                 Text("The agent can search the notes as soon as the index is ready.")
                     .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 ProgressView().controlSize(.small)
-            case .ready:
-                Text("Ask about your notes").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+            case .acpSandboxed:
+                Text("Local agents do not run in this build").chromeFont(15, .semibold).foregroundStyle(chrome.text)
                 Text(
-                    "The agent reads and searches the vault. It never changes a note on its own: every change is a proposal you approve."
+                    """
+                    This build runs in the App Sandbox of the Mac App Store, which does not let an app start other \
+                    programs. Use the direct API, or the version of Note62 distributed outside the App Store.
+                    """
                 )
                 .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                Button("Use the API") { model.selectBackend(.api) }.controlSize(.regular)
+            case .acpAgentMissing:
+                Text("This agent is not set up").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text("Add an agent in the settings or choose another one.")
+                    .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                Button("Open Settings…", action: openSettings).controlSize(.regular)
+            case .ready:
+                Text(readyTitle).chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text(readyText).chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
             }
             Spacer()
         }
         .padding(.horizontal, 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var readyTitle: String {
+        if let name = model.acpAgentName { return String(localized: "Ask \(name)") }
+        return String(localized: "Ask about your notes")
+    }
+
+    private var readyText: String {
+        if model.acpAgentName != nil {
+            return String(
+                localized:
+                    """
+                    The agent runs on this Mac as a separate program. Every file it asks Note62 to write is a \
+                    proposal you approve. Its own tools can change files without asking, so Note62 lists such changes.
+                    """
+            )
+        }
+        return String(
+            localized:
+                "The agent reads and searches the vault. It never changes a note on its own: every change is a proposal you approve."
+        )
     }
 }
 
@@ -341,6 +361,14 @@ private struct EntryView: View {
             FailureView(failure: failure, openSettings: openSettings)
         case .notice(let notice):
             Text(Self.text(of: notice)).chromeFont(12).foregroundStyle(chrome.muted)
+        case .plan(let items):
+            AgentPlanCard(items: items)
+        case .toolCall(let card):
+            AgentToolCallCard(card: card)
+        case .permission(let card):
+            AgentPermissionCardView(card: card, model: model)
+        case .externalChanges(let paths, let rescan):
+            AgentExternalChangesCard(paths: paths, rescan: rescan, session: session)
         }
     }
 
@@ -359,6 +387,7 @@ private struct EntryView: View {
             String(localized: "The excluded folders changed, so a new conversation started.")
         case .noteNotSaved:
             String(localized: "The open note could not be saved, so the message was not sent.")
+        case .turnLimit: String(localized: "The agent stopped at its limit of requests in one turn.")
         }
     }
 }
@@ -394,6 +423,11 @@ private struct FailureView: View {
             String(localized: "The conversation is too long. Start a new one or attach less.")
         case .toolRoundLimit(let rounds):
             String(localized: "The agent used more than \(rounds) rounds of tools and was stopped.")
+        case .acpSandboxed:
+            String(localized: "Local agents cannot be started from the sandboxed App Store build.")
+        case .acpAgentMissing: String(localized: "This agent is no longer in the settings.")
+        case .acpLaunch(let detail): String(localized: "The agent could not be started: \(detail)")
+        case .acpDisconnected(let detail): String(localized: "The agent stopped: \(detail)")
         case .other(let detail): detail
         }
     }

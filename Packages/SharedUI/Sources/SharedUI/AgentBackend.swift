@@ -1,0 +1,80 @@
+import AgentKit
+import Foundation
+
+/// Who the conversation of the panel talks to (docs/08, "Dvě vrstvy").
+public enum AgentBackend: Equatable, Hashable, Sendable {
+    /// The direct API (Claude).
+    case api
+    /// An ACP agent of the settings, by its ID.
+    case acp(String)
+
+    /// What a new window starts with: the default agent of the settings, or the API when it is gone.
+    static func initial(_ settings: AgentSettings) -> AgentBackend {
+        if let id = settings.defaultAgentID, settings.acpAgents.contains(where: { $0.id == id }) { return .acp(id) }
+        return .api
+    }
+}
+
+/// An entry of the plan of an ACP agent.
+public struct AgentPlanItem: Equatable, Sendable {
+    public enum Status: Equatable, Sendable { case pending, inProgress, completed }
+    public var content: String
+    public var status: Status
+}
+
+/// A tool call of an ACP agent as the panel shows it.
+public struct AgentToolCard: Equatable, Sendable, Identifiable {
+    public enum Kind: Equatable, Sendable { case read, edit, delete, move, search, execute, think, fetch, other }
+    public enum Status: Equatable, Sendable { case pending, running, completed, failed }
+
+    /// The ID the agent gave the call.
+    public let id: String
+    /// The agent's own words for what it does (shown as written).
+    public var title: String
+    public var kind: Kind
+    public var status: Status
+    /// A short piece of the result or the changed file.
+    public var detail: String?
+    /// Vault-relative paths the call touches.
+    public var paths: [String]
+}
+
+/// `session/request_permission` as a card: the agent asks and offers choices (docs/08).
+public struct AgentPermissionCard: Equatable, Sendable, Identifiable {
+    public struct Option: Equatable, Sendable, Identifiable {
+        public let id: String
+        public let name: String
+        /// The agent offers it as "allow" (once or always); the others reject.
+        public let allows: Bool
+    }
+
+    public enum State: Equatable, Sendable {
+        case pending
+        /// The user chose this option.
+        case chosen(optionID: String)
+        /// Nobody answered: the turn was cancelled or the agent went away.
+        case cancelled
+    }
+
+    public let id: UUID
+    public var title: String
+    public var kind: AgentToolCard.Kind
+    public var options: [Option]
+    public var state: State
+}
+
+extension AgentToolCard.Kind {
+    init(_ kind: ACPToolKind?) {
+        switch kind {
+        case .read?: self = .read
+        case .edit?: self = .edit
+        case .delete?: self = .delete
+        case .move?: self = .move
+        case .search?: self = .search
+        case .execute?: self = .execute
+        case .think?: self = .think
+        case .fetch?: self = .fetch
+        default: self = .other
+        }
+    }
+}

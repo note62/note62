@@ -2,8 +2,8 @@ import AgentKit
 import SharedUI
 import SwiftUI
 
-/// The Agent pane of the settings (docs/09): the API key (in the Keychain only), the model and the folders the
-/// agent never sees.
+/// The Agent pane of the settings (docs/09): the API key (in the Keychain only), the model, the ACP agents and the
+/// folders the agent never sees.
 struct AgentSettingsView: View {
     @Environment(AgentSettingsModel.self) private var settings
     @State private var keyField = ""
@@ -15,11 +15,13 @@ struct AgentSettingsView: View {
         Form {
             keySection
             modelSection
+            AgentACPSettingsSections()
             foldersSection
             McpSettingsSection()
         }
         .formStyle(.grouped)
         .padding(.vertical, 4)
+        .frame(height: 600)
         .task {
             await settings.refreshKey()
             modelField = settings.settings.model

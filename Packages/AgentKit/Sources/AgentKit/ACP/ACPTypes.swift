@@ -342,6 +342,8 @@ public enum ACPEvent: Sendable {
     /// The vault changed while a turn was running, and not because of an approved proposal: the agent probably wrote
     /// with its own tools (docs/08, "Riziko").
     case externalChange(ACPExternalChange)
+    /// `prompt` is about to return: every update of the turn is in the stream before this event.
+    case turnEnded(sessionID: ACPSessionID, ACPStopReason)
     /// Something the client ignored or could not parse. For logs, not for the user.
     case diagnostic(String)
     /// The agent is gone. Always the last event.

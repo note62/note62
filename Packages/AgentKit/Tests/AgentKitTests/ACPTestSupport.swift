@@ -186,6 +186,10 @@ actor EventLog {
         events.compactMap { if case .externalChange(let change) = $0 { change } else { nil } }
     }
 
+    func turnEnds() -> [ACPStopReason] {
+        events.compactMap { if case .turnEnded(_, let reason) = $0 { reason } else { nil } }
+    }
+
     func diagnostics() -> [String] {
         events.compactMap { if case .diagnostic(let text) = $0 { text } else { nil } }
     }
