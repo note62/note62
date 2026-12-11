@@ -212,6 +212,13 @@ public struct LinkRefactor: Sendable {
                 if let edit = try planEdit(path, map: map, before: before, after: after, warnings: &warnings) {
                     edits.append(edit)
                 }
+            } catch LinkRefactorError.rewriteFailed(let failed, let line) {
+                // The text with the new names does not read as it should (something in the note reads the new
+                // name differently): leave the note alone and say so.
+                warnings.append(
+                    LinkWarning(
+                        kind: .cannotKeepLink, path: failed,
+                        message: "Line \(line + 1): the links in the note cannot be rewritten safely."))
             } catch VaultError.notFound {
                 warnings.append(
                     LinkWarning(kind: .unreadableNote, path: path, message: "The note is not in the vault any more."))
@@ -349,6 +356,7 @@ public struct LinkRefactor: Sendable {
         let units = Array(text.utf16)
         let newPath = map.apply(path)
         let folderChanged = Keys.path(VaultPath.parent(of: path)) != Keys.path(VaultPath.parent(of: newPath))
+        let caseOnly = map.moves.first.map { VaultPath.folded($0.from) == VaultPath.folded($0.to) } ?? false
         var rewrites: [LinkRewrite] = []
         var expectations: [Int: LinkTargetRef] = [:]
         var literals: [Int: String] = [:]
@@ -363,7 +371,10 @@ public struct LinkRefactor: Sendable {
             switch resolved {
             case .note, .file:
                 expected = resolved.mapped(map)
-                if after.resolve(parsed, from: newPath) == expected { continue }
+                // Links match without regard to the letter case, but when only the case of a name changes the links
+                // to it are written in the new case too.
+                let spellingChanged = caseOnly && Keys.path(resolved.path ?? "") != Keys.path(expected.path ?? "")
+                if after.resolve(parsed, from: newPath) == expected && !spellingChanged { continue }
             case .unresolved:
                 // A broken link by a path keeps pointing to the same (missing) place when its note moves.
                 guard folderChanged, parsed.kind == .markdown || parsed.kind == .image || LinkTarget.isRelative(parsed),

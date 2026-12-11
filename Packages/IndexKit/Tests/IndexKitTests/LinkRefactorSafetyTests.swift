@@ -56,8 +56,8 @@ struct LinkRefactorSafetyTests {
         let plan = try await fx.refactor.planRename("note.md", to: "Note.md")
         #expect(plan.moves.map(\.to) == ["Note.md"])
         try await fx.perform(plan)
-        // Links are matched without regard to the letter case (docs/02), so they still find the note.
-        #expect(try fx.text("Other.md") == "[[note]] [m](note.md)\n")
+        // Links are matched without regard to the letter case, and are written in the new case (docs/02).
+        #expect(try fx.text("Other.md") == "[[Note]] [m](Note.md)\n")
         #expect(try await fx.brokenLinks().isEmpty)
         #expect(try await fx.index.note(atPath: "Note.md") != nil)
     }
@@ -265,7 +265,10 @@ struct LinkRefactorSafetyTests {
         let moved = try await fx.perform(try await fx.refactor.planMove(from: "A/Note.md", to: "B/Note.md"))
         let renamed = try await fx.perform(try await fx.refactor.planRename("B/Note.md", to: "Renamed.md"))
         let folder = try await fx.perform(try await fx.refactor.planMove(from: "A", to: "C/A"))
-        #expect(try fx.contents()["Renamed.md"] == before["A/Note.md"], "Bytes (BOM, CRLF) are untouched")
+        let original = try #require(before["A/Note.md"])
+        #expect(original.starts(with: bom))
+        #expect(try fx.contents()["B/Renamed.md"] == original, "Bytes (BOM, CRLF) are untouched")
+        #expect(try fx.contents()["C/A/Sub/Deep.md"] == before["A/Sub/Deep.md"])
         try fx.refactor.undo(folder)
         try fx.refactor.undo(renamed)
         try fx.refactor.undo(moved)
@@ -362,5 +365,38 @@ struct LinkRefactorSafetyTests {
         // From the root the plain name is a tie, so it is a path from the root of the vault.
         #expect(try fx.text("Root.md") == "[[New]]\n" || fx.text("Root.md") == "[[./New]]\n")
         #expect(try await fx.brokenLinks().isEmpty)
+    }
+
+    @Test func aFolderRenamedByLetterCaseOnlyGetsItsLinksInTheNewCase() async throws {
+        let fx = try LinkFixture(files: [
+            "Notes/A.md": "[[B]] [b](B.md)\n", "Notes/B.md": "b\n",
+            "Other.md": "[[Notes/A]] [x](Notes/A.md) [[A]] [[notes/b#H|text]]\n",
+        ])
+        try await fx.sync()
+        try await fx.perform(try await fx.refactor.planRename("Notes", to: "notes"))
+        #expect(try fx.text("Other.md") == "[[notes/A]] [x](notes/A.md) [[A]] [[notes/B#H|text]]\n")
+        #expect(try fx.text("notes/A.md") == "[[B]] [b](B.md)\n")
+        #expect(try await fx.brokenLinks().isEmpty)
+    }
+
+    @Test(arguments: ["a%%b.md", "a`b.md", "a&amp;b.md", "a&b.md"])
+    func namesThatReadDifferentlyInTheTextDoNotFailThePlan(_ name: String) async throws {
+        let fx = try LinkFixture(files: [
+            "Old.md": "o\n", "Other.md": "Code `x` and [[Old]] and `y` then [m](Old.md) and [n](<Old.md>) %% c %%\n",
+        ])
+        try await fx.sync()
+        let plan = try await fx.refactor.planRename("Old.md", to: name)
+        let wikiWritable = !name.contains("%%") && !name.contains("`")
+        #expect(plan.warnings.map(\.kind) == (wikiWritable ? [] : [.cannotKeepLink]), "\(name)")
+        try await fx.perform(plan)
+        let note = try #require(try await fx.index.note(atPath: name))
+        let links = try await fx.index.backlinks(to: note.id)
+        // The Markdown links always point to the renamed note; the wikilink only when the name can be written in one.
+        #expect(links.map(\.link.kind).filter { $0 == .markdown }.count == 2, "\(name)")
+        #expect(links.map(\.link.target).allSatisfy { $0 == name || $0 == "Old" || $0 + ".md" == name }, "\(name)")
+        let text = try fx.text("Other.md")
+        #expect(
+            !text.contains("&amp;") || name.contains("&amp;") == false || text.contains("%26amp;"), "\(name): \(text)")
+        #expect(text.contains("%%") && text.hasSuffix("%% c %%\n"), "\(name)")
     }
 }

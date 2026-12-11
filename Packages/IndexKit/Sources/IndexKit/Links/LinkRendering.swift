@@ -110,7 +110,9 @@ enum LinkRendering {
 
     /// `|`, `#`, `[` and `]` end or break a wikilink; a name with them cannot be written in one.
     private static func isWritableInWikilink(_ path: String) -> Bool {
-        !path.isEmpty && !path.unicodeScalars.contains { "|#[]\n\r".unicodeScalars.contains($0) }
+        // `%%` would start or end a comment, a backtick may pair with another one into a code span.
+        !path.isEmpty && !path.contains("%%") && !path.contains("`")
+            && !path.unicodeScalars.contains { "|#[]\n\r".unicodeScalars.contains($0) }
     }
 
     /// The path from a folder to a file: `..` for each step up, then down.
@@ -125,8 +127,8 @@ enum LinkRendering {
     /// outside ASCII when the destination was written that way.
     private static func encode(_ path: String, written: String, inAngleBrackets: Bool) -> String {
         let encodesNonASCII = hasEncodedNonASCII(written)
-        // `%`, `#`, `|`, `<`, `>`, `\` and line breaks.
-        let alwaysEncoded: Set<UInt32> = [0x25, 0x23, 0x7C, 0x3C, 0x3E, 0x5C, 0x0A, 0x0D]
+        // `%`, `#`, `|`, `<`, `>`, `\`, `&` (an HTML entity), a backtick and line breaks.
+        let alwaysEncoded: Set<UInt32> = [0x25, 0x23, 0x7C, 0x3C, 0x3E, 0x5C, 0x26, 0x60, 0x0A, 0x0D]
         let encodedOutsideBrackets: Set<UInt32> = [0x20, 0x28, 0x29, 0x5B, 0x5D, 0x22, 0x3F, 0x09]
         var result = ""
         for scalar in path.unicodeScalars {
