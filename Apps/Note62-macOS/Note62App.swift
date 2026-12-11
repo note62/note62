@@ -16,6 +16,7 @@ import ViewsKit
 @main
 struct Note62App: App {
     @State private var appearance = AppearanceSetup.makeModel()
+    @State private var activeSync = ActiveSync()
     @State private var taskNotifications = TaskNotificationSetup.makeService()
     @State private var agentSettings = AgentSetup.makeSettings()
 
@@ -23,6 +24,7 @@ struct Note62App: App {
         WindowGroup(id: WindowID.main) {
             RootView()
                 .environment(appearance)
+                .environment(activeSync)
                 .environment(taskNotifications)
                 .environment(agentSettings)
         }
@@ -31,6 +33,7 @@ struct Note62App: App {
         Settings {
             SettingsView()
                 .environment(appearance)
+                .environment(activeSync)
                 .environment(taskNotifications)
                 .environment(agentSettings)
         }
