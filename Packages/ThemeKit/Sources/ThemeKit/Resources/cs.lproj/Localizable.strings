@@ -16,6 +16,7 @@
 "package.error.fileTooLarge" = "Soubor %@ v archivu je příliš velký.";
 "package.error.unpackedTooLarge" = "Rozbalený archiv by byl příliš velký.";
 "package.error.suspiciousCompression" = "Soubor %@ je podezřele silně komprimovaný.";
+"package.error.corrupted" = "Obsah \"%@\" neodpovídá kontrolnímu součtu, archiv je poškozený.";
 "package.error.missingThemeFile" = "Archiv neobsahuje soubor theme.json.";
 "package.error.invalidTheme" = "Téma v archivu není platné:";
 "package.error.idCollision" = "Téma s identifikátorem %@ už je nainstalované.";

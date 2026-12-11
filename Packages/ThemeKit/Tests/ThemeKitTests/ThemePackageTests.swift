@@ -264,6 +264,26 @@ private func expectError(
     }
 }
 
+@Test func rejectsAnEntryWhoseChecksumDoesNotMatch() throws {
+    // The content is changed to another valid theme (same length, id "mind"), but the stored CRC32 is not.
+    var zip = try makeZip([ZipEntry(path: "theme.json", data: themeJSON(id: "mine"))])
+    let range = try #require(zip.range(of: Data(#""id": "mine""#.utf8)))
+    zip.replaceSubrange(range, with: Data(#""id": "mind""#.utf8))
+    try expectError(.corruptedEntry("theme.json"), zip)
+}
+
+@Test func replacesAThemeWithTheIdPrevious() throws {
+    let target = try makeDirectory()
+    defer { try? FileManager.default.removeItem(at: target) }
+    _ = try ThemePackage.import(data: try makeZip([theme("previous")]), into: target)
+    let loaded = try ThemePackage.import(
+        data: try makeZip([theme("previous"), ZipEntry(path: "previous/preview.css", data: Data("a {}".utf8))]),
+        into: target, replacingExisting: true)
+    #expect(loaded.previewCSS == "a {}")
+    #expect(try ThemeLoader.load(directory: target.appendingPathComponent("previous")).previewCSS == "a {}")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: target.path) == ["previous"])
+}
+
 @Test func rejectsMissingThemeFileAndInvalidThemes() throws {
     try expectError(.missingThemeFile, try makeZip([ZipEntry(path: "mine/preview.css", data: Data("a {}".utf8))]))
     try expectError(.unreadableArchive, Data("not a zip".utf8))
@@ -325,8 +345,8 @@ private func expectError(
     let errors: [ThemePackageError] = [
         .unreadableArchive, .archiveTooLarge, .tooManyEntries, .unsafePath("../a"), .symbolicLink("a"),
         .unexpectedFile("a"), .duplicateEntry("a"), .fileTooLarge("a"), .unpackedTooLarge,
-        .suspiciousCompression("a"), .missingThemeFile, .invalidTheme(ThemeValidationError(message: "bad")),
-        .idCollision("a"), .reservedID("a"), .fileSystem("a"),
+        .suspiciousCompression("a"), .corruptedEntry("a"), .missingThemeFile,
+        .invalidTheme(ThemeValidationError(message: "bad")), .idCollision("a"), .reservedID("a"), .fileSystem("a"),
     ]
     for error in errors {
         for language in ["cs", "en"] {

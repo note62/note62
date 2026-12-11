@@ -16,6 +16,7 @@
 "package.error.fileTooLarge" = "The file %@ in the archive is too large.";
 "package.error.unpackedTooLarge" = "The unpacked archive would be too large.";
 "package.error.suspiciousCompression" = "The file %@ is suspiciously strongly compressed.";
+"package.error.corrupted" = "The content of \"%@\" does not match its checksum; the archive is corrupted.";
 "package.error.missingThemeFile" = "The archive does not contain theme.json.";
 "package.error.invalidTheme" = "The theme in the archive is not valid:";
 "package.error.idCollision" = "A theme with the id %@ is already installed.";

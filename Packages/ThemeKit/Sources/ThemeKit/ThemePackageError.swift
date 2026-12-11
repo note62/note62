@@ -23,6 +23,8 @@ public enum ThemePackageError: Error, Sendable, Equatable, CustomStringConvertib
     case unpackedTooLarge
     /// An entry that is compressed suspiciously well (a zip bomb).
     case suspiciousCompression(String)
+    /// The unpacked content of an entry does not match its stored CRC32 checksum (a corrupted archive).
+    case corruptedEntry(String)
     /// The archive has no `theme.json`.
     case missingThemeFile
     /// `theme.json` or `preview.css` is not valid; the issues are listed.
@@ -37,6 +39,7 @@ public enum ThemePackageError: Error, Sendable, Equatable, CustomStringConvertib
     public var description: String { localizedDescription(languages: ["en"]) }
 
     /// The message in the first of `languages` the package is translated into, otherwise English.
+    // swiftlint:disable:next cyclomatic_complexity
     public func localizedDescription(languages: [String] = Locale.preferredLanguages) -> String {
         func text(_ key: String, _ arguments: [String] = []) -> String {
             let format = ThemeText.lookup("package.error." + key, languages: languages)
@@ -44,6 +47,7 @@ public enum ThemePackageError: Error, Sendable, Equatable, CustomStringConvertib
         }
         switch self {
         case .unreadableArchive: return text("unreadable")
+        case .corruptedEntry(let path): return text("corrupted", [path])
         case .archiveTooLarge: return text("archiveTooLarge")
         case .tooManyEntries: return text("tooManyEntries")
         case .unsafePath(let path): return text("unsafePath", [path])

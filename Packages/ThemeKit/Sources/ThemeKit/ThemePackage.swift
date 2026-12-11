@@ -122,7 +122,10 @@ public enum ThemePackage {
             if exists {
                 // Portable replacement (replaceItemAt fails on Linux for a non-empty folder): move the old one
                 // aside, move the new one in, delete the old one; on failure put the old one back.
-                let aside = staging.appendingPathComponent("previous")
+                // A separate directory, so the name cannot collide with the prepared `<id>` folder (id `previous`).
+                let asideDirectory = staging.appendingPathComponent("replaced-" + UUID().uuidString)
+                try fileManager.createDirectory(at: asideDirectory, withIntermediateDirectories: false)
+                let aside = asideDirectory.appendingPathComponent("old")
                 try fileManager.moveItem(at: destination, to: aside)
                 do {
                     try fileManager.moveItem(at: prepared, to: destination)
@@ -213,7 +216,7 @@ public enum ThemePackage {
         var failure: ThemePackageError?
         let budget = maxUnpackedSize - total
         do {
-            _ = try archive.extract(entry) { chunk in
+            let checksum = try archive.extract(entry) { chunk in
                 // The real size counts, not the one in the header.
                 if content.count + chunk.count > limit {
                     failure = .fileTooLarge(path)
@@ -223,6 +226,10 @@ public enum ThemePackage {
                 if failure != nil { throw CancellationError() }
                 content.append(chunk)
             }
+            // ZIPFoundation returns the computed checksum but does not compare it with the stored one.
+            guard checksum == entry.checksum else { throw ThemePackageError.corruptedEntry(path) }
+        } catch let error as ThemePackageError {
+            throw error
         } catch {
             throw failure ?? .unreadableArchive
         }
