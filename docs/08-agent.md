@@ -44,7 +44,7 @@ Implementace je v `Packages/AgentKit/Sources/AgentKit/ACP`, bez UI, na macOS, iO
 
 Logika je v `AgentPanelModel` (SharedUI) nad `ACPClient`, aplikace kreslí jen karty. Model nic z ACP neduplikuje.
 
-- **Výběr agenta:** hlavička panelu nabízí přímé API a ACP agenty z Nastavení › Agent; výchozí agenta určuje nastavení. Přepnutí ukončí konverzaci (agenti si ji nesdílejí) a zastaví proces agenta. Agent se spouští při první zprávě (`initialize`, `session/new` s kořenem vaultu), další zprávy jedou ve stejné relaci.
+- **Výběr agenta:** hlavička panelu nabízí poskytovatele přímého API (Claude, OpenAI, Gemini, Ollama, Apple v zařízení) a ACP agenty z Nastavení › Agent; výchozí agenta určuje nastavení. Přepnutí ukončí konverzaci (agenti si ji nesdílejí) a zastaví proces agenta. Agent se spouští při první zprávě (`initialize`, `session/new` s kořenem vaultu), další zprávy jedou ve stejné relaci.
 - **Konverzace:** streamovaný text, plán (agent ho posílá celý, karta se přepisuje), karty volání nástrojů (název, stav, krátký výsledek; text je od agenta, ukazuje se tak, jak je). Myšlenky agenta se nezobrazují.
 - **`session/request_permission`:** karta s volbami, které agent nabídl (povolit jednou, vždy, zamítnout). Vybraná volba jde agentovi beze změny, zavření nebo zrušení tahu je `cancelled`, nikdy souhlas.
 - **`fs/write_text_file`:** karta „Návrh úpravy“ s diffem a Schválit / Zamítnout přes `ProposalStore` klienta; agent čeká na rozhodnutí. Zrušení tahu a pád agenta čekající návrhy zamítne.
@@ -126,6 +126,9 @@ Stejné rozhraní `AgentProvider`, jen HTTP přes `HTTPTransport`, bez SDK. Spol
 
 - **Veřejné API pro nastavení:** `ProviderKind` (název, výchozí model, `knownModels`, výchozí endpoint, účet klíče v `SecretStore`, `requiresAPIKey`), `ProviderSettings` (`Codable`: druh, model, volitelný endpoint) a `ProviderCatalog.makeProvider(_:secrets:)`. Modely nainstalované v Ollamě vrátí `ProviderCatalog.installedOllamaModels(baseURL:)`. Uživatel může zadat i jiné ID modelu, než nabízí `knownModels`.
 - **Bezpečnost** stejně jako u Claude (#53): endpoint musí být HTTPS; HTTP jen pro loopback (`localhost` i s koncovou tečkou, `::1`, tečkové čtveřice `127.0.0.0/8`; zkrácené `127.1`, `0.0.0.0` a IPv4-mapped IPv6 ne), v URL nesmí být jméno a heslo; přesměrování se nenásleduje (3xx je chyba, žádný druhý požadavek) a klíč se z chyb maže. Ollama na jiném než loopback hostu tedy musí běžet za HTTPS.
+- **Výběr poskytovatele v aplikaci (F7-5b, `SharedUI`):** `ProviderChoice` je Claude, OpenAI, Gemini, Ollama a Apple (v zařízení). Nastavení › Agent má volbu výchozího poskytovatele (`AgentSettings.provider`) a pro vybraného klíč (jen Keychain, účet z `ProviderKind.apiKeyAccount`, `AgentSettingsModel.saveKey(_:for:)`; klíč se nikdy neukládá do nastavení ani se nelogují), model (`AgentSettings.model` pro Claude, `providerModels` pro ostatní; prázdné pole znamená výchozí model poskytovatele, nabídka `knownModels` a vlastní ID) a u Ollamy adresu. Adresa Ollamy smí být jen loopback (`ProviderCatalog.isValidOllamaEndpoint`, stejná kontrola jako `ProviderSupport`), jinak ji nastavení odmítne. Ollama a Apple jsou v nabídce označené lokalizovaným „místní“ (`ProviderKind.isLocal`; název `displayName` je jen značka a nepřekládá se). Ollama klíč nevyžaduje.
+- **Panel:** hlavička nabízí poskytovatele přímého API vedle ACP agentů (`AgentPanelModel.provider`, `selectProvider`); výchozí je poskytovatel z nastavení a dokud ho uživatel v panelu neřekl jinak, panel následuje jeho změnu v nastavení. Přepnutí ukončí konverzaci. Poskytovatele staví `AgentPanelModel.ProviderBuilder` (výchozí `ProviderSelection.makeRemoteProvider`); pro Apple (v zařízení) výchozí sestavení poskytovatele nemá a panel ukáže „Poskytovatel není dostupný“. Poskytovatele pro Apple dodá aplikace přes `providerBuilder` (balíček `IntelligenceKit`, #124).
+- **Záložní poskytovatel rychlých akcí** je poskytovatel vybraný v nastavení: `AgentSettingsModel.makeSelectedProvider()` (`makeProvider(for:)`) vrátí poskytovatele přímého API a pro Apple (v zařízení) `nil`.
 - **GitHub Models** se nepodporuje: služba byla 30. 7. 2026 zrušena ([oznámení](https://github.blog/changelog/2026-07-30-github-models-is-now-retired/)).
 - **Limity:** stream delší než 16 MiB je chyba `malformedResponse` (chrání paměť před nekonečným nebo nepřátelským proudem); `delta.refusal` u OpenAI je text odpovědi s koncem `refusal`.
 - **Chování** je stejné jako u Claude: 429, 5xx a ztracené spojení se opakují, dokud se nic nedoručilo (pauza podle `retry-after`); přerušený stream je `malformedResponse`; nástroje, návrhy úprav, vyloučené složky a zamčené poznámky řeší `AgentSession` nezávisle na poskytovateli.
@@ -138,7 +141,7 @@ Poskytovatel „Apple (v zařízení)“ přes framework Foundation Models: zdar
 
 ## Panel agenta
 
-- Výběr agenta: „Claude Code · ACP · lokálně“, „Claude Sonnet · API“, „Codex · vzdáleně (vlastní server)“.
+- Výběr agenta: „Claude Code · ACP · lokálně“, „Claude Sonnet · API“, „Ollama · API · místní“, „Codex · vzdáleně (vlastní server)“.
 - Kontext: aktuální poznámka je připojená automaticky (lze odepnout), přidání dalších přes `@` nebo přetažením z levého panelu, výběr textu jde jako citace.
 - Rychlé akce nad výběrem: shrnout, přeložit, opravit pravopis, převést na úkoly, vysvětlit. Výchozí poskytovatel pro ně je AI v zařízení, pokud je dostupná.
 - Návrh úpravy: diff po řádcích (zelená/červená), možnost schválit jen část (po blocích – návrh pro pozdější verzi), upravit návrh ručně před schválením.

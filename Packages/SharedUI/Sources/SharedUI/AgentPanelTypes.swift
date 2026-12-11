@@ -109,6 +109,8 @@ public enum AgentAvailability: Equatable, Sendable {
     case acpAgentMissing
     /// There is no usable API key: the panel asks for one in the settings.
     case needsAPIKey
+    /// The chosen provider does not exist in this build (the model of the device without its package).
+    case providerUnavailable(ProviderChoice)
     /// The search index of the vault is not ready (the tools need it).
     case needsIndex
 }

@@ -13,6 +13,11 @@ public final class AgentPanelModel {
     /// Makes the provider for a model ID. It is asked for every request, so a model changed in the settings
     /// applies to the next message without ending the conversation.
     public typealias ProviderFactory = @Sendable (_ model: String, _ secrets: any SecretStore) -> any AgentProvider
+    /// Makes the provider of a choice (with the model and the address of the settings); `nil` when the build has
+    /// none (the model of the device without `IntelligenceKit`). It is asked for every request, like
+    /// ``ProviderFactory``.
+    public typealias ProviderBuilder =
+        @Sendable (_ selection: ProviderSelection, _ secrets: any SecretStore) -> (any AgentProvider)?
 
     public internal(set) var entries: [AgentChatEntry] = []
     /// What is typed in the composer.
@@ -25,6 +30,8 @@ public final class AgentPanelModel {
 
     /// Which agent the conversation talks to: the direct API or an ACP agent of the settings.
     public internal(set) var backend: AgentBackend
+    /// The provider of the direct API (used while `backend` is `.api`). It starts as the one of the settings.
+    public internal(set) var provider: ProviderChoice
 
     @ObservationIgnored let vault: Vault
     @ObservationIgnored private let indexProvider: @MainActor () -> VaultIndex?
@@ -36,8 +43,10 @@ public final class AgentPanelModel {
     @ObservationIgnored let acpMCPServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
     @ObservationIgnored var acp = ACPState()
     @ObservationIgnored private var changesTask: Task<Void, Never>?
-    @ObservationIgnored private let makeProvider: ProviderFactory
-    @ObservationIgnored private let modelBox: ModelBox
+    @ObservationIgnored private let makeProvider: ProviderBuilder
+    @ObservationIgnored private let selectionBox: SelectionBox
+    /// The user picked a provider in this panel, so a change of the default in the settings does not move it.
+    @ObservationIgnored private var providerChosenHere = false
 
     @ObservationIgnored private var built: Built?
     @ObservationIgnored var runTask: Task<Void, Never>?
@@ -70,7 +79,10 @@ public final class AgentPanelModel {
     ///   - willSend: runs before a message is sent (`path` is `nil`) and before a proposal for `path` is approved:
     ///     the open note is written and it returns whether the file is now what the editor shows (the agent and the
     ///     check of the proposal read the file). Nothing happens when it returns `false`.
-    ///   - providerFactory: how the provider is made; the default is the Claude API with the key of the settings.
+    ///   - providerFactory: how the Claude provider is made; the default is the Claude API with the key of the
+    ///     settings.
+    ///   - providerBuilder: how the provider of any choice is made (it wins over `providerFactory`); the default
+    ///     builds the providers of the direct API and has none for the model of the device.
     ///   - acpLauncher: how an ACP agent is started; the default starts a process (a Mac outside the sandbox).
     ///   - isSandboxed: the build runs in the App Sandbox and cannot start agents (ADR 0004).
     ///   - mcpServers: the MCP servers handed to the agent in `session/new` (the MCP server of Note62, docs/08); it gets the capabilities the agent
@@ -81,7 +93,7 @@ public final class AgentPanelModel {
         vault: Vault, settings: AgentSettingsModel, indexProvider: @escaping @MainActor () -> VaultIndex?,
         context: @escaping @MainActor () -> AgentComposerContext = { AgentComposerContext() },
         willSend: @escaping @MainActor (_ path: String?) -> Bool = { _ in true },
-        providerFactory: ProviderFactory? = nil,
+        providerFactory: ProviderFactory? = nil, providerBuilder: ProviderBuilder? = nil,
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system,
         isSandboxed: Bool = ACPSupport.isSandboxed,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] },
@@ -93,10 +105,14 @@ public final class AgentPanelModel {
         contextSource = context
         self.willSend = willSend
         makeProvider =
-            providerFactory ?? { model, secrets in
-                ClaudeProvider(configuration: ClaudeConfiguration(model: model), secrets: secrets)
+            providerBuilder ?? { selection, secrets in
+                if selection.choice == .anthropic, let providerFactory {
+                    return providerFactory(selection.model ?? ClaudeConfiguration.defaultModel, secrets)
+                }
+                return selection.makeRemoteProvider(secrets: secrets)
             }
-        modelBox = ModelBox(settings.settings.model)
+        provider = settings.settings.provider
+        selectionBox = SelectionBox(settings.selection(for: settings.settings.provider))
         self.acpLauncher = acpLauncher
         self.isSandboxed = isSandboxed
         acpMCPServers = mcpServers
@@ -149,9 +165,17 @@ public final class AgentPanelModel {
             if settings.acpAgent(id) == nil { return .acpAgentMissing }
             return isSandboxed ? .acpSandboxed : .ready
         }
-        switch settings.keyState {
-        case .missing, .unavailable: return .needsAPIKey
-        case .unknown, .stored: break
+        guard let kind = provider.kind else {
+            // The model of the device has no key; it only has to exist in this build.
+            let selection = settings.selection(for: provider)
+            guard makeProvider(selection, settings.secrets) != nil else { return .providerUnavailable(provider) }
+            return indexProvider() == nil ? .needsIndex : .ready
+        }
+        if kind.requiresAPIKey {
+            switch settings.keyState(for: kind) {
+            case .missing, .unavailable: return .needsAPIKey
+            case .unknown, .stored: break
+            }
         }
         return indexProvider() == nil ? .needsIndex : .ready
     }
@@ -241,7 +265,12 @@ public final class AgentPanelModel {
     /// Makes the settings take effect: a changed list of excluded folders starts a new conversation, because the
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
-        modelBox.value = settings.settings.model
+        if !providerChosenHere, provider != settings.settings.provider, backend == .api {
+            // The default changed in the settings and nobody chose here: the panel follows it.
+            provider = settings.settings.provider
+            resetConversation(notice: nil)
+        }
+        selectionBox.value = settings.selection(for: provider)
         if case .acp(let id) = backend, settings.acpAgent(id) == nil {
             // The agent was removed: its conversation is gone with it, the panel is back at the API.
             backend = .api
@@ -256,6 +285,18 @@ public final class AgentPanelModel {
         if built.excludedFolders != settings.settings.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
         }
+    }
+
+    /// Chooses the provider of the direct API and switches to it. The conversation ends (the providers do not
+    /// share it) and the next message starts a new one.
+    public func selectProvider(_ choice: ProviderChoice) {
+        providerChosenHere = true
+        guard choice != provider || backend != .api else { return }
+        resetConversation(notice: nil)
+        backend = .api
+        provider = choice
+        selectionBox.value = settings.selection(for: choice)
+        if let kind = choice.kind { Task { await settings.refreshKey(for: kind) } }
     }
 
     func resetConversation(notice: AgentNotice?) {
@@ -296,7 +337,7 @@ public final class AgentPanelModel {
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let configuration = VaultToolsConfiguration(
             vault: vault, index: index, proposals: proposals, excludedFolders: excluded)
-        let provider = LiveProvider(box: modelBox, secrets: settings.secrets, make: makeProvider)
+        let provider = LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
         let session = AgentSession(
             provider: provider, tools: vaultTools(configuration), proposals: proposals, access: configuration.access)
         built = Built(session: session, proposals: proposals, excludedFolders: excluded, index: index)
@@ -333,7 +374,7 @@ public final class AgentPanelModel {
             return
         }
         let failure = AgentFailure(error)
-        if failure == .missingAPIKey { Task { await settings.refreshKey() } }
+        if failure == .missingAPIKey, let kind = provider.kind { Task { await settings.refreshKey(for: kind) } }
         append(.failure(failure))
     }
 
@@ -468,29 +509,34 @@ public final class AgentPanelModel {
     }
 }
 
-/// The model ID the provider uses, readable from the provider's task.
-private final class ModelBox: @unchecked Sendable {
+/// The provider and model the requests use, readable from the provider's task.
+private final class SelectionBox: @unchecked Sendable {
     private let lock = NSLock()
-    private var current: String
+    private var current: ProviderSelection
 
-    init(_ value: String) { current = value }
+    init(_ value: ProviderSelection) { current = value }
 
-    var value: String {
+    var value: ProviderSelection {
         get { lock.withLock { current } }
         set { lock.withLock { current = newValue } }
     }
 }
 
-/// A provider that makes the real one for every request, with the model that is chosen at that moment.
+/// A provider that makes the real one for every request, with the choice that is made at that moment.
 private struct LiveProvider: AgentProvider {
-    let box: ModelBox
+    let box: SelectionBox
     let secrets: any SecretStore
-    let make: AgentPanelModel.ProviderFactory
+    let make: AgentPanelModel.ProviderBuilder
 
-    var id: String { "anthropic" }
+    var id: String { box.value.choice.rawValue }
 
     func respond(to request: ProviderRequest) -> AsyncThrowingStream<ProviderEvent, any Error> {
-        make(box.value, secrets).respond(to: request)
+        guard let provider = make(box.value, secrets) else {
+            return AsyncThrowingStream {
+                $0.finish(throwing: AgentError.malformedResponse("The provider is not available."))
+            }
+        }
+        return provider.respond(to: request)
     }
 }
 
@@ -498,6 +544,7 @@ extension AgentPanelModel {
     /// A model for a vault window: the open note and its selection come from the session.
     public convenience init(
         session: VaultSession, settings: AgentSettingsModel, providerFactory: ProviderFactory? = nil,
+        providerBuilder: ProviderBuilder? = nil,
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system, isSandboxed: Bool = ACPSupport.isSandboxed,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] }
     ) {
@@ -517,7 +564,7 @@ extension AgentPanelModel {
                 guard let note = session?.openNote, path == nil || note.path == path else { return true }
                 note.flushNow()
                 return !note.isDirty
-            }, providerFactory: providerFactory, acpLauncher: acpLauncher, isSandboxed: isSandboxed,
-            mcpServers: mcpServers, vaultChanges: session.changes())
+            }, providerFactory: providerFactory, providerBuilder: providerBuilder, acpLauncher: acpLauncher,
+            isSandboxed: isSandboxed, mcpServers: mcpServers, vaultChanges: session.changes())
     }
 }

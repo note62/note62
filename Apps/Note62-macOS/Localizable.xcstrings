@@ -17,6 +17,38 @@
         }
       }
     },
+    "%@ API": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ API"
+          }
+        }
+      }
+    },
+    "%@ is not available in this build or on this Mac. Choose another provider.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ není v tomto sestavení nebo na tomto Macu dostupný. Vyberte jiného poskytovatele."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is not available in this build or on this Mac. Choose another provider."
+          }
+        }
+      }
+    },
     "%@ · ACP": {
       "localizations": {
         "cs": {
@@ -61,6 +93,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · API"
+          }
+        }
+      }
+    },
+    "%@ · API · local": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · API · místní"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · API · local"
+          }
+        }
+      }
+    },
+    "%@ · local": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · místní"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · local"
           }
         }
       }
@@ -665,6 +729,38 @@
         }
       }
     },
+    "Agents": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents"
+          }
+        }
+      }
+    },
+    "AI Provider": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poskytovatel AI"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Provider"
+          }
+        }
+      }
+    },
     "API": {
       "localizations": {
         "cs": {
@@ -1077,6 +1173,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Appearance: Light"
+          }
+        }
+      }
+    },
+    "Apple (on this device)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple (v zařízení)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple (on this device)"
           }
         }
       }
@@ -2325,6 +2437,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Detach the selection"
+          }
+        }
+      }
+    },
+    "Direct API": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přímé API"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct API"
           }
         }
       }
@@ -4313,6 +4441,22 @@
         }
       }
     },
+    "No key stored (optional)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč není uložen (volitelný)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No key stored (optional)"
+          }
+        }
+      }
+    },
     "No Priority": {
       "localizations": {
         "cs": {
@@ -4905,6 +5049,38 @@
         }
       }
     },
+    "Ollama Address": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa Ollamy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama Address"
+          }
+        }
+      }
+    },
+    "Ollama runs on this Mac, so only a loopback address is accepted. An empty field brings the default back.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama běží na tomto Macu, proto se přijímá jen adresa smyčky (loopback). Prázdné pole vrátí výchozí adresu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama runs on this Mac, so only a loopback address is accepted. An empty field brings the default back."
+          }
+        }
+      }
+    },
     "One per line, NAME=value. Not for secrets: use the fields below.": {
       "localizations": {
         "cs": {
@@ -4917,6 +5093,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "One per line, NAME=value. Not for secrets: use the fields below."
+          }
+        }
+      }
+    },
+    "Only an address on this Mac is accepted (localhost or 127.0.0.1).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přijímá se jen adresa na tomto Macu (localhost nebo 127.0.0.1)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only an address on this Mac is accepted (localhost or 127.0.0.1)."
           }
         }
       }
@@ -5541,6 +5733,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protection against concurrent writes: yes"
+          }
+        }
+      }
+    },
+    "Provider": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poskytovatel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Provider"
           }
         }
       }
@@ -7337,6 +7545,22 @@
         }
       }
     },
+    "The agent talks to %@ through its API. Your key is kept in the Keychain and is never written to a file.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent komunikuje s poskytovatelem %@ přes jeho API. Klíč zůstává v Klíčence a nikdy se nezapisuje do souboru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent talks to %@ through its API. Your key is kept in the Keychain and is never written to a file."
+          }
+        }
+      }
+    },
     "The API answered with an error (%lld): %@": {
       "localizations": {
         "cs": {
@@ -7349,6 +7573,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The API answered with an error (%lld): %@"
+          }
+        }
+      }
+    },
+    "The default model of the provider is used when the field is empty. Another model ID can be typed. It applies to the next message.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Když je pole prázdné, použije se výchozí model poskytovatele. Jde zadat i jiné ID modelu. Platí od další zprávy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The default model of the provider is used when the field is empty. Another model ID can be typed. It applies to the next message."
+          }
+        }
+      }
+    },
+    "The key is kept only in the Keychain of this Mac. It is never written to a file or a log, and it is sent only to the API of this provider.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč zůstává jen v Klíčence tohoto Macu. Nikdy se nezapisuje do souboru ani do logu a posílá se jen na API tohoto poskytovatele."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key is kept only in the Keychain of this Mac. It is never written to a file or a log, and it is sent only to the API of this provider."
           }
         }
       }
@@ -8457,6 +8713,22 @@
         }
       }
     },
+    "The provider a new conversation starts with. The agent panel can switch to another one for a single conversation.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poskytovatel, kterým začíná nová konverzace. Panel agenta může pro jednu konverzaci přepnout na jiného."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The provider a new conversation starts with. The agent panel can switch to another one for a single conversation."
+          }
+        }
+      }
+    },
     "The recovery key is not valid. Check all 24 words.": {
       "localizations": {
         "cs": {
@@ -8949,6 +9221,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This note is locked."
+          }
+        }
+      }
+    },
+    "This provider is not available": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poskytovatel není dostupný"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This provider is not available"
           }
         }
       }

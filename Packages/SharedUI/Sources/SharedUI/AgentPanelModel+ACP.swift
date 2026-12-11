@@ -86,6 +86,12 @@ extension AgentPanelModel {
         [.api] + settings.settings.acpAgents.map { .acp($0.id) }
     }
 
+    /// The providers of the direct API the header offers.
+    public var providerChoices: [ProviderChoice] { ProviderChoice.allCases }
+
+    /// The ACP agents of the settings the header offers.
+    public var acpChoices: [AgentBackend] { settings.settings.acpAgents.map { .acp($0.id) } }
+
     /// Switches to another agent. The conversation ends (the agents do not share it) and the next message starts a
     /// new one with the chosen agent.
     public func selectBackend(_ new: AgentBackend) {
