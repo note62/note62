@@ -270,7 +270,7 @@ import VaultKit
 
     @Test func tenThousandNotesProduceRowsQuickly() async throws {
         let folder = try TempFolder()
-        for index in 0..<10_000 { try folder.write("Folder \(index % 100)/Note \(index).md", "x") }
+        try await folder.writeMany(10_000) { "Folder \($0 % 100)/Note \($0).md" }
         let clock = ContinuousClock()
         let session = try await makeSession(folder)
         defer { session.stop() }
