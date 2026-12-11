@@ -232,7 +232,14 @@ public indirect enum ViewValue: Sendable, Hashable {
         case (.bool(let a), .bool(let b)): return a == b ? 0 : (!a ? -1 : 1)
         case (.list(let a), .list(let b)):
             for (x, y) in zip(a, b) {
-                let result = x.isEmpty || y.isEmpty ? 0 : order(x, y)
+                // An empty element is after every other one, as an empty value is in a sort: a total order.
+                let result: Int
+                switch (x.isEmpty, y.isEmpty) {
+                case (true, true): result = 0
+                case (true, false): result = 1
+                case (false, true): result = -1
+                default: result = order(x, y)
+                }
                 if result != 0 { return result }
             }
             return a.count < b.count ? -1 : (a.count > b.count ? 1 : 0)

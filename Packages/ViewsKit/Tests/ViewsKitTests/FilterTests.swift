@@ -115,4 +115,12 @@ import Testing
         #expect(!note(.number(2), .text("xyz")))
         #expect(!note(.number(1), .text("abc")))
     }
+
+    @Test func relationalTextFiltersAgreeWithEquality() {
+        let stored = ViewValue.text("DONE")
+        #expect(matches(.equals("done"), stored))
+        #expect(!matches(.less("done"), stored) && !matches(.greater("done"), stored))
+        #expect(matches(.lessOrEqual("done"), stored) && matches(.greaterOrEqual("done"), stored))
+        #expect(matches(.less("zebra"), stored) && matches(.greater("alpha"), stored))
+    }
 }

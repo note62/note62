@@ -133,4 +133,13 @@ import Testing
         #expect(sorted.first == .number(1))
         #expect(sorted.count == 5)
     }
+
+    @Test func listsWithEmptyElementsHaveATotalOrder() {
+        let a = ViewValue.list([.number(0), .number(2)])
+        let b = ViewValue.list([.number(1), .number(0)])
+        let gap = ViewValue.list([.empty, .number(1)])
+        #expect(ViewValue.order(a, b) < 0 && ViewValue.order(b, gap) < 0 && ViewValue.order(a, gap) < 0)
+        #expect(ViewValue.order(gap, a) > 0 && ViewValue.order(gap, b) > 0)
+        #expect(ViewValue.order(gap, gap) == 0)
+    }
 }

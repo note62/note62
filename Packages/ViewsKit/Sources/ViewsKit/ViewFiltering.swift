@@ -96,7 +96,10 @@ extension ViewFilter {
             return stored < wanted ? -1 : (stored > wanted ? 1 : 0)
         case .text(let text):
             if text.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
-            return ViewValue.compareText(text, raw)
+            // Equal without regard to case is equal here (the scalar tie-breaker of the sort order would make
+            // `status = done` and `status < done` both true for `DONE`).
+            let (a, b) = (fold(text), fold(raw))
+            return a == b ? 0 : ViewValue.compareText(a, b)
         case .list: return nil
         }
     }
