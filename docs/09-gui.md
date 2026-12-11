@@ -41,26 +41,45 @@ Přepínatelné záložky: **Agent**, **Zpětné odkazy**, **Osnova**, **Vlastno
 
 ### Rychlé otevření a hledání
 
-- **⌘O Rychlé otevření:** fuzzy hledání názvů a aliasů, nedávné nahoře. Enter otevře, ⌘Enter otevře v nové kartě, když nic neodpovídá, Enter vytvoří novou poznámku.
-- **⌘K / ⌘⇧F Hledání ve vaultu:** fulltext přes FTS5 s operátory `tag:`, `path:`, `task:`, uvozovky pro frázi. Výsledky s úryvky, živý náhled.
+- **⌘O Rychlé otevření:** fuzzy hledání názvů a aliasů, nedávné nahoře. Enter otevře v aktivní kartě, ⌘Enter otevře v nové kartě (poznámka, kterou už má otevřenou nějaká karta, se jen aktivuje), když nic neodpovídá, Enter vytvoří novou poznámku.
+- **⌘K Hledání ve vaultu:** fulltext přes FTS5 s operátory `tag:`, `path:`, `task:`, uvozovky pro frázi. Výsledky s úryvky. Enter otevře poznámku na řádku prvního výskytu.
 - **⌘⇧P Paleta příkazů:** všechny příkazy aplikace s jejich zkratkami.
+
+Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteView`) jsou plovoucí okna přes hlavní okno, logika je ve view modelech v `SharedUI` (`QuickOpenModel`, `VaultSearchModel`, `CommandPaletteModel`).
+
+- **Index:** `VaultSession` otevře `IndexKit` pro vault na pozadí hned po prvním skenu stromu (databáze v `Application Support/Note62/<vaultID>/index/`, ne ve vaultu) a pak ho udržuje z událostí watcheru. Rychlé otevření funguje hned ze stromu, názvy a aliasy z indexu se doplní, jakmile je index hotový. Hledání ve vaultu čeká na index (v levém panelu a v panelu hledání se ukáže „Indexuji…“).
+- **Rychlé otevření:** každé slovo dotazu se musí shodovat (podřetězec nebo písmena za sebou) s názvem, aliasem nebo cestou, bez ohledu na velikost písmen a diakritiku. Pořadí: přesný název, začátek názvu, začátek slova, ostatní; nedávno otevřené poznámky (pamatují se pro každý vault) mají malý náskok a při prázdném dotazu jsou nahoře. Když nic nevyhovuje, Enter vytvoří poznámku s názvem podle dotazu ve složce vybrané položky.
+- **Hledání:** operátory `tag:` a `path:` zužují výsledky (samotné operátory vypíšou odpovídající poznámky), `task:` zatím chybí. Řádek výskytu se určuje při otevření z textu poznámky (první řádek s nejvíce slovy dotazu), editor ho označí a odroluje na něj.
+- **Paleta příkazů:** příkazy, které jdou v daném okamžiku spustit, s jejich zkratkami; naposledy použité nahoře. ⌘N (nová poznámka) vytvoří „Bez názvu“ ve složce vybrané položky.
+- Zatím chybí: ⌘Enter v hledání ve vaultu (v rychlém otevření funguje), živý náhled výsledku hledání.
+
+![Hledání ve vaultu](screenshots/f2-4-hledani-ve-vaultu.jpg)
+![Rychlé otevření podle aliasu](screenshots/f2-4-rychle-otevreni.jpg)
+![Paleta příkazů](screenshots/f2-4-paleta-prikazu.jpg)
 
 ### Klávesové zkratky (výběr)
 
 | Zkratka | Akce |
 | --- | --- |
 | ⌘N / ⌘⇧N | nová poznámka / nové okno |
+| ⌘⇧O | otevřít složku s vaultem |
 | ⌘O | rychlé otevření |
 | ⌘K, ⌘⇧F | hledání ve vaultu |
+| ⇧⌘K | v editoru vložení odkazu (viz [03](03-editor.md)) |
 | ⌘⇧P | paleta příkazů |
 | ⌘D | dnešní denní poznámka |
+| ⌥⌘← / ⌥⌘→ | denní poznámka předchozího / dalšího dne |
 | ⌘E / ⌘⇧E | editor ↔ náhled / vedle sebe |
 | ⌘⇧A | panel agenta |
 | ⌘T / ⌘W | nová karta / zavřít kartu |
 | ⌃Tab | další karta |
 | ⌘[ / ⌘] | zpět / vpřed |
+| ⌥⌘O | osnova v pravém panelu |
+| ⌥⌘B | zpětné odkazy v pravém panelu |
+| ⌘-klik / ⌘⌥-klik na odkaz v editoru | otevře cíl / otevře cíl v nové kartě |
+| ⌘Z v levém panelu | vrátí poslední přejmenování nebo přesun s úpravou odkazů |
 | ⌘1–⌘6 | úroveň nadpisu (v editoru) |
-| ⌘P | tisk |
+| ⌘P | tisk (export do HTML a PDF je v menu Soubor) |
 | ⌘L | zamknout zamčené poznámky ([16](16-zamcene-poznamky.md)) |
 | ⌘⇧R | nahrát hlasovou poznámku |
 
@@ -103,6 +122,61 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 - Nový vault dostane ukázkovou poznámku „Vítej v Note62“ s ukázkou formátu (smazatelná).
 - Prázdný pohled úkolů: „Dnes nic nehoří“ + nápověda k `- [ ] … @datum`.
 
+## Střední část: editor a náhled (Mac)
+
+- Otevřená poznámka je `OpenNote` v `SharedUI`: drží `EditorSession`, ukládá přes `Vault.writeNote` (atomicky, mimo hlavní vlákno; 1 s po poslední úpravě, nejdéle po 10 s psaní) a při přepnutí poznámky, zavření okna, ukončení aplikace a při přechodu aplikace do pozadí zapisuje neuložené změny hned. ⌘S uloží ihned. V liště se ukáže „Ukládání…“ nebo „Neuloženo“ (po chybě zápisu se zápis opakuje).
+- Změna souboru na disku (watcher) se načte a sloučí do editoru, když nejsou neuložené změny; jinak se zobrazí dialog „Poznámka se změnila na disku“: *Ponechat moji verzi* (další uložení přepíše disk) nebo *Načíst z disku*. Ozvěna vlastního zápisu (soubor se při zápisu normalizuje) se za změnu nebere.
+- Přepínač Editor / Náhled / Vedle sebe je v liště, ⌘E přepíná editor ↔ náhled, ⌘⇧E vedle sebe. Editor zůstává v okně i v režimu Náhled (jen skrytý), aby se nezahodila historie zpět a neuložený text. Režim se pamatuje pro okno, ne pro kartu.
+- Náhled dostává text z editoru po každé úpravě (PreviewKit ho zpožďuje a posílá jen změny). Klik na kroužek úkolu přepne úkol v editoru jako uživatelskou úpravu (jde vrátit zpět), klik na odkaz otevře poznámku ve vaultu (cíl se hledá podle docs/02: přesná cesta, název souboru, nejbližší ve stromu; aliasy čekají na index), dvojklik přepne do editoru, externí odkazy jdou do prohlížeče.
+- Barvy obou částí, export a akcent aplikace určuje téma z ThemeKitu, viz „Témata (Mac)“ níže.
+- Zatím chybí synchronizace posunu v režimu Vedle sebe (EditorKit nevystavuje pozici posunu) a umístění kurzoru na řádek po dvojkliku v náhledu.
+
+### Témata (Mac)
+
+- `AppearanceModel` (`SharedUI`) drží volbu uživatele a z ní vyrobí `ActiveTheme` (téma, vzhled, akcent, hodnoty voleb, CSS). Volba je **na zařízení** (`UserDefaults`, jeden JSON), zvlášť od témat, takže aktualizace tématu ji nepřepíše. Téma pro konkrétní vault zatím není.
+- Okno Nastavení (⌘,, scéna `Settings`) má panel Vzhled: režim (podle systému / světlý / tmavý), téma pro světlý a pro tmavý režim (nabízí jen témata, která daný vzhled mají), akcent (výběr barvy, „Použít akcent tématu“), volby aktivního tématu (přepínač, posuvník, barva, výběr, složky jako seznam oddělený čárkami), seznam vlastních témat a u nenačtených témat srozumitelný výpis chyb validace (cesta a důvod). „Zobrazit složku s tématy“ otevře `Application Support/Note62/Themes`.
+- Režim se uplatní přes `preferredColorScheme`, akcent přes `tint`. Téma se projeví okamžitě: editor dostane nový `EditorConfiguration` (téma a akcent), náhled nové CSS proměnné `--n62-*` (včetně `--n62-opt-*`), boční panel čte volby `boldFolders` a `dimFolders`. Při zapnutém „Zvýšit kontrast“ v systému se použije téma Vysoký kontrast (jde vypnout v Nastavení).
+- Export do HTML a PDF používá téma okna. **Tisk je vždy světlý**: světlý vzhled vybraného světlého tématu, ať okno ukazuje cokoli.
+- Uživatelská témata se berou z `Application Support/Note62/Themes/<id>/` a z `.note62/themes/<id>/` otevřeného vaultu (při více oknech vyhrává vault okna otevřeného naposled). Téma se stejným `id` jako vestavěné nebo dřívější se nenačte jako druhé. „Načíst témata znovu“ složky přečte znovu.
+- Paleta příkazů: „Vzhled: podle systému / světlý / tmavý“ a „Téma: <název>“ pro každé téma aktuálního vzhledu; režim je i v nabídce Zobrazení.
+- Zatím chybí: `preview.css` uživatelského tématu (PreviewKit zatím bere jen proměnné), volba `tintedChrome`/`chromeAmount` pro rámec okna, editor témat a import `.note62theme`.
+
+### Karty, historie a osnova (Mac)
+
+- **Karty:** lišta karet nad editorem (vlastní, ne systémové karty oken), aktivní karta má modrý puntík. Klik na kartu ji aktivuje, × ji zavře, + (⌘T) otevře prázdnou kartu, kontextové menu má „Zavřít ostatní karty“. Klik v levém panelu, odkaz a rychlé otevření nahradí poznámku v aktivní kartě, ⌘-klik v levém panelu, „Otevřít v nové kartě“ v kontextovém menu a ⌘Enter v rychlém otevření otevřou novou kartu. ⌘W zavře kartu (bez karet okno), ⌃Tab a ⌃⇧Tab přepínají.
+- **Jeden editor:** editor (`OpenNote`) má jen poznámka aktivní karty. Při přepnutí karty, zpět / vpřed a zavření karty se neuložené změny zapíšou hned, stejně jako při přepnutí poznámky; historie zpět editoru se tím pro opuštěnou poznámku zahodí. Připnuté karty zatím nejsou.
+- **Historie:** každá karta má vlastní historii (`NavigationHistory`, nejvýš 100 položek). Položka drží cestu a řádek kurzoru v okamžiku odchodu; zpět (⌘[) a vpřed (⌘]) přeskočí poznámky, které už neexistují, a vrátí kurzor na uložený řádek. Nové otevření po kroku zpět zahodí položky „vpřed“.
+- **Osnova:** pravý panel má záložky Agent a Osnova (⌥⌘O). Osnova jsou nadpisy z `MarkdownKit` (bez kódu, komentářů a frontmatteru, markup v textu nadpisu se zjednoduší), nejvyšší úroveň není odsazená. Klik odroluje editor (`EditorSession.reveal(line:)`) a podle režimu i náhled (`PreviewController.scroll(toLine:)`). Aktuální sekce (puntík a tučně) se řídí řádkem kurzoru, v režimu Náhled posunem náhledu. Kurzor se čte z editoru čtyřikrát za sekundu, dokud je osnova vidět (EditorKit zatím nehlásí změnu výběru).
+- **Obnovení po spuštění:** pro každý vault se v `UserDefaults` pamatují karty (s historií a pozicemi), aktivní karta a rozbalené složky (`WorkspaceStore`). Po prvním skenu se obnoví a cesty, které už neexistují, se zahodí. Dokud se stav neobnoví, nic se neukládá.
+- Zatím chybí: připnuté karty, přesouvání karet, poznámka v samostatném okně (dvojklik na kartu), ⌘-klik na odkaz v náhledu a Vlastnosti v pravém panelu.
+
+![Karty a osnova](screenshots/f2-7-karty-osnova.jpg)
+
+### Přílohy (Mac)
+
+- **Vložení do editoru:** ⌘V s obrázkem (snímek obrazovky) nebo se soubory zkopírovanými ve Finderu a přetažení souborů z Finderu do editoru uloží přílohy do `attachments/` vedle poznámky (název `<základ>-YYYY-MM-DD-HHMM.<přípona>`, unikátní v celém vaultu, při kolizi `-2`, `-3`; pravidla v [05](05-prilohy.md)) a na místo kurzoru (nebo místo přetažení) vloží odkaz, u více souborů jeden na řádek. Schránka, která má i text (kopie z webu nebo z tabulky), se vkládá jako text. Zápis jde atomicky přes `Vault.createFile` (dočasný soubor, `fsync`, publikace jen když cíl neexistuje). Tvar odkazu určuje `VaultSession.attachmentLinkStyle`: `![[název]]` (výchozí) nebo Markdown s cestou relativní k poznámce (`![](attachments/…)`, pro jiné než obrázky `[název](…)`). Nastavení vaultu zatím chybí, hodnota se v okně nemění.
+- **Strom:** ukazuje i přílohy (ikona podle druhu), skryté soubory (`.DS_Store`) ne. Složky `attachments/` jsou ve výchozím stavu skryté, menu vaultu je zobrazí („Zobrazit složky příloh“). Soubory přetažené z Finderu na složku (nebo na prázdné místo = kořen vaultu) se do ní zkopírují pod svým názvem, při kolizi se přidá `-2`, `-3`; originál zůstane.
+- **Klik na přílohu:** obrázek a PDF se ukážou ve střední části v Quick Look (`QLPreviewView`) s tlačítky „Zpět k poznámce“, „Otevřít v systémové aplikaci“ a „Zobrazit ve Finderu“; ostatní soubory otevře systém. Totéž dělá klik na odkaz na přílohu v náhledu. V náhledu poznámky se `![[příloha]]` rozlišuje podle názvu stejně jako odkaz na poznámku (nejbližší složka vyhrává).
+- Zatím chybí: přesun příloh s poznámkou (čeká na refaktor odkazů), převod HEIC a odstranění polohy z EXIF (čekají na nastavení vaultu), upozornění nad 50 MB, kopírování velkých souborů mimo hlavní vlákno, „Nepoužité přílohy“.
+
+![Obrázek přílohy v náhledu poznámky](screenshots/f2-6-prilohy-nahled.jpg)
+
+### Odkazy, přejmenování a zpětné odkazy (Mac)
+
+Logika je v `SharedUI` (`VaultSession+Links`, `VaultSession+Refactor`, `RefactorModel`, `VaultSession+Backlinks`), okna a panely v aplikaci (`RefactorViews`, `BacklinksPanel`). Editor dostává vše přes háky `EditorSession` (`suggestionProvider`, `linkOpener`, `linkStateProvider`), viz [03](03-editor.md).
+
+- **Našeptávání:** po `[[` se pod kurzorem ukáže seznam poznámek podle fuzzy shody názvu a aliasů (stejné řazení jako rychlé otevření, jméno, které mají dvě poznámky, se vloží i se složkou), za `#` nadpisy cílové poznámky (i přes alias), za `#^` bloky s ID. `![[` přidá přílohy. Když poznámka s napsaným názvem neexistuje, poslední položka ji vytvoří (prázdnou, vedle aktuální poznámky). ↑ ↓ vybírají, Enter nebo Tab vloží i `]]`, Esc zavře seznam, klik myší vloží položku. Texty zamčených poznámek se nečtou: nabídne se jen jejich název (docs/16), nadpisy a bloky nikdy.
+- **⌘-klik** na odkaz otevře cíl (u odkazu s `#Nadpis` nebo `#^id` na jeho řádku), **⌘⌥-klik** v nové kartě (poznámka, kterou už má karta, se jen aktivuje), příloha se otevře jako z levého panelu. Odkaz, který nikam nemíří, se neotevře.
+- **Podtržení:** nevyřešený `[[odkaz]]` je v editoru červeně čárkovaně podtržený, nejednoznačný oranžový. Stav se bere ze stromu a aliasů z indexu, přepočítá se 0,2 s po úpravě a po každé změně stromu nebo indexu (přejmenování, nová poznámka).
+- **Přejmenování a přesun:** „Přejmenovat…“ a „Přesunout…“ v kontextovém menu levého panelu (poznámka, příloha, složka) a přetažení položky na složku (nebo na prázdné místo = kořen vaultu). Okno přes `LinkRefactor` (`planRename` / `planMove`) ukáže, kolik odkazů v kolika poznámkách se přepíše (se seznamem poznámek, příkladem změny a varováními z plánu) a po potvrzení udělá `apply`. Změna, která nesahá do žádné jiné poznámky, se provede hned bez potvrzení. Před plánem se uloží neuložený text otevřené poznámky (a index se dosynchronizuje), po `apply` aplikace zavolá `recordRewrites(receipt)`, `recordMove` pro každý přesun a indexaci přepsaných poznámek, přeskenuje strom a přesune cesty karet, historií, výběru, rozbalených složek a nedávných poznámek; otevřená poznámka se načte z nového místa.
+- **Vrácení:** po změně se dole ukáže lišta „Přejmenováno… Opraveno odkazů: N, v poznámkách: M“ s tlačítkem Zpět; ⌘Z v levém panelu a příkaz „Vrátit přejmenování nebo přesun“ v paletě dělají totéž (`LinkRefactor.undo`). Odmítne se, když se od změny upravila některá z dotčených poznámek (neuložený text otevřené poznámky vrácení zakáže). Id úkolů v přepsaných poznámkách se po vrácení nepřenášejí, jen po samotné změně.
+- **Zamčené poznámky:** index jejich text nezná a refaktor ho nikdy nedešifruje, odkazy uvnitř zamčených poznámek se proto **nepřepíšou**. Když vault zamčené poznámky má, náhled na to upozorní. Odložený přepis do žurnálu `.note62/lock-journal/` (docs/16) zatím není, takže odkaz v zamčené poznámce na přejmenovanou poznámku po odemknutí přestane fungovat a opraví se ručně. Zamčenou poznámku samu přejmenovat ani přesunout nejde (v menu chybí), její složku ano.
+- **Zpětné odkazy** (⌥⌘B): pravý panel ukáže poznámky, které odkazují na otevřenou poznámku (také embedem), s řádky odkazů (klik otevře poznámku na řádku), a „Nepropojené zmínky“: poznámky, které mají název nebo alias jako samostatné slovo mimo odkazy, kód, komentáře a frontmatter (hledá se fulltextem v indexu, takže zamčené poznámky v nich nejsou). „Propojit“ přepíše první zmínku v té poznámce na `[[Název]]` (nebo `[[Název|text]]`, když se text liší) a zapíše soubor jen s touto změnou.
+- Zatím chybí: seznam návrhů na iOS (EditorKit nabízí jen hák, seznam kreslí jen Mac), „Propojit vše“, podtržení odkazů v náhledu, kontrola nadpisu a bloku za `#` při podtržení.
+
+![Našeptávání odkazů a podtržení nevyřešeného odkazu](screenshots/f2-5-nasepavani-odkazu.jpg)
+![Náhled přejmenování s úpravou odkazů](screenshots/f2-5-prejmenovani-nahled.jpg)
+
 ## Přístupnost
 
 - VoiceOver popisky u chipů a kroužků úkolů („Úkol otevřený, termín zítra 9:30, priorita vysoká“).
@@ -116,4 +190,4 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 
 ## Ladicí argumenty (jen Debug build)
 
-Pro automatizaci a snímky obrazovky: `-N62OpenVault <složka>` otevře vault bez bookmarku a bez zapamatování, `-N62OpenNote <cesta ve vaultu>` rozbalí strom a otevře poznámku, `-N62Agent YES` zobrazí pravý panel, `-N62Screenshot <prefix>` po 4 a 9 s uloží okno do `<prefix>-1.png` a `-2.png` a aplikaci ukončí (kreslí okno sám, takže funguje i při zamčené obrazovce). Aplikace je sandboxovaná, proto musí vault ležet v jejím kontejneru (`~/Library/Containers/com.note62.app/Data/Documents/`).
+Pro automatizaci a snímky obrazovky: `-N62ViewMode editor|preview|split` nastaví režim střední části, `-N62DebugType <text>` po 2,5 s „napíše“ text na konec poznámky v editoru (přes textové zobrazení, jako by to byla klávesnice), `-N62DebugClick <CSS selektor>` po 3 s klikne na prvek náhledu (například `li.task button.task-circle` nebo `a.wikilink`), snímek okna pak ukazuje i obsah náhledu (web view se kreslí zvlášť). `-N62OpenVault <složka>` otevře vault bez bookmarku a bez zapamatování (karty a rozbalené složky se při tom neukládají ani neobnovují, kopie vaultu má totiž stejné ID jako originál), `-N62OpenNote <cesta ve vaultu>` rozbalí strom a otevře poznámku (u obrázku nebo PDF přílohu), `-N62Agent YES` zobrazí pravý panel, `-N62Panel agent|backlinks|outline` zobrazí pravý panel na dané záložce, `-N62OpenTabs <cesta>,<cesta>` otevře poznámky každou do nové karty (poslední je aktivní), `-N62OpenLine <n>` k `-N62OpenNote` označí řádek `n` (od 0) jako výsledek hledání, `-N62Overlay quickOpen|search|commands` otevře panel (po dokončení indexu) a `-N62Query <text>` do něj napíše dotaz, `-N62OpenDaily YES` otevře (a případně vytvoří) dnešní denní poznámku, `-N62NewFromTemplate <cesta šablony>` vytvoří z šablony poznámku „Untitled“, `-N62Mode system|light|dark`, `-N62Theme <id>` (pro oba vzhledy) a `-N62Accent <#RRGGBB>` nastaví vzhled (při `-N62OpenVault` jen v paměti, nastavení uživatele se nemění), `-N62Export <soubor.pdf|soubor.html>` po otevření poznámky ji exportuje do souboru (chyba jde do `<soubor>.error`) a aplikaci ukončí, `-N62LockNote <cesta>` s `-N62LockPassword <testovací heslo>` (jen Debug) po otevření vaultu nastaví klíče (když chybí) a poznámku zamkne a otevře, `-N62UnlockPassword <testovací heslo>` pak odemkne, `-N62NoKeychain YES` vypne Keychain (zbývá heslo; nikdy nepoužívej skutečné heslo, vidět je v seznamu procesů), `-N62Rename "<cesta>|<nový název>"` a `-N62MoveTo "<cesta>|<složka>"` otevřou okno přejmenování (přesunu) a ukážou náhled, s `-N62RenameApply YES` se po 3 s potvrdí, `-N62Screenshot <prefix>` po 4 a 9 s uloží okno do `<prefix>-1.png` a `-2.png` a aplikaci ukončí (kreslí okno sám, takže funguje i při zamčené obrazovce). Aplikace je sandboxovaná, proto musí vault ležet v jejím kontejneru (`~/Library/Containers/com.note62.app/Data/Documents/`).

@@ -1,0 +1,144 @@
+import Foundation
+import VaultKit
+
+/// Where a `[[link]]` points.
+public struct NoteLinkTarget: Hashable, Sendable {
+    /// Vault-relative path of the note.
+    public let path: String
+    /// Several notes matched at the same distance.
+    public let isAmbiguous: Bool
+
+    public init(path: String, isAmbiguous: Bool = false) {
+        self.path = path
+        self.isAmbiguous = isAmbiguous
+    }
+}
+
+/// Resolves link targets against the notes of the tree (docs/02: exact path, then unique file name, with
+/// several matches the nearest note by folder distance; case and Unicode normalization are ignored, an exact
+/// match of the case wins). Aliases need the index and are not covered yet.
+public struct NoteLinkIndex: Sendable {
+    private struct Entry: Sendable {
+        let path: String
+        let folders: [String]
+    }
+
+    /// Note paths by file name without extension (folded).
+    private var byName: [String: [Entry]] = [:]
+    /// Note paths by the whole path without extension (folded). Notes whose paths differ in case only (possible on
+    /// a case-sensitive volume) are all kept.
+    private var byPath: [String: [Entry]] = [:]
+    /// Attachments (images, PDFs, ...) by file name with the extension (folded).
+    private var attachmentsByName: [String: [Entry]] = [:]
+
+    public init(root: TreeItem) {
+        func visit(_ item: TreeItem) {
+            if item.kind == .note {
+                let stem = LockedNoteName.stem(item.id)
+                let entry = Entry(path: item.id, folders: Array(VaultPath.components(item.id).dropLast()))
+                byName[Self.fold(LockedNoteName.stem(item.name)), default: []].append(entry)
+                byPath[Self.fold(stem), default: []].append(entry)
+            }
+            if item.kind == .attachment {
+                let entry = Entry(path: item.id, folders: Array(VaultPath.components(item.id).dropLast()))
+                attachmentsByName[Self.fold(item.name), default: []].append(entry)
+            }
+            item.children.forEach(visit)
+        }
+        visit(root)
+    }
+
+    private static func fold(_ text: String) -> String {
+        text.precomposedStringWithCanonicalMapping.lowercased()
+    }
+
+    /// The note a target written in `note` points to; `nil` when nothing matches.
+    public func resolve(_ target: String, from note: String) -> NoteLinkTarget? {
+        var name = target.trimmingCharacters(in: .whitespaces)
+        if name.lowercased().hasSuffix(".md") { name = String(name.dropLast(3)) }
+        guard !name.isEmpty else { return nil }
+        let key = Self.fold(name)
+        let written = name.precomposedStringWithCanonicalMapping
+        if let samePath = byPath[key] {
+            if samePath.count == 1 { return NoteLinkTarget(path: samePath[0].path) }
+            // Paths that differ in case only: the exact spelling wins.
+            let exact = samePath.filter { Self.stem($0.path) == written }
+            if exact.count == 1 { return NoteLinkTarget(path: exact[0].path) }
+            return NoteLinkTarget(path: (exact.first ?? samePath[0]).path, isAmbiguous: true)
+        }
+        guard let candidates = byName[Self.fold((name as NSString).lastPathComponent)] else { return nil }
+        // `Folder/Name`: only notes whose path ends with it.
+        let suffix = "/" + key
+        var pool =
+            name.contains("/")
+            ? candidates.filter { Self.fold(LockedNoteName.stem($0.path)).hasSuffix(suffix) }
+            : candidates
+        guard !pool.isEmpty else { return nil }
+        // An exact match of the case wins over the others, before the distance counts (like `LinkResolver`).
+        let exact = pool.filter {
+            let stem = Self.stem($0.path)
+            return stem == written || stem.hasSuffix("/" + written)
+        }
+        if !exact.isEmpty { pool = exact }
+        if pool.count == 1 { return NoteLinkTarget(path: pool[0].path) }
+        let from = Array(VaultPath.components(note).dropLast())
+        let ranked = pool.map { ($0, Self.distance(from, $0.folders)) }.sorted { $0.1 < $1.1 }
+        let best = ranked[0]
+        let tie = ranked[1].1 == best.1
+        return NoteLinkTarget(path: best.0.path, isAmbiguous: tie)
+    }
+
+    private static func stem(_ path: String) -> String {
+        LockedNoteName.stem(path).precomposedStringWithCanonicalMapping
+    }
+
+    /// Steps up from `from` to the common ancestor plus steps down to `to`.
+    static func distance(_ from: [String], _ to: [String]) -> Int {
+        var common = 0
+        while common < from.count, common < to.count, from[common] == to[common] { common += 1 }
+        return (from.count - common) + (to.count - common)
+    }
+
+    /// The attachment a target such as `Ararat-2026-12-10-1530.jpg` or `attachments/a.pdf` points to: by name
+    /// (the nearest one when several files have it) or by a path that ends with the target.
+    public func resolveAttachment(_ target: String, from note: String) -> NoteLinkTarget? {
+        let name = target.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, let candidates = attachmentsByName[Self.fold((name as NSString).lastPathComponent)]
+        else { return nil }
+        let suffix = "/" + Self.fold(name)
+        let matching = name.contains("/") ? candidates.filter { Self.fold($0.path).hasSuffix(suffix) } : candidates
+        let from = Array(VaultPath.components(note).dropLast())
+        let ranked = matching.sorted { Self.distance(from, $0.folders) < Self.distance(from, $1.folders) }
+        return ranked.first.map { NoteLinkTarget(path: $0.path) }
+    }
+
+    /// Every target a note could be written as, resolved from `note`: file names and paths, as written and in
+    /// lower case. This is what the preview needs up front (it never searches the vault itself).
+    public func targets(from note: String) -> [String: NoteLinkTarget] {
+        var result: [String: NoteLinkTarget] = [:]
+        for (_, entries) in byName {
+            for entry in entries {
+                let stem = LockedNoteName.stem(entry.path)
+                let name = (stem as NSString).lastPathComponent
+                for key in [name, name.lowercased()] where result[key] == nil {
+                    result[key] = resolve(key, from: note)
+                }
+                for key in [stem, stem.lowercased()] where result[key] == nil {
+                    result[key] = resolve(key, from: note) ?? NoteLinkTarget(path: entry.path)
+                }
+            }
+        }
+        for (_, entries) in attachmentsByName {
+            for entry in entries {
+                let name = (entry.path as NSString).lastPathComponent
+                for key in [name, name.lowercased()] where result[key] == nil {
+                    result[key] = resolveAttachment(key, from: note)
+                }
+                for key in [entry.path, entry.path.lowercased()] where result[key] == nil {
+                    result[key] = NoteLinkTarget(path: entry.path)
+                }
+            }
+        }
+        return result
+    }
+}

@@ -87,7 +87,7 @@ Pořadí uvnitř fáze:
 1. Okno se třemi sloupci, výběr vaultu (bookmark), strom složek, otevření poznámky.
 2. Editor z prototypu P1 → EditorKit: zvýraznění, chování kláves, ukládání, změny na disku.
 3. Náhled z prototypu P2 → PreviewKit: režimy Editor / Náhled / Vedle sebe, synchronizace posunu.
-4. Rychlé otevření ⌘O, hledání ⌘K, paleta příkazů ⌘⇧P.
+4. Rychlé otevření ⌘O, hledání ⇧⌘F, paleta příkazů ⌘⇧P.
 5. Odkazy: našeptávání `[[`, ⌘-klik, přejmenování a přesun s úpravou odkazů, zpětné odkazy.
 6. Přílohy: vkládání, přetahování, náhled obrázků a PDF, přesun s poznámkou.
 7. Karty, historie zpět/vpřed, osnova.

@@ -1,0 +1,4 @@
+---
+due:   # termín
+status: active
+---

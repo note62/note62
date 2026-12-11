@@ -1,0 +1,300 @@
+import Foundation
+import IndexKit
+import LockKit
+import VaultKit
+
+// Renaming and moving notes, attachments and folders with the links fixed (docs/02, docs/01): the plan is made
+// by `LinkRefactor`, the user sees what changes, and the operation can be taken back.
+//
+// The index does not know the text of locked notes (docs/16) and the refactor never decrypts them: links in a
+// locked note are not fixed, which the preview says. A locked note itself is not renamed or moved here.
+
+/// What the user asks for.
+public enum RefactorRequest: Sendable, Equatable {
+    /// Gives the item (a note, an attachment or a folder) a new name; for a note without `.md`.
+    case rename(path: String, name: String)
+    /// Moves the item into `folder` (`""` is the root of the vault).
+    case move(path: String, folder: String)
+
+    public var path: String {
+        switch self {
+        case .rename(let path, _), .move(let path, _): path
+        }
+    }
+}
+
+/// Why a rename or a move could not be done.
+public enum RefactorError: Error, Equatable, Sendable {
+    /// There is no index (it is still being built, or it failed): the links to the item are not known.
+    case indexUnavailable
+    /// The name is empty or has nothing that can be a file name.
+    case invalidName
+    /// The open note has an unresolved conflict with the file on disk; settle it first.
+    case unsavedConflict
+    /// Locked notes are not renamed or moved from here.
+    case lockedNote
+    /// What `LinkRefactor` said.
+    case refactor(LinkRefactorError)
+    case other(String)
+}
+
+/// A plan the user can look at before it is done.
+public struct RefactorPreview: Sendable, Equatable {
+    public let request: RefactorRequest
+    /// The plan: moves, rewritten notes and warnings.
+    public let plan: LinkChangePlan
+    /// The notes locked in this vault. Their links are not in the index, so they are not fixed.
+    public let lockedNoteCount: Int
+    /// The paths after the operation, by what is moved.
+    public var changedNoteCount: Int { plan.changedNoteCount }
+    public var rewrittenLinkCount: Int { plan.rewrittenLinkCount }
+
+    /// The rename or move touches no other note, so there is nothing to confirm.
+    public var isTrivial: Bool { plan.edits.isEmpty && plan.warnings.isEmpty && lockedNoteCount == 0 }
+
+    /// The new path of the item itself.
+    public var destination: String {
+        plan.moves.first { $0.reason == .requested }?.to ?? request.path
+    }
+}
+
+/// What a rename or a move did, kept for the undo.
+public struct RefactorOutcome: Sendable, Equatable {
+    public let request: RefactorRequest
+    public let receipt: LinkChangeReceipt
+    public let changedNoteCount: Int
+    public let rewrittenLinkCount: Int
+    /// The new path of the item.
+    public let destination: String
+}
+
+extension VaultSession {
+    // MARK: - Plan
+
+    /// Saves what is open, makes the index current and plans the operation. Nothing is written.
+    public func planRefactor(_ request: RefactorRequest) async throws -> RefactorPreview {
+        guard !isLockedPath(request.path) else { throw RefactorError.lockedNote }
+        try flushForRefactor()
+        let (refactor, _) = try await refactorTools()
+        let source = request.path
+        let plan: LinkChangePlan
+        do {
+            switch request {
+            case .rename(_, let name):
+                let target = try Self.itemName(name, like: root.item(at: source))
+                try refuseLockedSibling(VaultPath.join(VaultPath.parent(of: source), target), of: source)
+                plan = try await refactor.planRename(source, to: target)
+            case .move(_, let folder):
+                let target = VaultPath.join(folder, VaultPath.name(of: source))
+                try refuseLockedSibling(target, of: source)
+                plan = try await refactor.planMove(from: source, to: target)
+            }
+        } catch let error as RefactorError {
+            throw error
+        } catch let error as LinkRefactorError {
+            throw RefactorError.refactor(error)
+        } catch {
+            throw RefactorError.other((error as NSError).localizedDescription)
+        }
+        return RefactorPreview(request: request, plan: plan, lockedNoteCount: lockedNoteCount)
+    }
+
+    /// A note must not take the name of a locked note (`B.md` beside `B.md.n62lock`): both would be the note `B`.
+    private func refuseLockedSibling(_ destination: String, of source: String) throws {
+        guard root.item(at: source)?.kind == .note else { return }
+        let locked = destination + Vault.lockedSuffix
+        let onDisk = FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + locked)
+        if root.item(at: locked) != nil || onDisk {
+            throw RefactorError.refactor(.destinationExists(destination))
+        }
+    }
+
+    /// The notes of the vault that are locked.
+    var lockedNoteCount: Int {
+        func count(_ item: TreeItem) -> Int {
+            item.children.reduce(0) { $0 + (($1.isLocked ? 1 : 0) + ($1.isFolder ? count($1) : 0)) }
+        }
+        return count(root)
+    }
+
+    /// The file name for a new name typed by the user: notes keep `.md`.
+    nonisolated static func itemName(_ typed: String, like item: TreeItem?) throws -> String {
+        var name = fileName(forTitle: typed)
+        guard !name.isEmpty else { throw RefactorError.invalidName }
+        if item?.kind == .note, !name.lowercased().hasSuffix(".md") { name += ".md" }
+        guard name.lowercased() != ".md" else { throw RefactorError.invalidName }
+        return name
+    }
+
+    private func flushForRefactor() throws {
+        if let open = openNote {
+            if open.conflict != nil { throw RefactorError.unsavedConflict }
+            open.flushNow()
+        }
+    }
+
+    private func refactorTools() async throws -> (LinkRefactor, VaultIndexer) {
+        await waitForIndex()
+        guard let index, let indexer else { throw RefactorError.indexUnavailable }
+        // The index is current when the plan is made (docs/01).
+        do { _ = try await indexer.sync() } catch { throw RefactorError.indexUnavailable }
+        return (LinkRefactor(vault: vault, index: index), indexer)
+    }
+
+    // MARK: - Apply
+
+    /// Does the plan, tells the index (in the order of docs/01) and updates the tree, the tabs and the open note.
+    @discardableResult
+    public func applyRefactor(_ preview: RefactorPreview) async throws -> RefactorOutcome {
+        try flushForRefactor()
+        let (refactor, indexer) = try await refactorTools()
+        let plan = preview.plan
+        let shown = (selection: selection, attachment: openAttachmentPath)
+        let receipt: LinkChangeReceipt
+        do {
+            receipt = try await Task.detached(priority: .userInitiated) { try refactor.apply(plan) }.value
+        } catch let error as LinkRefactorError {
+            throw RefactorError.refactor(error)
+        } catch {
+            throw RefactorError.other((error as NSError).localizedDescription)
+        }
+        await didChangeFiles(
+            moves: receipt.moves.map { ($0.from, $0.to) }, edited: receipt.editedPaths, indexer: indexer,
+            rewrites: receipt, shown: shown)
+        let outcome = RefactorOutcome(
+            request: preview.request, receipt: receipt, changedNoteCount: preview.changedNoteCount,
+            rewrittenLinkCount: preview.rewrittenLinkCount, destination: preview.destination)
+        lastRefactor = outcome
+        return outcome
+    }
+
+    /// The bar that offers the undo is closed; the operation stays as it is.
+    public func dismissLastRefactor() {
+        lastRefactor = nil
+    }
+
+    /// ⌘Z of a rename or a move: the notes get their old text and the files move back. Refuses when a note was
+    /// edited since.
+    public func undoLastRefactor() async throws {
+        guard let outcome = lastRefactor else { return }
+        try flushForRefactor()
+        let (refactor, indexer) = try await refactorTools()
+        let receipt = outcome.receipt
+        let shown = (selection: selection, attachment: openAttachmentPath)
+        let undone: LinkChangeReceipt
+        do {
+            undone = try await Task.detached(priority: .userInitiated) { try refactor.undo(receipt) }.value
+        } catch let error as LinkRefactorError {
+            throw RefactorError.refactor(error)
+        } catch {
+            throw RefactorError.other((error as NSError).localizedDescription)
+        }
+        // The undo is an operation of its own: its receipt tells the index what moved back and which notes got
+        // their old text (the tasks of those notes keep their ids, docs/01).
+        await didChangeFiles(
+            moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths, indexer: indexer,
+            rewrites: undone, shown: shown)
+        lastRefactor = nil
+    }
+
+    /// The files moved and notes were rewritten: the index learns it, the paths of the tabs and the selection
+    /// follow, and the tree is rescanned.
+    private func didChangeFiles(
+        moves: [(from: String, to: String)], edited: [String], indexer: VaultIndexer, rewrites: LinkChangeReceipt?,
+        shown: (selection: String?, attachment: String?)
+    ) async {
+        if let rewrites { try? await indexer.recordRewrites(rewrites) }
+        for move in moves { _ = try? await indexer.recordMove(from: move.from, to: move.to) }
+        _ = try? await indexer.apply(edited.map { .changed($0) })
+        // The new tree and the new paths of tabs and selection arrive together, so that no event of the
+        // watcher sees the old paths in a tree that has the new ones (or the other way round).
+        let vault = vault
+        let scanned = await Task.detached(priority: .userInitiated) { Self.scanAll(vault) }.value
+        if case .success(let tree) = scanned { setRoot(tree) }
+        // The watcher may have shown a tree without the moved items before this: the selection is what it was.
+        selection = shown.selection
+        openAttachmentPath = shown.attachment
+        remapPaths(moves)
+        var changes: [VaultChange] = edited.map { .changed($0) }
+        for move in moves {
+            changes.append(.subtreeChanged(VaultPath.parent(of: move.from)))
+            changes.append(.subtreeChanged(VaultPath.parent(of: move.to)))
+        }
+        await handle(changes)
+        indexRevision += 1
+    }
+
+    // MARK: - Paths follow the moves
+
+    /// The path an item has after the moves.
+    nonisolated static func moved(_ path: String, by moves: [(from: String, to: String)]) -> String {
+        for move in moves where VaultPath.isDescendant(path, of: move.from) {
+            let rest = VaultPath.components(path).dropFirst(VaultPath.components(move.from).count)
+            return ([move.to] + rest).joined(separator: "/")
+        }
+        return path
+    }
+
+    /// Tabs, history, selection, expanded folders and recents get the new paths; the open note is read again
+    /// from its new place (its text was saved before the move, so nothing is lost).
+    func remapPaths(_ moves: [(from: String, to: String)]) {
+        let map = { (path: String) in Self.moved(path, by: moves) }
+        for index in tabs.indices { tabs[index].history.remapPaths(map) }
+        recentPaths = recentPaths.map(map)
+        recentsStore?.save(recentPaths, vault: vault.id)
+        expanded = Set(expanded.map(map))
+        selection = selection.map(map)
+        openAttachmentPath = openAttachmentPath.map(map)
+        if let path = note.path, map(path) != path {
+            let newPath = map(path)
+            noteTask?.cancel()
+            closeOpenNote()
+            note = .loading(path: newPath)
+            pendingReveal = nil
+            loadNote(newPath)
+        }
+        persistWorkspace()
+    }
+
+    // MARK: - Models for the UI
+
+    /// The state of the rename dialog of the item at `path`; `nil` for what cannot be renamed (the root, a locked
+    /// note).
+    public func renameModel(for path: String) -> RefactorModel? {
+        guard let item = root.item(at: path), !path.isEmpty, !item.isLocked else { return nil }
+        return RefactorModel(session: self, path: path, kind: .rename)
+    }
+
+    /// The model of a move of `path` into `folder`; `nil` when the item is not movable or is there already.
+    public func moveModel(for path: String, into folder: String) -> RefactorModel? {
+        guard let item = root.item(at: path), !path.isEmpty, !item.isLocked,
+            VaultPath.normalized(VaultPath.parent(of: path)) != VaultPath.normalized(folder),
+            !VaultPath.isDescendant(folder, of: path)
+        else { return nil }
+        let model = RefactorModel(session: self, path: path, kind: .move)
+        model.destinationFolder = folder
+        model.autoSubmit = true
+        return model
+    }
+
+    /// The dialog of a move whose folder the user chooses (it starts at the folder the item is in).
+    public func moveChooser(for path: String) -> RefactorModel? {
+        guard let item = root.item(at: path), !path.isEmpty, !item.isLocked else { return nil }
+        let model = RefactorModel(session: self, path: path, kind: .move)
+        model.destinationFolder = VaultPath.parent(of: path)
+        return model
+    }
+
+    /// Every folder of the vault, for the choice of a destination (the attachment folders are not offered).
+    public var allFolders: [String] {
+        var result: [String] = []
+        func walk(_ item: TreeItem) {
+            for child in item.children where child.isFolder {
+                result.append(child.id)
+                walk(child)
+            }
+        }
+        walk(root)
+        return result
+    }
+}

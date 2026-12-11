@@ -1,0 +1,175 @@
+import AppKit
+import SwiftUI
+
+/// The floating windows of the main window that start with a text field: quick open, vault search and the
+/// command palette.
+enum WindowOverlay: String, Identifiable {
+    case quickOpen
+    case search
+    case commands
+
+    var id: String { rawValue }
+}
+
+extension FocusedValues {
+    @Entry var overlay: Binding<WindowOverlay?>?
+}
+
+/// Layout shared by the three: a search field on top, the list below it and a line of hints at the bottom, in
+/// a rounded panel over the window (like Spotlight or Open Quickly in Xcode). Arrow keys move the selection of
+/// the model, Return runs it and Escape closes the panel.
+struct PalettePanel<Content: View, Footer: View>: View {
+    let prompt: LocalizedStringKey
+    let symbol: String
+    @Binding var query: String
+    let onMove: (Int) -> Void
+    let onSubmit: () -> Void
+    /// ⌘Return, when the panel has an alternative way to open the selected item.
+    var onSubmitAlternate: (() -> Void)?
+    let onClose: () -> Void
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let footer: () -> Footer
+
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField(prompt, text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.title3)
+                    .focused($focused)
+                    .onSubmit(onSubmit)
+                    .onKeyPress(.upArrow) {
+                        onMove(-1)
+                        return .handled
+                    }
+                    .onKeyPress(.downArrow) {
+                        onMove(1)
+                        return .handled
+                    }
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.contains(.command), let onSubmitAlternate else { return .ignored }
+                        onSubmitAlternate()
+                        return .handled
+                    }
+                    .onKeyPress(.escape) {
+                        onClose()
+                        return .handled
+                    }
+                    .accessibilityLabel(Text(prompt))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            Divider()
+            content()
+            Divider()
+            footer()
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: 620)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
+        .shadow(color: .black.opacity(0.25), radius: 24, y: 8)
+        .onAppear { focused = true }
+        .onExitCommand(perform: onClose)
+    }
+}
+
+/// A scrolling list of rows with one selected; the selection scrolls into view.
+struct PaletteList<Row: View>: View {
+    let count: Int
+    let selected: Int
+    let height: CGFloat
+    let onSelect: (Int) -> Void
+    @ViewBuilder let row: (Int) -> Row
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(0..<count, id: \.self) { index in
+                        row(index)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(index == selected ? Color.accentColor.opacity(0.22) : .clear)
+                            )
+                            .contentShape(Rectangle())
+                            .onTapGesture { onSelect(index) }
+                            .id(index)
+                            .accessibilityAddTraits(index == selected ? .isSelected : [])
+                    }
+                }
+                .padding(6)
+            }
+            .frame(height: height)
+            .onChange(of: selected) { proxy.scrollTo(selected) }
+        }
+    }
+}
+
+/// What the panels show when there is no list.
+struct PaletteMessage: View {
+    let text: LocalizedStringKey
+    var symbol: String?
+    var height: CGFloat = 90
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if let symbol {
+                Image(systemName: symbol).font(.title2).foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, minHeight: height)
+        .padding(.horizontal, 16)
+    }
+}
+
+/// The dimmed layer under the panel; a click on it closes the panel.
+struct OverlayBackdrop<Panel: View>: View {
+    let onClose: () -> Void
+    @ViewBuilder var panel: () -> Panel
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.opacity(0.12)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onClose)
+                .accessibilityHidden(true)
+            panel().padding(.top, 70)
+        }
+        .transition(.opacity)
+    }
+}
+
+/// After a panel closes the window has no first responder; the editor takes the keyboard back.
+@MainActor
+enum EditorFocus {
+    static func restore() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard let window = NSApp.keyWindow, let content = window.contentView else { return }
+            if let textView = editor(in: content) { window.makeFirstResponder(textView) }
+        }
+    }
+
+    private static func editor(in view: NSView) -> NSTextView? {
+        if let textView = view as? NSTextView, textView.isEditable, !textView.isFieldEditor { return textView }
+        for child in view.subviews {
+            if let found = editor(in: child) { return found }
+        }
+        return nil
+    }
+}

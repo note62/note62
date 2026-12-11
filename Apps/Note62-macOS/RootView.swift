@@ -1,10 +1,21 @@
+import AppKit
+import LockKit
 import SharedUI
 import SwiftUI
 
 /// Content of one window: the welcome screen until a vault is open, then the three column window.
 struct RootView: View {
-    @State private var model = AppModel(store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() })
+    @State private var model = AppModel(
+        store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
+        recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore,
+        lockServices: .app)
     @State private var agentPanelVisible = false
+    @State private var inspectorTab = InspectorTab.agent
+    @State private var overlay: WindowOverlay?
+    @AppStorage("viewMode") private var viewMode = ViewMode.editor
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Group {
@@ -15,12 +26,30 @@ struct RootView: View {
                 ProgressView("Opening vault…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .vault(let session):
-                MainWindowView(session: session, model: model, agentPanelVisible: $agentPanelVisible)
+                MainWindowView(
+                    session: session, model: model, agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab,
+                    viewMode: $viewMode, overlay: $overlay)
             }
         }
         .frame(minWidth: 760, minHeight: 440)
+        // The theme: forced light or dark, and the accent color of the app (docs/14).
+        .preferredColorScheme(appearance.preferredColorScheme)
+        .tint(appearance.active(colorScheme, contrast).tint)
+        .task(id: model.session?.vault.rootURL) {
+            appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
+        }
         .focusedSceneValue(\.appModel, model)
         .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
+        .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)
+        .focusedSceneValue(\.viewMode, model.session == nil ? nil : $viewMode)
+        .focusedSceneValue(\.overlay, model.session == nil ? nil : $overlay)
+        // Nothing typed is lost: the note is written when the app goes to the background or quits.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            model.session?.openNote?.saveNow()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            model.shutdown()
+        }
         .alert(
             OpenFailureText.title(model.failure),
             isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }),
@@ -35,6 +64,16 @@ struct RootView: View {
         }
         .task { await start() }
         .onDisappear { model.shutdown() }
+    }
+
+    /// Tabs and expanded folders are remembered per vault. Debug runs on a folder given with `-N62OpenVault` leave
+    /// no trace (a copy of a vault has the same ID as the original).
+    private static var workspaceStore: (any WorkspaceStore)? {
+        #if DEBUG
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: "N62OpenVault") != nil, !defaults.bool(forKey: "N62Remember") { return nil }
+        #endif
+        return UserDefaultsWorkspaceStore()
     }
 
     private func start() async {
@@ -65,8 +104,42 @@ struct RootView: View {
                     toFile: prefix + "-time.txt", atomically: true, encoding: .utf8)
             }
             heartbeat.cancel()
-            if let note = UserDefaults.standard.string(forKey: "N62OpenNote") { model.session?.reveal(note) }
-            agentPanelVisible = UserDefaults.standard.bool(forKey: "N62Agent")
+            if let note = UserDefaults.standard.string(forKey: "N62OpenNote") {
+                // `-N62OpenLine <n>` selects that (0-based) line, like a search result does.
+                let line = UserDefaults.standard.string(forKey: "N62OpenLine").flatMap { Int($0) }
+                if model.session?.root.item(at: note)?.kind == .attachment {
+                    model.session?.reveal(note)
+                } else {
+                    model.session?.open(note, line: line)
+                }
+            }
+            // `-N62OpenTabs a.md,b.md` opens every note in a tab of its own (the last one is active).
+            if let tabs = UserDefaults.standard.string(forKey: "N62OpenTabs") {
+                for path in tabs.split(separator: ",").map(String.init) { model.session?.open(path, inNewTab: true) }
+            }
+            // `-N62OpenDaily YES` opens (and creates) today's daily note, `-N62NewFromTemplate <path>` creates a note
+            // from that template.
+            if UserDefaults.standard.bool(forKey: "N62OpenDaily") { await model.session?.openDailyNote() }
+            if let template = UserDefaults.standard.string(forKey: "N62NewFromTemplate") {
+                await model.session?.createNote(fromTemplate: template, named: "Untitled")
+            }
+            if let panel = UserDefaults.standard.string(forKey: "N62Panel").flatMap(InspectorTab.init) {
+                inspectorTab = panel
+            }
+            if let mode = UserDefaults.standard.string(forKey: "N62ViewMode").flatMap(ViewMode.init) { viewMode = mode }
+            agentPanelVisible =
+                UserDefaults.standard.bool(forKey: "N62Agent")
+                || UserDefaults.standard.string(forKey: "N62Panel") != nil
+            // `-N62Overlay quickOpen|search|commands` (with `-N62Query <text>`) opens a panel once the index is
+            // ready; the state of the index goes to `<prefix>-index.txt` with `-N62Screenshot`.
+            await model.session?.waitForIndex()
+            if let prefix = UserDefaults.standard.string(forKey: "N62Screenshot"), let session = model.session {
+                try? "index: \(session.indexState), revision \(session.indexRevision)\n".write(
+                    toFile: prefix + "-index.txt", atomically: true, encoding: .utf8)
+            }
+            if let panel = UserDefaults.standard.string(forKey: "N62Overlay").flatMap(WindowOverlay.init) {
+                overlay = panel
+            }
             return
         }
         #endif

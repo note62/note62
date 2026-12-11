@@ -1,0 +1,115 @@
+import Foundation
+import Testing
+
+@testable import PreviewKit
+
+#if os(macOS)
+import PDFKit
+#endif
+
+@Suite struct ExportDocumentTests {
+    @Test func standaloneEscapesTitleAndRootAttributes() {
+        let html = PreviewExporter.standalone(
+            .init(
+                title: "A <b> & \"c\"", content: "<p>x</p>", css: "p{}", rootStyle: "--n62-text: #111;",
+                theme: "dark", language: "cs"))
+        #expect(html.contains("<title>A &lt;b&gt; &amp; &quot;c&quot;</title>"))
+        #expect(html.contains("<html lang=\"cs\" data-theme=\"dark\" style=\"--n62-text: #111;\">"))
+        #expect(html.contains("<main id=\"content\">\n<p>x</p>\n</main>"))
+        #expect(!html.contains("<script"))
+    }
+
+    @Test func standaloneKeepsTheStylesheetInsideItsElement() {
+        let css = "a{}</style><script>alert(1)</script>"
+        let html = PreviewExporter.standalone(
+            .init(title: "t", content: "", css: css, rootStyle: "", theme: "", language: ""))
+        #expect(!html.contains("</style><script>"))
+        #expect(html.components(separatedBy: "</style>").count == 2)
+    }
+
+    @Test func imagesOfTheVaultBecomeDataURIs() throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("note62-export-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: vault) }
+        try FileManager.default.createDirectory(
+            at: vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: vault.appendingPathComponent("attachments/a b.png"))
+        try Data("secret".utf8).write(to: vault.appendingPathComponent(".hidden.png"))
+        let html = """
+            <img src="note62://vault/attachments/a%20b.png"> <img src="note62://vault/missing.png">\
+            <img src="note62://vault/.hidden.png"> <img src="https://example.com/x.png">
+            """
+        let result = PreviewExporter.inlineImages(in: html, vaultRoot: vault)
+        #expect(result.contains("<img src=\"data:image/png;base64,AQID\">"))
+        #expect(result.contains("src=\"note62://vault/missing.png\""))
+        #expect(result.contains("src=\"note62://vault/.hidden.png\""))
+        #expect(result.contains("src=\"https://example.com/x.png\""))
+        #expect(!result.contains("c2VjcmV0"))
+    }
+
+    @Test func imagesBeyondTheLimitAreLeftAlone() throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("note62-export-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: vault) }
+        try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
+        try Data(count: 100).write(to: vault.appendingPathComponent("big.png"))
+        let result = PreviewExporter.inlineImages(
+            in: "<img src=\"note62://vault/big.png\">", vaultRoot: vault, limit: 50)
+        #expect(result == "<img src=\"note62://vault/big.png\">")
+    }
+
+    @Test func linksIntoTheVaultLoseTheirAddress() {
+        let html = "<a class=\"wikilink\" href=\"note62://vault/A%20b.md\">A</a> <a href=\"https://example.com\">x</a>"
+        #expect(
+            PreviewExporter.withoutVaultLinks(html)
+                == "<a class=\"wikilink\">A</a> <a href=\"https://example.com\">x</a>")
+    }
+
+    @Test func noVaultNoChange() {
+        let html = "<img src=\"note62://vault/a.png\">"
+        #expect(PreviewExporter.inlineImages(in: html, vaultRoot: nil) == html)
+    }
+}
+
+#if os(macOS)
+@Suite(.serialized) @MainActor struct ExportPageTests {
+    private func exporter(vault: URL?) -> PreviewExporter {
+        let theme = PreviewTheme(css: ":root { --n62-background: #112233; --n62-text: #eeeeee; color-scheme: dark; }")
+        return PreviewExporter(vaultRoot: vault, environment: PreviewEnvironment(), theme: theme, colorScheme: .dark)
+    }
+
+    @Test func htmlHasTheRenderedNoteTheThemeAndNoScript() async throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("note62-export-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: vault) }
+        try FileManager.default.createDirectory(
+            at: vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+        try PageHarness.png.write(to: vault.appendingPathComponent("attachments/pic.png"))
+        let exporter = exporter(vault: vault)
+        try await exporter.load(
+            text: "# Nadpis\n\nText s **tučným**.\n\n![[pic.png]]\n\n![](attachments/pic.png)\n", notePath: "N.md")
+        let html = try await exporter.html(title: "Moje poznámka")
+        #expect(html.contains("<title>Moje poznámka</title>"))
+        #expect(html.contains("Nadpis"))
+        #expect(html.contains("<strong>tučným</strong>"))
+        #expect(html.contains("--n62-background"))
+        #expect(html.contains("data-theme=\"dark\""))
+        #expect(html.contains("data:image/png;base64,"))
+        #expect(!html.contains("note62://vault"))
+        #expect(!html.contains("<script"))
+        #expect(!html.contains("@font-face"))
+    }
+
+    @Test func pdfHasTheTextAndMoreThanOnePageForALongNote() async throws {
+        let exporter = exporter(vault: nil)
+        let paragraphs = (1...160).map { "Odstavec číslo \($0) s trochou textu, aby řádek něco vážil." }
+        try await exporter.load(text: "# Dlouhá poznámka\n\n" + paragraphs.joined(separator: "\n\n"), notePath: "N.md")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "note62-export-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await exporter.writePDF(to: file, title: "Dlouhá poznámka")
+        let document = try #require(PDFDocument(url: file))
+        #expect(document.pageCount > 1)
+        let text = document.string ?? ""
+        #expect(text.contains("Dlouhá poznámka"))
+        #expect(text.contains("Odstavec číslo 160"))
+    }
+}
+#endif
