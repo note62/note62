@@ -220,6 +220,10 @@ def plan(args):
         parts = f.split("/")
         if len(parts) > 1 and f"{parts[0]}/{parts[1]}" in deps:
             touched.add(f"{parts[0]}/{parts[1]}")
+        elif len(parts) > 2 and parts[0] in ("Packages", "Tools"):
+            # A package that is not in the current graph was deleted or lost its manifest:
+            # its consumers are unknown from here, so be safe and run everything.
+            everything = True
     if any(f.startswith("Web/") for f in files) and "Packages/PreviewKit" in deps:
         touched.add("Packages/PreviewKit")  # the preview bundle is built from Web/ and tested in PreviewKit
     affected = set(deps) if everything else closure_up(touched, deps)
