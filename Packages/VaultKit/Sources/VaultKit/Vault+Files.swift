@@ -193,6 +193,20 @@ extension Vault {
         return normalized
     }
 
+    /// Replaces the content of an existing note atomically with exactly this text: no normalization of line endings,
+    /// BOM or the final newline (unlike ``writeNote(_:to:)``). For edits that must not touch anything but what
+    /// they change, like rewriting links in a file with Windows line endings.
+    /// - Throws: ``VaultError/notFound(_:)`` when the note does not exist.
+    public func replaceNote(_ text: String, at path: String) throws {
+        let url = try url(for: path)
+        switch FileKind.of(path: url.path) {
+        case .missing: throw VaultError.notFound(path)
+        case .file: break
+        default: throw VaultError.invalidPath(path)
+        }
+        try AtomicFile.write(Data(text.utf8), to: url)
+    }
+
     /// Creates a folder (and missing parents). Succeeds when it already exists.
     public func createDirectory(at path: String) throws {
         let url = try url(for: path)
