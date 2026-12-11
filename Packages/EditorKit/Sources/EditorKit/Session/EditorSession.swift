@@ -10,6 +10,32 @@ public protocol EditorBuffer: AnyObject {
     func replace(_ range: NSRange, with replacement: String)
     /// Replaces the whole text (a note was opened) and forgets the undo history.
     func load(_ text: String)
+    /// Applies an edit as if the user typed it (undoable, the session hears about it through
+    /// `EditorSession.userDidEdit()`), keeping the selection where it was. The default replaces the text
+    /// without any of that; the text views override it.
+    func applyUserEdit(_ edit: TextEdit)
+    /// The same, but the selection becomes `edit.selection` (a command of the editor, such as accepting a
+    /// suggestion). The default is `applyUserEdit(_:)`.
+    func applyCommand(_ edit: TextEdit)
+    /// Selects `range`, scrolls it into view and points it out. The default does nothing.
+    func reveal(_ range: NSRange)
+    /// The states of the links (see `EditorSession.linkStateProvider`) may have changed: draw them again. The
+    /// default does nothing.
+    func linksDidChange()
+}
+
+extension EditorBuffer {
+    public func reveal(_ range: NSRange) {}
+
+    public func linksDidChange() {}
+
+    public func applyCommand(_ edit: TextEdit) {
+        applyUserEdit(edit)
+    }
+
+    public func applyUserEdit(_ edit: TextEdit) {
+        replace(edit.range, with: edit.replacement)
+    }
 }
 
 /// A request to write the note: the app writes `text` to the file and answers with `didSave(_:)`.
@@ -76,6 +102,23 @@ public enum EditorEvent: Sendable, Equatable {
 public final class EditorSession {
     /// Called for every event. Set it before the editor shows.
     public var onEvent: ((EditorEvent) -> Void)?
+    /// Called after every change of the text: an edit of the user, a change merged from disk, a conflict
+    /// settled with the text from disk, another note opened. Read `text` to get it (for the preview).
+    public var onTextChange: (() -> Void)?
+    /// Turns something pasted or dropped into the editor (files, an image) into the text to insert: the app
+    /// stores it as an attachment and answers with the link. `nil` means it was not handled (the text view then
+    /// does what it always does). Without a provider the editor takes no attachments.
+    public var attachmentProvider: ((EditorAttachment) -> String?)?
+    /// Opens the link that was ⌘-clicked (the second argument: in a new tab, ⌘⌥-click). Returns `false` when
+    /// the link points nowhere, so the click is left to the text view. Without it ⌘-click does nothing special.
+    public var linkOpener: ((EditorLink, Bool) -> Bool)?
+    /// Tells how a link resolves. Links that point nowhere are underlined with dashes, ambiguous ones are
+    /// orange (docs/03). Call ``linkStatesDidChange()`` when the answers change (a note was renamed).
+    public var linkStateProvider: ((EditorLink) -> EditorLinkState)?
+    /// The suggestions for the `[[` the caret is in; empty hides the list. Without it there is no list.
+    public var suggestionProvider: ((LinkCompletionContext) -> [LinkSuggestion])?
+    /// Called after a suggestion was put into the text (to create the note of a "create" suggestion).
+    public var suggestionAccepted: ((LinkSuggestion) -> Void)?
 
     /// The text the editor is opened with; the buffer gets it when it is attached for the first time.
     public private(set) var initialText: String
@@ -89,6 +132,7 @@ public final class EditorSession {
     public private(set) var conflict: ExternalConflict?
     /// The selection of the text view, for the outline, the status bar and the like.
     public internal(set) var selection = NSRange(location: 0, length: 0)
+    private var pendingRevealLine: Int?
 
     private weak var buffer: (any EditorBuffer)?
     /// The text of the buffer that was taken away (`detach()`), for the next one.
@@ -120,6 +164,31 @@ public final class EditorSession {
         self.clock = clock
     }
 
+    /// The text as it is now: the buffer's, or what the last buffer had when it went away.
+    public var text: String { buffer?.text ?? detachedText ?? initialText }
+
+    /// Toggles the task on the 0-based line `line` of the text, like ⌘Enter does. Returns `false` when the
+    /// line is no task or no editor is attached.
+    @discardableResult
+    public func toggleTask(atLine line: Int) -> Bool {
+        guard let buffer, line >= 0 else { return false }
+        let current = buffer.text as NSString
+        var location = 0
+        for _ in 0..<line {
+            let parts = current.lineParts(at: location)
+            guard parts.full.upperBound < current.length else { return false }
+            location = parts.full.upperBound
+        }
+        let selection = NSRange(location: location, length: 0)
+        guard
+            let edit = EditorCommands.edit(
+                .toggleTask, in: current, selection: selection, context: EditorContext(lineKind: .plain)),
+            edit.replacement != "" || edit.range.length > 0
+        else { return false }
+        buffer.applyUserEdit(edit)
+        return true
+    }
+
     /// Connects the text view. A first one shows `initialText`; one that replaces another shows what the other
     /// has (the edits are not lost when the view is created again).
     public func attach(_ buffer: any EditorBuffer) {
@@ -133,10 +202,75 @@ public final class EditorSession {
             scheduleAutosave()
             if maxWaitTask == nil { startMaxWait() }
         }
+        if let line = pendingRevealLine {
+            pendingRevealLine = nil
+            reveal(line: line)
+        }
+    }
+
+    /// Selects the 0-based `line` and scrolls it into view (opening a search result). Before a text view is
+    /// attached the request waits for it; a line beyond the end of the text selects the last line.
+    public func reveal(line: Int) {
+        guard let buffer else {
+            pendingRevealLine = line
+            return
+        }
+        let text = buffer.text as NSString
+        var start = 0
+        var current = 0
+        while current < max(0, line) {
+            let next = text.range(of: "\n", range: NSRange(location: start, length: text.length - start))
+            guard next.location != NSNotFound, next.location + 1 < text.length else { break }
+            start = next.location + 1
+            current += 1
+        }
+        buffer.reveal(text.lineRange(for: NSRange(location: start, length: 0)))
     }
 
     /// The text of the note now: the buffer's, or the retained one while no view is attached.
     private var currentText: String { buffer?.text ?? detachedText ?? initialText }
+
+    // MARK: Links
+
+    /// ⌘-click at the insertion point `index`: opens the link there. `true` when there was a link and the app
+    /// opened it.
+    @discardableResult
+    public func openLink(at index: Int, inNewTab: Bool) -> Bool {
+        guard let opener = linkOpener else { return false }
+        let links = EditorLinks.links(in: text)
+        guard let link = EditorLinks.link(at: index, in: links) else { return false }
+        return opener(link, inNewTab)
+    }
+
+    /// The links of the text that point nowhere or are ambiguous, with their state (for the underline).
+    public func linkStates() -> [(link: EditorLink, state: EditorLinkState)] {
+        guard let provider = linkStateProvider else { return [] }
+        return EditorLinks.links(in: text).compactMap { link in
+            let state = provider(link)
+            return state == .resolved ? nil : (link, state)
+        }
+    }
+
+    /// The answers of ``linkStateProvider`` changed.
+    public func linkStatesDidChange() {
+        buffer?.linksDidChange()
+    }
+
+    /// The suggestions for the caret at `caret`, with the context they belong to; `nil` for none.
+    public func suggestions(at caret: Int) -> (context: LinkCompletionContext, suggestions: [LinkSuggestion])? {
+        guard let provider = suggestionProvider, let buffer,
+            let context = LinkCompletion.context(in: buffer.text as NSString, caret: caret)
+        else { return nil }
+        let found = provider(context)
+        return found.isEmpty ? nil : (context, found)
+    }
+
+    /// Puts a suggestion into the text like a typed edit (undoable); the caret goes behind the link.
+    public func accept(_ suggestion: LinkSuggestion, in context: LinkCompletionContext) {
+        guard let buffer else { return }
+        buffer.applyCommand(LinkCompletion.edit(accepting: suggestion, in: context))
+        suggestionAccepted?(suggestion)
+    }
 
     /// The text view goes away: the session keeps its text for the next one.
     public func detach() {
@@ -158,6 +292,7 @@ public final class EditorSession {
         flushAfterSave = false
         setDirty(false)
         buffer?.load(text)
+        onTextChange?()
     }
 
     // MARK: Edits and saving
@@ -166,6 +301,7 @@ public final class EditorSession {
     public func userDidEdit() {
         revision += 1
         setDirty(true)
+        onTextChange?()
         guard conflict == nil else { return }
         if maxWaitTask == nil { startMaxWait() }
         scheduleAutosave()
@@ -174,6 +310,17 @@ public final class EditorSession {
     /// Saves now when there are unsaved changes (the window loses focus, the note closes, ⌘S).
     public func flush() {
         requestSave(.flush)
+    }
+
+    /// The app wrote `saved` to disk by itself, without a `SaveRequest` (the note is closing, or a rename is
+    /// about to rewrite the file): when that is the text of the editor, nothing is unsaved any more and no
+    /// autosave is left to write the text over what the app does to the file next.
+    public func didWriteDirectly(_ saved: String) {
+        guard saved == text else { return }
+        cancelTimers()
+        flushAfterSave = false
+        baseline = saved
+        setDirty(false)
     }
 
     /// The app wrote `request` to disk.
@@ -317,6 +464,7 @@ public final class EditorSession {
             baseline = disk
             overtakeWrite()
             onEvent?(.externalChangeMerged(diff))
+            onTextChange?()
             return .merged(diff)
         }
         let found = ExternalConflict(base: baseline, local: local, disk: disk)
@@ -347,6 +495,7 @@ public final class EditorSession {
             }
             cancelTimers()
             setDirty(false)
+            onTextChange?()
         }
     }
 }

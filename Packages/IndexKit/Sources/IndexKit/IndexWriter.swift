@@ -191,7 +191,7 @@ enum IndexWriter {
         for task in try storedTasks(rowID: rowID, db: db) where !task.id.contains("^") {
             try db.run(
                 "INSERT OR REPLACE INTO orphan_tasks(task_id, key, removed_at) VALUES (?,?,?)",
-                [task.id, task.columns.fullKey, now])
+                [task.id, task.columns.keyDigest, now])
         }
         try db.run(
             "INSERT OR REPLACE INTO removed_notes(uid, hash, removed_at) VALUES (?,?,?)",
@@ -251,7 +251,7 @@ enum IndexWriter {
             if let target, try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [id]) != nil {
                 try db.run(
                     "INSERT INTO pending_hints(note_id, line, key, task_id, created_at) VALUES (?,?,?,?,?)",
-                    [rowID, line, target.fullKey, id, now])
+                    [rowID, line, target.keyDigest, id, now])
             }
         }
         let assigned = TaskIdentityMatcher.assign(
@@ -259,12 +259,12 @@ enum IndexWriter {
         let kept = Set(assigned.compactMap { $0 })
         // A task that was written provisionally and is rewritten now: its candidate key must be its current one.
         for (ordinal, id) in assigned.enumerated() where owned.contains(id ?? "") {
-            try db.run("UPDATE pending_tasks SET key = ? WHERE task_id = ?", [columns[ordinal].fullKey, id])
+            try db.run("UPDATE pending_tasks SET key = ? WHERE task_id = ?", [columns[ordinal].keyDigest, id])
         }
         for task in old where !task.id.contains("^") && !kept.contains(task.id) {
             try db.run(
                 "INSERT OR REPLACE INTO orphan_tasks(task_id, key, removed_at) VALUES (?,?,?)",
-                [task.id, task.columns.fullKey, now])
+                [task.id, task.columns.keyDigest, now])
         }
         try db.run("DELETE FROM tasks WHERE note_id = ?", [rowID])
         let encoder = JSONEncoder()
@@ -276,7 +276,7 @@ enum IndexWriter {
                 if acceptable.contains(id) { try db.run("DELETE FROM orphan_tasks WHERE task_id = ?", [id]) }
             } else {
                 id = UUID().uuidString.lowercased()
-                try db.run("INSERT INTO pending_tasks(task_id, key) VALUES (?, ?)", [id, column.fullKey])
+                try db.run("INSERT INTO pending_tasks(task_id, key) VALUES (?, ?)", [id, column.keyDigest])
             }
             let tags = (try? encoder.encode(column.tags)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "[]"
             try db.run(
@@ -341,7 +341,7 @@ enum IndexWriter {
             let hintedLine: Int = hint["line"]
             let hintedKey: String = hint["key"]
             let candidates = try storedTasks(rowID: hint["note_id"], db: db).filter {
-                $0.columns.fullKey == hintedKey && !$0.id.contains("^") && !claimed.contains($0.id)
+                $0.columns.keyDigest == hintedKey && !$0.id.contains("^") && !claimed.contains($0.id)
             }
             guard let target = candidates.min(by: { abs($0.line - hintedLine) < abs($1.line - hintedLine) }) else {
                 continue

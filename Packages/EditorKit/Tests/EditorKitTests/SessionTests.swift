@@ -78,6 +78,25 @@ func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: String) {
         #expect(recorder.saves.first?.reason == .autosave)
     }
 
+    @Test func aDirectWriteOfTheCurrentTextCancelsTheAutosave() async {
+        let (session, buffer, recorder, clock) = makeSession()
+        type(session, buffer, "!")
+        await waitForSleepers(clock, count: 2)
+        session.didWriteDirectly("hello!")
+        #expect(!session.isDirty)
+        #expect(session.baseline == "hello!")
+        clock.advance(by: .seconds(20))
+        await settle()
+        #expect(recorder.saves.isEmpty)
+    }
+
+    @Test func aDirectWriteOfOlderTextChangesNothing() {
+        let (session, buffer, _, _) = makeSession()
+        type(session, buffer, "!")
+        session.didWriteDirectly("hello")
+        #expect(session.isDirty)
+    }
+
     @Test func everyEditRestartsTheDelay() async {
         let (session, buffer, recorder, clock) = makeSession()
         type(session, buffer, "a")
@@ -283,6 +302,19 @@ func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: String) {
         let replacement = StringBuffer()
         session.attach(replacement)
         #expect(replacement.text == "new disk")
+        #expect(!session.isDirty)
+    }
+
+    @Test func anExternalChangeBeforeTheFirstViewIsShownByIt() {
+        let session = EditorSession(text: "old", clock: ManualClock())
+        guard case .merged = session.externalChange("new") else {
+            Issue.record("not merged")
+            return
+        }
+        let first = StringBuffer()
+        session.attach(first)
+        #expect(first.text == "new")
+        #expect(session.baseline == "new")
         #expect(!session.isDirty)
     }
 

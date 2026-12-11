@@ -1,0 +1,128 @@
+import EditorKit
+import Foundation
+import VaultKit
+
+/// What an attachment is, by its extension. Images and PDFs have a preview in the app, everything else is
+/// opened by the system.
+public enum AttachmentKind: Sendable, Equatable {
+    case image
+    case pdf
+    case other
+
+    static let imageExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tif", "tiff", "bmp", "svg",
+    ]
+
+    public init(fileName: String) {
+        switch (fileName as NSString).pathExtension.lowercased() {
+        case "pdf": self = .pdf
+        case let ext where Self.imageExtensions.contains(ext): self = .image
+        default: self = .other
+        }
+    }
+
+    /// True when the app shows the file itself (Quick Look) instead of handing it to another app.
+    public var hasPreview: Bool { self != .other }
+}
+
+/// How the link to a new attachment is written (a setting of the vault; docs/03).
+public enum AttachmentLinkStyle: String, Sendable, Equatable, CaseIterable {
+    /// `![[name.png]]`: by name, valid wherever the file is moved to (docs/05).
+    case wikilink
+    /// `![](attachments/name.png)` for images, `[name.pdf](attachments/name.pdf)` for other files: relative to
+    /// the note, so other Markdown tools show it too.
+    case markdown
+}
+
+/// Names of new attachments (docs/05): `<base>-YYYY-MM-DD-HHMM.<extension>`, unique in the whole vault.
+public enum AttachmentNaming {
+    /// Name of the folder next to a note that holds its attachments.
+    public static let folderName = "attachments"
+
+    /// Characters that break links or are not allowed on other systems.
+    private static let forbidden = CharacterSet(charactersIn: "[]#^|\\/:*?\"<>").union(.controlCharacters)
+
+    /// `name` without the characters that do not belong in a link or a file name; no leading dots (a hidden
+    /// file would be invisible to the vault) and no outer white space. `fallback` when nothing is left.
+    public static func sanitized(_ name: String, fallback: String = "Attachment") -> String {
+        var text = String(String.UnicodeScalarView(name.unicodeScalars.filter { !forbidden.contains($0) }))
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while text.hasPrefix(".") { text.removeFirst() }
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? fallback : text
+    }
+
+    /// `YYYY-MM-DD-HHMM` in the time zone of `calendar` (the Gregorian calendar of the user, whatever calendar
+    /// dates are shown in).
+    public static func stamp(_ date: Date, calendar: Calendar = .gregorianLocal) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        func two(_ value: Int?) -> String { String(format: "%02d", value ?? 0) }
+        return String(format: "%04d", parts.year ?? 0) + "-" + two(parts.month) + "-" + two(parts.day) + "-"
+            + two(parts.hour) + two(parts.minute)
+    }
+
+    /// The first free name for a new attachment. `isTaken` is asked with the folded name (see
+    /// ``VaultPath/folded(_:)``); on a collision `-2`, `-3`, ... is added before the extension.
+    public static func uniqueName(
+        base: String, fileExtension: String, date: Date, calendar: Calendar = .gregorianLocal,
+        isTaken: (String) -> Bool
+    ) -> String {
+        let stem = sanitized(base) + "-" + stamp(date, calendar: calendar)
+        return firstFree(stem: stem, fileExtension: fileExtension, isTaken: isTaken)
+    }
+
+    /// The first free `stem.ext`, then `stem-2.ext`, `stem-3.ext`, ...
+    public static func firstFree(stem: String, fileExtension: String, isTaken: (String) -> Bool) -> String {
+        let suffix = fileExtension.isEmpty ? "" : "." + fileExtension
+        var counter = 1
+        while true {
+            let candidate = (counter == 1 ? stem : "\(stem)-\(counter)") + suffix
+            if !isTaken(VaultPath.folded(candidate)) { return candidate }
+            counter += 1
+        }
+    }
+
+    /// The extension for a stored file: lower case, only letters and digits (the rest is dropped).
+    public static func cleanExtension(_ text: String) -> String {
+        String(
+            String.UnicodeScalarView(
+                text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
+    }
+}
+
+/// The text that links a stored attachment from a note.
+public enum AttachmentLink {
+    /// - Parameters:
+    ///   - path: vault path of the attachment.
+    ///   - note: vault path of the note the link is written in.
+    public static func text(for path: String, from note: String, style: AttachmentLinkStyle) -> String {
+        let name = VaultPath.name(of: path)
+        switch style {
+        case .wikilink:
+            return "![[\(name)]]"
+        case .markdown:
+            let target = relativePath(from: note, to: path)
+                .split(separator: "/", omittingEmptySubsequences: false)
+                .map { $0.addingPercentEncoding(withAllowedCharacters: segmentAllowed) ?? String($0) }
+                .joined(separator: "/")
+            return AttachmentKind(fileName: name) == .image ? "![](\(target))" : "[\(name)](\(target))"
+        }
+    }
+
+    private static let segmentAllowed: CharacterSet = {
+        var set = CharacterSet.urlPathAllowed
+        set.remove(charactersIn: "/")
+        return set
+    }()
+
+    /// Path of `target` relative to the folder of `note` (`attachments/a.png`, `../attachments/a.png`).
+    static func relativePath(from note: String, to target: String) -> String {
+        let from = Array(VaultPath.components(note).dropLast())
+        let to = VaultPath.components(target)
+        let same = { (index: Int) in VaultPath.normalized(from[index]) == VaultPath.normalized(to[index]) }
+        var common = 0
+        while common < min(from.count, to.count - 1), same(common) { common += 1 }
+        let up = Array(repeating: "..", count: from.count - common)
+        return (up + to[common...]).joined(separator: "/")
+    }
+}
