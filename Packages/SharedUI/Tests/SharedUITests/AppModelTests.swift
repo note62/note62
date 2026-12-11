@@ -261,7 +261,7 @@ final class FakeBookmarks: @unchecked Sendable {
         let fast = try TempFolder()
         let model = makeModel()
         let first = Task { await model.open(folder: slow.url, createWelcomeNote: true) }
-        try await Task.sleep(for: .milliseconds(5))
+        await Task.yield()  // the first open has started (it runs until its first suspension) and is still scanning
         await model.open(folder: fast.url)  // finishes first
         await first.value  // finishes last and must be ignored
         #expect(model.session?.vault.name == fast.url.lastPathComponent)
@@ -274,7 +274,7 @@ final class FakeBookmarks: @unchecked Sendable {
         let missing = try TempFolder()
         let model = makeModel()
         let first = Task { await model.open(folder: slow.url, createWelcomeNote: true) }
-        try await Task.sleep(for: .milliseconds(5))
+        await Task.yield()  // the first open has started (it runs until its first suspension) and is still scanning
         await model.open(folder: missing.url.appendingPathComponent("nope"))
         await first.value
         #expect(model.session == nil)
