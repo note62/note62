@@ -29,10 +29,10 @@ Note62/
     ├── LockKit/               # zamčené poznámky a šifrování: formát .n62lock, klíče, Keychain + biometrie
     ├── IntelligenceKit/       # AI v zařízení, embeddingy a sémantické hledání, OCR, přepis řeči
     ├── ViewsKit/              # pohledy: tabulka, kanban, kalendář (nad IndexKit a TasksKit)
-    └── SharedUI/              # společné view modely (okno, strom vaultu, otevřená poznámka), SwiftUI komponenty, barvy, písma
+    └── SharedUI/              # společné view modely (okno, strom vaultu, otevřená poznámka, rychlé otevření, hledání, paleta příkazů), SwiftUI komponenty, barvy, písma
 ```
 
-Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit` (+ `EditorKit`, `PreviewKit`, `ThemeKit`). Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
+Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit` (+ `EditorKit`, `PreviewKit`, `ThemeKit`, `IndexKit`). Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
 
 ## Vault
 

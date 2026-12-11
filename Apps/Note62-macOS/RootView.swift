@@ -81,12 +81,21 @@ struct RootView: View {
                     toFile: prefix + "-time.txt", atomically: true, encoding: .utf8)
             }
             heartbeat.cancel()
-            if let note = UserDefaults.standard.string(forKey: "N62OpenNote") { model.session?.reveal(note) }
+            if let note = UserDefaults.standard.string(forKey: "N62OpenNote") {
+                // `-N62OpenLine <n>` selects that (0-based) line, like a search result does.
+                let line = UserDefaults.standard.string(forKey: "N62OpenLine").flatMap { Int($0) }
+                model.session?.open(note, line: line)
+            }
             if let mode = UserDefaults.standard.string(forKey: "N62ViewMode").flatMap(ViewMode.init) { viewMode = mode }
             agentPanelVisible = UserDefaults.standard.bool(forKey: "N62Agent")
-            // `-N62Overlay quickOpen|search|commands` (with `-N62Query <text>`) opens a panel.
+            // `-N62Overlay quickOpen|search|commands` (with `-N62Query <text>`) opens a panel once the index is
+            // ready; the state of the index goes to `<prefix>-index.txt` with `-N62Screenshot`.
+            await model.session?.waitForIndex()
+            if let prefix = UserDefaults.standard.string(forKey: "N62Screenshot"), let session = model.session {
+                try? "index: \(session.indexState), revision \(session.indexRevision)\n".write(
+                    toFile: prefix + "-index.txt", atomically: true, encoding: .utf8)
+            }
             if let panel = UserDefaults.standard.string(forKey: "N62Overlay").flatMap(WindowOverlay.init) {
-                await model.session?.waitForIndex()
                 overlay = panel
             }
             return
