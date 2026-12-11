@@ -1,0 +1,124 @@
+import Foundation
+import MarkdownKit
+import VaultKit
+
+/// Writing the path of a link again after the file it points to (or the note it is in) moved. The style of the
+/// link stays: a name stays a name (longer only when it has to be to find the same file), a relative path stays
+/// relative, a Markdown link stays a Markdown link with its percent encoding.
+enum LinkRendering {
+    /// One way to write the path part of a link: `source` goes into the text, `logical` is what a reader of the
+    /// text understands by it (decoded), which is what resolving looks at.
+    struct Spelling {
+        var source: String
+        var logical: String
+    }
+
+    /// A link in the text of a note, with the span of its path.
+    struct Site {
+        var link: Link
+        var parsed: ParsedLink
+        var units: [UInt16]
+        var pathRange: Range<Int>
+    }
+
+    /// The span of the path in the text of a link: the target without `#fragment` and without the spaces around.
+    /// Nil when the link has no target range.
+    static func pathRange(of link: Link, in units: [UInt16]) -> Range<Int>? {
+        guard let range = link.targetRange, range.upperBound <= units.count else { return nil }
+        var end = range.lowerBound
+        while end < range.upperBound, units[end] != 0x23 { end += 1 }  // `#`
+        var start = range.lowerBound
+        while start < end, isSpace(units[start]) { start += 1 }
+        while end > start, isSpace(units[end - 1]) { end -= 1 }
+        return start..<end
+    }
+
+    private static func isSpace(_ unit: UInt16) -> Bool { unit == 0x20 || unit == 0x09 }
+
+    /// The spellings that can point to `target` (a vault path) from the note at `from`, the most wanted first.
+    static func spellings(at site: Site, target: String, from: String) -> [Spelling] {
+        let (link, parsed, units, pathRange) = (site.link, site.parsed, site.units, site.pathRange)
+        let targetParts = VaultPath.components(target)
+        let fromParts = VaultPath.components(VaultPath.parent(of: from))
+        let written = String(decoding: units[pathRange], as: UTF16.self)
+        switch link.kind {
+        case .markdown, .image:
+            let absolute = link.target.hasPrefix("/")
+            var parts = absolute ? targetParts : relative(from: fromParts, to: targetParts)
+            if !absolute, link.target.hasPrefix("./"), parts.first != ".." { parts.insert(".", at: 0) }
+            let logical = (absolute ? "/" : "") + parts.joined(separator: "/")
+            let openedAngle = pathRange.lowerBound > 0 && units[pathRange.lowerBound - 1] == 0x3C  // `<`
+            return [Spelling(source: encode(logical, written: written, inAngleBrackets: openedAngle), logical: logical)]
+        case .wikilink, .embed:
+            let keepsExtension = !parsed.pointsToNote || link.target.lowercased().hasSuffix(".md")
+            func leafSpelled(_ parts: [String]) -> [String] {
+                guard !keepsExtension, let last = parts.last else { return parts }
+                return Array(parts.dropLast()) + [Keys.stripNoteExtension(last)]
+            }
+            let candidates: [String]
+            if LinkTarget.isRelative(parsed) {
+                var parts = relative(from: fromParts, to: targetParts)
+                // Without a dot the path would be read from the root of the vault.
+                if parts.first != ".." && parts.first != "." { parts.insert(".", at: 0) }
+                candidates = [leafSpelled(parts).joined(separator: "/")]
+            } else {
+                // Never shorter than what was written; longer while the shorter form finds another file.
+                let writtenDepth = VaultPath.components(link.target).count
+                let first = max(1, min(writtenDepth, targetParts.count))
+                candidates = (first...max(first, targetParts.count)).map {
+                    leafSpelled(Array(targetParts.suffix($0))).joined(separator: "/")
+                }
+            }
+            return candidates.filter(isWritableInWikilink).map { Spelling(source: $0, logical: $0) }
+        }
+    }
+
+    /// `|`, `#`, `[` and `]` end or break a wikilink; a name with them cannot be written in one.
+    private static func isWritableInWikilink(_ path: String) -> Bool {
+        !path.isEmpty && !path.unicodeScalars.contains { "|#[]\n\r".unicodeScalars.contains($0) }
+    }
+
+    /// The path from a folder to a file: `..` for each step up, then down.
+    static func relative(from folder: [String], to target: [String]) -> [String] {
+        func key(_ part: String) -> String { VaultPath.normalized(part) }
+        var common = 0
+        while common < min(folder.count, target.count - 1), key(folder[common]) == key(target[common]) { common += 1 }
+        return Array(repeating: "..", count: folder.count - common) + target[common...]
+    }
+
+    /// Percent encoding of the destination of a Markdown link. Only what has to be encoded is, plus the letters
+    /// outside ASCII when the destination was written that way.
+    private static func encode(_ path: String, written: String, inAngleBrackets: Bool) -> String {
+        let encodesNonASCII = hasEncodedNonASCII(written)
+        let alwaysEncoded: Set<UInt32> = [0x25, 0x3C, 0x3E, 0x5C, 0x0A, 0x0D]  // % < > \ and line breaks
+        let encodedOutsideBrackets: Set<UInt32> = [0x20, 0x28, 0x29, 0x5B, 0x5D, 0x22, 0x23, 0x3F, 0x09]
+        var result = ""
+        for scalar in path.unicodeScalars {
+            let value = scalar.value
+            let encode =
+                alwaysEncoded.contains(value) || (!inAngleBrackets && encodedOutsideBrackets.contains(value))
+                || value < 0x20 || (encodesNonASCII && value > 0x7E)
+            if encode {
+                for byte in String(scalar).utf8 { result += "%" + hex(byte) }
+            } else {
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
+    }
+
+    private static func hasEncodedNonASCII(_ text: String) -> Bool {
+        let scalars = Array(text.unicodeScalars)
+        for index in scalars.indices where scalars[index] == "%" && index + 2 < scalars.count {
+            if let value = UInt8(String(scalars[index + 1]) + String(scalars[index + 2]), radix: 16), value >= 0x80 {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func hex(_ byte: UInt8) -> String {
+        let digits = Array("0123456789ABCDEF")
+        return String([digits[Int(byte >> 4)], digits[Int(byte & 0x0F)]])
+    }
+}
