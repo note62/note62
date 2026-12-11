@@ -29,7 +29,7 @@ Note62 vystupuje jako **klient** (jako editor Zed). Agent je samostatný proces.
 
 Rozhodnuto: MCP server je **jen lokální** (v aplikaci a v `note62d`), bez cloudového či vzdáleného prostředníka.
 
-Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, stdio přes pomocný binár nebo lokální HTTP). Dává agentovi nástroje, které Markdown soubory samy neumí:
+Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, lokální HTTP s tokenem, viz „MCP server v aplikaci“ níže). Dává agentovi nástroje, které Markdown soubory samy neumí:
 
 | Nástroj | Co dělá |
 | --- | --- |
@@ -50,6 +50,19 @@ Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, st
 - **Chyby:** chybný protokol je chyba JSON-RPC, chybný argument nebo nenalezená poznámka je výsledek s `isError: true`, aby se model mohl opravit.
 
 Díky tomu agent nemusí procházet celý vault a úkoly mění správně (doplní `done:`, opakování).
+
+### MCP server v aplikaci (Mac, F7-4)
+
+Implementace: `MCPKit` (`LocalMCPServer`, `MCPHTTPEndpoint`, `LoopbackHTTPListener`, `MCPToken`) a `McpServerModel` v `SharedUI`; v aplikaci je jen UI (Nastavení › Agent).
+
+- **Transport: lokální HTTP na `127.0.0.1`, ne pomocný binár.** Stejné řešení funguje v přímé verzi i v sandboxu Mac App Store. Pomocný binár pro stdio by musel najít běžící aplikaci (socket nebo XPC) a podle [ADR 0004](adr/0004-sandbox-agent.md) nejde v bundlu s `inherit` spustit z agenta mimo sandbox (pád pod nesandboxovaným rodičem), takže by stejně potřeboval lokální spojení do aplikace. HTTP je tedy kratší cesta bez dalšího binárního targetu a podpisů. Sandbox potřebuje entitlement `com.apple.security.network.server`.
+- **Jen z tohoto stroje:** socket je svázaný přímo s `127.0.0.1` (ne `0.0.0.0`), takže ho jiný stroj nedosáhne. Navíc se kontroluje hlavička `Host` (jen `127.0.0.1:<port>` a `localhost:<port>`, proti DNS rebindingu) a `Origin` (cizí původ se odmítne). Server nemá TLS, protože provoz neopouští stroj.
+- **Token:** každý požadavek nese `Authorization: Bearer <token>` (chybějící nebo špatný token = 401, porovnání v konstantním čase, před kontrolou cesty). Token je 256 bitů z generátoru systému, uložený v Keychainu (jen toto zařízení, `com.note62.mcp`), v nastavení jde vytvořit nový; staré klienty pak server odmítne.
+- **Protokol:** `POST /mcp` s jednou zprávou JSON-RPC, odpověď `application/json` (bez SSE, `GET` vrací 405). Moderní revize jsou bezstavové; starší revize (`initialize`) dostanou vlastní relaci (`Mcp-Session-Id`), takže se dva klienti nehádají o handshake. Bez otevřeného vaultu odpoví 503.
+- **Vault:** server čte přes živý `VaultIndex` okna, které bylo naposledy v popředí (a má index), ne přes vlastní kopii. Pravidla viditelnosti (vyloučené složky, zamčené poznámky, ověření proti disku) jsou v `MCPKit` beze změny. Zdroj seznamu vyloučených složek je zatím prázdný háček `McpServerModel.excludedFolders`, nastavení vyloučených složek ve vaultu v aplikaci ještě není.
+- **Nastavení › Agent:** zapnutí, port (výchozí 47262, od 1024), adresa a obsluhovaný vault, konfigurace pro Claude Code (`.mcp.json`, `type: http` s hlavičkou) a Claude Desktop (přes most `mcp-remote`, protože Desktop spouští jen příkazy; neověřeno s reálným Claude Desktop), tlačítko Kopírovat, zobrazit/skrýt token, nový token.
+- **Předání agentům (ACP):** `McpServerModel.serverDescription` vrací `MCPServerDescription` (URL a token); `acpServer` je položka pro `mcpServers` v `session/new` (`type: http`, `headers`). Napojení řeší ACP klient.
+- **Neověřeno:** běh v podepsaném sandboxu (entitlement, Keychain s data protection) a v App Store review; testy a ruční běh byly nepodepsané.
 
 ## Přímá API
 
