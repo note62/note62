@@ -64,9 +64,12 @@ import PDFKit
     }
 
     @Test func theButtonThatOpensAViewBlockIsNotExported() {
-        let html = "<div class=\"view-head\"><button type=\"button\" class=\"view-open\">Open as a view</button></div><button type=\"button\">x</button>"
+        let html =
+            "<div class=\"view-head\"><button type=\"button\" class=\"view-open\">Open as a view</button></div>"
+            + "<button type=\"button\">x</button>"
         #expect(
-            PreviewExporter.withoutViewButtons(html) == "<div class=\"view-head\"></div><button type=\"button\">x</button>")
+            PreviewExporter.withoutViewButtons(html)
+                == "<div class=\"view-head\"></div><button type=\"button\">x</button>")
     }
 
     @Test func noVaultNoChange() {

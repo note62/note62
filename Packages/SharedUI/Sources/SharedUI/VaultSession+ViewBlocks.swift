@@ -193,7 +193,7 @@ struct ViewBlockRenderer {
         func totals(_ totals: [TableTotal]) -> [String]? {
             guard !totals.isEmpty else { return nil }
             var cells = table.columns.map { column in
-                totals.filter { $0.total.column == column.name }.map { total in
+                totals.filter { $0.total.column == column.name && !$0.value.isEmpty }.map { total in
                     Self.symbol(of: total.total.operation) + " " + total.value.displayText
                 }.joined(separator: " · ")
             }
@@ -273,7 +273,9 @@ struct ViewBlockRenderer {
                 date: "\(day.date)", number: day.date.day, isToday: day.isToday, isOutside: day.date.month != month,
                 dailyNote: day.dailyNote.map { notes.index(of: $0) }, entries: day.entries.compactMap(entry))
         }
-        let symbols = Foundation.Calendar(identifier: .gregorian).shortStandaloneWeekdaySymbols
+        var symbolCalendar = Foundation.Calendar(identifier: .gregorian)
+        symbolCalendar.locale = .current
+        let symbols = symbolCalendar.shortStandaloneWeekdaySymbols
         // The symbols start with Sunday; the calendar starts with Monday.
         let weekdays = symbols.count == 7 ? Array(symbols[1...]) + [symbols[0]] : symbols
         return PreviewViewBlock.Calendar(

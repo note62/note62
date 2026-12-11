@@ -21,12 +21,13 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 | Badge `[text]{.badge}` | markdown-it-bracketed-spans + vlastní pravidlo pro `{.třída}` (markdown-it-attrs rozbíjí colspan v tabulkách) |
 | Zvýraznění `==` | markdown-it-mark |
 | KaTeX | @vscode/markdown-it-katex (texmath vydává nestandardní prvky); `5 $ a 7 $` není matematika |
-| Wikilinky, embed, callouty, úkoly, `%% %%`, blok `tasks` | vlastní pluginy |
+| Wikilinky, embed, callouty, úkoly, `%% %%`, bloky `tasks` a `view` | vlastní pluginy |
 | Sanitizace HTML | DOMPurify na výsledném HTML, povolené schéma `note62:`; zdroj diagramu se nese jako text zástupného prvku |
 
 - Wikilinky a embedy rozlišuje Swift strana. JS dostane spolu s textem mapu `cíl → cesta` z indexu, takže JS nic nehledá.
 - Úkoly se vykreslí jako klikací kroužky. Klik pošle zprávu do Swiftu (`WKScriptMessageHandler`), Swift upraví řádek v souboru a náhled se překreslí.
 - Blok ` ```tasks ` vykreslí Swift: pošle do JS hotový seznam úkolů z indexu.
+- Blok ` ```view ` (18) vyhodnotí Swift nad indexem a pošle do JS hotové texty tabulky, kanbanu nebo kalendáře (`PreviewEnvironment.viewBlocks`, klíč je text bloku jako u `tasks`); JS je jen vykreslí jako statické HTML. Poznámky v datech jsou indexy do seznamu cest od Swiftu, klik (otevření poznámky, tlačítko „Otevřít jako pohled“) se řeší podle těchto dat, ne podle DOM. Export blok kreslí staticky bez tlačítka, nevyhodnocený blok je zástupný text.
 
 ## Diagramy
 

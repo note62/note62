@@ -5,7 +5,6 @@ import SharedUI
 import SwiftUI
 import TasksKit
 import ThemeKit
-import ViewsKit
 
 /// The window with a vault: the top bar over sidebar | note | agent panel (docs/09).
 ///
@@ -148,31 +147,7 @@ struct MainWindowView: View {
         texts.today = String(localized: "Today")
         texts.queryError = Self.taskQueryErrorText
         session.taskTexts = texts
-        var viewTexts = ViewBlockTexts()
-        viewTexts.noValue = String(localized: "No value")
-        viewTexts.total = String(localized: "Total")
-        viewTexts.stateOpen = String(localized: "Open")
-        viewTexts.stateInProgress = String(localized: "In Progress")
-        viewTexts.stateDone = String(localized: "Done")
-        viewTexts.stateCancelled = String(localized: "Cancelled")
-        viewTexts.definitionError = Self.viewDefinitionErrorText
-        viewTexts.savedViewMissing = { String(localized: "There is no saved view “\($0)”.") }
-        viewTexts.savedViewUnreadable = { String(localized: "The saved view “\($0)” cannot be read.") }
-        viewTexts.evaluationFailed = { String(localized: "The view could not be evaluated: \($0)") }
-        session.viewBlockTexts = viewTexts
-    }
-
-    /// The explanation of an error of a `view` block, localized (the position is added by the session).
-    private nonisolated static func viewDefinitionErrorText(_ kind: ViewDefinitionError.Kind) -> String {
-        switch kind {
-        case .malformedLine: String(localized: "expected `key: value`")
-        case .unknownKey(let key): String(localized: "unknown key `\(key)`")
-        case .keyNotAllowed(let key, let type): String(localized: "key `\(key)` is not valid for `type: \(type)`")
-        case .duplicateKey(let key): String(localized: "duplicate key `\(key)`")
-        case .emptyValue(let key): String(localized: "empty value of `\(key)`")
-        case .invalidValue(let key, let reason): String(localized: "invalid value of `\(key)`: \(reason)")
-        case .missingKey(let key): String(localized: "missing key `\(key)`")
-        }
+        session.viewBlockTexts = .localized()
     }
 
     /// The explanation of an error of a `tasks` block, localized (the position is added by the session).

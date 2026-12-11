@@ -111,7 +111,8 @@ import ViewsKit
 
     @Test func aLockedNoteNeverGetsIntoAResult() async throws {
         let (session, folder) = try await session { folder in
-            try folder.write("P/Tajne.md.n62lock", "---\nstatus: secret\nprice: 99\n---\n- [ ] Tajný úkol @2026-12-10\n")
+            try folder.write(
+                "P/Tajne.md.n62lock", "---\nstatus: secret\nprice: 99\n---\n- [ ] Tajný úkol @2026-12-10\n")
         }
         defer { session.stop(); withExtendedLifetime(folder) {} }
         let table = try await result(session, "type: table\nsource: folder:P\ncolumns: [title, status]\nsort: title")

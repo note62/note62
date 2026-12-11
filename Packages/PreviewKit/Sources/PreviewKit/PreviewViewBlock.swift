@@ -192,7 +192,9 @@ public struct PreviewViewBlock: Sendable, Hashable {
             result["groups"] = table.groups.map { group -> [String: Any] in
                 var item: [String: Any] = [
                     "count": group.count,
-                    "rows": group.rows.map { ["note": $0.note, "title": $0.title, "cells": $0.cells] as [String: Any] },
+                    "rows": group.rows.map {
+                        ["note": $0.note, "title": $0.title, "cells": $0.cells] as [String: Any]
+                    },
                 ]
                 if let title = group.title { item["title"] = title }
                 if let totals = group.totals { item["totals"] = totals }

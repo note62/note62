@@ -5,7 +5,7 @@ Pohledy zobrazují poznámky a úkoly jinak než jako seznam. Zdrojem pravdy jso
 ## Kde pohledy žijí
 
 - **V levém panelu** v sekci Pohledy (uložené pohledy).
-- **V poznámce** jako blok, který se v náhledu vykreslí interaktivně (stejně jako ` ```tasks ` v 07):
+- **V poznámce** jako blok, který se v náhledu vykreslí jako pohled (stejně jako ` ```tasks ` v 07, viz „Blok `view` v náhledu“ níže):
 
 ````markdown
 ```view
@@ -18,6 +18,22 @@ sort: modified desc
 ````
 
 - Uložené pohledy jsou soubory `.note62/views/<název>.json` (synchronizují se), takže je vidí všechna zařízení. Soubor má `formatVersion`, `name` (shodné s názvem souboru) a `definition`: text definice stejný jako tělo bloku ` ```view `, takže blok a uložený pohled se parsují jedním kódem a ruční úprava souboru je čitelná. Název nesmí být prázdný, začínat tečkou ani obsahovat `/` a `\`. Novější `formatVersion`, než zná aplikace, se ukáže jako nečitelný pohled, nikdy se nepřepíše.
+
+## Blok `view` v náhledu
+
+Blok se v náhledu poznámky (04) vyhodnotí nad indexem stejným kódem jako pohled v okně (`ViewEngine`) a vykreslí se jako statické HTML: tabulka, kanban nebo měsíční kalendář (měsíc dnešního dne, týdny po–ne). Texty, formát hodnot, název měsíce a dnů jdou v jazyce aplikace.
+
+- **Definice** je buď text bloku, nebo jediný řádek `view: <název>` (volitelně v uvozovkách), který odkazuje na uložený pohled; pohled se čte při každém vyhodnocení, takže změna uloženého pohledu se v poznámkách projeví. Chybějící nebo nečitelný uložený pohled ukáže chybu.
+- **Chyba** definice (řádek a sloupec v těle bloku, jako v okně) se ukáže v bloku místo pohledu.
+- **Náhled je jen čtení.** Klik na název poznámky nebo karty a na den s denní poznámkou ji otevře; tlačítko „Otevřít jako pohled“ otevře týž pohled v okně, kde jde upravovat (buňky, přetažení karet a úkolů) přes `ViewEditor`. Z náhledu se nic nezapisuje. Stránka při kliku neposílá žádná data z DOM: poznámky se v datech od Swiftu odkazují indexem a stránka cestu najde v tom, co dodal Swift (blok napsaný v poznámce jako surové HTML nemůže otevřít cizí poznámku).
+- **Znovu se vyhodnotí** po každé změně indexu, textu poznámky a při změně dne, jen když se výsledek liší, překreslí se náhled.
+- **Zamčené poznámky** v indexu nejsou (jen jako název přílohy, 16), takže se v žádném pohledu neobjeví, ani jejich úkoly.
+- **Velikost:** nejvýš 500 řádků nebo karet na blok, zbytek se jen spočítá („N dalších se nezobrazuje“).
+- **Export** HTML a PDF kreslí blok, jak ho ukazuje náhled, bez tlačítka a odkazů; blok, který se v náhledu ještě nevyhodnotil, je v exportu zástupný text s prvním řádkem definice (jako `tasks`). Bez indexu je blok zástupný text i v náhledu.
+
+![Tabulka v bloku view](screenshots/f3-2b-blok-view-tabulka.jpg)
+![Kanban a chyba definice v bloku view](screenshots/f3-2b-blok-view-kanban-chyba.jpg)
+![Kalendář v bloku view](screenshots/f3-2b-blok-view-kalendar.jpg)
 
 ## Definice pohledu (blok ` ```view `)
 
