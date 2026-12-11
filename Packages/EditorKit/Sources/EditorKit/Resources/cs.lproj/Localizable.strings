@@ -15,3 +15,6 @@
 "date.repeat.month" = "Každý měsíc";
 "date.repeat.year" = "Každý rok";
 "date.hint" = "Šipky den a týden, PgUp/PgDn měsíc, Tab čas, Enter vloží, Esc zavře";
+"date.insert" = "Vložit";
+"date.previousMonth" = "Předchozí měsíc";
+"date.nextMonth" = "Další měsíc";

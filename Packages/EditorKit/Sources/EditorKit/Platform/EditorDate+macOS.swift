@@ -36,6 +36,10 @@ extension EditorController {
             let model = DatePopupModel(value: start, allowsRecurrence: context.allowsRecurrence, today: todayDate)
             model.onAccept = { [weak self] value in self?.acceptDate(value) }
             model.onCancel = { [weak self] in self?.cancelDate() }
+            model.onRefocus = { [weak self] in
+                guard let self else { return }
+                textView.window?.makeFirstResponder(textView)
+            }
             view = DatePopupView(model: model)
             textView.addSubview(view)
             datePopup = view
