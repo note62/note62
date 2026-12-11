@@ -3353,6 +3353,22 @@
         }
       }
     },
+    "Hide Line Numbers": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrýt čísla řádků"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Line Numbers"
+          }
+        }
+      }
+    },
     "Hide Outline": {
       "localizations": {
         "cs": {
@@ -3589,6 +3605,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Line %lld, column %lld: %@"
+          }
+        }
+      }
+    },
+    "Line Numbers": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čísla řádků"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line Numbers"
+          }
+        }
+      }
+    },
+    "Line numbers hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čísla se počítají po řádcích poznámky: zalomený řádek má číslo jen u svého začátku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The numbers count the lines of the note: a wrapped line has a number only at its start."
           }
         }
       }
@@ -7049,6 +7097,22 @@
         }
       }
     },
+    "Show Line Numbers": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit čísla řádků"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Line Numbers"
+          }
+        }
+      }
+    },
     "Show Outline": {
       "localizations": {
         "cs": {
@@ -9225,6 +9289,22 @@
         }
       }
     },
+    "The saved view “%@” cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložený pohled „%@“ nejde přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved view “%@” cannot be read."
+          }
+        }
+      }
+    },
     "The search failed: %@": {
       "localizations": {
         "cs": {
@@ -9593,6 +9673,22 @@
         }
       }
     },
+    "The view could not be evaluated: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled se nepodařilo vyhodnotit: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view could not be evaluated: %@"
+          }
+        }
+      }
+    },
     "Theme: %@": {
       "localizations": {
         "cs": {
@@ -9621,6 +9717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is no API key. Add one in the settings."
+          }
+        }
+      }
+    },
+    "There is no saved view “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložený pohled „%@“ neexistuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no saved view “%@”."
           }
         }
       }
@@ -9957,6 +10069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tool"
+          }
+        }
+      }
+    },
+    "Total": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Celkem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
           }
         }
       }
@@ -10745,6 +10873,54 @@
         }
       }
     },
+    "invalid value of `%@`: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "neplatná hodnota klíče `%@`: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "invalid value of `%@`: %@"
+          }
+        }
+      }
+    },
+    "key `%@` is not valid for `type: %@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klíč `%@` neplatí pro `type: %@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "key `%@` is not valid for `type: %@`"
+          }
+        }
+      }
+    },
+    "missing key `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chybí klíč `%@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "missing key `%@`"
+          }
+        }
+      }
+    },
     "missing key `view`": {
       "localizations": {
         "cs": {
@@ -11029,118 +11205,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "↩ Run   ↑↓ Choose   esc Close"
-          }
-        }
-      }
-    },
-    "Total": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Celkem"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Total"
-          }
-        }
-      }
-    },
-    "There is no saved view “%@”.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uložený pohled „%@“ neexistuje."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There is no saved view “%@”."
-          }
-        }
-      }
-    },
-    "The saved view “%@” cannot be read.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uložený pohled „%@“ nejde přečíst."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The saved view “%@” cannot be read."
-          }
-        }
-      }
-    },
-    "The view could not be evaluated: %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pohled se nepodařilo vyhodnotit: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The view could not be evaluated: %@"
-          }
-        }
-      }
-    },
-    "key `%@` is not valid for `type: %@`": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "klíč `%@` neplatí pro `type: %@`"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "key `%@` is not valid for `type: %@`"
-          }
-        }
-      }
-    },
-    "invalid value of `%@`: %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "neplatná hodnota klíče `%@`: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "invalid value of `%@`: %@"
-          }
-        }
-      }
-    },
-    "missing key `%@`": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "chybí klíč `%@`"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "missing key `%@`"
           }
         }
       }

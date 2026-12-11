@@ -71,6 +71,7 @@ enum BuiltInThemeSources {
               "highlight": { "bg": "#FFF3B0", "fg": "#5C4400", "bold": true },
               "code": { "bg": { "mix": ["background", "#000000", 0.04] } },
               "quote": { "bar": { "mix": ["background", "text", 0.55] } },
+              "gutter": { "fg": { "mix": ["background", "text", 0.5] }, "current": { "mix": ["background", "text", 0.75] } },
               "syntax": {
                 "marker": "#9AA1AD",
                 "emphasis": "text",
@@ -106,6 +107,7 @@ enum BuiltInThemeSources {
               "highlight": { "bg": "#5C4400", "fg": "#FFF3B0", "bold": true },
               "code": { "bg": { "mix": ["background", "#FFFFFF", 0.06] } },
               "quote": { "bar": { "mix": ["background", "text", 0.45] } },
+              "gutter": { "fg": { "mix": ["background", "text", 0.5] }, "current": { "mix": ["background", "text", 0.75] } },
               "syntax": {
                 "marker": "#6E7681",
                 "emphasis": "text",
@@ -215,6 +217,7 @@ enum BuiltInThemeSources {
               "highlight": { "bg": "#FFE600", "fg": "#000000", "bold": true },
               "code": { "bg": "#EDEDED" },
               "quote": { "bar": "#000000" },
+              "gutter": { "fg": "textMuted", "current": "text" },
               "syntax": {
                 "marker": "textMuted",
                 "strikethrough": "textMuted",
@@ -241,6 +244,7 @@ enum BuiltInThemeSources {
               "highlight": { "bg": "#FFE600", "fg": "#000000", "bold": true },
               "code": { "bg": "#1A1A1A" },
               "quote": { "bar": "#FFFFFF" },
+              "gutter": { "fg": "textMuted", "current": "text" },
               "syntax": {
                 "marker": "textMuted",
                 "strikethrough": "textMuted",

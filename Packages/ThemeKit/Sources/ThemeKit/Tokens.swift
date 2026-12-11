@@ -27,6 +27,7 @@ public enum Appearance: String, Sendable, CaseIterable, Hashable, Codable {
 /// | `syntax.priority` | `priority` |
 /// | `syntax.blockId` | `blockID` |
 /// | `heading` | `heading` |
+/// | `gutter.fg`, `gutter.current` | the line numbers of the editor (the current line has `gutter.current`) |
 /// | `tag.*`, `date.*`, `badge.*`, `highlight.*` | the chips `tag`, `date`, `badge`/`badgeAttributes`, `highlight` |
 public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     case accent
@@ -48,6 +49,8 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     case highlightBG = "highlight.bg"
     case codeBG = "code.bg"
     case quoteBar = "quote.bar"
+    case gutterFG = "gutter.fg"
+    case gutterCurrent = "gutter.current"
     case syntaxMarker = "syntax.marker"
     case syntaxEmphasis = "syntax.emphasis"
     case syntaxStrong = "syntax.strong"

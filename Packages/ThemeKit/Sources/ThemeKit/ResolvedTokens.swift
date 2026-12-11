@@ -75,6 +75,8 @@ public struct ContrastPair: Sendable, Hashable {
         + [
             ContrastPair(.syntaxMarker, on: .background, minimum: 2.4),
             ContrastPair(.syntaxStrikethrough, on: .background, minimum: 3),
+            ContrastPair(.gutterFG, on: .background, minimum: 2.4),
+            ContrastPair(.gutterCurrent, on: .background, minimum: 3),
         ]
 }
 

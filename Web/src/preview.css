@@ -37,7 +37,7 @@ body {
   overflow-wrap: anywhere;
   overflow-anchor: none; /* the app keeps the scroll anchor itself (app.js) */
 }
-#content { max-width: 52em; margin: 0 auto; }
+#content { max-width: 52em; margin: 0; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.4em 0 0.5em; color: var(--n62-heading, var(--n62-text)); }
 h1 { font-size: 1.8em; } h2 { font-size: 1.45em; } h3 { font-size: 1.2em; }
 a { color: var(--n62-accent); text-decoration: none; }
