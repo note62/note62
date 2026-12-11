@@ -126,6 +126,13 @@ public final class TaskViewModel {
     @ObservationIgnored private var today: TaskDate?
     /// "Now", for tests.
     @ObservationIgnored var clock: () -> Date = { Date() }
+    /// Starts the timer of a task that was just completed (see ``toggle(_:)``); tests replace it by one they drive.
+    @ObservationIgnored var scheduler: TaskRemovalScheduler = TaskViewModel.defaultScheduler
+    /// The tasks completed in the view that stay in it until they expire or ``flushPendingRemovals()``.
+    @ObservationIgnored var lingering: [String: LingeringTask] = [:]
+    /// Completed tasks that left the view but that the index may still report as open (it follows the file a
+    /// moment later); they stay hidden until it has caught up.
+    @ObservationIgnored var departed: Set<String> = []
 
     init(session: VaultSession, kind: TaskViewKind) {
         self.session = session
@@ -141,6 +148,7 @@ public final class TaskViewModel {
         folder = nil
         tagFilter = nil
         priority = nil
+        dropLingering()
         loaded = []
         sections = []
         isLoaded = false
@@ -179,10 +187,14 @@ public final class TaskViewModel {
         kinds = groupOf
         order = groups.map(\.kind)
         isLoaded = true
+        // A task that was reopened is back in the index: its row is the real one again.
+        let ids = Set(tasks.map(\.id))
+        lingering = lingering.filter { !($0.value.isReverted && ids.contains($0.key)) }
+        departed.formIntersection(ids)
         rebuild()
     }
 
-    private func rebuild() {
+    func rebuild() {
         var folderSet: Set<String> = []
         var tagSet: Set<String> = []
         for task in loaded {
@@ -201,10 +213,12 @@ public final class TaskViewModel {
             return
         }
         let shown = Self.filter(loaded, folder: folder, tag: tagFilter, priority: priority)
-        sections = order.compactMap { groupKind in
+            .filter { !departed.contains($0.id) }
+        let built = order.compactMap { groupKind in
             let rows = shown.filter { kinds[$0.id] == groupKind }.map { TaskViewRow($0, today: today) }
             return rows.isEmpty ? nil : TaskViewSection(kind: groupKind, rows: rows)
         }
+        sections = mergingLingering(into: built)
     }
 
     /// The tasks that pass the filters, in their order. A folder holds its subfolders (a path from the root of the
@@ -213,15 +227,23 @@ public final class TaskViewModel {
     static func filter(
         _ tasks: [IndexedTask], folder: String?, tag: String?, priority: TaskPriority?
     ) -> [IndexedTask] {
+        let passes = matcher(folder: folder, tag: tag, priority: priority)
+        return tasks.filter { passes($0.notePath, $0.task) }
+    }
+
+    /// The test of ``filter(_:folder:tag:priority:)`` for one task (the path of its note and the task).
+    static func matcher(
+        folder: String?, tag: String?, priority: TaskPriority?
+    ) -> (String, TaskItem) -> Bool {
         let prefix: String? = folder.flatMap { folder in
             let trimmed = folder.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
             return trimmed.isEmpty ? nil : trimmed.precomposedStringWithCanonicalMapping + "/"
         }
         let wanted = tag.map { ($0.hasPrefix("#") ? String($0.dropFirst()) : $0).precomposedStringWithCanonicalMapping }
-        return tasks.filter { task in
-            if let prefix, !task.notePath.precomposedStringWithCanonicalMapping.hasPrefix(prefix) { return false }
-            if let wanted, !task.task.tags.contains(wanted) { return false }
-            if let priority, task.task.priority != priority { return false }
+        return { path, task in
+            if let prefix, !path.precomposedStringWithCanonicalMapping.hasPrefix(prefix) { return false }
+            if let wanted, !task.tags.contains(wanted) { return false }
+            if let priority, task.priority != priority { return false }
             return true
         }
     }
@@ -243,10 +265,20 @@ public final class TaskViewModel {
     public func dismissFailure() { failure = nil }
 
     /// A click on the circle: open or in progress becomes done (a repeating task gets its next occurrence, like with
-    /// ⌘Enter), done or cancelled becomes open.
+    /// ⌘Enter), done or cancelled becomes open. The file is written at once, but a task that was completed stays in
+    /// the view as done for ``lingerDelay`` seconds (or until ``flushPendingRemovals()``); a click on it meanwhile
+    /// reopens it. A repeating task leaves at once (it is replaced by its next occurrence).
     public func toggle(_ row: TaskViewRow) {
+        if lingering[row.id] != nil {
+            revertLingering(row.id)
+            return
+        }
         let open = row.task.state == .open || row.task.state == .inProgress
-        setState(open ? .done : .open, of: row)
+        guard open, row.task.recurrence == nil, let day = TaskDate(clock(), in: .current) else {
+            setState(open ? .done : .open, of: row)
+            return
+        }
+        if apply(.setState(.done, today: day), to: row) { startLingering(row, completedOn: day) }
     }
 
     public func setState(_ state: TaskState, of row: TaskViewRow) {
@@ -264,7 +296,9 @@ public final class TaskViewModel {
     /// Opens the note with the caret on the line of the task.
     public func open(_ row: TaskViewRow) { session.open(row.notePath, line: row.line) }
 
-    private func apply(_ change: TaskChange, to row: TaskViewRow) {
+    /// Writes the change; returns whether the note was changed.
+    @discardableResult
+    func apply(_ change: TaskChange, to row: TaskViewRow, keepsLingering: Bool = false) -> Bool {
         failure = nil
         do {
             let changed = try session.editTask(
@@ -275,6 +309,13 @@ public final class TaskViewModel {
                 VaultPath.normalized($0.path) == VaultPath.normalized(row.notePath) ? $0 : nil
             }
             if changed { open?.flushNow() }
+            // The row held for a completed task is out of date now; the index (and the file) are the truth.
+            if changed, !keepsLingering, let entry = lingering.removeValue(forKey: row.id) {
+                entry.cancel()
+                needsReload = true
+                rebuild()
+            }
+            return changed
         } catch let error as ViewEditError {
             switch error {
             case .stale, .taskNotFound:
@@ -288,5 +329,6 @@ public final class TaskViewModel {
         } catch {
             failure = .unavailable
         }
+        return false
     }
 }

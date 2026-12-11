@@ -9,6 +9,7 @@ struct TaskViewPanel: View {
     let session: VaultSession
     let model: TaskViewModel
     @Environment(\.chrome) private var chrome
+    @Environment(\.controlActiveState) private var controlActiveState
 
     /// Everything that makes the tasks of the view be evaluated again.
     private struct Trigger: Hashable {
@@ -36,6 +37,11 @@ struct TaskViewPanel: View {
         ) {
             await model.reload()
         }
+        // A task completed here leaves the view when the window goes to the background or the view is left.
+        .onChange(of: controlActiveState) {
+            if controlActiveState == .inactive { model.flushPendingRemovals() }
+        }
+        .onDisappear { model.flushPendingRemovals() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(TaskViewTitle.text(model.kind))
     }
@@ -73,11 +79,15 @@ struct TaskViewPanel: View {
                     ForEach(model.sections) { section in
                         TaskSectionHeader(section: section, session: session, showsTitle: section.kind != .all)
                         ForEach(section.rows) { row in
-                            TaskRowView(row: row, model: model)
-                            Divider().overlay(chrome.border.opacity(0.5)).padding(.leading, 48)
+                            VStack(spacing: 0) {
+                                TaskRowView(row: row, model: model)
+                                Divider().overlay(chrome.border.opacity(0.5)).padding(.leading, 48)
+                            }
+                            .transition(.opacity)
                         }
                     }
                 }
+                .animation(.easeOut(duration: 0.25), value: model.sections.flatMap { $0.rows.map(\.id) })
                 .padding(.horizontal, 28)
                 .padding(.bottom, 24)
             }

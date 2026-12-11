@@ -253,7 +253,9 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         #expect(model.failure == nil)
         let text = try read(session, "A.md")
         #expect(text.hasPrefix("- [x] one @\(try day(0)) done:\(try day(0))\n- [ ] two"))
-        // The index follows the file: the task leaves the view.
+        // The index follows the file; the done task stays in the view until it is flushed.
+        #expect(await reload(model, until: { shown(model) == ["one", "two"] }))
+        model.flushPendingRemovals()
         #expect(await reload(model, until: { shown(model) == ["two"] }))
         // And back: a done task is reopened and loses `done:`.
         model.select(.done)
