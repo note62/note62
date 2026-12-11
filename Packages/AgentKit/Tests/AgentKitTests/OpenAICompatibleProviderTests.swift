@@ -482,7 +482,7 @@ struct ChatErrorTests {
 
     @Test(arguments: [
         "http://192.168.1.5:11434", "http://ollama.local:11434", "http://127.0.0.1.evil.example",
-        "http://0.0.0.0:11434",
+        "http://0.0.0.0:11434", "http://0127.0.0.1:11434", "http://127.0.0.01:11434", "http://127.000.000.001:11434",
         "http://[::2]:11434", "ftp://127.0.0.1", "http://user:pass@127.0.0.1:11434",
     ])
     func ollamaOverHTTPIsRefusedOutsideLoopback(address: String) async {

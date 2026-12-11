@@ -14,7 +14,7 @@ protocol StreamAssembling {
 
 enum ProviderEndpoint {
     /// Hosts that stay on this machine. Plain HTTP is allowed for them only: `localhost` (also with the root dot and
-    /// in any case), `::1` (with or without brackets) and the dotted quads of `127.0.0.0/8`. Short forms such as
+    /// in any case), `::1` (with or without brackets) and the dotted quads of `127.0.0.0/8` (without leading zeros). Short forms such as
     /// `127.1`, `0.0.0.0` and IPv4-mapped IPv6 addresses are not accepted.
     static func isLoopback(_ url: URL) -> Bool {
         var host = (url.host ?? "").lowercased()
@@ -23,7 +23,14 @@ enum ProviderEndpoint {
         if host == "localhost" || host == "::1" { return true }
         let octets = host.split(separator: ".", omittingEmptySubsequences: false)
         guard octets.count == 4 else { return false }
-        let values = octets.map { $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) ? Int($0) : nil }
+        // A leading zero is refused: resolvers read such an octet as octal (`0127` is 87), so the host would differ
+        // from the one this check saw.
+        let values = octets.map { octet -> Int? in
+            guard (1...3).contains(octet.count), octet.allSatisfy({ $0.isASCII && $0.isNumber }),
+                octet == "0" || octet.first != "0"
+            else { return nil }
+            return Int(octet)
+        }
         return values.allSatisfy { ($0 ?? 256) < 256 } && values[0] == 127
     }
 
