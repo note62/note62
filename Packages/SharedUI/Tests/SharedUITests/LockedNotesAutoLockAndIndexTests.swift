@@ -189,6 +189,7 @@ import VaultKit
         #expect(session.unsavedClosedNotes.count == 1)
         try folder.remove("Private")
         try folder.write("Private/One.md", "# One\n")
+        #expect(await eventually { session.root.item(at: "Private/One.md")?.kind == .note })
         try await session.lockNote("Private/One.md")
         #expect(session.unsavedClosedNotes.isEmpty)
         #expect(!folder.exists("Private/One.md"), "no plain file is left behind")

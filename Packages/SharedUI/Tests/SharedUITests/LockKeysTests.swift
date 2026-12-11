@@ -65,6 +65,7 @@ import VaultKit
         defer { session.stop() }
         let root = folder.url
         let acquired = Flag()
+        let written = Flag()
         // Another process holds `.note62/locked.json.lock` and writes its keys before it lets go.
         let holder = Task.detached { () throws -> String in
             try KeySetupLock.withLock(vaultRoot: root) {
@@ -76,15 +77,15 @@ import VaultKit
                     policy: .testing)
                 try storage.save(pair.file)
                 try storage.save(try LockedIndex(primaryKid: pair.file.kid))
+                written.set()
                 return pair.file.kid
             }
         }
         #expect(await eventually { acquired.isSet })
-        let started = Date()
         await #expect(throws: LockModelError.alreadyConfigured) {
             try await session.locks.setUp(password: "app", withRecovery: false)
         }
-        #expect(Date().timeIntervalSince(started) >= 0.3, "set-up must wait for the lock file")
+        #expect(written.isSet, "set-up must wait for the lock file: the keys of the other writer were there first")
         let kid = try await holder.value
         #expect(try LockKeyStorage(vaultRoot: root).loadKeyFiles().map(\.kid) == [kid])
         #expect(folder.exists(".note62/locked.json.lock"))

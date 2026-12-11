@@ -35,7 +35,7 @@ public final class OpenNote {
     /// Whether the text goes to the disk as it is (a locked note is encrypted, so it never gets a plain copy).
     @ObservationIgnored private let isPlain: Bool
     /// Writes of one note never overlap, and a write at closing waits for the ones that started before.
-    @ObservationIgnored private let queue = DispatchQueue(label: "com.note62.write")
+    @ObservationIgnored private let queue = SerialWriter()
     /// What the writes stored (normalized) and the watcher has not reported back yet: such a report is no change.
     /// An entry is dropped when it is reported (and every older one with it), and all of them when something else is
     /// reported, so a write that comes back later (another app restores an older version) is a real change.
@@ -98,7 +98,8 @@ public final class OpenNote {
             } catch {
                 result = .failure(WriteFailure(message: NoteFailure(error).message))
             }
-            Task { @MainActor in self?.saved(request, result) }
+            // Back on the main thread without the task pool: it may be busy when the writes are not.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.saved(request, result) } }
         }
     }
 
@@ -202,4 +203,60 @@ public final class OpenNote {
 
 struct WriteFailure: Error, Sendable {
     let message: String
+}
+
+/// Runs the writes of a note one after another on a thread of its own (started when there is work, gone when
+/// there is none). Dispatch queues and Swift tasks share a pool of threads that is as wide as the machine has
+/// cores: when other work keeps all of them, a write that waits for one is late, and a save that was asked for
+/// must not wait for that.
+final class SerialWriter: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var jobs: [@Sendable () -> Void] = []
+    private var isRunning = false
+
+    /// Queues `job`; it runs after the jobs that were queued before.
+    func async(_ job: @escaping @Sendable () -> Void) {
+        condition.lock()
+        jobs.append(job)
+        let start = !isRunning
+        isRunning = true
+        condition.unlock()
+        if start { Thread.detachNewThread { [self] in drain() } }
+    }
+
+    /// Runs `body` after the queued jobs and returns what it returned; the caller waits.
+    func sync<T>(_ body: @escaping @Sendable () throws -> T) throws -> T {
+        let box = ResultBox<T>()
+        async { box.finish(Result { try body() }) }
+        return try box.wait().get()
+    }
+
+    private func drain() {
+        while true {
+            condition.lock()
+            guard !jobs.isEmpty else {
+                isRunning = false
+                condition.unlock()
+                return
+            }
+            let job = jobs.removeFirst()
+            condition.unlock()
+            job()
+        }
+    }
+
+    private final class ResultBox<T>: @unchecked Sendable {
+        private let semaphore = DispatchSemaphore(value: 0)
+        private var result: Result<T, any Error>?
+
+        func finish(_ value: Result<T, any Error>) {
+            result = value
+            semaphore.signal()
+        }
+
+        func wait() -> Result<T, any Error> {
+            semaphore.wait()
+            return result ?? .failure(CancellationError())
+        }
+    }
 }
