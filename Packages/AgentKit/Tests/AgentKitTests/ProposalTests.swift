@@ -149,6 +149,21 @@ struct ProposalTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: env.root.path).sorted() == [".note62", "Plan.md"])
     }
 
+    @Test func editOfANoteDeletedBetweenTheCheckAndTheWriteIsAConflict() async throws {
+        let env = try await Env(files: ["Plan.md": "one\ntwo\n"])
+        let proposal = try #require(
+            await env.call("propose_edit", ["path": "Plan.md", "old_text": "two", "new_text": "2", "summary": "s"])
+                .proposal)
+        let root = env.root
+        await env.proposals.setBeforeWrite {
+            try? FileManager.default.removeItem(at: root.appendingPathComponent("Plan.md"))
+        }
+
+        await #expect(throws: ProposalError.conflict("Plan.md")) { try await env.proposals.approve(id: proposal.id) }
+
+        #expect(await env.proposals.proposal(id: proposal.id)?.status == .conflicted)
+    }
+
     @Test func createNoteIsNotPublishedOverALockedNoteOfThatName() async throws {
         let env = try await Env(files: ["Sealed.md.n62lock": "N62LOCK 1\n{}\nAAAA\n"])
         let proposal = try #require(

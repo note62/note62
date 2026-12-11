@@ -173,6 +173,10 @@ public actor ProposalStore {
         } catch VaultError.alreadyExists, VaultError.conflict {
             setStatus(.conflicted, at: index)
             throw ProposalError.conflict(proposal.path)
+        } catch VaultError.notFound where proposal.kind == .edit {
+            // The note was deleted or locked after the first check: the edit target is gone, a terminal conflict.
+            setStatus(.conflicted, at: index)
+            throw ProposalError.conflict(proposal.path)
         } catch let error as VaultError {
             throw ProposalError.vault(error)
         }
