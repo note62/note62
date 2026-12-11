@@ -133,7 +133,7 @@ struct AgentLoopTests {
         #expect(await session.history.isEmpty)
     }
 
-    @Test func longToolResultsAreCut() async throws {
+    @Test func tooLongToolResultsAreRefusedNotCut() async throws {
         let env = try await Env(files: ["Long.md": String(repeating: "word ", count: 5000)])
         var limits = AgentLimits()
         limits.maxToolResultCharacters = 500
@@ -141,12 +141,15 @@ struct AgentLoopTests {
             ScriptedProvider.call("read_note", ["path": "Long.md"]), ScriptedProvider.reply("ok"),
         ])
         _ = try await collect(await env.session(provider: provider, limits: limits).send("Read"))
-        guard case .toolResult(_, let content, _) = provider.requests[1].messages[2].content[0] else {
+        guard case .toolResult(_, let content, let isError) = provider.requests[1].messages[2].content[0] else {
             Issue.record("expected a tool result")
             return
         }
+        // No half of a JSON result with a continuation that points past what the model saw.
+        #expect(isError)
+        #expect(content.hasPrefix("The result is too large"))
+        #expect(!content.contains("nextStartLine"))
         #expect(content.count < 600)
-        #expect(content.hasSuffix("[cut: the result was too long]"))
     }
 
     @Test func secondTurnSeesTheFirst() async throws {

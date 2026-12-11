@@ -254,7 +254,12 @@ public actor AgentSession {
             isError = true
         }
         if text.count > limits.maxToolResultCharacters {
-            text = String(text.prefix(limits.maxToolResultCharacters)) + "\n[cut: the result was too long]"
+            // Not cut: a cut JSON result would be incomplete and its continuation (`nextStartLine`) would point
+            // past text the model never saw. The model is told to ask for less.
+            text =
+                "The result is too large (\(text.count) characters, the limit is \(limits.maxToolResultCharacters)). "
+                + "Ask for less: a smaller 'max_characters', a range of lines or a narrower query."
+            isError = true
         }
         emit(.toolCallFinished(name: call.name, isError: isError))
         return .toolResult(toolUseID: call.id, content: text, isError: isError)
