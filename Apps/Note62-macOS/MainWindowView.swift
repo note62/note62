@@ -81,7 +81,7 @@ struct MainWindowView: View {
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.chrome, chrome)
         .navigationTitle(session.vault.name)
-        .toolbar(removing: .title)
+        .withoutWindowToolbarChrome()
         .onAppear {
             host.showEditor = { viewMode = .editor }
             connectLinks()
@@ -132,9 +132,8 @@ struct MainWindowView: View {
         #else
         let factory: AgentPanelModel.ProviderFactory? = nil
         #endif
-        let servedSession = session
         let mcpServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { [mcp] capabilities in
-            mcp.acpServers(for: servedSession, capabilities: capabilities)
+            mcp.acpServers(for: session, capabilities: capabilities)
         }
         #if DEBUG
         let panel =
@@ -167,19 +166,6 @@ struct MainWindowView: View {
         texts.queryError = Self.taskQueryErrorText
         session.taskTexts = texts
         session.viewBlockTexts = .localized()
-    }
-
-    /// The explanation of an error of a `tasks` block, localized (the position is added by the session).
-    private nonisolated static func taskQueryErrorText(_ kind: TaskQueryError.Kind) -> String {
-        switch kind {
-        case .malformedLine: String(localized: "expected `key: value`")
-        case .unknownKey(let key): String(localized: "unknown key `\(key)`")
-        case .duplicateKey(let key): String(localized: "duplicate key `\(key)`")
-        case .emptyValue(let key): String(localized: "empty value of `\(key)`")
-        case .invalidValue(let key): String(localized: "invalid value of `\(key)`")
-        case .missingView: String(localized: "missing key `view`")
-        case .missingTag: String(localized: "`view: tag` needs a `tag` key")
-        }
     }
 
     @ViewBuilder private var overlayPanel: some View {
@@ -320,14 +306,6 @@ struct MainWindowView: View {
         return new + saved
     }
 
-    private static func modeTitle(_ mode: AppearanceMode) -> String {
-        switch mode {
-        case .system: String(localized: "Appearance: Follow System")
-        case .light: String(localized: "Appearance: Light")
-        case .dark: String(localized: "Appearance: Dark")
-        }
-    }
-
     /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.
     private var commands: [PaletteCommand] {
         let hasNote = session.openNote != nil
@@ -450,6 +428,29 @@ struct MainWindowView: View {
                 model.closeVault()
             },
         ]
+    }
+}
+
+extension MainWindowView {
+    /// The explanation of an error of a `tasks` block, localized (the position is added by the session).
+    nonisolated static func taskQueryErrorText(_ kind: TaskQueryError.Kind) -> String {
+        switch kind {
+        case .malformedLine: String(localized: "expected `key: value`")
+        case .unknownKey(let key): String(localized: "unknown key `\(key)`")
+        case .duplicateKey(let key): String(localized: "duplicate key `\(key)`")
+        case .emptyValue(let key): String(localized: "empty value of `\(key)`")
+        case .invalidValue(let key): String(localized: "invalid value of `\(key)`")
+        case .missingView: String(localized: "missing key `view`")
+        case .missingTag: String(localized: "`view: tag` needs a `tag` key")
+        }
+    }
+
+    static func modeTitle(_ mode: AppearanceMode) -> String {
+        switch mode {
+        case .system: String(localized: "Appearance: Follow System")
+        case .light: String(localized: "Appearance: Light")
+        case .dark: String(localized: "Appearance: Dark")
+        }
     }
 }
 
