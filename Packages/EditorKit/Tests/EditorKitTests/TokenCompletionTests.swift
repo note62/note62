@@ -30,6 +30,12 @@ private func inserts(_ suggestions: [LinkSuggestion]) -> [String] { suggestions.
         #expect(context("- [ ] I every day thing ‸") == nil)
     }
 
+    @Test func nothingIsSuggestedInAComment() {
+        #expect(context("- [ ] a %% every ‸ %%") == nil)
+        #expect(context("%% start\n- [ ] every d‸\nend %%") == nil)
+        #expect(context("%% start #ta‸ %%") == nil)
+    }
+
     @Test func tagAfterHash() throws {
         let found = try #require(context("- [ ] a #pro‸ b"))
         #expect(found.stage == .tag)

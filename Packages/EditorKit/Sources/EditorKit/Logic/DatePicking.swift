@@ -151,11 +151,22 @@ public enum DatePicking {
         return CharacterSet.letters.contains(scalar) || CharacterSet.decimalDigits.contains(scalar) || scalar == "-"
     }
 
-    /// Whether `index` lies in inline code, a link, a wikilink, an embed, a URL or math of its line. There a `@`,
-    /// `#` or `every` is literal text, so nothing is suggested.
+    /// Whether `index` lies in a `%% comment %%`, which may have been opened on a line above. Only a text with a
+    /// `%%` in it is tokenized as a whole (a comment is the one thing the line itself cannot tell).
+    private static func isInComment(in text: NSString, at index: Int) -> Bool {
+        guard text.range(of: "%%").location != NSNotFound else { return false }
+        return MarkdownTokenizer(text as String).tokens.contains { token in
+            if case .comment = token.kind { return token.range.contains(index) }
+            return false
+        }
+    }
+
+    /// Whether `index` lies in a comment, inline code, a link, a wikilink, an embed, a URL or math of its line.
+    /// There a `@`, `#` or `every` is literal text, so nothing is suggested.
     static func isLiteral(in text: NSString, at index: Int) -> Bool {
         let parts = text.lineParts(at: index)
         guard index >= parts.content.location, index < NSMaxRange(parts.content) else { return false }
+        if isInComment(in: text, at: index) { return true }
         let line = text.substring(with: parts.content)
         let skip = ListLine.parse(line)?.markerStart ?? line.prefix { $0 == " " || $0 == "\t" }.utf16.count
         let local = index - parts.content.location - skip

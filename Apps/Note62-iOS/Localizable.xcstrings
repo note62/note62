@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "`view: tag` needs a `tag` key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`view: tag` potřebuje klíč `tag`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`view: tag` needs a `tag` key"
+          }
+        }
+      }
+    },
     "Cannot open vault “%@”": {
       "localizations": {
         "cs": {
@@ -65,6 +81,22 @@
         }
       }
     },
+    "duplicate key `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klíč `%@` je uveden dvakrát"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "duplicate key `%@`"
+          }
+        }
+      }
+    },
     "Editor": {
       "localizations": {
         "cs": {
@@ -81,6 +113,22 @@
         }
       }
     },
+    "empty value of `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "prázdná hodnota klíče `%@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "empty value of `%@`"
+          }
+        }
+      }
+    },
     "Expand": {
       "localizations": {
         "cs": {
@@ -93,6 +141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Expand"
+          }
+        }
+      }
+    },
+    "expected `key: value`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "očekává se `klíč: hodnota`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expected `key: value`"
           }
         }
       }
@@ -125,6 +189,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Indexing…"
+          }
+        }
+      }
+    },
+    "invalid value of `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "neplatná hodnota klíče `%@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "invalid value of `%@`"
           }
         }
       }
@@ -173,6 +253,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Locked notes can be opened on the Mac for now."
+          }
+        }
+      }
+    },
+    "missing key `view`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chybí klíč `view`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "missing key `view`"
           }
         }
       }
@@ -349,6 +445,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opening vault…"
+          }
+        }
+      }
+    },
+    "Overdue": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overdue"
           }
         }
       }
@@ -705,6 +817,22 @@
         }
       }
     },
+    "Today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnes"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        }
+      }
+    },
     "Top Level": {
       "localizations": {
         "cs": {
@@ -717,6 +845,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Top Level"
+          }
+        }
+      }
+    },
+    "unknown key `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "neznámý klíč `%@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown key `%@`"
           }
         }
       }

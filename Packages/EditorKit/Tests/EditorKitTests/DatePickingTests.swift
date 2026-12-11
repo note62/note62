@@ -93,6 +93,18 @@ private func split(_ marked: String) -> (NSString, Int) {
         }
     }
 
+    @Test func noPopoverInsideAComment() {
+        for marked in [
+            "%% poznámka @zít‸ %%", "- [ ] a %% @zít‸ %%", "%% začátek\n@zít‸\nkonec %%",
+        ] {
+            let (text, caret) = split(marked)
+            #expect(DatePicking.typingContext(in: text, caret: caret) == nil, "\(marked)")
+        }
+        // After the comment is closed the popover works again.
+        let (text, caret) = split("%% a %% @zít‸")
+        #expect(DatePicking.typingContext(in: text, caret: caret) != nil)
+    }
+
     @Test func existingDateIsFoundByTheCaretInIt() throws {
         let (text, caret) = split("- [ ] call @2026-12-1‸1 09:30 every week")
         let found = try #require(DatePicking.existingContext(in: text, at: caret))

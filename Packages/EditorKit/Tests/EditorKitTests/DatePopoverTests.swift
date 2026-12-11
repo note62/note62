@@ -117,6 +117,19 @@ private func undo(_ controller: EditorController) {
         #expect(controller.datePopup != nil)
     }
 
+    @Test func quickChoiceOfADayDoesNotSwallowAnInvalidTime() async throws {
+        let (controller, _) = makeController("- [ ] call ")
+        await type(controller, "@")
+        let model = try #require(controller.datePopup?.model)
+        model.timeText = "25:00"
+        model.choose(.tomorrow)
+        // Nothing is inserted and the field keeps what the user typed.
+        #expect(controller.textView.string == "- [ ] call @")
+        #expect(model.timeText == "25:00")
+        #expect(model.focusTime)
+        #expect(controller.datePopup != nil)
+    }
+
     @Test func clickOnADateOpensItWithItsValueAndRewritesIt() throws {
         let text = "- [ ] call @2026-12-11 09:30 every week"
         let (controller, _) = makeController(text)

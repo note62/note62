@@ -37,6 +37,12 @@ final class DatePopupModel {
     }
 
     func choose(_ choice: DateQuickChoice) {
+        // A quick choice of a day inserts at once, so a time that is not valid blocks it as it blocks `accept()`
+        // (the field must not be silently emptied). "No time" and "Cancel" stay available.
+        if choice.picksDay, !isTimeValid {
+            focusTime = true
+            return
+        }
         guard let result = choice.apply(to: currentValue, today: today) else {
             onCancel()
             return
