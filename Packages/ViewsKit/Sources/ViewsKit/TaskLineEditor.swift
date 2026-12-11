@@ -98,20 +98,27 @@ enum TaskLineEditor {
     /// Removes the first `#name` that stands alone (a word of its own) together with the space before it.
     private static func removeTag(_ name: String, from source: String, path: String, line: Int) throws -> String {
         let scalars = Array(source.unicodeScalars)
-        let wanted = Array(("#" + name).unicodeScalars)
+        let wanted = name.precomposedStringWithCanonicalMapping
         var index = 0
-        while index + wanted.count <= scalars.count {
-            let end = index + wanted.count
+        while index < scalars.count {
+            // TasksKit reads tags in NFC, so the name is compared with the source span in NFC, but the span of
+            // the source (decomposed or not) is what is removed.
+            guard scalars[index] == "#" else {
+                index += 1
+                continue
+            }
+            var end = index + 1
+            while end < scalars.count, isTagScalar(scalars[end]) { end += 1 }
             let startsWord = index == 0 || scalars[index - 1].properties.isWhitespace
-            let endsWord = end == scalars.count || !isTagScalar(scalars[end])
-            if startsWord, endsWord, Array(scalars[index..<end]) == wanted {
+            let written = String(String.UnicodeScalarView(scalars[(index + 1)..<end]))
+            if startsWord, written.precomposedStringWithCanonicalMapping == wanted {
                 var start = index
                 while start > 0, scalars[start - 1].properties.isWhitespace { start -= 1 }
                 var result = scalars
                 result.removeSubrange(start..<end)
                 return String(String.UnicodeScalarView(result))
             }
-            index += 1
+            index = end
         }
         throw ViewEditError.taskEditFailed("\(path):\(line + 1): the tag #\(name) is not a word of the line")
     }

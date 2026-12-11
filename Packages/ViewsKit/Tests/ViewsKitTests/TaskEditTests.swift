@@ -203,4 +203,15 @@ import Testing
             to: text)
         #expect(result == "# T\r\n\r\n- [ ] Úkol @2026-12-11\r\n- [ ] Další\r\n")
     }
+
+    @Test func movesACardWhoseLaneTagIsWrittenDecomposed() throws {
+        let text = "- [ ] Úkol #c\u{030C}eka\u{0301} #kolo\n"
+        #expect(TaskItem.parseAll(in: text).first?.tags == ["čeká", "kolo"])
+        let moved = try ViewEditor.apply(
+            .updateTask(
+                notePath: "a.md", line: 0, expectedSource: "- [ ] Úkol #c\u{030C}eka\u{0301} #kolo",
+                change: .setLaneTag(lanes: lanes, tag: "hotovo")),
+            to: text)
+        #expect(moved == "- [ ] Úkol #kolo #hotovo\n")
+    }
 }
