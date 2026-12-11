@@ -48,42 +48,48 @@ public actor VaultIndexer {
         public init() {}
     }
 
-    private struct DiskItem: Sendable {
+    struct DiskItem: Sendable {
         var path: String
         var isNote: Bool
         var size: Int
         var mtime: Double
     }
 
-    private struct NoteRecord: Sendable {
+    struct NoteRecord: Sendable {
         var rowID: Int64
         var path: String
         var pathKey: String
         var mtime: Double
         var size: Int
         var hash: String
+        var fold: String
+        /// Found by the folded path only: the same name in other letter case than the region says.
+        var foldOnly = false
     }
 
-    private struct AttachmentRecord: Sendable {
+    struct AttachmentRecord: Sendable {
+        var path: String
         var pathKey: String
         var mtime: Double
         var size: Int
+        var fold: String
+        var foldOnly = false
     }
 
-    private struct IssueRecord: Sendable {
+    struct IssueRecord: Sendable {
         var pathKey: String
         var kind: String
         var mtime: Double
         var size: Int
     }
 
-    private struct Snapshot: Sendable {
+    struct Snapshot: Sendable {
         var notes: [NoteRecord] = []
         var attachments: [AttachmentRecord] = []
         var issues: [IssueRecord] = []
     }
 
-    private struct WorkItem: Sendable {
+    struct WorkItem: Sendable {
         var item: DiskItem
         var existingHash: String?
     }
@@ -95,6 +101,8 @@ public actor VaultIndexer {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var pendingHints: [String: [Int: String]] = [:]
     private var forcedUIDs: [String: String] = [:]
+    /// Names in the folders looked at during the current run (for the spelling on the disk).
+    private var directoryNames: [String: [String]] = [:]
 
     public init(vault: Vault, index: VaultIndex, configuration: Configuration = Configuration()) {
         self.vault = vault
@@ -204,7 +212,7 @@ public actor VaultIndexer {
     }
 
     /// What differs between the disk and the index.
-    private struct Difference: Sendable {
+    struct Difference: Sendable {
         var removeNotes: [Int64] = []
         var removeAttachments: [String] = []
         var upsertAttachments: [DiskItem] = []
@@ -216,6 +224,9 @@ public actor VaultIndexer {
         await acquire()
         defer { release() }
         try Task.checkCancellation()
+        try vault.verifyRoot()
+        directoryNames = [:]
+        defer { directoryNames = [:] }
         let started = configuration.clock()
         let now = started.timeIntervalSince1970
 
@@ -231,7 +242,14 @@ public actor VaultIndexer {
         let snapshot = try await index.read { db in try Self.snapshot(db, regions: regions) }
 
         // 2. Removals, files and folder issues in one transaction.
-        let difference = Self.difference(disk: disk, snapshot: snapshot, deep: deep)
+        try vault.verifyRoot()  // the vault must still be the folder it was when the disk was read
+        let unreadable = listings.flatMap(\.issues).filter { $0.kind == .unreadable }.map(\.path)
+        let difference = Self.difference(
+            disk: disk, snapshot: snapshot, deep: deep, unreadable: unreadable
+        ) { path in
+            self.canonicalPath(path).map { $0.unicodeScalars.elementsEqual(path.unicodeScalars) } ?? false
+        }
+        // (a note and the file of the same name in another letter case are one file on a case-insensitive volume)
         var report = IndexReport()
         let removals = try await removalTransaction(difference, listings: listings, now: now)
         merge(&report, removals.report)
@@ -246,7 +264,7 @@ public actor VaultIndexer {
         }
 
         // 4. A task cut from one note and pasted into another keeps its id (also when an earlier run was cancelled).
-        try await index.write { db in try IndexWriter.reconcileTasks(db: db) }
+        try await index.write { db in try IndexWriter.reconcileTasks(db: db, now: now) }
         report.duration = configuration.clock().timeIntervalSince(started)
         return report
     }
@@ -282,6 +300,7 @@ public actor VaultIndexer {
 
     private func writeBatch(_ batch: [WorkItem], now: Double) async throws -> WriteState {
         let kinds = try await parse(batch)
+        try vault.verifyRoot()  // the files were read from the vault that is still there
         var writes: [NoteWrite] = []
         for (item, kind) in zip(batch, kinds) {
             let key = Keys.path(item.item.path)
@@ -298,13 +317,24 @@ public actor VaultIndexer {
         return state
     }
 
-    private static func difference(disk: [String: DiskItem], snapshot: Snapshot, deep: Bool) -> Difference {
+    /// - Parameter spellingExists: whether a path exists on the disk spelled exactly like that (on a
+    ///   case-insensitive volume `A.md` is not there any more after the file was renamed to `a.md`, on a
+    ///   case-sensitive one both may be).
+    static func difference(
+        disk: [String: DiskItem], snapshot: Snapshot, deep: Bool, unreadable: [String] = [],
+        spellingExists: (String) -> Bool
+    ) -> Difference {
         var result = Difference()
+        // Records below a folder the walk could not read are kept: what is not listed is not known to be gone.
+        let isUnreadable = { (path: String) in unreadable.contains { VaultPath.isDescendant(path, of: $0) } }
         var known = Set<String>()
         for record in snapshot.notes {
             known.insert(record.pathKey)
             guard let item = disk[record.pathKey], item.isNote else {
-                result.removeNotes.append(record.rowID)
+                // A record found only by its folded path is the old spelling of a renamed file, or another file.
+                if !isUnreadable(record.path), !record.foldOnly || !spellingExists(record.path) {
+                    result.removeNotes.append(record.rowID)
+                }
                 continue
             }
             if deep || item.mtime != record.mtime || item.size != record.size {
@@ -314,7 +344,9 @@ public actor VaultIndexer {
         let attachments = Dictionary(
             snapshot.attachments.map { ($0.pathKey, $0) }, uniquingKeysWith: { first, _ in first })
         for record in snapshot.attachments where disk[record.pathKey].map({ !$0.isNote }) != true {
-            result.removeAttachments.append(record.pathKey)
+            if !isUnreadable(record.path), !record.foldOnly || !spellingExists(record.path) {
+                result.removeAttachments.append(record.pathKey)
+            }
         }
         let issues = Dictionary(grouping: snapshot.issues, by: \.pathKey)
         for (key, item) in disk.sorted(by: { $0.key < $1.key }) {
@@ -347,6 +379,9 @@ public actor VaultIndexer {
         total.attachmentsChanged += part.attachmentsChanged
     }
 
+}
+
+extension VaultIndexer {
     // MARK: Disk
 
     /// What is on the disk at a path and below it. Every region is compared as a subtree (the path and its
@@ -354,17 +389,62 @@ public actor VaultIndexer {
     /// and the records below a path that is a file now have to go.
     private func list(_ region: Region) throws -> Listing {
         let subtree = Region(path: region.path, subtree: true)
-        var listing = try scan(subtree)
-        if !subtree.isRoot, let item = regularFile(at: region.path) { listing.items.append(item) }
+        if subtree.isRoot { return try scan(subtree) }
+        // The path is spelled the way the file system spells it: on a case-insensitive volume `a.md` and `A.md`
+        // are one file, and the items must not be there under both names.
+        let actual = canonicalPath(region.path) ?? region.path
+        var listing = try scan(Region(path: actual, subtree: true))
+        listing.region = subtree
+        if let item = try regularFile(at: actual) { listing.items.append(item) }
         return listing
     }
 
+    /// The names in a folder; empty when the folder is not there, nil when it cannot be listed (so nothing is known).
+    private func names(in directory: String) -> [String]? {
+        if let known = directoryNames[directory] { return known }
+        guard let url = directory.isEmpty ? vault.rootURL : try? vault.url(for: directory) else { return [] }
+        do {
+            let names = try FileManager.default.contentsOfDirectory(atPath: url.path)
+            directoryNames[directory] = names
+            return names
+        } catch {
+            let code = (error as NSError).code
+            let missing = code == NSFileNoSuchFileError || code == NSFileReadNoSuchFileError || code == Int(ENOENT)
+            return missing ? [] : nil
+        }
+    }
+
+    /// The path as the file system spells it (a folder listing, component by component): the same spelling when
+    /// it exists, else the one that equals it in letter case and Unicode form. Nil when it does not exist.
+    private func canonicalPath(_ path: String) -> String? {
+        var result: [String] = []
+        for component in VaultPath.components(path) {
+            // A folder that cannot be listed says nothing: the path is taken as it is.
+            guard let siblings = names(in: result.joined(separator: "/")) else { return path }
+            if siblings.contains(where: { $0.unicodeScalars.elementsEqual(component.unicodeScalars) }) {
+                result.append(component)
+                continue
+            }
+            let wanted = VaultPath.folded(component)
+            guard let match = siblings.sorted().first(where: { VaultPath.folded($0) == wanted }) else { return nil }
+            result.append(match)
+        }
+        return result.joined(separator: "/")
+    }
+
     /// The file at a path, nil for anything else (missing, folder, symbolic link, excluded).
-    private func regularFile(at path: String) -> DiskItem? {
-        guard let url = try? vault.url(for: path), !vault.isExcluded(path, isDirectory: false),
-            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-            attributes[.type] as? FileAttributeType == .typeRegular
-        else { return nil }
+    private func regularFile(at path: String) throws -> DiskItem? {
+        guard let url = try? vault.url(for: path), !vault.isExcluded(path, isDirectory: false) else { return nil }
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        } catch {
+            // Only a file that is not there is missing; any other failure is not a reason to forget the note.
+            let code = (error as NSError).code
+            if code == NSFileNoSuchFileError || code == NSFileReadNoSuchFileError || code == Int(ENOENT) { return nil }
+            throw VaultError.io(path: path, message: (error as NSError).localizedDescription)
+        }
+        guard attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
         return DiskItem(
             path: path, isNote: Keys.isNote(path), size: (attributes[.size] as? NSNumber)?.intValue ?? 0,
             mtime: (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
@@ -374,9 +454,9 @@ public actor VaultIndexer {
         let tree: VaultTree
         do {
             tree = try vault.scan(subtree: region.path)
-        } catch let error as VaultError {
-            // An unreadable root must not erase the index; a path that is not valid is just empty.
-            if region.isRoot { throw error }
+        } catch VaultError.invalidPath {
+            // A path that cannot be a folder of the vault is just empty. Every other failure (the root was moved
+            // or replaced, it cannot be read) must not erase the index.
             return Listing(region: region)
         }
         let items = tree.files.map {
@@ -405,30 +485,6 @@ public actor VaultIndexer {
         }.sorted { $0.path < $1.path }
     }
 
-    private static func snapshot(_ db: Database, regions: [Region]) throws -> Snapshot {
-        var snapshot = Snapshot()
-        for region in regions {
-            let (condition, arguments) = region.sqlCondition(column: "path_key")
-            snapshot.notes += try Row.fetchAll(
-                db, sql: "SELECT id, path, path_key, mtime, size, hash FROM notes WHERE \(condition)",
-                arguments: arguments
-            ).map {
-                NoteRecord(
-                    rowID: $0["id"], path: $0["path"], pathKey: $0["path_key"], mtime: $0["mtime"], size: $0["size"],
-                    hash: $0["hash"])
-            }
-            snapshot.attachments += try Row.fetchAll(
-                db, sql: "SELECT path_key, mtime, size FROM attachments WHERE \(condition)", arguments: arguments
-            ).map { AttachmentRecord(pathKey: $0["path_key"], mtime: $0["mtime"], size: $0["size"]) }
-            snapshot.issues += try Row.fetchAll(
-                db,
-                sql: "SELECT path_key, kind, mtime, size FROM issues WHERE mtime IS NOT NULL AND \(condition)",
-                arguments: arguments
-            ).map { IssueRecord(pathKey: $0["path_key"], kind: $0["kind"], mtime: $0["mtime"], size: $0["size"]) }
-        }
-        return snapshot
-    }
-
     // MARK: Parsing
 
     private func parse(_ batch: [WorkItem]) async throws -> [NoteWrite.Kind] {
@@ -441,7 +497,7 @@ public actor VaultIndexer {
                     var position = worker
                     while position < batch.count {
                         try Task.checkCancellation()
-                        output.append((position, Self.load(batch[position], vault: vault)))
+                        output.append((position, try Self.load(batch[position], vault: vault)))
                         position += workers
                     }
                     return output
@@ -453,27 +509,39 @@ public actor VaultIndexer {
         }
     }
 
-    private static func load(_ work: WorkItem, vault: Vault) -> NoteWrite.Kind {
+    /// Reads a note the way VaultKit does (`openat` with `O_NOFOLLOW` along the path), so that a link put in place
+    /// of the note or of a folder after the scan is not followed. The hash is the one of the text as VaultKit gives
+    /// it (UTF-8 without a BOM), the same for every run.
+    static func load(_ work: WorkItem, vault: Vault) throws -> NoteWrite.Kind {
         let item = work.item
-        let data: Data
+        let text: String
         do {
-            data = try Data(contentsOf: try vault.url(for: item.path))
+            text = try vault.readNote(at: item.path)
         } catch VaultError.symbolicLink {
             return .problem(
                 path: item.path, kind: .symbolicLink, message: "symbolic links are not followed", mtime: item.mtime,
                 size: item.size)
+        } catch VaultError.notUTF8 {
+            return .problem(
+                path: item.path, kind: .notUTF8, message: "invalid UTF-8", mtime: item.mtime, size: item.size)
+        } catch let error as VaultError where error.isRootChange {
+            throw error  // the vault is gone, not the file: nothing may be removed because of it
         } catch {
             return .problem(
                 path: item.path, kind: .unreadable, message: (error as NSError).localizedDescription,
                 mtime: item.mtime, size: item.size)
         }
-        guard let text = NoteText.decode(data) else {
-            return .problem(
-                path: item.path, kind: .notUTF8, message: "invalid UTF-8", mtime: item.mtime, size: item.size)
-        }
-        let hash = sha256Hex(data)
+        let hash = sha256Hex(Data(text.utf8))
         if hash == work.existingHash { return .unchanged(path: item.path, mtime: item.mtime, size: item.size) }
         return .parsed(
             NoteParser.parse(text: text, path: item.path, mtime: item.mtime, size: item.size, hash: hash))
+    }
+}
+
+extension VaultError {
+    /// The vault folder itself is not what it was (moved, replaced, unmounted).
+    fileprivate var isRootChange: Bool {
+        if case .vaultRootChanged = self { return true }
+        return false
     }
 }

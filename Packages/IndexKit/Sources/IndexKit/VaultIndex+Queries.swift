@@ -164,7 +164,7 @@ extension VaultIndex {
                 sql: """
                     SELECT \(noteColumns), \(Self.linkColumns)
                     FROM links l JOIN notes n ON n.id = l.from_note LEFT JOIN notes t ON t.id = l.target_note
-                    WHERE l.target_note IS NULL AND l.target_attachment IS NULL AND l.target_key != ''
+                    WHERE l.target_note IS NULL AND l.target_attachment IS NULL AND l.target_raw != ''
                       AND (l.ambiguous = 0 OR ?) ORDER BY n.path_key, l.ordinal
                     """, arguments: [includeAmbiguous]
             ).map { Backlink(source: makeNote($0), link: Self.link($0)) }
@@ -232,11 +232,31 @@ extension VaultIndex {
     /// The task as `TaskItem.parseAll` saw it in the note. The stored line alone is enough, except when it opens a
     /// `%%` comment that is closed on a later line: then a closing line is appended, which gives the same result.
     private static func hydrate(source: String, needsContext: Bool) -> TaskItem? {
-        if needsContext {
-            let closed = TaskItem.parseAll(in: source + "\n%%\n").first { $0.lineNumber == 0 }
+        if needsContext, let task = TaskItem.parse(line: source) {
+            // The line is read inside the containers it was in (quotes, the list items above an indented task) and
+            // with the comment closed, like the parser of the whole note reads it.
+            let (context, lines) = containerLines(prefix: task.prefix)
+            let closed = TaskItem.parseAll(in: (context + [source, "%%"]).joined(separator: "\n") + "\n")
+                .first { $0.lineNumber == lines }
             if let closed { return closed }
         }
         return TaskItem.parse(line: source)
+    }
+
+    /// Lines that put a task with this prefix (quote markers and indentation) into the containers it was in:
+    /// the quote markers and list items that are indented by two columns each, up to the indentation of the task.
+    private static func containerLines(prefix: String) -> ([String], Int) {
+        let quote = prefix.lastIndex(of: ">").map { index -> String in
+            var end = prefix.index(after: index)
+            if end < prefix.endIndex, prefix[end] == " " { end = prefix.index(after: end) }
+            return String(prefix[..<end])
+        }
+        let indentation = prefix.dropFirst(quote?.count ?? 0)
+        var width = 0
+        for character in indentation { width += character == "\t" ? 4 - width % 4 : 1 }
+        guard width >= 2 else { return ([], 0) }
+        let parents = (0...((width - 2) / 2)).map { (quote ?? "") + String(repeating: " ", count: 2 * $0) + "- parent" }
+        return (parents, parents.count)
     }
 
     /// The tasks of a note in file order.
@@ -372,7 +392,7 @@ extension VaultIndex {
                 attachments: try count("SELECT count(*) FROM attachments"),
                 links: try count("SELECT count(*) FROM links"),
                 unresolvedLinks: try count(
-                    "SELECT count(*) FROM links WHERE target_note IS NULL AND target_attachment IS NULL AND target_key != ''"
+                    "SELECT count(*) FROM links WHERE target_note IS NULL AND target_attachment IS NULL AND target_raw != ''"
                 ),
                 tags: try count("SELECT count(DISTINCT tag) FROM tags"),
                 tasks: try count("SELECT count(*) FROM tasks"),

@@ -50,8 +50,11 @@ enum IndexWriter {
                 [mtime, size, Keys.path(path)])
         case .problem(let path, let kind, let message, let mtime, let size):
             let key = Keys.path(path)
-            if let row = try Row.fetchOne(db, sql: "SELECT id FROM notes WHERE path_key = ?", arguments: [key]) {
-                try removeNote(rowID: row["id"], db: db, now: now, state: &state)
+            // An invalid file or a link is no note any more; a file that only cannot be read now keeps its record
+            // (its content is not known to be gone, and it is read again when it changes).
+            let existing = try Row.fetchOne(db, sql: "SELECT id FROM notes WHERE path_key = ?", arguments: [key])
+            if kind != .unreadable, let existing {
+                try removeNote(rowID: existing["id"], db: db, now: now, state: &state)
                 state.report.removed += 1
             }
             try db.run("DELETE FROM issues WHERE path_key = ? AND mtime IS NOT NULL", [key])
@@ -240,9 +243,24 @@ enum IndexWriter {
                 acceptable.insert(id)
             }
         }
+        // An id that another note still owns cannot be given away yet: its source has not been processed. It is
+        // kept and claimed at the end of the run, when the source has released it (or never, when it keeps it).
+        let owned = Set(old.map(\.id))
+        for (line, id) in hints where !id.contains("^") && !owned.contains(id) && !acceptable.contains(id) {
+            let target = zip(lines, columns).first { $0.0 == line }?.1
+            if let target, try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [id]) != nil {
+                try db.run(
+                    "INSERT INTO pending_hints(note_id, line, key, task_id, created_at) VALUES (?,?,?,?,?)",
+                    [rowID, line, target.fullKey, id, now])
+            }
+        }
         let assigned = TaskIdentityMatcher.assign(
             noteID: uid, old: old, new: columns, lines: lines, hints: hints, acceptableHints: acceptable)
         let kept = Set(assigned.compactMap { $0 })
+        // A task that was written provisionally and is rewritten now: its candidate key must be its current one.
+        for (ordinal, id) in assigned.enumerated() where owned.contains(id ?? "") {
+            try db.run("UPDATE pending_tasks SET key = ? WHERE task_id = ?", [columns[ordinal].fullKey, id])
+        }
         for task in old where !task.id.contains("^") && !kept.contains(task.id) {
             try db.run(
                 "INSERT OR REPLACE INTO orphan_tasks(task_id, key, removed_at) VALUES (?,?,?)",
@@ -283,7 +301,8 @@ enum IndexWriter {
     /// Gives tasks that got a new id the id of an orphaned task with the same text and tokens: a task cut from one
     /// note and pasted into another (docs/07). The candidates (`pending_tasks`) are written together with the tasks,
     /// so a run that was cancelled between batches still reconciles them at the end of the next one.
-    static func reconcileTasks(db: Database) throws {
+    static func reconcileTasks(db: Database, now: Double) throws {
+        try claimHints(db: db, now: now)
         let pending = try Row.fetchAll(db, sql: "SELECT seq, task_id, key FROM pending_tasks ORDER BY seq")
         guard !pending.isEmpty else { return }
         let hasOrphans = (try Int.fetchOne(db, sql: "SELECT count(*) FROM orphan_tasks") ?? 0) > 0
@@ -304,10 +323,42 @@ enum IndexWriter {
         try db.run("DELETE FROM pending_tasks")
     }
 
+    /// Gives the task on the hinted line the id the app passed, when the id has become free (the source note
+    /// released it, so it is an orphan). An id that is still owned by a task stays hinted until it is released.
+    /// Explicit ids beat the guess by text, so this runs before the reconciliation of the other candidates.
+    private static func claimHints(db: Database, now: Double) throws {
+        var claimed = Set<String>()
+        let hints = try Row.fetchAll(db, sql: "SELECT seq, note_id, line, key, task_id FROM pending_hints ORDER BY seq")
+        for hint in hints {
+            let id: String = hint["task_id"]
+            let seq: Int64 = hint["seq"]
+            if try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [id]) != nil { continue }
+            defer { try? db.run("DELETE FROM pending_hints WHERE seq = ?", [seq]) }
+            guard try Int.fetchOne(db, sql: "SELECT 1 FROM orphan_tasks WHERE task_id = ?", arguments: [id]) != nil
+            else { continue }
+            // The hint belongs to the task it was given for (its text and tokens), wherever it is now: lines shift
+            // when the note is edited again. When that task is gone or was edited, the hint is dropped.
+            let hintedLine: Int = hint["line"]
+            let hintedKey: String = hint["key"]
+            let candidates = try storedTasks(rowID: hint["note_id"], db: db).filter {
+                $0.columns.fullKey == hintedKey && !$0.id.contains("^") && !claimed.contains($0.id)
+            }
+            guard let target = candidates.min(by: { abs($0.line - hintedLine) < abs($1.line - hintedLine) }) else {
+                continue
+            }
+            let current = target.id
+            claimed.insert(id)
+            try db.run("UPDATE tasks SET task_id = ? WHERE task_id = ?", [id, current])
+            try db.run("DELETE FROM orphan_tasks WHERE task_id = ?", [id])
+            try db.run("DELETE FROM pending_tasks WHERE task_id = ?", [current])
+        }
+    }
+
     /// Forgets identities that were not claimed for `lifetime` seconds.
     static func purge(db: Database, olderThan cutoff: Double) throws {
         try db.run("DELETE FROM orphan_tasks WHERE removed_at < ?", [cutoff])
         try db.run("DELETE FROM removed_notes WHERE removed_at < ?", [cutoff])
+        try db.run("DELETE FROM pending_hints WHERE created_at < ?", [cutoff])
     }
 
     // MARK: Attachments and issues
@@ -404,12 +455,13 @@ struct Region: Sendable, Hashable {
     /// True for a folder and everything in it (`""` is the whole vault); false for one file.
     var subtree: Bool
 
-    var isRoot: Bool { subtree && path.isEmpty }
+    /// The whole vault: `""`, and also `/` (leading, trailing and repeated `/` mean nothing in a vault path).
+    var isRoot: Bool { subtree && VaultPath.components(path).isEmpty }
 
     /// SQL that selects the rows of `column` (a path key) in the region.
     func sqlCondition(column: String) -> (String, StatementArguments) {
         if isRoot { return ("1 = 1", StatementArguments()) }
-        let key = Keys.path(path)
+        let key = Keys.path(VaultPath.components(path).joined(separator: "/"))
         if !subtree { return ("\(column) = ?", [key]) }
         return ("(\(column) = ? OR (\(column) >= ? AND \(column) < ?))", [key, key + "/", key + "0"])
     }

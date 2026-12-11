@@ -6,6 +6,8 @@
     "build": "node build.mjs",
     "test": "vitest run",
     "size": "node scripts/size.mjs",
+    "bundle": "node scripts/bundle.mjs",
+    "bundle:check": "node scripts/bundle.mjs --check",
     "render-vault": "node scripts/render-vault.mjs"
   },
   "type": "module",

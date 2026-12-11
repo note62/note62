@@ -27,6 +27,8 @@ Note62 vystupuje jako **klient** (jako editor Zed). Agent je samostatný proces.
 
 ## MCP server Note62 (návrh)
 
+Rozhodnuto: MCP server je **jen lokální** (v aplikaci a v `note62d`), bez cloudového či vzdáleného prostředníka.
+
 Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, stdio přes pomocný binár nebo lokální HTTP). Dává agentovi nástroje, které Markdown soubory samy neumí:
 
 | Nástroj | Co dělá |

@@ -56,6 +56,13 @@ jobs:
       - name: Build iOS (simulator)
         run: make build-ios
 
+      - name: "Preview bundle (Web/) - tests and is it current"
+        run: |
+          cd Web
+          npm ci
+          npm test
+          npm run bundle:check
+
       - name: Package tests
         run: make test
 
@@ -69,7 +76,7 @@ jobs:
     name: Linux (core)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
-    container: swift:6.0-noble
+    container: swift:6.2-noble
     steps:
       - uses: actions/checkout@v4
 
@@ -80,8 +87,12 @@ jobs:
             Packages/*/.build
             Tools/gen-vault/.build
             Tools/n62/.build
-          key: spm-linux-${{ hashFiles('Packages/*/Package.swift', 'Tools/gen-vault/Package.swift', 'Tools/n62/Package.swift') }}
-          restore-keys: spm-linux-
+          key: spm-linux-swift62-${{ hashFiles('Packages/*/Package.swift', 'Tools/gen-vault/Package.swift', 'Tools/n62/Package.swift') }}
+          restore-keys: spm-linux-swift62-
+
+      - name: System libraries
+        # GRDB (IndexKit) builds against the system SQLite on Linux.
+        run: apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev
 
       - name: Build and test core packages
         run: |

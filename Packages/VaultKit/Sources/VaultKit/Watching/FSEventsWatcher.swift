@@ -43,12 +43,12 @@ final class FSEventsWatcher: VaultWatcher, @unchecked Sendable {
         let flags = FSEventStreamCreateFlags(
             kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer
                 | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagWatchRoot)
-        let callback: FSEventStreamCallback = { _, info, count, paths, eventFlags, _ in
+        let callback: FSEventStreamCallback = { streamRef, info, count, paths, eventFlags, _ in
             guard let info else { return }
             let watcher = Unmanaged<FSEventsWatcher>.fromOpaque(info).takeUnretainedValue()
             let list = unsafeBitCast(paths, to: CFArray.self) as? [String] ?? []
             let flagList = Array(UnsafeBufferPointer(start: eventFlags, count: count))
-            watcher.process(paths: list, flags: flagList)
+            watcher.process(stream: streamRef, paths: list, flags: flagList)
         }
         guard
             let created = FSEventStreamCreate(
@@ -83,9 +83,11 @@ final class FSEventsWatcher: VaultWatcher, @unchecked Sendable {
         FSEventStreamRelease(current)
     }
 
-    private func process(paths: [String], flags: [FSEventStreamEventFlags]) {
+    private func process(stream source: ConstFSEventStreamRef, paths: [String], flags: [FSEventStreamEventFlags]) {
         lock.lock()
-        let currentSink = sink
+        // A callback of a stream that was stopped (and perhaps replaced by a new one) belongs to the old run.
+        let isCurrent = stream.map { UnsafeRawPointer($0) == UnsafeRawPointer(source) } ?? false
+        let currentSink = isCurrent ? sink : nil
         lock.unlock()
         var changes: [VaultChange] = []
         for (path, flag) in zip(paths, flags) {

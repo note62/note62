@@ -149,6 +149,29 @@ enum NoteParser {
         return result
     }
 
+    /// Whether the line means something else on its own than in the note, which can only be so when it has a `%%`
+    /// that is closed on a later line. The values of the task can be the same then, but the place where a new token
+    /// would be written is not (`setPriority` must not write into the comment), so the lines are compared by what
+    /// editing them does as well.
+    private static func needsContext(_ item: TaskItem) -> Bool {
+        guard item.source.contains("%%") else { return false }
+        guard let alone = TaskItem.parse(line: item.source), TaskColumns(alone) == TaskColumns(item) else {
+            return true
+        }
+        let edits: [(inout TaskItem) -> Void] = [
+            { $0.setPriority(.low) },
+            { $0.setDue(TaskDue(date: TaskDate(year: 2000, month: 1, day: 1)!)) },
+            { $0.setDone(TaskDate(year: 2000, month: 1, day: 1)) },
+        ]
+        return edits.contains { edit in
+            var left = alone
+            var right = item
+            edit(&left)
+            edit(&right)
+            return left.source != right.source
+        }
+    }
+
     private static func tasks(in text: String) -> [ParsedTask] {
         let items = TaskItem.parseAll(in: text)
         return items.map { item in
@@ -156,7 +179,7 @@ enum NoteParser {
                 item: item,
                 parentLine: item.parentIndex.flatMap { items.indices.contains($0) ? items[$0].lineNumber : nil },
                 subtaskCount: item.subtaskCount, completedSubtaskCount: item.completedSubtaskCount,
-                needsContext: TaskItem.parse(line: item.source).map { TaskColumns($0) != TaskColumns(item) } ?? true)
+                needsContext: needsContext(item))
         }
     }
 

@@ -51,16 +51,20 @@ import Testing
     @Test func manifestPublishedWhileWaitingForTheLockIsAdopted() throws {
         let folder = try TempFolder()
         defer { folder.cleanup() }
-        // A fresh lock held by "someone else" which finishes (writes the manifest, removes the lock) shortly.
-        try folder.write(".note62/vault.json.lock", "")
+        try folder.mkdir(".note62")
         let id = UUID()
         let manifest = "{\"vaultID\":\"\(id.uuidString)\",\"formatVersion\":1,\"name\":\"Other\"}\n"
         let url = folder.url
+        let holding = DispatchSemaphore(value: 0)
+        // Another creator holds the creation lock, writes the manifest and only then lets go.
         Thread {
-            Thread.sleep(forTimeInterval: 0.2)
-            try? Data(manifest.utf8).write(to: url.appendingPathComponent(".note62/vault.json"))
-            try? FileManager.default.removeItem(at: url.appendingPathComponent(".note62/vault.json.lock"))
+            try? AtomicFile.withLock(at: url.path + "/.note62/vault.json.lock") {
+                holding.signal()
+                Thread.sleep(forTimeInterval: 0.2)
+                try? Data(manifest.utf8).write(to: url.appendingPathComponent(".note62/vault.json"))
+            }
         }.start()
+        holding.wait()
         let vault = try withoutHardLinks { try Vault.open(at: folder.url) }
         #expect(vault.id == id)
     }
