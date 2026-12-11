@@ -25,42 +25,48 @@ struct SidebarView: View {
         let boldFolders = options["boldFolders"]?.boolValue ?? false
         let dimmed = Set(options["dimFolders"]?.foldersValue ?? [])
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VaultMenu(session: session, model: model)
-                    TaskViewsSection(counts: session.taskCounts)
-                    VStack(alignment: .leading, spacing: 0) {
-                        SectionHeader(title: "Notes")
-                        ForEach(session.rows) { row in
-                            treeRow(row, boldFolders: boldFolders, dimmed: dimmed)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        VaultMenu(session: session, model: model)
+                        TaskViewsSection(counts: session.taskCounts)
+                        VStack(alignment: .leading, spacing: 0) {
+                            SectionHeader(title: "Notes")
+                            ForEach(session.rows) { row in
+                                treeRow(row, boldFolders: boldFolders, dimmed: dimmed)
+                            }
                         }
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 14)
+                    .dropDestination(for: DraggedItem.self) { items, _ in move(items, into: "") }
+                    .dropDestination(for: URL.self) { urls, _ in drop(urls, into: "") }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 14)
-                .dropDestination(for: DraggedItem.self) { items, _ in move(items, into: "") }
-                .dropDestination(for: URL.self) { urls, _ in drop(urls, into: "") }
+                .focusable()
+                .focused($focused)
+                .focusEffectDisabled()
+                .onKeyPress(characters: ["z"], phases: .down) { press in
+                    // ⌘Z in the tree takes back the last rename or move.
+                    guard press.modifiers == .command, session.lastRefactor != nil, session.openNote?.isDirty != true
+                    else { return .ignored }
+                    Task { try? await session.undoLastRefactor() }
+                    return .handled
+                }
+                .onKeyPress(.rightArrow) {
+                    session.expandSelection()
+                    return .handled
+                }
+                .onKeyPress(.leftArrow) {
+                    session.collapseSelection()
+                    return .handled
+                }
+                .onKeyPress(.upArrow) { moveSelection(by: -1) }
+                .onKeyPress(.downArrow) { moveSelection(by: 1) }
+                // The selected row stays in view when the arrows (or a click elsewhere) move the selection.
+                .onChange(of: session.selection) { _, path in
+                    if let path { proxy.scrollTo(path) }
+                }
             }
-            .focusable()
-            .focused($focused)
-            .focusEffectDisabled()
-            .onKeyPress(characters: ["z"], phases: .down) { press in
-                // ⌘Z in the tree takes back the last rename or move.
-                guard press.modifiers == .command, session.lastRefactor != nil, session.openNote?.isDirty != true
-                else { return .ignored }
-                Task { try? await session.undoLastRefactor() }
-                return .handled
-            }
-            .onKeyPress(.rightArrow) {
-                session.expandSelection()
-                return .handled
-            }
-            .onKeyPress(.leftArrow) {
-                session.collapseSelection()
-                return .handled
-            }
-            .onKeyPress(.upArrow) { moveSelection(by: -1) }
-            .onKeyPress(.downArrow) { moveSelection(by: 1) }
             status
             NewNoteButton {
                 Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }

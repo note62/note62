@@ -50,7 +50,7 @@ struct MainWindowView: View {
             TopBarView(
                 session: session, sidebarVisible: $sidebarVisible, viewMode: $viewMode,
                 agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, overlay: $overlay,
-                isFullScreen: isFullScreen)
+                isFullScreen: $isFullScreen)
             HStack(spacing: 0) {
                 if sidebarVisible {
                     SidebarView(
@@ -95,12 +95,6 @@ struct MainWindowView: View {
             } else {
                 Text(failure.message)
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { _ in
-            isFullScreen = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in
-            isFullScreen = false
         }
         .focusedSceneValue(\.sidebarVisible, $sidebarVisible)
         .overlay { overlayPanel }

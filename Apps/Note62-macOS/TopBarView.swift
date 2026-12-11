@@ -10,7 +10,7 @@ struct TopBarView: View {
     @Binding var agentPanelVisible: Bool
     @Binding var inspectorTab: InspectorTab
     @Binding var overlay: WindowOverlay?
-    let isFullScreen: Bool
+    @Binding var isFullScreen: Bool
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -45,7 +45,7 @@ struct TopBarView: View {
         .padding(.leading, 18)
         .padding(.trailing, 14)
         .frame(height: WindowChrome.barHeight)
-        .background { WindowChrome() }
+        .background { WindowChrome(isFullScreen: $isFullScreen) }
         .background(chrome.chrome)
         .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
     }

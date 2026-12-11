@@ -19,9 +19,10 @@ public struct TaskViewCounts: Sendable, Equatable {
 }
 
 extension VaultSession {
-    /// Reads the counts again from the index (after every change of the index).
-    func refreshTaskCounts() {
-        guard let index, let context = TaskViewContext(now: Date(), timeZone: .current) else { return }
+    /// Reads the counts again from the index (after every change of the index, and when the day, the time zone or
+    /// the clock changes or the app comes back: the views are relative to today). `now` is for tests.
+    public func refreshTaskCounts(now: Date = Date()) {
+        guard let index, let context = TaskViewContext(now: now, timeZone: .current) else { return }
         Task { [weak self] in
             async let today = index.tasks(TaskQuery(view: .today), context: context)
             async let overdue = index.tasks(TaskQuery(view: .overdue), context: context)
@@ -40,5 +41,27 @@ extension VaultSession {
             guard let self, counts != taskCounts else { return }
             taskCounts = counts
         }
+    }
+}
+
+extension VaultSession {
+    /// The notifications after which "today" may be another day.
+    static let dayChangeNotifications: [Notification.Name] = [
+        .NSCalendarDayChanged, .NSSystemTimeZoneDidChange, .NSSystemClockDidChange,
+    ]
+
+    /// Refreshes the task counts when the day changes (midnight, waking from sleep, a new time zone, a changed clock).
+    func startDayWatch() {
+        guard dayObservers.isEmpty else { return }
+        dayObservers = Self.dayChangeNotifications.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshTaskCounts() }
+            }
+        }
+    }
+
+    func stopDayWatch() {
+        dayObservers.forEach(NotificationCenter.default.removeObserver)
+        dayObservers = []
     }
 }

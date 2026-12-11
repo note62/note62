@@ -7,11 +7,26 @@ import SwiftUI
 struct WindowChrome: NSViewRepresentable {
     static let barHeight: CGFloat = 52
 
-    func makeNSView(context: Context) -> ChromeView { ChromeView() }
-    func updateNSView(_ view: ChromeView, context: Context) {}
+    /// Whether the window that holds this top bar is in full screen (the traffic lights are gone then).
+    @Binding var isFullScreen: Bool
+
+    func makeNSView(context: Context) -> ChromeView {
+        let view = ChromeView()
+        view.fullScreenChanged = { value in
+            if isFullScreen != value { isFullScreen = value }
+        }
+        return view
+    }
+
+    func updateNSView(_ view: ChromeView, context: Context) {
+        view.fullScreenChanged = { value in
+            if isFullScreen != value { isFullScreen = value }
+        }
+    }
 
     final class ChromeView: NSView {
         private var observers: [any NSObjectProtocol] = []
+        var fullScreenChanged: (Bool) -> Void = { _ in }
 
         override var mouseDownCanMoveWindow: Bool { true }
 
@@ -43,6 +58,15 @@ struct WindowChrome: NSViewRepresentable {
                         MainActor.assumeIsolated { self?.placeTrafficLights() }
                     })
             }
+            for (name, value) in [
+                (NSWindow.willEnterFullScreenNotification, true), (NSWindow.didExitFullScreenNotification, false),
+            ] {
+                observers.append(
+                    center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.fullScreenChanged(value) }
+                    })
+            }
+            fullScreenChanged(window.styleMask.contains(.fullScreen))
             placeTrafficLights()
             // The system lays the title bar out again after the window appeared.
             DispatchQueue.main.async { [weak self] in self?.placeTrafficLights() }

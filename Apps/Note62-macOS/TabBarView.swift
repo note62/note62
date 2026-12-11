@@ -18,17 +18,30 @@ struct TabBarView: View {
                     activate: { session.activateTab(tab.id) },
                     close: { session.closeTab(tab.id) },
                     closeOthers: { session.closeOtherTabs(keeping: tab.id) },
-                    canCloseOthers: session.tabs.count > 1)
+                    canCloseOthers: session.tabs.count > 1
+                )
+                .id(tab.id)
             }
         }
         .padding(.leading, 16)
+        .padding(.trailing, 8)
+    }
+
+    /// Brings the active tab into view (after the layout of the new tabs, hence the extra turn).
+    private func reveal(in proxy: ScrollViewProxy) {
+        guard let id = session.activeTabID else { return }
+        Task { @MainActor in proxy.scrollTo(id) }
     }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            // Many tabs share the width and truncate their titles (no scroll view: its edge effect fades them).
-            tabs
-            Spacer(minLength: 0)
+            // The tabs scroll when they do not fit; the active tab is always brought into view.
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) { tabs }
+                    .onAppear { reveal(in: proxy) }
+                    .onChange(of: session.activeTabID) { reveal(in: proxy) }
+                    .onChange(of: session.tabs.count) { reveal(in: proxy) }
+            }
             Button {
                 session.newTab()
             } label: {
