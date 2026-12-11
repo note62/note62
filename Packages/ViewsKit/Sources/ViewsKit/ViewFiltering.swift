@@ -35,8 +35,10 @@ extension ViewFilter {
             return matchesScalar(value, context: context)
         case .contains(let raw): return Self.contains(value, raw)
         case .withinLastDays(let days):
-            guard case .date(let date) = value, let start = context.today.adding(days: 1 - days) else { return false }
-            return date.day >= start && date.day <= context.today
+            guard case .date(let date) = value else { return false }
+            // A start before the first day that exists: every day up to today.
+            let start = context.today.adding(days: 1 - days)
+            return (start.map { date.day >= $0 } ?? true) && date.day <= context.today
         }
     }
 

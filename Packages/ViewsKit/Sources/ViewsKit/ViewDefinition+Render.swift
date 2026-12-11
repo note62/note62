@@ -51,7 +51,7 @@ extension ViewDefinition {
     /// The name of a column or property where it is followed by something (`sort`, `group`, `totals`, `filter`): it
     /// is quoted also when it has spaces or operator characters.
     private static func name(_ text: String) -> String {
-        item(text, extraSpecials: [" ", "\t", "=", "!", "<", ">"])
+        item(text, extraSpecials: ["=", "!", "<", ">"] + text.filter(\.isWhitespace))
     }
 
     private static func item(_ text: String) -> String { item(text, extraSpecials: []) }
@@ -74,16 +74,31 @@ extension ViewDefinition {
         name(sort.column) + (sort.direction == .descending ? " desc" : "")
     }
 
+    /// A condition as text. It is written plainly when that reads back as the same condition, also between two
+    /// others (`and` in a value must not split it), else with the name and the value in quotes.
     private static func render(_ filter: ViewFilter) -> String {
+        let plain = text(of: filter, quoting: false)
+        return reads(plain, as: filter) ? plain : text(of: filter, quoting: true)
+    }
+
+    private static func reads(_ text: String, as filter: ViewFilter) -> Bool {
+        let other = ViewFilter(field: "zz", condition: .equals("1"))
+        let probes: [(String, [ViewFilter])] = [
+            (text, [filter]), (text + " and zz = 1", [filter, other]), ("zz = 1 and " + text, [other, filter]),
+        ]
+        return probes.allSatisfy { probe, expected in
+            (try? DefinitionReader.parseFilters(Array(probe.unicodeScalars), column: 1)) == expected
+        }
+    }
+
+    private static func text(of filter: ViewFilter, quoting: Bool) -> String {
         func operand(_ text: String) -> String {
-            let lowered = text.lowercased()
             let needsQuotes =
-                text.isEmpty || text.first?.isWhitespace == true || text.last?.isWhitespace == true
-                || text.contains("\"") || text.contains("'") || lowered.contains(" and ")
-                || lowered.contains(" a zároveň ")
+                quoting || text.isEmpty || text.first?.isWhitespace == true || text.last?.isWhitespace == true
+                || text.contains("\"") || text.contains("'")
             return needsQuotes ? quote(text) : text
         }
-        let field = name(filter.field)
+        let field = quoting ? quote(filter.field) : name(filter.field)
         switch filter.condition {
         case .equals(let value): return "\(field) = \(operand(value))"
         case .notEquals(let value): return "\(field) != \(operand(value))"
