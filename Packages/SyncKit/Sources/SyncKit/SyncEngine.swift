@@ -1,0 +1,329 @@
+import Foundation
+import VaultKit
+
+/// The synchronization engine (`docs/06-sync.md`): one run compares the local files, the remote files and the
+/// last synchronized state (base) of every path, decides with ``decideSync(base:local:remote:)`` and applies the
+/// decisions through a ``SyncAdapter`` and a ``SyncLocalStore``.
+///
+/// Guarantees:
+/// - Content is never overwritten blindly: remote writes are conditional (or checked with `stat` when the adapter
+///   cannot do conditions), local replacements check the expected content, and a failed condition sends the path
+///   through the decision again.
+/// - Everything a run replaces or removes locally is first handed to ``SyncHistory`` (the removed files go to the
+///   vault trash), a conflicting remote version is saved as a conflict copy.
+/// - A run that is interrupted anywhere (network, crash) leaves the state consistent: the next run recomputes
+///   every decision from the files and the base, and a file that was written but not recorded is recognized by its
+///   content hash.
+public actor SyncEngine {
+    let local: any SyncLocalStore
+    let adapter: any SyncAdapter
+    let storage: any SyncStateStorage
+    let history: any SyncHistory
+    let options: SyncOptions
+    let clock: @Sendable () -> Double
+
+    // Run state (valid while `isRunning`).
+    var state = SyncState()
+    var report = SyncReport()
+    var localInfos: [String: LocalFileInfo] = [:]
+    /// The spelling of a local file as the scan reported it, by its NFC path, kept only where it differs (a
+    /// file system that tells NFC and NFD names apart, such as ext4). Operations on an existing local file use it.
+    var localNames: [String: String] = [:]
+    /// Files left out of this run because they exceed ``SyncOptions/maximumFileSize`` on either side. They are not
+    /// "absent": neither the decisions nor the deletion safeguard see them, so nothing is deleted because of them.
+    var skippedPaths: Set<String> = []
+    /// A remote change was left out of this run (filter, ignore rules, size limit, name collision). The change token
+    /// must not move past it: the path may be included again later, and an incremental listing would never
+    /// report that change a second time.
+    var remoteScopeNarrowed = false
+    var localHashes: [String: String] = [:]
+    var remoteView = RemoteView()
+    var order: [String] = []
+    var handled: Set<String> = []
+    /// `isRacy` of the remote files seen in this run (listing, `stat`, `read`), by path.
+    var remoteRacy: [String: Bool] = [:]
+    var isRunning = false
+    private var operationsSinceSave = 0
+
+    struct RemoteView {
+        var entries: [String: RemoteFileInfo] = [:]
+        var deleted: Set<String> = []
+        var isComplete = true
+    }
+
+    public init(
+        local: any SyncLocalStore, adapter: any SyncAdapter, storage: any SyncStateStorage,
+        history: any SyncHistory = NoSyncHistory(), options: SyncOptions,
+        clock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 }
+    ) {
+        self.local = local
+        self.adapter = adapter
+        self.storage = storage
+        self.history = history
+        self.options = options
+        self.clock = clock
+    }
+
+    /// Runs one synchronization. Throws when the run had to stop (network, authentication, the remote listing
+    /// looks broken); what was done until then is saved and the next call continues from there.
+    @discardableResult
+    public func sync() async throws -> SyncReport {
+        guard !isRunning else { throw SyncError.alreadyRunning }
+        isRunning = true
+        defer { isRunning = false }
+        report = SyncReport()
+        try await loadState()
+        do {
+            try await run()
+        } catch {
+            try? await storage.saveState(state)
+            throw error
+        }
+        return report
+    }
+
+    func loadState() async throws {
+        var loaded: SyncState?
+        do {
+            loaded = try await storage.loadState()
+        } catch {
+            loaded = nil
+            report.stateWasReset = true
+        }
+        if let loaded, loaded.formatVersion > SyncState.currentFormatVersion {
+            throw SyncError.unsupportedStateVersion(loaded.formatVersion)
+        }
+        if let loaded, loaded.remoteIdentifier == nil || loaded.remoteIdentifier == adapter.identifier {
+            state = loaded
+        } else {
+            if loaded != nil { report.stateWasReset = true }
+            state = SyncState()
+        }
+        state.remoteIdentifier = adapter.identifier
+    }
+
+    private func run() async throws {
+        localInfos = [:]
+        localNames = [:]
+        skippedPaths = []
+        remoteScopeNarrowed = false
+        localHashes = [:]
+        handled = []
+        remoteRacy = [:]
+        operationsSinceSave = 0
+        try await scanLocal()
+        let listing = try await listRemote()
+        excludeIgnoredPaths()
+        try await resolveCaseGroups()
+        try guardAgainstBrokenListing()
+        try guardAgainstEmptyLocalScan()
+        order = collectPaths()
+        try await detectLocalMoves()
+        try await detectRemoteMoves()
+
+        var index = 0
+        while index < order.count {  // `order` grows when a conflict copy is created
+            let path = order[index]
+            index += 1
+            guard !handled.contains(path) else { continue }
+            try await processGuarded(path)
+        }
+
+        if report.failed.isEmpty && report.deferred.isEmpty && !remoteScopeNarrowed {
+            state.remoteToken = listing.token
+        }
+        expireResolvedConflicts()
+        var keep = Set(state.entries.values.map(\.hash))
+        for conflict in state.conflicts { keep.formUnion(conflict.contentHashes) }
+        // The state first: the saved (older) state still refers to base contents, so they must outlive it until
+        // the new one is saved, or a crash in between would leave entries without their base for a merge.
+        try await storage.saveState(state)
+        try await storage.pruneBaseContent(keeping: keep)
+    }
+
+    // MARK: Observation
+
+    private func scanLocal() async throws {
+        for info in try await local.scan() {
+            let path = VaultPath.normalized(info.path)
+            guard options.filter.isSyncable(path) else { continue }
+            if info.size > options.maximumFileSize {
+                report.skipped.append(path)
+                skippedPaths.insert(path)
+                continue
+            }
+            localInfos[path] = info
+            if info.path.unicodeScalars.elementsEqual(path.unicodeScalars) == false { localNames[path] = info.path }
+        }
+    }
+
+    private func listRemote() async throws -> RemoteListing {
+        let useToken = adapter.capabilities.contains(.changeToken)
+        let listing = try await adapter.list(since: useToken ? state.remoteToken : nil)
+        var view = RemoteView()
+        view.isComplete = listing.isComplete
+        for entry in listing.entries {
+            let path = VaultPath.normalized(entry.path)
+            guard options.filter.isSyncable(path) else {
+                remoteScopeNarrowed = true
+                continue
+            }
+            if entry.size > options.maximumFileSize {
+                report.skipped.append(path)
+                skippedPaths.insert(path)
+                remoteScopeNarrowed = true
+                continue
+            }
+            var normalized = entry
+            normalized.path = path
+            view.entries[path] = normalized
+            remoteRacy[path] = entry.isRacy
+        }
+        for path in listing.deleted {
+            let normalized = VaultPath.normalized(path)
+            if !options.filter.isSyncable(normalized) { remoteScopeNarrowed = true }
+            view.deleted.insert(normalized)
+        }
+        remoteView = view
+        return listing
+    }
+
+    /// A complete listing that lacks most of the known files is more likely a broken server than a mass deletion.
+    private func guardAgainstBrokenListing() throws {
+        guard remoteView.isComplete, !options.allowMassRemoteDeletion else { return }
+        // Only what this run synchronizes: not the files the filter now excludes, not the oversized ones.
+        let tracked = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
+        let known = tracked.count
+        let missing = tracked.filter { remoteView.entries[$0] == nil }.count
+        if missing >= 10 && missing * 2 >= known {
+            throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
+        }
+    }
+
+    /// Paths the local store ignores on purpose are not decided about, whatever the base and the server say.
+    private func excludeIgnoredPaths() {
+        var known = Set(state.entries.keys)
+        known.formUnion(remoteView.entries.keys)
+        for path in known where local.isIgnored(path) {
+            skippedPaths.insert(path)
+            if remoteView.entries[path] != nil { remoteScopeNarrowed = true }
+        }
+        for path in remoteView.deleted where local.isIgnored(path) { remoteScopeNarrowed = true }
+    }
+
+    /// A local scan that lacks most of the known files is more likely an unmounted or emptied folder than a user
+    /// who deleted them; the deletions would reach the server and every other device. A rename of many files
+    /// (as many new local files as missing ones) is not counted.
+    private func guardAgainstEmptyLocalScan() throws {
+        guard !options.allowMassLocalDeletion else { return }
+        let tracked = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
+        let gone = tracked.filter { path in
+            guard localInfos[path] == nil, case .present = initialRemote(path) else { return false }
+            return true
+        }.count
+        let created = localInfos.keys.filter { state.entries[$0] == nil }.count
+        let missing = max(0, gone - created)
+        if missing >= 10 && missing * 2 >= tracked.count {
+            throw SyncError.suspiciousLocalDeletion(missing: missing, known: tracked.count)
+        }
+    }
+
+    private func collectPaths() -> [String] {
+        var paths = Set(localInfos.keys)
+        paths.formUnion(state.entries.keys)
+        paths.formUnion(remoteView.entries.keys)
+        paths.formUnion(remoteView.deleted)
+        return paths.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }.sorted()
+    }
+
+    /// The spelling to use for an operation on the existing local file `path` (see ``localNames``).
+    func localName(_ path: String) -> String { localNames[path] ?? path }
+
+    /// The remote side of `path` as of the listing (an incremental listing says nothing about unchanged files, so
+    /// they are taken from the base).
+    func initialRemote(_ path: String) -> RemoteState {
+        if let entry = remoteView.entries[path] { return .present(version: entry.version, hash: entry.contentHash) }
+        if remoteView.isComplete || remoteView.deleted.contains(path) { return .absent }
+        if let base = state.entries[path] { return .present(version: base.remoteVersion, hash: nil) }
+        return .absent
+    }
+
+    func freshRemote(_ path: String) async throws -> RemoteState {
+        guard let info = try await adapter.stat(path) else { return .absent }
+        // Grown beyond the limit meanwhile: neither present nor absent, the path is left alone.
+        if info.size > options.maximumFileSize { throw SyncAdapterError.tooLarge(path) }
+        remoteRacy[path] = info.isRacy
+        return .present(version: info.version, hash: info.contentHash)
+    }
+
+    /// Local state of `path`: the cached scan, or a fresh look when `fresh` (after a failed condition).
+    func localState(_ path: String, fresh: Bool) async throws -> (state: LocalState, info: LocalFileInfo?) {
+        if fresh {
+            var current = try await local.stat(localName(path))
+            if current == nil, localNames[path] != nil {  // recreated under the normalized spelling
+                localNames[path] = nil
+                current = try await local.stat(path)
+            }
+            if let info = current, info.size > options.maximumFileSize {
+                throw SyncAdapterError.tooLarge(path)  // grown beyond the limit meanwhile: not "deleted"
+            }
+            if let info = current, options.filter.isSyncable(path) {
+                localInfos[path] = info
+                localHashes[path] = nil
+            } else {
+                localInfos[path] = nil
+                localHashes[path] = nil
+                return (.absent, nil)
+            }
+        }
+        guard let info = localInfos[path] else { return (.absent, nil) }
+        if let cached = localHashes[path] { return (.present(hash: cached), info) }
+        let hash = try await hashOfLocal(path, info: info)
+        localHashes[path] = hash
+        return (.present(hash: hash), info)
+    }
+
+    /// Hash of a local file, without reading it when size and time say it is the recorded one.
+    private func hashOfLocal(_ path: String, info: LocalFileInfo) async throws -> String {
+        let now = clock()
+        if let base = state.entries[path] {
+            let sameFile = base.size == info.size && base.modified == info.modified
+            if sameFile && base.recordedAt - info.modified >= options.racyWindow { return base.hash }
+        }
+        let data = try await local.read(localName(path))
+        let hash = ContentHash.sha256Hex(data)
+        if var base = state.entries[path], base.hash == hash {
+            // Same content, only the metadata moved: record it, so the next run can trust size and time.
+            base.size = Int64(data.count)
+            base.modified = info.modified
+            base.recordedAt = now
+            state.entries[path] = base
+        }
+        return hash
+    }
+
+    // MARK: Bookkeeping shared with the actions
+
+    // swiftlint:disable:next function_parameter_count
+    func record(
+        _ path: String, data: Data, hash: String, modified: Double, remoteVersion: String, remoteRacy: Bool
+    ) async throws {
+        if Self.isMergeable(path) { try await storage.saveBaseContent(data, hash: hash) }
+        state.entries[path] = SyncBaseEntry(
+            hash: hash, size: Int64(data.count), modified: modified, remoteVersion: remoteVersion,
+            recordedAt: clock(), remoteRacy: remoteRacy)
+        try await countOperation()
+    }
+
+    func countOperation() async throws {
+        operationsSinceSave += 1
+        if operationsSinceSave >= 20 {
+            operationsSinceSave = 0
+            try await storage.saveState(state)
+        }
+    }
+
+    static func isMergeable(_ path: String) -> Bool {
+        path.lowercased().hasSuffix(".md")
+    }
+}

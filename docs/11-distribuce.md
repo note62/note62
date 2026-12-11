@@ -77,7 +77,7 @@ Rozhodnuto: `note62d` **přibalí vlastní SQLite** (GRDB sestavený s vlastní 
 | --- | --- |
 | Jednotkové | tokenizér, parser úkolů (gramatika, opakování, přestupné roky, konce měsíců), rozlišení odkazů, přejmenování, sync rozhodovací tabulka, diff3 |
 | Snapshot | výstup náhledu (HTML) pro sadu testovacích poznámek |
-| Integrační sync | WebDAV (Nextcloud v Dockeru) a S3 (MinIO v Dockeru) v CI; CloudKit ručně ve vývojovém prostředí |
+| Integrační sync | WebDAV (Nextcloud v Dockeru) a S3 (Garage v Dockeru) v CI; CloudKit ručně ve vývojovém prostředí |
 | Fuzz | náhodné souběžné změny na dvou „zařízeních“ proti jednomu úložišti, kontrola, že se nic neztratí |
 | Výkon | otevření 1 MB poznámky, indexace 10 000 poznámek, psaní v dlouhé poznámce |
 | Ruční | TestFlight, velký generovaný testovací vault |

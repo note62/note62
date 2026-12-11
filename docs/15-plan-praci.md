@@ -112,7 +112,7 @@ Pozn.: synchronizace patří do verze Pro, rozsah (iCloud/CloudKit vs. jen WebDA
 
 1. Sync engine nad abstraktním adaptérem, rozhodovací tabulka (06), diff3 pro konflikty – nejdřív s testovacím adaptérem v paměti a fuzz testy.
 2. WebDAV adaptér – primární; testy proti Nextcloudu, Apache, nginx a `rclone` v Dockeru.
-3. S3 adaptér (MinIO v Dockeru, potom AWS S3).
+3. S3 adaptér (Garage v Dockeru, potom AWS S3).
 4. Historie verzí, koš vaultu, okno konfliktů.
 5. Šifrování na straně klienta (může se posunout až za vydání).
 
