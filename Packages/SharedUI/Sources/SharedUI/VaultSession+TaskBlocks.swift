@@ -150,13 +150,6 @@ extension VaultSession {
     public func toggleTask(inNote path: String, line: Int, source: String, now: Date = Date()) throws -> Bool {
         guard let item = TaskItem.parse(line: source), let today = TaskDate(now, in: .current) else { return false }
         let target: TaskState = item.state == .open || item.state == .inProgress ? .done : .open
-        let edit = ViewEdit.updateTask(
-            notePath: path, line: line, expectedSource: source, change: .setState(target, today: today))
-        if path == openNotePath, let open = openNote {
-            let updated = try ViewEditor.apply(edit, to: open.editor.text)
-            if updated == open.editor.text { return false }
-            if open.editor.applyTextChange(to: updated) { return true }
-        }
-        return try ViewEditor(vault: vault).apply(edit)
+        return try editTask(inNote: path, line: line, source: source, change: .setState(target, today: today))
     }
 }

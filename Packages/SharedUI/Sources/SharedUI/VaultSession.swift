@@ -143,6 +143,10 @@ public final class VaultSession {
     }
     /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
     public internal(set) var taskCounts = TaskViewCounts()
+    /// The tags of the open and in-progress tasks with their numbers (the sidebar, "by tag").
+    public internal(set) var taskTags: [TaskTagCount] = []
+    /// The view of tasks shown in the middle column instead of a note; `nil` shows the note.
+    public internal(set) var taskView: TaskViewModel?
     /// Grows whenever "today" may have become another day (midnight, a new time zone, a changed clock), so views
     /// that show the tasks relative to today can evaluate them again.
     public internal(set) var dayRevision = 0
@@ -347,7 +351,11 @@ public final class VaultSession {
         guard let path, let item = root.item(at: path) else { return }
         switch item.kind {
         case .note: navigate(to: path)
-        case .attachment: if item.attachmentKind.hasPreview { openAttachmentPath = path }
+        case .attachment:
+            if item.attachmentKind.hasPreview {
+                openAttachmentPath = path
+                taskView = nil
+            }
         case .folder: break
         }
     }
@@ -403,6 +411,7 @@ public final class VaultSession {
     func startOpening(_ path: String, line: Int? = nil) {
         guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else { return }
         openAttachmentPath = nil
+        taskView = nil
         if let line { pendingReveal = line > 0 ? (path, line) : nil }
         noteOpened(path)
         if note.path == path, case .loaded = note {
