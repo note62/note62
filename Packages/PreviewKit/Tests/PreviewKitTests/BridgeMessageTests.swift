@@ -143,4 +143,28 @@ import Testing
             Issue.record("console expected")
         }
     }
+
+    @Test func toggleOfATaskInAViewIsValidated() {
+        func message(_ path: Any, line: Any = 4, source: Any = "- [ ] a") -> [String: Any] {
+            ["type": "toggleViewTask", "path": path, "line": line, "source": source, "rev": 1, "note": "N.md"]
+        }
+        guard case .toggleViewTask(let path, let line, let source, let stamp)? = parse(message("A/B.md")) else {
+            Issue.record("a valid message is accepted")
+            return
+        }
+        #expect(path == "A/B.md" && line == 4 && source == "- [ ] a" && stamp == DocumentStamp(revision: 1, note: "N.md"))
+        #expect(parse(message("../B.md")) == nil)
+        #expect(parse(message("/etc/hosts")) == nil)
+        #expect(parse(message(5)) == nil)
+        #expect(parse(message("A.md", line: -1)) == nil)
+        #expect(parse(message("A.md", source: 5)) == nil)
+        #expect(parse(message("A.md"), mainFrame: false) == nil)
+        #expect(parse(["type": "toggleViewTask", "path": "A.md", "line": 1, "source": ""]) == nil)  // no stamp
+    }
+
+    @Test func blockKeysIgnoreIndentationBlankLinesAndLineEndings() {
+        #expect(PreviewTaskView.key(forBlock: "view: today\n") == "view: today")
+        #expect(PreviewTaskView.key(forBlock: "  view: tag \r\n\r\n tag: x\r") == "view: tag\ntag: x")
+        #expect(PreviewTaskView.key(forBlock: "") == "")
+    }
 }

@@ -331,4 +331,31 @@ import WebKit
         harness.controller.handle(.scrolled(line: 8))
         #expect(harness.scrolls == [7, 8])
     }
+
+    @Test func tasksBlockShowsTheIndexAndItsCirclesReachTheHost() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let block = "view: tag\ntag: kolo"
+        let item = PreviewTaskItem(
+            state: "open", text: "Promazat řetěz", path: "Projects/Kolo.md", line: 7,
+            source: "- [ ] Promazat řetěz @2026-12-11 #kolo", note: "Kolo", due: "2026-12-11", isOverdue: true,
+            priority: 1, repeatText: "every week", group: "Dnes")
+        harness.controller.environment = PreviewEnvironment(
+            taskViews: [
+                PreviewTaskView.key(forBlock: block): PreviewTaskView(items: [item]),
+                PreviewTaskView.key(forBlock: "foo: 1"): PreviewTaskView(error: "unknown key"),
+            ])
+        try await harness.render("```tasks\n\(block)\n```\n\n```tasks\nfoo: 1\n```\n", note: "N.md")
+        let text = await harness.js(
+            "return [...document.querySelectorAll('.tasks-block')].map((b) => b.textContent).join('|')") as? String
+        #expect(text?.contains("Promazat řetěz") == true && text?.contains("every week") == true, "\(text ?? "")")
+        #expect(text?.contains("unknown key") == true, "\(text ?? "")")
+
+        _ = await harness.js("document.querySelector('.tasks-view button.task-circle').click(); return 1")
+        await harness.sleep(0.15)
+        #expect(harness.toggled.isEmpty, "a task of a view is not a task of this note")
+        #expect(harness.toggledInNotes.count == 1)
+        #expect(harness.toggledInNotes.first?.path == "Projects/Kolo.md" && harness.toggledInNotes.first?.line == 7)
+        #expect(harness.toggledInNotes.first?.source == "- [ ] Promazat řetěz @2026-12-11 #kolo")
+    }
 }

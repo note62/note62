@@ -246,6 +246,16 @@ document.addEventListener("click", (event) => {
   const circle = target.closest("button.task-circle");
   if (circle) {
     const li = circle.closest("li.task");
+    const viewItem = circle.closest("li[data-task-path]");
+    if (viewItem && viewItem.closest(".tasks-view")) {
+      // a task of a ```tasks block: it may be in another note, so the message carries the note and the line
+      const line = Number(viewItem.dataset.taskLine);
+      if (Number.isInteger(line) && line >= 0) {
+        post(forDocument({ type: "toggleViewTask", path: viewItem.dataset.taskPath, line, source: viewItem.dataset.taskSource || "" }));
+      }
+      event.preventDefault();
+      return;
+    }
     const line = li ? sourceLine(li) : null;
     if (line !== null && !li.closest(".transclusion")) {
       post(forDocument({ type: "toggleTask", line, state: circle.dataset.state }));

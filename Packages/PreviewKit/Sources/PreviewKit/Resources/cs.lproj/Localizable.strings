@@ -17,3 +17,4 @@
 "transclusion.limit" = "Vložená poznámka se nevykreslí (cyklus nebo velká hloubka)";
 "tasks.placeholder" = "Pohled na úkoly";
 "tasks.empty" = "Žádné úkoly";
+"tasks.error" = "Chyba v bloku tasks";
