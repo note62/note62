@@ -126,7 +126,18 @@ extension VaultSession {
         }
     }
 
+    /// The view of tasks of the active tab shows another one (another tag was chosen in its filter): the tab's
+    /// place follows, and a tab that shows that view already is merged with it.
+    func taskViewKindDidChange(to kind: TaskViewKind) {
+        guard let index = activeTabIndex, case .tasks? = tabs[index].view else { return }
+        tabs[index].history.setCurrentView(.tasks(kind))
+        mergeDuplicateTabs()
+        persistWorkspace()
+    }
+
     private func present(_ model: ViewPanelModel) {
+        // The index may have been opened while the view was in a tab that was not shown.
+        model.index = index
         openView = model
         selection = nil
         Task { await model.reload() }

@@ -145,6 +145,8 @@ public final class TaskViewModel {
         sections = []
         isLoaded = false
         needsReload = true
+        // The tab of the view shows what the view shows now (its title, its place in the history).
+        session.taskViewKindDidChange(to: kind)
     }
 
     /// The tag that the filter shows: the one of a view by tag, else the filter.
