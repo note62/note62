@@ -48,6 +48,7 @@ private struct SavedViewRow: View {
     let item: SavedViewItem
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
+    @State private var confirmingDelete = false
 
     var body: some View {
         let isOpen = session.openView?.name == item.name
@@ -70,7 +71,12 @@ private struct SavedViewRow: View {
         .onHover { hovering = $0 }
         .help(item.isReadable ? Text(item.name) : Text("This view cannot be read by this version of Note62."))
         .contextMenu {
+            Button("Delete View", role: .destructive) { confirmingDelete = true }
+        }
+        .confirmationDialog("Delete the view “\(item.name)”?", isPresented: $confirmingDelete) {
             Button("Delete View", role: .destructive) { try? session.deleteSavedView(item.name) }
+        } message: {
+            Text("The file of the view is removed from the vault and from the devices it is synchronized with.")
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)

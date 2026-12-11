@@ -66,6 +66,17 @@ enum ViewText {
     }
 
     static func message(_ error: any Error) -> String {
+        switch error {
+        case SavedViewError.unreadable:
+            return String(localized: "The saved view was written by a newer version of Note62 and was not changed.")
+        case SavedViewError.invalidName:
+            return String(localized: "The name cannot be empty, start with a dot or contain / or \\.")
+        case SavedViewError.nameConflict:
+            return String(localized: "Another view has the same name except for the letter case.")
+        case SavedViewError.unsafePath:
+            return String(localized: "The folder of the saved views is not a regular folder, so nothing was written.")
+        default: break
+        }
         guard let error = error as? ViewEditError else {
             switch error as? VaultError {
             case .notFound?: return String(localized: "The note no longer exists.")
@@ -175,7 +186,13 @@ struct ViewPanel: View {
             Button("Edit Definition…") { editingDefinition = true }
             Button(model.name == nil ? "Save View…" : "Save As…") { saving = true }
             if model.name != nil, model.hasUnsavedChanges {
-                Button("Save") { try? session.saveOpenView(as: model.name ?? "") }
+                Button("Save") {
+                    do {
+                        try session.saveOpenView(as: model.name ?? "")
+                    } catch {
+                        model.report(error)
+                    }
+                }
             }
             Button {
                 session.closeView()
@@ -257,13 +274,16 @@ struct SaveViewSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var failure: String?
+    /// The name is taken by another view; the next save replaces it.
+    @State private var replacing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Save View").chromeFont(14, .semibold)
             TextField("Name", text: $name)
                 .frame(minWidth: 320)
-                .onSubmit(save)
+                .onSubmit { save() }
+                .onChange(of: name) { replacing = false }
             if let failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").chromeFont(12).foregroundStyle(
                     chrome.danger)
@@ -271,7 +291,7 @@ struct SaveViewSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save", action: save)
+                Button(replacing ? "Replace" : "Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -284,14 +304,13 @@ struct SaveViewSheet: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
         do {
-            try session.saveOpenView(as: trimmed)
+            try session.saveOpenView(as: trimmed, replacing: replacing)
             dismiss()
-        } catch SavedViewError.invalidName {
-            failure = String(localized: "The name cannot be empty, start with a dot or contain / or \\.")
-        } catch SavedViewError.nameConflict {
-            failure = String(localized: "Another view has the same name except for the letter case.")
+        } catch ViewSaveError.exists {
+            replacing = true
+            failure = String(localized: "A view with this name exists. Replace it?")
         } catch {
-            failure = (error as NSError).localizedDescription
+            failure = ViewText.message(error)
         }
     }
 }

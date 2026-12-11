@@ -11,6 +11,11 @@ public struct SavedViewItem: Identifiable, Hashable, Sendable {
     public var id: String { name }
 }
 
+public enum ViewSaveError: Error, Sendable, Hashable {
+    /// A view of that name is saved already (and is not the open one).
+    case exists(String)
+}
+
 /// The kinds of new views the app offers, with a definition to start from.
 public enum NewViewKind: String, CaseIterable, Sendable {
     case table
@@ -93,23 +98,45 @@ extension VaultSession {
         guard let model = openView else { return }
         // The index may have been opened after the view was.
         model.index = index
-        Task { await model.reload() }
+        model.scheduleReload()
     }
 
     // MARK: Saving
 
-    /// Saves the open view under `name`; an existing view of that name is replaced.
-    /// - Throws: ``SavedViewError``, or a `VaultError`.
-    public func saveOpenView(as name: String) throws {
+    /// Saves the open view under `name`. Saving the view under its own name replaces it; another view of that name
+    /// is replaced only with `replacing`, so "Save As" cannot destroy a view by accident.
+    /// - Throws: ``ViewSaveError/exists(_:)``, ``SavedViewError``, or a `VaultError`.
+    public func saveOpenView(as name: String, replacing: Bool = false) throws {
         guard let model = openView else { return }
-        try SavedViewStore(vault: vault).save(SavedView(name: name, definition: model.definition))
+        // The file name is normalized (NFC); the view has the same name as its file.
+        let name = name.precomposedStringWithCanonicalMapping
+        let store = SavedViewStore(vault: vault)
+        if !replacing, !Self.sameName(model.name, name) {
+            do {
+                _ = try store.load(name: name)
+                throw ViewSaveError.exists(name)
+            } catch SavedViewError.notFound {
+            } catch SavedViewError.invalidName {
+                // `save` says what is wrong with the name.
+            } catch let error as ViewSaveError {
+                throw error
+            } catch is SavedViewError {
+                // A file that cannot be read is still a file of that name.
+                throw ViewSaveError.exists(name)
+            }
+        }
+        try store.save(SavedView(name: name, definition: model.definition))
         model.didSave(as: name)
         refreshSavedViews()
     }
 
     public func deleteSavedView(_ name: String) throws {
         try SavedViewStore(vault: vault).delete(name: name)
-        if openView?.name == name { openView?.name = nil }
+        if Self.sameName(openView?.name, name) { openView?.didDelete() }
         refreshSavedViews()
+    }
+
+    private static func sameName(_ lhs: String?, _ rhs: String) -> Bool {
+        lhs?.precomposedStringWithCanonicalMapping == rhs.precomposedStringWithCanonicalMapping
     }
 }

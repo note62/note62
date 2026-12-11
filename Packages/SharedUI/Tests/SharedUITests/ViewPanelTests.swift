@@ -130,6 +130,57 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         #expect(await eventually { session.savedViews.isEmpty })
     }
 
+    @Test func aRefusedCellEditReportsThatNothingWasWritten() async throws {
+        let (session, folder) = try await viewsSession()
+        let model = try await openView(session, "type: table\nsource: folder:P\ncolumns: [title, status]")
+        guard case .table(let table)? = model.result, let row = table.rows.first(where: { $0.title == "Zahrada" })
+        else { Issue.record("no table"); return }
+        try folder.write("P/Zahrada.md", "---\nstatus: paused\nprice: 10\n---\n# Zahrada\n")
+        #expect(await model.setCell(row: row, column: "status", text: "done") == false)
+        #expect(await model.setCell(row: row, column: "status", text: row.cells[1].displayText) == true)
+    }
+
+    @Test func saveAsDoesNotReplaceAnotherViewUnlessAsked() async throws {
+        let (session, folder) = try await viewsSession()
+        session.openNewView(.table)
+        try session.saveOpenView(as: "Projekty")
+        session.openNewView(.calendar)
+        let calendar = try #require(session.openView)
+        #expect(throws: ViewSaveError.exists("Projekty")) { try session.saveOpenView(as: "Projekty") }
+        #expect(calendar.name == nil)
+        let file = folder.url.appendingPathComponent(".note62/views/Projekty.json")
+        #expect(try String(contentsOf: file, encoding: .utf8).contains("table"))
+
+        try session.saveOpenView(as: "Projekty", replacing: true)
+        #expect(try String(contentsOf: file, encoding: .utf8).contains("calendar"))
+        // Saving a view under its own name is not a replacement of another view.
+        try session.saveOpenView(as: "Projekty")
+    }
+
+    @Test func aDeletedViewThatIsOpenCountsAsNotSaved() async throws {
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }
+        session.openNewView(.table)
+        let model = try #require(session.openView)
+        try session.saveOpenView(as: "Projekty")
+        #expect(!model.hasUnsavedChanges)
+        try session.deleteSavedView("Projekty")
+        #expect(model.name == nil)
+        #expect(model.hasUnsavedChanges)
+    }
+
+    @Test func manyIndexChangesEvaluateTheViewOnlyOnce() async throws {
+        let (session, _) = try await viewsSession()
+        session.openNewView(.table)
+        let model = try #require(session.openView)
+        #expect(await eventually { model.result != nil })
+        let before = model.reloadCount
+        for _ in 0..<20 { session.refreshOpenView() }
+        #expect(await eventually { model.reloadCount > before })
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(model.reloadCount == before + 1)
+    }
+
     @Test func aDefinitionWithAnErrorIsNotApplied() async throws {
         let (session, _) = try await viewsSession()
         let model = try await openView(session, "type: table")

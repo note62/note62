@@ -36,6 +36,9 @@ public final class ViewPanelModel: Identifiable {
     @ObservationIgnored var index: VaultIndex?
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var scheduledReload: Task<Void, Never>?
+    /// How many times the definition was evaluated (for tests).
+    @ObservationIgnored private(set) var reloadCount = 0
 
     public init(
         vault: Vault, index: VaultIndex?, definition: ViewDefinition, name: String? = nil,
@@ -66,6 +69,7 @@ public final class ViewPanelModel: Identifiable {
 
     /// Evaluates the definition again. A slower evaluation that was overtaken by a newer one is dropped.
     public func reload() async {
+        reloadCount += 1
         generation += 1
         let mine = generation
         guard let index else {
@@ -91,6 +95,18 @@ public final class ViewPanelModel: Identifiable {
         case .failure(let error):
             result = nil
             loadFailure = .failed((error as NSError).localizedDescription)
+        }
+    }
+
+    /// Evaluates the definition again after a short pause. The index changes in many small steps while a vault is
+    /// indexed or synchronized; evaluating a view over 10 000 notes after each of them would keep the CPU busy, so
+    /// a new request replaces the one that is waiting.
+    func scheduleReload(after delay: Duration = .milliseconds(300)) {
+        scheduledReload?.cancel()
+        scheduledReload = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            await self?.reload()
         }
     }
 
@@ -148,13 +164,16 @@ public final class ViewPanelModel: Identifiable {
     }
 
     /// Stores the text typed in a cell. Blank removes the value of the property.
-    public func setCell(row: TableRow, column: String, text: String) async {
+    /// - Returns: whether the cell now holds the text; `false` when the edit was refused or failed (the UI
+    ///   shows the stored value again, not the text that was not written).
+    @discardableResult
+    public func setCell(row: TableRow, column: String, text: String) async -> Bool {
         guard let table = tableResult, let position = table.columns.firstIndex(where: { $0.name == column }),
             row.cells.indices.contains(position), canEdit(column: column)
-        else { return }
+        else { return false }
         let value = ViewValue.parse(text, as: table.columns[position].type) ?? ViewValue.infer(text)
-        guard value != row.cells[position] else { return }
-        await perform(
+        guard value != row.cells[position] else { return true }
+        return await perform(
             .setProperty(
                 notePath: row.path, key: column, value: value.isEmpty ? nil : value,
                 expected: .value(row.cells[position])))
@@ -180,13 +199,18 @@ public final class ViewPanelModel: Identifiable {
 
     public func dismissFailure() { actionFailure = nil }
 
+    /// Shows an error that is not of an edit (a view that could not be saved) in the same place.
+    public func report(_ error: any Error) { actionFailure = error }
+
     private var tableResult: TableResult? {
         if case .table(let table)? = result { return table }
         return nil
     }
 
-    private func perform(_ edit: ViewEdit) async {
+    @discardableResult
+    private func perform(_ edit: ViewEdit) async -> Bool {
         let vault = vault
+        var done = true
         do {
             _ = try await Task.detached(priority: .userInitiated) {
                 try ViewEditor(vault: vault).apply(edit)
@@ -194,8 +218,10 @@ public final class ViewPanelModel: Identifiable {
             actionFailure = nil
         } catch {
             actionFailure = error
+            done = false
         }
         await reload()
+        return done
     }
 
     // MARK: Saving
@@ -203,5 +229,11 @@ public final class ViewPanelModel: Identifiable {
     func didSave(as name: String) {
         self.name = name
         savedText = definition.blockText
+    }
+
+    /// The saved view was deleted: what is open is a view that was not saved.
+    func didDelete() {
+        name = nil
+        savedText = nil
     }
 }

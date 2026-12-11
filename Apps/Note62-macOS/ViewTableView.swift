@@ -132,6 +132,9 @@ private struct ViewTableCell: View {
     let value: ViewValue
 
     @State private var text = ""
+    /// The text that was written last and the index has not shown yet: Return and the loss of the focus must not
+    /// write it twice (the second write would be refused, the file no longer has the value the row shows).
+    @State private var written: String?
     @FocusState private var focused: Bool
 
     private var isValid: Bool { model.accepts(text, inColumn: column) }
@@ -152,19 +155,29 @@ private struct ViewTableCell: View {
                 }
             }
             .onAppear { text = value.displayText }
-            .onChange(of: value) { if !focused { text = value.displayText } }
+            .onChange(of: value) {
+                written = nil
+                if !focused { text = value.displayText }
+            }
             .onSubmit(commit)
             .onChange(of: focused) { if !focused { commit() } }
             .accessibilityLabel(Text(column))
     }
 
     private func commit() {
-        guard text != value.displayText else { return }
+        guard text != value.displayText, text != written else { return }
         guard isValid else {
             text = value.displayText
             return
         }
         let typed = text
-        Task { await model.setCell(row: row, column: column, text: typed) }
+        written = typed
+        Task {
+            // A refused or failed write leaves the old value in the file: the cell shows it again.
+            if await !model.setCell(row: row, column: column, text: typed) {
+                written = nil
+                text = value.displayText
+            }
+        }
     }
 }

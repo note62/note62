@@ -213,6 +213,22 @@
         }
       }
     },
+    "A view with this name exists. Replace it?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled s tímto názvem už existuje. Nahradit ho?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A view with this name exists. Replace it?"
+          }
+        }
+      }
+    },
     "Accent Color": {
       "localizations": {
         "cs": {
@@ -993,6 +1009,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete View"
+          }
+        }
+      }
+    },
+    "Delete the view “%@”?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat pohled „%@“?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the view “%@”?"
           }
         }
       }
@@ -3173,6 +3205,22 @@
         }
       }
     },
+    "Replace": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahradit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace"
+          }
+        }
+      }
+    },
     "Reset Appearance": {
       "localizations": {
         "cs": {
@@ -3893,6 +3941,22 @@
         }
       }
     },
+    "The file of the view is removed from the vault and from the devices it is synchronized with.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor pohledu se odstraní z vaultu i ze zařízení, se kterými se synchronizuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file of the view is removed from the vault and from the devices it is synchronized with."
+          }
+        }
+      }
+    },
     "The file was changed by another app while you had unsaved changes here.": {
       "localizations": {
         "cs": {
@@ -3921,6 +3985,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The folder no longer exists or was moved. Choose it again with Open Folder."
+          }
+        }
+      }
+    },
+    "The folder of the saved views is not a regular folder, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka uložených pohledů není obyčejná složka, nic se nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder of the saved views is not a regular folder, so nothing was written."
           }
         }
       }
@@ -4337,6 +4417,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The same text as in a view block in a note. Lists go in brackets, filters are joined with “and”."
+          }
+        }
+      }
+    },
+    "The saved view was written by a newer version of Note62 and was not changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložený pohled napsala novější verze Note62 a nezměnila se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved view was written by a newer version of Note62 and was not changed."
           }
         }
       }
