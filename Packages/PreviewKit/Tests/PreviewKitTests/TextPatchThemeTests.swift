@@ -85,10 +85,29 @@ import Testing
         #expect(theme.rejected.isEmpty)
     }
 
+    @Test func readsTheBlockThemeKitWrites() {
+        let css = """
+            :root {
+              color-scheme: dark;
+              --n62-accent: #6fb1ff;
+              --n62-text-muted: rgba(255, 255, 255, 0.6);
+              --n62-font-preview: ui-serif, "New York", Georgia, serif;
+              --n62-highlight-weight: 700;
+              --n62-opt-compact-lists: 1;
+              --n62-opt-code-font: "Menlo";
+            }
+            """
+        let theme = PreviewTheme(css: css)
+        #expect(theme.variables.count == 6, "\(theme.variables) \(theme.rejected)")
+        #expect(theme.rejected.isEmpty)
+        #expect(theme.colorScheme == .dark)
+        #expect(PreviewTheme(css: ":root { --n62-a: red; ").variables.isEmpty)
+        #expect(PreviewTheme(css: "--n62-a: red").colorScheme == nil)
+    }
+
     @Test func rejectsEverythingThatIsNotAPlainValue() {
         let css = [
             "color: red", "--bg: #fff", "--n62-x: url(note62://vault/a.png)", "--n62-x: URL (x)",
-            "--n62-x: red } body { display: none",
             "--n62-x: red !important", "--n62-x: </style>", "--n62-x: @import", "--n62-x: a\\b", "--n62-x:",
             "--n62-X: red", "no colon",
             "--n62-x: " + String(repeating: "a", count: 201), "--n62-x: env(safe-area-inset-top)",
@@ -96,7 +115,8 @@ import Testing
         ].joined(separator: "; ")
         let theme = PreviewTheme(css: css)
         #expect(theme.variables.isEmpty, "\(theme.variables)")
-        #expect(theme.rejected.count == 16, "\(theme.rejected.count)")
+        #expect(theme.rejected.count == 15, "\(theme.rejected.count)")
+        #expect(PreviewTheme(css: "--n62-x: red } body { display: none").variables.isEmpty)
     }
 
     @Test func validatesADictionaryToo() {

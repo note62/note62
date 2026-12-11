@@ -304,10 +304,11 @@ public final class PreviewController {
 
     // MARK: theme
 
-    /// Applies the app theme to the page (CSS variables `--n62-*`) and sets light or dark rendering.
-    public func setTheme(_ theme: PreviewTheme, colorScheme: PreviewColorScheme = .system) {
+    /// Applies the app theme to the page (CSS variables `--n62-*`) and sets light or dark rendering (by default the
+    /// `color-scheme` the theme CSS names, otherwise the system setting).
+    public func setTheme(_ theme: PreviewTheme, colorScheme: PreviewColorScheme? = nil) {
         self.theme = theme
-        self.colorScheme = colorScheme
+        self.colorScheme = colorScheme ?? theme.colorScheme ?? .system
         if isReady { applyTheme() }
     }
 

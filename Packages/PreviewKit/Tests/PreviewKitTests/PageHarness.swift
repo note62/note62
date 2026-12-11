@@ -2,13 +2,13 @@ import Foundation
 import Testing
 import WebKit
 
+@testable import PreviewKit
+
 #if os(macOS)
 import AppKit
 #else
 import UIKit
 #endif
-
-@testable import PreviewKit
 
 /// A preview controller with a throw-away vault and a recording delegate, for tests that run the real page in
 /// a `WKWebView` (macOS and iOS Simulator).
@@ -49,7 +49,8 @@ final class PageHarness: PreviewControllerDelegate {
         // layout and scrolling need a view with a size, in a window
         #if os(macOS)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered,
+            defer: false)
         window.contentView = controller.webView
         window.orderFrontRegardless()
         self.window = window

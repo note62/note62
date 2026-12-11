@@ -23,7 +23,7 @@ export function applyPatch(text, patch, shownRev) {
   return text.slice(0, patch.from) + patch.insert + text.slice(patch.to);
 }
 
-const THEME_NAME = /^--n62-[a-z0-9]+(?:-[a-z0-9]+){0,5}$/;
+const THEME_NAME = /^--n62-[a-z0-9]+(?:-[a-z0-9]+){0,8}$/;
 // letters, digits, spaces and the punctuation of colours, lengths, font lists and calc(); no `;` `{` `}` `:` `<` `>` `\` `@` `!`
 const THEME_VALUE = /^[\p{L}\p{N} #%.,()/'"+*_-]{1,200}$/u;
 const THEME_FORBIDDEN = /url\s*\(|image-set|expression|javascript|attr\s*\(|env\s*\(|src\s*\(/i;

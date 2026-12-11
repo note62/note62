@@ -21,11 +21,25 @@ public struct PreviewTheme: Sendable, Equatable {
         rejected = []
     }
 
-    /// Parses `--n62-bg: #fff; --n62-fg: #111;` (the output of ThemeKit for the preview).
+    /// Light or dark, when the CSS says so (`color-scheme: dark;`, which ThemeKit writes).
+    public private(set) var colorScheme: PreviewColorScheme?
+
+    /// Parses `--n62-background: #fff; --n62-text: #111;` or a whole `:root { … }` block, which is what ThemeKit
+    /// writes for the preview (the selector is ignored: the variables always go to the root element).
     public init(css: String) {
         var accepted: [String: String] = [:]
         var refused: [String] = []
-        for declaration in css.split(separator: ";", omittingEmptySubsequences: true) {
+        var scheme: PreviewColorScheme?
+        var body = Substring(css)
+        if let open = css.firstIndex(of: "{") {
+            guard let close = css.lastIndex(of: "}"), open < close else {
+                variables = [:]
+                rejected = [css]
+                return
+            }
+            body = css[css.index(after: open)..<close]
+        }
+        for declaration in body.split(separator: ";", omittingEmptySubsequences: true) {
             let trimmed = declaration.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty { continue }
             guard let colon = trimmed.firstIndex(of: ":") else {
@@ -34,10 +48,17 @@ public struct PreviewTheme: Sendable, Equatable {
             }
             let name = trimmed[..<colon].trimmingCharacters(in: .whitespaces)
             let value = trimmed[trimmed.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            if Self.isValid(name: name, value: value) { accepted[name] = value } else { refused.append(trimmed) }
+            if name == "color-scheme", let known = PreviewColorScheme(rawValue: value), known != .system {
+                scheme = known
+            } else if Self.isValid(name: name, value: value) {
+                accepted[name] = value
+            } else {
+                refused.append(trimmed)
+            }
         }
         variables = accepted
         rejected = refused
+        colorScheme = scheme
     }
 
     public init(variables: [String: String]) {
@@ -54,7 +75,7 @@ public struct PreviewTheme: Sendable, Equatable {
         rejected = refused
     }
 
-    private static let name = regex("^--n62-[a-z0-9]+(?:-[a-z0-9]+){0,5}$")
+    private static let name = regex("^--n62-[a-z0-9]+(?:-[a-z0-9]+){0,8}$")
     private static let forbidden = regex(
         #"url\s*\(|image-set|expression|javascript|attr\s*\(|env\s*\(|src\s*\("#, options: [.caseInsensitive])
     // letters, digits, spaces and the punctuation of colours, lengths, font lists and calc()
