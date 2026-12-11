@@ -89,6 +89,10 @@ jobs:
           key: spm-linux-${{ hashFiles('Packages/*/Package.swift', 'Tools/gen-vault/Package.swift') }}
           restore-keys: spm-linux-
 
+      - name: System libraries
+        # GRDB (IndexKit) builds against the system SQLite on Linux.
+        run: apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev
+
       - name: Build and test core packages
         run: |
           set -e
