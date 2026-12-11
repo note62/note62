@@ -233,6 +233,30 @@ private typealias JSONValue = MCPKit.JSONValue
         session.stop()
     }
 
+    @Test func aBackgroundWindowWhoseIndexOpensLateDoesNotTakeTheServer() async throws {
+        let folderA = try TempFolder()
+        try folderA.write("A.md", "# A\n")
+        let folderB = try TempFolder()
+        try folderB.write("B.md", "# B\n")
+        let sessionA = try await makeIndexedSession(folderA)
+        let sessionB = try await makeIndexedSession(folderB)
+        let model = try makeModel()
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let front = NSObject()
+        let back = NSObject()
+        model.attach(session: sessionB, owner: front)
+        #expect(model.servedVaultName == sessionB.vault.name)
+        // The window in the background gets its index: it does not replace the front one...
+        model.attach(session: sessionA, owner: back, isForeground: false)
+        #expect(model.servedVaultName == sessionB.vault.name)
+        // ...until it comes to the front.
+        model.attach(session: sessionA, owner: back)
+        #expect(model.servedVaultName == sessionA.vault.name)
+        sessionA.stop()
+        sessionB.stop()
+    }
+
     // MARK: Windows, excluded folders and ACP
 
     private struct RawReply {

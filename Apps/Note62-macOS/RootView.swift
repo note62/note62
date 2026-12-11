@@ -166,7 +166,8 @@ private struct McpAttachment: ViewModifier {
                 mcp.startIfEnabled()
             }
             .onChange(of: model.session?.index.map(ObjectIdentifier.init), initial: true) {
-                mcp.attach(session: model.session, owner: model)
+                // A background window whose index opens late must not take the server from the front one.
+                mcp.attach(session: model.session, owner: model, isForeground: controlActiveState == .key)
             }
             .onChange(of: controlActiveState) {
                 if controlActiveState == .key { mcp.attach(session: model.session, owner: model) }

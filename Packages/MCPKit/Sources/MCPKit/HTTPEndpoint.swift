@@ -51,7 +51,9 @@ public struct HTTPResponse: Sendable, Equatable {
 ///
 /// The protocol state of the legacy revisions (`initialize`) belongs to a session: each `initialize` creates its
 /// own ``MCPServer`` and answers with an `Mcp-Session-Id`, so two clients never share one handshake. Requests
-/// of the modern revision carry everything in `_meta` and are served by one shared instance.
+/// of the modern revision carry everything in `_meta`, have no client identity and are served by a server of
+/// their own each, so the request ids (and the running-request limit) of two clients never meet. A cancellation
+/// of such a request reaches it only when exactly one running request has that id.
 public final class MCPHTTPEndpoint: @unchecked Sendable {
     public typealias ServerFactory = @Sendable () -> MCPServer
 
@@ -60,6 +62,8 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     static let sessionHeader = "mcp-session-id"
     /// How many legacy sessions are kept; the least recently used one is dropped for a new one.
     static let maxSessions = 16
+    /// How many session-less (modern) requests may run at once.
+    static let maxStatelessRequests = 16
 
     private struct Session {
         var server: MCPServer
@@ -69,7 +73,7 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     private let lock = NSLock()
     private var token: String?
     private var factory: ServerFactory?
-    private var shared: MCPServer?
+    private var running: [UUID: (server: MCPServer, id: RequestID?)] = [:]
     private var sessions: [String: Session] = [:]
     private var clock: UInt64 = 0
 
@@ -87,9 +91,8 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     public func setServerFactory(_ factory: ServerFactory?) {
         let old = lock.withLock { () -> [MCPServer] in
             self.factory = factory
-            let servers = Array(sessions.values.map(\.server)) + (shared.map { [$0] } ?? [])
+            let servers = Array(sessions.values.map(\.server)) + running.values.map(\.server)
             sessions = [:]
-            shared = nil
             return servers
         }
         Task { for server in old { await server.cancelAll() } }
@@ -144,12 +147,41 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
             }
             server = known
         } else {
-            guard let common = sharedServer() else { return Self.noVault }
-            server = common
+            return await stateless(request, headers: headers)
         }
         guard let reply = await server.handle(line: request.body) else {
             return HTTPResponse(status: 202, headers: [:])
         }
+        return HTTPResponse(status: 200, headers: headers, body: reply)
+    }
+
+    /// A request without a session: a server for this request alone, registered while it runs.
+    private func stateless(_ request: HTTPRequest, headers: [String: String]) async -> HTTPResponse {
+        let message = JSONValue.parse(request.body)
+        let id = RequestID(message?["id"])
+        if message?["method"]?.stringValue == "notifications/cancelled" {
+            // Only an unambiguous target is cancelled; a stray cancellation must not stop another client's call.
+            let target = RequestID(message?["params"]?["requestId"])
+            let matches = lock.withLock { running.values.filter { $0.id != nil && $0.id == target }.map(\.server) }
+            if matches.count == 1 { _ = await matches[0].handle(line: request.body) }
+            return HTTPResponse(status: 202, headers: [:])
+        }
+        let entry = UUID()
+        let created: MCPServer? = lock.withLock {
+            guard let factory else { return nil }
+            guard running.count < Self.maxStatelessRequests else { return nil }
+            let server = factory()
+            running[entry] = (server, id)
+            return server
+        }
+        guard let server = created else {
+            let open = lock.withLock { factory != nil }
+            return open
+                ? .text(429, "Too many requests are running.", headers: ["Retry-After": "1"]) : Self.noVault
+        }
+        let reply = await server.handle(line: request.body)
+        lock.withLock { running[entry] = nil }
+        guard let reply else { return HTTPResponse(status: 202, headers: [:]) }
         return HTTPResponse(status: 200, headers: headers, body: reply)
     }
 
@@ -177,16 +209,6 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
             session.lastUsed = clock
             sessions[id] = session
             return session.server
-        }
-    }
-
-    private func sharedServer() -> MCPServer? {
-        lock.withLock {
-            if let shared { return shared }
-            guard let factory else { return nil }
-            let server = factory()
-            shared = server
-            return server
         }
     }
 

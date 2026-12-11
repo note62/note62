@@ -178,10 +178,15 @@ public final class McpServerModel {
     /// Tells the server which vault a window shows. A window with a vault that has an index becomes the served
     /// one; a window without (closed vault, index not open yet) lets go of the server only when it was serving it.
     /// Call it when the vault or its index of the window changes and when the window comes to the front.
-    public func attach(session: VaultSession?, owner: AnyObject) {
+    ///
+    /// A window in the background (`isForeground: false`, e.g. its index finished opening late) never takes the
+    /// server from another window; it attaches only when nothing is served or it is the served window already.
+    public func attach(session: VaultSession?, owner: AnyObject, isForeground: Bool = true) {
         let id = ObjectIdentifier(owner)
         if let session, session.index != nil {
-            attached = (id, WeakSession(value: session))
+            if isForeground || attached == nil || attached?.owner == id {
+                attached = (id, WeakSession(value: session))
+            }
         } else if attached?.owner == id {
             attached = nil
         }
