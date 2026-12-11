@@ -1,0 +1,208 @@
+import ArgumentParser
+import Foundation
+import LockKit
+import VaultKit
+
+// `n62 lock` and `n62 unlock` work on one file and the key files of the vault it lives in
+// (`.note62/locked.json`, `.note62/lock-keys/`, docs/16). The password is never a command line argument
+// (it would show up in the process list and the shell history): it comes from the environment variable
+// `N62_PASSWORD` (for scripts and tests) or is read from the terminal without echo, or one line from a pipe.
+
+enum PasswordSource {
+    static let variable = "N62_PASSWORD"
+
+    /// The password for unlocking.
+    static func read(_ environment: CLIEnvironment, prompt: String = "Password: ") throws -> String {
+        if let value = environment.variables[variable], !value.isEmpty { return value }
+        guard let line = try environment.readSecret(prompt), !line.isEmpty else {
+            throw CLIError.failure(
+                "no password: set \(variable) or pipe it to standard input (it is never taken from the arguments)")
+        }
+        return line
+    }
+
+    /// A new password. On a terminal it is asked twice.
+    static func readNew(_ environment: CLIEnvironment) throws -> String {
+        let password = try read(environment, prompt: "New password for the locked notes of this vault: ")
+        if environment.isInteractive, environment.variables[variable].map(\.isEmpty) ?? true {
+            guard try environment.readSecret("Repeat the password: ") == password else {
+                throw CLIError.failure("the passwords do not match")
+            }
+        }
+        return password
+    }
+}
+
+/// The vault that holds the keys: `--vault`, otherwise the nearest parent folder with a `.note62` folder.
+private func vaultRoot(for file: URL, explicit: String?) throws -> URL {
+    if let explicit {
+        let root = URL(fileURLWithPath: explicit, isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw CLIError.failure("not found: \(explicit)")
+        }
+        return root
+    }
+    var folder = file.standardizedFileURL.deletingLastPathComponent()
+    while true {
+        var isDirectory: ObjCBool = false
+        let metadata = folder.appendingPathComponent(Vault.metadataFolderName).path
+        if FileManager.default.fileExists(atPath: metadata, isDirectory: &isDirectory), isDirectory.boolValue {
+            return folder
+        }
+        let parent = folder.deletingLastPathComponent()
+        if parent.path == folder.path { break }
+        folder = parent
+    }
+    throw CLIError.failure("\(file.lastPathComponent) is not in a vault (no .note62 folder above it); use --vault")
+}
+
+private func requireFile(_ path: String) throws -> URL {
+    let url = URL(fileURLWithPath: path)
+    var isDirectory: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+        throw CLIError.failure("not found: \(path)")
+    }
+    guard !isDirectory.boolValue else { throw CLIError.failure("\(path) is a folder; give one file") }
+    return url
+}
+
+struct LockOptions: ParsableArguments {
+    @Argument(help: "The file.")
+    var file: String
+
+    @Option(name: .long, help: "The vault with the keys (default: the vault the file is in).")
+    var vault: String?
+
+    @Flag(name: .long, help: "Keep the input file (by default it is removed after the output was written).")
+    var keep = false
+
+    @Flag(name: .long, help: "Print one JSON document instead of text.")
+    var json = false
+}
+
+struct LockCommand: ParsableCommand, CLIExecutable {
+    static let configuration = CommandConfiguration(
+        commandName: "lock",
+        abstract: "Encrypt a note: Note.md becomes Note.md.n62lock.",
+        discussion: """
+            Locking needs only the public key of the vault, so no password is asked when the vault already has \
+            keys. The first time, `lock` creates the key pair and asks for a new password (from \
+            \(PasswordSource.variable), a terminal without echo, or one line of standard input). Without the \
+            password and without a recovery key, locked notes are lost. The plain file is removed without \
+            overwriting its blocks, and copies in the history, in synchronization or in backups stay: see docs/16.
+            """)
+
+    @OptionGroup var options: LockOptions
+
+    func execute(_ environment: CLIEnvironment) async throws {
+        let source = try requireFile(options.file)
+        guard source.pathExtension != LockedFile.pathExtension else {
+            throw CLIError.failure("\(options.file) is already locked")
+        }
+        let destination = LockedFileIO.lockedURL(for: source)
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            throw CLIError.failure("already exists: \(destination.path)")
+        }
+        let root = try vaultRoot(for: source, explicit: options.vault)
+        let storage = LockKeyStorage(vaultRoot: root)
+
+        var created = false
+        let publicKey: LockPublicKey
+        if let index = try storage.loadIndex() {
+            guard let file = try storage.loadKeyFiles().first(where: { $0.kid == index.primaryKid }) else {
+                throw CLIError.failure("the key file of the pair \(index.primaryKid) is missing in .note62/lock-keys")
+            }
+            guard !file.isRetired else { throw CLIError.failure("the primary key pair \(file.kid) is retired") }
+            publicKey = try file.lockPublicKey
+        } else {
+            guard try storage.loadKeyFiles().isEmpty else {
+                throw CLIError.failure(
+                    "the vault has key files but no .note62/locked.json; refusing to create a new pair")
+            }
+            let password = try PasswordSource.readNew(environment)
+            let pair = try LockKeyFile.create(password: password)
+            // The key file first: with a crash in between the vault has a pair that nothing refers to, not the reverse.
+            try storage.save(pair.file)
+            try storage.save(try LockedIndex(primaryKid: pair.file.kid))
+            publicKey = try pair.file.lockPublicKey
+            created = true
+        }
+
+        try LockedFileIO.encryptFile(at: source, to: publicKey)
+        if !options.keep { try removePlain(source) }
+
+        if options.json {
+            environment.print(
+                try JSONOutput.render(
+                    LockResultJSON(
+                        command: "lock", source: options.file, output: options.file + ".\(LockedFile.pathExtension)",
+                        kid: publicKey.kid, fingerprint: publicKey.fingerprint, keysCreated: created,
+                        keptSource: options.keep)))
+            return
+        }
+        if created { environment.print("Created the key pair \(publicKey.kid) in \(root.lastPathComponent)/.note62") }
+        environment.print("Locked \(options.file) -> \(destination.lastPathComponent)")
+        environment.print("Key pair \(publicKey.kid), fingerprint \(publicKey.fingerprint)")
+    }
+
+    private func removePlain(_ source: URL) throws {
+        do { try FileManager.default.removeItem(at: source) } catch {
+            throw CLIError.failure("locked, but the plain file could not be removed: \(source.path)")
+        }
+    }
+}
+
+struct UnlockCommand: ParsableCommand, CLIExecutable {
+    static let configuration = CommandConfiguration(
+        commandName: "unlock",
+        abstract: "Decrypt a locked note: Note.md.n62lock becomes Note.md.",
+        discussion: """
+            The password comes from \(PasswordSource.variable), from a terminal without echo, or from one line \
+            of standard input; never from an argument.
+            """)
+
+    @OptionGroup var options: LockOptions
+
+    func execute(_ environment: CLIEnvironment) async throws {
+        let locked = try requireFile(options.file)
+        let destination = try LockedFileIO.originalURL(for: locked)
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            throw CLIError.failure("already exists: \(destination.path)")
+        }
+        // The structure first, so that a damaged file is reported before the password is asked for.
+        let data: Data
+        do { data = try Data(contentsOf: locked) } catch { throw CLIError.failure("cannot read \(options.file)") }
+        let kid = try LockedFile.keyID(of: data)
+
+        let root = try vaultRoot(for: locked, explicit: options.vault)
+        let storage = LockKeyStorage(vaultRoot: root)
+        guard let index = try storage.loadIndex() else {
+            throw CLIError.failure("the vault has no lock keys (.note62/locked.json is missing)")
+        }
+        let keyFiles = try storage.loadKeyFiles()
+        guard let primary = keyFiles.first(where: { $0.kid == index.primaryKid }) else {
+            throw CLIError.failure("the key file of the pair \(index.primaryKid) is missing in .note62/lock-keys")
+        }
+
+        let password = try PasswordSource.read(environment)
+        let session = LockSession(primary: try primary.unlock(password: password), keyFiles: keyFiles)
+        try LockedFileIO.decryptFile(at: locked, with: session)
+        if !options.keep {
+            do { try FileManager.default.removeItem(at: locked) } catch {
+                throw CLIError.failure("unlocked, but the locked file could not be removed: \(locked.path)")
+            }
+        }
+
+        if options.json {
+            environment.print(
+                try JSONOutput.render(
+                    LockResultJSON(
+                        command: "unlock", source: options.file,
+                        output: String(options.file.dropLast(LockedFile.pathExtension.count + 1)),
+                        kid: kid, keptSource: options.keep)))
+            return
+        }
+        environment.print("Unlocked \(options.file) -> \(destination.lastPathComponent)")
+    }
+}

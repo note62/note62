@@ -1,0 +1,220 @@
+import Foundation
+import LockKit
+import Testing
+
+@testable import N62CLI
+
+struct LockCommandTests {
+    let workspace: Workspace
+    let secret = "correct horse battery staple"
+    var password: [String: String] { [PasswordSource.variable: secret] }
+
+    init() throws {
+        workspace = try Workspace()
+        try workspace.write("Tajne/Hesla.md", "---\ntitle: Hesla\n---\n\n# Hesla\n\nWi-Fi: tajneheslo123\n")
+    }
+
+    @Test func lockAndUnlockRoundTrip() async throws {
+        let original = try workspace.read("Tajne/Hesla.md")
+        let lock = await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password)
+        #expect(lock.code == 0, "\(lock.err)")
+        #expect(lock.out.contains("Created the key pair"))
+        #expect(!workspace.exists("Tajne/Hesla.md"))
+        let lockedText = try workspace.read("Tajne/Hesla.md.n62lock")
+        #expect(lockedText.hasPrefix("N62LOCK 1\n"))
+        #expect(!lockedText.contains("tajneheslo123"))
+        #expect(workspace.exists(".note62/locked.json"))
+
+        let unlock = await n62(["unlock", workspace.path("Tajne/Hesla.md.n62lock")], variables: password)
+        #expect(unlock.code == 0, "\(unlock.err)")
+        #expect(try workspace.read("Tajne/Hesla.md") == original)
+        #expect(!workspace.exists("Tajne/Hesla.md.n62lock"))
+    }
+
+    @Test func secondLockNeedsNoPassword() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password).code == 0)
+        try workspace.write("Tajne/Druha.md", "druha poznamka\n")
+        let second = await n62(["lock", workspace.path("Tajne/Druha.md")])  // no password anywhere
+        #expect(second.code == 0, "\(second.err)")
+        #expect(!second.out.contains("Created the key pair"))
+        #expect(second.prompts.isEmpty)
+        let unlock = await n62(["unlock", workspace.path("Tajne/Druha.md.n62lock")], variables: password)
+        #expect(unlock.code == 0)
+        #expect(try workspace.read("Tajne/Druha.md") == "druha poznamka\n")
+    }
+
+    @Test func passwordCanComeFromStandardInput() async throws {
+        let lock = await n62(["lock", workspace.path("Tajne/Hesla.md")], secrets: [secret])
+        #expect(lock.code == 0, "\(lock.err)")
+        let unlock = await n62(["unlock", workspace.path("Tajne/Hesla.md.n62lock")], secrets: [secret])
+        #expect(unlock.code == 0, "\(unlock.err)")
+        #expect(workspace.exists("Tajne/Hesla.md"))
+    }
+
+    @Test func aTerminalAsksForANewPasswordTwice() async throws {
+        let mismatch = await n62(
+            ["lock", workspace.path("Tajne/Hesla.md")], secrets: ["one", "two"], interactive: true)
+        #expect(mismatch.code == 1)
+        #expect(mismatch.err.contains("do not match"))
+        #expect(workspace.exists("Tajne/Hesla.md"))
+        #expect(!workspace.exists(".note62/locked.json"))
+        let ok = await n62(["lock", workspace.path("Tajne/Hesla.md")], secrets: ["same", "same"], interactive: true)
+        #expect(ok.code == 0, "\(ok.err)")
+        #expect(ok.prompts.count == 2)
+    }
+
+    @Test func thePasswordIsNeverAnArgument() async throws {
+        for option in ["--password", "-p", "--pass"] {
+            let result = await n62(["lock", workspace.path("Tajne/Hesla.md"), option, secret])
+            #expect(result.code == 2)
+            #expect(workspace.exists("Tajne/Hesla.md"))
+        }
+        #expect(await n62(["unlock", workspace.path("x.md.n62lock"), "--password", secret]).code == 2)
+    }
+
+    @Test func wrongPasswordFailsAndKeepsTheLockedFile() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password).code == 0)
+        let result = await n62(
+            ["unlock", workspace.path("Tajne/Hesla.md.n62lock")], variables: [PasswordSource.variable: "wrong"])
+        #expect(result.code == 1)
+        #expect(result.err == "n62: error: wrong password\n")
+        #expect(result.out.isEmpty)
+        #expect(workspace.exists("Tajne/Hesla.md.n62lock"))
+        #expect(!workspace.exists("Tajne/Hesla.md"))
+    }
+
+    @Test func missingPasswordFailsWithoutOutputFiles() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password).code == 0)
+        let result = await n62(["unlock", workspace.path("Tajne/Hesla.md.n62lock")])
+        #expect(result.code == 1)
+        #expect(result.err.contains(PasswordSource.variable))
+        #expect(!workspace.exists("Tajne/Hesla.md"))
+    }
+
+    @Test func damagedLockedFilesAreRejectedBeforeAskingForAPassword() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password).code == 0)
+        let good = try workspace.read("Tajne/Hesla.md.n62lock")
+        let lines = good.split(separator: "\n", omittingEmptySubsequences: false)
+
+        let damaged: [(String, String)] = [
+            ("not a locked file", "just some text\n"),
+            ("empty", ""),
+            ("truncated", String(good.prefix(good.count / 2))),
+            ("header only", "N62LOCK 1\n"),
+            ("future version", good.replacingOccurrences(of: "N62LOCK 1", with: "N62LOCK 2")),
+            ("broken metadata", "N62LOCK 1\n{not json}\n\(lines[2])\n"),
+        ]
+        for (name, content) in damaged {
+            try workspace.write("Tajne/Zle.md.n62lock", content)
+            // No password given: the file must be rejected before one is needed.
+            let result = await n62(["unlock", workspace.path("Tajne/Zle.md.n62lock")])
+            #expect(result.code == 1, "\(name)")
+            #expect(result.err.hasPrefix("n62: error:"), "\(name)")
+            #expect(!result.err.contains(PasswordSource.variable), "\(name): \(result.err)")
+            #expect(!workspace.exists("Tajne/Zle.md"), "\(name)")
+        }
+    }
+
+    @Test func aModifiedCiphertextFailsAuthentication() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password).code == 0)
+        let good = try workspace.read("Tajne/Hesla.md.n62lock")
+        var lines = good.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var body = Array(lines[2])
+        body[4] = body[4] == "A" ? "B" : "A"
+        lines[2] = String(body)
+        try workspace.write("Tajne/Hesla.md.n62lock", lines.joined(separator: "\n"))
+        let result = await n62(["unlock", workspace.path("Tajne/Hesla.md.n62lock")], variables: password)
+        #expect(result.code == 1)
+        #expect(result.err.hasPrefix("n62: error:"))
+        #expect(!workspace.exists("Tajne/Hesla.md"))
+    }
+
+    @Test func damagedKeyFilesAreReported() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password).code == 0)
+        try workspace.write(".note62/locked.json", "{}")
+        let result = await n62(["unlock", workspace.path("Tajne/Hesla.md.n62lock")], variables: password)
+        #expect(result.code == 1)
+        #expect(result.err.hasPrefix("n62: error:"))
+    }
+
+    @Test func unlockWithoutKeysInTheVaultFails() async throws {
+        try workspace.write("Tajne/Cizi.md.n62lock", "N62LOCK 1\n{}\nAAAA\n")
+        let result = await n62(["unlock", workspace.path("Tajne/Cizi.md.n62lock")], variables: password)
+        #expect(result.code == 1)
+    }
+
+    @Test func keepLeavesTheInputFile() async throws {
+        let lock = await n62(["lock", workspace.path("Tajne/Hesla.md"), "--keep"], variables: password)
+        #expect(lock.code == 0)
+        #expect(workspace.exists("Tajne/Hesla.md") && workspace.exists("Tajne/Hesla.md.n62lock"))
+        try FileManager.default.removeItem(atPath: workspace.path("Tajne/Hesla.md"))
+        let unlock = await n62(["unlock", workspace.path("Tajne/Hesla.md.n62lock"), "--keep"], variables: password)
+        #expect(unlock.code == 0)
+        #expect(workspace.exists("Tajne/Hesla.md") && workspace.exists("Tajne/Hesla.md.n62lock"))
+    }
+
+    @Test func refusesToOverwriteOrToLockTwice() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md"), "--keep"], variables: password).code == 0)
+        let again = await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password)
+        #expect(again.code == 1)
+        #expect(again.err.contains("already exists"))
+        let lockedAgain = await n62(["lock", workspace.path("Tajne/Hesla.md.n62lock")], variables: password)
+        #expect(lockedAgain.code == 1)
+        let unlock = await n62(["unlock", workspace.path("Tajne/Hesla.md.n62lock")], variables: password)
+        #expect(unlock.code == 1)  // Hesla.md exists
+        #expect(unlock.err.contains("already exists"))
+    }
+
+    @Test func badInputFiles() async throws {
+        let missing = await n62(["lock", workspace.path("Tajne/Neni.md")], variables: password)
+        #expect(missing.code == 1)
+        #expect(missing.err.contains("not found"))
+        let folder = await n62(["lock", workspace.path("Tajne")], variables: password)
+        #expect(folder.code == 1)
+        let notLocked = await n62(["unlock", workspace.path("Tajne/Hesla.md")], variables: password)
+        #expect(notLocked.code == 1)
+        #expect(notLocked.err.contains(".n62lock"))
+        #expect(await n62(["lock"]).code == 2)
+        #expect(!workspace.exists(".note62/locked.json"))
+    }
+
+    @Test func aFileOutsideAnyVaultNeedsTheVaultOption() async throws {
+        let loose = workspace.base.appendingPathComponent("loose.md")
+        try Data("volny soubor\n".utf8).write(to: loose)
+        let result = await n62(["lock", loose.path], variables: password)
+        #expect(result.code == 1)
+        #expect(result.err.contains("--vault"))
+        #expect(FileManager.default.fileExists(atPath: loose.path))
+
+        let withVault = await n62(["lock", loose.path, "--vault", workspace.vaultPath], variables: password)
+        #expect(withVault.code == 0, "\(withVault.err)")
+        let unlock = await n62(
+            ["unlock", loose.path + ".n62lock", "--vault", workspace.vaultPath], variables: password)
+        #expect(unlock.code == 0, "\(unlock.err)")
+        #expect(try String(contentsOf: loose, encoding: .utf8) == "volny soubor\n")
+    }
+
+    @Test func jsonOutputHasTheDocumentedSchema() async throws {
+        let lock = try await n62(["lock", workspace.path("Tajne/Hesla.md"), "--json"], variables: password).json()
+        #expect(
+            Set(lock.keys) == [
+                "schemaVersion", "command", "source", "output", "kid", "fingerprint", "keysCreated", "keptSource",
+            ])
+        #expect(lock["command"] as? String == "lock")
+        #expect(lock["keysCreated"] as? Bool == true)
+        #expect((lock["output"] as? String)?.hasSuffix("Hesla.md.n62lock") == true)
+        let unlock = try await n62(["unlock", workspace.path("Tajne/Hesla.md.n62lock"), "--json"], variables: password)
+            .json()
+        #expect(Set(unlock.keys) == ["schemaVersion", "command", "source", "output", "kid", "keptSource"])
+        #expect(unlock["kid"] as? String == lock["kid"] as? String)
+        #expect((unlock["output"] as? String)?.hasSuffix("Hesla.md") == true)
+    }
+
+    @Test func lockedNotesDoNotBreakIndexing() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password).code == 0)
+        let result = await n62(["index", workspace.vaultPath, "--json"] + workspace.indexArguments)
+        #expect(result.code == 0, "\(result.err)")
+        let search = await n62(["search", workspace.vaultPath, "tajneheslo123"] + workspace.indexArguments)
+        #expect(search.out.isEmpty)  // the content of a locked note is not indexed
+    }
+}
