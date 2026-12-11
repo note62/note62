@@ -79,14 +79,15 @@ jobs:
           path: |
             Packages/*/.build
             Tools/gen-vault/.build
-          key: spm-linux-${{ hashFiles('Packages/*/Package.swift', 'Tools/gen-vault/Package.swift') }}
+            Tools/n62/.build
+          key: spm-linux-${{ hashFiles('Packages/*/Package.swift', 'Tools/gen-vault/Package.swift', 'Tools/n62/Package.swift') }}
           restore-keys: spm-linux-
 
       - name: Build and test core packages
         run: |
           set -e
           swift --version
-          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/LockKit Packages/SyncKit Tools/gen-vault; do
+          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/LockKit Packages/SyncKit Tools/gen-vault Tools/n62; do
             echo "== $p"
             swift build --package-path "$p"
             swift test --package-path "$p"
