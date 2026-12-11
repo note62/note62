@@ -67,6 +67,14 @@ public final class OpenNote {
         return editor.text.utf16.prefix(end).reduce(0) { $1 == 10 ? $0 + 1 : $0 }
     }
 
+    /// The text that is selected in the editor, `nil` when nothing is.
+    public var selectedText: String? {
+        let selection = editor.selection
+        let ns = editor.text as NSString
+        guard selection.length > 0, selection.location >= 0, NSMaxRange(selection) <= ns.length else { return nil }
+        return ns.substring(with: selection)
+    }
+
     // MARK: Saving
 
     private func handle(_ event: EditorEvent) {
@@ -88,6 +96,11 @@ public final class OpenNote {
 
     private func save(_ request: SaveRequest) {
         status = .saving
+        // The echo is expected before the write starts: the watcher can report the file, and the session can read
+        // it, while this write is still waiting for its result to come back to the main thread. The text that is
+        // stored is the normalized request, so it is known now.
+        let predicted = NoteText.normalized(request.text)
+        expectEcho(of: predicted)
         let writer = writer
         // The write is queued right here, not from a task that starts later: a closing write (`flushNow`) waits
         // for the queue and must find every older write in it, or the older text would land after the newer one.
@@ -106,10 +119,15 @@ public final class OpenNote {
     private func saved(_ request: SaveRequest, _ result: Result<String, WriteFailure>) {
         switch result {
         case .success(let written):
-            expectEcho(of: written)
+            // Already expected (see `save`); only a writer that stores something else adds an entry.
+            if written != NoteText.normalized(request.text) { expectEcho(of: written) }
             editor.didSave(request)
             status = editor.isDirty ? .unsaved : .saved
         case .failure(let failure):
+            // Nothing was stored, so there is no echo to wait for.
+            if let index = pendingEchoes.lastIndex(of: NoteText.normalized(request.text)) {
+                pendingEchoes.remove(at: index)
+            }
             editor.saveFailed(request)
             status = .failed(failure.message)
         }
@@ -187,6 +205,13 @@ public final class OpenNote {
         guard !closed else { return }
         if let echo = pendingEchoes.lastIndex(of: disk) {
             pendingEchoes.removeSubrange(0...echo)
+            return
+        }
+        // The disk has the text of the editor, only normalized (the final newline): the same file is reported again
+        // (every write and every read of it can come as a change of its own), and loading it would only add the
+        // newline to the text the user is typing in.
+        if editor.conflict == nil, disk != editor.text, disk == NoteText.normalized(editor.text) {
+            editor.acknowledgeDisk(disk)
             return
         }
         pendingEchoes.removeAll()

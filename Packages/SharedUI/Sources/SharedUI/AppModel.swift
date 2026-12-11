@@ -113,7 +113,7 @@ public final class AppModel {
 
     private func open(scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool, token: Int) async {
         let note = welcome ? welcomeNote() : nil
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<Vault, OpenFailure> in
+        let result = await OffMain.job { () -> Result<Vault, OpenFailure> in
             do {
                 let vault = try Vault.open(at: scope.url)
                 // Never overwrite an existing file: an ignore rule can hide notes from the scan.

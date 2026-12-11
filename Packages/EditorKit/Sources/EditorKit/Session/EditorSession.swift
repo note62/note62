@@ -423,6 +423,13 @@ public final class EditorSession {
 
     // MARK: Changes on disk
 
+    /// The file on disk is known to hold `disk`, the text of the editor in its saved form (for example with the final
+    /// newline added): it becomes the baseline, so that later reports of the same file are recognized, while the
+    /// buffer is left as it is.
+    public func acknowledgeDisk(_ disk: String) {
+        baseline = disk
+    }
+
     /// The app read a file that changed outside the editor. Without unsaved changes the new text goes into the
     /// buffer (as the smallest replacement, so the caret stays), with them it is a conflict.
     @discardableResult
