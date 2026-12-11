@@ -251,6 +251,11 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         textView.undoManager?.removeAllActions()
         textView.selectedRange = NSRange(location: 0, length: 0)
     }
+
+    func reveal(_ range: NSRange) {
+        textView.selectedRange = range
+        textView.scrollRangeToVisible(range)
+    }
 }
 
 /// The editor as a SwiftUI view (iOS). `session` says what is shown and learns what changes; the app saves

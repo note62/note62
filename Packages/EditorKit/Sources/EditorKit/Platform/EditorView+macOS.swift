@@ -235,6 +235,12 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.undoManager?.removeAllActions()
         textView.setSelectedRange(NSRange(location: 0, length: 0))
     }
+
+    func reveal(_ range: NSRange) {
+        textView.setSelectedRange(range)
+        textView.scrollRangeToVisible(range)
+        textView.showFindIndicator(for: range)
+    }
 }
 
 /// The editor as a SwiftUI view (macOS). `session` says what is shown and learns what changes; the app saves

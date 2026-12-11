@@ -14,9 +14,13 @@ public protocol EditorBuffer: AnyObject {
     /// `EditorSession.userDidEdit()`), keeping the selection where it was. The default replaces the text
     /// without any of that; the text views override it.
     func applyUserEdit(_ edit: TextEdit)
+    /// Selects `range`, scrolls it into view and points it out. The default does nothing.
+    func reveal(_ range: NSRange)
 }
 
 extension EditorBuffer {
+    public func reveal(_ range: NSRange) {}
+
     public func applyUserEdit(_ edit: TextEdit) {
         replace(edit.range, with: edit.replacement)
     }
@@ -99,6 +103,7 @@ public final class EditorSession {
     public private(set) var conflict: ExternalConflict?
     /// The selection of the text view, for the outline, the status bar and the like.
     public internal(set) var selection = NSRange(location: 0, length: 0)
+    private var pendingRevealLine: Int?
 
     private weak var buffer: (any EditorBuffer)?
     /// The text of the buffer that was taken away (`detach()`), for the next one.
@@ -158,6 +163,29 @@ public final class EditorSession {
         self.buffer = buffer
         detachedText = nil
         buffer.load(text)
+        if let line = pendingRevealLine {
+            pendingRevealLine = nil
+            reveal(line: line)
+        }
+    }
+
+    /// Selects the 0-based `line` and scrolls it into view (opening a search result). Before a text view is
+    /// attached the request waits for it; a line beyond the end of the text selects the last line.
+    public func reveal(line: Int) {
+        guard let buffer else {
+            pendingRevealLine = line
+            return
+        }
+        let text = buffer.text as NSString
+        var start = 0
+        var current = 0
+        while current < max(0, line) {
+            let next = text.range(of: "\n", range: NSRange(location: start, length: text.length - start))
+            guard next.location != NSNotFound, next.location + 1 < text.length else { break }
+            start = next.location + 1
+            current += 1
+        }
+        buffer.reveal(text.lineRange(for: NSRange(location: start, length: 0)))
     }
 
     /// The text view goes away: the session keeps its text for the next one.
