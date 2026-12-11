@@ -173,6 +173,28 @@ describe("tasks", () => {
     expect(h).toContain("Zavolat");
     expect(render("```tasks\nview: today\n```\n")).toContain("tasks-block");
   });
+  it("tasks block is found by the text of the block and shows the tasks of the index", () => {
+    const item = { state: "progress", text: "Zavolat <b>", path: "Projects/A.md", line: 4, source: "- [@] Zavolat", due: "2026-12-11 09:30", overdue: true, priority: 2, repeat: "every week", note: "A", group: "Po termínu" };
+    const h = render("```tasks\nview: tag\n  tag: kolo\n```\n", { taskViews: { "view: tag\ntag: kolo": { items: [item, { ...item, state: "done", group: "Dnes" }] } } });
+    expect(h).toContain('<div class="tasks-group">Po termínu</div>');
+    expect(h).toContain('<div class="tasks-group">Dnes</div>');
+    expect(h).toContain('data-task-block="view: tag\ntag: kolo" data-task-index="0"');
+    // the note, line and source of a task are looked up from what Swift supplied, not written into the page
+    expect(h).not.toContain("data-task-path");
+    expect(h).not.toContain("data-task-source");
+    expect(h).toContain("Zavolat &lt;b&gt;");
+    expect(h).toContain("chip-date overdue");
+    // hydration recomputes the overdue mark from the date-only attribute, so it must be there
+    expect(h).toContain('class="chip chip-date overdue" data-date="2026-12-11">2026-12-11 09:30');
+    expect(h).toContain("chip-priority p2");
+    expect(h).toContain("chip-repeat");
+    expect(h).toMatch(/<button type="button" class="task-circle" data-state="progress"/);
+    expect(h).toContain('class="wikilink task-note"');
+  });
+  it("tasks block shows the error of the query and an empty list", () => {
+    expect(render("```tasks\nfoo: 1\n```\n", { taskViews: { "foo: 1": { error: "unknown key" } }, labels: { tasksError: "Chyba" } })).toContain("Chyba: unknown key");
+    expect(render("```tasks\nview: done\n```\n", { taskViews: { "view: done": { items: [] } }, labels: { tasksEmpty: "Nic" } })).toContain("Nic");
+  });
 });
 
 describe("comments", () => {

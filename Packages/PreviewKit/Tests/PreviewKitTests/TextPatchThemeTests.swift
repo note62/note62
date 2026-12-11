@@ -155,7 +155,7 @@ import Testing
 
     @Test func localisedStringsExistForEveryLabel() {
         let labels = PreviewLabels.localized()
-        #expect(labels.count == 10 + 4 + 5)
+        #expect(labels.count == 10 + 4 + 6)
         for (key, text) in labels {
             // an untranslated key would show as "callout.note"
             #expect(!text.isEmpty && !text.contains("."), "\(key): \(text)")
