@@ -90,14 +90,34 @@ export function parseWikilink(raw) {
   return { target, fragment, alias };
 }
 
+const NO_FRONTMATTER = { lines: 0, end: 0, inner: "" };
+
+/**
+ * Frontmatter at the start of an already normalised text (LF only, no BOM): `lines` is the number of
+ * leading lines it takes (0 when there is none), `end` the offset right after its closing line and
+ * that line's newline, `inner` the text between the delimiters. The scan stops at the closing
+ * delimiter, so a long note is not split into lines on every keystroke.
+ */
+export function frontmatterSpan(src) {
+  if (!src.startsWith("---\n")) return NO_FRONTMATTER;
+  const innerStart = 4;
+  let lines = 1;
+  let lineStart = innerStart;
+  for (;;) {
+    const nl = src.indexOf("\n", lineStart);
+    const line = src.slice(lineStart, nl < 0 ? src.length : nl);
+    lines++;
+    if (line === "---" || line === "...") {
+      return { lines, end: nl < 0 ? src.length : nl + 1, inner: lineStart > innerStart ? src.slice(innerStart, lineStart - 1) : "" };
+    }
+    if (nl < 0) return NO_FRONTMATTER;
+    lineStart = nl + 1;
+  }
+}
+
 /** Number of leading lines taken by a valid frontmatter block (0 when none). */
 export function frontmatterLength(text) {
-  const lines = text.replace(/^﻿/, "").split(/\r\n?|\n/);
-  if (lines[0] !== "---") return 0;
-  for (let i = 1; i < lines.length; i++) {
-    if (lines[i] === "---" || lines[i] === "...") return i + 1;
-  }
-  return 0;
+  return frontmatterSpan(text.replace(/^﻿/, "").replace(/\r\n?/g, "\n")).lines;
 }
 
 /**

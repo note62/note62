@@ -1,0 +1,146 @@
+import Foundation
+import Testing
+
+@testable import PreviewKit
+
+/// Everything the page can post is validated before the host sees it: raw HTML in a note can forge any message.
+@Suite struct BridgeMessageTests {
+    private func parse(_ body: Any, mainFrame: Bool = true) -> BridgeMessage? {
+        BridgeMessage.parse(body, isMainFrame: mainFrame)
+    }
+
+    private func stamped(_ type: String, line: Any) -> [String: Any] {
+        ["type": type, "line": line, "rev": 4, "note": "A/B.md"]
+    }
+
+    @Test func messagesFromSubframesAreDropped() {
+        #expect(parse(["type": "ready"], mainFrame: false) == nil)
+        #expect(parse(stamped("toggleTask", line: 3), mainFrame: false) == nil)
+        #expect(parse(["type": "openURL", "url": "https://example.com/"], mainFrame: false) == nil)
+    }
+
+    @Test func malformedBodiesAreDropped() {
+        #expect(parse("ready") == nil)
+        #expect(parse(["type": 5]) == nil)
+        #expect(parse(["type": "unknown"]) == nil)
+        #expect(parse([String: Any]()) == nil)
+        #expect(parse(NSNull()) == nil)
+    }
+
+    @Test func lineNumbersAreWholeNonNegativeNumbers() {
+        func line(_ value: Any) -> Int? {
+            if case .toggleTask(let line, _)? = parse(stamped("toggleTask", line: value)) { return line }
+            return nil
+        }
+        #expect(line(0) == 0)
+        #expect(line(41) == 41)
+        #expect(line(NSNumber(value: 7.0)) == 7)
+        #expect(line(-1) == nil)
+        #expect(line(2.5) == nil)
+        #expect(line(Double.nan) == nil)
+        #expect(line(Double.infinity) == nil)
+        #expect(line(true) == nil)  // a boolean is an NSNumber too
+        #expect(line("3") == nil)
+        #expect(line(NSNull()) == nil)
+        #expect(line(BridgeMessage.maxLine) == BridgeMessage.maxLine)
+        #expect(line(BridgeMessage.maxLine + 1) == nil)
+        #expect(line(1e300) == nil)
+        #expect(parse(["type": "toggleTask", "line": 1]) == nil)  // no revision, no note
+        #expect(parse(["type": "editLine", "line": 1, "rev": -1, "note": "a.md"]) == nil)
+        #expect(parse(["type": "editLine", "line": 1, "rev": 1, "note": 5]) == nil)
+    }
+
+    @Test func lineBoundMessagesCarryTheirDocumentStamp() throws {
+        guard case .editLine(let line, let stamp)? = parse(stamped("editLine", line: 9)) else {
+            Issue.record("editLine expected")
+            return
+        }
+        #expect(line == 9)
+        #expect(stamp == DocumentStamp(revision: 4, note: "A/B.md"))
+    }
+
+    @Test func onlyWebAndMailLinksOpen() {
+        func opened(_ text: String) -> URL? {
+            if case .openURL(let url)? = parse(["type": "openURL", "url": text]) { return url }
+            return nil
+        }
+        #expect(opened("https://example.com/a?b=1#c") != nil)
+        #expect(opened("http://example.com") != nil)
+        #expect(opened("HTTPS://example.com") != nil)
+        #expect(opened("mailto:jan@example.com") != nil)
+        for forbidden in [
+            "file:///etc/hosts", "javascript:alert(1)", "note62://vault/a.md", "data:text/html,x", "tel:123",
+            "x-apple-systempreferences:",
+            "ftp://example.com/", "https://", "http:///path", "", "not a url", "https://exa\nmple.com/",
+            "https://" + String(repeating: "a", count: BridgeMessage.maxURLLength),
+        ] {
+            #expect(opened(forbidden) == nil, "\(forbidden.prefix(40))")
+        }
+        #expect(parse(["type": "openURL", "url": 5]) == nil)
+        #expect(parse(["type": "openURL"]) == nil)
+    }
+
+    @Test func notePathsStayInsideTheVault() {
+        /// nil: the message was dropped; otherwise the path it carries (which may be nil: unresolved link)
+        func path(_ value: Any?) -> (accepted: Bool, path: String?) {
+            var body: [String: Any] = ["type": "openNote", "target": "T", "fragment": ""]
+            if let value { body["path"] = value }
+            guard case .openNote(let path, _, _)? = parse(body) else { return (false, nil) }
+            return (true, path)
+        }
+        #expect(path("Projects/Kolo/Plan.md").path == "Projects/Kolo/Plan.md")
+        #expect(path("a b/č.md").path == "a b/č.md")
+        #expect(path(NSNull()).accepted && path(NSNull()).path == nil)  // unresolved link: the host decides what to do
+        #expect(path(nil).accepted && path(nil).path == nil)
+        for bad in [
+            "../x.md", "a/../../x.md", "/etc/hosts", "a/./b", "a//b", "a\\b", "a/b/", "", "a\u{0}b", "a\nb", ".",
+        ] {
+            #expect(!path(bad).accepted, "\(bad.debugDescription)")
+        }
+        #expect(!path(5).accepted)
+        #expect(!path(String(repeating: "a", count: BridgeMessage.maxPathLength + 1)).accepted)
+    }
+
+    @Test func linkTextsAreBounded() {
+        let long = String(repeating: "x", count: BridgeMessage.maxTextLength + 1)
+        #expect(parse(["type": "openNote", "target": long, "fragment": ""]) == nil)
+        #expect(parse(["type": "openNote", "target": "T", "fragment": long]) == nil)
+        #expect(parse(["type": "openNote", "target": 5, "fragment": ""]) == nil)
+        #expect(parse(["type": "openNote", "target": "T"]) != nil)  // the fragment is optional
+        #expect(parse(["type": "openNote", "target": "a\u{0}b", "fragment": ""]) == nil)
+    }
+
+    @Test func scrollPositionsAreFiniteAndBounded() {
+        func line(_ value: Any) -> Double? {
+            if case .scrolled(let line)? = parse(["type": "scrolled", "line": value]) { return line }
+            return nil
+        }
+        #expect(line(0) == 0)
+        #expect(line(12.5) == 12.5)
+        #expect(line(-1) == nil)
+        #expect(line(Double.nan) == nil)
+        #expect(line(1e12) == nil)
+        #expect(line("1") == nil)
+        #expect(line(false) == nil)
+    }
+
+    @Test func resultsAndConsoleMessages() {
+        if case .result(let id, let value, let error)? = parse(["type": "result", "id": 3, "value": ["a": 1]]) {
+            #expect(id == 3 && (value as? [String: Int]) == ["a": 1] && error == nil)
+        } else {
+            Issue.record("result expected")
+        }
+        if case .result(_, let value, let error)? = parse(["type": "result", "id": 3, "error": "x"]) {
+            #expect(value == nil && error == "x")
+        } else {
+            Issue.record("result expected")
+        }
+        #expect(parse(["type": "result", "id": -1]) == nil)
+        #expect(parse(["type": "result", "id": "1"]) == nil)
+        if case .console(let text)? = parse(["type": "console", "text": String(repeating: "e", count: 5000)]) {
+            #expect(text.count == BridgeMessage.maxConsoleLength)
+        } else {
+            Issue.record("console expected")
+        }
+    }
+}
