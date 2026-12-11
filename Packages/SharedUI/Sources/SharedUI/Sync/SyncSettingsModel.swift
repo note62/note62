@@ -117,7 +117,8 @@ public final class SyncSettingsModel {
     /// The form differs from what is stored (a new address, a new password), so it has to be applied.
     public var hasChanges: Bool {
         let stored = service.account
-        return !draft.sameConnection(as: stored) || !typedSecret.isEmpty || (identity != storedIdentity && !identity.isEmpty)
+        return !draft.sameConnection(as: stored) || !typedSecret.isEmpty
+            || (identity != storedIdentity && !identity.isEmpty)
     }
 
     // MARK: Actions

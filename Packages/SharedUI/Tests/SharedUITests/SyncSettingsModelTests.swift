@@ -7,16 +7,18 @@ import VaultKit
 
 @MainActor
 private struct Setup {
-    let folder = try! TempFolder()
-    let support = try! TempFolder()
+    let folder: TempFolder
+    let support: TempFolder
     let vault: Vault
     let stores = InMemorySyncStores()
     let backend = MemorySyncBackend()
     let service: SyncService
 
-    init() {
-        try? folder.write("A.md", "# A\n")
-        vault = try! Vault.open(at: folder.url)
+    init() throws {
+        folder = try TempFolder()
+        support = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        vault = try Vault.open(at: folder.url)
         service = SyncService(
             vault: vault,
             services: SyncServices(
@@ -28,7 +30,7 @@ private struct Setup {
 @MainActor
 @Suite struct SyncSettingsModelTests {
     @Test func theTestOfTheConnectionShowsTheProtectionTheProbeMeasured() async throws {
-        let setup = Setup()
+        let setup = try Setup()
         let model = SyncSettingsModel(service: setup.service)
         await model.load()
         #expect(!model.canTest)
@@ -44,7 +46,7 @@ private struct Setup {
     }
 
     @Test func aFailedTestIsReportedAndNothingIsStored() async throws {
-        let setup = Setup()
+        let setup = try Setup()
         let model = SyncSettingsModel(service: setup.service)
         await model.load()
         model.webDAVURL = "not a url"
@@ -58,7 +60,7 @@ private struct Setup {
     }
 
     @Test func turningItOnStoresTheAccountInAFileAndTheSecretOnlyInTheKeychain() async throws {
-        let setup = Setup()
+        let setup = try Setup()
         let model = SyncSettingsModel(service: setup.service)
         await model.load()
         model.webDAVURL = "https://example.test/dav/"
@@ -67,7 +69,9 @@ private struct Setup {
         await model.setEnabled(true)
         #expect(setup.service.isEnabled)
         #expect(model.setupError == nil)
-        #expect(try await setup.stores.secret(for: setup.vault.id) == .webDAV(user: "tester-name", password: "hunter2-very-secret"))
+        #expect(
+            try await setup.stores.secret(for: setup.vault.id)
+                == .webDAV(user: "tester-name", password: "hunter2-very-secret"))
         #expect(model.password.isEmpty)
         #expect(model.hasStoredSecret)
 
@@ -77,12 +81,13 @@ private struct Setup {
         var files = 0
         for file in written {
             files += 1
-            let text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+            let text = try String(contentsOf: file, encoding: .utf8)
             #expect(!text.contains("hunter2-very-secret"))
             #expect(!text.contains("tester-name"))
         }
         #expect(files >= 1)
-        let stored = try #require(FileSyncAccountStore(applicationSupport: setup.support.url).load(vault: setup.vault.id))
+        let stored = try #require(
+            FileSyncAccountStore(applicationSupport: setup.support.url).load(vault: setup.vault.id))
         #expect(stored.isEnabled)
         #expect(stored.webDAVURL == "https://example.test/dav/")
         #expect(stored.isTested)
@@ -99,7 +104,7 @@ private struct Setup {
     }
 
     @Test func s3NeedsTheEndpointBucketAndRegion() async throws {
-        let setup = Setup()
+        let setup = try Setup()
         let model = SyncSettingsModel(service: setup.service)
         await model.load()
         model.kind = .s3
@@ -118,11 +123,13 @@ private struct Setup {
         #expect(stored.kind == .s3)
         #expect(stored.s3Bucket == "notes")
         #expect(!stored.isEnabled)
-        #expect(try await setup.stores.secret(for: setup.vault.id) == .s3(accessKeyID: "AKIA-TEST", secretAccessKey: "s3-secret"))
+        #expect(
+            try await setup.stores.secret(for: setup.vault.id)
+                == .s3(accessKeyID: "AKIA-TEST", secretAccessKey: "s3-secret"))
     }
 
     @Test func aChangedAddressTurnsItOffUntilItIsTestedAgain() async throws {
-        let setup = Setup()
+        let setup = try Setup()
         let model = SyncSettingsModel(service: setup.service)
         await model.load()
         model.webDAVURL = "https://example.test/dav/"
@@ -144,7 +151,7 @@ private struct Setup {
     }
 
     @Test func removingTheCredentialsTurnsItOff() async throws {
-        let setup = Setup()
+        let setup = try Setup()
         let model = SyncSettingsModel(service: setup.service)
         await model.load()
         model.webDAVURL = "https://example.test/dav/"

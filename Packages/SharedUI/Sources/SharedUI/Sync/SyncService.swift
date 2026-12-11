@@ -60,7 +60,7 @@ public final class SyncService {
     public private(set) var isRunning = false
     /// When the last run that finished without a failure ended.
     public private(set) var lastRun: Date?
-    /// What that run did.
+    /// What the last run that changed something did (later runs that found nothing keep it).
     public private(set) var lastReport: SyncReport?
     /// Why the last run failed; cleared by a run that works.
     public private(set) var failure: SyncFailure?
@@ -236,7 +236,8 @@ public final class SyncService {
         if let conflicts { openConflicts = conflicts }
         switch outcome {
         case .success(let report):
-            lastReport = report
+            // A run that found nothing to do keeps the summary of the last one that did something.
+            if !report.madeNoChanges || lastReport == nil { lastReport = report }
             lastRun = clock()
             failure = nil
             consecutiveFailures = 0
@@ -320,7 +321,9 @@ public final class SyncService {
         if on {
             guard account.isTested else { throw SyncSetupError.notTested }
             do {
-                guard try await credentials.secret(for: vault.id) != nil else { throw SyncSetupError.missingCredentials }
+                guard try await credentials.secret(for: vault.id) != nil else {
+                    throw SyncSetupError.missingCredentials
+                }
             } catch let error as SyncSetupError {
                 throw error
             } catch {
