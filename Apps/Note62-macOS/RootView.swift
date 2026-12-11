@@ -146,25 +146,9 @@ struct RootView: View {
             // `-N62OpenDaily YES` opens (and creates) today's daily note, `-N62NewFromTemplate <path>` creates a note
             // from that template.
             if UserDefaults.standard.bool(forKey: "N62OpenDaily") { await model.session?.openDailyNote() }
-            // `-N62OpenView table|noteBoard|taskBoard|calendar` opens a new view, `-N62ViewDefinition "<text>"` (lines
-            // separated by `\n`) opens one made from that definition (docs/18).
-            if let definition = UserDefaults.standard.string(forKey: "N62ViewDefinition") {
-                model.session?.openNewView(definition: definition.replacingOccurrences(of: "\\n", with: "\n"))
-            } else if let kind = UserDefaults.standard.string(forKey: "N62OpenView").flatMap(NewViewKind.init) {
-                model.session?.openNewView(kind)
-            }
+            openDebugView()
             if let template = UserDefaults.standard.string(forKey: "N62NewFromTemplate") {
                 await model.session?.createNote(fromTemplate: template, named: "Untitled")
-            }
-            // `-N62TaskView today|overdue|upcoming|in-progress|no-date|done|tag:<name>` shows a view of tasks.
-            if let name = UserDefaults.standard.string(forKey: "N62TaskView") {
-                let kinds: [String: TaskViewKind] = [
-                    "today": .today, "overdue": .overdue, "upcoming": .upcoming, "in-progress": .inProgress,
-                    "no-date": .noDate, "done": .done,
-                ]
-                if let kind = kinds[name] ?? (name.hasPrefix("tag:") ? .tag(String(name.dropFirst(4))) : nil) {
-                    model.session?.showTaskView(kind)
-                }
             }
             if let panel = UserDefaults.standard.string(forKey: "N62Panel").flatMap(InspectorTab.init) {
                 inspectorTab = panel
@@ -188,6 +172,29 @@ struct RootView: View {
         #endif
         await model.restoreLastVault()
     }
+
+    #if DEBUG
+    /// Debug runs: opens the view that `-N62ViewDefinition`, `-N62OpenView` or `-N62TaskView` asks for.
+    private func openDebugView() {
+        // `-N62OpenView table|noteBoard|taskBoard|calendar` opens a new view, `-N62ViewDefinition "<text>"` (lines
+        // separated by `\n`) opens one made from that definition (docs/18).
+        if let definition = UserDefaults.standard.string(forKey: "N62ViewDefinition") {
+            model.session?.openNewView(definition: definition.replacingOccurrences(of: "\\n", with: "\n"))
+        } else if let kind = UserDefaults.standard.string(forKey: "N62OpenView").flatMap(NewViewKind.init) {
+            model.session?.openNewView(kind)
+        }
+        // `-N62TaskView today|overdue|upcoming|in-progress|no-date|done|tag:<name>` shows a view of tasks.
+        if let name = UserDefaults.standard.string(forKey: "N62TaskView") {
+            let kinds: [String: TaskViewKind] = [
+                "today": .today, "overdue": .overdue, "upcoming": .upcoming, "in-progress": .inProgress,
+                "no-date": .noDate, "done": .done,
+            ]
+            if let kind = kinds[name] ?? (name.hasPrefix("tag:") ? .tag(String(name.dropFirst(4))) : nil) {
+                model.session?.showTaskView(kind)
+            }
+        }
+    }
+    #endif
 }
 
 /// The MCP server works on the vault (and its live index) of the window that was in front last (docs/08).

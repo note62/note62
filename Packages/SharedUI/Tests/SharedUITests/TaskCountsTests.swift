@@ -5,7 +5,9 @@ import Testing
 @testable import SharedUI
 
 @MainActor
-@Suite struct TaskCountsTests {
+// Serialized: `aDayChangeTellsTheViews` posts a notification that every live session receives, which would
+// refresh the counts of the other tests with the real date.
+@Suite(.serialized) struct TaskCountsTests {
     @Test func countsTheViewsOfTheSidebar() async throws {
         let folder = try TempFolder()
         let today = try #require(TaskDate(Date(), in: .current))
@@ -45,7 +47,7 @@ import Testing
         // The next day nothing changed on disk, but "today" is another day: what was due today is overdue now.
         let nextDay = try #require(Calendar.current.date(byAdding: .day, value: 1, to: Date()))
         session.refreshTaskCounts(now: nextDay)
-        for _ in 0..<100 where session.taskCounts.today == 1 { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<100 where session.taskCounts.overdue < 2 { try await Task.sleep(for: .milliseconds(50)) }
         #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 2, inProgress: 0, upcoming: 0))
     }
 
