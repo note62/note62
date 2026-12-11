@@ -29,10 +29,10 @@ Note62/
     ├── LockKit/               # zamčené poznámky a šifrování: formát .n62lock, klíče, Keychain + biometrie
     ├── IntelligenceKit/       # AI v zařízení, embeddingy a sémantické hledání, OCR, přepis řeči
     ├── ViewsKit/              # pohledy: tabulka, kanban, kalendář (nad IndexKit a TasksKit)
-    └── SharedUI/              # společné SwiftUI komponenty, barvy, písma
+    └── SharedUI/              # společné view modely (okno, strom vaultu, otevřená poznámka), SwiftUI komponenty, barvy, písma
 ```
 
-Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit`, `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `SyncKit` → `VaultKit`. Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
+Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit`, `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit`. Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
 
 ## Vault
 
@@ -80,7 +80,7 @@ SQLite přes GRDB, jedna databáze na vault (`Application Support/Note62/<vaultI
 
 | Tabulka | Sloupce (výběr) |
 | --- | --- |
-| `notes` | id, **uid** (stabilní UUID poznámky), path, title, mtime, size, hash (SHA-256), frontmatter (JSON) |
+| `notes` | id, **uid** (stabilní UUID poznámky), path, title, mtime, size, hash (SHA-256 textu), frontmatter (JSON) |
 | `aliases` | note_id, alias (pro rozlišení odkazů) |
 | `notes_fts` | FTS5 nad title + body, tokenizer `unicode61 remove_diacritics 2` (hledání „ukol“ najde „úkol“); text i dotaz v NFC |
 | `headings` | note_id, level, text, line |

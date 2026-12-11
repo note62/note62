@@ -1,0 +1,67 @@
+import AppKit
+import SharedUI
+import SwiftUI
+
+/// Folder pickers for opening and creating vaults. A folder chosen in `NSOpenPanel` comes with
+/// security-scoped access, which the app turns into a bookmark.
+@MainActor
+enum VaultActions {
+    static func openExistingFolder(in model: AppModel) {
+        let panel = NSOpenPanel()
+        panel.message = String(localized: "Choose a folder with your notes")
+        panel.prompt = String(localized: "Open")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await model.open(folder: url) }
+    }
+
+    static func createNewVault(in model: AppModel) {
+        let panel = NSOpenPanel()
+        panel.message = String(localized: "Choose or create a folder for the new vault")
+        panel.prompt = String(localized: "Create Vault")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await model.open(folder: url, createWelcomeNote: true) }
+    }
+}
+
+extension FocusedValues {
+    @Entry var appModel: AppModel?
+    @Entry var agentPanelVisible: Binding<Bool>?
+}
+
+struct Note62Commands: Commands {
+    @FocusedValue(\.appModel) private var model
+    @FocusedValue(\.agentPanelVisible) private var agentPanelVisible
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Window") { openWindow(id: WindowID.main) }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Divider()
+            Button("New Vault…") {
+                if let model { VaultActions.createNewVault(in: model) }
+            }
+            .disabled(model == nil)
+            Button("Open Folder…") {
+                if let model { VaultActions.openExistingFolder(in: model) }
+            }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+            .disabled(model == nil)
+        }
+        CommandGroup(after: .sidebar) {
+            Button(agentPanelVisible?.wrappedValue == true ? "Hide Agent Panel" : "Show Agent Panel") {
+                agentPanelVisible?.wrappedValue.toggle()
+            }
+            .keyboardShortcut("a", modifiers: [.command, .shift])
+            .disabled(agentPanelVisible == nil)
+        }
+    }
+}
