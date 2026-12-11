@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import VaultKit
 
 @testable import SharedUI
@@ -60,6 +61,52 @@ func eventually(timeout: Double = 10, _ condition: @MainActor () -> Bool) async 
         try? await Task.sleep(for: .milliseconds(30))
     }
     return condition()
+}
+
+/// Waits until `condition` holds without polling: it is checked again each time something that `watch` reads
+/// changes (Observation), so the wait ends on the change itself and cannot miss a state that is replaced soon after.
+/// There is no timeout of its own; a test that waits for something that never happens has a `.timeLimit`.
+@MainActor
+func waitUntil(watching watch: @MainActor @escaping () -> Void, _ condition: @MainActor () -> Bool) async {
+    while !condition() {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            // Registered in the same main-actor turn as the check above, so no change falls between them.
+            withObservationTracking(watch) { continuation.resume() }
+        }
+    }
+}
+
+/// A note writer that fails the first `failures` times and then stores through the vault; it counts the attempts.
+final class FlakyWriter: @unchecked Sendable {
+    struct Failure: Error {}
+
+    private let lock = NSLock()
+    private var remaining: Int
+    private var count = 0
+    private let vault: Vault
+    private let path: String
+
+    init(vault: Vault, path: String, failures: Int) {
+        self.vault = vault
+        self.path = path
+        remaining = failures
+    }
+
+    var attempts: Int { lock.withLock { count } }
+
+    /// From now on the writes succeed.
+    func recover() { lock.withLock { remaining = 0 } }
+
+    func write(_ text: String) throws -> String {
+        let fail = lock.withLock {
+            count += 1
+            guard remaining > 0 else { return false }
+            remaining -= 1
+            return true
+        }
+        if fail { throw Failure() }
+        return try vault.writeNote(text, to: path)
+    }
 }
 
 @MainActor

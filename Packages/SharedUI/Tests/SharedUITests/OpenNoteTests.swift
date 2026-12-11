@@ -193,18 +193,56 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(try onDisk(folder, "Sub/A.md") == "one\nx\n")
     }
 
-    @Test func aFailedWriteIsReportedAndRetried() async throws {
+    /// Waits for `note` to reach a status (see `waitUntil`).
+    private func waitForStatus(_ note: OpenNote, _ matches: @MainActor (SaveStatus) -> Bool) async {
+        await waitUntil(watching: { _ = note.status }, { matches(note.status) })
+    }
+
+    /// The writer, not the file system, fails, and the saves are asked for by `saveNow()` (the delay is far away),
+    /// so nothing depends on timing: the state after each step is the only one it can be in.
+    @Test(.timeLimit(.minutes(1)))
+    func aFailedWriteIsReportedAndRetried() async throws {
         let folder = try TempFolder()
-        try folder.write("Sub/A.md", "one\n")
-        let (note, buffer) = try openNote(folder, "Sub/A.md")
-        // A file where the folder was makes the write fail.
-        try folder.remove("Sub")
-        try folder.write("Sub", "in the way")
+        try folder.write("A.md", "one\n")
+        let vault = try Vault.open(at: folder.url)
+        let writer = FlakyWriter(vault: vault, path: "A.md", failures: 1)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .seconds(3600),
+            maxDelay: .seconds(3600), writer: writer.write)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
         buffer.type("x", in: note)
-        #expect(await eventually { if case .failed = note.status { true } else { false } })
-        try folder.remove("Sub")
-        try folder.write("Sub/A.md", "one\n")
-        #expect(await eventually(timeout: 10) { note.status == .saved })
-        #expect(try onDisk(folder, "Sub/A.md") == "one\nx\n")
+
+        note.saveNow()
+        await waitForStatus(note) { if case .failed = $0 { true } else { false } }
+        #expect(writer.attempts == 1)
+        #expect(note.isDirty)
+        #expect(try onDisk(folder, "A.md") == "one\n")
+
+        // The retry is the next save: it stores the text that was kept.
+        note.saveNow()
+        await waitForStatus(note) { $0 == .saved }
+        #expect(writer.attempts == 2)
+        #expect(!note.isDirty)
+        #expect(try onDisk(folder, "A.md") == "one\nx\n")
+    }
+
+    /// Nobody asks again after a failure: the session schedules the retry itself.
+    @Test(.timeLimit(.minutes(1)))
+    func aFailedWriteIsRetriedWithoutBeingAskedAgain() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let vault = try Vault.open(at: folder.url)
+        let writer = FlakyWriter(vault: vault, path: "A.md", failures: 2)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .milliseconds(1),
+            writer: writer.write)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("x", in: note)
+
+        await waitForStatus(note) { $0 == .saved }
+        #expect(writer.attempts == 3)
+        #expect(try onDisk(folder, "A.md") == "one\nx\n")
     }
 }
