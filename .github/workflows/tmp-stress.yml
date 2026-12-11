@@ -7,20 +7,32 @@ on:
 jobs:
   stress:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
         run: |
           XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
           echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"
+          sysctl -n hw.ncpu
       - name: Build tests
         run: swift build --build-tests --package-path Packages/SharedUI
       - name: Whole SharedUI suite 20x
+        shell: bash {0}
         run: |
           fail=0
           for i in $(seq 1 20); do
-            swift test --skip-build --package-path Packages/SharedUI > run.log 2>&1 || { fail=$((fail+1)); grep -E -A4 "Expectation failed" run.log | head -20; }
+            start=$(date +%s)
+            swift test --skip-build --package-path Packages/SharedUI > run.log 2>&1
+            code=$?
+            echo "=== iteration $i: exit $code, $(( $(date +%s) - start )) s"
+            grep -E "MAINSTALL" run.log | head -10
+            if [ "$code" -ne 0 ]; then
+              fail=$((fail+1))
+              grep -E "✘" run.log | cut -c1-300 | head -20
+            fi
+            # Tests that took long (what keeps the main thread busy)
+            grep -E "passed after [0-9]{2,}\.[0-9]+ seconds" run.log | cut -c1-200 | head -5
           done
-          echo "failures: $fail / 20"
+          echo "SUMMARY: failures $fail / 20"
           [ "$fail" -eq 0 ]

@@ -14,7 +14,12 @@ final class TempFolder: @unchecked Sendable {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
-    deinit { try? FileManager.default.removeItem(at: url) }
+    /// Removed off the calling thread: a test ends on the main actor, and removing thousands of files there blocks
+    /// every other test of the run (and the timeouts they wait with) for seconds.
+    deinit {
+        let url = url
+        DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: url) }
+    }
 
     func write(_ path: String, _ text: String = "text\n") throws {
         let file = url.appendingPathComponent(path)
@@ -52,13 +57,42 @@ final class TempFolder: @unchecked Sendable {
     }
 }
 
-/// Waits until `condition` holds (polling the main actor), at most `timeout` seconds.
+/// Reports (to stderr, `MAINSTALL`) every time the main thread did not answer for two seconds: the suites are
+/// `@MainActor`, so one test that keeps the main thread busy delays every other test and its timeouts.
+enum MainThreadWatchdog {
+    static let start: Void = {
+        let thread = Thread {
+            while true {
+                let sent = Date()
+                let answered = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async { answered.signal() }
+                answered.wait()
+                let late = Date().timeIntervalSince(sent)
+                if late > 2 {
+                    FileHandle.standardError.write(Data("MAINSTALL \(String(format: "%.1f", late)) s at \(sent)\n".utf8))
+                }
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+        }
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }()
+}
+
+/// Waits until `condition` holds (polling the main actor) for `timeout` seconds. Time in which the main actor did
+/// not run this loop (other tests keep it busy) does not count: the condition could not be seen during it, and a
+/// change that happened meanwhile is seen right after.
 @MainActor
 func eventually(timeout: Double = 10, _ condition: @MainActor () -> Bool) async -> Bool {
-    let deadline = Date().addingTimeInterval(timeout)
-    while Date() < deadline {
+    _ = MainThreadWatchdog.start
+    let step = 0.03
+    var waited = 0.0
+    while waited < timeout {
         if condition() { return true }
+        let before = Date()
         try? await Task.sleep(for: .milliseconds(30))
+        // A stall counts for at most a step, so only responsive time uses up the timeout.
+        waited += min(Date().timeIntervalSince(before), step * 2)
     }
     return condition()
 }
