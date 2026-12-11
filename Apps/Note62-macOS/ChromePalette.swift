@@ -1,0 +1,68 @@
+import SharedUI
+import SwiftUI
+import ThemeKit
+
+/// The colors of the window around the editor (top bar, sidebar, tabs, status bar), taken from the tokens of the
+/// active theme (docs/14) so that the window follows the theme, the accent and the dark appearance. The values
+/// of the default theme are the ones of the design (docs/09).
+struct ChromePalette: Equatable {
+    /// The editor and the active tab.
+    var background: Color
+    /// The top bar and the sidebar.
+    var chrome: Color
+    var border: Color
+    var text: Color
+    var muted: Color
+    /// Markers and chevrons.
+    var faint: Color
+    var accent: Color
+    /// Background of the selected row and of chips.
+    var accentSoft: Color
+    /// Text on `accentSoft`.
+    var accentText: Color
+    /// Overdue tasks.
+    var danger: Color
+    var dangerText: Color
+
+    init(_ active: ActiveTheme) {
+        let tokens =
+            active.theme.resolved(active.appearance, accent: active.accent)
+            ?? Theme.note62.resolved(.light, accent: active.accent) ?? Self.fallbackTokens
+        background = tokens[.background].color
+        chrome = tokens[.chrome].color
+        border = tokens[.border].color
+        text = tokens[.text].color
+        muted = tokens[.textMuted].color
+        faint = tokens[.syntaxMarker].color
+        accent = tokens[.accent].color
+        accentSoft = tokens[.dateBG].color
+        accentText = tokens[.dateFG].color
+        let dark = active.appearance == .dark
+        danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
+        dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
+    }
+
+    static let fallback = ChromePalette(
+        ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:]))
+
+    private static var fallbackTokens: ResolvedTokens {
+        Theme.note62.resolved(.light) ?? { preconditionFailure("The built-in theme has no light appearance") }()
+    }
+
+    /// A hairline between the parts of the window.
+    var hairline: Color { border }
+    /// Hover background of buttons and rows.
+    var hover: Color { text.opacity(0.06) }
+    /// Field and segmented control backgrounds.
+    var control: Color { text.opacity(0.08) }
+}
+
+extension Color {
+    fileprivate init(red8 red: Int, _ green: Int, _ blue: Int) {
+        self.init(.sRGB, red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255, opacity: 1)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var chrome = ChromePalette.fallback
+}

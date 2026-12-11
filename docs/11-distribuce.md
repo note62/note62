@@ -50,6 +50,17 @@ Import a export `.note62theme` ([14](14-temata.md)) je zip složky tématu. Rozh
 - Čte i zapisuje archivy a vystačí si bez dalších závislostí; psát vlastní čtečku zipu by bylo víc kódu a rizik (cesty mimo složku, zip bomby), které stejně musíme ošetřit.
 - Použití v ThemeKitu: `ThemePackage` ([14](14-temata.md)). Verze v `Package.swift` je `.upToNextMinor(from: "0.9.21")`: záplaty ano, nová minor verze až vědomě.
 
+### Písma v aplikaci
+
+Do aplikace pro Mac se přibalují dvě písma, obě pod **SIL Open Font License 1.1** (smí se přibalovat a redistribuovat, jen se nesmí prodávat samostatně):
+
+| Písmo | Soubory | Použití | Licence |
+| --- | --- | --- | --- |
+| JetBrains Mono (v2.304) | Regular, Italic, SemiBold, SemiBold Italic | editor (téma Note62: `fonts.editor`) | `OFL-JetBrainsMono.txt` |
+| Barlow Condensed | ExtraBold | slovní logo „N●te62“ v liště okna | `OFL-BarlowCondensed.txt` |
+
+Soubory a texty licencí jsou v `Apps/Note62-macOS/Fonts/`. Aplikace je při startu registruje jen pro svůj proces (`CTFontManagerRegisterFontURLs`, `BundledFonts`), do systému se neinstalují. Když písmo chybí (testy, jiná platforma), editor spadne na systémové monospace písmo. Inter se nepřibaluje: rozhraní používá systémové písmo, které lépe sedí k nativním prvkům (docs/09). Pro iOS se písma přidají s tamním oknem.
+
 ### SQLite v `note62d`
 
 Rozhodnuto: `note62d` **přibalí vlastní SQLite** (GRDB sestavený s vlastní SQLite místo systémové), aby FTS5 a chování indexu byly na všech platformách stejné. Systémová SQLite na Linuxu se liší podle distribuce a s GRDB dělá potíže ([ADR 0005](adr/0005-linux.md)). Aplikace pro Mac a iOS zůstávají na systémové SQLite. Při startu se i tak ověří schopnosti SQLite (FTS5, `remove_diacritics 2`). Konkrétní způsob sestavení (GRDB s vlastní SQLite, verze, příznaky) určí issue pro `note62d`.

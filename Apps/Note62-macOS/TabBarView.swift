@@ -1,42 +1,56 @@
 import SharedUI
 import SwiftUI
 
-/// The tabs above the editor (docs/09): the note of every tab, the active one marked with the accent dot.
-/// A click activates a tab, the x closes it, + opens an empty one.
+/// The tabs above the editor (docs/09): the note of every tab. The active tab is a white tile with a rounded top
+/// edge and the accent dot, the others are plain text on the grey strip. A click activates a tab, the x closes it,
+/// + opens an empty one.
 struct TabBarView: View {
+    static let height: CGFloat = 38
+
     let session: VaultSession
+    @Environment(\.chrome) private var chrome
+
+    private var tabs: some View {
+        HStack(alignment: .bottom, spacing: 2) {
+            ForEach(session.tabs) { tab in
+                TabItemView(
+                    tab: tab, isActive: tab.id == session.activeTabID,
+                    activate: { session.activateTab(tab.id) },
+                    close: { session.closeTab(tab.id) },
+                    closeOthers: { session.closeOtherTabs(keeping: tab.id) },
+                    canCloseOthers: session.tabs.count > 1)
+            }
+        }
+        .padding(.leading, 16)
+    }
 
     var body: some View {
-        HStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 2) {
-                    ForEach(session.tabs) { tab in
-                        TabItemView(
-                            tab: tab, isActive: tab.id == session.activeTabID,
-                            activate: { session.activateTab(tab.id) },
-                            close: { session.closeTab(tab.id) },
-                            closeOthers: { session.closeOtherTabs(keeping: tab.id) },
-                            canCloseOthers: session.tabs.count > 1)
-                    }
-                }
-                .padding(.horizontal, 6)
-            }
-            Divider().frame(height: 18)
+        HStack(alignment: .bottom, spacing: 0) {
+            // Many tabs share the width and truncate their titles (no scroll view: its edge effect fades them).
+            tabs
+            Spacer(minLength: 0)
             Button {
                 session.newTab()
             } label: {
                 Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .medium))
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(chrome.muted)
+            .padding(.trailing, 10)
+            .padding(.bottom, 4)
             .help("New tab (⌘T)")
             .accessibilityLabel(Text("New Tab"))
         }
-        .frame(height: 32)
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
+        .frame(height: Self.height)
+        .background(alignment: .bottom) {
+            ZStack(alignment: .bottom) {
+                chrome.chrome.opacity(0.5).background(chrome.background)
+                chrome.hairline.frame(height: 1)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Tabs"))
     }
@@ -49,42 +63,60 @@ private struct TabItemView: View {
     let close: () -> Void
     let closeOthers: () -> Void
     let canCloseOthers: Bool
+    @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
     private var title: String {
         guard let path = tab.path else { return String(localized: "New Tab") }
-        return LockedNoteName.stem(URL(fileURLWithPath: path).lastPathComponent)
+        return Self.shortened(LockedNoteName.stem(URL(fileURLWithPath: path).lastPathComponent))
+    }
+
+    /// A long title loses the middle, so that a tab is as wide as its title (up to 24 characters).
+    static func shortened(_ title: String, limit: Int = 24) -> String {
+        guard title.count > limit else { return title }
+        let head = (limit - 1) / 2 + (limit - 1) % 2
+        let tail = limit - 1 - head
+        return title.prefix(head) + "…" + title.suffix(tail)
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(isActive ? Color.accentColor : .clear)
-                .frame(width: 6, height: 6)
-                .accessibilityHidden(true)
+        HStack(spacing: 8) {
+            if isActive {
+                Circle().fill(chrome.accent).frame(width: 6, height: 6).accessibilityHidden(true)
+            }
             Text(title)
                 .lineLimit(1)
-                .truncationMode(.middle)
-                .fontWeight(isActive ? .medium : .regular)
-                .foregroundStyle(isActive ? .primary : .secondary)
+                .fixedSize()
             Button(action: close) {
                 Image(systemName: "xmark")
-                    .font(.caption2.weight(.semibold))
+                    .font(.system(size: 9, weight: .semibold))
                     .frame(width: 16, height: 16)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(chrome.muted)
             .opacity(isActive || hovering ? 1 : 0)
             .help("Close tab (⌘W)")
             .accessibilityLabel(Text("Close Tab"))
         }
-        .padding(.horizontal, 10)
-        .frame(minWidth: 90, maxWidth: 200, minHeight: 26)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isActive ? Color.primary.opacity(0.10) : (hovering ? Color.primary.opacity(0.05) : .clear))
-        )
+        .font(.system(size: 12.5, weight: isActive ? .semibold : .regular))
+        .foregroundStyle(isActive ? chrome.text : chrome.muted)
+        .padding(.horizontal, 12)
+        .frame(height: 31)
+        .background {
+            if isActive {
+                UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
+                    .fill(chrome.background)
+                    .overlay(
+                        UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
+                            .strokeBorder(chrome.border, lineWidth: 1)
+                            .mask(alignment: .top) { Rectangle().frame(height: 30) })
+            } else if hovering {
+                RoundedRectangle(cornerRadius: 7).fill(chrome.hover)
+            }
+        }
+        // The active tab covers the line of the strip under it.
+        .padding(.bottom, isActive ? -1 : 0)
         .contentShape(Rectangle())
         .onTapGesture(perform: activate)
         .onHover { hovering = $0 }

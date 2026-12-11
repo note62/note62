@@ -5,11 +5,11 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The window with a vault: sidebar | note | agent panel.
+/// The window with a vault: the top bar over sidebar | note | agent panel (docs/09).
 ///
-/// `NavigationSplitView` (sidebar + detail) with an `inspector` for the agent panel is the SwiftUI form of the
-/// three column `NSSplitViewController` from docs/09-gui.md: AppKit's split view controller sits underneath
-/// (unified toolbar, sidebar toggle, column widths, state restoration), and the same code carries over to iPad.
+/// The top bar, the sidebar and the tabs are drawn by the app (`TopBarView`, `SidebarView`, `TabBarView`), because
+/// the design differs from the system toolbar and sidebar. The agent panel is an `inspector`. The window has no
+/// title bar of its own: `WindowChrome` puts the traffic lights into the top bar.
 struct MainWindowView: View {
     let session: VaultSession
     let model: AppModel
@@ -20,10 +20,15 @@ struct MainWindowView: View {
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
     @State private var refactor: RefactorModel?
+    @AppStorage("sidebarVisible") private var sidebarVisible = true
+    @State private var isFullScreen = false
     @Environment(\.openWindow) private var openWindow
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The colors of the window around the editor, from the theme.
+    private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
 
     /// The theme of this window and the one for paper.
     private var themes: NoteThemes {
@@ -31,81 +36,55 @@ struct MainWindowView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(session: session, model: model, lockFlow: $lockFlow, refactor: $refactor)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 400)
-        } detail: {
-            NoteDetailView(session: session, mode: viewMode, host: host)
-                .onAppear {
-                    host.showEditor = { viewMode = .editor }
-                    connectLinks()
+        VStack(spacing: 0) {
+            TopBarView(
+                session: session, sidebarVisible: $sidebarVisible, viewMode: $viewMode,
+                agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, overlay: $overlay,
+                isFullScreen: isFullScreen)
+            HStack(spacing: 0) {
+                if sidebarVisible {
+                    SidebarView(session: session, model: model, lockFlow: $lockFlow, refactor: $refactor)
                 }
-                .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
-                .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
-                .inspector(isPresented: $agentPanelVisible) {
-                    InspectorPanel(session: session, tab: $inspectorTab, mode: viewMode, host: host)
-                        .inspectorColumnWidth(min: 280, ideal: 340, max: 480)
-                }
-                .alert(
-                    "The attachment cannot be stored",
-                    isPresented: Binding(
-                        get: { session.attachmentFailure != nil }, set: { if !$0 { session.attachmentFailure = nil } }),
-                    presenting: session.attachmentFailure
-                ) { _ in
-                    Button("OK") {}
-                } message: { failure in
-                    if let name = failure.name {
-                        Text("“\(name)”: \(failure.message)")
-                    } else {
-                        Text(failure.message)
+                NoteDetailView(session: session, mode: viewMode, host: host)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .inspector(isPresented: $agentPanelVisible) {
+                        InspectorPanel(session: session, tab: $inspectorTab, mode: viewMode, host: host)
+                            .inspectorColumnWidth(min: 320, ideal: 340, max: 380)
                     }
-                }
-                .navigationTitle(session.vault.name)
-                .toolbar(removing: .title)
-                .toolbar {
-                    ToolbarItemGroup(placement: .navigation) {
-                        Button {
-                            session.goBack()
-                        } label: {
-                            Label("Back", systemImage: "chevron.backward")
-                        }
-                        .disabled(!session.canGoBack)
-                        .help("Back (⌘[)")
-                        Button {
-                            session.goForward()
-                        } label: {
-                            Label("Forward", systemImage: "chevron.forward")
-                        }
-                        .disabled(!session.canGoForward)
-                        .help("Forward (⌘])")
-                    }
-                    ToolbarItem(placement: .principal) {
-                        BreadcrumbView(session: session)
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        SaveStatusView(status: session.openNote?.status)
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        Picker("View Mode", selection: $viewMode) {
-                            ForEach(ViewMode.allCases) { mode in
-                                Label(mode.title, systemImage: mode.symbol).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelStyle(.iconOnly)
-                        .disabled(session.openNote == nil)
-                        .help("Editor, preview or both (⌘E, ⇧⌘E)")
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            InspectorTab.agent.toggle(visible: $agentPanelVisible, current: $inspectorTab)
-                        } label: {
-                            Label("Agent Panel", systemImage: "sidebar.trailing")
-                        }
-                        .help("Show or hide the agent panel (⇧⌘A)")
-                    }
-                }
+            }
         }
+        .background(chrome.background)
+        .ignoresSafeArea(.container, edges: .top)
+        .environment(\.chrome, chrome)
+        .navigationTitle(session.vault.name)
+        .toolbar(removing: .title)
+        .onAppear {
+            host.showEditor = { viewMode = .editor }
+            connectLinks()
+        }
+        .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
+        .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
+        .alert(
+            "The attachment cannot be stored",
+            isPresented: Binding(
+                get: { session.attachmentFailure != nil }, set: { if !$0 { session.attachmentFailure = nil } }),
+            presenting: session.attachmentFailure
+        ) { _ in
+            Button("OK") {}
+        } message: { failure in
+            if let name = failure.name {
+                Text("“\(name)”: \(failure.message)")
+            } else {
+                Text(failure.message)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { _ in
+            isFullScreen = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in
+            isFullScreen = false
+        }
+        .focusedSceneValue(\.sidebarVisible, $sidebarVisible)
         .overlay { overlayPanel }
         .animation(.easeOut(duration: 0.12), value: overlay)
         #if DEBUG
@@ -385,32 +364,34 @@ struct MainWindowView: View {
     }
 }
 
-/// Path to the open note in the toolbar; a click on a folder opens it in the sidebar.
+/// Path to the open note in the top bar; a click on a folder opens it in the sidebar.
 struct BreadcrumbView: View {
     let session: VaultSession
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         let crumbs = session.breadcrumb
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             if crumbs.isEmpty {
-                Text(session.vault.name).foregroundStyle(.secondary)
+                Text(session.vault.name).foregroundStyle(chrome.muted)
             }
             ForEach(Array(crumbs.enumerated()), id: \.offset) { index, crumb in
                 if index > 0 {
                     Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(chrome.faint)
                         .accessibilityHidden(true)
                 }
                 if index == crumbs.count - 1 {
-                    Text(LockedNoteName.stem(crumb.name)).fontWeight(.medium)
+                    Text(LockedNoteName.stem(crumb.name)).fontWeight(.semibold).foregroundStyle(chrome.text)
                 } else {
                     Button(crumb.name) { session.revealFolder(crumb.path) }
                         .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(chrome.muted)
                 }
             }
         }
+        .font(.system(size: 13))
         .lineLimit(1)
         .accessibilityElement(children: .contain)
     }

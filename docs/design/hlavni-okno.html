@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Note62 – hlavní okno (reference návrhu)</title>
+<!-- Reference vzhledu hlavního okna macOS, světlá verze 1440×900 (docs/09-gui.md). Ukázková data, žádný osobní obsah. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#E9ECF1}
+a{color:#1A5BC4}a:hover{color:#0F3F8C}
+.ib{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:7px;background:transparent;color:#4B5260;cursor:pointer;padding:0}
+.ib:hover{background:#ECEEF2}
+.row{display:flex;align-items:center;gap:8px;height:28px;padding:0 10px;border-radius:7px;font-size:13px;color:#2A2F38;text-decoration:none}
+.row:hover{background:#ECEEF2;color:#111}
+.ln{white-space:pre;min-height:24px}
+.day{height:30px;border:0;border-radius:15px;background:transparent;font:500 12.5px Inter,sans-serif;color:#2A2F38;cursor:pointer;padding:0}
+.day:hover{background:#ECEEF2}
+.chip{height:26px;padding:0 10px;border:1px solid #DDE1E7;border-radius:13px;background:#fff;font:500 12px Inter,sans-serif;color:#2A2F38;cursor:pointer}
+.chip:hover{border-color:#1F6FEB;color:#1A5BC4}
+</style>
+</head>
+<body>
+<div style="width: 100%; min-height: 900px; box-sizing: border-box; display: flex; flex-direction: column; background: #FFFFFF; font-family: Inter, system-ui, sans-serif; color: #111111; overflow: hidden">
+
+<header style="height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 14px 0 18px; border-bottom: 1px solid #E4E7EC; background: #F6F7F9">
+<div aria-hidden="true" style="display: flex; gap: 8px">
+<span style="width: 12px; height: 12px; border-radius: 6px; background: #FF5F57"></span>
+<span style="width: 12px; height: 12px; border-radius: 6px; background: #FEBC2E"></span>
+<span style="width: 12px; height: 12px; border-radius: 6px; background: #28C840"></span>
+</div>
+<div style="font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 24px; letter-spacing: -0.08em; line-height: 1; margin-left: 10px; white-space: nowrap" aria-label="Note62">N<span style="display: inline-block; position: relative; z-index: 1; width: 0.5em; height: 0.5em; border-radius: 50%; background: #1F6FEB; margin: 0 -0.105em 0 -0.035em"></span>te62</div>
+<button class="ib" aria-label="Skrýt postranní panel"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+<div style="display: flex; gap: 2px; margin-left: 24px">
+<button class="ib" aria-label="Zpět"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+<button class="ib" aria-label="Vpřed"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+</div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5B6270; white-space: nowrap">Projects <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg> <strong style="color: #111111; font-weight: 600">app Zahrada</strong></div>
+<div style="flex: 1"></div>
+<label style="display: flex; align-items: center; gap: 8px; width: 240px; height: 32px; padding: 0 10px; box-sizing: border-box; border: 1px solid #DDE1E7; border-radius: 9px; background: #FFFFFF; color: #5B6270; font-size: 13px">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+<input type="search" placeholder="Hledat v trezoru" aria-label="Hledat v trezoru" style="flex: 1; min-width: 0; border: 0; outline: 0; font: 13px Inter, sans-serif; color: #111; background: transparent">
+<span style="font-size: 11.5px; border: 1px solid #DDE1E7; border-radius: 5px; padding: 1px 5px">⌘K</span>
+</label>
+<div style="flex: 1"></div>
+<div role="group" aria-label="Režim zobrazení" style="display: flex; padding: 3px; border-radius: 9px; background: #E9ECF1">
+<button style="height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(17,17,17,0.12); font: 600 12.5px Inter, sans-serif; color: #111">Editor</button>
+<button style="height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; font: 500 12.5px Inter, sans-serif; color: #4B5260">Náhled</button>
+<button style="height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; font: 500 12.5px Inter, sans-serif; color: #4B5260">Vedle sebe</button>
+</div>
+<div style="display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 15px; background: #EAF7EE; color: #1E6B3A; font-size: 12.5px; font-weight: 500; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 4px; background: #22A355"></span>Synchronizováno</div>
+<button aria-label="Panel agenta" aria-pressed="true" style="display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: #1F6FEB; color: #FFFFFF; font: 600 13px Inter, sans-serif; cursor: pointer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Agent</button>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; align-items: stretch">
+
+<nav aria-label="Trezor" style="flex: 1 1 248px; max-width: 280px; box-sizing: border-box; padding: 14px 10px; background: #F6F7F9; border-right: 1px solid #E4E7EC; display: flex; flex-direction: column; gap: 18px">
+<button style="display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border: 1px solid #E4E7EC; border-radius: 9px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #111; cursor: pointer; text-align: left">
+<span style="width: 22px; height: 22px; border-radius: 6px; background: #111111; color: #FFFFFF; font-size: 11px; display: inline-flex; align-items: center; justify-content: center">U</span>
+<span style="flex: 1">Ukázkový vault</span>
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5B6270" stroke-width="2" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+</button>
+<div>
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6270; padding: 0 10px 6px">Pohledy</div>
+<a class="row" href="#"><span style="width: 8px; height: 8px; border-radius: 4px; background: #1F6FEB"></span><span style="flex: 1">Dnes</span><span style="font-size: 12px; color: #5B6270">3</span></a>
+<a class="row" href="#"><span style="width: 8px; height: 8px; border-radius: 4px; background: #D94A38"></span><span style="flex: 1">Po termínu</span><span style="font-size: 12px; color: #B2382A; font-weight: 600">1</span></a>
+<a class="row" href="#"><span style="width: 8px; height: 8px; border-radius: 4px; border: 2px solid #1F6FEB; box-sizing: border-box; background: linear-gradient(90deg, #1F6FEB 50%, transparent 50%)"></span><span style="flex: 1">Rozpracované</span><span style="font-size: 12px; color: #5B6270">2</span></a>
+<a class="row" href="#"><span style="width: 8px; height: 8px; border-radius: 4px; border: 2px solid #9AA1AD; box-sizing: border-box"></span><span style="flex: 1">Nadcházející</span><span style="font-size: 12px; color: #5B6270">7</span></a>
+</div>
+<div>
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6270; padding: 0 10px 6px">Poznámky</div>
+<a class="row" href="#"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5B6270" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Inbox</a>
+<a class="row" href="#"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5B6270" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>Projects</a>
+<div style="padding-left: 18px; display: flex; flex-direction: column">
+<a class="row" href="#">app Kolo</a>
+<a class="row" href="#" aria-current="page" style="background: #E8F0FE; color: #0F3F8C; font-weight: 600"><span style="width: 7px; height: 7px; border-radius: 4px; background: #1F6FEB"></span>app Zahrada</a>
+<a class="row" href="#">app Rekonstrukce</a>
+<a class="row" href="#">web Včelín</a>
+<a class="row" href="#" style="color: #5B6270"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>attachments</a>
+</div>
+<a class="row" href="#"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5B6270" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Areas</a>
+<a class="row" href="#"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5B6270" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Wiki</a>
+<a class="row" href="#"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5B6270" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Journal</a>
+</div>
+<div style="flex: 1"></div>
+<button class="row" style="border: 0; background: transparent; cursor: pointer; font-family: Inter, sans-serif; color: #4B5260"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nová poznámka<span style="margin-left: auto; font-size: 11.5px; color: #5B6270">⌘N</span></button>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; position: relative">
+<div style="display: flex; align-items: flex-end; height: 38px; padding: 0 16px; gap: 2px; border-bottom: 1px solid #E4E7EC; background: #FBFBFC">
+<div style="display: flex; align-items: center; gap: 8px; height: 31px; padding: 0 12px; border: 1px solid #E4E7EC; border-bottom: 0; border-radius: 8px 8px 0 0; background: #FFFFFF; font-size: 12.5px; font-weight: 600; margin-bottom: -1px"><span style="width: 6px; height: 6px; border-radius: 3px; background: #1F6FEB"></span>app Zahrada</div>
+<div style="display: flex; align-items: center; height: 31px; padding: 0 12px; font-size: 12.5px; color: #5B6270">AGENTS.md</div>
+<div style="display: flex; align-items: center; height: 31px; padding: 0 12px; font-size: 12.5px; color: #5B6270">Týdenní revize 2026-12-04</div>
+</div>
+<div style="flex: 1; padding: 28px 48px 24px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13.5px; line-height: 24px; color: #1F2329; overflow: hidden">
+<div class="ln" style="color: #6B7280">---</div>
+<div class="ln" style="color: #6B7280"><span style="color: #7A4FC9">type</span>: project</div>
+<div class="ln" style="color: #6B7280"><span style="color: #7A4FC9">status</span>: active</div>
+<div class="ln" style="color: #6B7280"><span style="color: #7A4FC9">area</span>: [<span style="color: #1A5BC4">"[[Domov]]"</span>]</div>
+<div class="ln" style="color: #6B7280">---</div>
+<div class="ln"> </div>
+<div class="ln" style="font-weight: 600; font-size: 15px"><span style="color: #9AA1AD">## </span>Úkoly</div>
+<div class="ln"> </div>
+<div class="ln" style="color: #8A919C; text-decoration: line-through">- [x] Objednat semínka rajčat  done:2026-12-10</div>
+<div class="ln"><span style="color: #9AA1AD">- </span><span style="color: #1F6FEB; font-weight: 600">[@]</span> Postavit pařeniště  <span style="background: #E8F0FE; color: #1A5BC4; border-radius: 5px; padding: 2px 6px">@2026-12-12</span>  <span style="color: #C2410C; font-weight: 600">!!</span></div>
+<div class="ln"><span style="color: #9AA1AD">- [ ]</span> Zjistit cenu hnojiva  <span style="background: #E8F0FE; color: #1A5BC4; border-radius: 5px; padding: 2px 6px">@2026-12-15 18:00</span></div>
+<div class="ln"><span style="color: #9AA1AD">- [ ]</span> Naplánovat záhony na jaro  <span style="background: #E8F0FE; color: #1A5BC4; border-radius: 5px; padding: 2px 6px; box-shadow: 0 0 0 2px #1F6FEB">@2026-12-11 09:30</span><span aria-hidden="true" style="display: inline-block; width: 2px; height: 17px; background: #1F6FEB; vertical-align: -3px; margin-left: 1px"></span></div>
+<div class="ln"><span style="color: #9AA1AD">- [ ]</span> Rozhodnout o zavlažování  <span style="color: #C2410C; font-weight: 600">!!!</span>  <span style="color: #7A4FC9">#zahrada</span></div>
+<div class="ln"> </div>
+<div class="ln" style="font-weight: 600; font-size: 15px"><span style="color: #9AA1AD">## </span>Notes</div>
+<div class="ln"> </div>
+<div class="ln">Původní plán: <span style="color: #1A5BC4">[[Zahrada — základní plán]]</span></div>
+<div class="ln"><span style="color: #1F6FEB">&gt; [!warning]</span> <span style="font-weight: 600">Mráz</span></div>
+<div class="ln"><span style="color: #1F6FEB">&gt;</span> Sazenice nechat do března v zimní zahradě.</div>
+</div>
+
+<div role="dialog" aria-label="Výběr data a času" style="position: absolute; top: 362px; left: 400px; width: 292px; box-sizing: border-box; padding: 14px; border: 1px solid #E4E7EC; border-radius: 14px; background: #FFFFFF; box-shadow: 0 18px 40px rgba(17,24,39,0.16), 0 2px 6px rgba(17,24,39,0.08); font-family: Inter, sans-serif">
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px">
+<button class="chip">Dnes</button><button class="chip">Zítra</button><button class="chip">Příští týden</button><button class="chip">Bez času</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px">
+<strong style="font-size: 13.5px">Prosinec 2026</strong>
+<div style="display: flex"><button class="ib" aria-label="Předchozí měsíc" style="width: 26px; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button class="ib" aria-label="Další měsíc" style="width: 26px; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; font-size: 11px; font-weight: 600; color: #5B6270; margin-bottom: 2px">
+<span>Po</span><span>Út</span><span>St</span><span>Čt</span><span>Pá</span><span>So</span><span>Ne</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px">
+<span></span><button class="day">1</button><button class="day">2</button><button class="day">3</button><button class="day">4</button><button class="day">5</button><button class="day">6</button><button class="day">7</button><button class="day">8</button><button class="day">9</button><button class="day" style="box-shadow: inset 0 0 0 1.5px #1F6FEB; color: #1A5BC4; font-weight: 700">10</button><button class="day" aria-pressed="true" style="background: #1F6FEB; color: #FFFFFF; font-weight: 700">11</button><button class="day">12</button><button class="day">13</button><button class="day">14</button><button class="day">15</button><button class="day">16</button><button class="day">17</button><button class="day">18</button><button class="day">19</button><button class="day">20</button><button class="day">21</button><button class="day">22</button><button class="day">23</button><button class="day">24</button><button class="day">25</button><button class="day">26</button><button class="day">27</button><button class="day">28</button><button class="day">29</button><button class="day">30</button><button class="day">31</button><span></span><span></span><span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #EEF0F3">
+<label style="display: flex; align-items: center; gap: 8px; flex: 1; font-size: 12.5px; color: #5B6270">Čas
+<input value="09:30" aria-label="Čas" style="width: 64px; height: 30px; box-sizing: border-box; border: 1px solid #DDE1E7; border-radius: 7px; text-align: center; font: 600 13px 'JetBrains Mono', monospace; color: #111">
+</label>
+<button style="height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: #1F6FEB; color: #FFFFFF; font: 600 12.5px Inter, sans-serif; cursor: pointer">Vložit ↵</button>
+</div>
+</div>
+
+<footer style="height: 30px; display: flex; align-items: center; gap: 18px; padding: 0 18px; border-top: 1px solid #E4E7EC; font-size: 11.5px; color: #5B6270">
+<span>Markdown</span><span>412 slov</span><span>ř. 12, sl. 49</span><span style="flex: 1"></span><span>Uloženo</span>
+</footer>
+</main>
+
+<aside aria-label="Agent" style="flex: 1 1 320px; max-width: 380px; box-sizing: border-box; border-left: 1px solid #E4E7EC; background: #FBFBFC; display: flex; flex-direction: column">
+<div style="height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid #E4E7EC">
+<button style="display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid #E4E7EC; border-radius: 8px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #111; cursor: pointer"><span style="width: 8px; height: 8px; border-radius: 4px; background: #1F6FEB"></span>Claude Code<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5B6270" stroke-width="2" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+<span style="font-size: 12px; color: #5B6270">ACP · lokálně</span>
+<span style="flex: 1"></span>
+<button class="ib" aria-label="Nová konverzace"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+<div style="flex: 1; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; font-size: 13.5px; line-height: 1.5">
+<div style="align-self: flex-end; max-width: 86%; padding: 10px 13px; border-radius: 14px 14px 4px 14px; background: #111111; color: #FFFFFF">Projdi úkoly v app Zahrada a doplň termín tam, kde chybí.</div>
+<div style="display: flex; gap: 10px">
+<span aria-hidden="true" style="flex-shrink: 0; width: 24px; height: 24px; border-radius: 12px; background: #E8F0FE; display: inline-flex; align-items: center; justify-content: center"><span style="width: 10px; height: 10px; border-radius: 5px; background: #1F6FEB"></span></span>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="font-size: 12px; color: #5B6270">Přečteno: app Zahrada.md, AGENTS.md</div>
+<div>Bez termínu je jeden úkol. Navrhuju ho naplánovat na neděli, protože do té doby musí být rozhodnuto.</div>
+<div style="border: 1px solid #E4E7EC; border-radius: 12px; background: #FFFFFF; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid #EEF0F3; font-size: 12.5px; font-weight: 600"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1F6FEB" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Návrh úpravy · app Zahrada.md</div>
+<div style="padding: 8px 0; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; line-height: 20px">
+<div style="padding: 0 12px; background: #FDECEC; color: #9B1C1C; white-space: pre-wrap">- - [ ] Rozhodnout o zavlažování !!! #zahrada</div>
+<div style="padding: 0 12px; background: #E9F7EE; color: #1E6B3A; white-space: pre-wrap">+ - [ ] Rozhodnout o zavlažování !!! #zahrada @2026-12-14</div>
+</div>
+<div style="display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #EEF0F3">
+<button style="flex: 1; height: 32px; border: 1px solid #DDE1E7; border-radius: 8px; background: #FFFFFF; font: 600 12.5px Inter, sans-serif; color: #2A2F38; cursor: pointer">Zamítnout</button>
+<button style="flex: 1; height: 32px; border: 0; border-radius: 8px; background: #1F6FEB; font: 600 12.5px Inter, sans-serif; color: #FFFFFF; cursor: pointer">Schválit zápis</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div style="padding: 12px 16px 16px">
+<div style="border: 1px solid #DDE1E7; border-radius: 14px; background: #FFFFFF; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px">
+<span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 11px; background: #E8F0FE; color: #1A5BC4; font-size: 11.5px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 3px; background: #1F6FEB"></span>app Zahrada.md</span>
+<label style="display: flex; align-items: flex-end; gap: 8px">
+<textarea rows="2" placeholder="Zeptej se agenta…" aria-label="Zpráva agentovi" style="flex: 1; resize: none; border: 0; outline: 0; font: 13.5px/1.5 Inter, sans-serif; color: #111"></textarea>
+<button aria-label="Odeslat" style="width: 32px; height: 32px; border: 0; border-radius: 16px; background: #1F6FEB; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+</label>
+</div>
+</div>
+</aside>
+
+</div>
+</div>
+</body>
+</html>

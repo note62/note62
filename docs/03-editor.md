@@ -22,16 +22,16 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 
 | Prvek | Vzhled |
 | --- | --- |
-| Nadpisy | tučně, velikost podle úrovně (H1 1,4×, H2 1,25×, H3 1,1×), značky `#` šedé |
+| Nadpisy | tučně, velikost podle úrovně (H1 1,3×, H2 1,11×, H3 1,05×), barva běžného textu (ne akcentová), značky `#` šedé |
 | `**tučně**`, `*kurzíva*`, `~~přeškrtnutí~~`, `==zvýraznění==` | styl aplikovaný na text, značky šedé |
-| `[[odkaz]]` | akcentová barva, nevyřešený odkaz čárkovaně podtržený, nejednoznačný oranžově |
-| `#tag` | barevný chip s jemným pozadím |
-| `@2026-12-11 09:30` | chip s ikonou kalendáře, po termínu červený, dnes oranžový |
+| `[[odkaz]]` | celý odkaz včetně závorek v barvě odkazu, nevyřešený odkaz čárkovaně podtržený, nejednoznačný oranžově |
+| `#tag` | fialový text (chip bez pozadí) |
+| `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený, dnes oranžový |
 | `!`, `!!`, `!!!` | oranžová až červená |
-| `- [ ]`, `- [@]`, `- [x]`, `- [-]` | klikací kroužek; hotový a zrušený úkol šedý, zrušený přeškrtnutý |
-| callout `> [!warning]` | barevný levý pruh podle typu |
-| kód | monospace s jemným pozadím |
-| frontmatter | šedé pozadí, klíče a hodnoty YAML |
+| `- [ ]`, `- [@]`, `- [x]`, `- [-]` | klikací kroužek; hotový a zrušený úkol šedý a přeškrtnutý |
+| callout `> [!warning]` | značka `[!warning]` a `>` v akcentové barvě, text běžný |
+| kód | monospace, blok bez pozadí; inline kód s jemným pozadím |
+| frontmatter | bez pozadí, šedé hodnoty, klíče fialově |
 | `%% komentář %%` | šedě kurzívou |
 
 ## Chování kláves

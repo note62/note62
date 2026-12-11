@@ -17,6 +17,10 @@ import ViewsKit
 struct Note62App: App {
     @State private var appearance = AppearanceSetup.makeModel()
 
+    init() {
+        BundledFonts.register()
+    }
+
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
             RootView()
