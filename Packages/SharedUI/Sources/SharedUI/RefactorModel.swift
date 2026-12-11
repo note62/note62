@@ -32,6 +32,8 @@ public final class RefactorModel: Identifiable {
     /// The folder of a move (`""` is the vault itself).
     public var destinationFolder = ""
     public private(set) var phase: Phase = .input
+    /// The plan is made as soon as the dialog shows (a drop has chosen the folder already).
+    public var autoSubmit = false
 
     @ObservationIgnored private weak var session: VaultSession?
 
@@ -44,6 +46,9 @@ public final class RefactorModel: Identifiable {
         let item = session.root.item(at: path)
         name = item?.displayName ?? VaultPath.name(of: path)
     }
+
+    /// The name of the item as the tree shows it.
+    public var displayName: String { session?.root.item(at: path)?.displayName ?? VaultPath.name(of: path) }
 
     /// What the item is: the dialog says "note", "folder" or "file".
     public var itemKind: TreeItem.Kind { session?.root.item(at: path)?.kind ?? .note }

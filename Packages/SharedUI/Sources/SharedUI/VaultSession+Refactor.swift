@@ -154,6 +154,11 @@ extension VaultSession {
         return outcome
     }
 
+    /// The bar that offers the undo is closed; the operation stays as it is.
+    public func dismissLastRefactor() {
+        lastRefactor = nil
+    }
+
     /// ⌘Z of a rename or a move: the notes get their old text and the files move back. Refuses when a note was
     /// edited since.
     public func undoLastRefactor() async throws {
@@ -251,6 +256,15 @@ extension VaultSession {
         else { return nil }
         let model = RefactorModel(session: self, path: path, kind: .move)
         model.destinationFolder = folder
+        model.autoSubmit = true
+        return model
+    }
+
+    /// The dialog of a move whose folder the user chooses (it starts at the folder the item is in).
+    public func moveChooser(for path: String) -> RefactorModel? {
+        guard let item = root.item(at: path), !path.isEmpty, !item.isLocked else { return nil }
+        let model = RefactorModel(session: self, path: path, kind: .move)
+        model.destinationFolder = VaultPath.parent(of: path)
         return model
     }
 
