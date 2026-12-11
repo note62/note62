@@ -313,7 +313,8 @@ public final class EditorSession {
     public func dateContext(at caret: Int, typingOnly: Bool = false) -> DatePickContext? {
         guard let buffer else { return nil }
         let text = buffer.text as NSString
-        return typingOnly ? DatePicking.typingContext(in: text, caret: caret) : DatePicking.context(in: text, caret: caret)
+        return typingOnly
+            ? DatePicking.typingContext(in: text, caret: caret) : DatePicking.context(in: text, caret: caret)
     }
 
     /// Puts the chosen date, time and recurrence into the text as one edit (one step of undo); the caret goes

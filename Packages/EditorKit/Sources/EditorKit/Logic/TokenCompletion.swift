@@ -37,7 +37,8 @@ public enum TokenCompletion {
         guard caret >= 0, caret <= text.length else { return nil }
         let parts = text.lineParts(at: caret)
         guard caret >= parts.content.location, caret <= NSMaxRange(parts.content) else { return nil }
-        let before = text.substring(with: NSRange(location: parts.content.location, length: caret - parts.content.location))
+        let before = text.substring(
+            with: NSRange(location: parts.content.location, length: caret - parts.content.location))
         return recurrenceContext(line: text.substring(with: parts.content), before: before, caret: caret, text: text)
             ?? tagContext(before: before, caret: caret, text: text, lineStart: parts.content.location)
     }

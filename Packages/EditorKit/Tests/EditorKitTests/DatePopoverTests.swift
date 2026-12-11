@@ -156,7 +156,9 @@ private func undo(_ controller: EditorController) {
 
     @Test func tagSuggestionsComeFromTheProviderAndKeysSelect() async throws {
         let (controller, session) = makeController("note ")
-        session.tagProvider = { [EditorTag(name: "projekty/note62", count: 3), EditorTag(name: "projekty/dum", count: 5)] }
+        session.tagProvider = {
+            [EditorTag(name: "projekty/note62", count: 3), EditorTag(name: "projekty/dum", count: 5)]
+        }
         await type(controller, "#proj")
         let list = try #require(controller.popup)
         #expect(list.model.suggestions.map(\.insertText) == ["projekty", "projekty/dum", "projekty/note62"])

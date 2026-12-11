@@ -85,7 +85,9 @@ private func split(_ marked: String) -> (NSString, Int) {
     }
 
     @Test func noPopoverForOtherAtSigns() {
-        for marked in ["mail me@exa‸", "- [ ] napsat @petrovi‸", "- [ ] @zítra‸ x".replacingOccurrences(of: "‸ x", with: "x‸")] {
+        for marked in [
+            "mail me@exa‸", "- [ ] napsat @petrovi‸", "- [ ] @zítra‸ x".replacingOccurrences(of: "‸ x", with: "x‸"),
+        ] {
             let (text, caret) = split(marked)
             #expect(DatePicking.typingContext(in: text, caret: caret) == nil, "\(marked)")
         }
@@ -116,7 +118,9 @@ private func split(_ marked: String) -> (NSString, Int) {
 @Suite struct DateEditTests {
     private func apply(_ marked: String, _ value: DatePickerValue, typing: Bool = true) throws -> String {
         let (text, caret) = split(marked)
-        let context = try #require(typing ? DatePicking.typingContext(in: text, caret: caret) : DatePicking.existingContext(in: text, at: caret))
+        let context = try #require(
+            typing
+                ? DatePicking.typingContext(in: text, caret: caret) : DatePicking.existingContext(in: text, at: caret))
         let edit = try #require(DatePicking.edit(applying: value, in: context, text: text))
         return Marked(text: edit.applying(to: text as String), selection: edit.selection).rendered(caret: "‸")
     }

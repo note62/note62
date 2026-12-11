@@ -24,7 +24,9 @@ final class DatePopupModel {
     }
 
     /// An empty field is "no time"; text that is not a time blocks the insertion.
-    var isTimeValid: Bool { timeText.trimmingCharacters(in: .whitespaces).isEmpty || DatePicking.parseTime(timeText) != nil }
+    var isTimeValid: Bool {
+        timeText.trimmingCharacters(in: .whitespaces).isEmpty || DatePicking.parseTime(timeText) != nil
+    }
 
     func move(days: Int) {
         if let date = value.date.adding(days: days) { value.date = date }
@@ -128,8 +130,12 @@ private struct DatePopover: View {
                 .frame(maxWidth: .infinity)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
                 ForEach(Self.choices, id: \.0) { choice, title in
-                    Button { model.choose(choice) } label: { Text(title, bundle: .module).frame(maxWidth: .infinity) }
-                        .controlSize(.small)
+                    Button {
+                        model.choose(choice)
+                    } label: {
+                        Text(title, bundle: .module).frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.small)
                 }
             }
             HStack {
@@ -148,10 +154,15 @@ private struct DatePopover: View {
                     Spacer(minLength: 4)
                     Text("date.repeat", bundle: .module).font(.caption).foregroundStyle(.secondary)
                     Picker(selection: $model.value.recurrence) {
-                        ForEach(Array(DatePicking.recurrenceChoices(current: model.value.recurrence).enumerated()), id: \.offset) {
+                        ForEach(
+                            Array(DatePicking.recurrenceChoices(current: model.value.recurrence).enumerated()),
+                            id: \.offset
+                        ) {
                             Text(Self.title(of: $0.element)).tag($0.element)
                         }
-                    } label: { EmptyView() }
+                    } label: {
+                        EmptyView()
+                    }
                     .labelsHidden()
                     .fixedSize()
                     .controlSize(.small)

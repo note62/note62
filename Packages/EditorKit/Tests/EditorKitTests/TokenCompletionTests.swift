@@ -69,7 +69,8 @@ private func inserts(_ suggestions: [LinkSuggestion]) -> [String] { suggestions.
     }
 
     @Test func numberOffersUnits() {
-        #expect(inserts(TokenCompletion.recurrenceSuggestions(query: "3")) == ["3 days", "3 weeks", "3 months", "3 years"])
+        #expect(
+            inserts(TokenCompletion.recurrenceSuggestions(query: "3")) == ["3 days", "3 weeks", "3 months", "3 years"])
         #expect(inserts(TokenCompletion.recurrenceSuggestions(query: "2 w")) == ["2 weeks"])
         #expect(inserts(TokenCompletion.recurrenceSuggestions(query: "1")).first == "1 day")
     }
@@ -108,7 +109,10 @@ private func inserts(_ suggestions: [LinkSuggestion]) -> [String] { suggestions.
     }
 
     @Test func nestedTagsAreOfferedLevelByLevel() {
-        #expect(inserts(TokenCompletion.tagSuggestions(query: "pro", tags: tags)) == ["projekty", "projekty/dum", "projekty/note62"])
+        #expect(
+            inserts(TokenCompletion.tagSuggestions(query: "pro", tags: tags)) == [
+                "projekty", "projekty/dum", "projekty/note62",
+            ])
         #expect(inserts(TokenCompletion.tagSuggestions(query: "projekty/n", tags: tags)) == ["projekty/note62"])
         #expect(inserts(TokenCompletion.tagSuggestions(query: "note", tags: tags)) == ["projekty/note62"])
     }

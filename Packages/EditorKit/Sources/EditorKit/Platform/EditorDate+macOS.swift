@@ -48,7 +48,8 @@ extension EditorController {
         var caretRect = NSRect(x: textView.textContainerInset.width, y: 0, width: 1, height: 16)
         if let window = textView.window {
             var actual = NSRange()
-            let screen = textView.firstRect(forCharacterRange: NSRange(location: caret, length: 0), actualRange: &actual)
+            let screen = textView.firstRect(
+                forCharacterRange: NSRange(location: caret, length: 0), actualRange: &actual)
             caretRect = textView.convert(window.convertFromScreen(screen), from: nil)
         }
         let visible = textView.visibleRect

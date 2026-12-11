@@ -54,9 +54,8 @@ final class EditorTextView: NSTextView {
         let index = characterIndexForInsertion(at: point)
         if flags.contains(.command), linkClickHandler?(index, flags.contains(.option)) == true { return }
         super.mouseDown(with: event)
-        if flags.intersection([.command, .shift, .option, .control]).isEmpty, event.clickCount == 1, isEditable,
-            selectedRange().length == 0
-        {
+        let plain = flags.isDisjoint(with: [.command, .shift, .option, .control])
+        if plain, event.clickCount == 1, isEditable, selectedRange().length == 0 {
             plainClickHandler?(selectedRange().location)
         }
     }
