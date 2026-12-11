@@ -142,15 +142,17 @@ public final class TaskNotificationService {
     }
 
     private func plan() async {
-        guard !sessions.isEmpty else { return }
         guard preferences.enabled else {
-            if handedOver || !scheduled.isEmpty {
+            // Switching off removes what is planned, also when no vault is open (the last window was closed) and
+            // when the app starts with the switch off (what an earlier run left is removed once).
+            if !handedOver || !scheduled.isEmpty {
                 await center.replacePending(with: [])
                 handedOver = true
                 scheduled = []
             }
             return
         }
+        guard !sessions.isEmpty else { return }
         // While an index is still being built it knows only part of the tasks: the old plan stays.
         let open = Array(sessions.values)
         guard open.allSatisfy({ $0.indexState == .ready }) else { return }
@@ -238,13 +240,15 @@ public final class TaskNotificationService {
     /// Does what the response asks for. Returns when the note is written (or when nothing was changed).
     public func perform(_ response: TaskNotificationResponse, in session: VaultSession) async {
         // The task may have moved or the note been renamed since the notification was planned: the index knows.
+        // Only the place comes from the index: the line that was shown in the notification stays the one the action
+        // looks for, so a task that was edited since (a new due date, done in the editor) is not changed by a
+        // notification that no longer describes it.
         var path = response.notePath
         var line = response.line
-        var source = response.source
+        let source = response.source
         if let found = try? await session.index?.task(id: response.taskID) {
             path = found.notePath
             line = found.line
-            source = found.task.source
         }
         switch response.kind {
         case .open:
@@ -253,12 +257,18 @@ public final class TaskNotificationService {
             guard !LockedNoteName.isLocked(VaultPath.name(of: path)) else { return }
             lastActionFailure = nil
             if let open = session.openNote, VaultPath.normalized(open.path) == VaultPath.normalized(path) {
-                // What was typed in the editor goes to the file first; the editor takes the change back.
-                open.flushNow()
+                // What was typed in the editor goes to the file first; the editor takes the change back. When it
+                // cannot be written (a conflict nobody settled, a failed write) the file is not touched.
+                if open.conflict == nil { open.flushNow() }
+                guard open.conflict == nil, !open.isDirty else {
+                    lastActionFailure = "The note has unsaved changes that could not be written."
+                    return
+                }
             }
             let context = ReminderActionContext(
                 now: now(), timeZone: timeZone(), snooze: TimeInterval(preferences.snoozeMinutes * 60))
             let vault = session.vault
+            let (path, line) = (path, line)
             let outcome = await Task.detached(priority: .userInitiated) { () -> Result<Bool, any Error> in
                 Result {
                     let text = try vault.readNote(at: path)
@@ -271,7 +281,7 @@ public final class TaskNotificationService {
                 }
             }.value
             switch outcome {
-            case .success(true): break
+            case .success(true): await session.handle([.changed(path)])
             case .success(false): lastActionFailure = "The task is no longer where the notification says."
             case .failure(let error): lastActionFailure = (error as NSError).localizedDescription
             }

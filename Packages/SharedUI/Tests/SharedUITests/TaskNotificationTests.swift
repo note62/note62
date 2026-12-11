@@ -149,6 +149,16 @@ private final class Harness {
         #expect(harness.center.pending.count == 1)
     }
 
+    @Test func switchingOffClearsThePlanAlsoWhenNoVaultIsOpen() async throws {
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        await harness.plan()
+        harness.service.detach(harness.session)
+        harness.service.preferences.enabled = false
+        await harness.service.replan()
+        #expect(harness.center.pending.isEmpty)
+    }
+
     @Test func theDefaultTimeAndTheSwitchForTasksWithoutTimeAreUsed() async throws {
         let harness = try await Harness(["A.md": "- [ ] pay @2026-12-12\n- [ ] call @2026-12-12 10:00\n"])
         defer { harness.stop() }
@@ -323,6 +333,59 @@ private final class Harness {
         try harness.folder.write("A.md", "- [ ] something else\n")
         await harness.service.perform(reply, in: harness.session)
         #expect(try harness.read("A.md") == "- [ ] something else\n")
+    }
+
+    @Test func aNotificationThatNoLongerDescribesTheTaskChangesNothing() async throws {
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .action(.snooze), text: "call")
+        try harness.folder.write("A.md", "- [ ] call @2026-12-20 10:00\n")
+        let session = harness.session
+        // The index knows the edited task under the same identity.
+        var current: String?
+        for _ in 0..<200 where current != "- [ ] call @2026-12-20 10:00" {
+            try await Task.sleep(for: .milliseconds(30))
+            current = try await session.index?.task(id: reply.taskID)?.task.source
+        }
+        #expect(current == "- [ ] call @2026-12-20 10:00")
+        await harness.service.perform(reply, in: session)
+        #expect(try harness.read("A.md") == "- [ ] call @2026-12-20 10:00\n")
+    }
+
+    @Test func typedTextOfTheOpenNoteIsKeptWhenAButtonChangesTheTask() async throws {
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .action(.done), text: "call")
+        harness.session.open("A.md")
+        #expect(await eventually { harness.session.openNote?.path == "A.md" })
+        let note = try #require(harness.session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("typed\n", in: note)
+        #expect(note.isDirty)
+        await harness.service.perform(reply, in: harness.session)
+        #expect(try harness.read("A.md") == "- [x] call @2026-12-11 14:30 done:2026-12-11\ntyped\n")
+    }
+
+    @Test func aButtonDoesNotTouchANoteWithAnUnsettledConflict() async throws {
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .action(.done), text: "call")
+        harness.session.open("A.md")
+        #expect(await eventually { harness.session.openNote?.path == "A.md" })
+        let note = try #require(harness.session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("typed\n", in: note)
+        note.editor.externalChange("- [ ] call @2026-12-11 14:30\nelsewhere\n")
+        #expect(note.conflict != nil)
+        try harness.folder.write("A.md", "- [ ] call @2026-12-11 14:30\nelsewhere\n")
+        await harness.service.perform(reply, in: harness.session)
+        #expect(try harness.read("A.md") == "- [ ] call @2026-12-11 14:30\nelsewhere\n")
+        #expect(harness.service.lastActionFailure != nil)
     }
 
     @Test func aClickOpensTheNoteAtTheTask() async throws {

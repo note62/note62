@@ -99,7 +99,7 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
   - **Hotovo:** `[x]` a `done:` s dneškem; opakovaný úkol dostane další výskyt (viz Opakování).
   - **Odložit:** termín se posune na teď + délka odložení (datum i čas, po půlnoci i datum). U opakovaného úkolu se tím posune jen tento výskyt, další se počítají od nového termínu.
   - **Zítra:** datum termínu je zítřejší den v pásmu zařízení, čas se nemění (úkol bez času zůstane bez času).
-  - Úkol se hledá podle řádku z notifikace. Když se poznámka mezitím změnila, vezme se jediný otevřený úkol s přesně stejným řádkem; jinak se nic nezmění (nikdy se nesáhne na jiný úkol). Neuložený text v editoru se před akcí zapíše do souboru. Úkol v zamčené poznámce akce nemění.
+  - Úkol se hledá podle řádku z notifikace. Když se poznámka mezitím změnila, vezme se jediný otevřený úkol s přesně stejným řádkem; jinak se nic nezmění (nikdy se nesáhne na jiný úkol). Index slouží jen k nalezení poznámky a řádku (přesun, přejmenování); řádek úkolu se porovnává s tím z notifikace, takže upravený úkol akce nezmění. Neuložený text v editoru se před akcí zapíše do souboru; nejde-li zapsat (nevyřešený konflikt), soubor se nezmění. Úkol v zamčené poznámce akce nemění.
   - Klik na notifikaci otevře poznámku na řádku úkolu (podle ID úkolu v indexu, takže najde i přejmenovanou nebo přesunutou poznámku).
 - Duplicitní notifikace na Macu a iPhonu: návrh je nechat obě, protože nevíme, u kterého zařízení uživatel je. Po označení hotovo na jednom zařízení se na druhém doručená notifikace po synchronizaci stáhne (`removeDeliveredNotifications`, při dalším přepočtu plánu).
 - Kritické nebo časově citlivé notifikace (`.timeSensitive`) pro `!!!` – návrh, zatím neděláme.
