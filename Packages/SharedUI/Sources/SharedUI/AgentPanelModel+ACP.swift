@@ -133,6 +133,14 @@ extension AgentPanelModel {
             let run = try await ensureACPRun(turn: turn)
             started = run
             guard turn == generation else { return }
+            if Task.isCancelled {
+                // Stopped while the agent was starting: nothing was sent.
+                append(.notice(.cancelled))
+                await syncProposals()
+                isRunning = false
+                runTask = nil
+                return
+            }
             let prompt = run.client.promptBlocks(text: text, context: context)
             for path in prompt.skipped { append(.skipped(path: path)) }
             let before = run.endedTurns
@@ -159,7 +167,9 @@ extension AgentPanelModel {
     private func waitForTurnEnd(_ run: ACPRun, after count: Int, generation turn: Int) async {
         let deadline = ContinuousClock.now + .seconds(2)
         while run.endedTurns == count, acp.run === run, turn == generation, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
+            // A cancelled task would make `Task.sleep` throw at once and the loop would hold the main actor (and with
+            // it the handler of the very event it waits for), so the pause runs in a task of its own.
+            await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
         }
     }
 
