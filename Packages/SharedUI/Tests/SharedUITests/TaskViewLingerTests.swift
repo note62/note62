@@ -142,4 +142,62 @@ private func settle(_ model: TaskViewModel, until condition: () -> Bool) async -
         model.toggle(try #require(model.sections.first?.rows.first))
         #expect(manual.timers.isEmpty && !model.hasPendingRemovals)
     }
+
+    @Test func undoRestoresTheStateBeforeTheClick() async throws {
+        let folder = try TempFolder()
+        defer { withExtendedLifetime(folder) {} }
+        let day = try today()
+        try folder.write("A.md", "- [@] one @\(day)\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = session.showTaskView(.inProgress)
+        let manual = ManualScheduler()
+        model.scheduler = manual.scheduler
+        await model.reload()
+        model.toggle(try #require(model.sections.first?.rows.first))
+        model.toggle(try #require(model.sections.first?.rows.first))
+        #expect(try session.vault.readNote(at: "A.md") == "- [@] one @\(day)\n")
+        #expect(states(model) == [.inProgress])
+        // The index catches up and the reverted entry is dropped (it is not held until the focus is lost).
+        #expect(await settle(model) { !model.hasLingeringRows && states(model) == [.inProgress] })
+    }
+
+    @Test func filtersApplyToTheHeldRows() async throws {
+        let day = try today()
+        let fixture = try await setUp("- [ ] one @\(day) #a\n- [ ] two @\(day) #b\n")
+        let (session, model) = (fixture.session, fixture.model)
+        defer { session.stop(); withExtendedLifetime(fixture) {} }
+        model.toggle(try #require(model.sections.first?.rows.first))
+        model.tagFilter = "b"
+        #expect(names(model) == ["two"])
+        model.tagFilter = nil
+        #expect(names(model) == ["one", "two"])
+    }
+
+    @Test func anEditAfterTheCompletionDropsTheHeldRow() async throws {
+        let day = try today()
+        let fixture = try await setUp("- [ ] one @\(day)\n- [ ] two @\(day)\n")
+        let (session, model, manual) = (fixture.session, fixture.model, fixture.manual)
+        defer { session.stop(); withExtendedLifetime(fixture) {} }
+        let row = try #require(model.sections.first?.rows.first)
+        model.toggle(row)
+        model.setPriority(.high, of: try #require(model.sections.first?.rows.first))
+        #expect(model.failure == nil)
+        #expect(manual.timers[0].cancelled && !model.hasPendingRemovals)
+        let first = try #require(try session.vault.readNote(at: "A.md").split(separator: "\n").first)
+        #expect(first.hasPrefix("- [x] one") && first.contains("!!!") && first.contains("done:"))
+    }
+
+    @Test func rowsComeBackInTheirOwnOrder() async throws {
+        let day = try today()
+        let fixture = try await setUp("- [ ] A @\(day)\n- [ ] B @\(day)\n- [ ] C @\(day)\n")
+        let (session, model) = (fixture.session, fixture.model)
+        defer { session.stop(); withExtendedLifetime(fixture) {} }
+        model.toggle(try #require(model.sections.first?.rows[1]))
+        model.toggle(try #require(model.sections.first?.rows[0]))
+        #expect(await settle(model) { (try? session.vault.readNote(at: "A.md").contains("- [x] A")) == true })
+        try? await Task.sleep(for: .milliseconds(400))
+        await model.reload()
+        #expect(names(model) == ["A", "B", "C"] && states(model) == [.done, .done, .open])
+    }
 }

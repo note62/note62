@@ -16,7 +16,6 @@ struct LingeringTask {
     /// The row as it is shown: done, or (after a second click) the original one.
     var shown: TaskViewRow
     var isReverted = false
-    var sequence: Int
     var cancel: () -> Void
 }
 
@@ -34,6 +33,9 @@ extension TaskViewModel {
 
     /// Whether the view holds completed tasks that have not left it yet.
     public var hasPendingRemovals: Bool { lingering.values.contains { !$0.isReverted } }
+
+    /// Whether the view holds any row for a task that was completed or reopened here.
+    var hasLingeringRows: Bool { !lingering.isEmpty }
 
     /// Removes the completed tasks that are still shown at once: the view lost focus (another view or note, the
     /// window went to the background).
@@ -64,10 +66,8 @@ extension TaskViewModel {
         done.task.setState(.done, completedOn: day)
         done.isOverdue = false
         let id = row.id
-        lingeringCounter += 1
         lingering[id] = LingeringTask(
             original: row, group: group.kind, sectionIndex: sectionIndex, rowIndex: rowIndex, shown: done,
-            sequence: lingeringCounter,
             cancel: scheduler(Self.lingerDelay) { [weak self] in self?.expire(id) })
         rebuild()
     }
@@ -89,7 +89,10 @@ extension TaskViewModel {
             toggle(entry.original)
             return
         }
-        guard let day = TaskDate(clock(), in: .current), apply(.setState(.open, today: day), to: entry.shown) else {
+        // Back to the state before the click (open or in progress), so that the file and the row agree.
+        guard let day = TaskDate(clock(), in: .current),
+            apply(.setState(entry.original.task.state, today: day), to: entry.shown, keepsLingering: true)
+        else {
             lingering[id] = nil
             rebuild()
             return
@@ -113,8 +116,13 @@ extension TaskViewModel {
                 return lingering[row.id]?.shown ?? row
             }
         }
-        let absent = lingering.values.filter { !present.contains($0.shown.id) }
-        for entry in absent.sorted(by: { $0.sequence < $1.sequence }) {
+        // Only the rows that the filters let through, and in the order of their places (not of the clicks).
+        let passes = Self.matcher(folder: folder, tag: tagFilter, priority: priority)
+        let absent = lingering.values.filter {
+            !present.contains($0.shown.id) && passes($0.shown.notePath, $0.shown.task)
+        }
+        let ordered = absent.sorted { ($0.sectionIndex, $0.rowIndex) < ($1.sectionIndex, $1.rowIndex) }
+        for entry in ordered {
             if let index = result.firstIndex(where: { $0.kind == entry.group }) {
                 result[index].rows.insert(entry.shown, at: min(entry.rowIndex, result[index].rows.count))
             } else {
