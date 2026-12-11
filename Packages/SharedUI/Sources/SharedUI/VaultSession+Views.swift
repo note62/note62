@@ -112,9 +112,9 @@ extension VaultSession {
     /// Shows the saved view `name` in the middle column. Does nothing when it cannot be read.
     public func openSavedView(_ name: String) {
         guard let saved = try? SavedViewStore(vault: vault).load(name: name),
-            case .success(let definition) = saved.parsedDefinition()
+            case .success = saved.parsedDefinition()
         else { return }
-        show(ViewPanelModel(vault: vault, index: index, definition: definition, name: name, now: now))
+        openInTab(.saved(name.precomposedStringWithCanonicalMapping))
     }
 
     /// Shows a new view made from `kind`.
@@ -129,23 +129,16 @@ extension VaultSession {
         case .failure(let error):
             return error
         case .success(let definition):
-            show(ViewPanelModel(vault: vault, index: index, definition: definition, now: now))
+            let id = UUID()
+            draftViews[id] = ViewPanelModel(vault: vault, index: index, definition: definition, now: now)
+            openInTab(.draft(id))
             return nil
         }
     }
 
-    private func show(_ model: ViewPanelModel) {
-        // A note being edited is written before the view takes its place.
-        openNote?.flushNow()
-        openAttachmentPath = nil
-        taskView = nil
-        openView = model
-        selection = nil
-        Task { await model.reload() }
-    }
-
+    /// Closes the tab of the open view.
     public func closeView() {
-        openView = nil
+        if activeTab?.view != nil { closeActiveTab() } else { openView = nil }
     }
 
     func refreshOpenView() {
@@ -181,6 +174,13 @@ extension VaultSession {
         }
         try store.save(SavedView(name: name, definition: model.definition))
         model.didSave(as: name)
+        // The tab of a view that was just saved shows it by its name from now on.
+        if let index = activeTabIndex, tabs[index].view != nil {
+            tabs[index].history.setCurrentView(.saved(name))
+            mergeDuplicateTabs()
+            pruneDrafts()
+            persistWorkspace()
+        }
         refreshSavedViews()
     }
 

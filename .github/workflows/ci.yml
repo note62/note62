@@ -10,6 +10,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 # A new push to a pull request cancels the run of the previous one. Every run on main has its own group (the commit),
 # so none of them is cancelled or replaced while it waits in the queue (a shared group keeps only one waiting run).
@@ -63,7 +64,9 @@ jobs:
   macos:
     name: macOS (build, test, lint)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_macos == 'true') }}
+    # Pull requests run only the Linux job (the macOS runners are scarce); the full macOS build, tests and lint run
+    # on main after the merge and on demand (workflow_dispatch). A break on main is fixed right away.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.run_macos == 'true') }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:

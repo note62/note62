@@ -113,7 +113,8 @@ import VaultKit
         #expect(await ask(setup, "What is open?"))
 
         let kinds = setup.panel.entries.map(\.kind)
-        #expect(kinds.count == 4, "\(kinds)")
+        // Not `#expect`: a failed expectation goes on, and the indices below would crash instead of reporting it.
+        try #require(kinds.count == 4, "\(kinds)")
         #expect(kinds[0] == .user(text: "What is open?", note: nil, selectionCharacters: nil))
         // The plan came twice and is one entry, with the last state.
         #expect(
@@ -504,5 +505,41 @@ extension AgentPanelACPTests {
         }
         #expect(!prompted(agents[0]))
         #expect(prompted(agents[1]))
+    }
+}
+
+// MARK: Order of the events
+
+extension AgentPanelACPTests {
+    /// #126: the turn ends only after the stream has delivered its last update, however late that is. The panel used
+    /// to give up after two seconds, so on a slow machine the turn ended with half of the answer in the transcript.
+    @Test func theTurnWaitsForTheUpdatesStillOnTheirWayThroughTheStream() async throws {
+        final class Gate: @unchecked Sendable {
+            private let lock = NSLock()
+            private var isOpen = false
+            var open: Bool { lock.withLock { isOpen } }
+            func release() { lock.withLock { isOpen = true } }
+        }
+        let setup = try await setup([
+            [.toolCall(id: "t1", title: "Read Garden.md", kind: "read", status: "in_progress"), .text("Done.")]
+        ])
+        defer { finish(setup) }
+        let gate = Gate()
+        // The stream is held back at the text, as if the main actor were busy: `prompt` has returned by then.
+        setup.panel.acpEventGate = { event in
+            guard case .update(_, .agentMessageChunk) = event else { return }
+            while !gate.open { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+        _ = await ask(setup, "Go", wait: false)
+        #expect(await eventually { !self.toolCards(setup.panel).isEmpty })
+        // Longer than the two seconds the panel used to wait for the end of the turn at most.
+        try await Task.sleep(for: .milliseconds(2300))
+        #expect(setup.panel.isRunning)
+        #expect(setup.panel.entries.count == 2)
+        gate.release()
+        #expect(await eventually { !setup.panel.isRunning })
+        let kinds = setup.panel.entries.map(\.kind)
+        try #require(kinds.count == 3, "\(kinds)")
+        #expect(kinds[2] == .assistant(text: "Done."))
     }
 }
