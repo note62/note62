@@ -249,15 +249,15 @@ final class FakeBookmarks: @unchecked Sendable {
     }
 
     /// A big vault (with a welcome note, so it is scanned) takes longer to open than a small one.
-    private func slowFolder() throws -> TempFolder {
+    private func slowFolder() async throws -> TempFolder {
         let folder = try TempFolder()
-        for index in 0..<4000 { try folder.write("Folder \(index % 40)/Note \(index).md", "x") }
+        try await folder.writeMany(4000) { "Folder \($0 % 40)/Note \($0).md" }
         try folder.write(".note62/settings.json", "{\"ignore\": [\"*.md\"]}")
         return folder
     }
 
     @Test func slowerOlderOpenDoesNotOverrideNewerOne() async throws {
-        let slow = try slowFolder()
+        let slow = try await slowFolder()
         let fast = try TempFolder()
         let model = makeModel()
         let first = Task { await model.open(folder: slow.url, createWelcomeNote: true) }
@@ -270,7 +270,7 @@ final class FakeBookmarks: @unchecked Sendable {
     }
 
     @Test func olderOpenSuccessDoesNotHideNewerFailure() async throws {
-        let slow = try slowFolder()
+        let slow = try await slowFolder()
         let missing = try TempFolder()
         let model = makeModel()
         let first = Task { await model.open(folder: slow.url, createWelcomeNote: true) }
