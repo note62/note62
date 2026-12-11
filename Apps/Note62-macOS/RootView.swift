@@ -1,0 +1,103 @@
+import SharedUI
+import SwiftUI
+
+/// Content of one window: the welcome screen until a vault is open, then the three column window.
+struct RootView: View {
+    @State private var model = AppModel(store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() })
+    @State private var agentPanelVisible = false
+
+    var body: some View {
+        Group {
+            switch model.phase {
+            case .welcome:
+                WelcomeView(model: model)
+            case .opening:
+                ProgressView("Opening vault…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .vault(let session):
+                MainWindowView(session: session, model: model, agentPanelVisible: $agentPanelVisible)
+            }
+        }
+        .frame(minWidth: 760, minHeight: 440)
+        .focusedSceneValue(\.appModel, model)
+        .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
+        .alert(
+            OpenFailureText.title(model.failure),
+            isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }),
+            presenting: model.failure
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { failure in
+            Text(OpenFailureText.message(failure))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            model.refreshRecents()
+        }
+        .task { await start() }
+        .onDisappear { model.shutdown() }
+    }
+
+    private func start() async {
+        #if DEBUG
+        DebugScreenshot.scheduleIfRequested()
+        // Automation and screenshots: `-N62OpenVault <folder> [-N62OpenNote <path in vault>] [-N62Agent YES]`.
+        if let folder = UserDefaults.standard.string(forKey: "N62OpenVault") {
+            let started = ContinuousClock.now
+            // Measures how long the main thread was blocked while the vault was loading.
+            let heartbeat = Task { () -> Duration in
+                var longest = Duration.zero
+                var last = ContinuousClock.now
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(10))
+                    longest = max(longest, ContinuousClock.now - last - .milliseconds(10))
+                    last = ContinuousClock.now
+                }
+                return longest
+            }
+            await model.open(
+                folder: URL(fileURLWithPath: folder, isDirectory: true),
+                remember: UserDefaults.standard.bool(forKey: "N62Remember"))
+            if let prefix = UserDefaults.standard.string(forKey: "N62Screenshot") {
+                let elapsed = ContinuousClock.now - started
+                heartbeat.cancel()
+                let stall = await heartbeat.value
+                try? "opened in \(elapsed), longest main thread stall \(stall)\n".write(
+                    toFile: prefix + "-time.txt", atomically: true, encoding: .utf8)
+            }
+            heartbeat.cancel()
+            if let note = UserDefaults.standard.string(forKey: "N62OpenNote") { model.session?.reveal(note) }
+            agentPanelVisible = UserDefaults.standard.bool(forKey: "N62Agent")
+            return
+        }
+        #endif
+        await model.restoreLastVault()
+    }
+}
+
+extension WelcomeNote {
+    /// The sample note of a new vault in the language of the app.
+    static func localized() -> WelcomeNote {
+        WelcomeNote(
+            fileName: String(localized: "welcome.note.fileName"),
+            text: String(localized: "welcome.note.body"))
+    }
+}
+
+enum OpenFailureText {
+    static func title(_ failure: OpenFailure?) -> String {
+        String(localized: "Cannot open vault “\(failure?.vaultName ?? "")”")
+    }
+
+    static func message(_ failure: OpenFailure) -> String {
+        switch failure {
+        case .bookmarkUnresolvable:
+            String(localized: "Note62 no longer has access to this folder. Choose it again with Open Folder.")
+        case .folderMissing:
+            String(localized: "The folder no longer exists or was moved. Choose it again with Open Folder.")
+        case .newerFormat:
+            String(localized: "This vault was created by a newer version of Note62. Update the app to open it.")
+        case .other(_, let message):
+            message
+        }
+    }
+}

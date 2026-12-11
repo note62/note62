@@ -2,10 +2,10 @@
 
 ## Technika
 
-- `WKWebView` s přibaleným JS bundlem (sestavený esbuildem při buildu aplikace, žádné CDN, funguje offline).
+- `WKWebView` s přibaleným JS bundlem (žádné CDN, funguje offline). Zdroj je `Web/`, bundle sestavuje esbuild (`npm run bundle` ve `Web/`) do `Packages/PreviewKit/Sources/PreviewKit/Resources/web` a je součástí repa. `web/bundle-manifest.json` nese hash všech zdrojů a SHA-256 každého souboru: `npm run bundle:check` (běží v CI) selže, když se zdroje změnily a bundle ne, a test balíčku ověří soubory proti manifestu.
 - Obsah se servíruje přes vlastní schéma `note62://` (`WKURLSchemeHandler`):
   - `note62://app/…` – HTML šablona, JS, CSS, písma z balíčku aplikace,
-  - `note62://vault/<cesta>` – přílohy z vaultu (obrázky, PDF), handler kontroluje, že cesta nevede mimo vault.
+  - `note62://vault/<cesta>` – přílohy z vaultu (obrázky, PDF), handler kontroluje, že cesta nevede mimo vault (ani přes symbolický odkaz) a neservíruje skryté soubory a složky (`.note62`, `.git`).
 - Z `file://` by prohlížeč blokoval ES moduly kvůli CORS, proto vlastní schéma.
 - Content Security Policy: jen `note62:` a `data:`, žádné vzdálené zdroje. Obrázky z internetu (`![](https://…)`) se načtou jen po zapnutí v nastavení (návrh: výchozí zapnuto, otevřená otázka).
 
@@ -37,17 +37,23 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 
 ## Aktualizace při psaní
 
-- Swift pošle text do JS s prodlevou 150 ms po poslední úpravě.
-- JS vykreslí HTML a aktualizuje DOM přes morphdom (jen změněné uzly). Posun stránky se nezmění a diagramy, které se nezměnily, zůstanou.
-- Každý blokový element dostane `data-line` z `token.map`. Podle toho funguje synchronizace posunu.
-- **Výkon (prototyp, [ADR 0002](adr/0002-nahled.md)):** běžná poznámka do 100 ms (psaní ~5 ms), ale 1 MB prózy ~280 ms a 1 MB hustých úkolů ~1,8 s na Macu, protože se vždy vykreslí a sanitizuje celý dokument. PreviewKit proto vykresluje **inkrementálně po blocích** (změněné bloky podle `data-line`).
-- **Bezpečnost mostu:** zprávy z JS se přijímají jen z hlavního rámu a nesou revizi dokumentu a cestu poznámky; zpráva ze zastaralého náhledu se zahodí. Všechny hodnoty (řádky, cesty, URL) se validují ve Swiftu. HTML soubory z vaultu se neservírují jako dokument (jen `text/plain`) a odpovědi schématu `note62://` mají CSP se `sandbox`.
+- Swift pošle text do JS s prodlevou 150 ms po poslední úpravě. U delších poznámek (od 2 kB) posílá jen změnu proti textu, který stránka drží (rozsah, vložený text, délka a revize základu); nesouhlasí-li stránka, pošle se celý text.
+- Poznámka se drží jako seznam bloků nejvyšší úrovně (řádky `data-line`, uzly DOM). Úprava se najde porovnáním starého a nového textu (společný začátek a konec), znovu se rozparsuje jen **okno**: od bloku před změnou po první blok, který se po úpravě rozparsuje stejně (stejný začátek a rozsah po posunu o přidané řádky). Blokový parser závisí jen na řádcích od začátku bloku, takže všechny další bloky zůstanou. Okno se vykreslí, sanitizuje a přes morphdom vloží do živého DOM, bloky pod ním jen dostanou posunuté `data-line`. Uzly mimo okno se nemění (zachová se jejich identita, otevřené `<details>`, hotové diagramy).
+- Co není lokální, překreslí všechny bloky, ale jen bloky, jejichž výsledné HTML se liší, se sanitizují a morphují: nadpisy (unikátní `id`, obsah `${toc}`), poznámky pod čarou, definice odkazů `[x]: …`, změna počtu transkluzí (jejich `id` se číslují v dokumentu), změna prostředí (odkazy, vložené poznámky, popisky). Surové HTML, které není samostatné (nezavřený tag by v prohlížeči pohltil další bloky), vykreslí celou poznámku jako jeden kus (jako dřív).
+- Každý blokový element dostane `data-line` z `token.map`. Podle toho funguje synchronizace posunu. Test (`Web/test/incremental.test.js`, náhodné úpravy souborů ze SampleVault a stovky tisíc kroků při delším běhu `PREVIEW_FUZZ_ROUNDS`) ověřuje, že DOM po inkrementálních aktualizacích je stejný jako po plném vykreslení; stejnou kontrolu (`window.note62.verify()`) běží selftest ve skutečném WKWebView.
+- **Výkon (PreviewKit, [ADR 0002](adr/0002-nahled.md) měřil prototyp: 1 MB prózy ~280 ms, hustých úkolů ~1,8 s):** psaní do poznámky o 1 MB (macOS, Apple M1 Max, Release, od textu ve Swiftu po hotové DOM bez 150ms prodlevy): próza medián 4,4 ms (p95 12 ms), nový řádek 4,6 ms, úkoly ze SampleVault 8,6 ms (p95 33 ms), velmi husté úkoly (105 000 prvků) 10 ms (p95 26 ms). Úprava nadpisu (plné překreslení se znovupoužitím shodných bloků) 73 ms u prózy, 470 ms u hustých úkolů a ~1,1 s u spojených poznámek se stejnými nadpisy (číslování duplicitních `id`). První vykreslení 1 MB: 0,5 s próza, 1–2 s úkoly. Rozdíl proti prototypu je zejména v tom, že se neparsuje, nesanitizuje a nemorphuje celý dokument.
+- **Bezpečnost mostu:** zprávy z JS se přijímají jen z hlavního rámu a nesou revizi dokumentu a cestu poznámky; zpráva ze zastaralého náhledu se zahodí. Všechny hodnoty se validují ve Swiftu (`BridgeMessage`): řádky jsou celá nezáporná čísla (ne logická hodnota), cesty relativní bez `..`, řídicích znaků a zpětných lomítek, `openURL` jen `http`, `https`, `mailto` s hostem, délky textů jsou omezené. HTML soubory z vaultu se neservírují jako dokument (jen `text/plain`) a odpovědi schématu `note62://` mají CSP se `sandbox`.
 - **iOS 18 a Xcode 27 SDK:** `callAsyncJavaScript` přilinkuje `libswiftWebKit`, který na iOS 18 chybí; PreviewKit používá `evaluateJavaScript` a zprávy.
+
+## Téma
+
+`PreviewController.setTheme(_:colorScheme:)` přijímá CSS proměnné `--n62-*` jako řetězec: buď deklarace (`--n62-background: #fff; …`), nebo celý blok `:root { … }`, který píše ThemeKit (`ThemeCSS.render`; selektor se ignoruje, `color-scheme: dark;` určí světlý či tmavý režim). `PreviewTheme` je ověří (jméno `--n62-…`, hodnota jen barva, délka, seznam písem nebo `calc()`; žádné `url()`, `;`, `{}`, `!important`) a stránka je nastaví jednu po jedné jako vlastnosti kořenového elementu (`setProperty`), takže hodnota nemůže nést pravidlo. Stránka používá názvy tokenů z ThemeKit: `--n62-background`, `--n62-text`, `--n62-text-muted`, `--n62-border`, `--n62-chrome`, `--n62-accent`, `--n62-code-bg`, `--n62-highlight-bg`, `--n62-highlight-fg`, `--n62-heading`, `--n62-quote-bar`, `--n62-tag-fg`, `--n62-tag-bg`, `--n62-font-preview`; `--n62-danger` a `--n62-mono` nemají v tématu odpovídající token a mají jen výchozí hodnotu. Co hostitel nepošle, má výchozí hodnotu (světlou nebo tmavou podle systému či `colorScheme`).
 
 ## Synchronizace posunu (režim Vedle sebe)
 
-- Editor → náhled: první viditelný řádek editoru se najde v `data-line` a náhled se posune na odpovídající element (s interpolací uvnitř bloku).
-- Náhled → editor: obráceně.
+- Editor → náhled: `PreviewController.scroll(toLine:)` (zlomkový řádek); náhled se posune na odpovídající element podle `data-line` (s interpolací uvnitř bloku).
+- Náhled → editor: delegát dostane `preview(_:didScrollToLine:)`; ozvěna vlastního `scroll(toLine:)` (400 ms) se zahazuje, aby se editor a náhled nehonily. `firstVisibleLine()` vrátí řádek nahoře.
+- Klik na úkol a otevření odkazu jsou události delegáta (`toggleTaskAtLine`, `openNote`, `openURL`, `editLine`); úpravu řádku dělá hostitel přes TasksKit a pošle nový text.
 - Dvojklik v náhledu přepne do editoru na odpovídající řádek.
 
 ## Režimy zobrazení
