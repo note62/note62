@@ -61,20 +61,20 @@ enum AtomicFile {
     /// below `prefix`, so a test cannot disturb other tests running at the same time.
     final class FsyncHook: @unchecked Sendable {
         private let lock = NSLock()
-        private var replacement: (prefix: String, function: @Sendable (Int32) -> Int32)?
+        private var replacements: [String: @Sendable (Int32) -> Int32] = [:]
 
+        /// One hook per prefix, so tests running in parallel in different folders do not replace each other.
         func set(prefix: String, _ function: (@Sendable (Int32) -> Int32)?) {
             lock.lock()
-            replacement = function.map { (prefix, $0) }
+            replacements[prefix] = function
             lock.unlock()
         }
 
         func fsync(_ descriptor: Int32, path: String) -> Int32 {
             lock.lock()
-            let current = replacement
+            let match = replacements.first { path.hasPrefix($0.key) }?.value
             lock.unlock()
-            if let current, path.hasPrefix(current.prefix) { return current.function(descriptor) }
-            return Foundation.fsync(descriptor)
+            return match?(descriptor) ?? Foundation.fsync(descriptor)
         }
     }
 
@@ -101,7 +101,7 @@ enum AtomicFile {
 
     static let linkHook = LinkHook()
 
-    /// A creation lock older than this is taken over (its creator crashed).
+    /// A lock file older than this is taken over by the `O_EXCL` fallback (its creator crashed).
     static let staleLockAge: TimeInterval = 10
     private static let lockAttempts = 200
     private static let lockRetryDelay: TimeInterval = 0.025
@@ -111,10 +111,9 @@ enum AtomicFile {
     ///
     /// 1. The data is written to a temporary file and `fsync`ed.
     /// 2. Normally it is published with `link`, which fails with `EEXIST` instead of replacing.
-    /// 3. Where hard links are unsupported (FAT, exFAT, some network volumes) a lock file
-    ///    (`<destination>.lock`, created with `O_CREAT | O_EXCL`) serializes the creators; under it the
-    ///    non-existence is checked and the temporary file is `rename`d into place, then the lock is removed.
-    ///    Waiting is bounded, a lock older than ``staleLockAge`` seconds is taken over.
+    /// 3. Where hard links are unsupported (FAT, exFAT, some network volumes) a lock (`flock` on
+    ///    `<destination>.lock`) serializes the creators; under it the non-existence is checked and the
+    ///    temporary file is `rename`d into place, then the lock is released. Waiting is bounded.
     static func createExclusively(_ data: Data, at destination: URL) throws -> Bool {
         let temporary = TemporaryFile.url(besides: destination)
         defer { try? FileManager.default.removeItem(at: temporary) }
@@ -131,8 +130,8 @@ enum AtomicFile {
     private static func publishUnderLock(temporary: URL, destination: URL) throws -> Bool {
         let lockPath = destination.path + ".lock"
         let appeared = { FileKind.of(path: destination.path) != .missing }
-        guard try acquireLock(at: lockPath, shouldGiveUp: appeared) else { return false }
-        defer { unlink(lockPath) }
+        guard let held = try acquireLock(at: lockPath, shouldGiveUp: appeared) else { return false }
+        defer { release(held) }
         if FileKind.of(path: destination.path) != .missing { return false }
         guard rename(temporary.path, destination.path) == 0 else {
             throw VaultError.io(path: destination.path, message: String(cString: strerror(errno)))
@@ -141,39 +140,103 @@ enum AtomicFile {
         return true
     }
 
-    /// Runs `body` while holding the lock file `lockPath` (`O_CREAT | O_EXCL`). Waiting is bounded and a lock
-    /// older than ``staleLockAge`` is taken over; if the lock cannot be taken the error is thrown.
+    /// Runs `body` while holding the lock `lockPath`. Waiting is bounded; if the lock cannot be taken the error
+    /// is thrown. See ``acquireLock(at:shouldGiveUp:)`` for how the lock works.
     static func withLock<T>(at lockPath: String, _ body: () throws -> T) throws -> T {
-        guard try acquireLock(at: lockPath, shouldGiveUp: { false }) else {
+        guard let held = try acquireLock(at: lockPath, shouldGiveUp: { false }) else {
             throw VaultError.io(path: lockPath, message: "lock not acquired")
         }
-        defer { unlink(lockPath) }
+        defer { release(held) }
         return try body()
     }
 
-    /// Takes the lock. Returns `false` when `shouldGiveUp` says the work became unnecessary while waiting.
-    private static func acquireLock(at lockPath: String, shouldGiveUp: () -> Bool) throws -> Bool {
+    private struct HeldLock {
+        let descriptor: Int32
+        let path: String
+        /// `true`: advisory `flock` on the open file. `false`: the lock is the existence of the file itself.
+        let usesFlock: Bool
+    }
+
+    /// Takes the lock. Returns `nil` when `shouldGiveUp` says the work became unnecessary while waiting.
+    ///
+    /// The lock is an advisory `flock(LOCK_EX)` on `lockPath`. The kernel drops it when the holder exits or
+    /// crashes, so there are no stale locks to take over and therefore nothing that could delete somebody
+    /// else's fresh lock. The file is removed at release while it is still locked; a waiter that gets the
+    /// lock of an already removed file notices (`fstat` vs `stat` of the path) and starts again.
+    ///
+    /// Only where `flock` is not supported (some network volumes) the lock falls back to the existence of the
+    /// file (`O_CREAT | O_EXCL`), where a lock older than ``staleLockAge`` is taken over; that variant cannot
+    /// be perfectly safe against a holder that is slow but alive, which is why it is the last resort.
+    private static func acquireLock(at lockPath: String, shouldGiveUp: () -> Bool) throws -> HeldLock? {
         for _ in 0..<lockAttempts {
-            let descriptor = open(lockPath, O_WRONLY | O_CREAT | O_EXCL, 0o644)
-            if descriptor >= 0 {
-                close(descriptor)
-                return true
-            }
-            guard errno == EEXIST else {
+            let descriptor = open(lockPath, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+            guard descriptor >= 0 else {
                 throw VaultError.io(path: lockPath, message: String(cString: strerror(errno)))
             }
-            if shouldGiveUp() { return false }
-            if isStale(lockPath) { unlink(lockPath) } else { Thread.sleep(forTimeInterval: lockRetryDelay) }
+            if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
+                if isStillAtPath(descriptor, lockPath) {
+                    return HeldLock(descriptor: descriptor, path: lockPath, usesFlock: true)
+                }
+                close(descriptor)  // the previous holder removed the file meanwhile: look again
+                continue
+            }
+            let code = errno
+            close(descriptor)
+            guard code == EWOULDBLOCK || code == EAGAIN else {
+                return try acquireByExclusiveFile(at: lockPath, shouldGiveUp: shouldGiveUp)
+            }
+            if shouldGiveUp() { return nil }
+            Thread.sleep(forTimeInterval: lockRetryDelay)
         }
-        // Waited long enough: the holder is alive but slow. Prefer the manifest if it exists by now.
-        if shouldGiveUp() { return false }
+        // Waited long enough: the holder is alive but slow. Prefer the result of its work if it is there.
+        if shouldGiveUp() { return nil }
         throw VaultError.io(path: lockPath, message: "timed out waiting for the lock")
     }
 
-    private static func isStale(_ path: String) -> Bool {
+    private static func isStillAtPath(_ descriptor: Int32, _ path: String) -> Bool {
+        var opened = stat()
+        var current = stat()
+        guard fstat(descriptor, &opened) == 0, stat(path, &current) == 0 else { return false }
+        return opened.st_ino == current.st_ino && opened.st_dev == current.st_dev
+    }
+
+    private static func acquireByExclusiveFile(at lockPath: String, shouldGiveUp: () -> Bool) throws -> HeldLock? {
+        for _ in 0..<lockAttempts {
+            let descriptor = open(lockPath, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
+            if descriptor >= 0 { return HeldLock(descriptor: descriptor, path: lockPath, usesFlock: false) }
+            guard errno == EEXIST else {
+                throw VaultError.io(path: lockPath, message: String(cString: strerror(errno)))
+            }
+            if shouldGiveUp() { return nil }
+            if let age = lockAge(lockPath), age > staleLockAge {
+                removeIfUnchanged(lockPath)
+            } else {
+                Thread.sleep(forTimeInterval: lockRetryDelay)
+            }
+        }
+        if shouldGiveUp() { return nil }
+        throw VaultError.io(path: lockPath, message: "timed out waiting for the lock")
+    }
+
+    /// Removes a stale lock file only if it is still the very file that was judged stale (same device and
+    /// inode, still old); narrows, but cannot close, the window of the fallback variant.
+    private static func removeIfUnchanged(_ path: String) {
+        var before = stat()
+        guard stat(path, &before) == 0, let age = lockAge(path), age > staleLockAge else { return }
+        var after = stat()
+        guard stat(path, &after) == 0, after.st_ino == before.st_ino, after.st_dev == before.st_dev else { return }
+        unlink(path)
+    }
+
+    private static func release(_ held: HeldLock) {
+        unlink(held.path)  // while still locked, so that waiters see a removed file
+        close(held.descriptor)  // also drops the flock
+    }
+
+    private static func lockAge(_ path: String) -> TimeInterval? {
         let attributes = try? FileManager.default.attributesOfItem(atPath: path)
-        guard let modified = attributes?[.modificationDate] as? Date else { return false }
-        return Date().timeIntervalSince(modified) > staleLockAge
+        guard let modified = attributes?[.modificationDate] as? Date else { return nil }
+        return Date().timeIntervalSince(modified)
     }
 
     private static func sync(_ url: URL) {

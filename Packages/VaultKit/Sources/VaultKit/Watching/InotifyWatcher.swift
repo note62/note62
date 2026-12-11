@@ -283,7 +283,14 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
             return
         }
         if event.mask & UInt32(IN_MOVE_SELF | IN_DELETE_SELF | IN_UNMOUNT) != 0 {
-            // Only the root matters here; subfolders are reported by their parent (MOVED_FROM / DELETE).
+            // Moves and deletions of subfolders are reported by their parent (MOVED_FROM / DELETE). An unmount
+            // is not: the kernel silently drops the watch of a folder on the unmounted file system, so the
+            // folder is rescanned and armed again (it is now the plain mount point).
+            if event.mask & UInt32(IN_UNMOUNT) != 0, let directory = watches[event.wd], !directory.isEmpty {
+                changes.append(.subtreeChanged(directory))
+                foldersToArm.append(directory)
+                return
+            }
             if watches[event.wd] == "" {
                 // The vault folder was renamed, deleted or replaced: re-arm whatever is at the path now, keep
                 // polling in case nothing is (the poller reports `rescan` when the folder reappears).
@@ -342,6 +349,15 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return body()
+    }
+
+    /// Test hook: behaves as if the kernel reported `IN_UNMOUNT` for the watched folder `relative`.
+    func simulateUnmountForTesting(of relative: String) {
+        worker.async { [self] in
+            let (current, wd) = withLock { (generation, watches.first { $0.value == relative }?.key) }
+            guard let wd else { return }
+            handle([RawEvent(wd: wd, mask: UInt32(IN_UNMOUNT), name: "")], generation: current)
+        }
     }
 
     /// Test hook: behaves as if the kernel reported a queue overflow.
