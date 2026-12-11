@@ -1,5 +1,8 @@
-import Accelerate
 import Foundation
+
+#if canImport(Accelerate)
+import Accelerate
+#endif
 
 /// Where the logical lines of a text start, for the line numbers of the gutter. A line ends at `\n`, so a wrapped
 /// line is still one line. The index follows the edits of the text instead of being built again, so typing in a
@@ -57,10 +60,14 @@ struct LineIndex: Equatable {
         let delta = replacement.length - range.length
         if delta != 0, last < starts.count {
             var amount = Int32(clamping: delta)
+            #if canImport(Accelerate)
             starts.withUnsafeMutableBufferPointer { buffer in
                 let tail = buffer.baseAddress! + last
                 vDSP_vsaddi(tail, 1, &amount, tail, 1, vDSP_Length(buffer.count - last))
             }
+            #else
+            for index in last..<starts.count { starts[index] &+= amount }
+            #endif
         }
         starts.replaceSubrange(first..<last, with: added)
         length += delta
