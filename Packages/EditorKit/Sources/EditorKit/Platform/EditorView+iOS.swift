@@ -129,7 +129,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     private func applyStyle() {
         let style = core.style
-        textView.font = style.baseFont
+        // Setting the font of a text view sets it on all the text and so wipes the fonts of headings and
+        // emphasis; the restyle of the highlighting has put the base font on the text already. Only an empty
+        // view needs it (for the first characters typed).
+        if textView.textStorage.length == 0 { textView.font = style.baseFont }
         textView.backgroundColor = style.backgroundColor
         textView.tintColor = style.cursorColor
         textView.typingAttributes = style.baseAttributes

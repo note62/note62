@@ -131,6 +131,26 @@ private func makeController(_ text: String, selection: NSRange? = nil) -> (Edito
         for command in silent { #expect(!controller.textView.canPerformAction(action, withSender: command)) }
     }
 
+    @Test func aNewFontSizeKeepsTheFontsOfTheSyntax() throws {
+        let (controller, _) = makeController("# Title\n\ntext **bold**\n")
+        var configuration = EditorConfiguration()
+        configuration.fontSize = 20
+        controller.update(configuration: configuration, appearance: .light)
+        let storage = controller.textView.textStorage
+        let string = storage.string as NSString
+        let title = try #require(
+            storage.attribute(.font, at: string.range(of: "Title").location, effectiveRange: nil) as? UIFont)
+        let bold = try #require(
+            storage.attribute(.font, at: string.range(of: "bold").location, effectiveRange: nil) as? UIFont)
+        let plain = try #require(
+            storage.attribute(.font, at: string.range(of: "text").location, effectiveRange: nil) as? UIFont)
+        #expect(title.pointSize == 28)
+        #expect(bold.pointSize == 20)
+        #expect(bold.fontDescriptor.symbolicTraits.contains(.traitBold))
+        #expect(plain.pointSize == 20)
+        #expect(!plain.fontDescriptor.symbolicTraits.contains(.traitBold))
+    }
+
     @Test func shortcutsWrapTheSelection() {
         let (controller, _) = makeController("word", selection: NSRange(location: 0, length: 4))
         #expect(controller.textView.shortcutHandler?(KeyChord("b", .command)) == true)
