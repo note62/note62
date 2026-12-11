@@ -80,3 +80,12 @@ N62LOCK 1
 - Odemčený obsah je jen v paměti procesu. Žádné dočasné soubory na disku (náhled dostane obsah přímo, ne přes soubor; cache náhledu pro zamčené poznámky vypnutá).
 - Zámek chrání data na disku, na serveru a před náhodným pohledem. Nechrání před útočníkem, který ovládá odemčené zařízení během odemčené relace.
 - Kryptografický návrh projde před vydáním nezávislou kontrolou (otevřená otázka, kdo).
+
+## Stav v Mac aplikaci (F2-10)
+
+- **Zamykání:** kontextové menu poznámky a složky (Zamknout…, Odemknout natrvalo…) a nabídka Zamčené poznámky (⌘L zamkne vše). Zamknutí poznámky nepotřebuje heslo, jen veřejný klíč; poprvé dialog nastaví heslo a nabídne klíč pro obnovení (24 slov, zobrazí se jednou, schránka se po 2 minutách vyprázdní).
+- **Soubor při zamknutí:** `Poznámka.md.n62lock` se zapíše exkluzivně (nikdy přes existující soubor), ověří se, zkontroluje se, že zdroj se mezitím nezměnil, a teprve pak se nešifrovaný soubor smaže (ne do Koše). Při změně zdroje zůstanou oba soubory a aplikace to ohlásí. První vytvoření klíčů používá stejný zámek `.note62/locked.json.lock` jako `n62 lock`, takže vznikne jediný pár.
+- **Odemčená poznámka:** text je jen v paměti. Ukládání šifruje a soubor `.n62lock` atomicky nahradí; žádný dočasný soubor s prostým textem, náhled dostane text přímo, poloha kurzoru zamčené poznámky se nezapisuje do stavu oken. Přílohy se do zamčené poznámky zatím nevkládají (viz Mimo rozsah v PR), export a tisk jsou u zamčené poznámky vypnuté, dokud se neodemkne natrvalo.
+- **Klíč na zařízení:** po odemknutí heslem se soukromý klíč uloží do Keychainu (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, `SecAccessControl` `.biometryCurrentSet`). Když to nejde (nepodepsaný build, žádná biometrie), zůstává jen heslo.
+- **Automatické zamknutí:** nečinnost (výchozí 5 min, volba v nabídce, `lockIdleMinutes` v `UserDefaults`), uspání, zamčená obrazovka, zavření okna. Zamknutí uloží otevřenou poznámku (zašifrovaně) a zahodí její text z editoru i náhledu; když se uložit nepodaří, poznámka zůstane otevřená a aplikace to ohlásí.
+- **Index:** zamčený soubor se indexuje jen jako název (příloha). Index maže řádky nulami (`secure_delete`) a po odstranění poznámky z indexu vyprázdní žurnál (`VaultIndex.scrub()`), takže text zamknuté poznámky nezůstane čitelný ani v souborech databáze.
