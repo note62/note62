@@ -73,6 +73,10 @@ extension LinkRefactor {
     public func undo(_ receipt: LinkChangeReceipt) throws {
         let map = PathMap(moves: receipt.moves.map { PathMap.Move(from: $0.from, to: $0.to) })
         var inverse: [LinkChangeStep] = []
+        // A note that only moved must be what it was: an edit since then could not be adjusted to the move back.
+        for case .verify(let path, let hash) in receipt.steps {
+            inverse.append(.verify(path: map.apply(path), hash: hash))
+        }
         // The notes are restored first, at the places they are now, then the files move back.
         for case .write(let path, let expected, let new, let bom) in receipt.steps {
             inverse.append(.write(path: map.apply(path), expected: new, new: expected, bom: bom))

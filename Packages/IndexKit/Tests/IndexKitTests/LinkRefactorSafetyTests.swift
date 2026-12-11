@@ -203,4 +203,29 @@ struct LinkRefactorSafetyTests {
         #expect(try fx.text("Other.md") == "[x](<New).md>) [y](New%29.md)\n")
         #expect(try await fx.brokenLinks().isEmpty)
     }
+
+    @Test func refusesToMoveAFolderWhoseContentWouldBeIgnoredThere() async throws {
+        let fx = try LinkFixture(files: ["Projects/Note.md": "n\n", "Other.md": "[[Note]]\n"])
+        try await fx.sync()
+        let ignoring = try Vault.open(at: fx.env.root, ignore: IgnoreRules(patterns: ["Archive/*.md"]))
+        let refactor = LinkRefactor(vault: ignoring, index: fx.index)
+        await #expect(throws: LinkRefactorError.invalidDestination("Archive")) {
+            try await refactor.planMove(from: "Projects", to: "Archive")
+        }
+    }
+
+    @Test func undoRefusesWhenAMovedOnlyNoteWasEditedSince() async throws {
+        let fx = try LinkFixture(files: ["A/Note.md": "plain\n", "B/Sibling.md": "s\n"])
+        try await fx.sync()
+        let receipt = try await fx.perform(try await fx.refactor.planMove(from: "A/Note.md", to: "B/Note.md"))
+        try fx.env.write("B/Note.md", "plain\n[x](Sibling.md)\n")
+        let before = try fx.contents()
+        #expect(throws: LinkRefactorError.planChanged("B/Note.md")) { try fx.refactor.undo(receipt) }
+        #expect(try fx.contents() == before)
+        // Untouched, it goes back.
+        try fx.env.write("B/Note.md", "plain\n")
+        try await fx.sync()
+        try fx.refactor.undo(receipt)
+        #expect(fx.env.exists("A/Note.md"))
+    }
 }
