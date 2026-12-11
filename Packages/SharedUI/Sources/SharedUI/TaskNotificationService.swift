@@ -46,6 +46,10 @@ public final class TaskNotificationService {
     @ObservationIgnored private var again = false
     @ObservationIgnored private var handedOver = false
     @ObservationIgnored private var waiting: [TaskNotificationResponse] = []
+    @ObservationIgnored private var replenishTask: Task<Void, Never>?
+    /// When the plan is made again because the reminders handed over have fired (only set while more tasks are
+    /// waiting than the limit lets through).
+    public private(set) var nextReplenish: Date?
 
     /// The notifications after which the plan is out of date: the time zone, the clock and the day changed.
     static let clockNotifications: [Notification.Name] = [
@@ -90,9 +94,7 @@ public final class TaskNotificationService {
     public func attach(_ session: VaultSession) {
         guard sessions.updateValue(session, forKey: ObjectIdentifier(session)) == nil else { return }
         watch(session)
-        let ready = waiting
-        waiting = []
-        for response in ready { handle(response) }
+        flushWaiting()
         refresh()
     }
 
@@ -106,9 +108,11 @@ public final class TaskNotificationService {
         withObservationTracking {
             _ = session.indexRevision
             _ = session.indexState
+            _ = session.isLoading
         } onChange: { [weak self, weak session] in
             Task { @MainActor in
                 guard let self, let session, self.sessions[key] === session else { return }
+                self.flushWaiting()
                 self.refresh()
                 self.watch(session)
             }
@@ -161,13 +165,15 @@ public final class TaskNotificationService {
         var candidates: [ReminderCandidate] = []
         var owners: [String: (vault: UUID, noteName: String)] = [:]
         for session in open {
-            for candidate in await Self.candidates(of: session, now: moment, timeZone: zone) {
+            let found = await Self.candidates(
+                of: session, now: moment, timeZone: zone, settings: preferences.reminderSettings)
+            for candidate in found {
                 owners[candidate.id] = (session.vault.id, LockedNoteName.stem(VaultPath.name(of: candidate.notePath)))
                 candidates.append(candidate)
             }
         }
-        let planned = TaskReminderPlanner.plan(
-            candidates, now: moment, timeZone: zone, settings: preferences.reminderSettings)
+        let settings = preferences.reminderSettings
+        let planned = TaskReminderPlanner.plan(candidates, now: moment, timeZone: zone, settings: settings)
         let reminders = planned.compactMap { reminder in
             owners[reminder.id].map {
                 ScheduledReminder(vaultID: $0.vault, reminder: reminder, noteName: $0.noteName)
@@ -185,7 +191,25 @@ public final class TaskNotificationService {
             handedOver = true
             scheduled = reminders
         }
+        scheduleReplenish(after: reminders, limit: settings.limit, now: moment)
         await removeFinishedFromTheNotificationCenter()
+    }
+
+    /// More tasks than the limit lets through are waiting: plans again right after the first reminder fires, so the
+    /// queue of the system stays filled while the app keeps running.
+    private func scheduleReplenish(after reminders: [ScheduledReminder], limit: Int, now moment: Date) {
+        replenishTask?.cancel()
+        replenishTask = nil
+        nextReplenish = nil
+        guard reminders.count >= limit, let first = reminders.map(\.reminder.fireDate).min() else { return }
+        let at = first.addingTimeInterval(1)
+        nextReplenish = at
+        let delay = max(at.timeIntervalSince(moment), 1)
+        replenishTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.refresh()
+        }
     }
 
     /// A task that was done (here or on another device) takes its delivered notification away (docs/07).
@@ -204,9 +228,14 @@ public final class TaskNotificationService {
 
     /// The tasks of `session` that may need a reminder, from the index: the ones due today or earlier (only the
     /// recurring ones of those that are late) and the ones due in the next year.
-    static func candidates(of session: VaultSession, now: Date, timeZone: TimeZone) async -> [ReminderCandidate] {
+    ///
+    /// There is no limit on the query: the order of the index puts tasks without a time first, so a limit could
+    /// cut off exactly the ones that may remind. The planner applies its own limit after it filtered.
+    static func candidates(
+        of session: VaultSession, now: Date, timeZone: TimeZone, settings: ReminderSettings
+    ) async -> [ReminderCandidate] {
         guard let index = session.index, let context = TaskViewContext(now: now, timeZone: timeZone) else { return [] }
-        var upcoming = TaskQuery(view: .upcoming, limit: 500)
+        var upcoming = TaskQuery(view: .upcoming)
         upcoming.upcomingDays = 366
         let groups =
             ((try? await index.tasks(TaskQuery(view: .today), context: context)) ?? [])
@@ -215,6 +244,8 @@ public final class TaskNotificationService {
         var result: [ReminderCandidate] = []
         for task in groups.flatMap(\.tasks) where seen.insert(task.id).inserted {
             let item = task.task
+            // A date without a time and no default time: this task never reminds.
+            if item.due?.time == nil, settings.defaultTime == nil { continue }
             result.append(
                 ReminderCandidate(
                     id: task.id, notePath: task.notePath, line: task.line, source: item.source, text: item.text,
@@ -229,12 +260,25 @@ public final class TaskNotificationService {
     /// A click on a notification or on one of its buttons. A response that arrives before its vault is open (the
     /// button launched the app) waits for it.
     public func handle(_ response: TaskNotificationResponse) {
-        guard let session = sessions.values.first(where: { $0.vault.id == response.vaultID }) else {
+        guard let session = sessions.values.first(where: { $0.vault.id == response.vaultID }), Self.isReady(session)
+        else {
             waiting.append(response)
             if waiting.count > 20 { waiting.removeFirst() }
             return
         }
         Task { await perform(response, in: session) }
+    }
+
+    /// The vault has been scanned and its index is built (or there is none): a response can find its note.
+    private static func isReady(_ session: VaultSession) -> Bool {
+        !session.isLoading && session.indexState != .building
+    }
+
+    /// Replays the responses that waited for their vault to be ready.
+    private func flushWaiting() {
+        let queued = waiting
+        waiting = []
+        for response in queued { handle(response) }
     }
 
     /// Does what the response asks for. Returns when the note is written (or when nothing was changed).
@@ -249,6 +293,13 @@ public final class TaskNotificationService {
         if let found = try? await session.index?.task(id: response.taskID) {
             path = found.notePath
             line = found.line
+            // The task of this identity is finished or was edited: the notification describes something that is
+            // gone, so a task with the same text elsewhere must not be taken for it.
+            let alive = found.task.state == .open || found.task.state == .inProgress
+            if case .action = response.kind, !alive || found.task.source != source {
+                lastActionFailure = "The task is no longer where the notification says."
+                return
+            }
         }
         switch response.kind {
         case .open:

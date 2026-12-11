@@ -102,6 +102,15 @@ private func plan(
         #expect(march[0].date == TaskDate(year: 2028, month: 3, day: 31))
     }
 
+    @Test func anElapsedClampedOccurrenceKeepsTheOriginalDay() {
+        // 28 February 2027 08:00 is over: the next one is 31 March, not 28 March.
+        let monthly = plan(["- [ ] rent @2027-01-31 every month"], now: "2027-02-28 12:00")
+        #expect(monthly[0].date == TaskDate(year: 2027, month: 3, day: 31))
+        // 28 February 2027 is over: the leap day of 2028 is next.
+        let yearly = plan(["- [ ] birthday @2024-02-29 every year"], now: "2027-02-28 12:00")
+        #expect(yearly[0].date == TaskDate(year: 2028, month: 2, day: 29))
+    }
+
     @Test func yearlyRecurrenceOnTheLeapDayGoesToTheLastDayOfFebruary() {
         let result = plan(["- [ ] birthday @2024-02-29 every year"], now: "2026-12-11 12:00")
         #expect(result[0].date == TaskDate(year: 2027, month: 2, day: 28))

@@ -212,6 +212,32 @@ private final class Harness {
         #expect(harness.center.pending.first?.reminder.text == "t0")
     }
 
+    @Test func timedTasksAreNotCutOffByManyTasksWithoutTime() async throws {
+        var text = "- [ ] call @2026-12-12 10:00\n"
+        for number in 0..<600 { text += "- [ ] date \(number) @2026-12-12\n" }
+        let harness = try await Harness(["A.md": text])
+        defer { harness.stop() }
+        harness.service.preferences.notifyWithoutTime = false
+        await harness.plan()
+        #expect(harness.center.pending.map(\.reminder.text) == ["call"])
+    }
+
+    @Test func theQueueIsFilledAgainWhenTheFirstReminderHasFired() async throws {
+        var text = ""
+        for day in 0..<80 {
+            text +=
+                "- [ ] t\(day) @2027-\(String(format: "%02d", 1 + day / 28))-\(String(format: "%02d", 1 + day % 28)) 09:00\n"
+        }
+        let harness = try await Harness(["A.md": text])
+        defer { harness.stop() }
+        await harness.plan()
+        #expect(harness.service.nextReplenish == moment("2027-01-01 09:00").addingTimeInterval(1))
+        let few = try await Harness(["A.md": "- [ ] call @2026-12-12 10:00\n"])
+        defer { few.stop() }
+        await few.plan()
+        #expect(few.service.nextReplenish == nil)
+    }
+
     @Test func tasksOfLockedNotesAreNeverScheduled() async throws {
         let harness = try await Harness([
             "Plain.md": "- [ ] open @2026-12-12 10:00\n",
@@ -407,6 +433,53 @@ private final class Harness {
         harness.service.attach(harness.session)
         for _ in 0..<100 where try harness.read("A.md").contains("[ ]") { try await Task.sleep(for: .milliseconds(20)) }
         #expect(try harness.read("A.md") == "- [x] call @2026-12-11 14:30 done:2026-12-11\n")
+    }
+
+    @Test func aResponseWaitsUntilTheVaultIsScanned() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "- [ ] call @2026-12-11 14:30\n")
+        let vault = try Vault.open(at: folder.url)
+        let indexFolder = folder.url.deletingLastPathComponent().appendingPathComponent("index-" + UUID().uuidString)
+        let session = VaultSession(
+            vault: vault, watcherBackend: .polling(interval: 0.1), indexLocation: .directory(indexFolder))
+        defer { session.stop() }
+        let center = FakeNotificationCenter()
+        let service = TaskNotificationService(
+            center: center, defaults: UserDefaults(suiteName: "note62-notification-tests-" + UUID().uuidString)!,
+            strings: { TaskNotificationStrings(done: "Done", snooze: "Snooze", tomorrow: "Tomorrow") },
+            notifications: NotificationCenter(), debounce: .seconds(3600))
+        service.attach(session)
+        // The session is attached before its scan: the tree is still empty and a click would be dropped.
+        service.handle(
+            TaskNotificationResponse(
+                kind: .open, vaultID: vault.id, taskID: "x", notePath: "A.md", line: 0,
+                source: "- [ ] call @2026-12-11 14:30"))
+        await session.start()
+        for _ in 0..<200 where session.selection != "A.md" { try await Task.sleep(for: .milliseconds(30)) }
+        #expect(session.selection == "A.md")
+    }
+
+    @Test func aStaleNotificationDoesNotChangeAnotherTaskWithTheSameText() async throws {
+        let harness = try await Harness(["A.md": "- [ ] call\n- [ ] call\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let notes = try #require(await harness.session.index?.notes())
+        let tasks = try await harness.session.index?.tasks(inNote: try #require(notes.first).id) ?? []
+        let second = try #require(tasks.first { $0.line == 1 })
+        let reply = TaskNotificationResponse(
+            kind: .action(.done), vaultID: harness.session.vault.id, taskID: second.id, notePath: "A.md", line: 1,
+            source: second.task.source)
+        try harness.folder.write("A.md", "- [ ] call\n- [x] call done:2026-12-11\n")
+        let session = harness.session
+        var state: TaskState?
+        for _ in 0..<200 where state != .done {
+            try await Task.sleep(for: .milliseconds(30))
+            state = try await session.index?.task(id: reply.taskID)?.task.state
+        }
+        #expect(state == .done)
+        await harness.service.perform(reply, in: session)
+        #expect(try harness.read("A.md") == "- [ ] call\n- [x] call done:2026-12-11\n")
+        #expect(harness.service.lastActionFailure != nil)
     }
 
     @Test func aTaskInALockedNoteIsNotChangedByAButton() async throws {
