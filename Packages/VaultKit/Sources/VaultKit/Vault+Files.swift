@@ -15,23 +15,75 @@ enum AtomicFile {
     static func write(_ data: Data, to destination: URL) throws {
         let temporary = TemporaryFile.url(besides: destination)
         do {
-            try data.write(to: temporary, options: .withoutOverwriting)
             let existing = try? FileManager.default.attributesOfItem(atPath: destination.path)
-            if let permissions = existing?[.posixPermissions] as? NSNumber {
-                try? FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: temporary.path)
-            }
-            // Extended attributes (Finder tags), ACL and owner of the replaced file; best effort.
+            // The replacement is created readable by its owner only and gets the final mode after everything
+            // else (owner, ACL, extended attributes) is in place, so the content is never exposed more widely
+            // than the original, not even for a moment.
+            try writeTemporary(data, at: temporary)
             if existing != nil { FileMetadata.copy(from: destination.path, to: temporary.path) }
-            sync(temporary)
-            guard rename(temporary.path, destination.path) == 0 else {
-                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
-            }
-            sync(destination.deletingLastPathComponent())  // make the rename itself durable
+            let permissions = (existing?[.posixPermissions] as? NSNumber).map { mode_t($0.intValue) }
+            guard chmod(temporary.path, permissions ?? defaultNewFileMode()) == 0 else { throw posixError() }
+            guard rename(temporary.path, destination.path) == 0 else { throw posixError() }
+            sync(destination.deletingLastPathComponent())  // make the rename itself durable (best effort)
         } catch {
             try? FileManager.default.removeItem(at: temporary)
             throw VaultError.io(destination.path, error)
         }
     }
+
+    /// Creates `url` exclusively with mode 0600, writes `data` and `fsync`s it. A failure of any step
+    /// (`ENOSPC`, `EIO`, ...) is thrown, so the caller never replaces a note with a file that may be incomplete.
+    private static func writeTemporary(_ data: Data, at url: URL) throws {
+        let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw posixError() }
+        defer { close(descriptor) }
+        try data.withUnsafeBytes { buffer in
+            var offset = 0
+            while offset < buffer.count {
+                let written = Foundation.write(descriptor, buffer.baseAddress! + offset, buffer.count - offset)
+                if written < 0 {
+                    if errno == EINTR { continue }
+                    throw posixError()
+                }
+                offset += written
+            }
+        }
+        guard fsyncHook.fsync(descriptor, path: url.path) == 0 else { throw posixError() }
+    }
+
+    private static func posixError() -> NSError {
+        NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+
+    /// Mode of a newly created file: `0666` minus the process umask, like `open(2)` would give.
+    private static func defaultNewFileMode() -> mode_t {
+        let mask = umask(0)
+        umask(mask)
+        return 0o666 & ~mask
+    }
+
+    /// Test hook for `fsync` of the temporary file (simulates a full or failing disk). It only applies to files
+    /// below `prefix`, so a test cannot disturb other tests running at the same time.
+    final class FsyncHook: @unchecked Sendable {
+        private let lock = NSLock()
+        private var replacement: (prefix: String, function: @Sendable (Int32) -> Int32)?
+
+        func set(prefix: String, _ function: (@Sendable (Int32) -> Int32)?) {
+            lock.lock()
+            replacement = function.map { (prefix, $0) }
+            lock.unlock()
+        }
+
+        func fsync(_ descriptor: Int32, path: String) -> Int32 {
+            lock.lock()
+            let current = replacement
+            lock.unlock()
+            if let current, path.hasPrefix(current.prefix) { return current.function(descriptor) }
+            return Foundation.fsync(descriptor)
+        }
+    }
+
+    static let fsyncHook = FsyncHook()
 
     /// Test hook for the `link` call (to simulate file systems without hard links).
     final class LinkHook: @unchecked Sendable {
@@ -72,11 +124,11 @@ enum AtomicFile {
         let temporary = TemporaryFile.url(besides: destination)
         defer { try? FileManager.default.removeItem(at: temporary) }
         do {
-            try data.write(to: temporary, options: .withoutOverwriting)
+            try writeTemporary(data, at: temporary)
+            guard chmod(temporary.path, defaultNewFileMode()) == 0 else { throw posixError() }
         } catch {
             throw VaultError.io(destination.path, error)
         }
-        sync(temporary)
         if linkHook.link(temporary.path, destination.path) == 0 { return true }
         if errno == EEXIST { return false }
         return try publishUnderLock(temporary: temporary, destination: destination)
@@ -238,7 +290,12 @@ extension Vault {
         let toRelative = try VaultPath.validatedComponents(destination).joined(separator: "/")
         do {
             if FileKind.of(path: to.path) != .missing {
-                guard Self.isSameItem(from, to) else { throw VaultError.alreadyExists(destination) }
+                // Only a rename that differs in letter case (or Unicode normalization) from the source can be the
+                // very same item on a case-insensitive volume. Two hard links to one inode have different names
+                // and are two items: that is `alreadyExists`, not a rename.
+                guard Self.isSameItem(from, to), Self.differsOnlyInCase(source, destination) else {
+                    throw VaultError.alreadyExists(destination)
+                }
                 try AtomicMove.renameSameItem(root: rootHandle.descriptor, from: fromRelative, to: toRelative)
             } else {
                 try AtomicMove.renameWithoutReplacing(
@@ -333,6 +390,11 @@ extension Vault {
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
         return ext.isEmpty || base.isEmpty ? "\(name) \(counter)" : "\(base) \(counter).\(ext)"
+    }
+
+    private static func differsOnlyInCase(_ a: String, _ b: String) -> Bool {
+        VaultPath.folded(a).unicodeScalars.elementsEqual(VaultPath.folded(b).unicodeScalars)
+            && !a.unicodeScalars.elementsEqual(b.unicodeScalars)
     }
 
     private static func isSameItem(_ a: URL, _ b: URL) -> Bool {

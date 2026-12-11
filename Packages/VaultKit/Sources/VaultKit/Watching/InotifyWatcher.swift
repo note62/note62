@@ -24,8 +24,8 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     /// `IN_MOVE_SELF`, `IN_DELETE_SELF` and `IN_UNMOUNT` matter for the root: inotify follows the inode, so a
     /// renamed or replaced vault folder would otherwise keep reporting the old inode's contents.
     private static let watchMask = UInt32(
-        IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE | IN_CREATE | IN_MOVE_SELF | IN_DELETE_SELF
-            | IN_UNMOUNT)
+        IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE | IN_CREATE | IN_MOVE_SELF
+            | IN_DELETE_SELF | IN_UNMOUNT)
 
     private let vault: Vault
     private let rootPath: String
@@ -211,7 +211,16 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         // appeared. A batch can contain both for the same path (`RENAME_EXCHANGE` of two folders, a folder
         // deleted and created again): arming first and disarming afterwards would drop the new watches.
         var foldersToArm: [String] = []
-        for event in events { handle(event, into: &changes, foldersToArm: &foldersToArm) }
+        // `IN_MODIFY` fires for every `write(2)`: a long stream of writes to one file is reduced to a single
+        // event per file and batch (the kernel already merges identical neighbours); `.changed` only says
+        // "look at this path again", so nothing is lost.
+        var seenModifications = Set<String>()
+        for event in events {
+            if event.mask & ~UInt32(IN_ISDIR) == UInt32(IN_MODIFY) {
+                guard seenModifications.insert("\(event.wd)/\(event.name)").inserted else { continue }
+            }
+            handle(event, into: &changes, foldersToArm: &foldersToArm)
+        }
         var armed = Set<String>()
         for path in foldersToArm where armed.insert(path).inserted {
             var visited = Set<String>()

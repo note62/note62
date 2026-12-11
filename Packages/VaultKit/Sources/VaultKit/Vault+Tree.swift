@@ -70,6 +70,11 @@ extension Vault {
     ///   - verifyNotes: also read every `.md` file and report invalid UTF-8 and unreadable files.
     public func scan(subtree: String = "", verifyNotes: Bool = false) throws -> VaultTree {
         try verifyRoot()
+        // Spellings such as `sub/`, `sub//` or `/sub` all mean `sub`; every path in the result is canonical
+        // (no empty components), so it can be passed to `readNote` and the other operations.
+        let parts = VaultPath.components(subtree)
+        guard !parts.contains(".") && !parts.contains("..") else { throw VaultError.invalidPath(subtree) }
+        let subtree = parts.joined(separator: "/")
         var walker = TreeWalker(vault: self, verifyNotes: verifyNotes)
         if subtree.isEmpty {
             guard let root = walker.walkDirectory(path: "", name: rootURL.lastPathComponent) else {
