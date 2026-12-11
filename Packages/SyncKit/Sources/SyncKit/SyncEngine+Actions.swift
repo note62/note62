@@ -1,0 +1,262 @@
+import Foundation
+import VaultKit
+
+enum StepResult {
+    case done
+    /// A condition failed or something changed meanwhile: look at both sides again and decide again.
+    case retry
+}
+
+extension SyncEngine {
+    static var maximumAttempts: Int { 5 }
+
+    /// Runs one path; a failure that concerns only this path is recorded and the run goes on.
+    func processGuarded(_ path: String) async throws {
+        do {
+            try await process(path)
+        } catch let error as SyncAdapterError {
+            if error.abortsRun { throw error }
+            report.failed.append(.init(path: path, message: "\(error)"))
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            report.failed.append(.init(path: path, message: "\(error)"))
+        }
+    }
+
+    func process(_ path: String) async throws {
+        for attempt in 0..<Self.maximumAttempts {
+            let fresh = attempt > 0
+            let (localState, localInfo) = try await self.localState(path, fresh: fresh)
+            let remote = fresh ? try await freshRemote(path) : initialRemote(path)
+            let decision = decideSync(base: state.entries[path], local: localState, remote: remote)
+            let result: StepResult
+            switch decision {
+            case .nothing:
+                return
+            case .forget:
+                state.entries[path] = nil
+                try await countOperation()
+                return
+            case .upload:
+                result = try await upload(path, info: localInfo, remote: remote)
+            case .download:
+                result = try await download(path, localState: localState)
+            case .adoptBase:
+                result = try await adopt(path, localState: localState, info: localInfo, remote: remote)
+            case .compareContent, .conflict:
+                result = try await compareAndResolve(path, localState: localState, info: localInfo, remote: remote)
+            case .deleteRemote:
+                result = try await deleteRemote(path, remote: remote)
+            case .deleteLocal:
+                result = try await deleteLocal(path, localState: localState)
+            }
+            if result == .done { return }
+        }
+        report.deferred.append(path)
+    }
+
+    // MARK: Upload
+
+    private func upload(_ path: String, info: LocalFileInfo?, remote: RemoteState) async throws -> StepResult {
+        guard let info else { return .retry }
+        let data: Data
+        do { data = try await local.read(path) } catch { return .retry }
+        let condition: WriteCondition
+        switch remote {
+        case .absent: condition = .createOnly
+        case .present(let version, _): condition = .matches(version: version)
+        }
+        if !adapter.capabilities.contains(.conditionalWrite) {
+            // The server cannot refuse a stale write, so look first (the window until the write remains).
+            guard try await remoteMatches(path, expected: remote) else { return .retry }
+        }
+        let written: RemoteFileInfo
+        do {
+            written = try await adapter.write(path, data: data, condition: condition)
+        } catch SyncAdapterError.preconditionFailed {
+            return .retry
+        }
+        let hash = SHA256.hexDigest(data)
+        try await record(path, data: data, hash: hash, modified: info.modified, remoteVersion: written.version)
+        localHashes[path] = hash
+        report.uploaded.append(path)
+        return .done
+    }
+
+    /// Best effort check for servers without conditional writes: the remote file is still the one we decided on.
+    private func remoteMatches(_ path: String, expected: RemoteState) async throws -> Bool {
+        let current = try await adapter.stat(path)
+        switch (expected, current) {
+        case (.absent, nil): return true
+        case (.present(let version, _), let info?): return RemoteVersion.same(info.version, version)
+        default: return false
+        }
+    }
+
+    // MARK: Download
+
+    private func download(_ path: String, localState: LocalState) async throws -> StepResult {
+        let file: RemoteFile
+        do { file = try await adapter.read(path) } catch SyncAdapterError.notFound { return .retry }
+        guard file.info.size <= options.maximumFileSize else { return .retry }
+        let expected: String?
+        switch localState {
+        case .absent:
+            expected = nil
+        case .present(let hash):
+            guard let old = try? await local.read(path), SHA256.hexDigest(old) == hash else { return .retry }
+            try await history.preserve(path: path, data: old, reason: .replacedByRemote)
+            expected = hash
+        }
+        guard try await local.write(file.data, to: path, expectedHash: expected) else { return .retry }
+        let hash = SHA256.hexDigest(file.data)
+        let modified = try await local.stat(path)?.modified ?? clock()
+        try await record(path, data: file.data, hash: hash, modified: modified, remoteVersion: file.info.version)
+        localHashes[path] = hash
+        localInfos[path] = try await local.stat(path)
+        report.downloaded.append(path)
+        return .done
+    }
+
+    // MARK: Same content on both sides
+
+    private func adopt(
+        _ path: String, localState: LocalState, info: LocalFileInfo?, remote: RemoteState
+    ) async throws -> StepResult {
+        guard case .present(let hash) = localState, case .present(let version, _) = remote, let info else {
+            return .retry
+        }
+        guard let data = try? await local.read(path), SHA256.hexDigest(data) == hash else { return .retry }
+        try await record(path, data: data, hash: hash, modified: info.modified, remoteVersion: version)
+        return .done
+    }
+
+    // MARK: Deletions
+
+    private func deleteRemote(_ path: String, remote: RemoteState) async throws -> StepResult {
+        guard case .present(let version, _) = remote else { return .retry }
+        if !adapter.capabilities.contains(.conditionalWrite) {
+            guard try await remoteMatches(path, expected: remote) else { return .retry }
+        }
+        do {
+            try await adapter.delete(path, ifVersion: version)
+        } catch SyncAdapterError.preconditionFailed {
+            return .retry
+        }
+        state.entries[path] = nil
+        try await countOperation()
+        report.deletedRemote.append(path)
+        return .done
+    }
+
+    private func deleteLocal(_ path: String, localState: LocalState) async throws -> StepResult {
+        guard case .present(let hash) = localState else { return .retry }
+        guard let data = try? await local.read(path), SHA256.hexDigest(data) == hash else { return .retry }
+        try await history.preserve(path: path, data: data, reason: .deletedByRemote)
+        do {
+            try await local.trash(path)
+        } catch {
+            if try await local.stat(path) == nil { return .retry }  // it vanished meanwhile
+            throw error
+        }
+        state.entries[path] = nil
+        localInfos[path] = nil
+        localHashes[path] = nil
+        try await countOperation()
+        report.deletedLocal.append(path)
+        return .done
+    }
+
+    // MARK: Conflicts
+
+    /// Both sides changed (or both sides are new) and the content is not known to be equal: look at the remote
+    /// content, then adopt it when equal, merge text, or keep the local file and save the remote one as a copy.
+    private func compareAndResolve(
+        _ path: String, localState: LocalState, info: LocalFileInfo?, remote: RemoteState
+    ) async throws -> StepResult {
+        guard case .present(let localHash) = localState, case .present = remote, let info else { return .retry }
+        let file: RemoteFile
+        do { file = try await adapter.read(path) } catch SyncAdapterError.notFound { return .retry }
+        guard file.info.size <= options.maximumFileSize else { return .retry }
+        let remoteHash = SHA256.hexDigest(file.data)
+        guard let localData = try? await local.read(path), SHA256.hexDigest(localData) == localHash else {
+            return .retry
+        }
+        if remoteHash == localHash {
+            try await record(
+                path, data: localData, hash: localHash, modified: info.modified, remoteVersion: file.info.version)
+            return .done
+        }
+        if let merged = try await mergedText(path, local: localData, remote: file.data) {
+            if merged != localData {
+                try await history.preserve(path: path, data: localData, reason: .replacedByMerge)
+                guard try await local.write(merged, to: path, expectedHash: localHash) else { return .retry }
+                localInfos[path] = try await local.stat(path)
+                localHashes[path] = nil
+            }
+            adoptRemoteAsBase(path, file: file, hash: remoteHash)
+            report.merged.append(path)
+            return .retry  // the merge result differs from the base, the next round uploads it
+        }
+        let copyPath = try await saveConflictCopy(of: path, data: file.data)
+        adoptRemoteAsBase(path, file: file, hash: remoteHash)
+        if Self.isMergeable(path) { try await storage.saveBaseContent(file.data, hash: remoteHash) }
+        report.conflicts.append(.init(path: path, copyPath: copyPath))
+        return .retry  // the local version stays: the next round uploads it over the remote one
+    }
+
+    /// Records the remote version as the base. The size and time of the entry are made unmatchable, so the local
+    /// file (which is different) is always hashed.
+    private func adoptRemoteAsBase(_ path: String, file: RemoteFile, hash: String) {
+        state.entries[path] = SyncBaseEntry(
+            hash: hash, size: Int64(file.data.count), modified: -1, remoteVersion: file.info.version,
+            recordedAt: clock())
+    }
+
+    private func mergedText(_ path: String, local: Data, remote: Data) async throws -> Data? {
+        guard Self.isMergeable(path), let base = state.entries[path],
+            let baseData = try await storage.baseContent(hash: base.hash),
+            String(data: baseData, encoding: .utf8) != nil, String(data: local, encoding: .utf8) != nil,
+            String(data: remote, encoding: .utf8) != nil
+        else { return nil }
+        guard case .merged(let merged) = Diff3.merge(base: baseData, local: local, remote: remote) else { return nil }
+        return merged
+    }
+
+    /// Writes `data` to a new file next to `path` named `name (konflikt Device 2026-12-10 1530).ext`.
+    private func saveConflictCopy(of path: String, data: Data) async throws -> String {
+        for counter in 1...1000 {
+            let candidate = conflictCopyName(for: path, counter: counter)
+            guard remoteView.entries[candidate] == nil, state.entries[candidate] == nil else { continue }
+            if try await local.write(data, to: candidate, expectedHash: nil) {
+                localInfos[candidate] = try await local.stat(candidate)
+                order.append(candidate)
+                return candidate
+            }
+        }
+        throw SyncAdapterError.alreadyExists(path)
+    }
+
+    func conflictCopyName(for path: String, counter: Int) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = options.timeZone
+        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        let stamp = formatter.string(from: Date(timeIntervalSince1970: clock()))
+        var device = options.deviceName.map { "/:\\".contains($0) || $0.isNewline ? "-" : String($0) }.joined()
+        device = device.trimmingCharacters(in: .whitespaces)
+        if device.isEmpty { device = "device" }
+        let suffix = counter > 1 ? " \(counter)" : ""
+        let label = " (konflikt \(device) \(stamp)\(suffix))"
+        let parent = VaultPath.parent(of: path)
+        let name = VaultPath.name(of: path)
+        var stem = name
+        var ext = ""
+        if let dot = name.lastIndex(of: "."), dot != name.startIndex {
+            stem = String(name[..<dot])
+            ext = String(name[dot...])
+        }
+        return VaultPath.join(parent, stem + label + ext)
+    }
+}

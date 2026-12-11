@@ -1,0 +1,226 @@
+import Foundation
+
+/// The remote side in memory: one server shared by any number of ``InMemorySyncAdapter`` handles (devices).
+/// Versions are strong ETags that change with every write (`v1`, `v2`, ...). A change log gives the change token.
+public actor InMemoryRemoteServer {
+    struct Stored {
+        var data: Data
+        var version: String
+    }
+
+    private var files: [String: Stored] = [:]
+    private var counter = 0
+    private var log: [(sequence: Int, path: String)] = []
+
+    public init() {}
+
+    // MARK: Inspection and actions of "another client"
+
+    public func paths() -> [String] { files.keys.sorted() }
+
+    public func data(_ path: String) -> Data? { files[path]?.data }
+
+    public func text(_ path: String) -> String? { files[path].flatMap { String(data: $0.data, encoding: .utf8) } }
+
+    public func version(_ path: String) -> String? { files[path]?.version }
+
+    public var snapshot: [String: Data] { files.mapValues(\.data) }
+
+    /// Writes without any condition, as a client that is not under test (or a second device).
+    @discardableResult
+    public func put(_ path: String, _ data: Data) -> String {
+        counter += 1
+        let version = "v\(counter)"
+        files[path] = Stored(data: data, version: version)
+        log.append((counter, path))
+        return version
+    }
+
+    @discardableResult
+    public func put(_ path: String, _ text: String) -> String { put(path, Data(text.utf8)) }
+
+    public func remove(_ path: String) {
+        guard files.removeValue(forKey: path) != nil else { return }
+        counter += 1
+        log.append((counter, path))
+    }
+
+    // MARK: Operations behind the adapter
+
+    func listing(since token: String?, incremental: Bool, withHash: Bool) -> RemoteListing {
+        func info(_ path: String, _ stored: Stored) -> RemoteFileInfo {
+            RemoteFileInfo(
+                path: path, version: stored.version, size: Int64(stored.data.count),
+                contentHash: withHash ? SHA256.hexDigest(stored.data) : nil)
+        }
+        let next = incremental ? String(counter) : nil
+        guard incremental, let token, let since = Int(token), since <= counter else {
+            let all = files.map { info($0.key, $0.value) }.sorted { $0.path < $1.path }
+            return RemoteListing(entries: all, token: next, isComplete: true)
+        }
+        let changed = Set(log.filter { $0.sequence > since }.map(\.path))
+        let entries = changed.compactMap { path in files[path].map { info(path, $0) } }.sorted { $0.path < $1.path }
+        let deleted = changed.filter { files[$0] == nil }.sorted()
+        return RemoteListing(entries: entries, deleted: deleted, token: next, isComplete: false)
+    }
+
+    func stat(_ path: String, withHash: Bool) -> RemoteFileInfo? {
+        files[path].map {
+            RemoteFileInfo(
+                path: path, version: $0.version, size: Int64($0.data.count),
+                contentHash: withHash ? SHA256.hexDigest($0.data) : nil)
+        }
+    }
+
+    func read(_ path: String, withHash: Bool) throws -> RemoteFile {
+        guard let stored = files[path], let info = stat(path, withHash: withHash) else {
+            throw SyncAdapterError.notFound(path)
+        }
+        return RemoteFile(info: info, data: stored.data)
+    }
+
+    func write(
+        _ path: String, data: Data, condition: WriteCondition, enforce: Bool, withHash: Bool
+    ) throws -> RemoteFileInfo {
+        if enforce {
+            switch (condition, files[path]) {
+            case (.createOnly, nil): break
+            case (.matches(let version), let stored?) where RemoteVersion.same(stored.version, version): break
+            default: throw SyncAdapterError.preconditionFailed(path)
+            }
+        }
+        let version = put(path, data)
+        return RemoteFileInfo(
+            path: path, version: version, size: Int64(data.count), contentHash: withHash ? SHA256.hexDigest(data) : nil)
+    }
+
+    func move(from source: String, to destination: String, withHash: Bool) throws -> RemoteFileInfo {
+        guard let stored = files[source] else { throw SyncAdapterError.notFound(source) }
+        guard files[destination] == nil else { throw SyncAdapterError.alreadyExists(destination) }
+        files[source] = nil
+        files[destination] = stored
+        counter += 1
+        log.append((counter, source))
+        log.append((counter, destination))
+        return RemoteFileInfo(
+            path: destination, version: stored.version, size: Int64(stored.data.count),
+            contentHash: withHash ? SHA256.hexDigest(stored.data) : nil)
+    }
+
+    func delete(_ path: String, ifVersion version: String?, enforce: Bool) throws {
+        guard let stored = files[path] else { return }
+        if enforce, let version, !RemoteVersion.same(stored.version, version) {
+            throw SyncAdapterError.preconditionFailed(path)
+        }
+        remove(path)
+    }
+}
+
+/// A failure injected into an adapter operation.
+public enum InjectedFault: Sendable, Equatable {
+    /// The request never reached the server.
+    case networkBefore
+    /// The server applied the operation, but the answer was lost: the client sees a network error.
+    case networkAfter
+}
+
+/// Test hooks of one device's connection to the server.
+public final class AdapterHooks: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fault: (@Sendable (_ operation: String, _ path: String) -> InjectedFault?)?
+    private var interleave: (@Sendable (_ operation: String, _ path: String) async -> Void)?
+
+    public init() {}
+
+    /// Decides per operation (`list`, `stat`, `read`, `write`, `move`, `delete`) whether it fails.
+    public func setFault(_ fault: (@Sendable (_ operation: String, _ path: String) -> InjectedFault?)?) {
+        lock.lock()
+        self.fault = fault
+        lock.unlock()
+    }
+
+    /// Runs before every operation reaches the server; used to let "another client" write in between.
+    public func setInterleave(_ hook: (@Sendable (_ operation: String, _ path: String) async -> Void)?) {
+        lock.lock()
+        interleave = hook
+        lock.unlock()
+    }
+
+    func faultFor(_ operation: String, _ path: String) -> InjectedFault? {
+        lock.lock()
+        defer { lock.unlock() }
+        return fault?(operation, path)
+    }
+
+    private func currentInterleave() -> (@Sendable (String, String) async -> Void)? {
+        lock.lock()
+        defer { lock.unlock() }
+        return interleave
+    }
+
+    func runInterleave(_ operation: String, _ path: String) async {
+        await currentInterleave()?(operation, path)
+    }
+}
+
+/// One device's handle to an ``InMemoryRemoteServer``. Capabilities are configurable, so the engine can be tested
+/// against a server with and without conditional writes and change tokens.
+public struct InMemorySyncAdapter: SyncAdapter {
+    public let identifier: String
+    public let capabilities: SyncCapabilities
+    public let hooks: AdapterHooks
+    private let server: InMemoryRemoteServer
+
+    public init(
+        server: InMemoryRemoteServer, capabilities: SyncCapabilities = .full, identifier: String = "memory://test",
+        hooks: AdapterHooks = AdapterHooks()
+    ) {
+        self.server = server
+        self.capabilities = capabilities
+        self.identifier = identifier
+        self.hooks = hooks
+    }
+
+    private var enforce: Bool { capabilities.contains(.conditionalWrite) }
+    private var withHash: Bool { capabilities.contains(.contentHash) }
+
+    private func run<T: Sendable>(
+        _ operation: String, _ path: String, _ body: @Sendable () async throws -> T
+    ) async throws -> T {
+        await hooks.runInterleave(operation, path)
+        let fault = hooks.faultFor(operation, path)
+        if fault == .networkBefore { throw SyncAdapterError.network("injected: \(operation) \(path)") }
+        let result = try await body()
+        if fault == .networkAfter { throw SyncAdapterError.network("injected after: \(operation) \(path)") }
+        return result
+    }
+
+    public func list(since token: String?) async throws -> RemoteListing {
+        let incremental = capabilities.contains(.changeToken)
+        return try await run("list", "") {
+            await server.listing(since: token, incremental: incremental, withHash: withHash)
+        }
+    }
+
+    public func stat(_ path: String) async throws -> RemoteFileInfo? {
+        try await run("stat", path) { await server.stat(path, withHash: withHash) }
+    }
+
+    public func read(_ path: String) async throws -> RemoteFile {
+        try await run("read", path) { try await server.read(path, withHash: withHash) }
+    }
+
+    public func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
+        try await run("write", path) {
+            try await server.write(path, data: data, condition: condition, enforce: enforce, withHash: withHash)
+        }
+    }
+
+    public func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
+        try await run("move", source) { try await server.move(from: source, to: destination, withHash: withHash) }
+    }
+
+    public func delete(_ path: String, ifVersion version: String?) async throws {
+        try await run("delete", path) { try await server.delete(path, ifVersion: version, enforce: enforce) }
+    }
+}

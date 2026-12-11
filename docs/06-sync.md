@@ -10,17 +10,19 @@ Vault je vždy lokální složka a synchronizace je volitelná vrstva. Engine je
 
 ## Stav
 
-Lokální databáze stavu (SQLite v `Application Support/Note62/<vaultID>/sync.sqlite`), na každý soubor jeden záznam „posledního synchronizovaného stavu“ (base):
+Stav (`SyncState`, balíček `SyncKit`) leží mimo vault v `Application Support/Note62/<vaultID>/sync/` jako verzovaný JSON (`state.json`, `formatVersion` 1; novější verzi starší aplikace odmítne, nečitelný nebo cizí stav = jako „Reset synchronizace“). Pro velké vaulty se může později přejít na SQLite za stejným protokolem `SyncStateStorage`. Na každý soubor jeden záznam „posledního synchronizovaného stavu“ (base):
 
-| Sloupec | Význam |
+| Pole | Význam |
 | --- | --- |
-| path | cesta |
+| cesta (klíč) | cesta v NFC |
 | hash | SHA-256 obsahu při poslední synchronizaci |
-| size, mtime | rychlá kontrola změny bez čtení souboru |
+| size, modified | rychlá kontrola změny bez čtení souboru |
 | remoteVersion | ETag (WebDAV, S3) nebo change tag záznamu (CloudKit) |
-| deleted | soubor byl smazán (tombstone) |
+| recordedAt | kdy byl záznam zapsán; soubor s `modified` blíž než 2 s k němu se vždy znovu hashuje (jako „racy“ záznamy v Gitu), aby editace ve stejné vteřině neunikla |
 
-U Markdown souborů se navíc ukládá **obsah base verze** (komprimovaný). Umožňuje třícestné sloučení textu a je to zároveň základ historie verzí.
+Mimo záznamy stav drží `remoteIdentifier` (jiný server = reset stavu) a `remoteToken` (změnový token adaptéru). **Tombstony se nepoužívají:** soubor smazaný na obou stranách nemá záznam a rozhodovací tabulka s tím vystačí (smazání se po pádu dokončí znovu, protože chybějící záznam + chybějící soubor = nic).
+
+U Markdown souborů se navíc ukládá **obsah base verze** (`base/<hash>` vedle stavu; zatím bez komprese). Umožňuje třícestné sloučení textu a je to zároveň základ historie verzí.
 
 ## Algoritmus
 
@@ -41,11 +43,20 @@ U Markdown souborů se navíc ukládá **obsah base verze** (komprimovaný). Umo
 | změněn | smazán | nahrát znovu (změna vyhrává nad smazáním) |
 
 4. **Konflikt:**
-   - `.md`: třícestné sloučení po řádcích (diff3 proti base). Když se změny nepřekrývají, sloučí se automaticky a uživatel uvidí jen nenápadné oznámení. Když se překrývají, lokální verze zůstane a vzdálená se uloží jako `Poznámka (konflikt MacBook 2026-12-10 1530).md`.
+   - `.md`: třícestné sloučení po řádcích (diff3 proti base). Když se změny nepřekrývají, sloučí se automaticky a uživatel uvidí jen nenápadné oznámení. Když se překrývají (nebo chybí obsah base, nebo je text příliš velký na porovnání), lokální verze zůstane a vzdálená se uloží jako `Poznámka (konflikt MacBook 2026-12-10 1530).md` (název zařízení je zařízení, které konflikt řeší; při kolizi názvu přibude číslo). Vzdálená verze se přitom zapíše do base, takže lokální verze se následně nahraje jako obyčejná změna.
    - Ostatní soubory: vždy kopie s příponou konfliktu.
    - Seznam konfliktů v okně Synchronizace, u každého porovnání verzí vedle sebe a tlačítka Ponechat moje / Ponechat vzdálené / Ponechat obě.
-5. **Přejmenování:** smazání + vytvoření se stejným hashem v jednom běhu se považuje za přesun. Vzdáleně se provede jako přesun (WebDAV `MOVE`, S3 copy + delete, CloudKit změna pole `path`), takže se znovu nenahrává obsah.
-6. Podmíněné zápisy (`If-Match`, `If-None-Match: *`) zajistí, že dvě zařízení nepřepíšou stejný soubor naslepo. Selhaný podmíněný zápis = vzdálená změna, soubor jde znovu bodem 3.
+5. **Přejmenování:** smazání + vytvoření se stejným hashem v jednom běhu se považuje za přesun. Vzdáleně se provede jako přesun (WebDAV `MOVE`, S3 copy + delete, CloudKit změna pole `path`), takže se znovu nenahrává obsah; platí jen když je starý soubor vzdáleně beze změny a nový vzdáleně neexistuje, prázdné soubory se za přesun nepovažují a selhání přesunu spadne zpět na smazání + vytvoření. Obráceně: pokud adaptér hlásí hash obsahu ve výpisu (`contentHash`), vzdálený přesun se na druhém zařízení provede jako lokální přesun bez stahování.
+6. Podmíněné zápisy (`If-Match`, `If-None-Match: *`) zajistí, že dvě zařízení nepřepíšou stejný soubor naslepo. Selhaný podmíněný zápis = vzdálená změna, soubor jde znovu bodem 3 (nejvýš 5 pokusů, potom se cesta odloží na další běh). Adaptér bez podmíněných zápisů (capability `conditionalWrite` chybí) se před přepsáním nebo smazáním ptá `stat` (best effort).
+7. **Obnova po chybě:** běh lze přerušit kdekoli (síť, pád). Stav se ukládá průběžně a po chybě; co se zapsalo, ale nezaznamenalo (např. ztracená odpověď na `PUT`), pozná další běh podle obsahu: obě strany změněné a stejný hash = jen se aktualizuje base. Změnový token se posune, jen když žádná cesta nezůstala nedokončená.
+8. **Pojistka:** úplný výpis, ze kterého chybí aspoň 10 známých souborů a polovina všech, se bere za chybu serveru (`suspiciousRemoteDeletion`), nic se nesmaže, dokud to uživatel nepotvrdí.
+
+## Engine v `SyncKit`
+
+- `SyncEngine` (actor) pracuje jen přes protokoly: `SyncAdapter` (výpis `list(since:)` s tokenem nebo kompletní, `stat`, `read`, podmíněný `write`, `move` bez přepisu, `delete`; schopnosti `conditionalWrite`, `changeToken`, `folderVersions`, `serverSideMove`, `contentHash`), `SyncLocalStore` (implementace `VaultLocalStore` nad VaultKitem a `InMemoryLocalStore`), `SyncStateStorage` a `SyncHistory`. Adaptéry mají jména v NFC a složky skrývají.
+- Rozhodovací tabulka je čistá funkce `decideSync(base:local:remote:)`, třícestné sloučení `Diff3.merge` (po řádcích, po bajtech, nad limit velikosti porovnání vrací konflikt).
+- Soubory v `.note62/` (např. `settings.json`) se zatím nesynchronizují: VaultKit je přes `Vault` nevystavuje. Řeší se zvlášť, až bude potřeba.
+- Testy: tabulka případů, diff3, přesuny, chyby sítě uprostřed běhu, 412 a náhodný (fuzz) test 2 až 3 zařízení se serverem v paměti. Seed je vidět ve výstupu při selhání; delší běh: `SYNCKIT_FUZZ_SEEDS=3000 SYNCKIT_FUZZ_STEPS=150 swift test --package-path Packages/SyncKit --filter fuzz`, jeden seed: `SYNCKIT_FUZZ_SEED=<seed> SYNCKIT_FUZZ_SEEDS=1`.
 
 ## Kdy se synchronizuje
 
@@ -104,7 +115,7 @@ Používá stejný formát a stejné klíče jako zamčené poznámky ([16](16-z
 - Okno Historie: seznam verzí s časem a zařízením, rozdíl proti aktuální verzi, Obnovit / Kopírovat text.
 - Historie není cache: přestavění indexu ani reset synchronizace ji nemažou, smazat ji jde jen výslovnou akcí „Smazat historii“ s potvrzením (viz [01](01-architektura.md)).
 - Historie je **jen lokální na každém zařízení** (návrh). Synchronizovaná historie by násobila objem dat. Otevřená otázka.
-- Koš vaultu: smazané soubory jdou do `.trash/` ve vaultu (synchronizuje se), automatické vysypání po 30 dnech.
+- Koš vaultu: smazané soubory jdou do `.trash/` ve vaultu, automatické vysypání po 30 dnech. **Koš se nesynchronizuje** (VaultKit `.trash` vždy ignoruje; každé zařízení má vlastní koš, vzdálené smazání pošle lokální soubor do koše a do historie). Dřívější věta „synchronizuje se“ byla v rozporu s oddílem Principy.
 
 ## Limity a chyby
 

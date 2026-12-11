@@ -7,8 +7,11 @@ let package = Package(
     products: [
         .library(name: "SyncKit", targets: ["SyncKit"])
     ],
+    dependencies: [
+        .package(path: "../VaultKit")
+    ],
     targets: [
-        .target(name: "SyncKit"),
+        .target(name: "SyncKit", dependencies: [.product(name: "VaultKit", package: "VaultKit")]),
         .testTarget(name: "SyncKitTests", dependencies: ["SyncKit"]),
     ]
 )
