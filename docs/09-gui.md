@@ -13,13 +13,15 @@ Návrh hlavního okna pro Mac: [Note62 – macOS GUI (canvas)](https://claude.ai
 
 ### Okno
 
-- Tři sloupce `NSSplitViewController`: levý panel (240 pt), střed, panel agenta (340 pt, skrývatelný ⌘⇧A).
+- Tři sloupce: levý panel (240 pt), střed, panel agenta (340 pt, skrývatelný ⌘⇧A). Implementace: `NavigationSplitView` (levý panel + střed) s `.inspector` pro panel agenta. Pod nimi běží `NSSplitViewController`, takže okno má sjednocenou lištu, přepínač panelu, šířky sloupců i obnovu stavu jako nativní okno, a stejný kód jde použít na iPadu. Vlastní `NSSplitViewController` přijde, až bude potřeba něco, co SwiftUI nenabídne (například karty nad editorem).
 - Horní lišta sjednocená s titulkem okna: skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (⌘K), přepínač Editor / Náhled / Vedle sebe, stav synchronizace, tlačítko Agent.
 - Vlastní karty nad editorem (ne systémové karty oken). Klik v levém panelu nahradí aktuální kartu, pokud není připnutá, ⌘-klik otevře novou kartu.
 - Více oken (⌘⇧N nové okno) a poznámka v samostatném okně (dvojklik na kartu).
 - Režim soustředění (⌃⌘F): skryje panely, celá obrazovka, jen editor.
 
 ### Levý panel
+
+Stav okna a stromu drží view modely v `SharedUI` (`AppModel`: vault a seznam vaultů, `VaultSession`: strom, rozbalení, výběr, otevřená poznámka, reakce na `VaultWatcher`). Sken a čtení souborů běží mimo hlavní vlákno, strom se zobrazuje jako plochý seznam viditelných řádků (rozbalují se jen otevřené složky), takže vault s 10 000 poznámkami nezasekne okno. Strom ukazuje složky a poznámky `.md`; ostatní soubory a ignorované položky (`.trash`, `.note62`, `ignore` v `settings.json`) ne. Řazení: složky první, potom názvy podle přirozeného pořadí (`2` před `10`).
 
 1. Výběr vaultu (menu s vaulty, „Otevřít složku…“, „Nový vault…“).
 2. Pohledy na úkoly s počty: Dnes, Po termínu, Rozpracované, Nadcházející.
@@ -112,3 +114,7 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 ## Lokalizace
 
 - Čeština a angličtina od první verze (String Catalogs). Formát data v UI podle systému, v souboru vždy ISO `YYYY-MM-DD`.
+
+## Ladicí argumenty (jen Debug build)
+
+Pro automatizaci a snímky obrazovky: `-N62OpenVault <složka>` otevře vault bez bookmarku a bez zapamatování, `-N62OpenNote <cesta ve vaultu>` rozbalí strom a otevře poznámku, `-N62Agent YES` zobrazí pravý panel, `-N62Screenshot <prefix>` po 4 a 9 s uloží okno do `<prefix>-1.png` a `-2.png` a aplikaci ukončí (kreslí okno sám, takže funguje i při zamčené obrazovce). Aplikace je sandboxovaná, proto musí vault ležet v jejím kontejneru (`~/Library/Containers/com.note62.app/Data/Documents/`).

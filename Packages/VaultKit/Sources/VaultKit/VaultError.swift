@@ -1,0 +1,34 @@
+import Foundation
+
+/// Errors thrown by VaultKit.
+public enum VaultError: Error, Equatable, Sendable {
+    /// The relative path is empty, absolute, contains `..`, or points into a protected area (`.note62`, `.trash`).
+    case invalidPath(String)
+    /// The item does not exist.
+    case notFound(String)
+    /// The destination already exists.
+    case alreadyExists(String)
+    /// The path goes through (or is) a symbolic link. VaultKit never follows symbolic links.
+    case symbolicLink(String)
+    /// The file is not valid UTF-8.
+    case notUTF8(String)
+    /// `.note62/vault.json` is unreadable or malformed.
+    case invalidManifest(String)
+    /// The vault was created by a newer version of the format than this build understands.
+    case unsupportedFormatVersion(Int)
+    /// The vault folder is no longer the folder that was opened: it was moved, deleted, or replaced by another
+    /// folder or a symbolic link. Nothing is read, written or scanned; open the vault again.
+    case vaultRootChanged(String)
+    /// `.trash` exists but is not a folder (or is a link), so nothing can be moved into it.
+    case trashUnavailable(String)
+    /// No free name was found in the trash after many numbered attempts.
+    case noFreeName(String)
+    /// Any other file system failure (the message holds the system description).
+    case io(path: String, message: String)
+}
+
+extension VaultError {
+    static func io(_ path: String, _ error: Error) -> VaultError {
+        .io(path: path, message: (error as NSError).localizedDescription)
+    }
+}

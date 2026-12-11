@@ -116,11 +116,26 @@ function applyAll(root, hash, entry, onChange, jobTheme) {
   }
 }
 
-/** Renders every diagram placeholder under `root` that is not up to date. Returns when all are done. */
-export function hydrateDiagrams(root, onChange) {
+/** Diagram placeholders under `root`, or only under the given top-level `scopes` (nodes just inserted). */
+function placeholders(root, scopes) {
+  if (!scopes) return root.querySelectorAll(".diagram[data-hash]");
+  const found = [];
+  for (const node of scopes) {
+    if (node.nodeType !== 1) continue;
+    if (node.matches(".diagram[data-hash]")) found.push(node);
+    for (const el of node.querySelectorAll(".diagram[data-hash]")) found.push(el);
+  }
+  return found;
+}
+
+/**
+ * Renders every diagram placeholder under `root` that is not up to date (with `scopes`: only those below
+ * the given nodes, so typing in a long note does not scan the whole document). Returns when all are done.
+ */
+export function hydrateDiagrams(root, onChange, scopes = null) {
   const jobs = [];
   const syncApplies = [];
-  for (const el of root.querySelectorAll(".diagram[data-hash]")) {
+  for (const el of placeholders(root, scopes)) {
     const hash = el.dataset.hash;
     if (!HASH.test(hash)) continue; // not produced by the renderer (forged attribute): never rendered
     if (el.dataset.done === hash && el.dataset.theme === theme) continue;

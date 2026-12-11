@@ -3,12 +3,21 @@ import PackageDescription
 
 let package = Package(
     name: "PreviewKit",
+    defaultLocalization: "cs",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "PreviewKit", targets: ["PreviewKit"])
     ],
     targets: [
-        .target(name: "PreviewKit"),
+        .target(
+            name: "PreviewKit",
+            resources: [
+                // The JS bundle built from Web/ (`npm run bundle` there; its manifest is checked by a test).
+                .copy("Resources/web"),
+                .process("Resources/cs.lproj"),
+                .process("Resources/en.lproj"),
+            ]
+        ),
         .testTarget(name: "PreviewKitTests", dependencies: ["PreviewKit"]),
     ]
 )

@@ -29,10 +29,10 @@ Note62/
     ├── LockKit/               # zamčené poznámky a šifrování: formát .n62lock, klíče, Keychain + biometrie
     ├── IntelligenceKit/       # AI v zařízení, embeddingy a sémantické hledání, OCR, přepis řeči
     ├── ViewsKit/              # pohledy: tabulka, kanban, kalendář (nad IndexKit a TasksKit)
-    └── SharedUI/              # společné SwiftUI komponenty, barvy, písma
+    └── SharedUI/              # společné view modely (okno, strom vaultu, otevřená poznámka), SwiftUI komponenty, barvy, písma
 ```
 
-Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit`, `SyncKit` → `VaultKit`. Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
+Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit`, `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit`. Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
 
 ## Vault
 
@@ -63,6 +63,9 @@ Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**
 ## Sledování změn souborů
 
 - macOS: `FSEventStream` na kořen vaultu (s `kFSEventStreamCreateFlagFileEvents`). iOS: `NSFilePresenter` na složku a při návratu do popředí porovnání s indexem podle mtime a velikosti.
+- Linux (`note62d`): inotify, všude jinde záloha polling. Za protokolem `VaultWatcher` (VaultKit); `makeWatcher(.automatic)` zvolí nativní implementaci a při selhání (např. vyčerpaný limit inotify) přejde na polling.
+- Událost říká jen, **kam se podívat**: `changed(cesta)` (znovu zjisti stav jedné cesty), `subtreeChanged(cesta)` (složka vznikla, zanikla nebo se přesunula/přejmenovala, projdi podstrom; při přejmenování přijde stará i nová cesta) a `rescan` (události mohly přijít o část: přetečení fronty, `MustScanSubDirs`, `UserDropped`, `KernelDropped` – porovnej celý vault, nikdy neignoruj). Sledování se zakládá dřív než úvodní průchod, aby se za startu nic neztratilo.
+- Symbolické odkazy se nesledují ani neprocházejí (strom je hlásí jako problém, ne jako poznámku). Složky se hlídají podle identity (zařízení + inode). Nečitelné soubory a soubory, které nejsou platné UTF-8, se nahlásí v `VaultTree.issues`, průchod kvůli nim nespadne. Cesty se porovnávají po Unicode skalárech v NFC, ne po grafémech.
 - Zápisy z aplikace jdou přes `NSFileCoordinator`, aby se nehádaly s jinými procesy (Share extension, jiné aplikace).
 - Změna souboru otevřeného v editoru bez lokálních neuložených úprav se tiše načte znovu. Pokud uživatel zrovna píše, zobrazí se lišta „Soubor se změnil na disku“ s volbami Načíst / Ponechat moje / Porovnat.
 

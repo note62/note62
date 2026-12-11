@@ -11,3 +11,8 @@ export function markOverdue(root, today) {
     el.classList.toggle("overdue", el.dataset.date < today && !closed);
   }
 }
+
+/** The same for the given top-level nodes only (an incremental update touches a few blocks). */
+export function markOverdueIn(nodes, today) {
+  for (const node of nodes) if (node.nodeType === 1) markOverdue(node, today);
+}

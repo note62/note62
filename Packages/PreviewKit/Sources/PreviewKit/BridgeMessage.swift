@@ -1,0 +1,142 @@
+import Foundation
+
+/// The revision of the document and the note a line-bound message was rendered from. The host keeps editing
+/// while a message is on its way; a message about an older revision refers to stale line numbers.
+struct DocumentStamp: Equatable {
+    var revision: Int
+    var note: String
+}
+
+/// A message from the page, after validation. Raw HTML in a note can make the page post any of these (a
+/// forged `<button class="task-circle">` is enough), so nothing is trusted: the frame must be the main frame,
+/// every number, path and URL is checked here, and line-bound messages carry the stamp of their document.
+enum BridgeMessage {
+    case ready
+    case result(id: Int, value: Any?, error: String?)
+    case console(String)
+    case rendered([String: Any])
+    case diagramsDone([String: Any])
+    case toggleTask(line: Int, stamp: DocumentStamp)
+    case editLine(line: Int, stamp: DocumentStamp)
+    case openNote(path: String?, target: String, fragment: String)
+    case openURL(URL)
+    case scrolled(line: Double)
+
+    static let maxLine = 100_000_000
+    static let maxPathLength = 4096
+    static let maxTextLength = 2048
+    static let maxURLLength = 8192
+    static let maxConsoleLength = 1000
+    /// Schemes a link in a note may open outside the app.
+    static let openableSchemes: Set<String> = ["http", "https", "mailto"]
+
+    /// Validates a message body. Returns nil for anything that is not exactly one of the known messages.
+    static func parse(_ body: Any, isMainFrame: Bool) -> BridgeMessage? {
+        guard isMainFrame, let body = body as? [String: Any], let type = body["type"] as? String else { return nil }
+        switch type {
+        case "ready":
+            return .ready
+        case "result", "console", "rendered", "diagramsDone":
+            return parseDiagnostics(type, body)
+        case "toggleTask", "editLine":
+            guard let line = integer(body["line"], in: 0...maxLine), let stamp = stamp(body) else { return nil }
+            return type == "editLine" ? .editLine(line: line, stamp: stamp) : .toggleTask(line: line, stamp: stamp)
+        case "openNote":
+            return openNote(body)
+        case "openURL":
+            guard let text = body["url"] as? String, let url = openableURL(text) else { return nil }
+            return .openURL(url)
+        case "scrolled":
+            guard let line = (body["line"] as? NSNumber).flatMap(finiteNumber), line >= 0, line <= Double(maxLine)
+            else { return nil }
+            return .scrolled(line: line)
+        default:
+            return nil
+        }
+    }
+
+    /// Replies to our own script calls and reports of the page (errors, timings).
+    private static func parseDiagnostics(_ type: String, _ body: [String: Any]) -> BridgeMessage? {
+        switch type {
+        case "result":
+            guard let id = integer(body["id"], in: 0...Int.max) else { return nil }
+            if let error = body["error"] as? String { return .result(id: id, value: nil, error: error) }
+            return .result(id: id, value: body["value"] is NSNull ? nil : body["value"], error: nil)
+        case "console":
+            guard let text = body["text"] as? String else { return nil }
+            return .console(String(text.prefix(maxConsoleLength)))
+        case "rendered":
+            return .rendered(body["timings"] as? [String: Any] ?? [:])
+        default:
+            return .diagramsDone(body["stats"] as? [String: Any] ?? [:])
+        }
+    }
+
+    // MARK: fields
+
+    private static func stamp(_ body: [String: Any]) -> DocumentStamp? {
+        guard let revision = integer(body["rev"], in: 0...Int.max), let note = body["note"] as? String,
+            note.utf16.count <= maxPathLength
+        else { return nil }
+        return DocumentStamp(revision: revision, note: note)
+    }
+
+    private static func openNote(_ body: [String: Any]) -> BridgeMessage? {
+        let path: String?
+        switch body["path"] {
+        case nil, is NSNull:
+            path = nil
+        case let value as String:
+            guard isVaultRelativePath(value) else { return nil }
+            path = value
+        default:
+            return nil
+        }
+        guard let target = text(body["target"], maxLength: maxTextLength) else { return nil }
+        let fragment = text(body["fragment"] ?? "", maxLength: maxTextLength)
+        guard let fragment else { return nil }
+        return .openNote(path: path, target: target, fragment: fragment)
+    }
+
+    /// A whole number in `range`. Booleans are NSNumbers too and are not accepted.
+    static func integer(_ value: Any?, in range: ClosedRange<Int>) -> Int? {
+        guard let number = value as? NSNumber, let double = finiteNumber(number), double == double.rounded(),
+            let int = Int(exactly: double), range.contains(int)
+        else { return nil }
+        return int
+    }
+
+    private static func finiteNumber(_ number: NSNumber) -> Double? {
+        if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+        let double = number.doubleValue
+        return double.isFinite ? double : nil
+    }
+
+    private static func text(_ value: Any?, maxLength: Int) -> String? {
+        guard let string = value as? String, string.utf16.count <= maxLength, !string.contains("\u{0}") else {
+            return nil
+        }
+        return string
+    }
+
+    /// A path inside the vault: relative, no `.` or `..` component, no backslash, no control characters.
+    static func isVaultRelativePath(_ path: String) -> Bool {
+        guard !path.isEmpty, path.utf16.count <= maxPathLength, !path.hasPrefix("/"), !path.contains("\\") else {
+            return false
+        }
+        if path.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) { return false }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        return !parts.contains { $0.isEmpty || $0 == "." || $0 == ".." }
+    }
+
+    /// A web or mail link; anything else a forged message could carry (file:, note62:, javascript:, app schemes)
+    /// is dropped.
+    static func openableURL(_ text: String) -> URL? {
+        guard text.utf16.count <= maxURLLength,
+            !text.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }),
+            let url = URL(string: text), let scheme = url.scheme?.lowercased(), openableSchemes.contains(scheme)
+        else { return nil }
+        if scheme != "mailto" && (url.host ?? "").isEmpty { return nil }
+        return url
+    }
+}
