@@ -38,13 +38,28 @@ final class PreviewHost: PreviewControllerDelegate {
     func updateLinks(root: TreeItem, note: String) {
         let index = NoteLinkIndex(root: root)
         linkIndex = index
+        var environment = controller.environment
+        environment.links = Self.links(of: index, from: note)
+        controller.environment = environment
+    }
+
+    private static func links(of index: NoteLinkIndex, from note: String) -> [String: PreviewLinkTarget] {
         var links: [String: PreviewLinkTarget] = [:]
         for (key, target) in index.targets(from: note) {
             links[key] = PreviewLinkTarget(path: target.path, isAmbiguous: target.isAmbiguous)
         }
-        var environment = controller.environment
-        environment.links = links
-        controller.environment = environment
+        return links
+    }
+
+    /// An exporter for the open note: its own page with the theme of the given appearance and the links of the
+    /// vault, whatever the window shows (the preview may not even have been opened).
+    func makeExporter(session: VaultSession, note: String, appearance: Appearance) -> PreviewExporter? {
+        guard let css = ThemeCSS.render(.note62, appearance: appearance) else { return nil }
+        var environment = PreviewEnvironment()
+        environment.links = Self.links(of: NoteLinkIndex(root: session.root), from: note)
+        return PreviewExporter(
+            vaultRoot: session.vault.rootURL, environment: environment, theme: PreviewTheme(css: css),
+            colorScheme: appearance == .dark ? .dark : .light)
     }
 
     /// The colors of the built-in theme for the current appearance.

@@ -42,6 +42,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.viewMode) private var viewMode
     @FocusedValue(\.overlay) private var overlay
     @FocusedValue(\.inspectorTab) private var inspectorTab
+    @FocusedValue(\.noteActions) private var noteActions
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -52,6 +53,21 @@ struct Note62Commands: Commands {
                 }
             }
             .keyboardShortcut("n")
+            .disabled(model?.session == nil)
+            Menu("New Note from Template") {
+                let templates = model?.session?.templates ?? []
+                ForEach(templates) { template in
+                    Button(template.name) {
+                        guard let session = model?.session else { return }
+                        Task {
+                            await session.createNote(
+                                fromTemplate: template.path, named: String(localized: "Untitled"),
+                                in: session.newNoteFolder)
+                        }
+                    }
+                }
+                if templates.isEmpty { Text("No templates in the Templates folder") }
+            }
             .disabled(model?.session == nil)
             Button("New Window") { openWindow(id: WindowID.main) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
@@ -91,6 +107,16 @@ struct Note62Commands: Commands {
             Button("Save") { model?.session?.openNote?.saveNow() }
                 .keyboardShortcut("s")
                 .disabled(model?.session?.openNote == nil)
+            Divider()
+            Button("Export as HTML…") { noteActions?.exportHTML() }
+                .disabled(noteActions == nil)
+            Button("Export as PDF…") { noteActions?.exportPDF() }
+                .disabled(noteActions == nil)
+        }
+        CommandGroup(replacing: .printItem) {
+            Button("Print…") { noteActions?.printNote() }
+                .keyboardShortcut("p")
+                .disabled(noteActions == nil)
         }
         CommandGroup(after: .toolbar) {
             Button("Editor / Preview") { viewMode?.wrappedValue = viewMode?.wrappedValue.toggled ?? .editor }
@@ -125,6 +151,22 @@ struct Note62Commands: Commands {
             .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
         }
         CommandMenu("Go") {
+            Button("Today") {
+                if let session = model?.session { Task { await session.openDailyNote() } }
+            }
+            .keyboardShortcut("d")
+            .disabled(model?.session == nil)
+            Button("Previous Day") {
+                if let session = model?.session { Task { await session.openAdjacentDailyNote(-1) } }
+            }
+            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            .disabled(model?.session == nil)
+            Button("Next Day") {
+                if let session = model?.session { Task { await session.openAdjacentDailyNote(1) } }
+            }
+            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            .disabled(model?.session == nil)
+            Divider()
             Button("Back") { model?.session?.goBack() }
                 .keyboardShortcut("[")
                 .disabled(model?.session?.canGoBack != true)

@@ -106,6 +106,12 @@ struct RootView: View {
             if let tabs = UserDefaults.standard.string(forKey: "N62OpenTabs") {
                 for path in tabs.split(separator: ",").map(String.init) { model.session?.open(path, inNewTab: true) }
             }
+            // `-N62OpenDaily YES` opens (and creates) today's daily note, `-N62NewFromTemplate <path>` creates a note
+            // from that template.
+            if UserDefaults.standard.bool(forKey: "N62OpenDaily") { await model.session?.openDailyNote() }
+            if let template = UserDefaults.standard.string(forKey: "N62NewFromTemplate") {
+                await model.session?.createNote(fromTemplate: template, named: "Untitled")
+            }
             if let panel = UserDefaults.standard.string(forKey: "N62Panel").flatMap(InspectorTab.init) {
                 inspectorTab = panel
             }

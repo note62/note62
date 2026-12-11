@@ -46,7 +46,7 @@ Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `ThemeKit` (barvy; 
 | Soubor | Obsah | Synchronizuje se |
 | --- | --- | --- |
 | `vault.json` | `vaultID`, verze formátu, název | ano |
-| `settings.json` | nastavení vaultu (složka denních poznámek, šablony, výchozí čas notifikací) | ano |
+| `settings.json` | nastavení vaultu (složka denních poznámek, šablony, výchozí čas notifikací); klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`, viz [03](03-editor.md) | ano |
 | `themes/`, `snippets/` | vlastní témata a CSS úryvky pro náhled | ano |
 | `templates/` | jen pokud uživatel nechce šablony ve viditelné složce | ano |
 | `workspace-<zařízení>.json` | otevřené karty, rozbalené složky | ne |

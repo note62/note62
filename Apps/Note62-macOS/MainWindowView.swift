@@ -1,5 +1,8 @@
+import AppKit
+import PreviewKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The window with a vault: sidebar | note | agent panel.
 ///
@@ -15,6 +18,7 @@ struct MainWindowView: View {
     @Binding var overlay: WindowOverlay?
     @State private var host = PreviewHost()
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         NavigationSplitView {
@@ -89,6 +93,10 @@ struct MainWindowView: View {
         }
         .overlay { overlayPanel }
         .animation(.easeOut(duration: 0.12), value: overlay)
+        #if DEBUG
+        .task { await debugExport() }
+        #endif
+        .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, colorScheme: colorScheme))
     }
 
     @ViewBuilder private var overlayPanel: some View {
@@ -109,6 +117,28 @@ struct MainWindowView: View {
 
     private func closeOverlay() { overlay = nil }
 
+    #if DEBUG
+    /// `-N62Export <file.html|file.pdf>` writes the open note to that file once it is open and quits the app
+    /// (an error goes to `<file>.error`; Debug builds, automation).
+    private func debugExport() async {
+        guard let target = UserDefaults.standard.string(forKey: "N62Export") else { return }
+        for _ in 0..<100 where session.openNote == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(1))
+        guard let note = session.openNote else { return }
+        let url = URL(fileURLWithPath: target)
+        let appearance: Appearance = colorScheme == .dark ? .dark : .light
+        do {
+            guard let exporter = host.makeExporter(session: session, note: note.path, appearance: appearance) else {
+                throw PreviewExportError.noContent
+            }
+            try await NoteExport.write(url.pathExtension == "html" ? .html : .pdf, of: note, to: url, using: exporter)
+        } catch {
+            try? "\(error)".write(toFile: target + ".error", atomically: true, encoding: .utf8)
+        }
+        if UserDefaults.standard.string(forKey: "N62Screenshot") == nil { NSApp.terminate(nil) }
+    }
+    #endif
+
     /// `-N62Query <text>` fills the field of the panel that `-N62Overlay` opens (Debug builds, screenshots).
     private static var debugQuery: String {
         #if DEBUG
@@ -121,6 +151,7 @@ struct MainWindowView: View {
     /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.
     private var commands: [PaletteCommand] {
         let hasNote = session.openNote != nil
+        let note = NoteExport.actions(session: session, host: host, colorScheme: colorScheme)
         return [
             PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
                 Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
@@ -174,6 +205,24 @@ struct MainWindowView: View {
             },
             PaletteCommand(id: "save", title: String(localized: "Save"), shortcut: "⌘S", isEnabled: hasNote) {
                 session.openNote?.saveNow()
+            },
+            PaletteCommand(id: "today", title: String(localized: "Today"), shortcut: "⌘D") {
+                Task { await session.openDailyNote() }
+            },
+            PaletteCommand(id: "previousDay", title: String(localized: "Previous Day"), shortcut: "⌥⌘←") {
+                Task { await session.openAdjacentDailyNote(-1) }
+            },
+            PaletteCommand(id: "nextDay", title: String(localized: "Next Day"), shortcut: "⌥⌘→") {
+                Task { await session.openAdjacentDailyNote(1) }
+            },
+            PaletteCommand(id: "exportHTML", title: String(localized: "Export as HTML…"), isEnabled: note != nil) {
+                note?.exportHTML()
+            },
+            PaletteCommand(id: "exportPDF", title: String(localized: "Export as PDF…"), isEnabled: note != nil) {
+                note?.exportPDF()
+            },
+            PaletteCommand(id: "print", title: String(localized: "Print…"), shortcut: "⌘P", isEnabled: note != nil) {
+                note?.printNote()
             },
             PaletteCommand(id: "modeEditor", title: String(localized: "Show Editor"), isEnabled: hasNote) {
                 viewMode = .editor
