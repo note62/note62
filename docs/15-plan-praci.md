@@ -99,7 +99,7 @@ Pořadí uvnitř fáze:
 
 ## Fáze 3 – Úkoly a pohledy
 
-- Úkoly v editoru: kroužky, stavy, ⌘Enter, `done:`, opakování, popover s datem a časem, našeptávání `every` a `#`.
+- Úkoly v editoru: stavy (značky jako text, kroužky jen v náhledu), ⌘Enter, `done:`, opakování, popover s datem a časem, našeptávání `every` a `#`.
 - Pohledy v levém panelu, blok ` ```tasks ` v náhledu, úpravy úkolu přímo v pohledu.
 - Notifikace s akcemi (Hotovo, Odložit, Zítra).
 - ViewsKit ([18](18-pohledy.md)): tabulkový pohled nad frontmatterem s úpravou hodnot, kanban úkolů a poznámek, kalendář úkolů s přetahováním termínů, blok ` ```view `.
@@ -112,7 +112,7 @@ Pozn.: synchronizace patří do verze Pro, rozsah (iCloud/CloudKit vs. jen WebDA
 
 1. Sync engine nad abstraktním adaptérem, rozhodovací tabulka (06), diff3 pro konflikty – nejdřív s testovacím adaptérem v paměti a fuzz testy.
 2. WebDAV adaptér – primární; testy proti Nextcloudu, Apache, nginx a `rclone` v Dockeru.
-3. S3 adaptér (MinIO v Dockeru, potom AWS S3).
+3. S3 adaptér (Garage v Dockeru, potom AWS S3).
 4. Historie verzí, koš vaultu, okno konfliktů.
 5. Šifrování na straně klienta (může se posunout až za vydání).
 

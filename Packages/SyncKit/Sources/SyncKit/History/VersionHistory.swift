@@ -1,0 +1,276 @@
+import Foundation
+
+/// One saved version of a file in the history (`docs/06-sync.md`, "Historie verzí").
+public struct HistoryVersion: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    /// Vault-relative path the content had. Versions of a deleted or renamed file stay under the old path.
+    public var path: String
+    /// SHA-256 of the content; the content itself is stored once per hash.
+    public var hash: String
+    public var size: Int64
+    /// Seconds since 1970.
+    public var date: Double
+    public var reason: SyncHistoryReason
+    /// Name of the device that saved the version.
+    public var device: String
+
+    public var time: Date { Date(timeIntervalSince1970: date) }
+
+    public init(
+        id: String, path: String, hash: String, size: Int64, date: Double, reason: SyncHistoryReason, device: String
+    ) {
+        self.id = id
+        self.path = path
+        self.hash = hash
+        self.size = size
+        self.date = date
+        self.reason = reason
+        self.device = device
+    }
+}
+
+/// Retention of the history: everything for `keepAllDays`, then the newest version of every day until
+/// `dailyUntilDays`, then the newest version of every week until `weeklyUntilDays`, then nothing (`docs/06-sync.md`).
+public struct HistoryRetention: Codable, Sendable, Equatable {
+    public var keepAllDays: Int
+    public var dailyUntilDays: Int
+    public var weeklyUntilDays: Int
+
+    public init(keepAllDays: Int = 7, dailyUntilDays: Int = 30, weeklyUntilDays: Int = 365) {
+        self.keepAllDays = keepAllDays
+        self.dailyUntilDays = dailyUntilDays
+        self.weeklyUntilDays = weeklyUntilDays
+    }
+
+    public static let standard = HistoryRetention()
+
+    /// The versions that stay. `versions` are of any paths; every path is thinned out on its own.
+    func kept(_ versions: [HistoryVersion], now: Date, calendar: Calendar) -> [HistoryVersion] {
+        var result: [HistoryVersion] = []
+        for (_, ofPath) in Dictionary(grouping: versions, by: \.path) {
+            var seenDays: Set<Date> = []
+            var seenWeeks: Set<Date> = []
+            for version in ofPath.sorted(by: { $0.date > $1.date }) {  // newest first: the first of a bucket stays
+                let age = now.timeIntervalSince(version.time) / 86400
+                if age <= Double(keepAllDays) {
+                    result.append(version)
+                } else if age <= Double(dailyUntilDays) {
+                    if seenDays.insert(calendar.startOfDay(for: version.time)).inserted { result.append(version) }
+                } else if age <= Double(weeklyUntilDays) {
+                    let week = calendar.dateInterval(of: .weekOfYear, for: version.time)?.start ?? version.time
+                    if seenWeeks.insert(week).inserted { result.append(version) }
+                }
+            }
+        }
+        return result
+    }
+}
+
+public enum HistoryError: Error, Equatable, Sendable {
+    case versionNotFound(String)
+    /// The index knows the version, but its content is missing in the storage.
+    case contentMissing(String)
+    /// The file changed between the check and the write; nothing was overwritten.
+    case changedMeanwhile(String)
+}
+
+/// The history of file versions as the app uses it: list, read, restore (see ``VersionRestorer``), thin out.
+public protocol VersionHistory: SyncHistory {
+    /// Saves a version when a note is saved in the editor, at most once per `saveInterval` per file (10 minutes).
+    /// Returns the new version, or `nil` when it was left out.
+    @discardableResult
+    func recordSave(path: String, data: Data) async throws -> HistoryVersion?
+    /// Versions of one path, newest first.
+    func versions(of path: String) async throws -> [HistoryVersion]
+    /// Every path with at least one version, also of files that no longer exist.
+    func paths() async throws -> [String]
+    func data(for version: HistoryVersion) async throws -> Data
+    /// Applies the retention. Returns the number of removed versions.
+    @discardableResult
+    func prune() async throws -> Int
+    /// The explicit "Smazat historii" action. Nothing else deletes versions apart from the retention.
+    func deleteAll() async throws
+}
+
+/// Where a ``StoredVersionHistory`` keeps its index and the content blobs: a folder on disk or memory.
+public protocol VersionHistoryStorage: Sendable {
+    func loadIndex() async throws -> HistoryIndex?
+    func saveIndex(_ index: HistoryIndex) async throws
+    func blob(hash: String) async throws -> Data?
+    func saveBlob(_ data: Data, hash: String) async throws
+    func deleteBlob(hash: String) async throws
+    func blobHashes() async throws -> Set<String>
+    func deleteEverything() async throws
+}
+
+/// The index of the history, `index.json` (format version 1).
+public struct HistoryIndex: Codable, Sendable, Equatable {
+    public static let currentFormatVersion = 1
+    public var formatVersion = HistoryIndex.currentFormatVersion
+    public var versions: [HistoryVersion] = []
+
+    public init(versions: [HistoryVersion] = []) {
+        self.versions = versions
+    }
+}
+
+public enum HistoryIndexError: Error, Equatable, Sendable {
+    case unsupportedFormatVersion(Int)
+}
+
+/// ``VersionHistory`` over any ``VersionHistoryStorage``. Content is stored once per hash; the index lists the
+/// versions. The history is the only copy of older versions, so a damaged or newer index is an error and never
+/// silently replaced by an empty one.
+public actor StoredVersionHistory: VersionHistory {
+    private let storage: any VersionHistoryStorage
+    private let deviceName: String
+    private let retention: HistoryRetention
+    private let saveInterval: TimeInterval
+    private let clock: @Sendable () -> Date
+    private let calendar: Calendar
+    private var index: HistoryIndex?
+    private var lastPrune: Date?
+    /// Actor isolation does not hold across `await`: two mutations would each read the index, suspend in the
+    /// storage and the later `saveIndex` would drop the version of the earlier one. Every mutation therefore runs
+    /// inside ``exclusively(_:)``, one at a time in the order of arrival.
+    private var isLocked = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    public init(
+        storage: any VersionHistoryStorage, deviceName: String, retention: HistoryRetention = .standard,
+        saveInterval: TimeInterval = 600, calendar: Calendar = .current,
+        clock: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.storage = storage
+        self.deviceName = deviceName
+        self.retention = retention
+        self.saveInterval = saveInterval
+        self.calendar = calendar
+        self.clock = clock
+    }
+
+    public func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws {
+        try await exclusively {
+            _ = try await add(path: path, data: data, reason: reason, skipIfSameAsLatest: true)
+            try await pruneIfDue()
+        }
+    }
+
+    @discardableResult
+    public func recordSave(path: String, data: Data) async throws -> HistoryVersion? {
+        try await exclusively {
+            let current = try await loadedIndex()
+            let now = clock()
+            let lastSave = current.versions.filter { $0.path == path && $0.reason == .saved }.map(\.date).max()
+            if let lastSave, now.timeIntervalSince1970 - lastSave < saveInterval { return nil }
+            let version = try await add(path: path, data: data, reason: .saved, skipIfSameAsLatest: true)
+            try await pruneIfDue()
+            return version
+        }
+    }
+
+    public func versions(of path: String) async throws -> [HistoryVersion] {
+        try await loadedIndex().versions.filter { $0.path == path }.sorted { $0.date > $1.date }
+    }
+
+    public func paths() async throws -> [String] {
+        Array(Set(try await loadedIndex().versions.map(\.path))).sorted()
+    }
+
+    public func data(for version: HistoryVersion) async throws -> Data {
+        guard try await loadedIndex().versions.contains(where: { $0.id == version.id }) else {
+            throw HistoryError.versionNotFound(version.id)
+        }
+        guard let data = try await storage.blob(hash: version.hash) else {
+            throw HistoryError.contentMissing(version.id)
+        }
+        return data
+    }
+
+    @discardableResult
+    public func prune() async throws -> Int {
+        try await exclusively { try await pruneNow() }
+    }
+
+    private func pruneNow() async throws -> Int {
+        var current = try await loadedIndex()
+        let now = clock()
+        let kept = retention.kept(current.versions, now: now, calendar: calendar)
+        let keptIDs = Set(kept.map(\.id))
+        let removed = current.versions.filter { !keptIDs.contains($0.id) }
+        lastPrune = now
+        guard !removed.isEmpty else { return 0 }
+        current.versions = current.versions.filter { keptIDs.contains($0.id) }
+        // The index first: a blob without a version is harmless, a version without a blob is not.
+        try await storage.saveIndex(current)
+        index = current
+        let used = Set(current.versions.map(\.hash))
+        for hash in try await storage.blobHashes() where !used.contains(hash) {
+            try await storage.deleteBlob(hash: hash)
+        }
+        return removed.count
+    }
+
+    public func deleteAll() async throws {
+        try await exclusively {
+            try await storage.deleteEverything()
+            index = HistoryIndex()
+        }
+    }
+
+    // MARK: Internals
+
+    private func exclusively<T: Sendable>(_ body: () async throws -> T) async rethrows -> T {
+        if isLocked {
+            await withCheckedContinuation { waiters.append($0) }  // the lock is handed over, `isLocked` stays set
+        } else {
+            isLocked = true
+        }
+        defer {
+            if waiters.isEmpty {
+                isLocked = false
+            } else {
+                waiters.removeFirst().resume()
+            }
+        }
+        return try await body()
+    }
+
+    private func loadedIndex() async throws -> HistoryIndex {
+        if let index { return index }
+        let loaded = try await storage.loadIndex() ?? HistoryIndex()
+        if let index { return index }  // loaded or changed by someone else while this one was suspended
+        guard loaded.formatVersion <= HistoryIndex.currentFormatVersion else {
+            throw HistoryIndexError.unsupportedFormatVersion(loaded.formatVersion)
+        }
+        index = loaded
+        return loaded
+    }
+
+    private func add(
+        path: String, data: Data, reason: SyncHistoryReason, skipIfSameAsLatest: Bool
+    ) async throws -> HistoryVersion? {
+        var current = try await loadedIndex()
+        let hash = ContentHash.sha256Hex(data)
+        let latest = current.versions.filter { $0.path == path }.max { $0.date < $1.date }
+        // The newest version is this content already. Not when the retention is about to remove it: the content
+        // that is being replaced must stay recoverable, so a fresh version is made (and the old one pruned).
+        let latestIsSame = latest.map { $0.hash == hash } ?? false
+        let latestStays = latest.map { !retention.kept([$0], now: clock(), calendar: calendar).isEmpty } ?? false
+        if skipIfSameAsLatest && latestIsSame && latestStays { return nil }
+        try await storage.saveBlob(data, hash: hash)  // the content first, so an index entry never points nowhere
+        let version = HistoryVersion(
+            id: UUID().uuidString.lowercased(), path: path, hash: hash, size: Int64(data.count),
+            date: clock().timeIntervalSince1970, reason: reason, device: deviceName)
+        current.versions.append(version)
+        try await storage.saveIndex(current)
+        index = current
+        return version
+    }
+
+    private func pruneIfDue() async throws {
+        let now = clock()
+        if let lastPrune, now.timeIntervalSince(lastPrune) < 3600 { return }
+        _ = try await pruneNow()
+    }
+}

@@ -99,10 +99,125 @@ jobs:
         run: |
           set -e
           swift --version
-          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/ViewsKit Packages/LockKit Packages/SyncKit Packages/EditorKit Packages/MCPKit Tools/gen-vault Tools/n62; do
+          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/ViewsKit Packages/LockKit Packages/SyncKit Packages/EditorKit Packages/MCPKit Packages/AgentKit Tools/gen-vault Tools/n62; do
             echo "== $p"
             swift build --package-path "$p"
             swift test --package-path "$p"
           done
           # The command line tool for trying out the MCP server (no tests of its own).
           swift build --package-path Tools/note62-mcp
+
+  webdav:
+    name: WebDAV (integration)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Servers are started with `docker run` (not `services:`), because the Apache config and the rclone
+      # command line cannot be passed to a service container. Test passwords only (see Prototypes/WebDAV).
+      - name: Start Apache (mod_dav) and rclone
+        run: |
+          set -e
+          docker run -d --name apache -p 8082:80 \
+            -v "$PWD/Prototypes/WebDAV/conf/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro" \
+            docker.io/library/httpd:2.4 \
+            sh -c "mkdir -p /usr/local/apache2/dav/data && chown -R daemon:daemon /usr/local/apache2/dav && exec httpd-foreground"
+          docker run -d --name rclone -p 8084:80 docker.io/rclone/rclone:latest \
+            serve webdav /data --addr :80 --user test --pass test-rclone-pw-62
+          for url in http://localhost:8082/ http://localhost:8084/; do
+            for i in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -u test:test-rclone-pw-62 "$url" || true)
+              [ "$code" = "200" ] && break
+              sleep 1
+            done
+            echo "$url -> $code"
+          done
+
+      - name: Tests against Apache and rclone
+        run: |
+          set -e
+          run_tests() {
+            docker run --rm --network host -v "$PWD:/work" -w /work \
+              -e SYNCKIT_WEBDAV_URL="$1" -e SYNCKIT_WEBDAV_USER="$2" -e SYNCKIT_WEBDAV_PASSWORD="$3" \
+              -e SYNCKIT_WEBDAV_FUZZ_SEEDS=4 -e SYNCKIT_WEBDAV_FUZZ_STEPS=40 \
+              docker.io/library/swift:6.0-noble \
+              swift test --package-path Packages/SyncKit --filter WebDAVIntegrationTests
+          }
+          echo "== Apache"
+          run_tests http://localhost:8082/ "" ""
+          echo "== rclone"
+          run_tests http://localhost:8084/ test test-rclone-pw-62
+
+      - name: Server logs
+        if: failure()
+        run: |
+          docker logs apache 2>&1 | tail -50
+          docker logs rclone 2>&1 | tail -50
+
+  s3:
+    name: S3 (integration)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Garage (single node) is started with `docker run`: it needs a config file and, after the start, a layout,
+      # a bucket and a key made with its CLI. The image is the official `dxflrs/garage` (v2.6.0), pinned by digest.
+      # The secrets are made up for this run and masked in the log; nothing of them is stored.
+      - name: Start Garage
+        run: |
+          set -e
+          ACCESS_KEY="GK$(openssl rand -hex 12)"
+          SECRET_KEY="$(openssl rand -hex 32)"
+          RPC_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$ACCESS_KEY"
+          echo "::add-mask::$SECRET_KEY"
+          echo "::add-mask::$RPC_SECRET"
+          echo "SYNCKIT_S3_ACCESS_KEY=$ACCESS_KEY" >> "$GITHUB_ENV"
+          echo "SYNCKIT_S3_SECRET_KEY=$SECRET_KEY" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/garage.toml" <<TOML
+          metadata_dir = "/var/lib/garage/meta"
+          data_dir = "/var/lib/garage/data"
+          db_engine = "sqlite"
+          replication_factor = 1
+          rpc_bind_addr = "127.0.0.1:3901"
+          rpc_public_addr = "127.0.0.1:3901"
+          rpc_secret = "$RPC_SECRET"
+
+          [s3_api]
+          s3_region = "garage"
+          api_bind_addr = "0.0.0.0:3900"
+          TOML
+          docker run -d --name garage --network host \
+            -v "$RUNNER_TEMP/garage.toml:/etc/garage.toml:ro" \
+            docker.io/dxflrs/garage@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+          for i in $(seq 1 30); do
+            docker exec garage /garage status >/dev/null 2>&1 && break
+            sleep 1
+          done
+          NODE="$(docker exec garage /garage node id -q | cut -d@ -f1)"
+          docker exec garage /garage layout assign -z dc1 -c 1G "$NODE"
+          docker exec garage /garage layout apply --version 1
+          docker exec garage /garage bucket create note62-it
+          docker exec garage /garage key import --yes -n note62-it "$ACCESS_KEY" "$SECRET_KEY"
+          docker exec garage /garage bucket allow --read --write --owner note62-it --key note62-it
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3900/ || true)
+            [ "$code" != "000" ] && break
+            sleep 1
+          done
+          echo "Garage S3 answers: $code"
+
+      - name: Tests against Garage
+        run: |
+          docker run --rm --network host -v "$PWD:/work" -w /work \
+            -e SYNCKIT_S3_ENDPOINT=http://localhost:3900 -e SYNCKIT_S3_BUCKET=note62-it \
+            -e SYNCKIT_S3_REGION=garage -e SYNCKIT_S3_ACCESS_KEY -e SYNCKIT_S3_SECRET_KEY \
+            -e SYNCKIT_S3_FUZZ_SEEDS=4 -e SYNCKIT_S3_FUZZ_STEPS=40 \
+            docker.io/library/swift:6.0-noble \
+            swift test --package-path Packages/SyncKit --filter S3IntegrationTests
+
+      - name: Server log
+        if: failure()
+        run: docker logs garage 2>&1 | tail -50

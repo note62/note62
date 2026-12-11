@@ -39,7 +39,7 @@
 | Mac App Store sandbox a spuštění CLI agenta | testovací aplikace se sandboxem, `Process` na `claude-code-acp` |
 | Copilot v ACP a `request_permission` | GitHub issue #845, ruční test |
 | TextKit 2: výkon zvýraznění v dlouhé poznámce, popover u kurzoru | prototyp editoru, 1 MB soubor |
-| Podmíněné zápisy (`If-Match`) u S3-kompatibilních služeb (MinIO aj.) | integrační test |
+| Podmíněné zápisy (`If-Match`) u S3-kompatibilních služeb (Garage aj.) | integrační test |
 | Velikost záznamu CloudKit pro malé soubory v `encryptedValues` | prototyp sync |
 | Siri / App Shortcuts v češtině | test na zařízení |
 | Čeština v Apple Foundation Models, v rozpoznávání textu Vision a v přepisu řeči v zařízení | test na zařízení s aktuálním systémem |

@@ -33,6 +33,7 @@ extension VaultSession {
     /// The index has new content: aliases and titles are read again.
     func indexDidChange() {
         guard let index else { return }
+        refreshTaskCounts()
         Task { [weak self] in
             let notes = (try? await index.notes()) ?? []
             guard let self else { return }

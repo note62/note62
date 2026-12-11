@@ -1,28 +1,35 @@
-import AppKit
+import Foundation
 import PreviewKit
-import SharedUI
-import SwiftUI
 import ThemeKit
+import VaultKit
+
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 
 /// Owns the preview of the window and answers what the page reports: a click on a task, a link, a double
 /// click. The web view is created when the preview is shown for the first time.
 @MainActor
-final class PreviewHost: PreviewControllerDelegate {
+public final class PreviewHost: PreviewControllerDelegate {
     private weak var session: VaultSession?
     private var linkIndex: NoteLinkIndex?
     /// Switches the window to the editor (double click in the preview).
-    var showEditor: () -> Void = {}
+    public var showEditor: () -> Void = {}
     /// The source line at the top of the preview after the user scrolled it (the outline follows it).
-    var onVisibleLine: ((Int) -> Void)?
+    public var onVisibleLine: ((Int) -> Void)?
 
-    private(set) lazy var controller: PreviewController = {
+    public private(set) lazy var controller: PreviewController = {
         let controller = PreviewController(vaultRoot: session?.vault.rootURL)
         controller.delegate = self
         return controller
     }()
 
+    public init() {}
+
     /// The session the preview belongs to.
-    func attach(_ session: VaultSession) {
+    public func attach(_ session: VaultSession) {
         guard self.session !== session else { return }
         self.session = session
         linkIndex = nil
@@ -33,20 +40,20 @@ final class PreviewHost: PreviewControllerDelegate {
     private var hasContent = false
 
     /// Shows `text` as the note `path`.
-    func show(text: String, path: String) {
+    public func show(text: String, path: String) {
         hasContent = true
         controller.setDocument(text: text, notePath: path)
     }
 
     /// Drops the text of the shown note (the vault was locked).
-    func clear() {
+    public func clear() {
         guard hasContent else { return }
         hasContent = false
         controller.setDocument(text: "", notePath: "")
     }
 
     /// Hands the links of the vault, resolved from `note`, to the page.
-    func updateLinks(root: TreeItem, note: String) {
+    public func updateLinks(root: TreeItem, note: String) {
         let index = NoteLinkIndex(root: root)
         linkIndex = index
         var environment = controller.environment
@@ -64,7 +71,7 @@ final class PreviewHost: PreviewControllerDelegate {
 
     /// An exporter for the open note: its own page with the given theme and the links of the
     /// vault, whatever the window shows (the preview may not even have been opened).
-    func makeExporter(session: VaultSession, note: String, theme: ActiveTheme) -> PreviewExporter? {
+    public func makeExporter(session: VaultSession, note: String, theme: ActiveTheme) -> PreviewExporter? {
         guard let css = theme.css else { return nil }
         var environment = PreviewEnvironment()
         environment.links = Self.links(of: NoteLinkIndex(root: session.root), from: note)
@@ -74,40 +81,50 @@ final class PreviewHost: PreviewControllerDelegate {
     }
 
     /// The variables of the theme (colors, fonts, options) for the page.
-    func applyTheme(_ theme: ActiveTheme) {
+    public func applyTheme(_ theme: ActiveTheme) {
         guard let css = theme.css else { return }
         controller.setTheme(PreviewTheme(css: css), colorScheme: theme.appearance == .dark ? .dark : .light)
     }
 
     // MARK: PreviewControllerDelegate
 
-    func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) {
+    public func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) {
         session?.openNote?.editor.toggleTask(atLine: line)
     }
 
-    func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
+    public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
         guard let session else { return }
         if let path, session.root.item(at: path)?.kind == .attachment {
-            AttachmentOpener.open(path, in: session)
+            openAttachment(path, in: session)
         } else if let path, session.root.item(at: path)?.kind == .note {
             session.reveal(path)
         } else if let note = session.openNotePath, let found = linkIndex?.resolveAttachment(target, from: note) {
-            AttachmentOpener.open(found.path, in: session)
+            openAttachment(found.path, in: session)
         } else if let note = session.openNotePath, let found = linkIndex?.resolve(target, from: note) {
             session.reveal(found.path)
         }
     }
 
-    func preview(_ preview: PreviewController, openURL url: URL) {
+    public func preview(_ preview: PreviewController, openURL url: URL) {
         guard let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) else { return }
+        #if canImport(AppKit)
         NSWorkspace.shared.open(url)
+        #elseif canImport(UIKit)
+        UIApplication.shared.open(url)
+        #endif
     }
 
-    func preview(_ preview: PreviewController, editLine line: Int) {
+    /// The app decides what opening an attachment means (``VaultSession/attachmentOpener``); without it the
+    /// attachment is only selected.
+    private func openAttachment(_ path: String, in session: VaultSession) {
+        if let opener = session.attachmentOpener { opener(path) } else { session.select(path) }
+    }
+
+    public func preview(_ preview: PreviewController, editLine line: Int) {
         showEditor()
     }
 
-    func preview(_ preview: PreviewController, didScrollToLine line: Double) {
+    public func preview(_ preview: PreviewController, didScrollToLine line: Double) {
         onVisibleLine?(Int(line))
     }
 }

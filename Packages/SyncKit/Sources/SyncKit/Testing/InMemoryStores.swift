@@ -1,0 +1,187 @@
+import Foundation
+
+/// Time source shared by the in-memory test doubles, so that tests are deterministic.
+public final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Double
+
+    public init(start: Double = 1_800_000_000) {
+        current = start
+    }
+
+    public var now: Double {
+        lock.lock()
+        defer { lock.unlock() }
+        return current
+    }
+
+    public func advance(by seconds: Double) {
+        lock.lock()
+        current += seconds
+        lock.unlock()
+    }
+}
+
+/// A snapshot kept by ``InMemorySyncHistory``.
+public struct HistoryRecord: Sendable, Equatable {
+    public var path: String
+    public var data: Data
+    public var reason: SyncHistoryReason
+}
+
+public actor InMemorySyncHistory: SyncHistory {
+    public private(set) var records: [HistoryRecord] = []
+
+    public init() {}
+
+    public func preserve(path: String, data: Data, reason: SyncHistoryReason) {
+        records.append(HistoryRecord(path: path, data: data, reason: reason))
+    }
+}
+
+public actor InMemoryStateStorage: SyncStateStorage {
+    public private(set) var state: SyncState?
+    private var contents: [String: Data] = [:]
+    public private(set) var saveCount = 0
+
+    public init(state: SyncState? = nil) {
+        self.state = state
+    }
+
+    public func loadState() -> SyncState? { state }
+
+    public func saveState(_ state: SyncState) {
+        self.state = state
+        saveCount += 1
+    }
+
+    public func baseContent(hash: String) -> Data? { contents[hash] }
+
+    public func saveBaseContent(_ data: Data, hash: String) { contents[hash] = data }
+
+    public func pruneBaseContent(keeping hashes: Set<String>) {
+        contents = contents.filter { hashes.contains($0.key) }
+    }
+
+    public func baseContentCount() -> Int { contents.count }
+}
+
+/// Local files in memory, with a logical modification time taken from a ``TestClock``.
+public actor InMemoryLocalStore: SyncLocalStore {
+    public struct Item: Sendable, Equatable {
+        public var data: Data
+        public var modified: Double
+    }
+
+    public private(set) var files: [String: Item] = [:]
+    /// Everything the engine moved to the trash, in order.
+    public private(set) var trashed: [(path: String, data: Data)] = []
+    private let clock: TestClock
+    /// Called before every store operation (the fuzz test uses it to change files in the middle of a run).
+    private var beforeOperation: (@Sendable (InMemoryLocalStore, String) async -> Void)?
+
+    public init(clock: TestClock) {
+        self.clock = clock
+    }
+
+    public func setBeforeOperation(_ hook: (@Sendable (InMemoryLocalStore, String) async -> Void)?) {
+        beforeOperation = hook
+    }
+
+    /// User action: create or replace a file.
+    public func put(_ path: String, _ data: Data) {
+        files[path] = Item(data: data, modified: clock.now)
+    }
+
+    public func put(_ path: String, _ text: String) { put(path, Data(text.utf8)) }
+
+    /// User action: delete a file.
+    public func remove(_ path: String) { files[path] = nil }
+
+    public func data(_ path: String) -> Data? { files[path]?.data }
+
+    public func text(_ path: String) -> String? { files[path].flatMap { String(data: $0.data, encoding: .utf8) } }
+
+    public func paths() -> [String] { files.keys.sorted() }
+
+    public func scan() async throws -> [LocalFileInfo] {
+        await beforeOperation?(self, "scan")
+        return files.map { LocalFileInfo(path: $0.key, size: Int64($0.value.data.count), modified: $0.value.modified) }
+            .sorted { $0.path < $1.path }
+    }
+
+    public func stat(_ path: String) async throws -> LocalFileInfo? {
+        await beforeOperation?(self, "stat")
+        return files[path].map { LocalFileInfo(path: path, size: Int64($0.data.count), modified: $0.modified) }
+    }
+
+    public func read(_ path: String) async throws -> Data {
+        await beforeOperation?(self, "read")
+        guard let item = files[path] else { throw InMemoryStoreError.notFound(path) }
+        return item.data
+    }
+
+    public func write(_ data: Data, to path: String, expectedHash: String?) async throws -> Bool {
+        await beforeOperation?(self, "write")
+        switch (expectedHash, files[path]) {
+        case (nil, nil): break
+        case (let expected?, let item?) where ContentHash.sha256Hex(item.data) == expected: break
+        default: return false
+        }
+        files[path] = Item(data: data, modified: clock.now)
+        return true
+    }
+
+    public func move(from source: String, to destination: String) async throws {
+        await beforeOperation?(self, "move")
+        guard let item = files[source] else { throw InMemoryStoreError.notFound(source) }
+        guard files[destination] == nil else { throw InMemoryStoreError.alreadyExists(destination) }
+        files[source] = nil
+        files[destination] = item
+    }
+
+    public func trash(_ path: String) async throws {
+        await beforeOperation?(self, "trash")
+        guard let item = files[path] else { throw InMemoryStoreError.notFound(path) }
+        files[path] = nil
+        trashed.append((path, item.data))
+    }
+}
+
+public enum InMemoryStoreError: Error, Equatable, Sendable {
+    case notFound(String)
+    case alreadyExists(String)
+}
+
+/// ``VersionHistoryStorage`` in memory, for tests.
+public actor InMemoryVersionHistoryStorage: VersionHistoryStorage {
+    private var index: HistoryIndex?
+    private var blobs: [String: Data] = [:]
+
+    public init() {}
+
+    public func loadIndex() -> HistoryIndex? { index }
+    public func saveIndex(_ index: HistoryIndex) { self.index = index }
+    public func blob(hash: String) -> Data? { blobs[hash] }
+    public func saveBlob(_ data: Data, hash: String) { blobs[hash] = data }
+    public func deleteBlob(hash: String) { blobs[hash] = nil }
+    public func blobHashes() -> Set<String> { Set(blobs.keys) }
+
+    public func deleteEverything() {
+        index = nil
+        blobs = [:]
+    }
+}
+
+/// Passes every version to several histories (tests record what the engine preserves and keep the real history).
+public struct CompositeSyncHistory: SyncHistory {
+    private let parts: [any SyncHistory]
+
+    public init(_ parts: [any SyncHistory]) {
+        self.parts = parts
+    }
+
+    public func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws {
+        for part in parts { try await part.preserve(path: path, data: data, reason: reason) }
+    }
+}

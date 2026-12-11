@@ -50,6 +50,10 @@ Import a export `.note62theme` ([14](14-temata.md)) je zip složky tématu. Rozh
 - Čte i zapisuje archivy a vystačí si bez dalších závislostí; psát vlastní čtečku zipu by bylo víc kódu a rizik (cesty mimo složku, zip bomby), které stejně musíme ošetřit.
 - Použití v ThemeKitu: `ThemePackage` ([14](14-temata.md)). Verze v `Package.swift` je `.upToNextMinor(from: "0.9.21")`: záplaty ano, nová minor verze až vědomě.
 
+### Písma
+
+Aplikace **nepřibaluje žádné písmo**. Rozhraní používá systémové písmo, editor výchozí neproporcionální písmo prostředí (na Macu SF Mono přes `NSFont.monospacedSystemFont`, na iOS `UIFont.monospacedSystemFont`) a logo je vektor (`Brand/`, [09](09-gui.md)). Jiné písmo si volí téma (`fonts.ui`, `fonts.editor`, `fonts.preview`, [14](14-temata.md)); není-li v systému, použije se výchozí. Díky tomu odpadají licence písem (OFL) i jejich registrace.
+
 ### SQLite v `note62d`
 
 Rozhodnuto: `note62d` **přibalí vlastní SQLite** (GRDB sestavený s vlastní SQLite místo systémové), aby FTS5 a chování indexu byly na všech platformách stejné. Systémová SQLite na Linuxu se liší podle distribuce a s GRDB dělá potíže ([ADR 0005](adr/0005-linux.md)). Aplikace pro Mac a iOS zůstávají na systémové SQLite. Při startu se i tak ověří schopnosti SQLite (FTS5, `remove_diacritics 2`). Konkrétní způsob sestavení (GRDB s vlastní SQLite, verze, příznaky) určí issue pro `note62d`.
@@ -73,7 +77,7 @@ Rozhodnuto: `note62d` **přibalí vlastní SQLite** (GRDB sestavený s vlastní 
 | --- | --- |
 | Jednotkové | tokenizér, parser úkolů (gramatika, opakování, přestupné roky, konce měsíců), rozlišení odkazů, přejmenování, sync rozhodovací tabulka, diff3 |
 | Snapshot | výstup náhledu (HTML) pro sadu testovacích poznámek |
-| Integrační sync | WebDAV (Nextcloud v Dockeru) a S3 (MinIO v Dockeru) v CI; CloudKit ručně ve vývojovém prostředí |
+| Integrační sync | WebDAV (Nextcloud v Dockeru) a S3 (Garage v Dockeru) v CI; CloudKit ručně ve vývojovém prostředí |
 | Fuzz | náhodné souběžné změny na dvou „zařízeních“ proti jednomu úložišti, kontrola, že se nic neztratí |
 | Výkon | otevření 1 MB poznámky, indexace 10 000 poznámek, psaní v dlouhé poznámce |
 | Ruční | TestFlight, velký generovaný testovací vault |

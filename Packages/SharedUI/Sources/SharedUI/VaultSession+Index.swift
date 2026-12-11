@@ -11,6 +11,7 @@ extension VaultSession {
     func startIndexing() {
         guard indexLocation != .none, indexTask == nil else { return }
         indexState = .building
+        startDayWatch()
         let vault = vault
         let location = indexLocation
         let (stream, continuation) = AsyncStream<[VaultChange]>.makeStream()
