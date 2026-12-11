@@ -1,4 +1,6 @@
+import EditorKit
 import Foundation
+import IndexKit
 import Observation
 import VaultKit
 
@@ -53,6 +55,24 @@ public enum NoteState: Equatable, Sendable {
     }
 }
 
+/// Where the search index of a vault lives.
+public enum IndexLocation: Sendable, Equatable {
+    /// No index: search and quick open work from the folder tree only (tests, tools).
+    case none
+    /// The application support folder of the app (`VaultIndex.defaultDirectory(for:)`).
+    case standard
+    case directory(URL)
+}
+
+/// What the index of the open vault is doing.
+public enum IndexState: Equatable, Sendable {
+    case disabled
+    /// Opening the database and comparing it with the files (the first run on a big vault takes a while).
+    case building
+    case ready
+    case failed(String)
+}
+
 /// State of one open vault window: the folder tree, expansion, selection and the open note. Disk access
 /// (scanning, reading) runs off the main thread, the watcher keeps the tree current.
 @MainActor
@@ -75,24 +95,43 @@ public final class VaultSession {
     public private(set) var scanFailure: String?
     /// True when the file system watcher could not start; the tree then updates only on ``reload()``.
     public private(set) var watcherFailed = false
+    /// The search index (`nil` until it is open). Reading it never blocks the main thread.
+    public internal(set) var index: VaultIndex?
+    public internal(set) var indexState: IndexState = .disabled
+    /// Grows whenever the index changed (a note was indexed or removed), so views can search again.
+    public internal(set) var indexRevision = 0
+    /// Vault paths of the notes opened last, the newest first.
+    public internal(set) var recentPaths: [String]
 
     private let backend: VaultWatchBackend
     private let autosaveDelay: Duration
+    let indexLocation: IndexLocation
+    let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored private var noteTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    @ObservationIgnored var indexTask: Task<Void, Never>?
+    @ObservationIgnored var indexFollowTask: Task<Void, Never>?
+    /// Watcher batches for the indexer, processed one after another.
+    @ObservationIgnored var indexEvents: AsyncStream<[VaultChange]>.Continuation?
+    /// A line to show once the note at `path` is in the editor.
+    @ObservationIgnored var pendingReveal: (path: String, line: Int)?
     /// Keeps security-scoped access to the vault folder open as long as the session lives.
     @ObservationIgnored private let scope: SecurityScope?
 
     public init(
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
-        autosaveDelay: Duration = .seconds(1)
+        autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
+        recentsStore: (any NoteRecentsStore)? = nil
     ) {
         self.vault = vault
         self.scope = scope
         self.backend = watcherBackend
         self.autosaveDelay = autosaveDelay
+        self.indexLocation = indexLocation
+        self.recentsStore = recentsStore
+        self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
     }
 
@@ -113,6 +152,7 @@ public final class VaultSession {
         }
         await reload()
         isLoading = false
+        startIndexing()
         if let stream {
             watchTask = Task { [weak self] in
                 for await batch in stream {
@@ -133,6 +173,12 @@ public final class VaultSession {
         noteTask = nil
         watcher?.stop()
         watcher = nil
+        indexTask?.cancel()
+        indexTask = nil
+        indexFollowTask?.cancel()
+        indexFollowTask = nil
+        indexEvents?.finish()
+        indexEvents = nil
     }
 
     /// Rescans the whole vault.
@@ -246,6 +292,7 @@ public final class VaultSession {
     }
 
     private func startOpening(_ path: String) {
+        noteOpened(path)
         if note.path == path, case .loaded = note { return }
         closeOpenNote()
         note = .loading(path: path)
@@ -282,8 +329,10 @@ public final class VaultSession {
                     self.closeOpenNote()
                     self.openNote = OpenNote(vault: vault, path: path, text: text, autosaveDelay: self.autosaveDelay)
                 }
+                self.applyPendingReveal(path)
             case .failure(let failure):
                 self.note = .failed(path: path, failure)
+                self.pendingReveal = nil
                 self.noteBecameUnreadable(path)
             }
         }
@@ -292,6 +341,7 @@ public final class VaultSession {
     // MARK: - Watcher events
 
     func handle(_ batch: [VaultChange]) async {
+        indexEvents?.yield(batch)
         let vault = vault
         let current = root
         let outcome = await Task.detached(priority: .utility) {
