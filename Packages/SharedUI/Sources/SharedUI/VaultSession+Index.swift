@@ -16,7 +16,7 @@ extension VaultSession {
         let (stream, continuation) = AsyncStream<[VaultChange]>.makeStream()
         indexEvents = continuation
         indexTask = Task { [weak self] in
-            let opened = await Task.detached(priority: .utility) { () -> Result<VaultIndex, IndexOpenFailure> in
+            let opened = await OffMain.job { () -> Result<VaultIndex, IndexOpenFailure> in
                 do {
                     if case .directory(let directory) = location {
                         return .success(try VaultIndex.open(vault: vault, directory: directory))
@@ -101,7 +101,7 @@ extension VaultSession {
     public func quickOpenCandidates() async -> [QuickOpenCandidate] {
         let tree = root
         let indexed = (try? await index?.notes()) ?? []
-        return await Task.detached(priority: .userInitiated) {
+        return await OffMain.job {
             Self.candidates(tree: tree, indexed: indexed)
         }.value
     }
@@ -196,7 +196,7 @@ extension VaultSession {
     @discardableResult
     public func createNote(named name: String, in folder: String = "", text: String = "") async -> String? {
         let vault = vault
-        let path = await Task.detached(priority: .userInitiated) {
+        let path = await OffMain.job {
             Self.writeNewNote(vault: vault, name: name, folder: folder, text: text)
         }.value
         guard let path else { return nil }

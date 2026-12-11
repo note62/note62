@@ -123,7 +123,9 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         try await Task.sleep(for: .milliseconds(500))
         #expect(note.conflict == nil)
         #expect(await eventually { note.status == .saved })
-        #expect(buffer.text == "# A\nonetwo")
+        let disk = try? String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8)
+        let info = "actual \(buffer.text.debugDescription) status \(note.status) conflict \(String(describing: note.conflict))"
+        #expect(buffer.text == "# A\nonetwo", "\(info) disk \(String(describing: disk))")
     }
 
     @Test func aDeletedNoteWithUnsavedChangesKeepsItsEditor() async throws {

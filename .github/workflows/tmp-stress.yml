@@ -1,0 +1,26 @@
+name: tmp-stress
+
+on:
+  pull_request:
+    paths: [".github/workflows/tmp-stress.yml"]
+
+jobs:
+  stress:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Build tests
+        run: swift build --build-tests --package-path Packages/SharedUI
+      - name: Whole SharedUI suite 20x
+        run: |
+          fail=0
+          for i in $(seq 1 20); do
+            swift test --skip-build --package-path Packages/SharedUI > run.log 2>&1 || { fail=$((fail+1)); grep -E -A4 "Expectation failed" run.log | head -20; }
+          done
+          echo "failures: $fail / 20"
+          [ "$fail" -eq 0 ]

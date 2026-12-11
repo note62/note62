@@ -245,4 +245,43 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(writer.attempts == 3)
         #expect(try onDisk(folder, "A.md") == "one\nx\n")
     }
+
+    /// The file can be reported (and read by the session) while its write still waits to report back to the main
+    /// thread. That is our own write, not a change from outside, even when the user has typed on since.
+    @Test(.timeLimit(.minutes(1)))
+    func theEchoOfAWriteThatHasNotReportedBackYetIsNotAConflict() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let vault = try Vault.open(at: folder.url)
+        let release = DispatchSemaphore(value: 0)
+        let written = DispatchSemaphore(value: 0)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .seconds(3600),
+            maxDelay: .seconds(3600),
+            writer: { text in
+                let result = try vault.writeNote(text, to: "A.md")
+                written.signal()
+                release.wait()  // the result is held back, as when the main thread is busy
+                return result
+            })
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("x", in: note)
+        note.saveNow()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                written.wait()
+                done.resume()
+            }
+        }
+        buffer.type("y", in: note)
+        // What the session read from the disk after the write.
+        note.diskDidChange("one\nx\n")
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nxy")
+        release.signal()
+        await waitForStatus(note) { $0 == .unsaved }
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nxy")
+    }
 }
