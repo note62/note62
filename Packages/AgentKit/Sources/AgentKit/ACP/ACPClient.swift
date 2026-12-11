@@ -403,7 +403,9 @@ public actor ACPClient {
         }
         guard startLine != nil || limit != nil else { return ["content": .string(text)] }
 
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        // Swift reads "\r\n" as one character, so a plain split on "\n" would not see the lines of a CRLF note.
+        // The slice has "\n" line ends.
+        var lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
         let endsWithNewline = lines.last == ""
         if endsWithNewline { lines.removeLast() }
         let from = min((startLine ?? 1) - 1, lines.count)

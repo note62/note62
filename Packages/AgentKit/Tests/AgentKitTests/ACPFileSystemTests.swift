@@ -55,6 +55,18 @@ struct ACPReadTests {
         await rig.client.shutdown()
     }
 
+    @Test func linesOfANoteWithWindowsLineEndings() async throws {
+        let rig = try await ACPHarness.make(files: ["Dos.md": "one\r\ntwo\r\nthree\r\n"])
+        _ = try await rig.openSession()
+        // The file really has CRLF line ends on the disk.
+        #expect(try rig.env.read("Dos.md").contains("\r\n"))
+        let path = rig.path("Dos.md")
+        #expect(await readRequest(rig, path, line: 2)["result"]?["content"]?.stringValue == "two\nthree\n")
+        #expect(await readRequest(rig, path, line: 2, limit: 1)["result"]?["content"]?.stringValue == "two\n")
+        #expect(await readRequest(rig, path, limit: 1)["result"]?["content"]?.stringValue == "one\n")
+        await rig.client.shutdown()
+    }
+
     @Test func refusesEverythingOutsideTheVault() async throws {
         let rig = try await harness()
         let root = rig.env.vault.rootURL.standardizedFileURL.path
