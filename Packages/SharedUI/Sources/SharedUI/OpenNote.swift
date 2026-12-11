@@ -31,6 +31,9 @@ public final class OpenNote {
     public typealias Writer = @Sendable (String) throws -> String
 
     @ObservationIgnored private let writer: Writer
+    @ObservationIgnored private let vault: Vault
+    /// Whether the text goes to the disk as it is (a locked note is encrypted, so it never gets a plain copy).
+    @ObservationIgnored private let isPlain: Bool
     /// Writes of one note never overlap, and a write at closing waits for the ones that started before.
     @ObservationIgnored private let queue = DispatchQueue(label: "com.note62.write")
     /// What the writes stored (normalized) and the watcher has not reported back yet: such a report is no change.
@@ -44,6 +47,8 @@ public final class OpenNote {
         maxDelay: Duration = .seconds(10), writer: Writer? = nil
     ) {
         self.writer = writer ?? { text in try vault.writeNote(text, to: path) }
+        self.vault = vault
+        isPlain = writer == nil
         self.path = path
         self.text = text
         editor = EditorSession(text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay)
@@ -109,6 +114,24 @@ public final class OpenNote {
         }
     }
 
+    /// Writes the text of the editor to `Name (local copy).md` (a number is added when it exists).
+    private func saveLocalCopy() -> Bool {
+        let stem = (path as NSString).deletingPathExtension
+        let data = Data(NoteText.normalized(editor.text).utf8)
+        for number in 1..<100 {
+            let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + ".md"
+            do {
+                try vault.createFile(data, at: copy)
+                return true
+            } catch VaultError.alreadyExists {
+                continue
+            } catch {
+                return false
+            }
+        }
+        return false
+    }
+
     private func expectEcho(of written: String) {
         pendingEchoes.append(written)
         if pendingEchoes.count > 8 { pendingEchoes.removeFirst() }
@@ -135,14 +158,21 @@ public final class OpenNote {
         }
     }
 
-    /// The note is closed: unsaved changes are written, the session lets go of the callbacks. Returns `false`
-    /// when the write failed (the disk is full, the file is not writable): nothing is closed then, the text is
+    /// The note is closed: unsaved changes are written (with an unsettled conflict they go to a local copy), the
+    /// session lets go of the callbacks. Returns `false` when the write failed (the disk is full, the file is not
+    /// writable): nothing is closed then, the text is
     /// still here and the saving goes on, so the owner has to keep the note until it is saved.
     @discardableResult
     public func close() -> Bool {
         guard !closed else { return true }
         flushNow()
-        if case .failed = status, editor.isDirty, editor.conflict == nil { return false }
+        if editor.isDirty, editor.conflict != nil {
+            // The text of the editor and the file disagree and nobody settled it: the file stays as it is and what
+            // was typed goes to a copy beside it.
+            guard isPlain, saveLocalCopy() else { return false }
+        } else if case .failed = status, editor.isDirty {
+            return false
+        }
         closed = true
         editor.onEvent = nil
         editor.onTextChange = nil

@@ -25,6 +25,20 @@ import VaultKit
         return session
     }
 
+    @Test func aNoteCannotTakeTheNameOfALockedNote() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        await #expect(throws: RefactorError.refactor(.destinationExists("Secret.md"))) {
+            _ = try await session.planRefactor(.rename(path: "Garden.md", name: "Secret"))
+        }
+        // The locked note is not in the tree yet: the disk tells.
+        try folder.write("Work/Garden.md.n62lock", "locked")
+        await #expect(throws: RefactorError.refactor(.destinationExists("Work/Garden.md"))) {
+            _ = try await session.planRefactor(.move(path: "Garden.md", folder: "Work"))
+        }
+    }
+
     @Test func renamingShowsWhatChangesAndFixesTheLinks() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)

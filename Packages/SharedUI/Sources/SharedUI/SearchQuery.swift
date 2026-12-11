@@ -55,16 +55,17 @@ public struct SearchQuery: Equatable, Sendable {
         var result: [Token] = []
         var current = ""
         var inQuotes = false
-        var wasQuoted = false
+        // The token starts with a quote: a phrase, whatever it contains. `path:"My folder"` starts with the operator.
+        var startsQuoted = false
         func flush() {
-            if !current.isEmpty { result.append(Token(value: current, quoted: wasQuoted && !current.contains(":"))) }
+            if !current.isEmpty { result.append(Token(value: current, quoted: startsQuoted)) }
             current = ""
-            wasQuoted = false
+            startsQuoted = false
         }
         for character in input {
             if character == "\"" {
+                if !inQuotes && current.isEmpty { startsQuoted = true }
                 inQuotes.toggle()
-                wasQuoted = true
             } else if character.isWhitespace && !inQuotes {
                 flush()
             } else {

@@ -145,8 +145,10 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(conflict.local == "one\nmine")
         #expect(conflict.disk == "one\ntheirs\n")
         // Nothing is written while the conflict is open.
-        note.close()
+        #expect(note.close())
         #expect(try onDisk(folder, "A.md") == "one\n")
+        // What was typed is not lost: it is beside the file.
+        #expect(try onDisk(folder, "A (local copy).md") == "one\nmine\n")
     }
 
     @Test func keepingMineSavesTheEditorText() async throws {

@@ -67,7 +67,7 @@ extension VaultSession {
         let groups = await Task.detached(priority: .userInitiated) { () -> [BacklinkGroup] in
             order.compactMap { source -> BacklinkGroup? in
                 guard let entry = byPath[source], let text = try? vault.readNote(at: source) else { return nil }
-                let lines = text.components(separatedBy: .newlines)
+                let lines = Self.lines(of: text)
                 let mentions = Set(entry.lines).sorted().compactMap { line -> BacklinkMention? in
                     guard lines.indices.contains(line) else { return nil }
                     return BacklinkMention(line: line, text: Self.snippet(lines[line]))
@@ -82,6 +82,13 @@ extension VaultSession {
         terms += Self.aliases(inFrontmatter: note.frontmatterJSON)
         let unlinked = await unlinkedMentions(of: terms, excluding: linkedPaths.union([VaultPath.normalized(path)]))
         return BacklinksResult(linked: groups, unlinked: unlinked)
+    }
+
+    /// The lines of a text, split at LF only (like the editor counts them), without the CR of CRLF.
+    nonisolated static func lines(of text: String) -> [String] {
+        text.utf8.split(separator: 10, omittingEmptySubsequences: false).map { bytes in
+            String(bytes: bytes.last == 13 ? bytes.dropLast() : bytes[...], encoding: .utf8) ?? ""
+        }
     }
 
     private func unlinkedMentions(of terms: [String], excluding: Set<String>) async -> [UnlinkedMention] {

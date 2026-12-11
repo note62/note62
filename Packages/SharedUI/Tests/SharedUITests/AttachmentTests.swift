@@ -246,6 +246,30 @@ private let moment: Date = {
         #expect(session.root.item(at: "note.md")?.kind == .note)
     }
 
+    @Test func aDroppedFileGetsNoLeadingDotAndNoCharactersThatBreakLinks() async throws {
+        let folder = try makeFolder()
+        let outside = try TempFolder()
+        try outside.write(".hidden.txt", "x")
+        try outside.write("a[b]#c.pdf", "x")
+        let session = try await session(folder)
+        defer { session.stop() }
+        let urls = [".hidden.txt", "a[b]#c.pdf"].map { outside.url.appendingPathComponent($0) }
+        #expect(session.importFiles(urls, intoFolder: "") == ["hidden.txt", "abc.pdf"])
+    }
+
+    @Test func aFileThatIsTooBigIsRefusedInsteadOfBeingReadOnTheMainThread() async throws {
+        let folder = try makeFolder()
+        let outside = try TempFolder()
+        try outside.write("big.bin", "x")
+        let handle = try FileHandle(forWritingTo: outside.url.appendingPathComponent("big.bin"))
+        try handle.truncate(atOffset: UInt64(VaultSession.maxAttachmentSize) + 1)
+        try handle.close()
+        let session = try await session(folder)
+        defer { session.stop() }
+        #expect(session.importFiles([outside.url.appendingPathComponent("big.bin")], intoFolder: "").isEmpty)
+        #expect(session.attachmentFailure?.name == "big.bin")
+    }
+
     @Test func aDropOnAMissingFolderIsIgnored() async throws {
         let folder = try makeFolder()
         let outside = try TempFolder()

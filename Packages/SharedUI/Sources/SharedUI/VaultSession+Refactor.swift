@@ -81,9 +81,13 @@ extension VaultSession {
         do {
             switch request {
             case .rename(_, let name):
-                plan = try await refactor.planRename(source, to: try Self.itemName(name, like: root.item(at: source)))
+                let target = try Self.itemName(name, like: root.item(at: source))
+                try refuseLockedSibling(VaultPath.join(VaultPath.parent(of: source), target), of: source)
+                plan = try await refactor.planRename(source, to: target)
             case .move(_, let folder):
-                plan = try await refactor.planMove(from: source, to: VaultPath.join(folder, VaultPath.name(of: source)))
+                let target = VaultPath.join(folder, VaultPath.name(of: source))
+                try refuseLockedSibling(target, of: source)
+                plan = try await refactor.planMove(from: source, to: target)
             }
         } catch let error as RefactorError {
             throw error
@@ -93,6 +97,16 @@ extension VaultSession {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
         return RefactorPreview(request: request, plan: plan, lockedNoteCount: lockedNoteCount)
+    }
+
+    /// A note must not take the name of a locked note (`B.md` beside `B.md.n62lock`): both would be the note `B`.
+    private func refuseLockedSibling(_ destination: String, of source: String) throws {
+        guard root.item(at: source)?.kind == .note else { return }
+        let locked = destination + Vault.lockedSuffix
+        let onDisk = FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + locked)
+        if root.item(at: locked) != nil || onDisk {
+            throw RefactorError.refactor(.destinationExists(destination))
+        }
     }
 
     /// The notes of the vault that are locked.

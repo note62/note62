@@ -19,6 +19,11 @@ import VaultKit
         return folder
     }
 
+    @Test func linesAreSplitAtLFAndLoseTheCROfCRLF() {
+        #expect(VaultSession.lines(of: "a\r\nb [[G]]\r\n\r\nc") == ["a", "b [[G]]", "", "c"])
+        #expect(VaultSession.lines(of: "a\nb\u{2028}c\u{85}d") == ["a", "b\u{2028}c\u{85}d"])
+    }
+
     @Test func listsTheNotesThatLinkWithTheLines() async throws {
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)

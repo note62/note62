@@ -27,6 +27,15 @@ import VaultKit
         #expect(SearchQuery("path:\"My folder\"").paths == ["My folder"])
     }
 
+    @Test func aQuotedPhraseWithAColonStaysAPhrase() {
+        let query = SearchQuery("\"meeting at 10:30\" \"tag:x y\" tag:real path:\"My folder\"")
+        #expect(query.phrases == ["meeting at 10:30", "tag:x y"])
+        #expect(query.tags == ["real"])
+        #expect(query.paths == ["My folder"])
+        #expect(query.words.isEmpty)
+        #expect(query.text == "\"meeting at 10:30\" \"tag:x y\"")
+    }
+
     @Test func locatesTheLineWithMostWords() {
         let text = "# Title\nfirst line about gardens\nthe garden needs water\n\nwater only"
         #expect(LineLocator.firstLine(matching: SearchQuery("garden water"), in: text) == 2)

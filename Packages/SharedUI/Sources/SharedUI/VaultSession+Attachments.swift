@@ -93,8 +93,10 @@ extension VaultSession {
         for url in urls where url.isFileURL {
             guard let data = read(url) else { continue }
             let name = url.lastPathComponent
-            let stem = (name as NSString).deletingPathExtension
-            let fileExtension = (name as NSString).pathExtension
+            // The name of the copy follows the rules of attachments: no hidden file (a leading dot), no characters
+            // that break links.
+            let stem = AttachmentNaming.sanitized((name as NSString).deletingPathExtension)
+            let fileExtension = AttachmentNaming.sanitized((name as NSString).pathExtension, fallback: "")
             let path = create(data, inFolder: folder, failureName: name, taken: &taken) { isTaken in
                 AttachmentNaming.firstFree(stem: stem, fileExtension: fileExtension, isTaken: isTaken)
             }
@@ -110,6 +112,9 @@ extension VaultSession {
 
     // MARK: - Helpers
 
+    /// The biggest file that is stored as an attachment (bytes).
+    nonisolated static let maxAttachmentSize = 256 * 1024 * 1024
+
     /// The contents of a file the user handed over; a folder or an unreadable file is a failure.
     private func read(_ url: URL) -> Data? {
         let didStart = url.startAccessingSecurityScopedResource()
@@ -119,7 +124,14 @@ extension VaultSession {
             if values.isDirectory == true {
                 throw CocoaError(.fileReadInvalidFileName, userInfo: [NSLocalizedDescriptionKey: "A folder."])
             }
-            return try Data(contentsOf: url)
+            // The file is read here, on the calling thread (the editor asks for the link of a paste at once): a file
+            // that is too big is refused instead of freezing the window.
+            if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > Self.maxAttachmentSize {
+                throw CocoaError(
+                    .fileReadTooLarge,
+                    userInfo: [NSLocalizedDescriptionKey: "The file is larger than 256 MB."])
+            }
+            return try Data(contentsOf: url, options: .mappedIfSafe)
         } catch {
             attachmentFailure = AttachmentFailure(
                 name: url.lastPathComponent, message: (error as NSError).localizedDescription)
