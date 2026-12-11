@@ -8,7 +8,7 @@ import GRDB
 enum Schema {
     /// Changes whenever the way notes are parsed or stored changes in a way that old rows would not match a fresh
     /// index. A different value rebuilds the index.
-    static let contentVersion = 2
+    static let contentVersion = 3
     static let formatName = "note62-index"
 
     static func migrator() -> DatabaseMigrator {
@@ -124,6 +124,16 @@ enum Schema {
           seq INTEGER PRIMARY KEY AUTOINCREMENT,
           task_id TEXT NOT NULL UNIQUE,
           key TEXT NOT NULL
+        );
+
+        -- Task ids an app passed for a task that came from another note, which has not been processed yet (the id is
+        -- still owned by a task there). Claimed at the end of the run, when the source has released the id.
+        CREATE TABLE pending_hints(
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+          line INTEGER NOT NULL,
+          task_id TEXT NOT NULL,
+          created_at REAL NOT NULL
         );
 
         CREATE TABLE removed_notes(

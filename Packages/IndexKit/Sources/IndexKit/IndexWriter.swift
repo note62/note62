@@ -240,6 +240,16 @@ enum IndexWriter {
                 acceptable.insert(id)
             }
         }
+        // An id that another note still owns cannot be given away yet: its source has not been processed. It is
+        // kept and claimed at the end of the run, when the source has released it (or never, when it keeps it).
+        let owned = Set(old.map(\.id))
+        for (line, id) in hints where !id.contains("^") && !owned.contains(id) && !acceptable.contains(id) {
+            if try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [id]) != nil {
+                try db.run(
+                    "INSERT INTO pending_hints(note_id, line, task_id, created_at) VALUES (?,?,?,?)",
+                    [rowID, line, id, now])
+            }
+        }
         let assigned = TaskIdentityMatcher.assign(
             noteID: uid, old: old, new: columns, lines: lines, hints: hints, acceptableHints: acceptable)
         let kept = Set(assigned.compactMap { $0 })
@@ -283,7 +293,8 @@ enum IndexWriter {
     /// Gives tasks that got a new id the id of an orphaned task with the same text and tokens: a task cut from one
     /// note and pasted into another (docs/07). The candidates (`pending_tasks`) are written together with the tasks,
     /// so a run that was cancelled between batches still reconciles them at the end of the next one.
-    static func reconcileTasks(db: Database) throws {
+    static func reconcileTasks(db: Database, now: Double) throws {
+        try claimHints(db: db, now: now)
         let pending = try Row.fetchAll(db, sql: "SELECT seq, task_id, key FROM pending_tasks ORDER BY seq")
         guard !pending.isEmpty else { return }
         let hasOrphans = (try Int.fetchOne(db, sql: "SELECT count(*) FROM orphan_tasks") ?? 0) > 0
@@ -304,10 +315,33 @@ enum IndexWriter {
         try db.run("DELETE FROM pending_tasks")
     }
 
+    /// Gives the task on the hinted line the id the app passed, when the id has become free (the source note
+    /// released it, so it is an orphan). An id that is still owned by a task stays hinted until it is released.
+    /// Explicit ids beat the guess by text, so this runs before the reconciliation of the other candidates.
+    private static func claimHints(db: Database, now: Double) throws {
+        for hint in try Row.fetchAll(db, sql: "SELECT seq, note_id, line, task_id FROM pending_hints ORDER BY seq") {
+            let id: String = hint["task_id"]
+            let seq: Int64 = hint["seq"]
+            if try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [id]) != nil { continue }
+            defer { try? db.run("DELETE FROM pending_hints WHERE seq = ?", [seq]) }
+            guard try Int.fetchOne(db, sql: "SELECT 1 FROM orphan_tasks WHERE task_id = ?", arguments: [id]) != nil,
+                let target = try Row.fetchOne(
+                    db, sql: "SELECT task_id FROM tasks WHERE note_id = ? AND line = ? ORDER BY ordinal LIMIT 1",
+                    arguments: [hint["note_id"] as Int64, hint["line"] as Int])
+            else { continue }
+            let current: String = target["task_id"]
+            guard !current.contains("^") else { continue }
+            try db.run("UPDATE tasks SET task_id = ? WHERE task_id = ?", [id, current])
+            try db.run("DELETE FROM orphan_tasks WHERE task_id = ?", [id])
+            try db.run("DELETE FROM pending_tasks WHERE task_id = ?", [current])
+        }
+    }
+
     /// Forgets identities that were not claimed for `lifetime` seconds.
     static func purge(db: Database, olderThan cutoff: Double) throws {
         try db.run("DELETE FROM orphan_tasks WHERE removed_at < ?", [cutoff])
         try db.run("DELETE FROM removed_notes WHERE removed_at < ?", [cutoff])
+        try db.run("DELETE FROM pending_hints WHERE created_at < ?", [cutoff])
     }
 
     // MARK: Attachments and issues

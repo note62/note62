@@ -62,12 +62,17 @@ public actor VaultIndexer {
         var mtime: Double
         var size: Int
         var hash: String
+        var fold: String
+        /// Found by the folded path only: the same name in other letter case than the region says.
+        var foldOnly = false
     }
 
     private struct AttachmentRecord: Sendable {
         var pathKey: String
         var mtime: Double
         var size: Int
+        var fold: String
+        var foldOnly = false
     }
 
     private struct IssueRecord: Sendable {
@@ -95,6 +100,8 @@ public actor VaultIndexer {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var pendingHints: [String: [Int: String]] = [:]
     private var forcedUIDs: [String: String] = [:]
+    /// Names in the folders looked at during the current run (for the spelling on the disk).
+    private var directoryNames: [String: [String]] = [:]
 
     public init(vault: Vault, index: VaultIndex, configuration: Configuration = Configuration()) {
         self.vault = vault
@@ -216,6 +223,8 @@ public actor VaultIndexer {
         await acquire()
         defer { release() }
         try Task.checkCancellation()
+        directoryNames = [:]
+        defer { directoryNames = [:] }
         let started = configuration.clock()
         let now = started.timeIntervalSince1970
 
@@ -232,6 +241,7 @@ public actor VaultIndexer {
 
         // 2. Removals, files and folder issues in one transaction.
         let difference = Self.difference(disk: disk, snapshot: snapshot, deep: deep)
+        // (a note and the file of the same name in another letter case are one file on a case-insensitive volume)
         var report = IndexReport()
         let removals = try await removalTransaction(difference, listings: listings, now: now)
         merge(&report, removals.report)
@@ -246,7 +256,7 @@ public actor VaultIndexer {
         }
 
         // 4. A task cut from one note and pasted into another keeps its id (also when an earlier run was cancelled).
-        try await index.write { db in try IndexWriter.reconcileTasks(db: db) }
+        try await index.write { db in try IndexWriter.reconcileTasks(db: db, now: now) }
         report.duration = configuration.clock().timeIntervalSince(started)
         return report
     }
@@ -301,10 +311,12 @@ public actor VaultIndexer {
     private static func difference(disk: [String: DiskItem], snapshot: Snapshot, deep: Bool) -> Difference {
         var result = Difference()
         var known = Set<String>()
+        let diskFolds = Set(disk.values.map { $0.isNote ? Keys.fold(path: $0.path) : VaultPath.folded($0.path) })
         for record in snapshot.notes {
             known.insert(record.pathKey)
             guard let item = disk[record.pathKey], item.isNote else {
-                result.removeNotes.append(record.rowID)
+                // A record found only by its folded path is the old spelling of a renamed file, or another file.
+                if !record.foldOnly || diskFolds.contains(record.fold) { result.removeNotes.append(record.rowID) }
                 continue
             }
             if deep || item.mtime != record.mtime || item.size != record.size {
@@ -314,7 +326,7 @@ public actor VaultIndexer {
         let attachments = Dictionary(
             snapshot.attachments.map { ($0.pathKey, $0) }, uniquingKeysWith: { first, _ in first })
         for record in snapshot.attachments where disk[record.pathKey].map({ !$0.isNote }) != true {
-            result.removeAttachments.append(record.pathKey)
+            if !record.foldOnly || diskFolds.contains(record.fold) { result.removeAttachments.append(record.pathKey) }
         }
         let issues = Dictionary(grouping: snapshot.issues, by: \.pathKey)
         for (key, item) in disk.sorted(by: { $0.key < $1.key }) {
@@ -347,6 +359,9 @@ public actor VaultIndexer {
         total.attachmentsChanged += part.attachmentsChanged
     }
 
+}
+
+extension VaultIndexer {
     // MARK: Disk
 
     /// What is on the disk at a path and below it. Every region is compared as a subtree (the path and its
@@ -354,9 +369,39 @@ public actor VaultIndexer {
     /// and the records below a path that is a file now have to go.
     private func list(_ region: Region) throws -> Listing {
         let subtree = Region(path: region.path, subtree: true)
-        var listing = try scan(subtree)
-        if !subtree.isRoot, let item = regularFile(at: region.path) { listing.items.append(item) }
+        if subtree.isRoot { return try scan(subtree) }
+        // The path is spelled the way the file system spells it: on a case-insensitive volume `a.md` and `A.md`
+        // are one file, and the items must not be there under both names.
+        let actual = canonicalPath(region.path) ?? region.path
+        var listing = try scan(Region(path: actual, subtree: true))
+        listing.region = subtree
+        if let item = regularFile(at: actual) { listing.items.append(item) }
         return listing
+    }
+
+    private func names(in directory: String) -> [String] {
+        if let known = directoryNames[directory] { return known }
+        let url = directory.isEmpty ? vault.rootURL : try? vault.url(for: directory)
+        let names = url.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) } ?? []
+        directoryNames[directory] = names
+        return names
+    }
+
+    /// The path as the file system spells it (a folder listing, component by component): the same spelling when
+    /// it exists, else the one that equals it in letter case and Unicode form. Nil when it does not exist.
+    private func canonicalPath(_ path: String) -> String? {
+        var result: [String] = []
+        for component in VaultPath.components(path) {
+            let siblings = names(in: result.joined(separator: "/"))
+            if siblings.contains(where: { $0.unicodeScalars.elementsEqual(component.unicodeScalars) }) {
+                result.append(component)
+                continue
+            }
+            let wanted = VaultPath.folded(component)
+            guard let match = siblings.sorted().first(where: { VaultPath.folded($0) == wanted }) else { return nil }
+            result.append(match)
+        }
+        return result.joined(separator: "/")
     }
 
     /// The file at a path, nil for anything else (missing, folder, symbolic link, excluded).
@@ -410,16 +455,20 @@ public actor VaultIndexer {
         for region in regions {
             let (condition, arguments) = region.sqlCondition(column: "path_key")
             snapshot.notes += try Row.fetchAll(
-                db, sql: "SELECT id, path, path_key, mtime, size, hash FROM notes WHERE \(condition)",
+                db, sql: "SELECT id, path, path_key, mtime, size, hash, path_fold FROM notes WHERE \(condition)",
                 arguments: arguments
             ).map {
                 NoteRecord(
                     rowID: $0["id"], path: $0["path"], pathKey: $0["path_key"], mtime: $0["mtime"], size: $0["size"],
-                    hash: $0["hash"])
+                    hash: $0["hash"], fold: $0["path_fold"])
             }
             snapshot.attachments += try Row.fetchAll(
-                db, sql: "SELECT path_key, mtime, size FROM attachments WHERE \(condition)", arguments: arguments
-            ).map { AttachmentRecord(pathKey: $0["path_key"], mtime: $0["mtime"], size: $0["size"]) }
+                db, sql: "SELECT path_key, mtime, size, path_fold FROM attachments WHERE \(condition)",
+                arguments: arguments
+            ).map {
+                AttachmentRecord(pathKey: $0["path_key"], mtime: $0["mtime"], size: $0["size"], fold: $0["path_fold"])
+            }
+            try addCaseVariants(of: region, db: db, to: &snapshot)
             snapshot.issues += try Row.fetchAll(
                 db,
                 sql: "SELECT path_key, kind, mtime, size FROM issues WHERE mtime IS NOT NULL AND \(condition)",
@@ -427,6 +476,38 @@ public actor VaultIndexer {
             ).map { IssueRecord(pathKey: $0["path_key"], kind: $0["kind"], mtime: $0["mtime"], size: $0["size"]) }
         }
         return snapshot
+    }
+
+    /// The records of the same path (and below it) in other letter case: after `a.md` is renamed to `A.md` the index
+    /// still has `a.md`, which must be found even when only the new name is reported.
+    private static func addCaseVariants(of region: Region, db: Database, to snapshot: inout Snapshot) throws {
+        guard !region.isRoot else { return }
+        let folded = VaultPath.folded(region.path)
+        let noteKeys = Set(snapshot.notes.map(\.pathKey))
+        let attachmentKeys = Set(snapshot.attachments.map(\.pathKey))
+        let range = "path_fold >= ? AND path_fold < ?"
+        let notes = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT id, path, path_key, mtime, size, hash, path_fold FROM notes
+                WHERE path_fold = ? OR (\(range))
+                """, arguments: [Keys.fold(path: region.path), folded + "/", folded + "0"])
+        for row in notes where !noteKeys.contains(row["path_key"] as String) {
+            snapshot.notes.append(
+                NoteRecord(
+                    rowID: row["id"], path: row["path"], pathKey: row["path_key"], mtime: row["mtime"],
+                    size: row["size"], hash: row["hash"], fold: row["path_fold"], foldOnly: true))
+        }
+        let attachments = try Row.fetchAll(
+            db,
+            sql: "SELECT path_key, mtime, size, path_fold FROM attachments WHERE path_fold = ? OR (\(range))",
+            arguments: [folded, folded + "/", folded + "0"])
+        for row in attachments where !attachmentKeys.contains(row["path_key"] as String) {
+            snapshot.attachments.append(
+                AttachmentRecord(
+                    pathKey: row["path_key"], mtime: row["mtime"], size: row["size"], fold: row["path_fold"],
+                    foldOnly: true))
+        }
     }
 
     // MARK: Parsing

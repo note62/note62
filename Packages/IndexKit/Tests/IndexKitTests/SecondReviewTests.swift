@@ -175,6 +175,142 @@ struct SecondReviewTests {
         #expect(try await index.links(fromNote: source.id).map(\.resolution)[8] == .note(nested.id))
     }
 
+    // MARK: Fifth round
+
+    @Test(arguments: [("z.md", "a.md"), ("a.md", "z.md")], [true, false])
+    func aHintForATaskMovedToAnotherNoteIsKeptUntilTheSourceIsProcessed(
+        names: (String, String), oneRun: Bool
+    ) async throws {
+        let (source, destination) = names
+        try env.write(source, "# S\n\n- [ ] Vyřídit pojistku @2026-12-18 !!\n- [ ] Zůstává\n")
+        try env.write(destination, "# D\n")
+        try await indexer.sync()
+        let sourceNote = try #require(await index.note(atPath: source))
+        let moved = try #require(await index.tasks(inNote: sourceNote.id).first { $0.task.text.hasPrefix("Vyřídit") })
+        let staying = try #require(await index.tasks(inNote: sourceNote.id).first { $0.task.text == "Zůstává" })
+
+        // the app moves the task, changes its text and date, and tells the index which id it is
+        await indexer.expect([TaskIdentityHint(notePath: destination, line: 2, taskID: moved.id)])
+        try env.write(source, "# S\n\n- [ ] Zůstává\n")
+        try env.write(destination, "# D\n\n- [ ] Vyřídit pojistku včas @2026-12-30\n")
+        if oneRun {
+            try await indexer.apply([.changed(source), .changed(destination)])
+        } else {
+            try await indexer.apply([.changed(destination)])
+            try await indexer.apply([.changed(source)])
+        }
+        let destinationNote = try #require(await index.note(atPath: destination))
+        let result = try await index.tasks(inNote: destinationNote.id)
+        #expect(result.map(\.id) == [moved.id])
+        #expect(result.first?.task.text == "Vyřídit pojistku včas")
+        #expect(try await index.tasks(inNote: sourceNote.id).map(\.id) == [staying.id])
+        #expect(try await index.count("pending_hints") == 0)
+        #expect(try await index.count("orphan_tasks") == 0)
+    }
+
+    @Test func aHintCannotTakeAnIdThatTheSourceKeeps() async throws {
+        try env.write("a.md", "- [ ] Alfa\n")
+        try env.write("b.md", "# B\n")
+        try await indexer.sync()
+        let aNote = try #require(await index.note(atPath: "a.md"))
+        let alfa = try #require(await index.tasks(inNote: aNote.id).first)
+        await indexer.expect([TaskIdentityHint(notePath: "b.md", line: 2, taskID: alfa.id)])
+        try env.write("b.md", "# B\n\n- [ ] Beta\n")
+        try await indexer.apply([.changed("b.md")])
+        // the source still has its task, the hint is not used, now or in a later run
+        try env.write("a.md", "- [ ] Alfa\n\nText navíc\n")
+        try await indexer.apply([.changed("a.md")])
+        let b = try #require(await index.note(atPath: "b.md"))
+        let beta = try #require(await index.tasks(inNote: b.id).first)
+        #expect(beta.id != alfa.id)
+        #expect(try await index.task(id: alfa.id)?.notePath == "a.md")
+    }
+
+    // MARK: A rename that only changes the letter case
+
+    /// Renames `from` to `to` (they differ in letter case only) through a temporary name.
+    private func renameCaseOnly(_ from: String, _ to: String) throws {
+        try env.move(from, "tmp-\(UUID().uuidString)")
+        let temporary = try #require(
+            try FileManager.default.contentsOfDirectory(atPath: env.root.path).first { $0.hasPrefix("tmp-") })
+        try env.move(temporary, to)
+    }
+
+    private var isCaseInsensitive: Bool {
+        let probe = "Case-\(UUID().uuidString).txt"
+        try? env.write(probe, "x")
+        defer { try? env.remove(probe) }
+        return env.exists(probe.lowercased())
+    }
+
+    @Test(arguments: [
+        [VaultChange.changed("a.md"), VaultChange.changed("A.md")],
+        [VaultChange.changed("A.md")],
+        [VaultChange.changed("a.md")],
+        [VaultChange.rescan],
+    ])
+    func renamingOnlyTheLetterCaseKeepsTheNote(events: [VaultChange]) async throws {
+        try env.write("a.md", "# Alfa\n\n- [ ] Úkol @2026-12-18\n- [ ] Úkol @2026-12-18\n")
+        try env.write("b.md", "Odkaz [[a]] a [x](a.md)\n")
+        try env.writeData("Img.png", Data([1]))
+        try await indexer.sync()
+        let note = try #require(await index.note(atPath: "a.md"))
+        let ids = try await index.tasks(inNote: note.id).map(\.id)
+        try renameCaseOnly("a.md", "A.md")
+        try renameCaseOnly("Img.png", "img.png")
+        try await indexer.apply(events + [.changed("img.png")])
+        #expect(try await index.notes().map(\.path).sorted() == ["A.md", "b.md"])
+        let renamed = try #require(await index.note(atPath: "A.md"))
+        #expect(renamed.id == note.id)
+        #expect(try await index.tasks(inNote: renamed.id).map(\.id) == ids)
+        #expect(try await index.search("alfa").count == 1)
+        #expect(try await index.attachments().map(\.path) == ["img.png"])
+        let backlinks = try await index.backlinks(to: renamed.id)
+        #expect(backlinks.count == 2)
+        #expect(try await index.stats().notes == 2)
+    }
+
+    @Test func movingTheNoteByTheAppToAnotherLetterCaseKeepsTheIdentity() async throws {
+        try env.write("a.md", "# Alfa\n")
+        try await indexer.sync()
+        let note = try #require(await index.note(atPath: "a.md"))
+        try renameCaseOnly("a.md", "A.md")
+        let report = try await indexer.recordMove(from: "a.md", to: "A.md")
+        #expect(report.moved == 1)
+        #expect(try await index.notes().map(\.path) == ["A.md"])
+        #expect(try await index.note(atPath: "A.md")?.id == note.id)
+    }
+
+    @Test func renamingAFolderThatOnlyChangesTheLetterCase() async throws {
+        try env.write("Projekt/a.md", "# A\n")
+        try env.write("Projekt/Pod/b.md", "# B\n")
+        try env.writeData("Projekt/obr.png", Data([1]))
+        try await indexer.sync()
+        let ids = Set(try await index.notes().map(\.id))
+        let move = URL(fileURLWithPath: env.path("tmp-folder"))
+        try FileManager.default.moveItem(atPath: env.path("Projekt"), toPath: move.path)
+        try FileManager.default.moveItem(atPath: move.path, toPath: env.path("projekt"))
+        try await indexer.apply([.subtreeChanged("projekt")])
+        let paths = try await index.notes().map(\.path).sorted()
+        #expect(paths == ["projekt/Pod/b.md", "projekt/a.md"])
+        #expect(Set(try await index.notes().map(\.id)) == ids)
+        #expect(try await index.attachments().map(\.path) == ["projekt/obr.png"])
+    }
+
+    // MARK: Links out of the vault
+
+    @Test func linksOutOfTheVaultAreUnresolvedButLinksToTheNoteItselfAreNot() async throws {
+        try env.write(
+            "a.md", "# Nadpis\n\n[missing](../missing.md) [[../../x]] ![](../obr.png) [[#Nadpis]] [ok](#Nadpis)\n")
+        try await indexer.sync()
+        let unresolved = try await index.unresolvedLinks()
+        #expect(Set(unresolved.map(\.link.target)) == ["../missing.md", "../../x", "../obr.png"])
+        #expect(try await index.stats().unresolvedLinks == 3)
+        let note = try #require(await index.note(atPath: "a.md"))
+        let resolutions = try await index.links(fromNote: note.id).map(\.resolution)
+        #expect(resolutions == [.unresolved, .unresolved, .unresolved, .note(note.id), .note(note.id)])
+    }
+
     @Test func valuesOfMarkdownKitAndTasksKitAreStoredAsTheyAre() async throws {
         let text =
             "---\ntags: [Cafe\u{301}]\n---\n# Cafe\u{301} nadpis\n\n- [ ] U\u{301}kol cafe\u{301} #Cafe\u{301}\n"

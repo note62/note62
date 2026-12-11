@@ -164,7 +164,7 @@ extension VaultIndex {
                 sql: """
                     SELECT \(noteColumns), \(Self.linkColumns)
                     FROM links l JOIN notes n ON n.id = l.from_note LEFT JOIN notes t ON t.id = l.target_note
-                    WHERE l.target_note IS NULL AND l.target_attachment IS NULL AND l.target_key != ''
+                    WHERE l.target_note IS NULL AND l.target_attachment IS NULL AND l.target_raw != ''
                       AND (l.ambiguous = 0 OR ?) ORDER BY n.path_key, l.ordinal
                     """, arguments: [includeAmbiguous]
             ).map { Backlink(source: makeNote($0), link: Self.link($0)) }
@@ -372,7 +372,7 @@ extension VaultIndex {
                 attachments: try count("SELECT count(*) FROM attachments"),
                 links: try count("SELECT count(*) FROM links"),
                 unresolvedLinks: try count(
-                    "SELECT count(*) FROM links WHERE target_note IS NULL AND target_attachment IS NULL AND target_key != ''"
+                    "SELECT count(*) FROM links WHERE target_note IS NULL AND target_attachment IS NULL AND target_raw != ''"
                 ),
                 tags: try count("SELECT count(DISTINCT tag) FROM tags"),
                 tasks: try count("SELECT count(*) FROM tasks"),
