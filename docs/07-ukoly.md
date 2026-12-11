@@ -52,7 +52,7 @@ hotovo    = "done:" YYYY "-" MM "-" DD
 | `[x]` | hotový | vyplněný kroužek s fajfkou, text šedě | `[x]` i text šedě (`#8A919C`) přeškrtnutě |
 | `[-]` | zrušený | přeškrtnutý kroužek, text přeškrtnutý | `[-]` i text šedě přeškrtnutě |
 
-Klikací kroužky jsou **jen v náhledu**; editor ukazuje značky jako text a stav se v něm mění zkratkami (⌘Enter, ⌘⇧. a ⌘⇧-, viz [03](03-editor.md)).
+Klikací čtverečky jsou **jen v náhledu**; editor ukazuje značky jako text a stav se v něm mění zkratkami (⌘Enter, ⌘⇧. a ⌘⇧-, viz [03](03-editor.md)).
 
 - Klik v náhledu: otevřený ↔ hotový, rozpracovaný → hotový. Podržení (dlouhý stisk, pravé tlačítko) nabídne všechny stavy.
 - Při označení jako hotový se doplní `done:YYYY-MM-DD`, při znovuotevření se odstraní.
