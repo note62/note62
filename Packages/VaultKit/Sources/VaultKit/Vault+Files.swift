@@ -80,6 +80,32 @@ enum AtomicFile {
 
     static let fsyncHook = FsyncHook()
 
+    /// Test hook for `flock` (simulates a file system without lock support), per path prefix.
+    final class FlockHook: @unchecked Sendable {
+        private let lock = NSLock()
+        private var failures: [String: Int32] = [:]
+
+        /// Makes `flock` below `prefix` fail with `code`; `nil` removes the hook.
+        func set(prefix: String, failingWith code: Int32?) {
+            lock.lock()
+            failures[prefix] = code
+            lock.unlock()
+        }
+
+        func lockFile(_ descriptor: Int32, _ operation: Int32, path: String) -> Int32 {
+            lock.lock()
+            let code = failures.first { path.hasPrefix($0.key) }?.value
+            lock.unlock()
+            if let code {
+                errno = code
+                return -1
+            }
+            return flock(descriptor, operation)
+        }
+    }
+
+    static let flockHook = FlockHook()
+
     /// Test hook for the `link` call (to simulate file systems without hard links).
     final class LinkHook: @unchecked Sendable {
         private let lock = NSLock()
@@ -169,11 +195,19 @@ enum AtomicFile {
     /// be perfectly safe against a holder that is slow but alive, which is why it is the last resort.
     private static func acquireLock(at lockPath: String, shouldGiveUp: () -> Bool) throws -> HeldLock? {
         for _ in 0..<lockAttempts {
-            let descriptor = open(lockPath, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+            // Create exclusively first, so that we know whether the file is ours: a file that only exists
+            // because of this attempt must not stay behind when `flock` turns out to be unsupported.
+            var createdByUs = true
+            var descriptor = open(lockPath, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
+            if descriptor < 0 && errno == EEXIST {
+                createdByUs = false
+                descriptor = open(lockPath, O_RDWR | O_CLOEXEC)
+                if descriptor < 0 && errno == ENOENT { continue }  // removed meanwhile: look again
+            }
             guard descriptor >= 0 else {
                 throw VaultError.io(path: lockPath, message: String(cString: strerror(errno)))
             }
-            if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
+            if flockHook.lockFile(descriptor, LOCK_EX | LOCK_NB, path: lockPath) == 0 {
                 if isStillAtPath(descriptor, lockPath) {
                     return HeldLock(descriptor: descriptor, path: lockPath, usesFlock: true)
                 }
@@ -181,6 +215,11 @@ enum AtomicFile {
                 continue
             }
             let code = errno
+            // `flock` unsupported (EOPNOTSUPP, ENOTSUP, ENOLCK, ...): remove the file this attempt created
+            // (same device and inode), otherwise the fallback would wait for our own leftover.
+            if createdByUs && code != EWOULDBLOCK && code != EAGAIN && isStillAtPath(descriptor, lockPath) {
+                unlink(lockPath)
+            }
             close(descriptor)
             guard code == EWOULDBLOCK || code == EAGAIN else {
                 return try acquireByExclusiveFile(at: lockPath, shouldGiveUp: shouldGiveUp)

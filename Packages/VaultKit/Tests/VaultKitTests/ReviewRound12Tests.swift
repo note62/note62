@@ -227,3 +227,67 @@ private final class ModeSampler: @unchecked Sendable {
     }
 }
 #endif
+
+@Suite struct NoFlockTests {
+    private static let codes: [Int32] = [EOPNOTSUPP, ENOTSUP, ENOLCK]
+
+    /// Without `flock` support the very first operation must work at once: no leftover lock file of the
+    /// failed `flock` attempt that the fallback would then wait for (seconds) or time out on.
+    @Test(arguments: codes)
+    func lockWithoutFlockSupportDoesNotWaitForItsOwnFile(code: Int32) throws {
+        let folder = try TempFolder()
+        defer { folder.cleanup() }
+        AtomicFile.flockHook.set(prefix: folder.url.path, failingWith: code)
+        defer { AtomicFile.flockHook.set(prefix: folder.url.path, failingWith: nil) }
+        let started = Date()
+        var ran = false
+        try AtomicFile.withLock(at: folder.path("x.lock")) {
+            ran = true
+            #expect(folder.exists("x.lock"))  // the fallback lock itself
+        }
+        #expect(ran)
+        #expect(Date().timeIntervalSince(started) < 1)
+        #expect(!folder.exists("x.lock"))
+    }
+
+    @Test func fallbackLockStillExcludesConcurrentHolders() throws {
+        let folder = try TempFolder()
+        defer { folder.cleanup() }
+        AtomicFile.flockHook.set(prefix: folder.url.path, failingWith: ENOTSUP)
+        defer { AtomicFile.flockHook.set(prefix: folder.url.path, failingWith: nil) }
+        let lockPath = folder.path("y.lock")
+        let monitor = HolderMonitor()
+        DispatchQueue.concurrentPerform(iterations: 8) { _ in
+            for _ in 0..<5 {
+                do {
+                    try AtomicFile.withLock(at: lockPath) {
+                        monitor.enter()
+                        Thread.sleep(forTimeInterval: 0.001)
+                        monitor.leave()
+                    }
+                } catch {
+                    monitor.recordFailure("\(error)")
+                }
+            }
+        }
+        #expect(monitor.maximumHolders == 1)
+        #expect(monitor.entered == 40, "failures: \(monitor.failures)")
+    }
+
+    @Test func manifestCreationWorksWithoutFlockAndHardLinks() throws {
+        let folder = try TempFolder()
+        defer { folder.cleanup() }
+        AtomicFile.flockHook.set(prefix: folder.url.path, failingWith: EOPNOTSUPP)
+        defer { AtomicFile.flockHook.set(prefix: folder.url.path, failingWith: nil) }
+        AtomicFile.linkHook.set { _, _ in
+            errno = EOPNOTSUPP
+            return -1
+        }
+        defer { AtomicFile.linkHook.set(nil) }
+        let started = Date()
+        let vault = try Vault.open(at: folder.url)
+        #expect(Date().timeIntervalSince(started) < 2)
+        #expect(try Vault.open(at: folder.url).id == vault.id)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(".note62")) == ["vault.json"])
+    }
+}
