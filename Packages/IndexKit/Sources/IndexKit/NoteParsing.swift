@@ -40,6 +40,13 @@ enum Keys {
     }
 }
 
+/// The hash the index stores for a note: SHA-256 of the text as `Vault.readNote` gives it (no BOM, line endings
+/// as they are). The indexer and everything that compares with the stored hash (`LinkRefactor`) use this one
+/// function, so that they cannot differ.
+func noteContentHash(_ text: String) -> String {
+    sha256Hex(Data(text.utf8))
+}
+
 func sha256Hex(_ data: Data) -> String {
     let digits = Array("0123456789abcdef".utf8)
     var output: [UInt8] = []

@@ -251,4 +251,24 @@ struct LinkRefactorSafetyTests {
         #expect(Set(linking) == ["Other.md", "sub/Inner.md"], "\(name)")
         #expect(wikiLinkable || !plan.warnings.isEmpty)
     }
+
+    @Test func notesWithABOMAreMovedRenamedAndUndoneWithoutRewrites() async throws {
+        let fx = try LinkFixture()
+        let bom: [UInt8] = [0xEF, 0xBB, 0xBF]
+        try fx.env.writeData("A/Note.md", Data(bom + Array("# With BOM\r\ntext\r\n".utf8)))
+        try fx.env.writeData("A/Sub/Deep.md", Data(bom + Array("deep\n".utf8)))
+        try fx.env.write("B/Other.md", "o\n")
+        try await fx.sync()
+        let before = try fx.contents()
+
+        // Move, rename, and a folder: none rewrites anything, so each is only checked by the hash.
+        let moved = try await fx.perform(try await fx.refactor.planMove(from: "A/Note.md", to: "B/Note.md"))
+        let renamed = try await fx.perform(try await fx.refactor.planRename("B/Note.md", to: "Renamed.md"))
+        let folder = try await fx.perform(try await fx.refactor.planMove(from: "A", to: "C/A"))
+        #expect(try fx.contents()["Renamed.md"] == before["A/Note.md"], "Bytes (BOM, CRLF) are untouched")
+        try fx.refactor.undo(folder)
+        try fx.refactor.undo(renamed)
+        try fx.refactor.undo(moved)
+        #expect(try fx.contents() == before)
+    }
 }

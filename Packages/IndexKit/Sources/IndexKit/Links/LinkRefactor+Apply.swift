@@ -137,8 +137,9 @@ extension LinkRefactor {
         case .move(let from, let to):
             try vault.move(from: from, to: to)
         case .verify(let path, let hash):
-            let data = try? Data(contentsOf: try vault.url(for: path))
-            guard let data, sha256Hex(data) == hash else { throw LinkRefactorError.planChanged(path) }
+            guard let text = try? vault.readNote(at: path), noteContentHash(text) == hash else {
+                throw LinkRefactorError.planChanged(path)
+            }
         }
     }
 

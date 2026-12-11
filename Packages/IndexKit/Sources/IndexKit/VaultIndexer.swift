@@ -562,7 +562,7 @@ extension VaultIndexer {
                 path: item.path, kind: .unreadable, message: (error as NSError).localizedDescription,
                 mtime: item.mtime, size: item.size)
         }
-        let hash = sha256Hex(Data(text.utf8))
+        let hash = noteContentHash(text)
         if hash == work.existingHash { return .unchanged(path: item.path, mtime: item.mtime, size: item.size) }
         return .parsed(
             NoteParser.parse(text: text, path: item.path, mtime: item.mtime, size: item.size, hash: hash))
