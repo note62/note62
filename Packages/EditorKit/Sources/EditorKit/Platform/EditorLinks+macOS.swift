@@ -117,34 +117,39 @@ extension EditorController {
         }
     }
 
-    /// A link that points nowhere gets a dashed underline, an ambiguous one is orange. These are rendering
-    /// attributes of the layout, not of the text, so the highlighting of the text and the undo history do not
-    /// see them.
+    /// A link that points nowhere gets a dashed underline, an ambiguous one is orange. The underline is an
+    /// attribute of the text storage (a rendering attribute of the layout does not draw one); the highlighting
+    /// repaints the lines that were edited, so this runs again after every edit. The color is a rendering
+    /// attribute, which the highlighting never touches.
     private func decorateLinks() {
-        guard let manager = textView.textLayoutManager, let content = manager.textContentManager else { return }
+        guard let manager = textView.textLayoutManager, let content = manager.textContentManager,
+            let storage = textView.textStorage
+        else { return }
         let document = manager.documentRange
-        manager.removeRenderingAttribute(.underlineStyle, for: document)
-        manager.removeRenderingAttribute(.underlineColor, for: document)
         manager.removeRenderingAttribute(.foregroundColor, for: document)
-        let length = (textView.string as NSString).length
-        for (link, state) in core.session.linkStates() {
-            guard NSMaxRange(link.range) <= length,
-                let start = content.location(document.location, offsetBy: link.range.location),
-                let end = content.location(start, offsetBy: link.range.length),
-                let range = NSTextRange(location: start, end: end)
-            else { continue }
+        let length = storage.length
+        storage.beginEditing()
+        storage.removeAttribute(.underlineStyle, range: NSRange(location: 0, length: length))
+        storage.removeAttribute(.underlineColor, range: NSRange(location: 0, length: length))
+        for (link, state) in core.session.linkStates() where NSMaxRange(link.range) <= length {
             switch state {
             case .unresolved:
-                manager.addRenderingAttribute(
-                    .underlineStyle, value: NSUnderlineStyle.single.union(.patternDash).rawValue, for: range)
-                manager.addRenderingAttribute(.underlineColor, value: NSColor.systemRed, for: range)
+                storage.addAttributes(
+                    [
+                        .underlineStyle: NSUnderlineStyle.single.union(.patternDash).rawValue,
+                        .underlineColor: NSColor.systemRed,
+                    ], range: link.range)
             case .ambiguous:
+                guard let start = content.location(document.location, offsetBy: link.range.location),
+                    let end = content.location(start, offsetBy: link.range.length),
+                    let range = NSTextRange(location: start, end: end)
+                else { continue }
                 manager.addRenderingAttribute(.foregroundColor, value: NSColor.systemOrange, for: range)
             case .resolved:
                 break
             }
         }
-        textView.needsDisplay = true
+        storage.endEditing()
     }
 }
 #endif
