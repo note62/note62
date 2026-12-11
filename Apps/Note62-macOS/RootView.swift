@@ -1,4 +1,5 @@
 import AppKit
+import LockKit
 import SharedUI
 import SwiftUI
 
@@ -6,7 +7,8 @@ import SwiftUI
 struct RootView: View {
     @State private var model = AppModel(
         store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
-        recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore)
+        recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore,
+        lockServices: .app)
     @State private var agentPanelVisible = false
     @State private var inspectorTab = InspectorTab.agent
     @State private var overlay: WindowOverlay?

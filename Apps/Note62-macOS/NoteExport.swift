@@ -4,6 +4,7 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 import UniformTypeIdentifiers
+import VaultKit
 
 /// What the menus do with the open note of a window: export and print (docs/04).
 struct NoteActions: Sendable {
@@ -35,7 +36,8 @@ enum NoteExport {
     private static var printing: [PrintSession] = []
 
     static func actions(session: VaultSession, host: PreviewHost, colorScheme: ColorScheme) -> NoteActions? {
-        guard session.openNote != nil else { return nil }
+        // A locked note is exported only after it was unlocked for good (docs/16: no copy of plain text by accident).
+        guard let open = session.openNote, !LockedNoteName.isLocked(VaultPath.name(of: open.path)) else { return nil }
         return NoteActions(
             exportHTML: { Task { await export(.html, session: session, host: host, colorScheme: colorScheme) } },
             exportPDF: { Task { await export(.pdf, session: session, host: host, colorScheme: colorScheme) } },

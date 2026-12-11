@@ -1,6 +1,7 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import VaultKit
 
 /// Folder pickers for opening and creating vaults. A folder chosen in `NSOpenPanel` comes with
 /// security-scoped access, which the app turns into a bookmark.
@@ -43,7 +44,21 @@ struct Note62Commands: Commands {
     @FocusedValue(\.overlay) private var overlay
     @FocusedValue(\.inspectorTab) private var inspectorTab
     @FocusedValue(\.noteActions) private var noteActions
+    @FocusedValue(\.lockFlow) private var lockFlow
+    @AppStorage(LockServices.idleMinutesKey) private var idleMinutes = 5
     @Environment(\.openWindow) private var openWindow
+
+    private var canLockOpenNote: Bool {
+        guard lockFlow != nil, let path = model?.session?.openNotePath else { return false }
+        return !LockedNoteName.isLocked(VaultPath.name(of: path))
+    }
+
+    private var canUnlockOpenNote: Bool {
+        guard lockFlow != nil, model?.session?.locks.state == .unlocked, let path = model?.session?.openNotePath else {
+            return false
+        }
+        return LockedNoteName.isLocked(VaultPath.name(of: path))
+    }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -149,6 +164,34 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .option])
             .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
+        }
+        CommandMenu("Locked Notes") {
+            Button("Lock Notes") { model?.session?.lockNotes() }
+                .keyboardShortcut("l")
+                .disabled(model?.session?.locks.state != .unlocked)
+            Divider()
+            Button("Lock Note…") {
+                if let path = model?.session?.openNotePath {
+                    lockFlow?.wrappedValue = .lock(path: path, isFolder: false)
+                }
+            }
+            .disabled(!canLockOpenNote)
+            Button("Unlock Note Permanently…") {
+                if let path = model?.session?.openNotePath {
+                    lockFlow?.wrappedValue = .unlockForGood(path: path, isFolder: false)
+                }
+            }
+            .disabled(!canUnlockOpenNote)
+            Divider()
+            Picker("Lock After Inactivity", selection: $idleMinutes) {
+                Text("1 Minute").tag(1)
+                Text("5 Minutes").tag(5)
+                Text("15 Minutes").tag(15)
+                Text("30 Minutes").tag(30)
+                Text("Never").tag(0)
+            }
+            Button("Create Recovery Key…") { lockFlow?.wrappedValue = .recoveryKey }
+                .disabled(model?.session?.locks.state != .unlocked || model?.session?.locks.hasRecoveryKey == true)
         }
         CommandMenu("Go") {
             Button("Today") {

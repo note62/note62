@@ -7,6 +7,7 @@ import VaultKit
 struct SidebarView: View {
     let session: VaultSession
     let model: AppModel
+    @Binding var lockFlow: LockFlow?
 
     var body: some View {
         List(session.rows, selection: Binding(get: { session.selection }, set: { choose($0) })) { row in
@@ -16,12 +17,21 @@ struct SidebarView: View {
                     case .note:
                         Button("Open") { session.open(row.id) }
                         Button("Open in New Tab") { session.open(row.id, inNewTab: true) }
+                        Divider()
+                        if row.item.isLocked {
+                            Button("Unlock Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: false) }
+                                .disabled(session.locks.state != .unlocked)
+                        } else {
+                            Button("Lock…") { lockFlow = .lock(path: row.id, isFolder: false) }
+                        }
                     case .attachment:
                         Button("Open") { AttachmentOpener.open(row.id, in: session) }
                         Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
                         Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
                     case .folder:
-                        EmptyView()
+                        Button("Lock Folder…") { lockFlow = .lock(path: row.id, isFolder: true) }
+                        Button("Unlock Folder Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: true) }
+                            .disabled(session.locks.state != .unlocked)
                     }
                 }
                 .dropDestination(for: URL.self) { urls, _ in
@@ -98,7 +108,7 @@ private struct SidebarRow: View {
     static func symbol(for item: TreeItem) -> String {
         switch item.kind {
         case .folder: "folder"
-        case .note: "doc.text"
+        case .note: item.isLocked ? "lock.fill" : "doc.text"
         case .attachment:
             switch item.attachmentKind {
             case .image: "photo"

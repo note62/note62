@@ -32,6 +32,11 @@ struct NoteDetailView: View {
                     description: Text("Pick a note in the sidebar."))
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .locked(let path):
+                // The preview of the note that was open must not keep its text.
+                LockedNoteView(session: session, path: path)
+                    .id(path)
+                    .onAppear { host.clear() }
             case .failed(_, let failure):
                 ContentUnavailableView(
                     "The note cannot be shown",

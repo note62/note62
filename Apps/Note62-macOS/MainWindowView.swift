@@ -1,4 +1,5 @@
 import AppKit
+import LockKit
 import PreviewKit
 import SharedUI
 import SwiftUI
@@ -17,12 +18,13 @@ struct MainWindowView: View {
     @Binding var viewMode: ViewMode
     @Binding var overlay: WindowOverlay?
     @State private var host = PreviewHost()
+    @State private var lockFlow: LockFlow?
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         NavigationSplitView {
-            SidebarView(session: session, model: model)
+            SidebarView(session: session, model: model, lockFlow: $lockFlow)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 400)
         } detail: {
             NoteDetailView(session: session, mode: viewMode, host: host)
@@ -97,6 +99,12 @@ struct MainWindowView: View {
         .task { await debugExport() }
         #endif
         .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, colorScheme: colorScheme))
+        .focusedSceneValue(\.lockFlow, $lockFlow)
+        .lockDialogs(session: session, flow: $lockFlow)
+        .lockLifecycle(session: session)
+        #if DEBUG
+        .task { await debugLock() }
+        #endif
     }
 
     @ViewBuilder private var overlayPanel: some View {
@@ -138,6 +146,28 @@ struct MainWindowView: View {
         if UserDefaults.standard.string(forKey: "N62Screenshot") == nil { NSApp.terminate(nil) }
     }
     #endif
+
+    /// Automation of locked notes (Debug builds): `-N62LockPassword <test password>` with `-N62LockNote <path>` sets
+    /// the vault up with that password (when it has no keys) and locks the note; `-N62UnlockPassword <test password>`
+    /// unlocks with it. Never use a real password: it would show up in the process list.
+    private func debugLock() async {
+        let defaults = UserDefaults.standard
+        let note = defaults.string(forKey: "N62LockNote")
+        let secret = defaults.string(forKey: "N62LockPassword")
+        if let path = note, let password = secret {
+            for _ in 0..<100 where session.root.item(at: path) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            session.locks.refresh()
+            if session.locks.state == .notConfigured {
+                _ = try? await session.locks.setUp(password: password, withRecovery: false)
+            }
+            try? await session.lockNote(path)
+            session.open(path + "." + LockedFile.pathExtension)
+        }
+        if let password = defaults.string(forKey: "N62UnlockPassword") {
+            try? await Task.sleep(for: .seconds(1))
+            try? await session.locks.unlock(password: password)
+        }
+    }
 
     /// `-N62Query <text>` fills the field of the panel that `-N62Overlay` opens (Debug builds, screenshots).
     private static var debugQuery: String {
@@ -245,6 +275,12 @@ struct MainWindowView: View {
             ) {
                 InspectorTab.agent.toggle(visible: $agentPanelVisible, current: $inspectorTab)
             },
+            PaletteCommand(
+                id: "lockNotes", title: String(localized: "Lock Notes"), shortcut: "⌘L",
+                isEnabled: session.locks.state == .unlocked
+            ) {
+                session.lockNotes()
+            },
             PaletteCommand(id: "closeVault", title: String(localized: "Close Vault")) {
                 model.closeVault()
             },
@@ -270,7 +306,7 @@ struct BreadcrumbView: View {
                         .accessibilityHidden(true)
                 }
                 if index == crumbs.count - 1 {
-                    Text((crumb.name as NSString).deletingPathExtension).fontWeight(.medium)
+                    Text(LockedNoteName.stem(crumb.name)).fontWeight(.medium)
                 } else {
                     Button(crumb.name) { session.revealFolder(crumb.path) }
                         .buttonStyle(.plain)

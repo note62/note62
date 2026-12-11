@@ -29,9 +29,20 @@ final class PreviewHost: PreviewControllerDelegate {
         controller.vaultRoot = session.vault.rootURL
     }
 
+    /// Whether the page has shown a note (so that clearing does not create the web view for nothing).
+    private var hasContent = false
+
     /// Shows `text` as the note `path`.
     func show(text: String, path: String) {
+        hasContent = true
         controller.setDocument(text: text, notePath: path)
+    }
+
+    /// Drops the text of the shown note (the vault was locked).
+    func clear() {
+        guard hasContent else { return }
+        hasContent = false
+        controller.setDocument(text: "", notePath: "")
     }
 
     /// Hands the links of the vault, resolved from `note`, to the page.
