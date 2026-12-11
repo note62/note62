@@ -261,18 +261,20 @@ struct ReadCommandTests {
     }
 
     @Test func taskUsageErrorsExitWithTwo() async throws {
-        let base = ["tasks", workspace.vaultPath] + workspace.indexArguments
-        for arguments in [
-            base + ["tag"],
-            base + ["today", "--today", "2026-02-30"],
-            base + ["today", "--time-zone", "Mars/Olympus"],
-            base + ["today", "--today", "2026-12-10", "--time-zone", "UTC"],
-            base + ["nonsense"],
-            base + ["today", "--priority", "urgent"],
-            base + ["today", "--limit", "0"],
-            base + ["today", "--include", "open"],
-            ["tasks"],
-        ] {
+        let base: [String] = ["tasks", workspace.vaultPath] + workspace.indexArguments
+        let variants: [[String]] = [
+            ["tag"],
+            ["today", "--today", "2026-02-30"],
+            ["today", "--time-zone", "Mars/Olympus"],
+            ["today", "--today", "2026-12-10", "--time-zone", "UTC"],
+            ["nonsense"],
+            ["today", "--priority", "urgent"],
+            ["today", "--limit", "0"],
+            ["today", "--include", "open"],
+        ]
+        var all: [[String]] = variants.map { base + $0 }
+        all.append(["tasks"])
+        for arguments in all {
             let result = await n62(arguments)
             #expect(result.code == 2, "\(arguments.dropFirst(2))")
             #expect(result.out.isEmpty)
