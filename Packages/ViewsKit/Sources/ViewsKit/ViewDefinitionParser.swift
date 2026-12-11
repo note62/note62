@@ -20,18 +20,19 @@ public struct ViewDefinitionError: Error, Sendable, Hashable, CustomStringConver
     /// 1-based column in the line, in unicode scalars.
     public let column: Int
 
-    public var description: String {
-        let what: String
+    public var description: String { "\(line):\(column): \(Self.explanation(of: kind))" }
+
+    /// What is wrong, in English and without the position (an app that localizes the texts writes its own).
+    public static func explanation(of kind: Kind) -> String {
         switch kind {
-        case .malformedLine: what = "expected `key: value`"
-        case .unknownKey(let key): what = "unknown key `\(key)`"
-        case .keyNotAllowed(let key, let type): what = "key `\(key)` is not valid for `type: \(type)`"
-        case .duplicateKey(let key): what = "duplicate key `\(key)`"
-        case .emptyValue(let key): what = "empty value of `\(key)`"
-        case .invalidValue(let key, let reason): what = "invalid value of `\(key)`: \(reason)"
-        case .missingKey(let key): what = "missing key `\(key)`"
+        case .malformedLine: "expected `key: value`"
+        case .unknownKey(let key): "unknown key `\(key)`"
+        case .keyNotAllowed(let key, let type): "key `\(key)` is not valid for `type: \(type)`"
+        case .duplicateKey(let key): "duplicate key `\(key)`"
+        case .emptyValue(let key): "empty value of `\(key)`"
+        case .invalidValue(let key, let reason): "invalid value of `\(key)`: \(reason)"
+        case .missingKey(let key): "missing key `\(key)`"
         }
-        return "\(line):\(column): \(what)"
     }
 }
 

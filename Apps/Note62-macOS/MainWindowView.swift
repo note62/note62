@@ -166,6 +166,7 @@ struct MainWindowView: View {
         texts.today = String(localized: "Today")
         texts.queryError = Self.taskQueryErrorText
         session.taskTexts = texts
+        session.viewBlockTexts = .localized()
     }
 
     /// The explanation of an error of a `tasks` block, localized (the position is added by the session).

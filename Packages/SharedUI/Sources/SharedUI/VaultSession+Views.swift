@@ -63,6 +63,7 @@ extension VaultSession {
             }.value
             guard let self, mine == savedViewsWatch.refreshes else { return }
             savedViews = listed
+            savedViewsRevision += 1
         }
     }
 

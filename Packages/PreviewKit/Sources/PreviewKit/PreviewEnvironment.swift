@@ -138,6 +138,8 @@ public struct PreviewEnvironment: Sendable, Equatable {
     public var embeddedNotes: [String: String]
     /// Results of ```` ```tasks ```` blocks by the key of the block (`PreviewTaskView.key(forBlock:)`).
     public var taskViews: [String: PreviewTaskView]
+    /// Results of ```` ```view ```` blocks (docs/18) by the key of the block, the same as for `taskViews`.
+    public var viewBlocks: [String: PreviewViewBlock]
     /// Strings the page shows itself (callout titles, task states ...). Defaults to the localised ones.
     public var labels: [String: String]
 
@@ -146,12 +148,14 @@ public struct PreviewEnvironment: Sendable, Equatable {
         noteLinks: [String: [String: PreviewLinkTarget]] = [:],
         embeddedNotes: [String: String] = [:],
         taskViews: [String: PreviewTaskView] = [:],
+        viewBlocks: [String: PreviewViewBlock] = [:],
         labels: [String: String] = PreviewLabels.localized()
     ) {
         self.links = links
         self.noteLinks = noteLinks
         self.embeddedNotes = embeddedNotes
         self.taskViews = taskViews
+        self.viewBlocks = viewBlocks
         self.labels = labels
     }
 
@@ -162,6 +166,7 @@ public struct PreviewEnvironment: Sendable, Equatable {
             "noteLinks": noteLinks.mapValues { $0.mapValues(\.json) },
             "notes": embeddedNotes,
             "taskViews": taskViews.mapValues(\.json),
+            "viewBlocks": viewBlocks.mapValues(\.json),
             "labels": labels,
         ]
     }
@@ -184,6 +189,9 @@ public enum PreviewLabels {
         labels["tasksPlaceholder"] = string("tasks.placeholder")
         labels["tasksEmpty"] = string("tasks.empty")
         labels["tasksError"] = string("tasks.error")
+        for name in ["placeholder", "empty", "error", "open", "more", "undated"] {
+            labels["view.\(name)"] = string("view.\(name)")
+        }
         return labels
     }
 

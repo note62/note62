@@ -10136,6 +10136,118 @@
           }
         }
       }
+    },
+    "Total": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Celkem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        }
+      }
+    },
+    "There is no saved view “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložený pohled „%@“ neexistuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no saved view “%@”."
+          }
+        }
+      }
+    },
+    "The saved view “%@” cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložený pohled „%@“ nejde přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved view “%@” cannot be read."
+          }
+        }
+      }
+    },
+    "The view could not be evaluated: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled se nepodařilo vyhodnotit: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view could not be evaluated: %@"
+          }
+        }
+      }
+    },
+    "key `%@` is not valid for `type: %@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klíč `%@` neplatí pro `type: %@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "key `%@` is not valid for `type: %@`"
+          }
+        }
+      }
+    },
+    "invalid value of `%@`: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "neplatná hodnota klíče `%@`: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "invalid value of `%@`: %@"
+          }
+        }
+      }
+    },
+    "missing key `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chybí klíč `%@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "missing key `%@`"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

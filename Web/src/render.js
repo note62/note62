@@ -14,6 +14,7 @@ import commentsPlugin from "./plugins/comments.js";
 import wikilinksPlugin from "./plugins/wikilinks.js";
 import calloutsPlugin from "./plugins/callouts.js";
 import tasksPlugin from "./plugins/tasks.js";
+import viewsPlugin from "./plugins/views.js";
 import { badgePlugin, blockIdPlugin, dataLinePlugin, fencesPlugin, linksPlugin, tagsPlugin } from "./plugins/blocks.js";
 import { frontmatterSpan, own, slugify } from "./util.js";
 
@@ -79,6 +80,7 @@ function create({ nested }) {
     restrictTocToOwnLine(md);
   }
   md.use(tasksPlugin);
+  md.use(viewsPlugin);
   md.use(blockIdPlugin);
   md.use(linksPlugin);
   md.use(dataLinePlugin);

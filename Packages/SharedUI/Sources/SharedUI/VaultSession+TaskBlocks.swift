@@ -77,10 +77,16 @@ extension VaultSession {
 
     /// The text between the fences of a block, which is what the preview keys the block by.
     static func body(of block: TaskQueryBlock, in lines: [String]) -> String {
-        guard block.startLine + 1 < lines.count else { return "" }
-        var body = Array(lines[(block.startLine + 1)...min(block.endLine, lines.count - 1)])
+        body(from: block.startLine, to: block.endLine, in: lines)
+    }
+
+    /// The text between the fences of the block whose opening fence is on line `startLine` and whose closing fence
+    /// (or last line, when it is never closed) is on `endLine`.
+    static func body(from startLine: Int, to endLine: Int, in lines: [String]) -> String {
+        guard startLine + 1 < lines.count else { return "" }
+        var body = Array(lines[(startLine + 1)...min(endLine, lines.count - 1)])
         // `endLine` is the closing fence, or for a block that is never closed its last line.
-        if block.endLine > block.startLine, let last = body.last {
+        if endLine > startLine, let last = body.last {
             let trimmed = last.trimmingCharacters(in: .whitespaces)
             if trimmed.count >= 3, trimmed.allSatisfy({ $0 == "`" }) || trimmed.allSatisfy({ $0 == "~" }) {
                 body.removeLast()

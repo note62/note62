@@ -107,6 +107,9 @@ public final class VaultSession {
     public internal(set) var openView: ViewPanelModel?
     /// The saved views of the vault (`.note62/views`), by name.
     public internal(set) var savedViews: [SavedViewItem] = []
+    /// Counts the reads of `.note62/views` that finished; it grows also when a view changed without changing the
+    /// list (the blocks of the preview that refer to it are evaluated again).
+    public internal(set) var savedViewsRevision = 0
     /// Why an attachment could not be stored (the app shows it once and clears it).
     public var attachmentFailure: AttachmentFailure?
     /// How links to new attachments are written (a setting of the vault).
@@ -202,6 +205,8 @@ public final class VaultSession {
     @ObservationIgnored public var createNoteSuggestionTitle: @MainActor (String) -> String = { "Create “\($0)”" }
     /// The words the ```` ```tasks ```` blocks of the preview show themselves; the app sets localized ones.
     @ObservationIgnored public var taskTexts = TaskTexts()
+    /// The words the ```` ```view ```` blocks of the preview show themselves; the app sets localized ones.
+    @ObservationIgnored public var viewBlockTexts = ViewBlockTexts()
     /// Opens an attachment that a link points to (the app knows how: preview or the system).
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.

@@ -111,7 +111,10 @@ public final class ViewPanelModel: Identifiable {
     }
 
     /// Whole weeks (Monday to Sunday) around the month, so the grid has no gaps.
-    var calendarRange: CalendarRange {
+    var calendarRange: CalendarRange { Self.calendarRange(month: month) }
+
+    /// Whole weeks (Monday to Sunday) around the month that starts on `month`.
+    static func calendarRange(month: TaskDate) -> CalendarRange {
         let last = month.adding(months: 1).flatMap { $0.adding(days: -1) } ?? month
         let lead = TaskWeekday.allCases.firstIndex(of: month.weekday) ?? 0
         let trail = 6 - (TaskWeekday.allCases.firstIndex(of: last.weekday) ?? 6)

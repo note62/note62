@@ -152,7 +152,7 @@ async function update(payload) {
   if (payload.environment && typeof payload.environment === "object") {
     const e = payload.environment;
     labels = e.labels && typeof e.labels === "object" ? e.labels : {};
-    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews };
+    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews, viewBlocks: e.viewBlocks };
     envChanged = true;
   }
   if (!current.env) {
@@ -266,6 +266,26 @@ document.addEventListener("click", (event) => {
       post(forDocument({ type: "toggleTask", line, state: circle.dataset.state }));
     }
     event.preventDefault();
+    return;
+  }
+
+  // ```view blocks: a note of the view, or the button that opens it in the window. Both are answered from what Swift
+  // supplied (env.viewBlocks): the page only says which block and which item, never a path.
+  const viewButton = target.closest("button.view-open");
+  const viewLink = viewButton ? null : target.closest("a.view-note");
+  const viewBlock = (viewButton || viewLink) && (viewButton || viewLink).closest(".view-block");
+  if (viewBlock) {
+    event.preventDefault();
+    const key = viewBlock.dataset.viewBlock;
+    const views = current.env && current.env.viewBlocks;
+    const data = typeof key === "string" && views && Object.hasOwn(views, key) ? views[key] : null;
+    if (!data) return;
+    if (viewButton) {
+      post(forDocument({ type: "openViewBlock", key }));
+    } else {
+      const path = Array.isArray(data.notes) ? data.notes[Number(viewLink.dataset.viewNote)] : null;
+      if (typeof path === "string") post({ type: "openNote", target: path, path, fragment: "" });
+    }
     return;
   }
 
