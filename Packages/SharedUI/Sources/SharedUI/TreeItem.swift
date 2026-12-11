@@ -4,7 +4,7 @@ import VaultKit
 /// A folder or a note in the sidebar tree. A value type that is cheap to copy (children are copy-on-write)
 /// and safe to build on a background thread.
 ///
-/// Folders, Markdown notes and other files (attachments) are in the tree. The `id` is the vault-relative path
+/// Folders, Markdown notes and other files (attachments) are in the tree, hidden files (`.DS_Store`) are not. The `id` is the vault-relative path
 /// in the spelling the file system uses; compare paths through ``VaultPath``.
 public struct TreeItem: Identifiable, Hashable, Sendable {
     public enum Kind: Sendable, Hashable {
@@ -48,7 +48,9 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
     public init(node: VaultNode) {
         switch node.kind {
         case .directory:
-            let items = node.children.map { TreeItem(node: $0) }
+            // Hidden files (`.DS_Store`, `.gitattributes`) are not content of the vault.
+            let visible = node.children.filter { $0.kind == .directory || !$0.name.hasPrefix(".") }
+            let items = visible.map { TreeItem(node: $0) }
             self.init(id: node.path, name: node.name, kind: .folder, children: Self.sorted(items))
         case .file:
             self.init(id: node.path, name: node.name, kind: node.isNote ? .note : .attachment)

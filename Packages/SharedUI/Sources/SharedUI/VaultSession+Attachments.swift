@@ -76,6 +76,11 @@ extension VaultSession {
         }
     }
 
+    /// Closes the attachment that is shown and shows the open note again.
+    public func closeAttachment() {
+        openAttachmentPath = nil
+    }
+
     // MARK: - Into the tree
 
     /// Copies files dropped on the folder `folder` (`""` is the vault root) into it under their own names; a name

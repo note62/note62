@@ -62,8 +62,12 @@ final class PreviewHost: PreviewControllerDelegate {
 
     func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
         guard let session else { return }
-        if let path, session.root.item(at: path)?.kind == .note {
+        if let path, session.root.item(at: path)?.kind == .attachment {
+            AttachmentOpener.open(path, in: session)
+        } else if let path, session.root.item(at: path)?.kind == .note {
             session.reveal(path)
+        } else if let note = session.openNotePath, let found = linkIndex?.resolveAttachment(target, from: note) {
+            AttachmentOpener.open(found.path, in: session)
         } else if let note = session.openNotePath, let found = linkIndex?.resolve(target, from: note) {
             session.reveal(found.path)
         }

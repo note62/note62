@@ -16,6 +16,8 @@ import VaultKit
         try folder.write("image.png")
         try folder.write("Sub/b.md")
         try folder.write("Sub/data.json")
+        try folder.write(".DS_Store")
+        try folder.write("Sub/.hidden")
         let root = try tree(folder)
         #expect(root.children.map(\.id) == ["Sub", "a.md", "image.png"])
         #expect(root.item(at: "Sub")?.children.map(\.id) == ["Sub/b.md", "Sub/data.json"])

@@ -1,6 +1,7 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import VaultKit
 
 /// Left panel: vault menu and the tree of folders and notes.
 struct SidebarView: View {
@@ -11,12 +12,23 @@ struct SidebarView: View {
         List(session.rows, selection: Binding(get: { session.selection }, set: { choose($0) })) { row in
             SidebarRow(row: row) { session.toggle(row.id) }
                 .contextMenu {
-                    if row.item.kind == .note {
+                    switch row.item.kind {
+                    case .note:
                         Button("Open") { session.open(row.id) }
                         Button("Open in New Tab") { session.open(row.id, inNewTab: true) }
+                    case .attachment:
+                        Button("Open") { AttachmentOpener.open(row.id, in: session) }
+                        Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
+                        Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
+                    case .folder:
+                        EmptyView()
                     }
                 }
+                .dropDestination(for: URL.self) { urls, _ in
+                    drop(urls, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
+                }
         }
+        .dropDestination(for: URL.self) { urls, _ in drop(urls, into: "") }
         .listStyle(.sidebar)
         .onKeyPress(.rightArrow) {
             session.expandSelection()
@@ -40,10 +52,20 @@ struct SidebarView: View {
         }
     }
 
-    /// A click selects (a note replaces the one in the tab); ⌘-click opens a note in a new tab.
+    /// Files dragged from Finder are copied into the folder (docs/05). The originals stay where they are.
+    private func drop(_ urls: [URL], into folder: String) -> Bool {
+        !session.importFiles(urls.filter(\.isFileURL), intoFolder: folder).isEmpty
+    }
+
+    /// A click selects (a note replaces the one in the tab); ⌘-click opens a note in a new tab. An attachment
+    /// is shown in the window, or opened by the system when it has no preview.
     private func choose(_ path: String?) {
         if NSEvent.modifierFlags.contains(.command) {
             if let path, session.root.item(at: path)?.kind == .note { session.open(path, inNewTab: true) }
+            return
+        }
+        if let path, session.root.item(at: path)?.isAttachment == true {
+            AttachmentOpener.open(path, in: session)
             return
         }
         session.select(path)
@@ -73,6 +95,19 @@ private struct SidebarRow: View {
     let row: TreeRow
     let toggle: () -> Void
 
+    static func symbol(for item: TreeItem) -> String {
+        switch item.kind {
+        case .folder: "folder"
+        case .note: "doc.text"
+        case .attachment:
+            switch item.attachmentKind {
+            case .image: "photo"
+            case .pdf: "doc.richtext"
+            case .other: "doc"
+            }
+        }
+    }
+
     var body: some View {
         HStack(spacing: 4) {
             Color.clear.frame(width: CGFloat(row.depth) * 14, height: 1)
@@ -93,7 +128,7 @@ private struct SidebarRow: View {
             Label {
                 Text(row.item.displayName).lineLimit(1)
             } icon: {
-                Image(systemName: row.item.isFolder ? "folder" : "doc.text")
+                Image(systemName: Self.symbol(for: row.item))
             }
         }
         .accessibilityElement(children: .combine)
@@ -122,6 +157,9 @@ private struct VaultMenu: View {
             Button("Open Folder…") { VaultActions.openExistingFolder(in: model) }
             Button("New Vault…") { VaultActions.createNewVault(in: model) }
             Divider()
+            Toggle(
+                "Show Attachment Folders",
+                isOn: Binding(get: { session.showsAttachmentFolders }, set: { session.showsAttachmentFolders = $0 }))
             Button("Close Vault") { model.closeVault() }
         } label: {
             HStack {

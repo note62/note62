@@ -96,7 +96,11 @@ struct RootView: View {
             if let note = UserDefaults.standard.string(forKey: "N62OpenNote") {
                 // `-N62OpenLine <n>` selects that (0-based) line, like a search result does.
                 let line = UserDefaults.standard.string(forKey: "N62OpenLine").flatMap { Int($0) }
-                model.session?.open(note, line: line)
+                if model.session?.root.item(at: note)?.kind == .attachment {
+                    model.session?.reveal(note)
+                } else {
+                    model.session?.open(note, line: line)
+                }
             }
             // `-N62OpenTabs a.md,b.md` opens every note in a tab of its own (the last one is active).
             if let tabs = UserDefaults.standard.string(forKey: "N62OpenTabs") {

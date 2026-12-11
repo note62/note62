@@ -509,7 +509,9 @@ public final class VaultSession {
     }
 
     private nonisolated static func isFileOnDisk(_ vault: Vault, _ path: String) -> Bool {
-        guard !vault.isExcluded(path, isDirectory: false) else { return false }
+        guard !VaultPath.name(of: path).hasPrefix("."), !vault.isExcluded(path, isDirectory: false) else {
+            return false
+        }
         var info = stat()
         let full = vault.rootURL.path + "/" + path
         return lstat(full, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG

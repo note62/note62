@@ -27,6 +27,20 @@ struct MainWindowView: View {
                     InspectorPanel(session: session, tab: $inspectorTab, mode: viewMode, host: host)
                         .inspectorColumnWidth(min: 280, ideal: 340, max: 480)
                 }
+                .alert(
+                    "The attachment cannot be stored",
+                    isPresented: Binding(
+                        get: { session.attachmentFailure != nil }, set: { if !$0 { session.attachmentFailure = nil } }),
+                    presenting: session.attachmentFailure
+                ) { _ in
+                    Button("OK") {}
+                } message: { failure in
+                    if let name = failure.name {
+                        Text("“\(name)”: \(failure.message)")
+                    } else {
+                        Text(failure.message)
+                    }
+                }
                 .navigationTitle(session.vault.name)
                 .toolbar(removing: .title)
                 .toolbar {

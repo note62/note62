@@ -97,6 +97,22 @@
         }
       }
     },
+    "Back to Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpět k poznámce"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Note"
+          }
+        }
+      }
+    },
     "Cannot open vault “%@”": {
       "localizations": {
         "cs": {
@@ -801,6 +817,22 @@
         }
       }
     },
+    "Open in Default App": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít v systémové aplikaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Default App"
+          }
+        }
+      }
+    },
     "Open in New Tab": {
       "localizations": {
         "cs": {
@@ -1089,6 +1121,22 @@
         }
       }
     },
+    "Show Attachment Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit složky příloh"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Attachment Folders"
+          }
+        }
+      }
+    },
     "Show Editor": {
       "localizations": {
         "cs": {
@@ -1153,6 +1201,22 @@
         }
       }
     },
+    "Show in Finder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit ve Finderu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        }
+      }
+    },
     "Show or hide the agent panel (⇧⌘A)": {
       "localizations": {
         "cs": {
@@ -1213,6 +1277,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The agent panel will appear here."
+          }
+        }
+      }
+    },
+    "The attachment cannot be stored": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu se nepodařilo uložit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment cannot be stored"
+          }
+        }
+      }
+    },
+    "The attachment is no longer available.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příloha už není k dispozici."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment is no longer available."
           }
         }
       }
@@ -1565,6 +1661,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welcome to Note62.md"
+          }
+        }
+      }
+    },
+    "“%@”: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“: %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”: %@"
           }
         }
       }
