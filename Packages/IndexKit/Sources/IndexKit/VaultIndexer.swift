@@ -177,6 +177,22 @@ public actor VaultIndexer {
             mapped.append(Keys.path(newPath))
         }
         defer { for key in mapped { forcedUIDs[key] = nil } }
+        // The tasks keep their ids too, even when the move rewrote a link inside a task (`Read [[Old]]` became
+        // `Read [[New]]`, so neither the text nor the old rows are there to match): a rewrite keeps the lines.
+        let taskRows = try await index.read { db -> [TaskIdentityHint] in
+            let (condition, arguments) = region.sqlCondition(column: "n.path_key")
+            return try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT n.path, t.line, t.task_id FROM tasks t JOIN notes n ON n.id = t.note_id WHERE \(condition)
+                    """, arguments: arguments
+            ).map { TaskIdentityHint(notePath: $0["path"], line: $0["line"], taskID: $0["task_id"]) }
+        }
+        for row in taskRows where !row.taskID.contains("^") {
+            let rest = VaultPath.components(row.notePath).dropFirst(fromCount)
+            let newKey = Keys.path(([to] + rest).joined(separator: "/"))
+            pendingHints[newKey, default: [:]][row.line] = row.taskID
+        }
         var isDirectory: ObjCBool = false
         let isFolder =
             (try? vault.url(for: to)).map {

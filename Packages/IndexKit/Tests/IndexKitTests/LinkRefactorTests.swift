@@ -300,6 +300,40 @@ struct LinkRefactorTests {
         #expect(try await fx.brokenLinks().isEmpty)
     }
 
+    @Test func aHashInANewNameIsEncodedAlsoInAngleBrackets() async throws {
+        let fx = try LinkFixture(files: [
+            "Old.md": "x\n",
+            "Other.md": "[a](<Old.md>) [b](Old.md#Head) [c](<Old.md#Head>) [d](Old.md)\n",
+        ])
+        try await fx.sync()
+        let plan = try await fx.refactor.planRename("Old.md", to: "New#1.md")
+        #expect(plan.warnings.isEmpty)
+        try await fx.perform(plan)
+        #expect(
+            try fx.text("Other.md")
+                == "[a](<New%231.md>) [b](New%231.md#Head) [c](<New%231.md#Head>) [d](New%231.md)\n")
+        #expect(try await fx.brokenLinks().isEmpty)
+    }
+
+    @Test(arguments: ["rename", "move"])
+    func tasksKeepTheirIdentityWhenALinkInsideThemIsRewritten(_ operation: String) async throws {
+        let fx = try LinkFixture(files: [
+            "Old.md": "# Old\n\n- [ ] Read [[Old]] @2026-12-20\n- [ ] Plain task\n- [ ] Write [t](Old.md)\n",
+            "Other/Keep.md": "k\n",
+        ])
+        try await fx.sync()
+        let oldNote = try #require(try await fx.index.note(atPath: "Old.md"))
+        let before = try await fx.index.tasks(inNote: oldNote.id).map { ($0.line, $0.id) }
+        #expect(before.count == 3)
+        let destination = operation == "rename" ? "New.md" : "Other/Sub/Old.md"
+        try await fx.perform(try await fx.refactor.planMove(from: "Old.md", to: destination))
+        let newNote = try #require(try await fx.index.note(atPath: destination))
+        #expect(newNote.id == oldNote.id)
+        let after = try await fx.index.tasks(inNote: newNote.id)
+        #expect(after.map { ($0.line, $0.id) }.map { "\($0.0):\($0.1)" } == before.map { "\($0.0):\($0.1)" })
+        #expect(after[0].task.text.contains(operation == "rename" ? "[[New]]" : "[[Old]]"))
+    }
+
     // MARK: Folders
 
     static let folderVault: [String: String] = [

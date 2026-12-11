@@ -90,8 +90,8 @@ enum LinkRendering {
     /// outside ASCII when the destination was written that way.
     private static func encode(_ path: String, written: String, inAngleBrackets: Bool) -> String {
         let encodesNonASCII = hasEncodedNonASCII(written)
-        let alwaysEncoded: Set<UInt32> = [0x25, 0x3C, 0x3E, 0x5C, 0x0A, 0x0D]  // % < > \ and line breaks
-        let encodedOutsideBrackets: Set<UInt32> = [0x20, 0x28, 0x29, 0x5B, 0x5D, 0x22, 0x23, 0x3F, 0x09]
+        let alwaysEncoded: Set<UInt32> = [0x25, 0x23, 0x3C, 0x3E, 0x5C, 0x0A, 0x0D]  // % # < > \ and line breaks
+        let encodedOutsideBrackets: Set<UInt32> = [0x20, 0x28, 0x29, 0x5B, 0x5D, 0x22, 0x3F, 0x09]
         var result = ""
         for scalar in path.unicodeScalars {
             let value = scalar.value
