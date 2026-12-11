@@ -50,8 +50,11 @@ enum IndexWriter {
                 [mtime, size, Keys.path(path)])
         case .problem(let path, let kind, let message, let mtime, let size):
             let key = Keys.path(path)
-            if let row = try Row.fetchOne(db, sql: "SELECT id FROM notes WHERE path_key = ?", arguments: [key]) {
-                try removeNote(rowID: row["id"], db: db, now: now, state: &state)
+            // An invalid file or a link is no note any more; a file that only cannot be read now keeps its record
+            // (its content is not known to be gone, and it is read again when it changes).
+            let existing = try Row.fetchOne(db, sql: "SELECT id FROM notes WHERE path_key = ?", arguments: [key])
+            if kind != .unreadable, let existing {
+                try removeNote(rowID: existing["id"], db: db, now: now, state: &state)
                 state.report.removed += 1
             }
             try db.run("DELETE FROM issues WHERE path_key = ? AND mtime IS NOT NULL", [key])

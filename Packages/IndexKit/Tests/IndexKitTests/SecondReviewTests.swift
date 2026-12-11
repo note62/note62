@@ -367,7 +367,7 @@ extension SecondReviewTests {
         // as if the files were regular a moment ago, when the scan listed them
         for path in ["a.md", "dir/secret.md"] {
             let item = VaultIndexer.DiskItem(path: path, isNote: true, size: 8, mtime: 1)
-            let kind = VaultIndexer.load(VaultIndexer.WorkItem(item: item, existingHash: nil), vault: env.vault)
+            let kind = try VaultIndexer.load(VaultIndexer.WorkItem(item: item, existingHash: nil), vault: env.vault)
             guard case .problem(_, let problem, _, _, _) = kind else {
                 Issue.record("\(path) was read: \(kind)")
                 continue
@@ -380,9 +380,9 @@ extension SecondReviewTests {
         try env.writeData("a.md", Data([0xEF, 0xBB, 0xBF] + Array("# A\n".utf8)))
         try env.write("b.md", "# A\n")
         let item = { (path: String) in VaultIndexer.DiskItem(path: path, isNote: true, size: 1, mtime: 1) }
-        let hashes = ["a.md", "b.md"].map { path -> String in
+        let hashes = try ["a.md", "b.md"].map { path -> String in
             guard
-                case .parsed(let note) = VaultIndexer.load(
+                case .parsed(let note) = try VaultIndexer.load(
                     VaultIndexer.WorkItem(item: item(path), existingHash: nil), vault: env.vault)
             else { return "" }
             return note.hash
