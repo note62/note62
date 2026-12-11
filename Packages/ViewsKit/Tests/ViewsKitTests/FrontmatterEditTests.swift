@@ -269,4 +269,16 @@ import VaultKit
         #expect(try env.read("Projects/Kolo.md").contains("status: active\n"))
         #expect(try env.read("Projects/Archiv/Starý nápad.md").contains("status: active\n"))
     }
+
+    @Test func hashLinesInsideAMultilineValueAreNotComments() throws {
+        let text = "---\nnote: |\n  one\n  # not a comment\n# a comment\nother: 1\n---\nbody\n"
+        let set = try FrontmatterEditor.set(.text("x"), forKey: "note", expected: .any, in: text)
+        #expect(set == "---\nnote: x\n# a comment\nother: 1\n---\nbody\n")
+        let removed = try FrontmatterEditor.set(nil, forKey: "note", expected: .any, in: text)
+        #expect(removed == "---\n# a comment\nother: 1\n---\nbody\n")
+        let quoted = "---\nnote: \"one\n  # still text\"\nother: 1\n---\n"
+        #expect(
+            try FrontmatterEditor.set(.text("y"), forKey: "note", expected: .any, in: quoted)
+                == "---\nnote: y\nother: 1\n---\n")
+    }
 }

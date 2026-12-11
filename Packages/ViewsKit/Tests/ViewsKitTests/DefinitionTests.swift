@@ -359,4 +359,51 @@ import Testing
         #expect(written.sort == [ViewSort(column: "due date", direction: .descending), ViewSort(column: "title")])
         #expect(written.filters == [ViewFilter(field: "due date", condition: .greaterOrEqual("2026-12-01"))])
     }
+
+    @Test func aQuoteInTheMiddleOfAValueIsPartOfIt() throws {
+        let filters = try parseDefinition("type: table\nfilter: title = Jan's note and status = done").filters
+        #expect(
+            filters == [
+                ViewFilter(field: "title", condition: .equals("Jan's note")),
+                ViewFilter(field: "status", condition: .equals("done")),
+            ])
+        let lanes = try parseDefinition("type: kanban\nby: s\nlanes: [Don't, Won't, c]")
+        guard case .kanban(let board) = lanes.layout else { return }
+        #expect(board.lanes == ["Don't", "Won't", "c"])
+        // A quote still opens at the start of a value and after `contains`.
+        let quoted = try parseDefinition("type: table\nfilter: a = 'x and y' and b contains \"p and q\"").filters
+        #expect(quoted.map(\.condition) == [.equals("x and y"), .contains("p and q")])
+    }
+
+    @Test func aConjunctionMayBeSeparatedByAnyWhitespace() throws {
+        for text in [
+            "a = 1\tand\tb = 2", "a = 1\u{00A0}and\u{00A0}b = 2", "a = 1  AND  b = 2", "a = 1 a\tzároveň\tb = 2",
+        ] {
+            #expect(try parseDefinition("type: table\nfilter: \(text)").filters.count == 2, "\(text)")
+        }
+    }
+
+    @Test func valuesThatLookLikeConjunctionsAreQuotedWhenWritten() throws {
+        let words = ["and", "and x", "x and", "x\tand\ty", "a zároveň", "\u{00A0}and", "AND"]
+        for word in words {
+            let definition = ViewDefinition(
+                filters: [
+                    ViewFilter(field: "x", condition: .equals(word)), ViewFilter(field: "y", condition: .equals("1")),
+                    ViewFilter(field: "and", condition: .contains(word)),
+                ], layout: .table(TableLayout()))
+            #expect(try parseDefinition(definition.blockText) == definition, "\(word)")
+        }
+    }
+
+    @Test func aHugeNumberOfDaysSaturates() throws {
+        let huge = try parseDefinition("type: table\nfilter: due in last 99999999999999999999 days")
+        #expect(huge.filters == [ViewFilter(field: "due", condition: .withinLastDays(Int.max))])
+        let matches = { (condition: FilterCondition, text: String) in
+            ViewFilter(field: "due", condition: condition)
+                .matches(.date(ViewDate.parse(text)!), context: testContext)
+        }
+        #expect(matches(.withinLastDays(Int.max), "2026-12-09") && matches(.withinLastDays(Int.max), "0100-01-01"))
+        #expect(!matches(.withinLastDays(Int.max), "2026-12-11"))  // not in the future
+        #expect(matches(.withinLastDays(1_000_000), "2026-01-01") && !matches(.withinLastDays(2), "2026-12-08"))
+    }
 }

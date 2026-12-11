@@ -274,4 +274,29 @@ import Testing
         }
         #expect(value == .text("007"))
     }
+
+    @Test func movingKeepsTheTypeOfTheValue() throws {
+        func moved(_ value: ViewValue, to lane: String, lanes: String = "") throws -> ViewValue? {
+            let notes = [ViewNote(path: "a.md", title: "a", properties: ["p": value])]
+            let board = try parseDefinition("type: kanban\nby: p\n\(lanes)")
+                .evaluateKanban(notes: notes, context: testContext)
+            guard case .setProperty(_, _, let new, _) = try board.edit(movingCard: "a.md", toLane: lane) else {
+                Issue.record("not a property edit")
+                return nil
+            }
+            return new
+        }
+        #expect(try moved(.bool(true), to: "false", lanes: "lanes: [true, false]") == .bool(false))
+        #expect(try moved(.number(2.5), to: "3.5", lanes: "lanes: [2.5, 3.5]") == .number(3.5))
+        #expect(try moved(.link("Web"), to: "Docs", lanes: "lanes: [Web, Docs]") == .link("Docs"))
+        #expect(try moved(.text("x"), to: "7", lanes: "lanes: [x, 7]") == .text("7"))
+        #expect(try moved(.number(1), to: "2", lanes: "lanes: [1, 2]") == .number(2))
+        // The most negative Int is no number to write (and no crash).
+        #expect(
+            try moved(.text("x"), to: "-9223372036854775808", lanes: "lanes: [x, -9223372036854775808]")
+                == .text("-9223372036854775808"))
+        #expect(
+            try moved(.number(1), to: "-9223372036854775808", lanes: "lanes: [1, -9223372036854775808]")
+                == .text("-9223372036854775808"))
+    }
 }

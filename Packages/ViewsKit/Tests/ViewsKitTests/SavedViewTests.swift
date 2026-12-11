@@ -73,7 +73,8 @@ import Testing
         try env.write(
             ".note62/views/newer.json", #"{"formatVersion": 99, "name": "newer", "definition": "type: table"}"#)
         try env.write(
-            ".note62/views/bad-definition.json", #"{"formatVersion": 1, "name": "bad", "definition": "type: gantt"}"#)
+            ".note62/views/bad-definition.json",
+            #"{"formatVersion": 1, "name": "bad-definition", "definition": "type: gantt"}"#)
         try env.write(".note62/views/readme.txt", "ignored")
         let listing = try store.list()
         #expect(listing.map(\.name) == ["bad-definition", "broken", "newer", "ok"])
@@ -115,5 +116,23 @@ import Testing
         try env.write(".note62/views/Jiný.json", "{\"formatVersion\": 1}")
         try store.save(SavedView(name: "Jiný", definition: definition))
         #expect(try store.load(name: "Jiný").formatVersion == 1)
+    }
+
+    @Test func theNameInTheFileIsTheNameOfTheFile() throws {
+        let env = try TestVault(copyingFixture: false)
+        let store = SavedViewStore(vault: env.vault)
+        try env.write(".note62/views/Jedna.json", #"{"formatVersion": 1, "name": "Dvě", "definition": "type: table"}"#)
+        #expect(throws: SavedViewError.nameMismatch(file: "Jedna", name: "Dvě")) { try store.load(name: "Jedna") }
+    }
+
+    @Test func aViewThatDiffersOnlyInCaseIsNotOverwritten() throws {
+        let env = try TestVault(copyingFixture: false)
+        let store = SavedViewStore(vault: env.vault)
+        try store.save(SavedView(name: "Projekty", definition: definition))
+        #expect(throws: SavedViewError.nameConflict("Projekty")) {
+            try store.save(SavedView(name: "projekty", definition: self.definition))
+        }
+        #expect(try store.list().map(\.name) == ["Projekty"])
+        try store.save(SavedView(name: "Projekty", definition: definition))  // the same name is replaced
     }
 }
