@@ -18,6 +18,8 @@ public enum VaultError: Error, Equatable, Sendable {
     case invalidManifest(String)
     /// The vault was created by a newer version of the format than this build understands.
     case unsupportedFormatVersion(Int)
+    /// The note changed since the caller read it (or was removed), so a conditional replace wrote nothing.
+    case conflict(String)
     /// The vault folder is no longer the folder that was opened: it was moved, deleted, or replaced by another
     /// folder or a symbolic link. Nothing is read, written or scanned; open the vault again.
     case vaultRootChanged(String)

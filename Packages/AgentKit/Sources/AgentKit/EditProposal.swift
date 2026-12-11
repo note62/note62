@@ -45,13 +45,14 @@ public enum ProposalError: Error, Equatable, Sendable {
     case vault(VaultError)
 }
 
-/// The proposals of a conversation and the one place that writes them: atomically through `Vault.writeNote`, after
-/// a check that the file is still what the proposal saw.
+/// The proposals of a conversation and the one place that writes them: atomically through
+/// `Vault.replaceNote(_:at:ifUnchangedFrom:)` (a note) or `Vault.createFile` (a new note), which check at the moment of
+/// the write that the file is still what the proposal saw.
 public actor ProposalStore {
     private let access: AgentNoteAccess
     private var items: [EditProposal] = []
     private var waiters: [UUID: [UUID: CheckedContinuation<ProposalStatus, Never>]] = [:]
-    /// Test hook: runs after the checks and right before the write, where a concurrent writer could get in.
+    /// Test hook: runs after the first check and right before the write, where a concurrent writer could get in.
     var beforeWrite: (@Sendable () -> Void)?
 
     func setBeforeWrite(_ hook: (@Sendable () -> Void)?) {
@@ -155,7 +156,10 @@ public actor ProposalStore {
         do {
             switch proposal.kind {
             case .edit:
-                try access.vault.writeNote(editedText ?? proposal.proposedText, to: proposal.path)
+                // Replaced only while the note is still what the proposal saw, checked at the moment of the
+                // replacement, not before it (`Vault.replaceNote(_:at:ifUnchangedFrom:)`).
+                let text = NoteText.normalized(editedText ?? proposal.proposedText)
+                try access.vault.replaceNote(text, at: proposal.path, ifUnchangedFrom: proposal.baseText)
             case .create:
                 // Published only while the path is free (no replacing rename), so a note that appeared in the
                 // meantime (an editor, sync) is never overwritten. A locked note of that name counts as taken.
@@ -166,7 +170,11 @@ public actor ProposalStore {
                 let text = NoteText.normalized(editedText ?? proposal.proposedText)
                 try access.vault.createFile(Data(text.utf8), at: proposal.path)
             }
-        } catch VaultError.alreadyExists {
+        } catch VaultError.alreadyExists, VaultError.conflict {
+            setStatus(.conflicted, at: index)
+            throw ProposalError.conflict(proposal.path)
+        } catch VaultError.notFound where proposal.kind == .edit {
+            // The note was deleted or locked after the first check: the edit target is gone, a terminal conflict.
             setStatus(.conflicted, at: index)
             throw ProposalError.conflict(proposal.path)
         } catch let error as VaultError {

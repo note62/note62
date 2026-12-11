@@ -152,7 +152,7 @@ extension VaultSession {
         let shown = (selection: selection, attachment: openAttachmentPath)
         let receipt: LinkChangeReceipt
         do {
-            receipt = try await Task.detached(priority: .userInitiated) { try refactor.apply(plan) }.value
+            receipt = try await OffMain.job { try refactor.apply(plan) }.value
         } catch let error as LinkRefactorError {
             throw RefactorError.refactor(error)
         } catch {
@@ -183,7 +183,7 @@ extension VaultSession {
         let shown = (selection: selection, attachment: openAttachmentPath)
         let undone: LinkChangeReceipt
         do {
-            undone = try await Task.detached(priority: .userInitiated) { try refactor.undo(receipt) }.value
+            undone = try await OffMain.job { try refactor.undo(receipt) }.value
         } catch let error as LinkRefactorError {
             throw RefactorError.refactor(error)
         } catch {
@@ -209,7 +209,7 @@ extension VaultSession {
         // The new tree and the new paths of tabs and selection arrive together, so that no event of the
         // watcher sees the old paths in a tree that has the new ones (or the other way round).
         let vault = vault
-        let scanned = await Task.detached(priority: .userInitiated) { Self.scanAll(vault) }.value
+        let scanned = await OffMain.job { Self.scanAll(vault) }.value
         if case .success(let tree) = scanned { setRoot(tree) }
         // The watcher may have shown a tree without the moved items before this: the selection is what it was.
         selection = shown.selection

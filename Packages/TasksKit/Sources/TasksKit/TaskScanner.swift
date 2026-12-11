@@ -19,6 +19,7 @@ struct ScannedTokens {
     var due: (value: TaskDue, range: Range<Int>)?
     var priority: (value: TaskPriority, range: Range<Int>)?
     var recurrence: TaskRecurrence?
+    var recurrenceRange: Range<Int>?
     var done: (value: TaskDate, range: Range<Int>)?
     var tags: [String] = []
     var extraDue = false
@@ -171,6 +172,7 @@ private struct TokenScanner {
         }
         guard let value = recurrence, isBoundary(stop), free(i..<stop), result.recurrence == nil else { return nil }
         result.recurrence = value
+        result.recurrenceRange = i..<stop
         result.ranges.append(i..<stop)
         return stop
     }

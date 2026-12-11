@@ -105,6 +105,30 @@ enum AtomicMove {
         }
     }
 
+    enum ExchangeResult {
+        case done
+        case unsupported
+        case failed(Int32)
+    }
+
+    /// Atomically swaps two existing names (`renameatx_np(RENAME_SWAP)` on macOS and iOS,
+    /// `renameat2(RENAME_EXCHANGE)` on Linux). `.unsupported` when the kernel or file system lacks it.
+    static func exchange(_ first: Location, _ second: Location) -> ExchangeResult {
+        #if canImport(Darwin)
+        // RENAME_SWAP (0x2) of <sys/stdio.h>
+        if renameatx_np(first.directory, first.name, second.directory, second.name, 0x2) == 0 { return .done }
+        #elseif os(Linux)
+        guard let renameat2 = LinuxRenameAt2.shared else { return .unsupported }
+        // RENAME_EXCHANGE (2) of <linux/fs.h>
+        if renameat2.call(first.directory, first.name, second.directory, second.name, 2) == 0 { return .done }
+        #else
+        return .unsupported
+        #endif
+        let code = errno
+        if code == EINVAL || code == ENOSYS || code == ENOTSUP || code == EOPNOTSUPP { return .unsupported }
+        return .failed(code)
+    }
+
     private static func nativeNoReplace(from: Location, to: Location) -> NativeResult {
         #if canImport(Darwin)
         // RENAME_EXCL (0x4) of <sys/stdio.h>

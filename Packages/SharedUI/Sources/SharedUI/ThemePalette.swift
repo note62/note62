@@ -28,6 +28,9 @@ public struct ThemePalette: Equatable, Sendable {
     public var accentText: Color
     /// The font of the window (`fonts.ui` of the theme): `system` or the name of an installed family.
     public var uiFont: String
+    /// The priority of a task (`!!`) and a tag (`#tag`) in a list of tasks.
+    public var priority: Color
+    public var tag: Color
     /// Overdue tasks.
     public var danger: Color
     public var dangerText: Color
@@ -51,6 +54,8 @@ public struct ThemePalette: Equatable, Sendable {
         accentSoft = tokens[.dateBG].color
         accentText = tokens[.dateFG].color
         uiFont = active.theme.fonts.ui
+        priority = tokens[.syntaxPriority].color
+        tag = tokens[.tagFG].color
         let dark = active.appearance == .dark
         danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
         dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)

@@ -1,0 +1,292 @@
+import Foundation
+import IndexKit
+import Observation
+import TasksKit
+import VaultKit
+import ViewsKit
+
+/// The fixed views of tasks shown in the middle column (docs/07, "Pohledy"): the ones of the sidebar.
+public enum TaskViewKind: Hashable, Sendable {
+    case today
+    case overdue
+    case upcoming
+    case inProgress
+    case noDate
+    /// Open and in-progress tasks with this tag (without `#`).
+    case tag(String)
+    case done
+
+    var view: TaskView {
+        switch self {
+        case .today: .today
+        case .overdue: .overdue
+        case .upcoming: .upcoming
+        case .inProgress: .inProgress
+        case .noDate: .noDate
+        case .tag: .tag
+        case .done: .done
+        }
+    }
+}
+
+/// A task of a view with the note it is in.
+public struct TaskViewRow: Identifiable, Hashable, Sendable {
+    /// The identity of the task in the index (docs/07).
+    public var id: String
+    public var notePath: String
+    /// The name of the note without `.md`.
+    public var noteName: String
+    /// 0-based line in the note.
+    public var line: Int
+    public var task: TaskItem
+    public var subtaskCount: Int
+    public var completedSubtaskCount: Int
+    /// Not done or cancelled and due before today.
+    public var isOverdue: Bool
+
+    init(_ indexed: IndexedTask, today: TaskDate) {
+        id = indexed.id
+        notePath = indexed.notePath
+        let name = VaultPath.name(of: indexed.notePath)
+        noteName = name.hasSuffix(".md") ? String(name.dropLast(3)) : name
+        line = indexed.line
+        task = indexed.task
+        subtaskCount = indexed.subtaskCount
+        completedSubtaskCount = indexed.completedSubtaskCount
+        let open = indexed.task.state == .open || indexed.task.state == .inProgress
+        isOverdue = open && (indexed.task.due.map { $0.date < today } ?? false)
+    }
+}
+
+/// A group of the rows (Overdue, Today, a day of the upcoming view, or all of them).
+public struct TaskViewSection: Identifiable, Hashable, Sendable {
+    public var kind: TaskGroupKind
+    public var rows: [TaskViewRow]
+
+    public var id: String {
+        switch kind {
+        case .overdue: "overdue"
+        case .today: "today"
+        case .day(let date): "day-\(date)"
+        case .all: "all"
+        }
+    }
+}
+
+/// Why a change made in a view was not written.
+public enum TaskEditFailure: Equatable, Sendable {
+    /// The note changed since the view was made and the task is not where it was: the view is read again.
+    case stale
+    /// The task cannot be changed that way (for example a text with a date in it); the explanation is not localized.
+    case refused(String)
+    /// The note cannot be read or written.
+    case unavailable
+}
+
+/// How many open tasks have a tag, for the sidebar.
+public struct TaskTagCount: Hashable, Sendable, Identifiable {
+    public var name: String
+    public var count: Int
+    public var id: String { name }
+}
+
+/// The state of a view of tasks (docs/07, "Pohledy", docs/09): the tasks of the view evaluated over the index, the
+/// filters over them (folder, tag, priority) and the changes of a task, which are always written into the note it is
+/// from (the open note through its editor, so unsaved changes are kept, any other note through ``ViewEditor``).
+@MainActor
+@Observable
+public final class TaskViewModel {
+    public private(set) var kind: TaskViewKind
+    /// Only the notes in this folder (and its subfolders).
+    public var folder: String? { didSet { if folder != oldValue { rebuild() } } }
+    /// Only the tasks with this tag, for the views that are not a view by tag (that one has its tag in ``kind``).
+    public var tagFilter: String? { didSet { if tagFilter != oldValue { rebuild() } } }
+    public var priority: TaskPriority? { didSet { if priority != oldValue { rebuild() } } }
+    /// The look back of the done view: 7 or 30 days.
+    public var doneDays = 7 {
+        didSet { if doneDays != oldValue { needsReload = true } }
+    }
+    public private(set) var sections: [TaskViewSection] = []
+    /// The folders of the notes that have a task in the view, for the filter (every folder on the way included).
+    public private(set) var folders: [String] = []
+    /// The tags of the tasks in the view.
+    public private(set) var tags: [String] = []
+    /// False until the first evaluation.
+    public private(set) var isLoaded = false
+    /// The last change that was not written; the view shows it once and clears it with ``dismissFailure()``.
+    public private(set) var failure: TaskEditFailure?
+    /// Set when something that the query depends on changed and the owner has to call ``reload(now:)``.
+    public private(set) var needsReload = false
+
+    private unowned let session: VaultSession
+    @ObservationIgnored private var loaded: [IndexedTask] = []
+    /// The group of every task of ``loaded`` and the order of the groups.
+    @ObservationIgnored private var kinds: [String: TaskGroupKind] = [:]
+    @ObservationIgnored private var order: [TaskGroupKind] = []
+    @ObservationIgnored private var today: TaskDate?
+    /// "Now", for tests.
+    @ObservationIgnored var clock: () -> Date = { Date() }
+
+    init(session: VaultSession, kind: TaskViewKind) {
+        self.session = session
+        self.kind = kind
+    }
+
+    // MARK: Showing
+
+    /// Shows another view; the filters start again.
+    func select(_ kind: TaskViewKind) {
+        guard kind != self.kind else { return }
+        self.kind = kind
+        folder = nil
+        tagFilter = nil
+        priority = nil
+        loaded = []
+        sections = []
+        isLoaded = false
+        needsReload = true
+    }
+
+    /// The tag that the filter shows: the one of a view by tag, else the filter.
+    public var selectedTag: String? {
+        get { if case .tag(let name) = kind { name } else { tagFilter } }
+        set {
+            if case .tag = kind {
+                if let newValue { select(.tag(newValue)) }
+            } else {
+                tagFilter = newValue
+            }
+        }
+    }
+
+    /// Evaluates the view over the index again (after a change of the index, of the day, or of ``doneDays``).
+    public func reload(now: Date? = nil) async {
+        let date = now ?? clock()
+        guard let index = session.index, let context = TaskViewContext(now: date, timeZone: .current) else { return }
+        var query = TaskQuery(view: kind.view)
+        if case .tag(let name) = kind { query.tag = name }
+        query.doneDays = doneDays
+        needsReload = false
+        let requested = kind
+        guard let groups = try? await index.tasks(query, context: context), requested == kind else { return }
+        today = context.today
+        // A locked note shows nothing of itself, its tasks included (docs/16).
+        let tasks = groups.flatMap(\.tasks).filter { !session.isLockedPath($0.notePath) }
+        let groupOf = Dictionary(
+            groups.flatMap { group in group.tasks.map { ($0.id, group.kind) } }, uniquingKeysWith: { first, _ in first }
+        )
+        loaded = tasks
+        kinds = groupOf
+        order = groups.map(\.kind)
+        isLoaded = true
+        rebuild()
+    }
+
+    private func rebuild() {
+        var folderSet: Set<String> = []
+        var tagSet: Set<String> = []
+        for task in loaded {
+            var parent = VaultPath.parent(of: task.notePath)
+            while !parent.isEmpty {
+                folderSet.insert(parent)
+                parent = VaultPath.parent(of: parent)
+            }
+            tagSet.formUnion(task.task.tags)
+        }
+        folders = folderSet.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        tags = tagSet.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+
+        guard let today else {
+            sections = []
+            return
+        }
+        let shown = Self.filter(loaded, folder: folder, tag: tagFilter, priority: priority)
+        sections = order.compactMap { groupKind in
+            let rows = shown.filter { kinds[$0.id] == groupKind }.map { TaskViewRow($0, today: today) }
+            return rows.isEmpty ? nil : TaskViewSection(kind: groupKind, rows: rows)
+        }
+    }
+
+    /// The tasks that pass the filters, in their order. A folder holds its subfolders (a path from the root of the
+    /// vault, compared case-sensitively and in NFC, like the folder of a `tasks` block), a tag is compared exactly,
+    /// a priority is an exact match.
+    static func filter(
+        _ tasks: [IndexedTask], folder: String?, tag: String?, priority: TaskPriority?
+    ) -> [IndexedTask] {
+        let prefix: String? = folder.flatMap { folder in
+            let trimmed = folder.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
+            return trimmed.isEmpty ? nil : trimmed.precomposedStringWithCanonicalMapping + "/"
+        }
+        let wanted = tag.map { ($0.hasPrefix("#") ? String($0.dropFirst()) : $0).precomposedStringWithCanonicalMapping }
+        return tasks.filter { task in
+            if let prefix, !task.notePath.precomposedStringWithCanonicalMapping.hasPrefix(prefix) { return false }
+            if let wanted, !task.task.tags.contains(wanted) { return false }
+            if let priority, task.task.priority != priority { return false }
+            return true
+        }
+    }
+
+    /// How many tasks the view shows (after the filters).
+    public var count: Int { sections.reduce(0) { $0 + $1.rows.count } }
+
+    /// Whether a filter is on.
+    public var isFiltered: Bool { folder != nil || tagFilter != nil || priority != nil }
+
+    public func clearFilters() {
+        folder = nil
+        tagFilter = nil
+        priority = nil
+    }
+
+    // MARK: Changing a task
+
+    public func dismissFailure() { failure = nil }
+
+    /// A click on the circle: open or in progress becomes done (a repeating task gets its next occurrence, like with
+    /// ⌘Enter), done or cancelled becomes open.
+    public func toggle(_ row: TaskViewRow) {
+        let open = row.task.state == .open || row.task.state == .inProgress
+        setState(open ? .done : .open, of: row)
+    }
+
+    public func setState(_ state: TaskState, of row: TaskViewRow) {
+        guard let day = TaskDate(clock(), in: .current) else { return }
+        apply(.setState(state, today: day), to: row)
+    }
+
+    public func setDue(_ due: TaskDue?, of row: TaskViewRow) { apply(.setDue(due), to: row) }
+
+    public func setPriority(_ priority: TaskPriority?, of row: TaskViewRow) { apply(.setPriority(priority), to: row) }
+
+    /// Replaces the text of the task (its tags stay, a `#tag` in the new text adds one).
+    public func setText(_ text: String, of row: TaskViewRow) { apply(.setText(text), to: row) }
+
+    /// Opens the note with the caret on the line of the task.
+    public func open(_ row: TaskViewRow) { session.open(row.notePath, line: row.line) }
+
+    private func apply(_ change: TaskChange, to row: TaskViewRow) {
+        failure = nil
+        do {
+            let changed = try session.editTask(
+                inNote: row.notePath, line: row.line, source: row.task.source, change: change)
+            // The edit of the open note is in its editor only; it is written now, so that the index (which reads
+            // the files) and with it the view follow the change.
+            let open = session.openNote.flatMap {
+                VaultPath.normalized($0.path) == VaultPath.normalized(row.notePath) ? $0 : nil
+            }
+            if changed { open?.flushNow() }
+        } catch let error as ViewEditError {
+            switch error {
+            case .stale, .taskNotFound:
+                failure = .stale
+                needsReload = true
+            case .taskEditFailed(let message):
+                failure = .refused(message)
+            default:
+                failure = .refused(String(describing: error))
+            }
+        } catch {
+            failure = .unavailable
+        }
+    }
+}

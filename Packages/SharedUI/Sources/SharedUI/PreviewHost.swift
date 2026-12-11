@@ -154,6 +154,10 @@ public final class PreviewHost: PreviewControllerDelegate {
         }
     }
 
+    public func preview(_ preview: PreviewController, openNote path: String, atLine line: Int) {
+        session?.open(path, line: line)
+    }
+
     public func preview(_ preview: PreviewController, openURL url: URL) {
         guard let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) else { return }
         #if canImport(AppKit)

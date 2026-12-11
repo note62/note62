@@ -117,6 +117,19 @@ public final class EditorSession {
     public var linkStateProvider: ((EditorLink) -> EditorLinkState)?
     /// The suggestions for the `[[` the caret is in; empty hides the list. Without it there is no list.
     public var suggestionProvider: ((LinkCompletionContext) -> [LinkSuggestion])?
+    /// The tags of the vault with their counts, for the suggestions after `#` (docs/03). Without it the list
+    /// has no tags.
+    public var tagProvider: (() -> [EditorTag])?
+    private var tagCache: (tags: [EditorTag], index: TagIndex)?
+
+    /// The prepared tags; rebuilt only when the provider returns other tags than the last time.
+    private func tagIndex() -> TagIndex {
+        let tags = tagProvider?() ?? []
+        if let cache = tagCache, cache.tags == tags { return cache.index }
+        let index = TagIndex(tags)
+        tagCache = (tags, index)
+        return index
+    }
     /// Called after a suggestion was put into the text (to create the note of a "create" suggestion).
     public var suggestionAccepted: ((LinkSuggestion) -> Void)?
 
@@ -275,13 +288,51 @@ public final class EditorSession {
         buffer?.linksDidChange()
     }
 
-    /// The suggestions for the caret at `caret`, with the context they belong to; `nil` for none.
+    /// The completion the caret is in: a link, the recurrence behind `every `, a tag behind `#`.
+    func completionContext(at caret: Int) -> LinkCompletionContext? {
+        guard let buffer else { return nil }
+        let text = buffer.text as NSString
+        return LinkCompletion.context(in: text, caret: caret) ?? TokenCompletion.context(in: text, caret: caret)
+    }
+
+    /// The suggestions for the caret at `caret`, with the context they belong to; `nil` for none. Links need the
+    /// `suggestionProvider`; `every …` and `#tag` are suggested by the session itself (tags from `tagProvider`).
+    /// A suggestion that is what was typed already is left out, so Return after it still breaks the line.
     public func suggestions(at caret: Int) -> (context: LinkCompletionContext, suggestions: [LinkSuggestion])? {
-        guard let provider = suggestionProvider, let buffer,
-            let context = LinkCompletion.context(in: buffer.text as NSString, caret: caret)
-        else { return nil }
-        let found = provider(context)
+        guard let context = completionContext(at: caret) else { return nil }
+        var found: [LinkSuggestion]
+        switch context.stage {
+        case .recurrence:
+            found = TokenCompletion.recurrenceSuggestions(query: context.query)
+        case .tag:
+            found = tagIndex().suggestions(query: context.query)
+        case .note, .heading, .block:
+            guard let provider = suggestionProvider else { return nil }
+            found = provider(context)
+        }
+        if context.stage == .recurrence || context.stage == .tag {
+            found.removeAll { $0.insertText == context.query }
+        }
         return found.isEmpty ? nil : (context, found)
+    }
+
+    // MARK: Date and time
+
+    /// The date popover for the caret: a `@` typed (with `typingOnly`, what is shown after an edit) or a date
+    /// the caret is in (a click on it).
+    public func dateContext(at caret: Int, typingOnly: Bool = false) -> DatePickContext? {
+        guard let buffer else { return nil }
+        let text = buffer.text as NSString
+        return typingOnly
+            ? DatePicking.typingContext(in: text, caret: caret) : DatePicking.context(in: text, caret: caret)
+    }
+
+    /// Puts the chosen date, time and recurrence into the text as one edit (one step of undo); the caret goes
+    /// behind the date.
+    public func applyDate(_ value: DatePickerValue, in context: DatePickContext) {
+        guard let buffer, let edit = DatePicking.edit(applying: value, in: context, text: buffer.text as NSString)
+        else { return }
+        buffer.applyCommand(edit)
     }
 
     /// Puts a suggestion into the text like a typed edit (undoable); the caret goes behind the link.
@@ -441,6 +492,13 @@ public final class EditorSession {
     }
 
     // MARK: Changes on disk
+
+    /// The file on disk is known to hold `disk`, the text of the editor in its saved form (for example with the final
+    /// newline added): it becomes the baseline, so that later reports of the same file are recognized, while the
+    /// buffer is left as it is.
+    public func acknowledgeDisk(_ disk: String) {
+        baseline = disk
+    }
 
     /// The app read a file that changed outside the editor. Without unsaved changes the new text goes into the
     /// buffer (as the smallest replacement, so the caret stays), with them it is a conflict.

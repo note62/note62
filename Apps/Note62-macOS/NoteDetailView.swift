@@ -13,7 +13,9 @@ struct NoteDetailView: View {
         VStack(spacing: 0) {
             if !session.tabs.isEmpty { TabBarView(session: session) }
             content
-            if let note = session.openNote, session.openAttachmentPath == nil { StatusBarView(note: note) }
+            if let note = session.openNote, session.openAttachmentPath == nil, session.taskView == nil {
+                StatusBarView(note: note)
+            }
         }
         // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a
         // closed tab, an attachment shown instead of the note).
@@ -22,9 +24,24 @@ struct NoteDetailView: View {
 
     private var previewIsHidden: Bool {
         session.openView != nil || session.openAttachmentPath != nil || session.openNote == nil
+            || session.taskView != nil
     }
 
+    /// The task view covers the note without removing it: the editor of the note stays alive underneath (it keeps
+    /// its undo history, and a task changed in the view is one edit that can be undone after coming back).
     @ViewBuilder private var content: some View {
+        ZStack {
+            noteContent
+                .opacity(session.taskView == nil ? 1 : 0)
+                .allowsHitTesting(session.taskView == nil)
+                .accessibilityHidden(session.taskView != nil)
+            if let taskView = session.taskView {
+                TaskViewPanel(session: session, model: taskView)
+            }
+        }
+    }
+
+    @ViewBuilder private var noteContent: some View {
         if let view = session.openView {
             ViewPanel(session: session, model: view)
                 .id(view.id)

@@ -35,6 +35,7 @@ struct VaultView: View {
             host.showEditor = { mode = .editor }
             // Opening an attachment (a link in a note) comes with the attachments of F5.
             session.attachmentOpener = { _ in }
+            session.taskTexts = .localized
             if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
             #if DEBUG
             // Screenshots: `-N62Column content|detail` starts on that column of the phone stack, `-N62Columns all`

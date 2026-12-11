@@ -137,6 +137,7 @@ extension VaultSession {
         // A note being edited is written before the view takes its place.
         openNote?.flushNow()
         openAttachmentPath = nil
+        taskView = nil
         openView = model
         selection = nil
         Task { await model.reload() }

@@ -80,6 +80,18 @@ import Testing
         #expect(parse(["type": "openURL"]) == nil)
     }
 
+    @Test func theSourceLinkOfATaskCarriesItsLine() {
+        let message = parse(["type": "openNoteAtLine", "path": "A/B.md", "line": 7])
+        guard case .openNoteAtLine(let path, let line)? = message else {
+            Issue.record("the message was dropped")
+            return
+        }
+        #expect(path == "A/B.md" && line == 7)
+        #expect(parse(["type": "openNoteAtLine", "path": "../B.md", "line": 7]) == nil)
+        #expect(parse(["type": "openNoteAtLine", "path": "B.md", "line": -1]) == nil)
+        #expect(parse(["type": "openNoteAtLine", "line": 1]) == nil)
+    }
+
     @Test func notePathsStayInsideTheVault() {
         /// nil: the message was dropped; otherwise the path it carries (which may be nil: unresolved link)
         func path(_ value: Any?) -> (accepted: Bool, path: String?) {

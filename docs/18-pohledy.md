@@ -86,7 +86,7 @@ Složka nebo tag jako tabulka podle vlastností z frontmatteru.
   - Mění se jen řádky dotčeného klíče: ostatní klíče, komentáře, prázdné řádky a tělo poznámky zůstanou znak po znaku stejné. Mezery za dvojtečkou a komentář na řádku se zachovají (`status: active   # pozn` → `status: done   # pozn`), blokový seznam zůstane blokový se stejným odsazením, jinak se píše `[a, b]`. Chybí-li klíč, přidá se na konec frontmatteru; poznámka bez frontmatteru ho dostane. Prázdná hodnota (`key:`) i odebrání klíče jsou povolené.
   - Zápis se po sestavení přečte znovu: klíč musí mít novou hodnotu a všechny ostatní klíče tu, kterou měly. Text, který by YAML přečetl jako jiný typ (`"007"`, `"true"`, `"2026-12-10"` jako text), se zapíše v uvozovkách. Co se nedá zapsat tak, aby se četlo stejně, se odmítne a soubor se nezmění.
   - Odmítne se také neplatný YAML (chyba má řádek a sloupec) a vnořená hodnota (mapa, seznam map). Úprava nese hodnotu, kterou buňka měla, když ji uživatel začal měnit; když se mezitím soubor změnil, úprava se odmítne místo přepsání cizí změny.
-  - Soubor se zapisuje přes `Vault.writeNote` (atomicky, 01): poznámka uložená jinak než normalizovaně (CRLF, BOM, bez posledního `\n`) se první úpravou normalizuje, jinak se mění jen dotčené řádky.
+  - Soubor se zapisuje přes `Vault.replaceNote(_:at:ifUnchangedFrom:)` s normalizovaným textem (atomicky a jen když se poznámka mezi čtením a zápisem nezměnila, jinak `VaultError.conflict`, 01): poznámka uložená jinak než normalizovaně (CRLF, BOM, bez posledního `\n`) se první úpravou normalizuje, jinak se mění jen dotčené řádky.
 - Hromadná úprava: výběr více řádků → nastavit hodnotu.
 - Výkon: hodnoty se čtou z indexu (frontmatter je v tabulce `notes` jako JSON), ne ze souborů.
 

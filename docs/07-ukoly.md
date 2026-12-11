@@ -88,12 +88,21 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
 ## Termín a notifikace
 
 - Jediný údaj `@YYYY-MM-DD` s volitelným časem.
-- S časem: notifikace v daný čas. Bez času: notifikace ve výchozí čas z nastavení vaultu (např. 8:00), lze vypnout („bez času = bez notifikace“).
-- Lokální notifikace `UNUserNotificationCenter`, každé zařízení si je plánuje samo z indexu.
-- iOS dovoluje nejvýš 64 naplánovaných notifikací na aplikaci. Plánuje se tedy 60 nejbližších a seznam se obnoví při každé změně indexu a při spuštění na pozadí.
-- Akce v notifikaci: **Hotovo**, **Odložit o 1 h**, **Zítra**. Akce upraví řádek v souboru (přes `VaultKit` a `NSFileCoordinator`) a změna se synchronizuje.
-- Duplicitní notifikace na Macu a iPhonu: návrh je nechat obě, protože nevíme, u kterého zařízení uživatel je. Po označení hotovo na jednom zařízení se na druhém notifikace po synchronizaci stáhne (`removeDeliveredNotifications`).
-- Kritické nebo časově citlivé notifikace (`.timeSensitive`) pro `!!!` – návrh.
+- S časem: notifikace v daný čas. Bez času: notifikace ve výchozí čas (8:00, v Nastavení se mění), lze vypnout („bez času = bez notifikace“). Výchozí čas a vypnutí jsou nastavení aplikace, ne vaultu.
+- Lokální notifikace `UNUserNotificationCenter`, každé zařízení si je plánuje samo z indexu. Plánuje je čistá funkce `TaskReminderPlanner` (`TasksKit`), takže jde testovat bez systému; `SharedUI` (`TaskNotificationService`) jí dává úkoly z indexu a výsledek předává systému přes protokol `TaskNotificationCenter`.
+- Plánují se jen otevřené a rozpracované úkoly s termínem. Úkol s termínem, jehož čas už minul, upozornění nedostane (kromě opakovaného, viz níže). Úkoly ze zamčených poznámek se neplánují a jejich text se do notifikace nikdy nedostane ([16](16-zamcene-poznamky.md)).
+- **Opakované úkoly:** upozornění je jen na nejbližší výskyt. Je-li termín v poznámce ještě před námi, platí on. Jinak se vezme první výskyt, který není před dneškem a ještě nenastal, tedy ten, který by úkolu dalo dokončení (konce měsíců a přestupný rok řeší `nextOccurrence`, viz Opakování).
+- **Časové pásmo:** termín je „plovoucí“ (datum a čas bez pásma), upozornění přijde v daný čas v pásmu zařízení. Po změně pásma (`NSSystemTimeZoneDidChange`), hodin, dne nebo po probuzení se plán spočítá znovu.
+- iOS dovoluje nejvýš 64 naplánovaných notifikací na aplikaci (macOS drží stejný strop). Plánuje se tedy 60 nejbližších a seznam se obnoví při každé změně indexu a při spuštění na pozadí. Dokud index vaultu není hotový, zůstává starý plán, aby částečný index nesmazal správné notifikace.
+- O oprávnění se aplikace ptá až ve chvíli, kdy je co plánovat. Odmítnuté oprávnění Nastavení ukáže s odkazem do Nastavení systému. Přepínač notifikací je v Nastavení, pane Úkoly.
+- Akce v notifikaci: **Hotovo**, **Odložit o 1 h** (délka je v Nastavení: 15 min, 30 min, 1 h, 2 h), **Zítra**. Akce upraví řádek v souboru stejnými funkcemi `TasksKit` jako ⌘Enter a změna se synchronizuje:
+  - **Hotovo:** `[x]` a `done:` s dneškem; opakovaný úkol dostane další výskyt (viz Opakování).
+  - **Odložit:** termín se posune na teď + délka odložení (datum i čas, po půlnoci i datum). U opakovaného úkolu se tím posune jen tento výskyt, další se počítají od nového termínu.
+  - **Zítra:** datum termínu je zítřejší den v pásmu zařízení, čas se nemění (úkol bez času zůstane bez času).
+  - Úkol se hledá podle řádku z notifikace. Když se poznámka mezitím změnila, vezme se jediný otevřený úkol s přesně stejným řádkem; jinak se nic nezmění (nikdy se nesáhne na jiný úkol). Index slouží jen k nalezení poznámky a řádku (přesun, přejmenování); řádek úkolu se porovnává s tím z notifikace, takže upravený úkol akce nezmění. Neuložený text v editoru se před akcí zapíše do souboru; nejde-li zapsat (nevyřešený konflikt), soubor se nezmění. Úkol v zamčené poznámce akce nemění.
+  - Klik na notifikaci otevře poznámku na řádku úkolu (podle ID úkolu v indexu, takže najde i přejmenovanou nebo přesunutou poznámku).
+- Duplicitní notifikace na Macu a iPhonu: návrh je nechat obě, protože nevíme, u kterého zařízení uživatel je. Po označení hotovo na jednom zařízení se na druhém doručená notifikace po synchronizaci stáhne (`removeDeliveredNotifications`, při dalším přepočtu plánu).
+- Kritické nebo časově citlivé notifikace (`.timeSensitive`) pro `!!!` – návrh, zatím neděláme.
 
 ## Pohledy
 
@@ -118,6 +127,7 @@ Pevné pohledy místo dotazovacího jazyka:
   - Filtr `folder` platí pro složku a její podsložky (cesta od kořene vaultu, rozlišuje velikost, porovnání v NFC); filtr `priority` je přesná shoda. `include: done|cancelled` přidá do pohledu další stavy, ostatní podmínky pohledu (termín, tag) platí dál. `limit` ořízne seřazený seznam.
 - Každý úkol v pohledu ukazuje odkaz na zdrojovou poznámku. Klik otevře poznámku na řádku úkolu.
 - Úpravy přímo v pohledu: stav, termín (popover), priorita, text. Vždy se zapisuje do zdrojového souboru.
+- **Implementace (SharedUI, Mac):** `VaultSession.editTask(inNote:line:source:change:)` je jediná cesta zápisu. Otevřená poznámka se mění v editoru (`applyTextChange`, jedna úprava s možností zpět, neuložený text zůstane a uloží se hned, aby index a pohled změnu viděly), jiná zápisem přes `ViewEditor`. Řádek se hledá podle `source`, který pohled viděl; když ho nejde najít jednoznačně, nic se nezapíše a pohled se načte znovu. Dokončení opakovaného úkolu funguje jako ⌘Enter. Změna textu (`TaskChange.setText`) mění jen text: datum, prioritu a opakování text obsahovat nesmí (změna se odmítne), `#tag` v novém textu přidá tag. Text úkolu s tokenem uprostřed (`Koupit @2026-12-24 mléko`) se v pohledu upravit nedá. Zamčené poznámky se nezobrazují a nezapisuje se do nich.
 
 ### Blok `tasks` v poznámce
 
@@ -148,7 +158,13 @@ include: done
 - Psaní pokračuje i bez popoveru: `@zítra`, `@po` se po potvrzení převede na datum (návrh, česky i anglicky).
 - Klik na existující `@datum` (chip) otevře popover s předvyplněnou hodnotou a přepíše text.
 - Ve stejném duchu našeptávání pro `every …` a `#tag`.
-- Prototyp je ve fázi 0 – ověřit umístění popoveru u kurzoru v TextKit 2 a chování na iOS s klávesnicí.
+- **Upřesnění (EditorKit, Mac):**
+  - Popover se otevře po napsání `@` na začátku slova (za mezerou, tabulátorem, `(` nebo na začátku řádku), dokud napsané slovo může ještě být datem (`@zít`, `@2026-1`). `@petrovi` a e-mail popover nemají. Napsané slovo posouvá datum v popoveru (`@zítra` = zítřek); den týdne je nejbližší následující (`@po` v pondělí je za týden).
+  - Klik na existující `@datum` (i s časem) otevře popover s jeho hodnotou, časem a opakováním úkolu; pouhý pohyb kurzoru ho neotevírá.
+  - Rychlé volby: Dnes, Zítra, Za týden, Příští pondělí vloží datum hned (čas a opakování z popoveru zůstanou), Bez času vymaže čas, Zrušit zavře popover. Čas se píše `9`, `9:30`, `09:30` nebo `0930` a zapíše se `HH:MM`; neplatný čas vložení zablokuje.
+  - Opakování (jen na řádku úkolu): žádné, každý den, týden, měsíc, rok a současné opakování úkolu, pokud je jiné. Zapíše se za text úkolu před blokové ID jako `every week` (`TaskItem.setRecurrence`), existující se přepíše nebo odstraní.
+  - Vložený text vždy odpovídá gramatice výše (test načte výsledek přes `TaskItem.parse`). Celá úprava včetně opakování je jedna změna textu, tedy jeden krok ⌘Z (po něm zůstane napsané `@`).
+  - Popover je podview textového pohledu (jako seznam návrhů), ne `NSPopover`: pohybuje se s textem, nechává fokus v editoru, takže klávesy zpracuje editor, a je vidět na snímku okna. iOS zatím nemá popover ani seznam, jen sdílenou logiku.
 
 ## Export do Připomínek a Kalendáře (volitelné)
 
