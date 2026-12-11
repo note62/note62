@@ -103,6 +103,8 @@ extension ViewDefinition {
             if table.columns.isEmpty { fields += TableLayout.defaultColumns.map(\.name) }
         case .kanban(let kanban):
             if case .property(let name) = kanban.by { fields.append(name) }
+            // The cards of notes show the tags of the note.
+            if kanban.items == .notes { fields.append("tags") }
         case .calendar: break
         }
         return fields
@@ -142,7 +144,10 @@ struct ViewDataLoader: Sendable {
                 item.totalTasks = tasks.count
                 item.openTasks = tasks.filter { $0.task.state == .open || $0.task.state == .inProgress }.count
             }
-            if needs.contains(.backlinks) { item.backlinks = try await index.backlinks(to: note.id).count }
+            if needs.contains(.backlinks) {
+                // One row per link: count the notes that link here, not the links.
+                item.backlinks = Set(try await index.backlinks(to: note.id).map(\.source.id)).count
+            }
             result.append(item)
         }
         return result

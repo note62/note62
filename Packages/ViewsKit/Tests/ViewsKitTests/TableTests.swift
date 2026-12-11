@@ -212,6 +212,7 @@ import Testing
     @Test func tagsTasksAndBacklinksColumns() async throws {
         let env = try TestVault()
         try env.write("Notes/Odkaz.md", "# Odkaz\n\nViz [[Zahrada]] a [[Zahrada]].\n")
+        try env.write("Notes/Odkaz 2.md", "# Odkaz 2\n\nViz [[Zahrada]].\n")
         let engine = try await env.engine()
         let definition = try parseDefinition(
             "type: table\nsource: folder:Projects\ncolumns: [title, tags, links, tasks]\nsort: title")
@@ -221,7 +222,7 @@ import Testing
         }
         let garden = try #require(result.rows.first { $0.title == "Zahrada" }).cells
         #expect(garden[1] == .list([.text("dům"), .text("zahrada")]))
-        #expect(garden[2] == .number(2))
+        #expect(garden[2] == .number(2))  // two notes link here (one of them twice)
         let plan = try await engine.evaluate(
             try parseDefinition("type: table\nsource: folder:Tasks\ncolumns: [title, tasks, tasks-total]"))
         guard case .table(let tasks) = plan else {
