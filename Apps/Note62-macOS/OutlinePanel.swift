@@ -40,6 +40,7 @@ struct InspectorPanel: View {
     @Binding var tab: InspectorTab
     let mode: ViewMode
     let host: PreviewHost
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         VStack(spacing: 0) {
@@ -50,8 +51,9 @@ struct InspectorPanel: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .padding(8)
-            Divider()
+            .padding(.horizontal, 16)
+            .frame(height: 52)
+            chrome.hairline.frame(height: 1)
             switch tab {
             case .agent:
                 AgentPanelPlaceholder()
@@ -61,6 +63,8 @@ struct InspectorPanel: View {
                 OutlinePanel(session: session, mode: mode, host: host)
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(chrome.chrome.opacity(0.5).background(chrome.background))
     }
 }
 

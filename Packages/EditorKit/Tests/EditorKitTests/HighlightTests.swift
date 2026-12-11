@@ -25,11 +25,11 @@ private func style(of piece: String, in text: String) -> TextStyle? {
     @Test func headings() {
         let heading = style(of: "Title", in: "# Title")
         #expect(heading?.bold == true)
-        #expect(heading?.sizeScale == 1.4)
-        #expect(heading?.foreground == .heading)
+        #expect(heading?.sizeScale == 1.3)
+        #expect(heading?.foreground == .text)
         #expect(style(of: "#", in: "# Title")?.foreground == .syntaxMarker)
-        #expect(style(of: "Two", in: "## Two")?.sizeScale == 1.25)
-        #expect(style(of: "Three", in: "### Three")?.sizeScale == 1.1)
+        #expect(style(of: "Two", in: "## Two")?.sizeScale == 1.11)
+        #expect(style(of: "Three", in: "### Three")?.sizeScale == 1.05)
         #expect(style(of: "Four", in: "#### Four")?.sizeScale == 1.0)
     }
 
@@ -54,8 +54,8 @@ private func style(of piece: String, in text: String) -> TextStyle? {
         #expect(style(of: "mark", in: "x ==mark== y")?.background == .highlightBG)
         #expect(style(of: "mark", in: "x ==mark== y")?.followsHighlightBold == true)
         #expect(style(of: "code", in: "x `code` y")?.background == .codeBG)
-        #expect(style(of: "[[", in: "x [[Note]] y")?.foreground == .syntaxMarker)
-        #expect(style(of: "Note", in: "x [[Note]] y")?.foreground == .syntaxLinkTarget)
+        #expect(style(of: "[[", in: "x [[Note]] y")?.foreground == .syntaxLink)
+        #expect(style(of: "Note", in: "x [[Note]] y")?.foreground == .syntaxLink)
         #expect(style(of: "%% hidden %%", in: "x %% hidden %% y")?.italic == true)
     }
 
@@ -67,12 +67,14 @@ private func style(of piece: String, in text: String) -> TextStyle? {
 
     @Test func tasks() {
         let open = styled("- [ ] open")
-        #expect(open.first { $0.text == "[ ]" }?.style.taskState == .open)
+        #expect(open.first { $0.text == "[ ]" }?.style.foreground == .syntaxMarker)
         #expect(style(of: "open", in: "- [ ] open")?.foreground == nil)
-        #expect(style(of: "[@]", in: "- [@] doing")?.taskState == .inProgress)
-        let done = styled("- [x] finished")
-        #expect(done.first { $0.text == "[x]" }?.style.taskState == .done)
-        #expect(style(of: "finished", in: "- [x] finished")?.foreground == .textMuted)
+        #expect(style(of: "[@]", in: "- [@] doing")?.foreground == .accent)
+        #expect(style(of: "[@]", in: "- [@] doing")?.bold == true)
+        #expect(style(of: "[x]", in: "- [x] finished")?.foreground == .syntaxStrikethrough)
+        #expect(style(of: "[x]", in: "- [x] finished")?.strikethrough == true)
+        #expect(style(of: "[-]", in: "- [-] dropped")?.strikethrough == true)
+        #expect(style(of: "finished", in: "- [x] finished")?.foreground == .syntaxStrikethrough)
         #expect(style(of: "dropped", in: "- [-] dropped")?.strikethrough == true)
         #expect(style(of: "!!", in: "- [ ] a !!")?.foreground == .syntaxPriority)
     }
@@ -81,14 +83,15 @@ private func style(of piece: String, in text: String) -> TextStyle? {
         let text = "```swift\nlet a = \"#tag @2026-12-11 [[x]]\"\n```"
         let runs = styled(text)
         #expect(runs.allSatisfy { $0.style.chip == nil })
-        #expect(runs.first { $0.text.contains("let a") }?.style.background == .codeBG)
+        #expect(runs.first { $0.text.contains("let a") }?.style.background == nil)
         #expect(style(of: "swift", in: text)?.foreground == .syntaxCodeLanguage)
     }
 
     @Test func frontmatterAndCallouts() {
         let text = "---\ntitle: A\n---\n\n> [!warning] Careful\n> text"
         #expect(style(of: "title", in: text)?.foreground == .syntaxFrontmatterKey)
-        #expect(styled(text).contains { $0.style.background == .codeBG })
+        #expect(styled(text).allSatisfy { $0.style.background == nil })
+        #expect(styled(text).contains { $0.style.inCallout })
         #expect(styled(text).contains { $0.style.foreground == .syntaxCallout })
     }
 
