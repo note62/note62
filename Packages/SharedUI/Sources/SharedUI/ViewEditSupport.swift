@@ -38,3 +38,22 @@ public struct CellEditBaseline {
     /// The edit is finished (committed or abandoned).
     public mutating func end() { captured = nil }
 }
+
+/// The results the views showed when a drag started, by token (the token travels in the dragged item; a drop on a
+/// view of another window of the same vault finds the snapshot here). Only the newest few are kept.
+@MainActor
+final class ViewDragSnapshots {
+    static let shared = ViewDragSnapshots()
+    private var snapshots: [(token: UUID, result: ViewResult?)] = []
+
+    func register(_ result: ViewResult?) -> UUID {
+        let token = UUID()
+        snapshots.append((token, result))
+        if snapshots.count > 32 { snapshots.removeFirst(snapshots.count - 32) }
+        return token
+    }
+
+    func result(_ token: UUID) -> ViewResult? {
+        snapshots.first { $0.token == token }?.result
+    }
+}

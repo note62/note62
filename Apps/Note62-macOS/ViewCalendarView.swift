@@ -148,7 +148,7 @@ private struct DayCell: View {
         .overlay(Rectangle().strokeBorder(chrome.border, lineWidth: 0.5))
         .dropDestination(for: ViewDragItem.self) { items, _ in
             guard let item = items.first else { return false }
-            Task { await model.moveEntry(item.id, fromVault: item.vault, toDay: day.date) }
+            Task { await model.moveEntry(item.id, fromVault: item.vault, snapshot: item.snapshot, toDay: day.date) }
             return true
         } isTargeted: {
             isTargeted = $0
@@ -182,7 +182,7 @@ private struct EntryChip: View {
         if entry.isPreview {
             chip
         } else {
-            chip.draggable(ViewDragItem(id: entry.id, vault: model.vaultIdentity))
+            chip.draggable(ViewDragItem(id: entry.id, vault: model.vaultIdentity, snapshot: model.dragSnapshot()))
         }
     }
 }

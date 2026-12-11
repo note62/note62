@@ -55,7 +55,7 @@ extension VaultSession {
         guard dayObservers.isEmpty else { return }
         dayObservers = Self.dayChangeNotifications.map { name in
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshTaskCounts() }
+                MainActor.assumeIsolated { self?.dayDidChange() }
             }
         }
     }
@@ -64,6 +64,13 @@ extension VaultSession {
     func stopPeriodicWatches() {
         stopDayWatch()
         stopSavedViewsWatch()
+    }
+
+    /// Today may be another day: the counts and the open view (what it shows and the day its edits use) are
+    /// evaluated again.
+    func dayDidChange() {
+        refreshTaskCounts()
+        refreshOpenView()
     }
 
     func stopDayWatch() {

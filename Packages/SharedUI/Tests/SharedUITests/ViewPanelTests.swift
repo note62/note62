@@ -23,6 +23,21 @@ private func parsedDefinition(_ text: String) -> ViewDefinition? {
     return nil
 }
 
+private final class DayClock: @unchecked Sendable {
+    var date: Date
+    init(_ date: Date) { self.date = date }
+}
+
+@MainActor
+private func eventuallyAsync(timeout: Double = 10, _ condition: @MainActor () async -> Bool) async -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        if await condition() { return true }
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+    return await condition()
+}
+
 @MainActor
 private func openView(_ session: VaultSession, _ text: String) async throws -> ViewPanelModel {
     guard case .success(let definition) = ViewDefinition.parse(block: text) else { throw ViewEditError.unknownLane("") }
@@ -76,7 +91,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
             session, "type: kanban\nitems: notes\nsource: folder:P\nby: status\nlanes: [idea, active, done]")
         guard case .kanban(let board)? = model.result else { Issue.record("no board"); return }
         #expect(board.lanes.map(\.id) == ["idea", "active", "done"])
-        await model.moveCard("P/Kolo.md", fromVault: model.vaultIdentity, toLane: "done")
+        await model.moveCard(
+            "P/Kolo.md", fromVault: model.vaultIdentity, snapshot: model.dragSnapshot(), toLane: "done")
         let text = try String(contentsOf: folder.url.appendingPathComponent("P/Kolo.md"), encoding: .utf8)
         #expect(text.contains("status: done"))
     }
@@ -87,7 +103,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         guard case .calendar(let calendar)? = model.result else { Issue.record("no calendar"); return }
         #expect(calendar.range.lowerBound <= TaskDateFixture.first && calendar.range.upperBound >= TaskDateFixture.last)
         let entry = try #require(calendar.days.flatMap(\.entries).first { $0.text.contains("hnojivo") })
-        await model.moveEntry(entry.id, fromVault: model.vaultIdentity, toDay: TaskDateFixture.moved)
+        await model.moveEntry(
+            entry.id, fromVault: model.vaultIdentity, snapshot: model.dragSnapshot(), toDay: TaskDateFixture.moved)
         let text = try String(contentsOf: folder.url.appendingPathComponent("T/Plan.md"), encoding: .utf8)
         #expect(text.contains("Koupit hnojivo @2026-12-15"))
 
@@ -96,7 +113,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
             Issue.record("no undated task")
             return
         }
-        await model.moveEntry(undated.id, fromVault: model.vaultIdentity, toDay: TaskDateFixture.moved)
+        await model.moveEntry(
+            undated.id, fromVault: model.vaultIdentity, snapshot: model.dragSnapshot(), toDay: TaskDateFixture.moved)
         let after = try String(contentsOf: folder.url.appendingPathComponent("T/Plan.md"), encoding: .utf8)
         #expect(after.contains("Bez termínu @2026-12-15"))
     }
@@ -139,6 +157,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         let (session, folder) = try await viewsSession()
         defer { session.stop() }
         session.startSavedViewsWatch(interval: .milliseconds(50))
+        // The first read of the list is done (and empty) before the other window writes anything.
+        try await Task.sleep(for: .milliseconds(300))
         #expect(session.savedViews.isEmpty)
         // Another window (or a synchronized device) writes the file; this session did nothing.
         let views = folder.url.appendingPathComponent(".note62/views", isDirectory: true)
@@ -146,6 +166,7 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         let saved = SavedView(name: "Cizi", definition: try #require(parsedDefinition("type: table")))
         try SavedViewStore(vault: session.vault).save(saved)
         #expect(await eventually { session.savedViews.map(\.name) == ["Cizi"] })
+        try await Task.sleep(for: .milliseconds(300))
         try FileManager.default.removeItem(at: views.appendingPathComponent("Cizi.json"))
         #expect(await eventually { session.savedViews.isEmpty })
     }
@@ -172,9 +193,67 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         let (session, folder) = try await viewsSession()
         let model = try await openView(
             session, "type: kanban\nitems: notes\nsource: folder:P\nby: status\nlanes: [idea, active, done]")
-        await model.moveCard("P/Kolo.md", fromVault: UUID(), toLane: "done")
+        await model.moveCard("P/Kolo.md", fromVault: UUID(), snapshot: model.dragSnapshot(), toLane: "done")
         let text = try String(contentsOf: folder.url.appendingPathComponent("P/Kolo.md"), encoding: .utf8)
         #expect(text.contains("status: idea"))
+    }
+
+    @Test func aDropIsCheckedAgainstWhatTheDragStartedFrom() async throws {
+        let (session, folder) = try await viewsSession()
+        let model = try await openView(
+            session, "type: kanban\nitems: notes\nsource: folder:P\nby: status\nlanes: [idea, active, paused, done]")
+        let snapshot = model.dragSnapshot()
+        // The note changes on disk during the drag, and the view already shows it when the card is dropped.
+        try folder.write("P/Kolo.md", "---\nstatus: paused\nprice: 5\n---\n# Kolo\n")
+        let refreshed = await eventuallyAsync {
+            await model.reload()
+            guard case .kanban(let board)? = model.result else { return false }
+            return board.lanes.first { $0.id == "paused" }?.cards.isEmpty == false
+        }
+        #expect(refreshed)
+        await model.moveCard("P/Kolo.md", fromVault: model.vaultIdentity, snapshot: snapshot, toLane: "done")
+        let text = try String(contentsOf: folder.url.appendingPathComponent("P/Kolo.md"), encoding: .utf8)
+        #expect(text.contains("status: paused"))
+        #expect(model.actionFailure != nil)
+    }
+
+    @Test func aCalendarDropIsCheckedAgainstWhatTheDragStartedFrom() async throws {
+        let (session, folder) = try await viewsSession()
+        let model = try await openView(session, "type: calendar")
+        guard case .calendar(let calendar)? = model.result,
+            let entry = calendar.days.flatMap(\.entries).first(where: { $0.text.contains("hnojivo") })
+        else { Issue.record("no entry"); return }
+        let snapshot = model.dragSnapshot()
+        try folder.write("T/Plan.md", "# Plan\n\n- [ ] Koupit hnojivo jinak @2026-12-12\n- [ ] Bez termínu\n")
+        let refreshed = await eventuallyAsync {
+            await model.reload()
+            guard case .calendar(let current)? = model.result else { return false }
+            return current.days.flatMap(\.entries).contains { $0.text.contains("jinak") }
+        }
+        #expect(refreshed)
+        await model.moveEntry(
+            entry.id, fromVault: model.vaultIdentity, snapshot: snapshot, toDay: TaskDateFixture.moved)
+        let text = try String(contentsOf: folder.url.appendingPathComponent("T/Plan.md"), encoding: .utf8)
+        #expect(text.contains("@2026-12-12"))
+        #expect(model.actionFailure != nil)
+    }
+
+    @Test func anOpenViewFollowsTheDay() async throws {
+        let (session, _) = try await viewsSession()
+        defer { session.stop() }
+        let clock = DayClock(Date(timeIntervalSince1970: 1_796_904_000))
+        session.now = { clock.date }
+        session.openNewView(definition: "type: calendar")
+        let model = try #require(session.openView)
+        func todayMarked() -> TaskDate? {
+            guard case .calendar(let calendar)? = model.result else { return nil }
+            return calendar.days.first(where: \.isToday)?.date
+        }
+        #expect(await eventually { todayMarked() != nil })
+        let first = todayMarked()
+        clock.date = clock.date.addingTimeInterval(86_400)
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        #expect(await eventually { todayMarked() != nil && todayMarked() != first })
     }
 
     @Test func aCellEditIsCheckedAgainstTheValueWhereItStarted() async throws {

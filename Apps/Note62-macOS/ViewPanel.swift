@@ -10,6 +10,9 @@ struct ViewDragItem: Codable, Transferable {
     let id: String
     /// The vault the item comes from: ids are paths, so a view of another vault must not accept it.
     let vault: UUID
+    /// What the source view showed when the drag started (`ViewPanelModel.dragSnapshot()`): the drop builds its
+    /// edit from it, so a change of the note during the drag is refused, not overwritten.
+    let snapshot: UUID
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .json)

@@ -162,7 +162,7 @@ public final class VaultSession {
     let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
-    @ObservationIgnored var savedViewsTask: Task<Void, Never>?
+    @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
     @ObservationIgnored var noteTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
     /// Observers that refresh the task counts when the day changes.

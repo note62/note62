@@ -183,8 +183,17 @@ public final class ViewPanelModel: Identifiable {
     /// another vault is refused (the ids of cards are paths, which two vaults can share).
     public var vaultIdentity: UUID { vault.id }
 
-    public func moveCard(_ cardID: String, fromVault source: UUID, toLane lane: String?) async {
-        guard source == vaultIdentity, case .kanban(let board)? = result else { return }
+    /// Remembers what the view shows now, for a drag that starts. The drop builds its edit from this snapshot, not
+    /// from what the view shows by then: when the note changed meanwhile, the edit is refused instead of replacing
+    /// the other change.
+    public func dragSnapshot() -> UUID {
+        ViewDragSnapshots.shared.register(result)
+    }
+
+    public func moveCard(_ cardID: String, fromVault source: UUID, snapshot: UUID, toLane lane: String?) async {
+        guard source == vaultIdentity, case .kanban(let board)? = ViewDragSnapshots.shared.result(snapshot) else {
+            return
+        }
         do {
             await perform(try board.edit(movingCard: cardID, toLane: lane))
         } catch {
@@ -192,8 +201,10 @@ public final class ViewPanelModel: Identifiable {
         }
     }
 
-    public func moveEntry(_ entryID: String, fromVault source: UUID, toDay day: TaskDate) async {
-        guard source == vaultIdentity, case .calendar(let calendar)? = result else { return }
+    public func moveEntry(_ entryID: String, fromVault source: UUID, snapshot: UUID, toDay day: TaskDate) async {
+        guard source == vaultIdentity, case .calendar(let calendar)? = ViewDragSnapshots.shared.result(snapshot) else {
+            return
+        }
         do {
             await perform(try calendar.edit(movingEntry: entryID, toDay: day))
         } catch {

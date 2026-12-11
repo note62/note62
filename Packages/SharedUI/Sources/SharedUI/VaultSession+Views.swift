@@ -35,12 +35,23 @@ public enum NewViewKind: String, CaseIterable, Sendable {
 }
 
 /// Views (docs/18): opening, creating and saving them. The model of an open view is ``ViewPanelModel``.
+/// What the session keeps to read the saved views: the task that looks for changes of the folder, and how many
+/// reads of the list were started.
+@MainActor
+final class SavedViewsWatch {
+    var task: Task<Void, Never>?
+    var refreshes = 0
+}
+
 extension VaultSession {
     // MARK: Saved views
 
     /// Reads the list of `.note62/views` again.
     public func refreshSavedViews() {
         let vault = vault
+        // Reads can overlap; only the newest one may set the list (an older one can finish later).
+        savedViewsWatch.refreshes += 1
+        let mine = savedViewsWatch.refreshes
         Task { [weak self] in
             let listed = await Task.detached(priority: .utility) { () -> [SavedViewItem] in
                 let entries = (try? SavedViewStore(vault: vault).list()) ?? []
@@ -50,7 +61,8 @@ extension VaultSession {
                     return SavedViewItem(name: entry.name, isReadable: readable)
                 }
             }.value
-            self?.savedViews = listed
+            guard let self, mine == savedViewsWatch.refreshes else { return }
+            savedViews = listed
         }
     }
 
@@ -58,12 +70,12 @@ extension VaultSession {
     /// synchronized device). The vault watcher never reports `.note62/`, so the folder is compared at an interval;
     /// it holds a few small files. Starting it again replaces the running watch.
     func startSavedViewsWatch(interval: Duration = .seconds(2)) {
-        savedViewsTask?.cancel()
+        savedViewsWatch.task?.cancel()
         refreshSavedViews()
         let vault = vault
         // The first state is read here, so a change made right after the call is seen.
         var last = Self.savedViewsSignature(vault)
-        savedViewsTask = Task { [weak self] in
+        savedViewsWatch.task = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
                 guard !Task.isCancelled, let self else { return }
@@ -77,8 +89,8 @@ extension VaultSession {
     }
 
     func stopSavedViewsWatch() {
-        savedViewsTask?.cancel()
-        savedViewsTask = nil
+        savedViewsWatch.task?.cancel()
+        savedViewsWatch.task = nil
     }
 
     /// Names, sizes and times of the files of `.note62/views`: it differs when a view was added, removed or changed.
