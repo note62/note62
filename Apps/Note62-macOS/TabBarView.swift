@@ -53,7 +53,7 @@ private struct TabItemView: View {
 
     private var title: String {
         guard let path = tab.path else { return String(localized: "New Tab") }
-        return URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+        return LockedNoteName.stem(URL(fileURLWithPath: path).lastPathComponent)
     }
 
     var body: some View {
