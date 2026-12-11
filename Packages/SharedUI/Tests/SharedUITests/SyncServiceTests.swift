@@ -309,6 +309,30 @@ struct Rig {
         service.stop()
     }
 
+    @Test func aConflictResolvedByDeletingAFileIsNoLongerOpen() async throws {
+        let rig = try await Rig(files: ["A.md": "one\n"])
+        let service = rig.service()
+        service.start()
+        #expect(await eventually { service.indicator == .synced })
+        try rig.folder.write("A.md", "local\n")
+        _ = await rig.backend.server.put("A.md", "remote\n")
+        await service.syncNow()
+        #expect(service.indicator == .conflicts)
+        // The user deletes the copy, as the popover says.
+        let copy = try #require(service.lastReport?.conflicts.first?.copyPath)
+        try FileManager.default.removeItem(at: rig.folder.url.appendingPathComponent(copy))
+        await service.syncNow()
+        #expect(service.openConflicts == 0)
+        #expect(service.indicator == .synced)
+        // It stays closed after a restart of the service.
+        let again = rig.service()
+        again.start()
+        #expect(await eventually { again.indicator == .synced })
+        #expect(again.openConflicts == 0)
+        service.stop()
+        again.stop()
+    }
+
     @Test func aLockedNoteTravelsOnlyAsItsEncryptedFile() async throws {
         let rig = try await Rig(files: [:])
         let sealed: [UInt8] = [0x4e, 0x36, 0x32, 0x4c, 0x00, 0xff, 0x10, 0x80, 0x7f]
