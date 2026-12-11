@@ -34,7 +34,7 @@ Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, st
 | Nástroj | Co dělá |
 | --- | --- |
 | `search_notes` | fulltext přes index (`query`, `folder`, `mode`, `limit`, `cursor`); režim `fulltext`, `semantic` přibude s fází 7 ([17](17-hledani-a-ai.md)) |
-| `read_note` | text poznámky (`path`, volitelně `heading` nebo `start_line`/`end_line`, `max_characters`); dlouhou poznámku ořízne a vrátí `nextStartLine` |
+| `read_note` | text poznámky (`path`, volitelně `heading` nebo `start_line`/`end_line`/`start_character`, `max_characters`); dlouhou poznámku ořízne (i podle velikosti výsledku v bajtech) a vrátí `nextStartLine`, případně `nextStartCharacter` pro pokračování uvnitř řádku |
 | `list_notes` | obsah složky, nebo poznámky podle `tag` / `frontmatter_key` + `frontmatter_value` |
 | `get_backlinks` | kdo odkazuje na poznámku |
 | `list_tasks` | úkoly podle pohledu (`view`: today, overdue, upcoming, in-progress, no-date, tag, done; filtry `folder`, `tag`, `priority`, `include`) |
@@ -46,7 +46,7 @@ Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, st
 
 - **Protokol:** verze 2026-07-28 (bezstavová, `server/discover`, verze a schopnosti v `_meta` každého požadavku) a zároveň starší 2025-11-25 a 2025-06-18 s `initialize` / `notifications/initialized`. Server rozliší éru podle požadavku.
 - **Stránkování a limity:** `limit` a `cursor` (`nextCursor` ve výsledku); výsledek nad 256 KiB se nahradí chybou s výzvou zúžit dotaz; řádek vstupu nad 1 MiB se odmítne.
-- **Neviditelné:** ignorované cesty, `.note62/`, koš a složky vyloučené z agenta se nevypisují, nehledají a nečtou (odpovídají „nenalezeno“). Zamčená poznámka (`*.md.n62lock`) se ve výpisu objeví jen jménem (typ `locked`), obsah se nikdy nečte a nástroje odpoví „zamčeno“; v indexu není, takže ji nenajde hledání, zpětné odkazy ani úkoly.
+- **Neviditelné:** ignorované cesty, `.note62/`, koš a složky vyloučené z agenta se nevypisují, nehledají a nečtou (odpovídají „nenalezeno“). Zamčená poznámka (`*.md.n62lock`) se ve výpisu objeví jen jménem (typ `locked`), obsah se nikdy nečte a nástroje odpoví „zamčeno“; v indexu není, takže ji nenajde hledání, zpětné odkazy ani úkoly. Index může být za diskem, proto se každý výňatek z indexu (název, úryvek, text úkolu, odkaz) před vrácením ověří na disku: soubor musí existovat a nesmí být mezitím zamčený.
 - **Chyby:** chybný protokol je chyba JSON-RPC, chybný argument nebo nenalezená poznámka je výsledek s `isError: true`, aby se model mohl opravit.
 
 Díky tomu agent nemusí procházet celý vault a úkoly mění správně (doplní `done:`, opakování).
