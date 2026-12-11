@@ -231,7 +231,7 @@ public struct ClaudeProvider: AgentProvider {
 
     static func apiError(status: Int, headers: [String: String], body: Data, redact key: String?) -> AgentError {
         var type = "error"
-        var message = HTTPURLResponse.localizedString(forStatusCode: status)
+        var message = "HTTP \(status)"
         if let error = JSONValue.parse(body)?["error"] {
             type = error["type"]?.stringValue ?? type
             message = error["message"]?.stringValue ?? message
