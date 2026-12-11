@@ -284,4 +284,19 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(note.conflict == nil)
         #expect(buffer.text == "one\nxy")
     }
+
+    /// A write is reported more than once (the watcher reports it, and every read of the file that follows can be
+    /// reported again). The editor has the text without the final newline the disk has: that is not a change.
+    @Test func theSameTextReportedAgainDoesNotReloadTheEditor() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("x", in: note)
+        note.flushNow()
+        note.diskDidChange("one\nx\n")  // the echo of the write
+        note.diskDidChange("one\nx\n")  // reported again
+        #expect(buffer.text == "one\nx")
+        #expect(note.conflict == nil)
+        #expect(!note.isDirty)
+    }
 }
