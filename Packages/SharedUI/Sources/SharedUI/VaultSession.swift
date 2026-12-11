@@ -83,12 +83,12 @@ public final class VaultSession {
     public private(set) var root: TreeItem
     /// Visible rows of the tree, derived from ``root`` and ``expanded``.
     public private(set) var rows: [TreeRow] = []
-    public private(set) var expanded: Set<String> = []
+    public internal(set) var expanded: Set<String> = []
     /// Selected sidebar item (a folder or a note).
-    public private(set) var selection: String?
-    public private(set) var note: NoteState = .none
+    public internal(set) var selection: String?
+    public internal(set) var note: NoteState = .none
     /// The note in the editor (text, saving, conflicts); `nil` while no note is loaded.
-    public private(set) var openNote: OpenNote?
+    public internal(set) var openNote: OpenNote?
     /// True until the first scan is done.
     public private(set) var isLoading = true
     /// Set when the vault could not be scanned (the folder was moved away, ...).
@@ -102,6 +102,12 @@ public final class VaultSession {
     public internal(set) var indexRevision = 0
     /// Vault paths of the notes opened last, the newest first.
     public internal(set) var recentPaths: [String]
+    /// The tabs of the window; each has its own history. No tab until a note is opened.
+    public internal(set) var tabs: [NoteTab] = []
+    public internal(set) var activeTabID: UUID?
+    let workspaceStore: (any WorkspaceStore)?
+    /// False until the saved workspace was restored, so that the empty start state never overwrites it.
+    @ObservationIgnored var workspaceReady = false
 
     private let backend: VaultWatchBackend
     private let autosaveDelay: Duration
@@ -109,7 +115,7 @@ public final class VaultSession {
     let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
-    @ObservationIgnored private var noteTask: Task<Void, Never>?
+    @ObservationIgnored var noteTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
     @ObservationIgnored var indexTask: Task<Void, Never>?
     @ObservationIgnored var indexFollowTask: Task<Void, Never>?
@@ -123,9 +129,10 @@ public final class VaultSession {
     public init(
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
-        recentsStore: (any NoteRecentsStore)? = nil
+        recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil
     ) {
         self.vault = vault
+        self.workspaceStore = workspaceStore
         self.scope = scope
         self.backend = watcherBackend
         self.autosaveDelay = autosaveDelay
@@ -151,6 +158,7 @@ public final class VaultSession {
             watcherFailed = true
         }
         await reload()
+        if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
         if let stream {
@@ -166,6 +174,8 @@ public final class VaultSession {
     /// Stops the watcher and cancels pending reads; unsaved changes of the open note are written first. The
     /// session is not usable afterwards.
     public func stop() {
+        recordCaret()
+        persistWorkspace()
         openNote?.close()
         watchTask?.cancel()
         watchTask = nil
@@ -202,7 +212,7 @@ public final class VaultSession {
         rebuildRows()
     }
 
-    private func rebuildRows() {
+    func rebuildRows() {
         var result: [TreeRow] = []
         func append(_ items: [TreeItem], depth: Int) {
             for item in items {
@@ -221,6 +231,7 @@ public final class VaultSession {
         guard let item = root.item(at: path), item.isFolder, !path.isEmpty else { return }
         if value { expanded.insert(path) } else { expanded.remove(path) }
         rebuildRows()
+        persistWorkspace()
     }
 
     public func toggle(_ path: String) {
@@ -250,17 +261,22 @@ public final class VaultSession {
     public func select(_ path: String?) {
         selection = path
         guard let path, let item = root.item(at: path), item.kind == .note else { return }
-        startOpening(path)
+        navigate(to: path)
     }
 
-    /// Expands all folders above `path` and selects it (used by the breadcrumb and by reopening a note).
-    public func reveal(_ path: String) {
+    /// Expands all folders above `path`.
+    func expandAncestors(of path: String) {
         var parent = VaultPath.parent(of: path)
         while !parent.isEmpty {
             expanded.insert(parent)
             parent = VaultPath.parent(of: parent)
         }
         rebuildRows()
+    }
+
+    /// Expands all folders above `path` and selects it (used by the breadcrumb and by reopening a note).
+    public func reveal(_ path: String) {
+        expandAncestors(of: path)
         select(path)
     }
 
@@ -289,17 +305,24 @@ public final class VaultSession {
     /// Writes the unsaved changes of the open note now (the app is quitting, the window closes).
     public func saveOpenNote() {
         openNote?.flushNow()
+        recordCaret()
+        persistWorkspace()
     }
 
-    private func startOpening(_ path: String) {
+    /// Shows the note `path` (a line, when given, is selected once the note is in the editor).
+    func startOpening(_ path: String, line: Int? = nil) {
+        if let line { pendingReveal = line > 0 ? (path, line) : nil }
         noteOpened(path)
-        if note.path == path, case .loaded = note { return }
+        if note.path == path, case .loaded = note {
+            applyPendingReveal(path)
+            return
+        }
         closeOpenNote()
         note = .loading(path: path)
         loadNote(path)
     }
 
-    private func closeOpenNote() {
+    func closeOpenNote() {
         openNote?.close()
         openNote = nil
     }

@@ -11,6 +11,7 @@ let package = Package(
         .package(path: "../VaultKit"),
         .package(path: "../EditorKit"),
         .package(path: "../IndexKit"),
+        .package(path: "../MarkdownKit"),
     ],
     targets: [
         .target(
@@ -19,6 +20,7 @@ let package = Package(
                 .product(name: "VaultKit", package: "VaultKit"),
                 .product(name: "EditorKit", package: "EditorKit"),
                 .product(name: "IndexKit", package: "IndexKit"),
+                .product(name: "MarkdownKit", package: "MarkdownKit"),
             ]),
         .testTarget(name: "SharedUITests", dependencies: ["SharedUI"]),
     ]

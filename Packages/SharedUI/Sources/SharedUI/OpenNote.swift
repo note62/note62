@@ -50,6 +50,12 @@ public final class OpenNote {
 
     public var isDirty: Bool { editor.isDirty }
 
+    /// The 0-based line the caret is on.
+    public var caretLine: Int {
+        let end = min(editor.selection.location, (editor.text as NSString).length)
+        return editor.text.utf16.prefix(end).reduce(0) { $1 == 10 ? $0 + 1 : $0 }
+    }
+
     // MARK: Saving
 
     private func handle(_ event: EditorEvent) {
