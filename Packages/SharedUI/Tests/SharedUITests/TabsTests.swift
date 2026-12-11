@@ -155,6 +155,134 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         #expect(await waitFor(session, "A.md"))
     }
 
+    @Test func selectingANoteOfAnotherTabActivatesThatTab() async throws {
+        let folder = try notesFolder()
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        session.open("B.md", inNewTab: true)
+        session.select("A.md")
+        #expect(session.tabs.map(\.path) == ["A.md", "B.md"])
+        #expect(session.activeTab?.path == "A.md")
+        #expect(await waitFor(session, "A.md"))
+        #expect(session.tabs[1].history.entries.count == 1)
+    }
+
+    @Test func openingANoteOfAnotherTabInTheSameTabActivatesThatTabAtTheLine() async throws {
+        let folder = try notesFolder()
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        session.open("B.md", inNewTab: true)
+        session.open("A.md", line: 2)
+        #expect(session.tabs.count == 2)
+        #expect(session.activeTab?.path == "A.md")
+        #expect(session.activeTab?.history.current?.line == 2)
+        #expect(await waitFor(session, "A.md"))
+    }
+
+    @Test func openingTheNoteOfTheActiveTabAgainOnlyMovesToTheLine() async throws {
+        let folder = try notesFolder()
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        #expect(await waitFor(session, "A.md"))
+        session.open("A.md", line: 3, inNewTab: true)
+        #expect(session.tabs.count == 1)
+        #expect(session.activeTab?.history.current?.line == 3)
+    }
+
+    @Test func aTaskViewOpensInATabOfItsOwn() async throws {
+        let folder = try notesFolder()
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        #expect(await waitFor(session, "A.md"))
+        session.showTaskView(.today)
+        #expect(session.tabs.count == 2)
+        #expect(session.tabs[0].path == "A.md")
+        #expect(session.activeTab?.view == .tasks(.today))
+        #expect(session.taskView?.kind == .today)
+        #expect(session.openNote == nil)
+    }
+
+    @Test func anEmptyTabTakesTheView() async throws {
+        let folder = try notesFolder()
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.newTab()
+        session.showTaskView(.overdue)
+        #expect(session.tabs.count == 1)
+        #expect(session.activeTab?.view == .tasks(.overdue))
+    }
+
+    @Test func aViewThatATabShowsIsActivatedNotOpenedTwice() async throws {
+        let folder = try notesFolder()
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        session.showTaskView(.today)
+        session.open("B.md", inNewTab: true)
+        session.showTaskView(.today)
+        #expect(session.tabs.count == 3)
+        #expect(session.activeTab?.view == .tasks(.today))
+        session.showTaskView(.upcoming)
+        #expect(session.tabs.count == 4)
+        session.showTaskView(.today)
+        #expect(session.tabs.count == 4)
+        #expect(session.taskView?.kind == .today)
+    }
+
+    @Test func aNewViewHasATabAndClosingItClosesTheTab() async throws {
+        let folder = try notesFolder()
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        #expect(await waitFor(session, "A.md"))
+        session.showTaskView(.today)
+        session.closeView()
+        #expect(session.tabs.map(\.path) == ["A.md"])
+        #expect(session.taskView == nil)
+        #expect(await waitFor(session, "A.md"))
+    }
+
+    @Test func backAndForwardWorkInAViewTab() async throws {
+        let folder = try notesFolder()
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.showTaskView(.today)
+        session.select("A.md")
+        #expect(session.activeTab?.path == "A.md")
+        session.goBack()
+        #expect(session.activeTab?.view == .tasks(.today))
+        #expect(session.taskView != nil)
+        session.goForward()
+        #expect(session.activeTab?.path == "A.md")
+        #expect(session.taskView == nil)
+    }
+
+    @Test func movingANoteOntoAnotherTabMergesTheTabs() async throws {
+        let folder = try notesFolder()
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        session.open("B.md", inNewTab: true)
+        session.remapPaths([(from: "A.md", to: "B.md")])
+        #expect(session.tabs.map(\.path) == ["B.md"])
+        #expect(session.activeTab?.path == "B.md")
+    }
+
+    @Test func mergingKeepsTheActiveTab() async throws {
+        let folder = try notesFolder()
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        session.open("B.md", inNewTab: true)
+        session.remapPaths([(from: "B.md", to: "A.md")])
+        #expect(session.tabs.count == 1)
+        #expect(session.tabs.first?.id == session.activeTabID)
+    }
+
     @Test func newTabIsEmptyAndTheNextNoteFillsIt() async throws {
         let folder = try notesFolder()
         let session = try await tabSession(folder)
@@ -370,6 +498,41 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         defer { second.stop() }
         #expect(second.activeTab?.history.entries.map(\.path) == ["A.md", "B.md"])
         #expect(second.canGoBack)
+    }
+
+    @Test func duplicateTabsAreMergedWhenRestored() async throws {
+        let folder = try notesFolder()
+        let store = MemoryWorkspaceStore()
+        var one = NavigationHistory()
+        one.visit("A.md")
+        var two = NavigationHistory()
+        two.visit("B.md")
+        var three = NavigationHistory()
+        three.visit("A.md")
+        let tabs = [NoteTab(history: one), NoteTab(history: two), NoteTab(history: three)]
+        let vaultID = try Vault.open(at: folder.url).id
+        store.save(SavedWorkspace(tabs: tabs, activeTab: tabs[2].id, expanded: []), vault: vaultID)
+
+        let session = try await tabSession(folder, store: store)
+        defer { session.stop() }
+        #expect(session.tabs.map(\.path) == ["B.md", "A.md"])
+        #expect(session.activeTab?.id == tabs[2].id)
+        #expect(await waitFor(session, "A.md"))
+    }
+
+    @Test func viewTabsComeBackAfterARestart() async throws {
+        let folder = try notesFolder()
+        let store = MemoryWorkspaceStore()
+        let first = try await tabSession(folder, store: store)
+        first.open("A.md")
+        first.showTaskView(.tag("garden"))
+        first.stop()
+
+        let second = try await tabSession(folder, store: store)
+        defer { second.stop() }
+        #expect(second.tabs.map(\.view) == [nil, .tasks(.tag("garden"))])
+        #expect(second.activeTab?.view == .tasks(.tag("garden")))
+        #expect(second.taskView?.kind == .tag("garden"))
     }
 
     @Test func missingNotesAndFoldersAreDropped() async throws {
