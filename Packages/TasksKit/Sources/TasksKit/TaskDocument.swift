@@ -1,0 +1,309 @@
+import Foundation
+
+extension TaskItem {
+    /// Finds all tasks in a note: list items with a checkbox, including those in blockquotes and callouts, but not
+    /// in fenced or indented code blocks or `%% %%` comments. Sets the structure: subtasks (`parentIndex`,
+    /// subtask counts) and `attachedText`.
+    ///
+    /// Blocks are recognized by a small CommonMark subset (see `DocumentScan`). Not supported: lazy continuation
+    /// lines, setext headings, HTML blocks, multi-line `<!-- -->` and `$$`, and a task that is not the first
+    /// thing in its list item (`- - [ ] a`).
+    public static func parseAll(in text: String) -> [TaskItem] {
+        let lines = splitLines(text)
+        let markers = lines.map { commentMarkers($0.content) }
+        // A `%%` that is never closed is plain text (docs/02): ignore the last opener and scan again.
+        var ignored = Set<[Int]>()
+        while true {
+            var scan = DocumentScan(lines: lines, markers: markers, ignored: ignored)
+            scan.run()
+            guard let unclosed = scan.unclosedOpener else { return scan.tasks }
+            ignored.insert(unclosed)
+        }
+    }
+
+    /// Edits the task on `line` (0-based) of `text` and returns the whole new text; every other character is
+    /// unchanged. Returns nil when `line` is out of range or is not a task (including tasks in code blocks).
+    ///
+    /// ```swift
+    /// let new = TaskItem.edit(in: note, line: 3) { $0.setState(.done, completedOn: today) }
+    /// ```
+    public static func edit(in text: String, line: Int, _ body: (inout TaskItem) -> Void) -> String? {
+        guard line >= 0 else { return nil }
+        let lines = splitLines(text)
+        guard line < lines.count, var task = parseAll(in: text).first(where: { $0.lineNumber == line }) else {
+            return nil
+        }
+        body(&task)
+        var result = String.UnicodeScalarView()
+        for (number, original) in lines.enumerated() {
+            if number == line {
+                result.append(contentsOf: task.rendered.unicodeScalars)
+            } else {
+                result.append(contentsOf: original.content)
+                result.append(contentsOf: original.ending.unicodeScalars)
+            }
+        }
+        return String(result)
+    }
+}
+
+struct SourceLine {
+    var content: Scalars
+    var ending: String
+}
+
+/// Splits on `\n`, `\r\n` and `\r`. `"\r\n"` is one Character in Swift, so this works on scalars.
+func splitLines(_ text: String) -> [SourceLine] {
+    var lines: [SourceLine] = []
+    var current = Scalars()
+    var iterator = text.unicodeScalars.makeIterator()
+    var pending = iterator.next()
+    while let scalar = pending {
+        pending = iterator.next()
+        if scalar == "\n" {
+            lines.append(SourceLine(content: current, ending: "\n"))
+            current = []
+        } else if scalar == "\r" {
+            if pending == "\n" {
+                pending = iterator.next()
+                lines.append(SourceLine(content: current, ending: "\r\n"))
+            } else {
+                lines.append(SourceLine(content: current, ending: "\r"))
+            }
+            current = []
+        } else {
+            current.append(scalar)
+        }
+    }
+    if !current.isEmpty { lines.append(SourceLine(content: current, ending: "")) }
+    return lines
+}
+
+private func fenceRun(_ s: Scalars, from: Int) -> (char: Unicode.Scalar, length: Int)? {
+    guard from < s.count, s[from] == "`" || s[from] == "~" else { return nil }
+    var n = 0
+    while from + n < s.count, s[from + n] == s[from] { n += 1 }
+    return n >= 3 ? (s[from], n) : nil
+}
+
+private func opensFence(_ s: Scalars, from: Int) -> (char: Unicode.Scalar, length: Int)? {
+    guard let run = fenceRun(s, from: from) else { return nil }
+    // The info string of a backtick fence cannot contain backticks (otherwise it is inline code).
+    if run.char == "`", s[(from + run.length)...].contains("`") { return nil }
+    return run
+}
+
+private func closesFence(_ s: Scalars, from: Int, _ open: (char: Unicode.Scalar, length: Int)) -> Bool {
+    guard let run = fenceRun(s, from: from), run.char == open.char, run.length >= open.length else { return false }
+    return s[(from + run.length)...].allSatisfy(isSpace)
+}
+
+private struct Cursor {
+    var index = 0
+    var column = 0
+}
+
+private func step(_ s: Scalars, _ cursor: Cursor) -> Cursor {
+    Cursor(index: cursor.index + 1, column: cursor.column + (s[cursor.index] == "\t" ? 4 - cursor.column % 4 : 1))
+}
+
+private func skipSpaces(_ s: Scalars, _ cursor: Cursor) -> Cursor {
+    var result = cursor
+    while result.index < s.count, isSpace(s[result.index]) { result = step(s, result) }
+    return result
+}
+
+private func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Cursor {
+    var result = cursor
+    while result.index < s.count, isSpace(s[result.index]), result.column < target { result = step(s, result) }
+    return result
+}
+
+/// Container blocks (blockquote, list item) are kept on a stack, as in CommonMark: every line first has to match
+/// the open containers from the outside in; the unmatched ones end, then new ones may start. Leaf blocks are
+/// fenced code (which ends together with its container), indented code, comments and paragraphs.
+private struct DocumentScan {
+    struct Container {
+        var isQuote: Bool
+        /// Column where the content of a list item starts.
+        var content = 0
+        /// Index in `tasks` when the list item is a task.
+        var task: Int?
+    }
+
+    let lines: [SourceLine]
+    let markers: [[Int]]
+    let ignored: Set<[Int]>
+    var tasks: [TaskItem] = []
+    var unclosedOpener: [Int]?
+
+    private var stack: [Container] = []
+    private struct Fence {
+        var char: Unicode.Scalar
+        var length: Int
+        /// Number of open containers when the fence started.
+        var depth: Int
+    }
+
+    private var fence: Fence?
+    private var inComment = false
+    private var opener: [Int]?
+    private var previousParagraph = false
+
+    init(lines: [SourceLine], markers: [[Int]], ignored: Set<[Int]>) {
+        self.lines = lines
+        self.markers = markers
+        self.ignored = ignored
+    }
+
+    mutating func run() {
+        for number in lines.indices { process(number) }
+        unclosedOpener = inComment ? opener : nil
+    }
+
+    private mutating func process(_ number: Int) {
+        let s = lines[number].content
+        var cursor = Cursor()
+        let matched = matchContainers(s, &cursor)
+
+        // 2. Inside fenced code: the fence ends with its container or with a closing fence.
+        if let open = fence {
+            if matched < open.depth {
+                fence = nil
+            } else {
+                let next = skipSpaces(s, cursor)
+                if next.column - cursor.column < 4, closesFence(s, from: next.index, (open.char, open.length)) {
+                    fence = nil
+                }
+                attach(number)
+                previousParagraph = false
+                return
+            }
+        }
+        stack.removeLast(stack.count - matched)
+
+        // 3. Comments: a line that starts inside one is not parsed as markdown.
+        if inComment {
+            toggleComments(number)
+            return
+        }
+
+        // 4. New containers.
+        var itemBullet: Int?
+        while true {
+            let next = skipSpaces(s, cursor)
+            guard next.index < s.count, next.column - cursor.column < 4 else { break }
+            if s[next.index] == ">" {
+                stack.append(Container(isQuote: true))
+                previousParagraph = false
+                cursor = step(s, next)
+                if cursor.index < s.count, isSpace(s[cursor.index]) { cursor = step(s, cursor) }
+            } else if let end = scanBulletEnd(s, from: next.index), end == s.count || isSpace(s[end]) {
+                let bulletEnd = next.column + end - next.index
+                let gap = skipSpaces(s, Cursor(index: end, column: bulletEnd))
+                let blankRest = gap.index >= s.count
+                if blankRest && previousParagraph && itemBullet == nil { break }  // cannot interrupt a paragraph
+                let spaces = gap.column - bulletEnd
+                let content = blankRest || spaces == 0 || spaces > 4 ? bulletEnd + 1 : bulletEnd + spaces
+                stack.append(Container(isQuote: false, content: content))
+                itemBullet = next.index
+                cursor = move(s, Cursor(index: end, column: bulletEnd), toColumn: content)
+                previousParagraph = false
+            } else {
+                break
+            }
+        }
+
+        // 5. Leaf blocks.
+        let first = skipSpaces(s, cursor)
+        guard first.index < s.count else {
+            previousParagraph = false
+            return
+        }
+        let indent = first.column - cursor.column
+        if indent >= 4, !previousParagraph {  // indented code
+            attach(number)
+            return
+        }
+        if indent < 4, let opened = opensFence(s, from: first.index) {
+            fence = Fence(char: opened.char, length: opened.length, depth: stack.count)
+            attach(number)
+            previousParagraph = false
+            return
+        }
+        toggleComments(number)
+        finishTextLine(number, itemBullet: itemBullet, headingAt: indent < 4 ? first.index : nil)
+    }
+
+    /// How many of the open containers this line continues; moves `cursor` past their markers and indentation.
+    private func matchContainers(_ s: Scalars, _ cursor: inout Cursor) -> Int {
+        var matched = 0
+        for container in stack {
+            let next = skipSpaces(s, cursor)
+            if container.isQuote {
+                guard next.index < s.count, s[next.index] == ">", next.column - cursor.column <= 3 else { break }
+                cursor = step(s, next)
+                if cursor.index < s.count, isSpace(s[cursor.index]) { cursor = step(s, cursor) }
+            } else if next.index >= s.count {
+                // a blank line continues list items
+            } else if next.column >= container.content {
+                cursor = move(s, cursor, toColumn: container.content)
+            } else {
+                break
+            }
+            matched += 1
+        }
+        return matched
+    }
+
+    /// Processes the `%%` markers of the line; `openCommentColumn` is the offset of a comment still open at its end.
+    private mutating func toggleComments(_ number: Int) {
+        var column: Int?
+        for position in markers[number] where !ignored.contains([number, position]) {
+            inComment.toggle()
+            if inComment { opener = [number, position] }
+            column = inComment ? position : nil
+        }
+        openCommentColumn = column
+    }
+
+    private var openCommentColumn: Int?
+
+    private mutating func finishTextLine(_ number: Int, itemBullet: Int?, headingAt: Int?) {
+        let line = lines[number]
+        let s = line.content
+        let parsed = itemBullet.flatMap { bullet -> TaskItem? in
+            let task = TaskItem.parse(s, ending: line.ending, openComment: inComment ? openCommentColumn : nil)
+            return task?.prefix.unicodeScalars.count == bullet ? task : nil
+        }
+        if var task = parsed {
+            task.lineNumber = number
+            if let parent = stack.dropLast().last(where: { $0.task != nil })?.task {
+                task.parentIndex = parent
+                tasks[parent].subtaskCount += 1
+                if task.state == .done { tasks[parent].completedSubtaskCount += 1 }
+            }
+            stack[stack.count - 1].task = tasks.count
+            tasks.append(task)
+        } else {
+            attach(number)
+        }
+        var heading = false
+        if let at = headingAt, s[at] == "#" {
+            var end = at
+            while end < s.count, s[end] == "#" { end += 1 }
+            heading = end - at <= 6 && (end == s.count || isSpace(s[end]))
+        }
+        previousParagraph = !heading
+    }
+
+    /// Adds a non-blank line to the nearest enclosing task.
+    private mutating func attach(_ number: Int) {
+        let s = lines[number].content
+        guard s.contains(where: { !isSpace($0) }), let owner = stack.last(where: { $0.task != nil })?.task else {
+            return
+        }
+        tasks[owner].attachedText.append(
+            TaskAttachedLine(lineNumber: number, text: String(String.UnicodeScalarView(s))))
+    }
+}

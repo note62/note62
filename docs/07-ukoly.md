@@ -33,6 +33,13 @@ hotovo    = "done:" YYYY "-" MM "-" DD
 - **Termín slepený s textem** (`@2026-12-11x`) termín není – token musí končit mezerou, koncem řádku nebo interpunkcí `,;.)`.
 - **Priorita** jsou jen samostatná slova `!`, `!!`, `!!!`. `!!!!` a vykřičníky uvnitř slova nebo URL prioritou nejsou.
 - **Opakování** nerozlišuje velikost písmen (`Every Week` = `every week`). Číslo bez jednotky (`every 2`) opakování není (obyčejný text, editor varuje).
+- **Bloky v poznámce** (podmnožina CommonMark, plnohodnotný parser přijde v MarkdownKit): citace a položky seznamu se drží na zásobníku kontejnerů, řádek musí pokračovat všechny otevřené kontejnery, jinak je zavře. Fence (i za značkou seznamu, `- ```) končí uzavírací fence nebo koncem svého kontejneru (konec citace, odsazení pod položkou). Odsazený kód: 4+ sloupce nad obsahem kontejneru po prázdném řádku nebo po jiném kódu; po odstavci je to jeho pokračování. Text pod úkolem patří k nejbližšímu úkolu nad ním. **Nepodporuje se:** líné pokračování citace/položky (`> a` + `b`), setext nadpisy, HTML bloky, víceřádkové `<!-- -->` a `$$`, úkol, který není hned za značkou položky (`- - [ ] a`).
+- **Tagy:** písmena, číslice, kombinující znaky (rozložené `e` + U+0301) a `- _ /`; zapisují se v normalizaci NFC.
+- **Opakované tokeny:** u priority, opakování a `done:` platí první výskyt, další jsou obyčejný text (stejně jako u více termínů). Tagů může být víc.
+- **Kde se tokeny nehledají:** uvnitř inline kódu (`` `…` `` i s více zpětnými apostrofy), odkazů `[text](url)`, `[[wikilinků]]`, `<autolinků>`, holých URL a inline komentářů `%% … %%`. Token musí začínat na začátku textu nebo za mezerou.
+- **Odrážka:** `-`, `*`, `+` nebo číslo s tečkou (`1.`); za `]` musí následovat mezera. Blokové ID `^id` na konci řádku není součást textu a `done:` i nové tokeny se vkládají před něj.
+- **Úprava řádku** mění jen dotčený token (stav, termín, priorita, `done:`); zbytek řádku včetně konce řádku (`\n`, `\r\n`) zůstane beze změny. Nový token se přidá na konec textu.
+- **Podúkoly a text pod úkolem:** podúkol je úkol s větším odsazením než nejbližší předchozí úkol; počet hotových se počítá z přímých podúkolů (stav `[x]`). Odsazené řádky bez checkboxu (a prázdné řádky mezi nimi) patří k nejbližšímu předchozímu úkolu s menším odsazením.
 - Podúkoly = odsazené úkoly pod úkolem. Rodič se nezavírá automaticky, v pohledech se ukáže počet hotových podúkolů (2/5).
 - Text pod úkolem (odsazené odrážky bez checkboxu) patří k úkolu a v pohledech se zobrazí po rozbalení.
 
@@ -69,6 +76,11 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
 - Měsíční opakování z 31. jde na poslední den kratšího měsíce.
 - Čas termínu se zachová.
 - Opakovaný úkol bez termínu: termín se dopočítá od data dokončení.
+- **Upřesnění (TasksKit):**
+  - Termín není nikdy dřív než dnešek: výskyt dnes se bere (úkol s termínem před týdnem a `every week` dokončený přesně o týden později dostane termín dnes). „Dnes“ je datum dokončení v časovém pásmu zařízení; datum a čas v souboru jsou „plovoucí“ (bez pásma), takže změna pásma ani přechod letního času termín neposune. Čas, který v daný den neexistuje (02:30 při přechodu na letní čas), se zapíše tak, jak je.
+  - Měsíce a roky se počítají vždy od původního termínu, ne od předchozího výsledku: `every month` z 31. 1. dává 28. 2., při zmeškaných měsících se ale 31. vrátí (31. 3.). 29. 2. + 1 rok je 28. 2.
+  - `every mon,thu` (výčet dnů): první uvedený den po původním termínu, ne dřív než dnes; bez termínu první takový den po dni dokončení.
+  - Hotový řádek dostane `done:` s dnešním datem (starý `done:` na otevřeném řádku se přepíše). Nový řádek nemá `done:` ani blokové ID (to zůstává u hotového řádku, který si ponechává identitu), má stejné odsazení, odrážku, prefix citace a konec řádku. Podúkoly a text pod úkolem zůstávají pod hotovým řádkem. Dokončit jde jen otevřený nebo rozpracovaný úkol s opakováním; jinak se text nemění.
 - Otevřená otázka: zda podporovat i opakování „od dokončení“ (např. `every 2 weeks!`), užitečné pro údržbu typu výměna filtru.
 
 ## Termín a notifikace
@@ -96,6 +108,12 @@ Pevné pohledy místo dotazovacího jazyka:
 | **Hotové** | dokončené za posledních 7/30 dnů podle `done:` |
 
 - Řazení: termín, potom priorita, potom poznámka. Filtry nad pohledem: složka, tag, priorita.
+- **Upřesnění (TasksKit):**
+  - Pohledy jsou čisté funkce nad kolekcí úkolů (úkol + cesta poznámky) s parametrem „dnes“ (`TaskViewContext`: přímo datum, nebo okamžik + časové pásmo, z nichž se vezme kalendářní den). Termíny se porovnávají po dnech, čas termínu jen řadí (bez času před časem téhož dne), takže přechod letního času na pohledy nemá vliv.
+  - Řazení: termín (bez termínu nakonec), priorita (`!!!` první, bez priority nakonec), cesta poznámky, řádek. Pohled Hotové řadí nejdřív podle `done:` sestupně.
+  - **Dnes**: seskupeno Po termínu / Dnes. **Nadcházející**: dny po dnešku až `dnes + 14` včetně, seskupeno po dnech. **Bez termínu**: jen stav `[ ]` (rozpracované jsou v pohledu Rozpracované). **Podle tagu**: otevřené a rozpracované s přesně tímto tagem (NFC, rozlišuje velikost).
+  - **Hotové**: `done:` v posledních N kalendářních dnech včetně dneška (7 dnů = od dneška o 6 dnů zpět); `done:` po dnešku (např. po změně pásma) v pohledu zůstává. Hotový úkol bez `done:` v pohledu není.
+  - Filtr `folder` platí pro složku a její podsložky (cesta od kořene vaultu, rozlišuje velikost, porovnání v NFC); filtr `priority` je přesná shoda. `include: done|cancelled` přidá do pohledu další stavy, ostatní podmínky pohledu (termín, tag) platí dál. `limit` ořízne seřazený seznam.
 - Každý úkol v pohledu ukazuje odkaz na zdrojovou poznámku. Klik otevře poznámku na řádku úkolu.
 - Úpravy přímo v pohledu: stav, termín (popover), priorita, text. Vždy se zapisuje do zdrojového souboru.
 
@@ -117,6 +135,7 @@ include: done
 - `view`: `today`, `overdue`, `upcoming`, `in-progress`, `no-date`, `tag`, `done`.
 - Volitelně `folder`, `tag`, `priority`, `include: done|cancelled`, `limit`.
 - Je to omezená sada klíčů, ne jazyk. Neznámý klíč = chyba zobrazená v náhledu.
+- **Upřesnění (TasksKit):** řádky `klíč: hodnota`, prázdné řádky se přeskakují, konce řádků `\n`, `\r\n` i `\r`. Klíče jsou jen malými písmeny a každý nejvýš jednou. Chyba (neznámý klíč, opakovaný klíč, prázdná nebo neplatná hodnota, řádek bez `:`, chybějící `view`, `view: tag` bez `tag`) nese řádek a sloupec, parsování končí první chybou. `priority` je `!`, `!!`, `!!!` (nebo `low`, `medium`, `high`, `1`–`3`), `include` je `done`, `cancelled` nebo obojí po čárce, `limit` je kladné celé číslo, `tag` s `#` nebo bez. Blok je ohraničený plotem z aspoň tří zpětných apostrofů nebo vlnovek (odsazení nejvýš 3 mezery) s info řetězcem přesně `tasks`; zavírací plot je stejného znaku a aspoň stejně dlouhý, takže ukázkový blok uvnitř delšího plotu se nehledá. Nezavřený blok trvá do konce poznámky. Ploty uvnitř citací, položek seznamu a komentářů `%% %%` zatím nejsou podporované (převezme MarkdownKit).
 - V editoru zůstává jako text, v náhledu interaktivní seznam.
 
 ## Výběr data a času v editoru
