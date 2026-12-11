@@ -20,6 +20,8 @@ final class ACPRun {
     var failureShown = false
     /// How many turns the stream has told the end of (`ACPEvent.turnEnded`).
     var endedTurns = 0
+    /// The stream of events has ended: nothing more will arrive, so there is nothing to wait for.
+    var eventsFinished = false
 
     init(
         id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
@@ -163,10 +165,12 @@ extension AgentPanelModel {
     }
 
     /// `prompt` returns when the agent answered, and the updates of the turn may still be on their way through the
-    /// stream: the end of the turn comes after the last of them (`ACPEvent.turnEnded`).
+    /// stream: the end of the turn comes after the last of them (`ACPEvent.turnEnded`). There is no time limit: the
+    /// client puts `turnEnded` into the stream before `prompt` returns, so it comes unless the stream ends first (the
+    /// agent is gone, the conversation was reset). A limit would end the turn before its last updates were handled
+    /// (on a slow machine), and they would land in the transcript after the turn was over.
     private func waitForTurnEnd(_ run: ACPRun, after count: Int, generation turn: Int) async {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while run.endedTurns == count, acp.run === run, turn == generation, ContinuousClock.now < deadline {
+        while run.endedTurns == count, !run.eventsFinished, acp.run === run, turn == generation {
             // A cancelled task would make `Task.sleep` throw at once and the loop would hold the main actor (and with
             // it the handler of the very event it waits for), so the pause runs in a task of its own.
             await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
@@ -223,8 +227,10 @@ extension AgentPanelModel {
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
                 excludedFolders: excluded)
             run.eventTask = Task { [weak self, weak run] in
+                defer { run?.eventsFinished = true }
                 for await event in events {
                     guard let self, let run else { return }
+                    await acpEventGate?(event)
                     handleACP(event, run: run)
                 }
             }
