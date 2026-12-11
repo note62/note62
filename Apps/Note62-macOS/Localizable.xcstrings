@@ -145,6 +145,22 @@
         }
       }
     },
+    "Accent Color": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akcentní barva"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accent Color"
+          }
+        }
+      }
+    },
     "Add Markdown files to this folder and they will show up here.": {
       "localizations": {
         "cs": {
@@ -205,6 +221,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alias: %@"
+          }
+        }
+      }
+    },
+    "Appearance": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzhled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        }
+      }
+    },
+    "Appearance: Dark": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzhled: tmavý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance: Dark"
+          }
+        }
+      }
+    },
+    "Appearance: Follow System": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzhled: podle systému"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance: Follow System"
+          }
+        }
+      }
+    },
+    "Appearance: Light": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzhled: světlý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance: Light"
           }
         }
       }
@@ -657,6 +737,54 @@
         }
       }
     },
+    "Custom Themes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastní témata"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Themes"
+          }
+        }
+      }
+    },
+    "Dark": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tmavý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
+          }
+        }
+      }
+    },
+    "Dark Theme": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma v tmavém režimu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark Theme"
+          }
+        }
+      }
+    },
     "Dismiss": {
       "localizations": {
         "cs": {
@@ -865,6 +993,22 @@
         }
       }
     },
+    "Folders, separated by commas": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složky oddělené čárkami"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders, separated by commas"
+          }
+        }
+      }
+    },
     "Forgot the password?": {
       "localizations": {
         "cs": {
@@ -1053,6 +1197,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep My Version"
+          }
+        }
+      }
+    },
+    "Light": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Světlý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        }
+      }
+    },
+    "Light Theme": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma ve světlém režimu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light Theme"
           }
         }
       }
@@ -1649,6 +1825,22 @@
         }
       }
     },
+    "No custom themes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná vlastní témata."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No custom themes."
+          }
+        }
+      }
+    },
     "No headings": {
       "localizations": {
         "cs": {
@@ -2001,6 +2193,22 @@
         }
       }
     },
+    "Options of “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volby tématu „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options of “%@”"
+          }
+        }
+      }
+    },
     "Outline": {
       "localizations": {
         "cs": {
@@ -2129,6 +2337,38 @@
         }
       }
     },
+    "Projects, Archive/2024": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekty, Archiv/2024"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects, Archive/2024"
+          }
+        }
+      }
+    },
+    "Put each theme in its own folder with a theme.json file, in the folder above or in .note62/themes in a vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Každé téma patří do vlastní složky se souborem theme.json, buď do složky s tématy, nebo do .note62/themes ve vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put each theme in its own folder with a theme.json file, in the folder above or in .note62/themes in a vault."
+          }
+        }
+      }
+    },
     "Put everything back (⌘Z in the sidebar)": {
       "localizations": {
         "cs": {
@@ -2221,6 +2461,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recovery key (24 words)"
+          }
+        }
+      }
+    },
+    "Reload Themes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načíst témata znovu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload Themes"
           }
         }
       }
@@ -2321,6 +2577,38 @@
         }
       }
     },
+    "Reset Appearance": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit výchozí vzhled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Appearance"
+          }
+        }
+      }
+    },
+    "Reset Options": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit výchozí volby"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Options"
+          }
+        }
+      }
+    },
     "Reset Password and Unlock": {
       "localizations": {
         "cs": {
@@ -2397,6 +2685,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search in the vault…"
+          }
+        }
+      }
+    },
+    "Settings…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings…"
           }
         }
       }
@@ -2529,6 +2833,22 @@
         }
       }
     },
+    "Show Themes Folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit složku s tématy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Themes Folder"
+          }
+        }
+      }
+    },
     "Show in Finder": {
       "localizations": {
         "cs": {
@@ -2589,6 +2909,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Something went wrong."
+          }
+        }
+      }
+    },
+    "System": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systém"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
           }
         }
       }
@@ -3105,6 +3441,38 @@
         }
       }
     },
+    "The theme “%@” in the vault was not loaded.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma „%@“ ve vaultu se nenačetlo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The theme “%@” in the vault was not loaded."
+          }
+        }
+      }
+    },
+    "The theme “%@” was not loaded.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma „%@“ se nenačetlo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The theme “%@” was not loaded."
+          }
+        }
+      }
+    },
     "The vault folder cannot be read.": {
       "localizations": {
         "cs": {
@@ -3133,6 +3501,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The vault has key files but no index of them. Nothing was created over them."
+          }
+        }
+      }
+    },
+    "Theme: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme: %@"
           }
         }
       }
@@ -3501,6 +3885,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Untitled"
+          }
+        }
+      }
+    },
+    "Use High Contrast when the system asks for more contrast": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použít Vysoký kontrast, když to systém požaduje (Zvýšit kontrast)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use High Contrast when the system asks for more contrast"
+          }
+        }
+      }
+    },
+    "Use Theme Accent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použít akcent tématu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Theme Accent"
           }
         }
       }

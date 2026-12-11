@@ -38,6 +38,7 @@ extension FocusedValues {
 }
 
 struct Note62Commands: Commands {
+    let appearance: AppearanceModel
     @FocusedValue(\.appModel) private var model
     @FocusedValue(\.agentPanelVisible) private var agentPanelVisible
     @FocusedValue(\.viewMode) private var viewMode
@@ -142,6 +143,14 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
             .disabled(viewMode == nil)
+        }
+        CommandGroup(after: .toolbar) {
+            Picker(
+                "Appearance",
+                selection: Binding(get: { appearance.settings.mode }, set: { appearance.setMode($0) })
+            ) {
+                ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
+            }
         }
         CommandGroup(after: .sidebar) {
             Button(

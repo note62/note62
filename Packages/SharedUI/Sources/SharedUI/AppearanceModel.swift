@@ -127,13 +127,8 @@ public final class AppearanceModel {
     public private(set) var userThemes: [LoadedTheme] = []
     public private(set) var problems: [ThemeProblem] = []
     @ObservationIgnored private let store: any AppearanceStore
-    @ObservationIgnored private var appFolder: ThemeFolder?
-    @ObservationIgnored private var vaultFolder: ThemeFolder?
-
-    private struct ThemeFolder {
-        var loaded: [LoadedTheme]
-        var failures: [ThemeLoadFailure]
-    }
+    @ObservationIgnored private var applicationSupportFolder: URL?
+    @ObservationIgnored private var vaultFolder: URL?
 
     public init(store: any AppearanceStore) {
         self.store = store
@@ -166,14 +161,20 @@ public final class AppearanceModel {
     /// Loads the user themes of the device (`Application Support/Note62/Themes`) and, when given, those of
     /// the open vault (`.note62/themes`). Folders that cannot be loaded are listed in `problems`.
     public func reloadUserThemes(applicationSupport: URL?, vault: URL?) {
-        appFolder = applicationSupport.map(Self.load)
-        vaultFolder = vault.map(Self.load)
+        applicationSupportFolder = applicationSupport
+        vaultFolder = vault
+        reloadUserThemes()
+    }
+
+    /// Reads the same folders again.
+    public func reloadUserThemes() {
         var loaded: [LoadedTheme] = []
         var found: [ThemeProblem] = []
-        for (source, folder) in [("app", appFolder), ("vault", vaultFolder)] {
+        for (source, folder) in [("app", applicationSupportFolder), ("vault", vaultFolder)] {
             guard let folder else { continue }
-            loaded += folder.loaded
-            found += folder.failures.map {
+            let result = ThemeLoader.loadAll(in: folder)
+            loaded += result.themes
+            found += result.failures.map {
                 ThemeProblem(source: source, folder: $0.folder, issues: $0.error.issues.map(\.description))
             }
         }
@@ -181,9 +182,11 @@ public final class AppearanceModel {
         problems = found
     }
 
-    private static func load(_ directory: URL) -> ThemeFolder {
-        let result = ThemeLoader.loadAll(in: directory)
-        return ThemeFolder(loaded: result.themes, failures: result.failures)
+    /// The vault whose `.note62/themes` is read (the one of the window that opened last); `nil` for none.
+    public func setVaultThemes(_ folder: URL?) {
+        guard folder != vaultFolder else { return }
+        vaultFolder = folder
+        reloadUserThemes()
     }
 
     // MARK: Choices

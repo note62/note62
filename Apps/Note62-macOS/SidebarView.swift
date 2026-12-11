@@ -1,6 +1,7 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 /// Left panel: vault menu and the tree of folders and notes.
@@ -9,45 +10,54 @@ struct SidebarView: View {
     let model: AppModel
     @Binding var lockFlow: LockFlow?
     @Binding var refactor: RefactorModel?
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        // The options of the theme that style the tree (docs/14): bold and dimmed folders.
+        let options = appearance.active(colorScheme, contrast).options
+        let boldFolders = options["boldFolders"]?.boolValue ?? false
+        let dimmed = Set(options["dimFolders"]?.foldersValue ?? [])
         List(session.rows, selection: Binding(get: { session.selection }, set: { choose($0) })) { row in
-            SidebarRow(row: row) { session.toggle(row.id) }
-                .contextMenu {
-                    switch row.item.kind {
-                    case .note:
-                        Button("Open") { session.open(row.id) }
-                        Button("Open in New Tab") { session.open(row.id, inNewTab: true) }
-                        Divider()
-                        renameAndMove(row)
-                        Divider()
-                        if row.item.isLocked {
-                            Button("Unlock Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: false) }
-                                .disabled(session.locks.state != .unlocked)
-                        } else {
-                            Button("Lock…") { lockFlow = .lock(path: row.id, isFolder: false) }
-                        }
-                    case .attachment:
-                        Button("Open") { AttachmentOpener.open(row.id, in: session) }
-                        Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
-                        Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
-                        Divider()
-                        renameAndMove(row)
-                    case .folder:
-                        renameAndMove(row)
-                        Divider()
-                        Button("Lock Folder…") { lockFlow = .lock(path: row.id, isFolder: true) }
-                        Button("Unlock Folder Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: true) }
+            SidebarRow(row: row, boldFolder: boldFolders && row.item.isFolder, dimmed: dimmed.contains(row.id)) {
+                session.toggle(row.id)
+            }
+            .contextMenu {
+                switch row.item.kind {
+                case .note:
+                    Button("Open") { session.open(row.id) }
+                    Button("Open in New Tab") { session.open(row.id, inNewTab: true) }
+                    Divider()
+                    renameAndMove(row)
+                    Divider()
+                    if row.item.isLocked {
+                        Button("Unlock Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: false) }
                             .disabled(session.locks.state != .unlocked)
+                    } else {
+                        Button("Lock…") { lockFlow = .lock(path: row.id, isFolder: false) }
                     }
+                case .attachment:
+                    Button("Open") { AttachmentOpener.open(row.id, in: session) }
+                    Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
+                    Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
+                    Divider()
+                    renameAndMove(row)
+                case .folder:
+                    renameAndMove(row)
+                    Divider()
+                    Button("Lock Folder…") { lockFlow = .lock(path: row.id, isFolder: true) }
+                    Button("Unlock Folder Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: true) }
+                        .disabled(session.locks.state != .unlocked)
                 }
-                .draggable(DraggedItem(path: row.id))
-                .dropDestination(for: DraggedItem.self) { items, _ in
-                    move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
-                }
-                .dropDestination(for: URL.self) { urls, _ in
-                    drop(urls, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
-                }
+            }
+            .draggable(DraggedItem(path: row.id))
+            .dropDestination(for: DraggedItem.self) { items, _ in
+                move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                drop(urls, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
+            }
         }
         .dropDestination(for: DraggedItem.self) { items, _ in move(items, into: "") }
         .dropDestination(for: URL.self) { urls, _ in drop(urls, into: "") }
@@ -135,6 +145,8 @@ struct SidebarView: View {
 
 private struct SidebarRow: View {
     let row: TreeRow
+    var boldFolder = false
+    var dimmed = false
     let toggle: () -> Void
 
     static func symbol(for item: TreeItem) -> String {
@@ -168,10 +180,11 @@ private struct SidebarRow: View {
                 Color.clear.frame(width: 12, height: 1)
             }
             Label {
-                Text(row.item.displayName).lineLimit(1)
+                Text(row.item.displayName).lineLimit(1).fontWeight(boldFolder ? .semibold : nil)
             } icon: {
                 Image(systemName: Self.symbol(for: row.item))
             }
+            .opacity(dimmed ? 0.55 : 1)
         }
         .accessibilityElement(children: .combine)
     }

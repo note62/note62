@@ -64,17 +64,23 @@ struct NoteWorkspace: View {
     let mode: ViewMode
     let host: PreviewHost
 
+    @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var theme: ActiveTheme { appearance.active(colorScheme, contrast) }
 
     var body: some View {
         GeometryReader { geometry in
             let half = geometry.size.width / 2
             ZStack(alignment: .leading) {
-                EditorView(session: note.editor, configuration: EditorConfiguration(theme: .note62))
-                    .frame(width: mode == .split ? half : geometry.size.width)
-                    .opacity(mode == .preview ? 0 : 1)
-                    .allowsHitTesting(mode != .preview)
-                    .accessibilityHidden(mode == .preview)
+                EditorView(
+                    session: note.editor, configuration: EditorConfiguration(theme: theme.theme, accent: theme.accent)
+                )
+                .frame(width: mode == .split ? half : geometry.size.width)
+                .opacity(mode == .preview ? 0 : 1)
+                .allowsHitTesting(mode != .preview)
+                .accessibilityHidden(mode == .preview)
                 if mode != .editor {
                     HStack(spacing: 0) {
                         if mode == .split { Divider() }
@@ -89,7 +95,7 @@ struct NoteWorkspace: View {
         .onChange(of: mode) { refreshPreview() }
         .onChange(of: note.text) { if mode != .editor { host.show(text: note.text, path: note.path) } }
         .onChange(of: session.root) { if mode != .editor { host.updateLinks(root: session.root, note: note.path) } }
-        .onChange(of: colorScheme) { host.applyTheme(colorScheme) }
+        .onChange(of: theme) { if mode != .editor { host.applyTheme(theme) } }
         .alert(
             "The note changed on disk",
             isPresented: Binding(get: { note.conflict != nil }, set: { _ in })
@@ -104,7 +110,7 @@ struct NoteWorkspace: View {
     private func refreshPreview() {
         guard mode != .editor else { return }
         host.attach(session)
-        host.applyTheme(colorScheme)
+        host.applyTheme(theme)
         host.updateLinks(root: session.root, note: note.path)
         host.show(text: note.text, path: note.path)
     }

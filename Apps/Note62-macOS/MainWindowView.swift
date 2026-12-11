@@ -21,7 +21,14 @@ struct MainWindowView: View {
     @State private var lockFlow: LockFlow?
     @State private var refactor: RefactorModel?
     @Environment(\.openWindow) private var openWindow
+    @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The theme of this window and the one for paper.
+    private var themes: NoteThemes {
+        NoteThemes(window: appearance.active(colorScheme, contrast), printing: appearance.printing())
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -104,7 +111,7 @@ struct MainWindowView: View {
         #if DEBUG
         .task { await debugExport() }
         #endif
-        .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, colorScheme: colorScheme))
+        .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, themes: themes))
         .focusedSceneValue(\.lockFlow, $lockFlow)
         .lockDialogs(session: session, flow: $lockFlow)
         .sheet(item: $refactor) { item in
@@ -151,9 +158,8 @@ struct MainWindowView: View {
         try? await Task.sleep(for: .seconds(1))
         guard let note = session.openNote else { return }
         let url = URL(fileURLWithPath: target)
-        let appearance: Appearance = colorScheme == .dark ? .dark : .light
         do {
-            guard let exporter = host.makeExporter(session: session, note: note.path, appearance: appearance) else {
+            guard let exporter = host.makeExporter(session: session, note: note.path, theme: themes.window) else {
                 throw PreviewExportError.noContent
             }
             try await NoteExport.write(url.pathExtension == "html" ? .html : .pdf, of: note, to: url, using: exporter)
@@ -223,10 +229,41 @@ struct MainWindowView: View {
         #endif
     }
 
+    /// Light, dark or the system appearance, and a command for each theme of the current appearance.
+    private var themeCommands: [PaletteCommand] {
+        let current = appearance.appearance(system: colorScheme == .dark ? .dark : .light)
+        let modes = AppearanceMode.allCases.map { mode in
+            PaletteCommand(
+                id: "appearance." + mode.rawValue, title: Self.modeTitle(mode),
+                isEnabled: appearance.settings.mode != mode
+            ) {
+                appearance.setMode(mode)
+            }
+        }
+        let selected = appearance.selectedTheme(for: current).id
+        let themes = appearance.themes(for: current).map { theme in
+            PaletteCommand(
+                id: "theme." + theme.id, title: String(localized: "Theme: \(theme.localizedName())"),
+                isEnabled: theme.id != selected
+            ) {
+                appearance.select(theme: theme.id, for: current)
+            }
+        }
+        return modes + themes
+    }
+
+    private static func modeTitle(_ mode: AppearanceMode) -> String {
+        switch mode {
+        case .system: String(localized: "Appearance: Follow System")
+        case .light: String(localized: "Appearance: Light")
+        case .dark: String(localized: "Appearance: Dark")
+        }
+    }
+
     /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.
     private var commands: [PaletteCommand] {
         let hasNote = session.openNote != nil
-        let note = NoteExport.actions(session: session, host: host, colorScheme: colorScheme)
+        let note = NoteExport.actions(session: session, host: host, themes: themes)
         return [
             PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
                 Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
@@ -323,6 +360,10 @@ struct MainWindowView: View {
             ) {
                 viewMode = .split
             },
+            PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            },
+        ] + themeCommands + [
             PaletteCommand(
                 id: "agentPanel",
                 title: agentPanelVisible && inspectorTab == .agent

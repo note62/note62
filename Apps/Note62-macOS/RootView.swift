@@ -13,6 +13,9 @@ struct RootView: View {
     @State private var inspectorTab = InspectorTab.agent
     @State private var overlay: WindowOverlay?
     @AppStorage("viewMode") private var viewMode = ViewMode.editor
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Group {
@@ -29,6 +32,12 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 440)
+        // The theme: forced light or dark, and the accent color of the app (docs/14).
+        .preferredColorScheme(appearance.preferredColorScheme)
+        .tint(appearance.active(colorScheme, contrast).tint)
+        .task(id: model.session?.vault.rootURL) {
+            appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
+        }
         .focusedSceneValue(\.appModel, model)
         .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
         .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)

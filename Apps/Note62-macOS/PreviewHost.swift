@@ -62,22 +62,21 @@ final class PreviewHost: PreviewControllerDelegate {
         return links
     }
 
-    /// An exporter for the open note: its own page with the theme of the given appearance and the links of the
+    /// An exporter for the open note: its own page with the given theme and the links of the
     /// vault, whatever the window shows (the preview may not even have been opened).
-    func makeExporter(session: VaultSession, note: String, appearance: Appearance) -> PreviewExporter? {
-        guard let css = ThemeCSS.render(.note62, appearance: appearance) else { return nil }
+    func makeExporter(session: VaultSession, note: String, theme: ActiveTheme) -> PreviewExporter? {
+        guard let css = theme.css else { return nil }
         var environment = PreviewEnvironment()
         environment.links = Self.links(of: NoteLinkIndex(root: session.root), from: note)
         return PreviewExporter(
             vaultRoot: session.vault.rootURL, environment: environment, theme: PreviewTheme(css: css),
-            colorScheme: appearance == .dark ? .dark : .light)
+            colorScheme: theme.appearance == .dark ? .dark : .light)
     }
 
-    /// The colors of the built-in theme for the current appearance.
-    func applyTheme(_ colorScheme: ColorScheme) {
-        let appearance: Appearance = colorScheme == .dark ? .dark : .light
-        guard let css = ThemeCSS.render(.note62, appearance: appearance) else { return }
-        controller.setTheme(PreviewTheme(css: css), colorScheme: colorScheme == .dark ? .dark : .light)
+    /// The variables of the theme (colors, fonts, options) for the page.
+    func applyTheme(_ theme: ActiveTheme) {
+        guard let css = theme.css else { return }
+        controller.setTheme(PreviewTheme(css: css), colorScheme: theme.appearance == .dark ? .dark : .light)
     }
 
     // MARK: PreviewControllerDelegate
