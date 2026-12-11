@@ -138,6 +138,10 @@ Logika je ve `SharedUI` (`SyncService`, `SyncSettingsModel`, `SyncServices`), v 
 - Okno konfliktů (výběr verze, porovnání) je v F4-6; do té doby popover počet konfliktů ukazuje a vysvětlí, že druhá verze je poznámka vedle originálu.
 - Snímky: [nastavení](screenshots/f4-5-nastaveni-synchronizace.png), [popover](screenshots/f4-5-stav-synchronizace.png). Ladicí argument `-N62DebugSync settings|popover` (jen Debug) spustí synchronizaci proti serveru v paměti s vymyšleným účtem (bez sítě a Keychainu), `-N62DebugSyncOff YES` ji nechá vypnutou.
 
+Sekce Agent (hotová část, F7-3): klíč Anthropic API (jen v Keychainu, nikdy v souboru ani v logu; stav „uložen“, uložit, odebrat), model (výchozí nejnovější Sonnet, jde zadat i vlastní ID, platí od další zprávy) a vyloučené složky (cesty ve vaultu, platí pro všechny vaulty; změna seznamu začne novou konverzaci, aby v ní nezůstal text z nově vyloučených složek). Zbytek (ACP agenti, vzdálené) přijde s F7-2. Aplikace potřebuje entitlement `com.apple.security.network.client`.
+
+Panel agenta (záložka Agent): hlavička s modelem a tlačítkem nové konverzace, konverzace se streamovanými odpověďmi, u tahu řádek použitých nástrojů, karta „Návrh úpravy“ s diffem (změněné řádky s kontextem, ostatní sbaleno) a tlačítky Zamítnout / Schválit zápis, stavy zapsáno, zamítnuto a konflikt (poznámka se od návrhu změnila, nic se nezapsalo), pole zprávy s chipy kontextu (aktuální poznámka a výběr v editoru, jdou odpojit; zamčená a vyloučená poznámka chip nemá) a tlačítkem Odeslat / Zastavit. Bez klíče panel nabídne otevření Nastavení. Logika je ve view modelu `AgentPanelModel` v `SharedUI` nad `AgentSession` a `ProposalStore` z `AgentKit`. Rozšířené příznaky pro snímky: `-N62AgentDemo YES` (skriptovaný poskytovatel místo API, klíč jen v paměti) a `-N62AgentAsk <text>`.
+
 ## iPad
 
 - `NavigationSplitView` se třemi sloupci (levý panel, seznam poznámek ve složce, editor), v landscape volitelně i panel agenta jako inspektor.

@@ -57,6 +57,12 @@ public struct AgentNoteAccess: Sendable {
         !path.isEmpty && !Self.isLocked(path) && Self.isMarkdown(path) && !isHidden(path)
     }
 
+    /// A note the agent may see whose plaintext file exists now (a note locked after its text was captured does not).
+    func canUseNow(_ path: String) -> Bool { canUse(path) && isPresent(path) }
+
+    /// The text of a note that was written by this client, `nil` when it is gone, too large or not text.
+    func writtenText(_ path: String, maxBytes: Int) -> String? { try? vault.readNote(at: path, maxBytes: maxBytes) }
+
     /// Normalizes an argument that is a path: no `.` or `..`, no leading or trailing slash.
     func normalizedPath(_ argument: String) throws -> String {
         let parts = VaultPath.components(argument)

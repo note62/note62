@@ -1,4 +1,5 @@
 // swift-tools-version: 6.0
+// ci: apple-only (AppKit/UIKit/WebKit/SwiftUI; not built on Linux, see scripts/packages.py)
 import PackageDescription
 
 let package = Package(
@@ -17,6 +18,7 @@ let package = Package(
         .package(path: "../LockKit"),
         .package(path: "../ThemeKit"),
         .package(path: "../SyncKit"),
+        .package(path: "../AgentKit"),
     ],
     targets: [
         .target(
@@ -31,9 +33,13 @@ let package = Package(
                 .product(name: "LockKit", package: "LockKit"),
                 .product(name: "ThemeKit", package: "ThemeKit"),
                 .product(name: "SyncKit", package: "SyncKit"),
+                .product(name: "AgentKit", package: "AgentKit"),
             ]),
         .testTarget(
             name: "SharedUITests",
-            dependencies: ["SharedUI", .product(name: "SyncKit", package: "SyncKit")]),
+            dependencies: [
+                "SharedUI", .product(name: "SyncKit", package: "SyncKit"),
+                .product(name: "AgentKit", package: "AgentKit"),
+            ]),
     ]
 )
