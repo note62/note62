@@ -163,7 +163,7 @@ private final class SinkBox: @unchecked Sendable {
         try withVault { vault, folder in
             let collector = ChangeCollector()
             let watcher = InotifyWatcher(vault: vault, fallbackInterval: 0.05)
-            watcher.armFailureForTesting = { $0 == "Limited" }
+            watcher.armFailureForTesting = { $0 == "Limited" ? ENOSPC : nil }
             try watcher.start(collector.handler)
             defer { watcher.stop() }
             try folder.mkdir("Limited")
@@ -187,13 +187,38 @@ private final class SinkBox: @unchecked Sendable {
         defer { watcher.stop() }
         try FileManager.default.moveItem(atPath: parent.path("vault"), toPath: parent.path("moved"))
         #expect(collector.waitFor(.rescan))
-        // Writes in the moved-away folder are no longer reported as vault changes.
-        try parent.write("moved/ghost.md")
-        // A new folder at the old path is picked up again.
-        try parent.mkdir("vault")
+        // While the folder is away the vault is refused (identity check), so nothing is reported from it.
+        #expect(throws: VaultError.self) { try vault.scan() }
+        // Putting the *same* folder back (same identity) recovers: the degraded polling resumes and reports it.
+        try FileManager.default.moveItem(atPath: parent.path("moved"), toPath: parent.path("vault"))
         try parent.write("vault/new.md")
         #expect(collector.waitFor(.changed("new.md")))
-        #expect(!collector.all.contains(.changed("ghost.md")))
+        try vault.verifyRoot()
+    }
+
+    @Test func newFolderAtTheOldPathNeedsANewVaultAndWatcher() throws {
+        let parent = try TempFolder("parent")
+        defer { parent.cleanup() }
+        try parent.mkdir("vault")
+        let vault = try Vault.open(at: URL(fileURLWithPath: parent.path("vault")))
+        let collector = ChangeCollector()
+        let watcher = InotifyWatcher(vault: vault, fallbackInterval: 0.05)
+        try watcher.start(collector.handler)
+        defer { watcher.stop() }
+        try FileManager.default.moveItem(atPath: parent.path("vault"), toPath: parent.path("moved"))
+        #expect(collector.waitFor(.rescan))
+        try parent.mkdir("vault")  // a different folder: new identity
+        try parent.write("vault/other.md")
+        #expect(throws: VaultError.vaultRootChanged(vault.rootURL.path)) { try vault.scan() }
+        #expect(!collector.all.contains(.changed("other.md")))
+
+        let reopened = try Vault.open(at: URL(fileURLWithPath: parent.path("vault")))
+        let freshCollector = ChangeCollector()
+        let fresh = InotifyWatcher(vault: reopened, fallbackInterval: 0.05)
+        try fresh.start(freshCollector.handler)
+        defer { fresh.stop() }
+        try reopened.writeNote("hello", to: "fresh.md")
+        #expect(freshCollector.waitFor(.changed("fresh.md")))
     }
 }
 #endif

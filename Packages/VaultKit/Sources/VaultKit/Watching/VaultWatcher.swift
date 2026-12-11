@@ -39,7 +39,11 @@ extension VaultWatcher {
     public func startStream() throws -> AsyncStream<[VaultChange]> {
         let (stream, continuation) = AsyncStream<[VaultChange]>.makeStream(bufferingPolicy: .unbounded)
         try start { continuation.yield($0) }
-        continuation.onTermination = { [self] _ in stop() }
+        // Stopping (or releasing) the watcher ends the stream, so `for await` loops terminate.
+        (self as? WatcherHandle)?.onStop { continuation.finish() }
+        // Weak: the stream must not keep the watcher alive (see ``WatcherHandle``). Keep the watcher referenced
+        // for as long as you iterate; releasing it ends the stream.
+        continuation.onTermination = { [weak self] _ in self?.stop() }
         return stream
     }
 }
@@ -57,10 +61,54 @@ extension Vault {
     public func makeWatcher(backend: VaultWatchBackend = .automatic) -> any VaultWatcher {
         switch backend {
         case .polling(let interval):
-            return PollingWatcher(vault: self, interval: interval)
+            return WatcherHandle(engine: PollingWatcher(vault: self, interval: interval))
         case .automatic:
-            return FallbackWatcher(vault: self)
+            return WatcherHandle(engine: FallbackWatcher(vault: self))
         }
+    }
+}
+
+/// The object the caller owns. Threads, timers and streams belong to the *engine* behind it and never refer to
+/// the handle, so when the caller drops the handle without `stop()` its `deinit` stops the engine: the reader
+/// thread ends, descriptors are closed, timers and streams are released.
+final class WatcherHandle: VaultWatcher, @unchecked Sendable {
+    /// The backend (internal; tests look at it to see that it is released).
+    let engine: any VaultWatcher
+
+    init(engine: any VaultWatcher) {
+        self.engine = engine
+    }
+
+    func start(_ handler: @escaping @Sendable ([VaultChange]) -> Void) throws {
+        try engine.start(handler)
+    }
+
+    func stop() {
+        engine.stop()
+        notifyStopped()
+    }
+
+    deinit {
+        engine.stop()
+        notifyStopped()
+    }
+
+    private let observerLock = NSLock()
+    private var stopObservers: [@Sendable () -> Void] = []
+
+    /// Calls `observer` once when the watcher is stopped or released (used to finish `startStream()`).
+    func onStop(_ observer: @escaping @Sendable () -> Void) {
+        observerLock.lock()
+        stopObservers.append(observer)
+        observerLock.unlock()
+    }
+
+    private func notifyStopped() {
+        observerLock.lock()
+        let observers = stopObservers
+        stopObservers = []
+        observerLock.unlock()
+        for observer in observers { observer() }
     }
 }
 
