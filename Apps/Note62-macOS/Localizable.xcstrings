@@ -189,6 +189,58 @@
         }
       }
     },
+    "%lld tasks": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld úkol"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld úkoly"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld úkolu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld úkolů"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld tokens in this conversation": {
       "localizations": {
         "cs": {
@@ -357,6 +409,22 @@
         }
       }
     },
+    "30 days": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 dní"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 days"
+          }
+        }
+      }
+    },
     "5 Minutes": {
       "localizations": {
         "cs": {
@@ -369,6 +437,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "5 Minutes"
+          }
+        }
+      }
+    },
+    "7 days": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 dní"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 days"
           }
         }
       }
@@ -465,6 +549,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "A recovery key opens the locked notes when you forget the password. It replaces an earlier one. Keep it somewhere safe and offline."
+          }
+        }
+      }
+    },
+    "A task with a date looks like `- [ ] Call the plumber @2026-12-24`.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol s datem vypadá takto: `- [ ] Zavolat instalatéra @2026-12-24`."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task with a date looks like `- [ ] Call the plumber @2026-12-24`."
           }
         }
       }
@@ -677,6 +777,22 @@
         }
       }
     },
+    "All Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Všechny složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Folders"
+          }
+        }
+      }
+    },
     "Another view has the same name except for the letter case.": {
       "localizations": {
         "cs": {
@@ -705,6 +821,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anthropic API"
+          }
+        }
+      }
+    },
+    "Any Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libovolná priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any Priority"
+          }
+        }
+      }
+    },
+    "Any Tag": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libovolný tag"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any Tag"
           }
         }
       }
@@ -949,6 +1097,22 @@
         }
       }
     },
+    "By Tag": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podle tagu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Tag"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "cs": {
@@ -1009,6 +1173,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cannot open vault “%@”"
+          }
+        }
+      }
+    },
+    "Change the due date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit termín"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the due date"
+          }
+        }
+      }
+    },
+    "Change the due date…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit termín…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the due date…"
+          }
+        }
+      }
+    },
+    "Change the priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit prioritu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the priority"
           }
         }
       }
@@ -1221,6 +1433,38 @@
         }
       }
     },
+    "Clear": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
+    "Clear Filters": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit filtry"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Filters"
+          }
+        }
+      }
+    },
     "Client": {
       "localizations": {
         "cs": {
@@ -1377,6 +1621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Collapse"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sbaleno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
           }
         }
       }
@@ -1653,6 +1913,22 @@
         }
       }
     },
+    "Date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date"
+          }
+        }
+      }
+    },
     "Definition of the View": {
       "localizations": {
         "cs": {
@@ -1809,6 +2085,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit Definition…"
+          }
+        }
+      }
+    },
+    "Edit Text": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upravit text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Text"
           }
         }
       }
@@ -2001,6 +2293,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Expand"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozbaleno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
           }
         }
       }
@@ -2869,6 +3177,22 @@
         }
       }
     },
+    "Look back": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Za poslední"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look back"
+          }
+        }
+      }
+    },
     "Looking for links…": {
       "localizations": {
         "cs": {
@@ -2913,6 +3237,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted."
+          }
+        }
+      }
+    },
+    "Mark as Cancelled": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Označit jako zrušený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as Cancelled"
+          }
+        }
+      }
+    },
+    "Mark as Done": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Označit jako hotový"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as Done"
+          }
+        }
+      }
+    },
+    "Mark as In Progress": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Označit jako rozpracovaný"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as In Progress"
+          }
+        }
+      }
+    },
+    "Mark as Open": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Označit jako otevřený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as Open"
           }
         }
       }
@@ -3445,6 +3833,70 @@
         }
       }
     },
+    "Next Week": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příští týden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Week"
+          }
+        }
+      }
+    },
+    "No Date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Date"
+          }
+        }
+      }
+    },
+    "No Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez priority"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Priority"
+          }
+        }
+      }
+    },
+    "No Time": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez času"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Time"
+          }
+        }
+      }
+    },
     "No cards": {
       "localizations": {
         "cs": {
@@ -3733,6 +4185,38 @@
         }
       }
     },
+    "No tasks here": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tasks here"
+          }
+        }
+      }
+    },
+    "No tasks match the filters": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrům neodpovídá žádný úkol"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tasks match the filters"
+          }
+        }
+      }
+    },
     "No templates in the Templates folder": {
       "localizations": {
         "cs": {
@@ -3825,6 +4309,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notes"
+          }
+        }
+      }
+    },
+    "Nothing is burning today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnes nic nehoří"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is burning today"
           }
         }
       }
@@ -4069,6 +4569,22 @@
         }
       }
     },
+    "Open note %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít poznámku %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open note %@"
+          }
+        }
+      }
+    },
     "Open note by name…": {
       "localizations": {
         "cs": {
@@ -4097,6 +4613,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open the daily note"
+          }
+        }
+      }
+    },
+    "Open the note on the line of the task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít poznámku na řádku úkolu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the note on the line of the task"
           }
         }
       }
@@ -4389,6 +4921,22 @@
         }
       }
     },
+    "Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Priority"
+          }
+        }
+      }
+    },
     "Projects, Archive/2024": {
       "localizations": {
         "cs": {
@@ -4673,6 +5221,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove Credentials…"
+          }
+        }
+      }
+    },
+    "Remove Date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat termín"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Date"
           }
         }
       }
@@ -5253,6 +5817,38 @@
         }
       }
     },
+    "Set": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set"
+          }
+        }
+      }
+    },
+    "Set a due date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavit termín"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a due date"
+          }
+        }
+      }
+    },
     "Settings…": {
       "localizations": {
         "cs": {
@@ -5685,6 +6281,22 @@
         }
       }
     },
+    "Subtasks done": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hotové podúkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtasks done"
+          }
+        }
+      }
+    },
     "Sync Conflicts": {
       "localizations": {
         "cs": {
@@ -5937,6 +6549,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tabs"
+          }
+        }
+      }
+    },
+    "Tag": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        }
+      }
+    },
+    "Task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task"
+          }
+        }
+      }
+    },
+    "Task cancelled": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol zrušený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task cancelled"
+          }
+        }
+      }
+    },
+    "Task done": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol hotový"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task done"
+          }
+        }
+      }
+    },
+    "Task in progress": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol rozpracovaný"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task in progress"
+          }
+        }
+      }
+    },
+    "Task open": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol otevřený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task open"
           }
         }
       }
@@ -6661,6 +7369,38 @@
         }
       }
     },
+    "The note cannot be written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do poznámky nejde zapisovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note cannot be written."
+          }
+        }
+      }
+    },
+    "The note changed in the meantime. The view was read again, try the change once more.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se mezitím změnila. Pohled se načetl znovu, zkuste změnu zopakovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note changed in the meantime. The view was read again, try the change once more."
+          }
+        }
+      }
+    },
     "The note changed on disk": {
       "localizations": {
         "cs": {
@@ -7301,6 +8041,22 @@
         }
       }
     },
+    "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuhle změnu nejde provést. Text nesmí obsahovat datum, prioritu ani opakování, ty se mění ve vlastních polích."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields."
+          }
+        }
+      }
+    },
     "This is not a value of the type of the column.": {
       "localizations": {
         "cs": {
@@ -7409,6 +8165,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This view cannot be read by this version of Note62."
+          }
+        }
+      }
+    },
+    "Time": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čas"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time"
           }
         }
       }

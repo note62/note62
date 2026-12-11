@@ -23,6 +23,7 @@ extension VaultSession {
     /// the clock changes or the app comes back: the views are relative to today). `now` is for tests.
     public func refreshTaskCounts(now: Date = Date()) {
         guard let index, let context = TaskViewContext(now: now, timeZone: .current) else { return }
+        refreshTaskTags(now: now)
         Task { [weak self] in
             async let today = index.tasks(TaskQuery(view: .today), context: context)
             async let overdue = index.tasks(TaskQuery(view: .overdue), context: context)

@@ -53,12 +53,12 @@ Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem 
 Stav okna a stromu drží view modely v `SharedUI` (`AppModel`: vault a seznam vaultů, `VaultSession`: strom, rozbalení, výběr, otevřená poznámka, reakce na `VaultWatcher`). Sken a čtení souborů běží mimo hlavní vlákno, strom se zobrazuje jako plochý seznam viditelných řádků (rozbalují se jen otevřené složky), takže vault s 10 000 poznámkami nezasekne okno. Strom ukazuje složky a poznámky `.md`; ostatní soubory a ignorované položky (`.trash`, `.note62`, `ignore` v `settings.json`) ne. Řazení: složky první, potom názvy podle přirozeného pořadí (`2` před `10`).
 
 1. Výběr vaultu (menu s vaulty, „Otevřít složku…“, „Nový vault…“).
-2. Pohledy na úkoly s počty: Dnes, Po termínu, Rozpracované, Nadcházející. Počty jsou z indexu úkolů (`VaultSession.taskCounts`, dotazy `today` / `overdue` / `in-progress` / `upcoming` z [07](07-ukoly.md); „Dnes“ počítá jen úkoly s dnešním termínem). Pohledy úkolů zatím v aplikaci nejsou, řádky počty jen ukazují.
+2. Pohledy na úkoly: Dnes, Po termínu, Rozpracované, Nadcházející (s počty), Bez termínu a Hotové. Počty jsou z indexu úkolů (`VaultSession.taskCounts`, dotazy `today` / `overdue` / `in-progress` / `upcoming` z [07](07-ukoly.md); „Dnes“ počítá jen úkoly s dnešním termínem, pohled Dnes ale ukazuje i ty po termínu). Pod nimi je sbalitelné „Podle tagu“ s tagy otevřených úkolů a počty (`VaultSession.taskTags`). Klik na řádek ukáže pohled ve středním sloupci místo poznámky (`VaultSession.taskView`, `TaskViewModel`); otevření poznámky se k poznámce vrátí. Pohled drží filtry složka, tag a priorita (u pohledu Hotové i 7 / 30 dní), vyhodnocuje se znovu při změně indexu a dne. Úkol se upravuje přímo v řádku: kroužek přepíná stav (kontextové menu nabídne všechny), dvojklik na text ho upraví, chip termínu otevře popover (Dnes, Zítra, Příští týden, Bez času, kalendář a čas), priorita je menu, název poznámky otevře poznámku na řádku úkolu. Zamčené poznámky se v pohledech nezobrazují.
 3. Kalendář denních poznámek (sbalitelný).
 4. Oblíbené (připnuté poznámky a složky).
 5. Strom složek. Přetažení = přesun s úpravou odkazů. Kontextové menu: nová poznámka, nová složka, přejmenovat, zobrazit ve Finderu, kopírovat odkaz, přesunout do koše.
 6. Pohledy: uložené tabulky, kanbany a kalendář úkolů ([18](18-pohledy.md)).
-7. Tagy (sbalitelné), klik otevře pohled podle tagu.
+7. Tagy poznámek (sbalitelné); pohled podle tagu úkolů je v sekci pohledů (2).
 8. Dole: Nová poznámka (⌘N), Nastavení.
 
 ### Pravý panel

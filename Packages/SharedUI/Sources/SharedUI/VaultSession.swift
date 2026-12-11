@@ -100,7 +100,9 @@ public final class VaultSession {
     /// Selected sidebar item (a folder or a note).
     public internal(set) var selection: String?
     /// The attachment (an image or a PDF) shown in the middle column instead of the note; `nil` shows the note.
-    public internal(set) var openAttachmentPath: String?
+    public internal(set) var openAttachmentPath: String? {
+        didSet { if openAttachmentPath != nil { taskView = nil } }
+    }
     /// The view (table, kanban, calendar; docs/18) shown in the middle column instead of the note.
     public internal(set) var openView: ViewPanelModel?
     /// The saved views of the vault (`.note62/views`), by name.
@@ -151,6 +153,9 @@ public final class VaultSession {
     }
     /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
     public internal(set) var taskCounts = TaskViewCounts()
+    public internal(set) var taskTags: [TaskTagCount] = []
+    /// The view of tasks shown in the middle column instead of a note; `nil` shows the note.
+    public internal(set) var taskView: TaskViewModel?
     /// Grows whenever "today" may have become another day (midnight, a new time zone, a changed clock), so views
     /// that show the tasks relative to today can evaluate them again.
     public internal(set) var dayRevision = 0
@@ -427,6 +432,7 @@ public final class VaultSession {
     func startOpening(_ path: String, line: Int? = nil) {
         guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else { return }
         openAttachmentPath = nil
+        taskView = nil
         openView = nil
         if let line { pendingReveal = line > 0 ? (path, line) : nil }
         noteOpened(path)

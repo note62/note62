@@ -298,6 +298,12 @@ document.addEventListener("click", (event) => {
   }
   if (link.classList.contains("wikilink") || link.classList.contains("md-link") || link.classList.contains("embed-file")) {
     event.preventDefault();
+    // The source link of a task in a ```tasks block opens the note at the line of the task.
+    const taskLine = link.classList.contains("task-note") ? Number(link.dataset.taskLine) : NaN;
+    if (Number.isInteger(taskLine) && taskLine >= 0 && link.dataset.path) {
+      post({ type: "openNoteAtLine", path: link.dataset.path, line: taskLine });
+      return;
+    }
     post({
       type: "openNote",
       target: link.dataset.target || "",

@@ -190,6 +190,8 @@ describe("tasks", () => {
     expect(h).toContain("chip-repeat");
     expect(h).toMatch(/<button type="button" class="task-circle" data-state="progress"/);
     expect(h).toContain('class="wikilink task-note"');
+    // the source link carries the line of the task, so the note opens there
+    expect(h).toContain('data-task-line="4"');
   });
   it("tasks block shows the error of the query and an empty list", () => {
     expect(render("```tasks\nfoo: 1\n```\n", { taskViews: { "foo: 1": { error: "unknown key" } }, labels: { tasksError: "Chyba" } })).toContain("Chyba: unknown key");
