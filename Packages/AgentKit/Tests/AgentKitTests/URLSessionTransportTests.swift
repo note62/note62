@@ -134,7 +134,7 @@ struct URLSessionTransportTests {
 
         #expect(head.statusCode == 307)
         #expect(origin.requests.count == 1)
-        #expect(origin.requests.first?.contains("x-api-key: secret-key") == true)
+        #expect(origin.requests.first?.lowercased().contains("x-api-key: secret-key") == true)
         #expect(target.requests.isEmpty)
     }
 
