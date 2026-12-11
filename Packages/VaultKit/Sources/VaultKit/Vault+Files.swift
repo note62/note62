@@ -18,6 +18,20 @@ enum AtomicFile {
     ///
     /// - Parameter path: the path shown in errors (and used by the test hooks).
     static func write(_ data: Data, inDirectory directory: Int32, name: String, path: String) throws {
+        let temporaryName = try stageReplacement(data, inDirectory: directory, name: name, path: path)
+        guard renameat(directory, temporaryName, directory, name) == 0 else {
+            let failure = posixError()
+            unlinkat(directory, temporaryName, 0)
+            throw VaultError.io(path, failure)
+        }
+        _ = fsync(directory)  // make the rename itself durable (best effort)
+    }
+
+    /// Writes `data` to a new temporary file next to `name` (complete, `fsync`ed, with the metadata of the file it
+    /// is going to replace) and returns its name inside `directory`. On a failure the temporary file is removed.
+    static func stageReplacement(
+        _ data: Data, inDirectory directory: Int32, name: String, path: String
+    ) throws -> String {
         let temporaryName = TemporaryFile.prefix + UUID().uuidString
         do {
             var existing = stat()
@@ -45,8 +59,7 @@ enum AtomicFile {
                 _ = fchown(descriptor, existing.st_uid, existing.st_gid)  // needs privileges for the owner; best effort
                 guard fchmod(descriptor, existing.st_mode & 0o7777) == 0 else { throw posixError() }
             }
-            guard renameat(directory, temporaryName, directory, name) == 0 else { throw posixError() }
-            _ = fsync(directory)  // make the rename itself durable (best effort)
+            return temporaryName
         } catch let error as VaultError {
             unlinkat(directory, temporaryName, 0)
             throw error
@@ -116,7 +129,7 @@ enum AtomicFile {
         try writeAll(data, to: descriptor, path: url.path)
     }
 
-    private static func posixError() -> NSError {
+    static func posixError() -> NSError {
         NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
 
@@ -450,6 +463,33 @@ extension Vault {
         defer { close(directory) }
         try AtomicFile.write(
             Data(text.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
+    }
+
+    /// Replaces the content of an existing note atomically with exactly this text (like
+    /// ``replaceNote(_:at:)``, nothing is normalized), but only while the note still has the content the caller
+    /// saw: `expected` is compared with the file as ``readNote(at:maxBytes:)`` returns it, after
+    /// ``NoteText/normalized(_:)`` on both sides (line endings and the final newline do not count as a change).
+    ///
+    /// The check is not a separate step in front of the write: the new file is exchanged with the note in one
+    /// atomic step and what was replaced is checked afterwards; on a difference it is put back. A concurrent
+    /// change therefore never gets overwritten. On file systems without an exchange a window of microseconds
+    /// between the last check and the rename remains (docs/01).
+    /// - Throws: ``VaultError/conflict(_:)`` when the note differs from `expected` or was removed meanwhile,
+    ///   ``VaultError/notFound(_:)`` when it does not exist, ``VaultError/symbolicLink(_:)``,
+    ///   ``VaultError/invalidPath(_:)``.
+    public func replaceNote(_ text: String, at path: String, ifUnchangedFrom expected: String) throws {
+        let url = try url(for: path)
+        let parts = try VaultPath.validatedComponents(path)
+        let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
+        defer { close(directory) }
+        let wantedBytes = Array(NoteText.normalized(expected).utf8)
+        let target = AtomicFile.ReplaceTarget(
+            directory: directory, name: parts[parts.count - 1], path: path, hookKey: url.path)
+        try AtomicFile.replaceIfUnchanged(
+            Data(text.utf8), in: target,
+            // Compared by bytes: `String ==` treats canonically equivalent text (NFC and NFD) as equal and would
+            // hide a change that only recomposes characters.
+            matches: { data in NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes })
     }
 
     /// Creates a folder (and missing parents). Succeeds when it already exists.

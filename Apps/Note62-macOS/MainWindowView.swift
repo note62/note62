@@ -283,6 +283,23 @@ struct MainWindowView: View {
         return modes + themes
     }
 
+    /// A command for each kind of new view and one for each saved view (docs/18).
+    private var viewCommands: [PaletteCommand] {
+        let new = NewViewKind.allCases.map { kind in
+            PaletteCommand(id: "newView." + kind.rawValue, title: ViewText.title(of: kind)) {
+                session.openNewView(kind)
+            }
+        }
+        let saved = session.savedViews.map { item in
+            PaletteCommand(
+                id: "view." + item.name, title: String(localized: "View: \(item.name)"), isEnabled: item.isReadable
+            ) {
+                session.openSavedView(item.name)
+            }
+        }
+        return new + saved
+    }
+
     private static func modeTitle(_ mode: AppearanceMode) -> String {
         switch mode {
         case .system: String(localized: "Appearance: Follow System")
@@ -394,7 +411,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
             },
-        ] + themeCommands + [
+        ] + themeCommands + viewCommands + [
             PaletteCommand(
                 id: "agentPanel",
                 title: agentPanelVisible && inspectorTab == .agent

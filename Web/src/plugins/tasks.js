@@ -153,7 +153,7 @@ function renderTaskItem(it, labels, refKey, index) {
   if (it.repeat) html += ` <span class="chip chip-repeat">${esc(it.repeat)}</span>`;
   if (typeof it.subtasks === "string" && it.subtasks) html += ` <span class="chip chip-subtasks">${esc(it.subtasks)}</span>`;
   if (editable) {
-    html += ` <a class="wikilink task-note" href="${esc(vaultURL(it.path))}" data-target="${esc(it.path)}" data-path="${esc(it.path)}" data-fragment="">${esc(it.note || it.path)}</a>`;
+    html += ` <a class="wikilink task-note" href="${esc(vaultURL(it.path))}" data-target="${esc(it.path)}" data-path="${esc(it.path)}" data-fragment="" data-task-line="${it.line}">${esc(it.note || it.path)}</a>`;
   }
   return html + "</li>";
 }

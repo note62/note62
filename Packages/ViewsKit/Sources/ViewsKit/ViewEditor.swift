@@ -2,7 +2,8 @@ import Foundation
 import VaultKit
 
 /// Writes the edits of a view into the notes of a vault (docs/18). Every note is read, changed as text and written
-/// back atomically with ``Vault/writeNote(_:to:)``; a note that does not change is not written.
+/// back atomically with ``Vault/replaceNote(_:at:ifUnchangedFrom:)``, which writes only while the note is still the
+/// text that was read (otherwise ``VaultError/conflict(_:)``); a note that does not change is not written.
 ///
 /// What `VaultKit` stores is normalized (UTF-8 without BOM, `\n`, one final newline, docs/01): a note that is
 /// stored differently is normalized by the first edit, everything else in it stays as it was.
@@ -30,7 +31,7 @@ public struct ViewEditor: Sendable {
         let original = try vault.readNote(at: edit.notePath)
         let updated = try Self.apply(edit, to: original)
         guard updated != original else { return false }
-        try vault.writeNote(updated, to: edit.notePath)
+        try vault.replaceNote(NoteText.normalized(updated), at: edit.notePath, ifUnchangedFrom: original)
         return true
     }
 
@@ -66,7 +67,7 @@ public struct ViewEditor: Sendable {
             }
             guard text != original else { continue }
             do {
-                try vault.writeNote(text, to: path)
+                try vault.replaceNote(NoteText.normalized(text), at: path, ifUnchangedFrom: original)
             } catch {
                 for position in positions {
                     if case .success = outcomes[position] { outcomes[position] = .failure(error) }

@@ -190,7 +190,8 @@ extension VaultSession {
             // A BOM is not part of the text that `readNote` returns, but it is kept in the file.
             let bytes = (try? vault.url(for: source)).flatMap { try? Data(contentsOf: $0) }
             let bom = bytes?.starts(with: [0xEF, 0xBB, 0xBF]) == true
-            return (try? vault.replaceNote((bom ? "\u{FEFF}" : "") + updated, at: source)) != nil
+            // Only while the note is still the text the mention was found in.
+            return (try? vault.replaceNote((bom ? "\u{FEFF}" : "") + updated, at: source, ifUnchangedFrom: text)) != nil
         }.value
         if done {
             await handle([.changed(source)])

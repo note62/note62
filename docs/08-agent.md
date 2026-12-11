@@ -43,7 +43,7 @@ Implementace je v `Packages/AgentKit/Sources/AgentKit/ACP`, bez UI, na macOS, iO
 
 Rozhodnuto: MCP server je **jen lokální** (v aplikaci a v `note62d`), bez cloudového či vzdáleného prostředníka.
 
-Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, stdio přes pomocný binár nebo lokální HTTP). Dává agentovi nástroje, které Markdown soubory samy neumí:
+Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, lokální HTTP s tokenem, viz „MCP server v aplikaci“ níže). Dává agentovi nástroje, které Markdown soubory samy neumí:
 
 | Nástroj | Co dělá |
 | --- | --- |
@@ -65,6 +65,19 @@ Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, st
 
 Díky tomu agent nemusí procházet celý vault a úkoly mění správně (doplní `done:`, opakování).
 
+### MCP server v aplikaci (Mac, F7-4)
+
+Implementace: `MCPKit` (`LocalMCPServer`, `MCPHTTPEndpoint`, `LoopbackHTTPListener`, `MCPToken`) a `McpServerModel` v `SharedUI`; v aplikaci je jen UI (Nastavení › Agent).
+
+- **Transport: lokální HTTP na `127.0.0.1`, ne pomocný binár.** Stejné řešení funguje v přímé verzi i v sandboxu Mac App Store. Pomocný binár pro stdio by musel najít běžící aplikaci (socket nebo XPC) a podle [ADR 0004](adr/0004-sandbox-agent.md) nejde v bundlu s `inherit` spustit z agenta mimo sandbox (pád pod nesandboxovaným rodičem), takže by stejně potřeboval lokální spojení do aplikace. HTTP je tedy kratší cesta bez dalšího binárního targetu a podpisů. Sandbox potřebuje entitlement `com.apple.security.network.server`.
+- **Jen z tohoto stroje:** socket je svázaný přímo s `127.0.0.1` (ne `0.0.0.0`), takže ho jiný stroj nedosáhne. Navíc se kontroluje hlavička `Host` (jen `127.0.0.1:<port>` a `localhost:<port>`, proti DNS rebindingu) a `Origin` (cizí původ se odmítne). Server nemá TLS, protože provoz neopouští stroj. Limity: hlavičky 16 KiB, tělo podle `MCPLimits`, nejvýše 16 spojení a 10 s na odeslání celého požadavku (ne na jedno čtení, aby pomalý klient po bajtech spojení nedržel donekonečna, odpověď 408); `stop()` vrátí řízení až po uvolnění portu.
+- **Token:** každý požadavek nese `Authorization: Bearer <token>` (chybějící nebo špatný token = 401, porovnání v konstantním čase, před kontrolou cesty). Token je 256 bitů z generátoru systému, uložený v Keychainu (jen toto zařízení, `com.note62.mcp`), v nastavení jde vytvořit nový; staré klienty pak server odmítne.
+- **Protokol:** `POST /mcp` s jednou zprávou JSON-RPC, odpověď `application/json` (bez SSE, `GET` vrací 405). Moderní revize jsou bezstavové; starší revize (`initialize`) dostanou vlastní relaci (`Mcp-Session-Id`), takže se dva klienti nehádají o handshake. Bez otevřeného vaultu odpoví 503.
+- **Vault:** server čte přes živý `VaultIndex` okna, které bylo naposledy v popředí (a má index), ne přes vlastní kopii. Pravidla viditelnosti (vyloučené složky, zamčené poznámky, ověření proti disku) jsou v `MCPKit` beze změny. Seznam vyloučených složek je stejný jako u panelu agenta (Nastavení › Agent, `AgentSettingsModel`): `McpServerModel.follow(_:)` ho sleduje, takže změna se projeví i na běžícím serveru. Stejný vault se serveru nepředává znovu (jinak by každé přepnutí okna ukončilo relace klientů).
+- **Nastavení › Agent:** zapnutí, port (výchozí 47262, od 1024), adresa a obsluhovaný vault, konfigurace pro Claude Code (`.mcp.json`, `type: http` s hlavičkou) a Claude Desktop (přes most `mcp-remote`, protože Desktop spouští jen příkazy; neověřeno s reálným Claude Desktop), tlačítko Kopírovat, zobrazit/skrýt token, nový token.
+- **Předání agentům (ACP):** `McpServerModel.serverDescription` vrací `MCPServerDescription` (URL a token); `acpServer` je položka pro `mcpServers` v `session/new` (`type: http`, `headers`). `McpServerModel.acpServers(for:capabilities:)` vrací položku pro `ACPClient.newSession(mcpServers:)` jen když je server zapnutý, obsluhuje právě vault, na kterém agent pracuje (agent jednoho vaultu nedostane poznámky jiného okna), a agent ohlásil MCP přes HTTP. Volání z panelu agenta přibude s napojením ACP klienta na panel; zatím ho v aplikaci nikdo nevolá.
+- **Neověřeno:** běh v podepsaném sandboxu (entitlement, Keychain s data protection) a v App Store review; testy a ruční běh byly nepodepsané.
+
 ## Přímá API
 
 - Klíče v Keychainu (synchronizovaném přes iCloud Keychain, volitelně jen lokálně).
@@ -81,7 +94,7 @@ Implementace je v `Packages/AgentKit`, bez UI, na macOS, iOS i Linuxu:
 - **Klíč** se čte přes protokol `SecretStore` při každém požadavku (Keychain jen na Apple, v testech paměť). Nikdy se neloguje a z textů chyb se maže. Endpoint musí být HTTPS (výjimka: loopback pro lokální proxy); přesměrování se nenásleduje, klíč neopustí nastavený endpoint.
 - **Smyčka** `AgentSession`: limity `AgentLimits` (kola nástrojů, velikost kontextu, velikost výsledku nástroje a příloh, výstupní tokeny), zrušení zrušením čtecího tasku nebo `cancel()`. Tah, který selže nebo se zruší, vrátí historii do stavu před ním; `reset()` za běhu tah zruší a nic z něj do nové konverzace nepřejde; druhé `send` za běhu tahu skončí `turnInProgress` a zrušení běžícího tahu neovlivní.
 - **Nástroje** `read_note`, `search_notes`, `list_tasks` čtou přes `Vault.readNote` a `VaultIndex`. `propose_edit` (nahrazení jedinečného úseku) a `create_note` jen vytvoří `EditProposal` s diffem. Výsledek nástroje nad limit `maxToolResultCharacters` se neořezává, model dostane chybu s pokynem žádat méně (ořezaný JSON by byl neúplný a pokračování by ukazovalo za neviděný text). `read_note` vrací příliš dlouhý řádek po kusech (`start_character`, `nextStartCharacter`). Výsledky hledání a úkolů se před vrácením ověří proti disku (poznámka, která se právě zamkla nebo smazala, se z cache neservíruje).
-- **Aplikace návrhu** (`ProposalStore.approve`) po schválení zapíše atomicky přes `Vault.writeNote`, a jen když je soubor stále takový, jaký návrh viděl (u nové poznámky když neexistuje); jinak `conflict` a nic se nezapíše. Nová poznámka se publikuje bez přepsání (`Vault.createFile`). U úpravy existující poznámky zůstává mezi kontrolou a zápisem malé okno, protože `Vault.writeNote` soubor nahrazuje; uzavřít ho půjde podmíněným nahrazením ve VaultKitu. Před zápisem se znovu ověří, že cesta není zamčená, ignorovaná ani vyloučená.
+- **Aplikace návrhu** (`ProposalStore.approve`) po schválení zapíše atomicky, a jen když je soubor stále takový, jaký návrh viděl (u nové poznámky když neexistuje); jinak `conflict` a nic se nezapíše. Úprava existující poznámky jde přes `Vault.replaceNote(_:at:ifUnchangedFrom:)`, který kontrolu provede v okamžiku nahrazení (výměna souborů, ne kontrola před zápisem; viz [01](01-architektura.md)), takže souběžná změna mezi první kontrolou a zápisem skončí konfliktem a nic se nepřepíše. Nová poznámka se publikuje bez přepsání (`Vault.createFile`). Zbytkové riziko je popsané v 01 (souborové systémy bez výměny, zápis do starého otevřeného souboru). Před zápisem se znovu ověří, že cesta není zamčená, ignorovaná ani vyloučená.
 - **Soukromí:** zamčené poznámky (`*.md.n62lock`), ignorované cesty, `.note62/` a složky vyloučené z agenta jsou pro agenta nevidět (složky se porovnávají bez ohledu na velikost písmen, i na citlivém svazku): nástroje je nevrací, kontext (aktuální poznámka, výběr, přílohy) je vynechá a oznámí událostí `contextSkipped`.
 
 ## AI v zařízení

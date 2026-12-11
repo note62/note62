@@ -3,7 +3,6 @@ import Foundation
 import IndexKit
 import PreviewKit
 import TasksKit
-import VaultKit
 import ViewsKit
 
 /// The words of the task views that the package cannot localize itself (the app passes localized ones).
@@ -145,24 +144,12 @@ extension VaultSession {
     /// done (with `done:`, a recurring task also gets its next occurrence), done or cancelled becomes open. The
     /// change is made on the line the view saw (`source`); when the note changed meanwhile and the line cannot be
     /// found again unambiguously, nothing is written. The open note changes in its editor (one edit that can be
-    /// undone, saved as usual; so does a note closed with a failed write), any other note is written through the vault. Returns whether anything changed.
+    /// undone, saved as usual), any other note is written through the vault. Returns whether anything changed.
     /// - Throws: ``ViewEditError``, or a `VaultError`.
     @discardableResult
     public func toggleTask(inNote path: String, line: Int, source: String, now: Date = Date()) throws -> Bool {
         guard let item = TaskItem.parse(line: source), let today = TaskDate(now, in: .current) else { return false }
         let target: TaskState = item.state == .open || item.state == .inProgress ? .done : .open
-        let edit = ViewEdit.updateTask(
-            notePath: path, line: line, expectedSource: source, change: .setState(target, today: today))
-        // A note closed with a failed write keeps its editor and retries; it holds the newest text, so the change
-        // goes through it too (a direct write would be overwritten by the retry).
-        let key = VaultPath.normalized(path)
-        let editors = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
-            .filter { VaultPath.normalized($0.path) == key }
-        if let open = editors.first {
-            let updated = try ViewEditor.apply(edit, to: open.editor.text)
-            if updated == open.editor.text { return false }
-            if open.editor.applyTextChange(to: updated) { return true }
-        }
-        return try ViewEditor(vault: vault).apply(edit)
+        return try editTask(inNote: path, line: line, source: source, change: .setState(target, today: today))
     }
 }
