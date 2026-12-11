@@ -125,8 +125,10 @@ public actor SyncEngine {
         expireResolvedConflicts()
         var keep = Set(state.entries.values.map(\.hash))
         for conflict in state.conflicts { keep.formUnion(conflict.contentHashes) }
-        try await storage.pruneBaseContent(keeping: keep)
+        // The state first: the saved (older) state still refers to base contents, so they must outlive it until
+        // the new one is saved, or a crash in between would leave entries without their base for a merge.
         try await storage.saveState(state)
+        try await storage.pruneBaseContent(keeping: keep)
     }
 
     // MARK: Observation

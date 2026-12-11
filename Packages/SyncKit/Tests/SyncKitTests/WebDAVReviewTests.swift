@@ -149,4 +149,28 @@ private final class RedirectingTransport: WebDAVTransport, @unchecked Sendable {
         let resources = try WebDAVMultistatus.parse(Data(xml.utf8))
         #expect(resources.map(\.failureStatus) == [403, 403, nil])
     }
+
+    @Test func downloadWithoutETagInTheAnswerLeavesTheStatVersionUntrusted() async throws {
+        let server = FakeWebDAVServer()
+        let transport = StrippingTransport(server)
+        let adapter = try await adapter(transport)
+        _ = try await adapter.write("a.md", data: Data("AAAA".utf8), condition: .createOnly)
+        transport.stripETagOfGET = true
+        let file = try await adapter.read("a.md")
+        #expect(file.data == Data("AAAA".utf8))
+        #expect(file.info.isRacy)  // the version came from another request, the next run checks the content
+    }
+}
+
+/// Removes the `ETag` from `GET` answers.
+private final class StrippingTransport: WebDAVTransport, @unchecked Sendable {
+    let server: FakeWebDAVServer
+    var stripETagOfGET = false
+    init(_ server: FakeWebDAVServer) { self.server = server }
+
+    func send(_ request: WebDAVRequest) async throws -> WebDAVResponse {
+        var response = try await server.send(request)
+        if request.method == "GET", stripETagOfGET { response.headers["etag"] = nil }
+        return response
+    }
 }

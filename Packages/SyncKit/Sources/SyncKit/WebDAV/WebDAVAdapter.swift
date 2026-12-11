@@ -109,7 +109,9 @@ public actor WebDAVAdapter: SyncAdapter {
                 throw SyncAdapterError.server("GET: file changed while downloading")
             }
             version = current.version
-            statRacy = current.isRacy
+            // A separate request: the file may have been replaced since the download, even by the same size.
+            // The version stays untrusted (racy), so the next run reads the content before relying on it.
+            statRacy = true
         }
         var racy = false
         if let version {

@@ -200,6 +200,10 @@ extension SyncEngine {
             return .retry
         }
         try await history.preserve(path: path, data: data, reason: .deletedByRemote)
+        // The history may take a while: a save in the meantime is a change, and a change beats a deletion.
+        guard let again = try? await local.read(localName(path)), ContentHash.sha256Hex(again) == hash else {
+            return .retry
+        }
         do {
             try await local.trash(localName(path))
         } catch {

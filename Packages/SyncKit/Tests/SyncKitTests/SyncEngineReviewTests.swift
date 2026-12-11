@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VaultKit
 
 @testable import SyncKit
 
@@ -174,5 +175,85 @@ private actor ScalarStrictLocalStore: SyncLocalStore {
         #expect(report.downloaded == ["caf\u{E9}.md"])
         #expect(await store.text(decomposed) == "three\n")
         #expect(await store.spellings().count == 1)  // replaced in place, no second spelling next to it
+    }
+
+    // MARK: Incomplete scans and edits during preservation
+
+    @Test func unreadableFolderIsAnErrorNotAMassDeletion() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("scan-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let sub = directory.appendingPathComponent("Sub")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sub.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = VaultLocalStore(vault: try Vault.open(at: directory))
+        #expect(try await store.write(Data("a\n".utf8), to: "Sub/a.md", expectedHash: nil))
+        let engine = SyncEngine(
+            local: store, adapter: InMemorySyncAdapter(server: server), storage: InMemoryStateStorage(),
+            options: SyncOptions(deviceName: "Mac"), clock: { [clock] in clock.now })
+        try await engine.sync()
+        #expect(await server.text("Sub/a.md") == "a\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sub.path)
+        await #expect(throws: LocalScanError.incomplete(unreadable: ["Sub"])) { try await engine.sync() }
+        #expect(await server.text("Sub/a.md") == "a\n")
+    }
+
+    @Test func fileSavedWhileTheDeletionIsBeingPreservedIsUploadedNotTrashed() async throws {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.edit("a.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await phone.local.remove("a.md")
+        try await phone.sync()  // deleted on the server
+
+        struct EditingHistory: SyncHistory {
+            let local: InMemoryLocalStore
+            func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws {
+                await local.put(path, "edited meanwhile\n")
+            }
+        }
+        let engine = SyncEngine(
+            local: mac.local, adapter: InMemorySyncAdapter(server: server), storage: mac.storage,
+            history: EditingHistory(local: mac.local), options: SyncOptions(deviceName: "Mac"),
+            clock: { [clock] in clock.now })
+        clock.advance(by: 10)
+        let report = try await engine.sync()
+        #expect(report.deletedLocal.isEmpty)
+        #expect(await mac.local.trashed.isEmpty)
+        #expect(await server.text("a.md") == "edited meanwhile\n")
+    }
+
+    @Test func stateIsSavedBeforeBaseContentsAreNotNeededAnymore() async throws {
+        actor Log {
+            var calls: [String] = []
+            func add(_ call: String) { calls.append(call) }
+        }
+        struct RecordingStorage: SyncStateStorage {
+            let inner = InMemoryStateStorage()
+            let log: Log
+            func loadState() async throws -> SyncState? { try await inner.loadState() }
+            func saveState(_ state: SyncState) async throws {
+                await log.add("save")
+                try await inner.saveState(state)
+            }
+            func baseContent(hash: String) async throws -> Data? { try await inner.baseContent(hash: hash) }
+            func saveBaseContent(_ data: Data, hash: String) async throws {
+                try await inner.saveBaseContent(data, hash: hash)
+            }
+            func pruneBaseContent(keeping hashes: Set<String>) async throws {
+                await log.add("prune")
+                try await inner.pruneBaseContent(keeping: hashes)
+            }
+        }
+        let log = Log()
+        let local = InMemoryLocalStore(clock: clock)
+        await local.put("a.md", "a\n")
+        let engine = SyncEngine(
+            local: local, adapter: InMemorySyncAdapter(server: server), storage: RecordingStorage(log: log),
+            options: SyncOptions(deviceName: "Mac"), clock: { [clock] in clock.now })
+        try await engine.sync()
+        #expect(await log.calls.suffix(2) == ["save", "prune"])
     }
 }

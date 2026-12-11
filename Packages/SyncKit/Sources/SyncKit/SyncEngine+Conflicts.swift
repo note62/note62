@@ -175,6 +175,10 @@ extension SyncEngine {
     private func trashCopy(_ conflict: SyncConflict) async throws {
         guard let copy = try await current(conflict.copyPath) else { return }
         try await history.preserve(path: conflict.copyPath, data: copy, reason: .beforeConflictResolution)
+        // Edited while it was being preserved: the edit must not end in the trash unseen.
+        guard try await current(conflict.copyPath).map(ContentHash.sha256Hex) == ContentHash.sha256Hex(copy) else {
+            throw ConflictError.changedMeanwhile(conflict.copyPath)
+        }
         try await local.trash(conflict.copyPath)
     }
 

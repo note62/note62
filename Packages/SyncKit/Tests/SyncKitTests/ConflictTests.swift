@@ -225,4 +225,24 @@ import Testing
         #expect(found.baseHash == nil)
         #expect(try await phone.engine.detail(of: found.id).base == nil)
     }
+
+    @Test func copyEditedWhileItIsBeingPreservedIsNotTrashed() async throws {
+        let fixture = try await conflict()
+        let (phone, found) = (fixture.phone, fixture.conflict)
+        struct EditingHistory: SyncHistory {
+            let local: InMemoryLocalStore
+            func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws {
+                await local.put(path, "edited meanwhile\n")
+            }
+        }
+        let engine = SyncEngine(
+            local: phone.local, adapter: InMemorySyncAdapter(server: server), storage: phone.storage,
+            history: EditingHistory(local: phone.local), options: SyncOptions(deviceName: "Phone"),
+            clock: { [clock] in clock.now })
+        await #expect(throws: ConflictError.changedMeanwhile(found.copyPath)) {
+            try await engine.resolve(found.id, with: .keepMine)
+        }
+        #expect(await phone.local.text(found.copyPath) == "edited meanwhile\n")
+        #expect(await phone.local.trashed.isEmpty)
+    }
 }

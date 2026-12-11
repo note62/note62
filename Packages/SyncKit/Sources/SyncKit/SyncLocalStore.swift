@@ -15,6 +15,11 @@ public struct LocalFileInfo: Sendable, Equatable {
     }
 }
 
+/// The local scan could not read everything, so it does not say which files exist.
+public enum LocalScanError: Error, Equatable, Sendable {
+    case incomplete(unreadable: [String])
+}
+
 /// The engine's view of the local files. The engine never touches the file system directly: the app uses
 /// ``VaultLocalStore``, tests use ``InMemoryLocalStore``.
 public protocol SyncLocalStore: Sendable {
@@ -45,6 +50,10 @@ public struct VaultLocalStore: SyncLocalStore {
 
     public func scan() async throws -> [LocalFileInfo] {
         let tree = try vault.scan()
+        // A folder or file the walk could not read is missing from the result, not deleted: a scan that is not
+        // complete must not reach the engine, or it would delete the unreadable files on the server.
+        let unreadable = tree.issues.filter { $0.kind == .unreadable }.map(\.path)
+        if !unreadable.isEmpty { throw LocalScanError.incomplete(unreadable: unreadable.sorted()) }
         return tree.files.map {
             LocalFileInfo(path: $0.path, size: $0.size, modified: $0.modified?.timeIntervalSince1970 ?? 0)
         }
