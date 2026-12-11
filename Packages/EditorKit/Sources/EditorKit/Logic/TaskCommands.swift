@@ -157,22 +157,8 @@ extension EditorCommands {
             // the line `TasksKit` found is the one of the editor (the two split lines the same way)
             TaskItem.parseAll(in: text as String).first(where: { $0.lineNumber == number })?.source == line
         else { return nil }
-        let new = completion.text as NSString
-        let limit = min(text.length, new.length)
-        var head = 0
-        while head < limit, text.character(at: head) == new.character(at: head) { head += 1 }
-        var tail = 0
-        while tail < limit - head, text.character(at: text.length - 1 - tail) == new.character(at: new.length - 1 - tail) {
-            tail += 1
-        }
-        // Do not cut a surrogate pair in the middle.
-        func isLow(_ unit: unichar) -> Bool { (0xDC00...0xDFFF).contains(unit) }
-        if head < new.length, head > 0, isLow(new.character(at: head)) { head -= 1 }
-        if tail > 0, tail < new.length, isLow(new.character(at: new.length - tail)) { tail -= 1 }
-        let range = NSRange(location: head, length: text.length - head - tail)
-        let replacement = new.substring(with: NSRange(location: head, length: new.length - head - tail))
-        let caret = min(selection.location, new.length)
-        return TextEdit(range: range, replacement: replacement, selection: NSRange(location: caret, length: 0))
+        let caret = min(selection.location, (completion.text as NSString).length)
+        return TextEdit.replacing(text as String, with: completion.text, selection: NSRange(location: caret, length: 0))
     }
 
     /// The 0-based number of the line that starts at `offset`, counting `\n`, `\r\n` and `\r` like `TasksKit`.

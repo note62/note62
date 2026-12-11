@@ -41,4 +41,30 @@ private func makeSession(_ text: String) -> (EditorSession, StringBuffer) {
         #expect(!session.toggleTask(atLine: 0))
         #expect(!session.toggleTask(atLine: 99))
     }
+
+    @Test func toggleTaskOfARecurringTaskKeepsTheSeries() {
+        let (session, buffer) = makeSession("# T\n- [ ] a @2026-12-11 every day\n")
+        #expect(session.toggleTask(atLine: 1))
+        let lines = buffer.text.split(separator: "\n").map(String.init)
+        #expect(lines.count == 3)
+        #expect(lines[1].hasPrefix("- [ ] a @") && lines[1].hasSuffix(" every day"))
+        #expect(lines[2].hasPrefix("- [x] a @2026-12-11 every day done:"))
+    }
+
+    @Test func applyTextChangeReplacesOnlyWhatDiffers() {
+        let (session, buffer) = makeSession("# T\n- [ ] one\n- [ ] two\n")
+        #expect(session.applyTextChange(to: "# T\n- [x] one done:2026-12-11\n- [ ] two\n"))
+        #expect(buffer.text == "# T\n- [x] one done:2026-12-11\n- [ ] two\n")
+        #expect(!session.applyTextChange(to: buffer.text))
+        #expect(!EditorSession(text: "a").applyTextChange(to: "b"), "without a text view there is nothing to edit")
+    }
+
+    @Test func replacingKeepsSurrogatePairsWhole() {
+        let edit = TextEdit.replacing("a😀b", with: "a😁b", selection: NSRange(location: 0, length: 0))
+        #expect(edit.range == NSRange(location: 1, length: 2))
+        #expect(edit.replacement == "😁")
+        let same = TextEdit.replacing("abc", with: "abc", selection: NSRange(location: 1, length: 0))
+        #expect(same.range.length == 0 && same.replacement.isEmpty)
+        #expect(TextEdit.replacing("", with: "x", selection: NSRange(location: 1, length: 0)).replacement == "x")
+    }
 }

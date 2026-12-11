@@ -189,6 +189,18 @@ public final class EditorSession {
         return true
     }
 
+    /// Replaces the text by `updated`, which somebody else computed from the current text (a task changed in a
+    /// view, docs/07): the change is one edit of the user, so it is saved and can be undone. Returns `false`, and
+    /// changes nothing, when no text view is attached or the text is the same.
+    @discardableResult
+    public func applyTextChange(to updated: String) -> Bool {
+        guard let buffer, buffer.text != updated else { return false }
+        let caret = min(selection.location, (updated as NSString).length)
+        buffer.applyUserEdit(
+            TextEdit.replacing(buffer.text, with: updated, selection: NSRange(location: caret, length: 0)))
+        return true
+    }
+
     /// Connects the text view. A first one shows `initialText`; one that replaces another shows what the other
     /// has (the edits are not lost when the view is created again).
     public func attach(_ buffer: any EditorBuffer) {
