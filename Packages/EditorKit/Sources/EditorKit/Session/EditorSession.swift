@@ -14,12 +14,24 @@ public protocol EditorBuffer: AnyObject {
     /// `EditorSession.userDidEdit()`), keeping the selection where it was. The default replaces the text
     /// without any of that; the text views override it.
     func applyUserEdit(_ edit: TextEdit)
+    /// The same, but the selection becomes `edit.selection` (a command of the editor, such as accepting a
+    /// suggestion). The default is `applyUserEdit(_:)`.
+    func applyCommand(_ edit: TextEdit)
     /// Selects `range`, scrolls it into view and points it out. The default does nothing.
     func reveal(_ range: NSRange)
+    /// The states of the links (see `EditorSession.linkStateProvider`) may have changed: draw them again. The
+    /// default does nothing.
+    func linksDidChange()
 }
 
 extension EditorBuffer {
     public func reveal(_ range: NSRange) {}
+
+    public func linksDidChange() {}
+
+    public func applyCommand(_ edit: TextEdit) {
+        applyUserEdit(edit)
+    }
 
     public func applyUserEdit(_ edit: TextEdit) {
         replace(edit.range, with: edit.replacement)
@@ -94,6 +106,16 @@ public final class EditorSession {
     /// stores it as an attachment and answers with the link. `nil` means it was not handled (the text view then
     /// does what it always does). Without a provider the editor takes no attachments.
     public var attachmentProvider: ((EditorAttachment) -> String?)?
+    /// Opens the link that was ⌘-clicked (the second argument: in a new tab, ⌘⌥-click). Returns `false` when
+    /// the link points nowhere, so the click is left to the text view. Without it ⌘-click does nothing special.
+    public var linkOpener: ((EditorLink, Bool) -> Bool)?
+    /// Tells how a link resolves. Links that point nowhere are underlined with dashes, ambiguous ones are
+    /// orange (docs/03). Call ``linkStatesDidChange()`` when the answers change (a note was renamed).
+    public var linkStateProvider: ((EditorLink) -> EditorLinkState)?
+    /// The suggestions for the `[[` the caret is in; empty hides the list. Without it there is no list.
+    public var suggestionProvider: ((LinkCompletionContext) -> [LinkSuggestion])?
+    /// Called after a suggestion was put into the text (to create the note of a "create" suggestion).
+    public var suggestionAccepted: ((LinkSuggestion) -> Void)?
 
     /// The text the editor is opened with; the buffer gets it when it is attached for the first time.
     public private(set) var initialText: String
@@ -190,6 +212,48 @@ public final class EditorSession {
             current += 1
         }
         buffer.reveal(text.lineRange(for: NSRange(location: start, length: 0)))
+    }
+
+    // MARK: Links
+
+    /// ⌘-click at the insertion point `index`: opens the link there. `true` when there was a link and the app
+    /// opened it.
+    @discardableResult
+    public func openLink(at index: Int, inNewTab: Bool) -> Bool {
+        guard let opener = linkOpener else { return false }
+        let links = EditorLinks.links(in: text)
+        guard let link = EditorLinks.link(at: index, in: links) else { return false }
+        return opener(link, inNewTab)
+    }
+
+    /// The links of the text that point nowhere or are ambiguous, with their state (for the underline).
+    public func linkStates() -> [(link: EditorLink, state: EditorLinkState)] {
+        guard let provider = linkStateProvider else { return [] }
+        return EditorLinks.links(in: text).compactMap { link in
+            let state = provider(link)
+            return state == .resolved ? nil : (link, state)
+        }
+    }
+
+    /// The answers of ``linkStateProvider`` changed.
+    public func linkStatesDidChange() {
+        buffer?.linksDidChange()
+    }
+
+    /// The suggestions for the caret at `caret`, with the context they belong to; `nil` for none.
+    public func suggestions(at caret: Int) -> (context: LinkCompletionContext, suggestions: [LinkSuggestion])? {
+        guard let provider = suggestionProvider, let buffer,
+            let context = LinkCompletion.context(in: buffer.text as NSString, caret: caret)
+        else { return nil }
+        let found = provider(context)
+        return found.isEmpty ? nil : (context, found)
+    }
+
+    /// Puts a suggestion into the text like a typed edit (undoable); the caret goes behind the link.
+    public func accept(_ suggestion: LinkSuggestion, in context: LinkCompletionContext) {
+        guard let buffer else { return }
+        buffer.applyCommand(LinkCompletion.edit(accepting: suggestion, in: context))
+        suggestionAccepted?(suggestion)
     }
 
     /// The text view goes away: the session keeps its text for the next one.

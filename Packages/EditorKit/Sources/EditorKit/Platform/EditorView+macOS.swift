@@ -9,6 +9,9 @@ final class EditorTextView: NSTextView {
     var shortcutHandler: ((KeyChord) -> Bool)?
     /// Gets the insertion point index of a click; returns `true` when the click was used.
     var clickHandler: ((Int) -> Bool)?
+    /// A click with ⌘ held: gets the insertion point index and whether ⌥ is held too; returns `true` when it was
+    /// used (a link was opened).
+    var linkClickHandler: ((Int, Bool) -> Bool)?
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
     /// Takes files or an image that were pasted or dropped (at the range); returns `true` when it was used.
     var attachmentHandler: ((EditorAttachment, NSRange) -> Bool)?
@@ -46,7 +49,10 @@ final class EditorTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if clickHandler?(characterIndexForInsertion(at: point)) == true { return }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let index = characterIndexForInsertion(at: point)
+        if flags.contains(.command), linkClickHandler?(index, flags.contains(.option)) == true { return }
+        if clickHandler?(index) == true { return }
         super.mouseDown(with: event)
     }
 
@@ -112,8 +118,12 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     let scrollView = NSScrollView()
     let textView: EditorTextView
     let core: EditorCore
-    private var isApplying = false
+    var isApplying = false
     private var isProgrammatic = false
+    var popup: CompletionPopupView?
+    var completion: LinkCompletionContext?
+    var completionCheck: Task<Void, Never>?
+    var decorationTask: Task<Void, Never>?
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
         textView = EditorTextView(usingTextLayoutManager: true)
@@ -145,6 +155,9 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.clickHandler = { [weak self] index in self?.handleClick(at: index) ?? false }
         textView.horizontalInsetProvider = { [weak self] width in
             self?.core.horizontalInset(forWidth: width, minimum: 24) ?? 24
+        }
+        textView.linkClickHandler = { [weak self] index, newTab in
+            self?.core.session.openLink(at: index, inNewTab: newTab) ?? false
         }
         textView.registerForDraggedTypes([.fileURL, .png, .tiff])
         textView.attachmentHandler = { [weak self] payload, range in
@@ -232,6 +245,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     // MARK: NSTextViewDelegate
 
     func textViewDidChangeSelection(_ notification: Notification) {
+        if popup != nil { validateCompletion() }
         core.selectionDidChange(to: textView.selectedRange()) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -244,7 +258,11 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     }
 
     func textDidChange(_ notification: Notification) {
-        if !isProgrammatic { core.session.userDidEdit() }
+        if !isProgrammatic {
+            core.session.userDidEdit()
+            scheduleCompletionCheck()
+        }
+        scheduleLinkDecoration()
     }
 
     func textView(
@@ -259,6 +277,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     }
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if popup != nil, handleCompletionCommand(commandSelector) { return true }
         switch commandSelector {
         case #selector(NSResponder.insertNewline(_:)): return run(.newline)
         case #selector(NSResponder.insertTab(_:)): return run(.indent)
@@ -291,11 +310,21 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     }
 
     func load(_ text: String) {
+        hideCompletion()
+        scheduleLinkDecoration()
         isProgrammatic = true
         core.highlight.load(text)
         isProgrammatic = false
         textView.undoManager?.removeAllActions()
         textView.setSelectedRange(NSRange(location: 0, length: 0))
+    }
+
+    func applyCommand(_ edit: TextEdit) {
+        apply(edit)
+    }
+
+    func linksDidChange() {
+        scheduleLinkDecoration()
     }
 
     func reveal(_ range: NSRange) {
@@ -324,6 +353,7 @@ public struct EditorView: NSViewRepresentable {
         let controller = EditorController(
             session: session, configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
         context.coordinator.controller = controller
+        controller.scheduleLinkDecoration()
         controller.textView.isEditable = configuration.isEditable
         return controller.scrollView
     }
