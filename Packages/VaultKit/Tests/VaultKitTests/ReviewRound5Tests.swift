@@ -46,8 +46,11 @@ import Testing
                 _ = try? vault.writeNote("replacement", to: "a.md")
                 _ = try? vault.writeNote("new file", to: "b.md")
             }
-            // Before the final chmod the replacement exists with 0600 only, whatever the original mode is.
-            #expect(seen.all == [0o600, 0o600])
+            // The replacement of an existing note exists with 0600 only until the final chmod, whatever the
+            // original mode is. A brand new file gets the default mode, trimmed by the umask (never wider).
+            #expect(seen.all.count == 2)
+            #expect(seen.all.first == 0o600)
+            #expect(seen.all.last.map { $0 & ~0o666 == 0 } == true)
             let mode = try FileManager.default.attributesOfItem(atPath: folder.path("a.md"))[.posixPermissions]
             #expect((mode as? NSNumber)?.intValue == 0o644)
         }
@@ -197,3 +200,26 @@ private struct SplitMix: RandomNumberGenerator {
     }
 }
 #endif
+
+@Suite struct UmaskTests {
+    /// Writing must neither change the process umask nor depend on it being changed: with umask 077 no new note
+    /// is readable by group or others, however many threads write at once.
+    @Test func concurrentWritesRespectTheUmaskAndNeverChangeIt() throws {
+        let folder = try TempFolder()
+        defer { folder.cleanup() }
+        let vault = try Vault.open(at: folder.url)
+        let original = umask(0o077)
+        defer { umask(original) }
+        DispatchQueue.concurrentPerform(iterations: 32) { thread in
+            for note in 0..<40 { _ = try? vault.writeNote("note \(thread)-\(note)", to: "t\(thread)/n\(note).md") }
+        }
+        let tree = try vault.scan()
+        #expect(tree.notes.count == 32 * 40)
+        for node in tree.notes {
+            let attributes = try FileManager.default.attributesOfItem(atPath: folder.path(node.path))
+            let mode = (attributes[.posixPermissions] as? NSNumber)?.intValue ?? 0o777
+            #expect(mode & 0o077 == 0, "\(node.path) has mode \(String(mode, radix: 8))")
+        }
+        #expect(umask(0o077) == 0o077)  // unchanged by VaultKit
+    }
+}

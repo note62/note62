@@ -16,13 +16,15 @@ enum AtomicFile {
         let temporary = TemporaryFile.url(besides: destination)
         do {
             let existing = try? FileManager.default.attributesOfItem(atPath: destination.path)
-            // The replacement is created readable by its owner only and gets the final mode after everything
+            // A replacement is created readable by its owner only and gets the original mode after everything
             // else (owner, ACL, extended attributes) is in place, so the content is never exposed more widely
-            // than the original, not even for a moment.
-            try writeTemporary(data, at: temporary)
-            if existing != nil { FileMetadata.copy(from: destination.path, to: temporary.path) }
+            // than the original, not even for a moment. A brand new file has no original: it is created with
+            // the default mode `0666` and the kernel applies the process umask. The umask is never read or
+            // changed here (changing it is process wide and races with other threads).
             let permissions = (existing?[.posixPermissions] as? NSNumber).map { mode_t($0.intValue) }
-            guard chmod(temporary.path, permissions ?? defaultNewFileMode()) == 0 else { throw posixError() }
+            try writeTemporary(data, at: temporary, mode: permissions == nil ? 0o666 : 0o600)
+            if existing != nil { FileMetadata.copy(from: destination.path, to: temporary.path) }
+            if let permissions, chmod(temporary.path, permissions) != 0 { throw posixError() }
             guard rename(temporary.path, destination.path) == 0 else { throw posixError() }
             sync(destination.deletingLastPathComponent())  // make the rename itself durable (best effort)
         } catch {
@@ -31,10 +33,10 @@ enum AtomicFile {
         }
     }
 
-    /// Creates `url` exclusively with mode 0600, writes `data` and `fsync`s it. A failure of any step
+    /// Creates `url` exclusively with `mode` (the kernel applies the umask), writes `data` and `fsync`s it. A failure of any step
     /// (`ENOSPC`, `EIO`, ...) is thrown, so the caller never replaces a note with a file that may be incomplete.
-    private static func writeTemporary(_ data: Data, at url: URL) throws {
-        let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+    private static func writeTemporary(_ data: Data, at url: URL, mode: mode_t) throws {
+        let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode)
         guard descriptor >= 0 else { throw posixError() }
         defer { close(descriptor) }
         try data.withUnsafeBytes { buffer in
@@ -53,13 +55,6 @@ enum AtomicFile {
 
     private static func posixError() -> NSError {
         NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
-    }
-
-    /// Mode of a newly created file: `0666` minus the process umask, like `open(2)` would give.
-    private static func defaultNewFileMode() -> mode_t {
-        let mask = umask(0)
-        umask(mask)
-        return 0o666 & ~mask
     }
 
     /// Test hook for `fsync` of the temporary file (simulates a full or failing disk). It only applies to files
@@ -124,8 +119,7 @@ enum AtomicFile {
         let temporary = TemporaryFile.url(besides: destination)
         defer { try? FileManager.default.removeItem(at: temporary) }
         do {
-            try writeTemporary(data, at: temporary)
-            guard chmod(temporary.path, defaultNewFileMode()) == 0 else { throw posixError() }
+            try writeTemporary(data, at: temporary, mode: 0o666)
         } catch {
             throw VaultError.io(destination.path, error)
         }
