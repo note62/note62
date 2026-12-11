@@ -1,0 +1,129 @@
+import Foundation
+
+/// How a client reaches the local MCP server: the URL and the token. The settings of the app show it, and the
+/// ACP client passes it to an agent in `session/new` (docs/08).
+public struct MCPServerDescription: Sendable, Hashable {
+    /// The name the clients list the server under.
+    public static let serverName = "note62"
+
+    public var name: String
+    public var url: URL
+    public var token: String
+
+    public init(name: String = Self.serverName, url: URL, token: String) {
+        self.name = name
+        self.url = url
+        self.token = token
+    }
+
+    public var authorizationHeader: String { "Bearer \(token)" }
+
+    /// The entry of `mcpServers` of ACP `session/new` for a server over HTTP (`type: "http"` with `headers`).
+    public var acpServer: JSONValue {
+        [
+            "type": "http", "name": .string(name), "url": .string(url.absoluteString),
+            "headers": [["name": "Authorization", "value": .string(authorizationHeader)]],
+        ]
+    }
+
+    /// A client the settings can write the configuration for.
+    public enum Client: String, Sendable, CaseIterable, Identifiable {
+        case claudeCode
+        case claudeDesktop
+
+        public var id: String { rawValue }
+    }
+
+    /// The configuration to paste into the client, as JSON with the token in it.
+    ///
+    /// Claude Code takes a remote server directly (`.mcp.json` or `~/.claude.json`). Claude Desktop only starts
+    /// servers as commands (`claude_desktop_config.json`), so it goes through the `mcp-remote` bridge; the header
+    /// value is passed in the environment, because a space inside an argument is a problem on some systems.
+    public func clientConfiguration(for client: Client) -> String {
+        let entry: JSONValue
+        switch client {
+        case .claudeCode:
+            entry = ["type": "http", "url": .string(url.absoluteString), "headers": ["Authorization": .string(authorizationHeader)]]
+        case .claudeDesktop:
+            entry = [
+                "command": "npx",
+                "args": ["-y", "mcp-remote", .string(url.absoluteString), "--allow-http", "--header", "Authorization:${N62_AUTH}"],
+                "env": ["N62_AUTH": .string(authorizationHeader)],
+            ]
+        }
+        return JSONValue.object(["mcpServers": .object([name: entry])]).prettyPrinted()
+    }
+}
+
+/// The MCP server of the app: a loopback HTTP listener, the token and the tools over the vault that is open.
+/// The app creates one, starts it when the user turns the server on and gives it the vault (and its live index)
+/// that is open now.
+public final class LocalMCPServer: @unchecked Sendable {
+    /// The port the app uses unless the user picks another one. A stable port keeps the configuration of the
+    /// clients valid across runs.
+    public static let defaultPort: UInt16 = 47_262
+    public static let info = MCPServerInfo(name: "note62", title: "Note62", version: "0.1.0")
+
+    private let endpoint: MCPHTTPEndpoint
+    private let listener: LoopbackHTTPListener
+    private let lock = NSLock()
+    private var currentToken: String
+
+    /// - Parameter port: `0` picks a free port (tests).
+    public init(token: String, port: UInt16 = LocalMCPServer.defaultPort, log: @escaping @Sendable (String) -> Void = { _ in }) {
+        currentToken = token
+        endpoint = MCPHTTPEndpoint(token: token)
+        listener = LoopbackHTTPListener(port: port) { [endpoint] request in await endpoint.handle(request) }
+        self.log = log
+    }
+
+    private let log: @Sendable (String) -> Void
+
+    /// Starts listening on `127.0.0.1`; returns the port. Throws ``LoopbackListenerError`` when it is taken.
+    @discardableResult
+    public func start() throws -> UInt16 { try listener.start() }
+
+    public func stop() {
+        listener.stop()
+        endpoint.setServerFactory(nil)
+    }
+
+    public var isRunning: Bool { listener.port != nil }
+    public var port: UInt16? { listener.port }
+    /// The address the listener is bound to (the loopback address, always).
+    public var address: (host: String, port: UInt16)? { listener.address }
+
+    /// Gives the server a new token. Clients that use the old one are refused from now on.
+    public func setToken(_ token: String) {
+        lock.withLock { currentToken = token }
+        endpoint.setToken(token)
+    }
+
+    /// The vault the tools work on, or `nil` when none is open (requests get "no vault is open"). The index is
+    /// the one the app keeps current, so the answers follow the notes without a copy of their own.
+    public func setVault(_ configuration: NoteToolsConfiguration?) {
+        guard let configuration else {
+            endpoint.setServerFactory(nil)
+            return
+        }
+        let tools = readOnlyNoteTools(configuration)
+        let log = log
+        endpoint.setServerFactory {
+            MCPServer(info: Self.info, instructions: noteToolsInstructions, tools: tools, log: log)
+        }
+    }
+
+    /// How a client reaches the server; `nil` while it is not running.
+    public var description: MCPServerDescription? {
+        guard let port = listener.port, let url = URL(string: "http://\(LoopbackHTTPListener.host):\(port)\(MCPHTTPEndpoint.path)")
+        else { return nil }
+        return MCPServerDescription(url: url, token: lock.withLock { currentToken })
+    }
+}
+
+/// What the server tells an agent about itself (`instructions` of `initialize`).
+public let noteToolsInstructions = """
+    Read-only access to a Note62 vault of Markdown notes. Use search_notes to find notes, read_note to read \
+    one (long notes come in parts), list_notes to browse folders, get_backlinks for links between notes and \
+    list_tasks for the tasks. Locked notes cannot be read.
+    """
