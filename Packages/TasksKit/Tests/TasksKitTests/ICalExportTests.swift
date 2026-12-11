@@ -20,7 +20,7 @@ private final class ICalNode {
 
     func value(_ name: String) -> String? { properties.first { $0.name == name }?.value }
     func property(_ name: String) -> ICalProperty? { properties.first { $0.name == name } }
-    func children(named name: String) -> [ICalNode] { children.filter { $0.name == name } }
+    func nodes(named name: String) -> [ICalNode] { children.filter { $0.name == name } }
 }
 
 /// Checks the physical form (CRLF only, at most 75 octets, no empty line) and returns the unfolded lines.
@@ -130,7 +130,7 @@ private func export(_ tasks: [ICalTask], _ configuration: ICalConfiguration) -> 
 }
 
 private func uids(_ root: ICalNode) -> [String] {
-    (root.children(named: "VEVENT") + root.children(named: "VTODO")).compactMap { $0.value("UID") }
+    (root.nodes(named: "VEVENT") + root.nodes(named: "VTODO")).compactMap { $0.value("UID") }
 }
 
 // MARK: Escaping and folding
@@ -179,7 +179,7 @@ private func uids(_ root: ICalNode) -> [String] {
 @Test func longUnicodeSummaryRoundTrips() {
     let text = "Příliš žluťoučký kůň úpěl ďábelské ódy, " + String(repeating: "ěščřžýáíé 😀 ", count: 15)
     let root = export([task("- [ ] \(text) @2026-12-12", id: "n1")], configuration())
-    let summary = root.children(named: "VEVENT").first?.value("SUMMARY").map(unescape)
+    let summary = root.nodes(named: "VEVENT").first?.value("SUMMARY").map(unescape)
     #expect(summary == text.trimmingCharacters(in: .whitespaces))
 }
 
@@ -198,7 +198,7 @@ private func uids(_ root: ICalNode) -> [String] {
 
 @Test func timedTaskBecomesEventWithEnd() throws {
     let root = export([task("- [ ] Zavolat do servisu @2026-12-11 09:30 !!", id: "n1")], configuration())
-    let event = try #require(root.children(named: "VEVENT").first)
+    let event = try #require(root.nodes(named: "VEVENT").first)
     #expect(event.value("UID") == "n1@note62d")
     #expect(event.value("DTSTAMP") == "20261211T120000Z")
     #expect(event.property("DTSTART")?.parameters["TZID"] == "Europe/Prague")
@@ -211,28 +211,28 @@ private func uids(_ root: ICalNode) -> [String] {
 
 @Test func eventLengthIsConfigurableAndCrossesMidnight() throws {
     let root = export([task("- [ ] Pozdní @2026-12-31 23:50", id: "n1")], configuration(minutes: 30))
-    let event = try #require(root.children(named: "VEVENT").first)
+    let event = try #require(root.nodes(named: "VEVENT").first)
     #expect(event.value("DTSTART") == "20261231T235000")
     #expect(event.value("DTEND") == "20270101T002000")
 }
 
 @Test func allDayTaskUsesDateValues() throws {
     let root = export([task("- [ ] Odevzdat přiznání @2026-12-31", id: "n1")], configuration())
-    let event = try #require(root.children(named: "VEVENT").first)
+    let event = try #require(root.nodes(named: "VEVENT").first)
     #expect(event.property("DTSTART")?.parameters == ["VALUE": "DATE"])
     #expect(event.value("DTSTART") == "20261231")
     #expect(event.value("DTEND") == "20270101")
     // An all-day feed needs no VTIMEZONE and gets no alarm.
-    #expect(root.children(named: "VTIMEZONE").isEmpty)
+    #expect(root.nodes(named: "VTIMEZONE").isEmpty)
     let alarmed = export([task("- [ ] Celý den @2026-12-31", id: "n1")], configuration(alarm: 10))
-    #expect(alarmed.children(named: "VEVENT").first?.children.isEmpty == true)
+    #expect(alarmed.nodes(named: "VEVENT").first?.children.isEmpty == true)
 }
 
 @Test func linkDescriptionCategoriesAndUID() throws {
     let root = export(
         [task("- [ ] Promazat řetěz @2026-12-13 every week #kolo #servis !!!", id: "a/b c", path: "Sport/Kolo 🚲.md")],
         configuration())
-    let event = try #require(root.children(named: "VEVENT").first)
+    let event = try #require(root.nodes(named: "VEVENT").first)
     #expect(event.value("UID") == "a/b c@note62d")
     #expect(event.value("CATEGORIES") == "kolo,servis")
     #expect(event.value("PRIORITY") == "1")
@@ -244,7 +244,7 @@ private func uids(_ root: ICalNode) -> [String] {
 @Test func specialCharactersInSummarySurviveParsing() throws {
     let root = export(
         [task("- [ ] Koupit mléko, chleba; a \\ zpětné lomítko @2026-12-12 #a", id: "n1")], configuration())
-    let event = try #require(root.children(named: "VEVENT").first)
+    let event = try #require(root.nodes(named: "VEVENT").first)
     #expect(unescape(event.value("SUMMARY") ?? "") == "Koupit mléko, chleba; a \\ zpětné lomítko")
 }
 
@@ -253,8 +253,8 @@ private func uids(_ root: ICalNode) -> [String] {
 @Test func utcFeedHasNoTimeZoneComponent() throws {
     let root = export(
         [task("- [ ] A @2026-12-11 09:30", id: "n1")], configuration(timeZone: TimeZone(identifier: "UTC")!))
-    #expect(root.children(named: "VTIMEZONE").isEmpty)
-    let event = try #require(root.children(named: "VEVENT").first)
+    #expect(root.nodes(named: "VTIMEZONE").isEmpty)
+    let event = try #require(root.nodes(named: "VEVENT").first)
     #expect(event.value("DTSTART") == "20261211T093000Z")
     #expect(event.property("DTSTART")?.parameters.isEmpty == true)
 }
@@ -263,7 +263,7 @@ private func uids(_ root: ICalNode) -> [String] {
     let root = export(
         [task("- [ ] Jaro @2026-03-29 02:30", id: "n1"), task("- [ ] Podzim @2026-10-25 02:30", id: "n2")],
         configuration())
-    let zone = try #require(root.children(named: "VTIMEZONE").first)
+    let zone = try #require(root.nodes(named: "VTIMEZONE").first)
     #expect(zone.value("TZID") == "Europe/Prague")
     #expect(root.children.first?.name == "VTIMEZONE")
 
@@ -292,7 +292,7 @@ private func uids(_ root: ICalNode) -> [String] {
 @Test func timeZoneRangeFollowsTaskYears() throws {
     let root = export(
         [task("- [ ] A @2026-06-01 10:00", id: "n1"), task("- [ ] B @2028-06-01 10:00", id: "n2")], configuration())
-    let zone = try #require(root.children(named: "VTIMEZONE").first)
+    let zone = try #require(root.nodes(named: "VTIMEZONE").first)
     // initial observance + 2 transitions for each of 2025, 2026, 2027 and 2028
     #expect(zone.children.count == 1 + 4 * 2)
     #expect(zone.children.last?.value("DTSTART") == "20281029T030000")
@@ -301,7 +301,7 @@ private func uids(_ root: ICalNode) -> [String] {
 @Test func zoneWithoutDaylightSavingHasOneObservance() throws {
     let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
     let root = export([task("- [ ] A @2026-06-01 10:00", id: "n1")], configuration(timeZone: tokyo))
-    let zone = try #require(root.children(named: "VTIMEZONE").first)
+    let zone = try #require(root.nodes(named: "VTIMEZONE").first)
     #expect(zone.children.count == 1)
     #expect(zone.children[0].value("TZOFFSETTO") == "+0900")
 }
@@ -312,7 +312,7 @@ private func uids(_ root: ICalNode) -> [String] {
         task("- [ ] Po @2026-03-29 03:10", id: "c"), task("- [ ] Dvakrát @2026-10-25 02:30", id: "d"),
     ]
     let root = export(tasks, configuration())
-    let events = root.children(named: "VEVENT")
+    let events = root.nodes(named: "VEVENT")
     #expect(
         events.compactMap { $0.value("DTSTART") } == [
             "20260329T015000", "20260329T023000", "20260329T031000", "20261025T023000",
@@ -351,7 +351,7 @@ private func uids(_ root: ICalNode) -> [String] {
     // 7 days with today included: 2026-12-05 ... 2026-12-11.
     let root = export(tasks, configuration(completedDays: 7))
     #expect(uids(root) == ["edge@note62d", "today@note62d"])
-    #expect(root.children(named: "VEVENT").first?.value("SUMMARY") == "\u{2713} Před týdnem")
+    #expect(root.nodes(named: "VEVENT").first?.value("SUMMARY") == "\u{2713} Před týdnem")
 }
 
 @Test func filtersByFolderAndTag() {
@@ -396,7 +396,8 @@ private func uids(_ root: ICalNode) -> [String] {
 
 @Test func alarmForTimedTask() throws {
     let root = export([task("- [ ] A @2026-12-12 10:00", id: "a")], configuration(alarm: 10))
-    let alarm = try #require(root.children(named: "VEVENT").first?.children(named: "VALARM").first)
+    let event = try #require(root.nodes(named: "VEVENT").first)
+    let alarm = try #require(event.nodes(named: "VALARM").first)
     #expect(alarm.value("ACTION") == "DISPLAY")
     #expect(alarm.value("TRIGGER") == "-PT10M")
     #expect(alarm.value("DESCRIPTION") == "A")
@@ -408,8 +409,8 @@ private func uids(_ root: ICalNode) -> [String] {
         task("- [x] Hotový @2026-12-10 done:2026-12-10", id: "done"),
     ]
     let root = export(tasks, configuration(variant: .todo, alarm: 5, completedDays: 7))
-    #expect(root.children(named: "VEVENT").isEmpty)
-    let todos = root.children(named: "VTODO")
+    #expect(root.nodes(named: "VEVENT").isEmpty)
+    let todos = root.nodes(named: "VTODO")
     #expect(todos.compactMap { $0.value("UID") } == ["done@note62d", "open@note62d", "wip@note62d"])
     #expect(todos[0].value("STATUS") == "COMPLETED")
     #expect(todos[0].value("COMPLETED") == "20261209T230000Z")
@@ -419,7 +420,7 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(todos[1].property("DUE")?.parameters["TZID"] == "Europe/Prague")
     #expect(todos[1].value("DUE") == "20261212T100000")
     #expect(todos[1].value("PRIORITY") == "9")
-    #expect(todos[1].children(named: "VALARM").first?.property("TRIGGER")?.parameters["RELATED"] == "END")
+    #expect(todos[1].nodes(named: "VALARM").first?.property("TRIGGER")?.parameters["RELATED"] == "END")
     #expect(todos[2].value("STATUS") == "IN-PROCESS")
     #expect(todos.allSatisfy { $0.value("DTSTART") == nil && $0.value("DTEND") == nil })
 }
