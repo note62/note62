@@ -7,7 +7,7 @@ Panel agenta vpravo. Agent vidí vault, odpovídá a navrhuje změny, které už
 | Vrstva | Kdy | Kde |
 | --- | --- | --- |
 | **ACP klient** (Agent Client Protocol, JSON-RPC 2.0) | CLI agenti: Claude Code, Codex, Gemini CLI, Copilot CLI | Mac přímá verze lokálně přes stdio, iOS a Mac App Store vzdáleně přes síť |
-| **Přímá API modelů** | bez instalovaného agenta | všude: Claude API, OpenAI, Gemini, GitHub Models |
+| **Přímá API modelů** | bez instalovaného agenta | všude: Claude API, OpenAI, Gemini |
 
 ## ACP klient
 
@@ -54,7 +54,7 @@ Díky tomu agent nemusí procházet celý vault a úkoly mění správně (dopln
 ## Přímá API
 
 - Klíče v Keychainu (synchronizovaném přes iCloud Keychain, volitelně jen lokálně).
-- Poskytovatelé: Anthropic (Claude), OpenAI, Google Gemini, GitHub Models (PAT s `models:read`), plus libovolný OpenAI-kompatibilní endpoint (Ollama, LM Studio) – návrh.
+- Poskytovatelé: Anthropic (Claude), OpenAI, Google Gemini, plus libovolný OpenAI-kompatibilní endpoint (Ollama, LM Studio) – návrh.
 - Vlastní smyčka s nástroji: `read_note`, `search_notes`, `list_tasks`, `propose_edit`, `create_note`. Zápisy jen přes `propose_edit` → karta s diffem → schválení.
 - Výchozí model pro Claude: nejnovější Sonnet (poměr cena/výkon), volba v nastavení.
 - Streamování odpovědí, zrušení běhu, zobrazení spotřeby tokenů za konverzaci.
@@ -78,15 +78,16 @@ Stejné rozhraní `AgentProvider`, jen HTTP přes `HTTPTransport`, bez SDK. Spol
 | --- | --- | --- | --- |
 | `anthropic` | `ClaudeProvider` | `api.anthropic.com` | povinný |
 | `openai` | `OpenAICompatibleProvider` (Chat Completions, SSE, `tool_calls`) | `api.openai.com/v1/chat/completions`, výstup `max_completion_tokens` | povinný |
-| `github-models` | `OpenAICompatibleProvider` | `models.github.ai/inference/chat/completions`, ID modelu `publisher/model`, hlavička `X-GitHub-Api-Version` | PAT s `models:read`, povinný |
 | `ollama` | `OpenAICompatibleProvider` | `http://127.0.0.1:11434/v1/chat/completions` | volitelný (bez klíče se neposílá `Authorization`) |
 | `gemini` | `GeminiProvider` (`streamGenerateContent?alt=sse`, `functionCall`) | `generativelanguage.googleapis.com/v1beta` | povinný, v hlavičce `x-goog-api-key`, nikdy v URL |
 
 - **Veřejné API pro nastavení:** `ProviderKind` (název, výchozí model, `knownModels`, výchozí endpoint, účet klíče v `SecretStore`, `requiresAPIKey`), `ProviderSettings` (`Codable`: druh, model, volitelný endpoint) a `ProviderCatalog.makeProvider(_:secrets:)`. Modely nainstalované v Ollamě vrátí `ProviderCatalog.installedOllamaModels(baseURL:)`. Uživatel může zadat i jiné ID modelu, než nabízí `knownModels`.
-- **Bezpečnost** stejně jako u Claude (#53): endpoint musí být HTTPS; HTTP jen pro loopback (`localhost`, `127.0.0.1`, `::1`), v URL nesmí být jméno a heslo; přesměrování se nenásleduje (3xx je chyba, žádný druhý požadavek) a klíč se z chyb maže. Ollama na jiném než loopback hostu tedy musí běžet za HTTPS.
+- **Bezpečnost** stejně jako u Claude (#53): endpoint musí být HTTPS; HTTP jen pro loopback (`localhost` i s koncovou tečkou, `::1`, tečkové čtveřice `127.0.0.0/8`; zkrácené `127.1`, `0.0.0.0` a IPv4-mapped IPv6 ne), v URL nesmí být jméno a heslo; přesměrování se nenásleduje (3xx je chyba, žádný druhý požadavek) a klíč se z chyb maže. Ollama na jiném než loopback hostu tedy musí běžet za HTTPS.
+- **GitHub Models** se nepodporuje: služba byla 30. 7. 2026 zrušena ([oznámení](https://github.blog/changelog/2026-07-30-github-models-is-now-retired/)).
+- **Limity:** stream delší než 16 MiB je chyba `malformedResponse` (chrání paměť před nekonečným nebo nepřátelským proudem); `delta.refusal` u OpenAI je text odpovědi s koncem `refusal`.
 - **Chování** je stejné jako u Claude: 429, 5xx a ztracené spojení se opakují, dokud se nic nedoručilo (pauza podle `retry-after`); přerušený stream je `malformedResponse`; nástroje, návrhy úprav, vyloučené složky a zamčené poznámky řeší `AgentSession` nezávisle na poskytovateli.
 - **Zvláštnosti:** Ollama (a některé další servery) ukončí zprávu s voláním nástroje důvodem `stop` a může poslat volání bez ID, poskytovatel ID doplní. Výsledek nástroje s chybou jde OpenAI-kompatibilním serverům jako text s předponou „Error: “. Gemini nemá ID volání a jméno funkce do odpovědi vyžaduje, poskytovatel proto ID vytváří a jméno dohledá v historii. Podpis myšlenky (`thoughtSignature`) volání funkce, který Gemini 3 žádá poslat zpět, si poskytovatel pamatuje v paměti procesu podle ID volání; po obnovení konverzace z disku chybí a model to může odmítnout.
-- **Neověřeno proti živému API** (testy běží jen proti nahraným odpovědím): názvy modelů v `knownModels`, `max_tokens` místo `max_completion_tokens` u GitHub Models a Ollamy, pole `parametersJsonSchema` u Gemini a `stream_options.include_usage` u Ollamy.
+- **Neověřeno proti živému API** (testy běží jen proti nahraným odpovědím): názvy modelů v `knownModels`, `max_tokens` místo `max_completion_tokens` u Ollamy, pole `parametersJsonSchema` u Gemini a `stream_options.include_usage` u Ollamy.
 
 ## AI v zařízení
 

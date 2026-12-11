@@ -1,9 +1,9 @@
 import Foundation
 
-/// Settings of a provider that speaks the OpenAI Chat Completions protocol: OpenAI itself, GitHub Models and
-/// Ollama (or any other OpenAI-compatible server). The model is a setting, not a part of the logic.
+/// Settings of a provider that speaks the OpenAI Chat Completions protocol: OpenAI itself and Ollama (or any other
+/// OpenAI-compatible server). The model is a setting, not a part of the logic.
 public struct OpenAICompatibleConfiguration: Sendable, Equatable {
-    /// Stable identifier of the provider, for settings and history ("openai", "github-models", "ollama").
+    /// Stable identifier of the provider, for settings and history ("openai", "ollama").
     public var id: String
     public var model: String
     public var baseURL: URL
@@ -43,18 +43,6 @@ public struct OpenAICompatibleConfiguration: Sendable, Equatable {
         OpenAICompatibleConfiguration(
             id: ProviderKind.openAI.rawValue, model: model, baseURL: baseURL,
             apiKeyAccount: ProviderKind.openAI.apiKeyAccount, maxTokensField: "max_completion_tokens", retry: retry)
-    }
-
-    /// GitHub Models: a personal access token with the `models:read` permission. Model IDs have the form
-    /// `publisher/model` (`openai/gpt-4.1`).
-    public static func githubModels(
-        model: String = ProviderKind.githubModels.defaultModel,
-        baseURL: URL = ProviderKind.githubModels.defaultBaseURL, retry: RetryPolicy = RetryPolicy()
-    ) -> OpenAICompatibleConfiguration {
-        OpenAICompatibleConfiguration(
-            id: ProviderKind.githubModels.rawValue, model: model, baseURL: baseURL,
-            chatPath: "inference/chat/completions", apiKeyAccount: ProviderKind.githubModels.apiKeyAccount,
-            extraHeaders: ["x-github-api-version": "2022-11-28"], retry: retry)
     }
 
     /// Ollama on this machine. The key is optional (a remote Ollama behind a proxy may want one); plain HTTP is
@@ -192,6 +180,7 @@ struct OpenAIStreamAssembler: StreamAssembling {
     private var finishReason: String?
     private var usage = TokenUsage()
     private var isComplete = false
+    private var refused = false
 
     mutating func handle(_ event: SSEEvent, redact key: String?) throws -> [ProviderEvent] {
         let payload = event.data.trimmingCharacters(in: .whitespaces)
@@ -208,6 +197,12 @@ struct OpenAIStreamAssembler: StreamAssembling {
         if let reason = choice["finish_reason"]?.stringValue { finishReason = reason }
         guard let delta = choice["delta"] else { return output }
         if let piece = delta["content"]?.stringValue, !piece.isEmpty {
+            text += piece
+            output.append(.textDelta(piece))
+        }
+        // A refusal of the model streams as `delta.refusal`; it is shown as the text of the answer.
+        if let piece = delta["refusal"]?.stringValue, !piece.isEmpty {
+            refused = true
             text += piece
             output.append(.textDelta(piece))
         }
@@ -287,7 +282,8 @@ struct OpenAIStreamAssembler: StreamAssembling {
         return [
             .completed(
                 ProviderResponse(
-                    message: AgentMessage(role: .assistant, content: content), stopReason: stop, usage: usage))
+                    message: AgentMessage(role: .assistant, content: content), stopReason: refused ? .refusal : stop,
+                    usage: usage))
         ]
     }
 }

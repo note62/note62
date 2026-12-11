@@ -15,14 +15,14 @@ private func ok(_ chunks: [String]) -> MockTransport.Step { .response(status: 20
 @Suite("Provider catalog")
 struct ProviderCatalogTests {
     @Test func listsAllProvidersWithModelsAndDefaults() {
-        #expect(ProviderCatalog.all == [.anthropic, .openAI, .gemini, .githubModels, .ollama])
+        #expect(ProviderCatalog.all == [.anthropic, .openAI, .gemini, .ollama])
         for kind in ProviderCatalog.all {
             #expect(!kind.displayName.isEmpty)
             #expect(kind.knownModels.contains(kind.defaultModel))
             #expect(!kind.apiKeyAccount.isEmpty)
         }
         #expect(ProviderKind.ollama.requiresAPIKey == false)
-        #expect(ProviderKind.allCases.filter(\.requiresAPIKey).count == 4)
+        #expect(ProviderKind.allCases.filter(\.requiresAPIKey).count == 3)
         // The accounts of the keys must not collide.
         #expect(Set(ProviderKind.allCases.map(\.apiKeyAccount)).count == ProviderKind.allCases.count)
     }
@@ -35,7 +35,7 @@ struct ProviderCatalogTests {
     }
 
     @Test func settingsRoundTripThroughJSON() throws {
-        let settings = ProviderSettings(kind: .githubModels, model: "openai/gpt-4o", baseURL: nil)
+        let settings = ProviderSettings(kind: .openAI, model: "gpt-4o", baseURL: nil)
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(ProviderSettings.self, from: data) == settings)
     }
@@ -145,7 +145,7 @@ struct OtherProvidersSessionTests {
         return [ok(first), ok(second)]
     }
 
-    @Test(arguments: [ProviderKind.openAI, .gemini, .githubModels, .ollama])
+    @Test(arguments: [ProviderKind.openAI, .gemini, .ollama])
     func proposalComesAsAnEventAndNothingIsWritten(kind: ProviderKind) async throws {
         let env = try await env()
         let transport = MockTransport(proposeEdit(kind))
@@ -162,7 +162,7 @@ struct OtherProvidersSessionTests {
         #expect(transport.requests.count == 2)
     }
 
-    @Test(arguments: [ProviderKind.openAI, .gemini, .githubModels, .ollama])
+    @Test(arguments: [ProviderKind.openAI, .gemini, .ollama])
     func excludedAndLockedNotesAreNotReadByTools(kind: ProviderKind) async throws {
         let env = try await env()
         for path in ["Secret/Diary.md", "Locked.md.n62lock"] {

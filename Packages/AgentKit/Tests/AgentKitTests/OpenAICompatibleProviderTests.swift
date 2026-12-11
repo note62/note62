@@ -90,7 +90,7 @@ func failure(_ provider: any AgentProvider, _ request: ProviderRequest = request
     }
 }
 
-private let chatKinds: [ProviderKind] = [.openAI, .githubModels, .ollama]
+private let chatKinds: [ProviderKind] = [.openAI, .ollama]
 
 @Suite("OpenAI-compatible providers: stream")
 struct ChatStreamTests {
@@ -136,19 +136,6 @@ struct ChatStreamTests {
         #expect(body["tools"]?.arrayValue?.first?["type"]?.stringValue == "function")
         #expect(function["name"]?.stringValue == "read_note")
         #expect(function["parameters"]?["type"]?.stringValue == "object")
-    }
-
-    @Test func githubModelsRequest() async throws {
-        let transport = MockTransport([ok(ChatStream.text(["x"]))])
-        _ = try await collect(chatProvider(.githubModels, transport, model: "openai/gpt-4.1").respond(to: request()))
-
-        let sent = try #require(transport.requests.first)
-        #expect(sent.url.absoluteString == "https://models.github.ai/inference/chat/completions")
-        #expect(sent.headers["authorization"] == "Bearer \(testKey)")
-        #expect(sent.headers["x-github-api-version"] == "2022-11-28")
-        let body = try #require(JSONValue.parse(sent.body))
-        #expect(body["model"]?.stringValue == "openai/gpt-4.1")
-        #expect(body["max_tokens"]?.intValue == 256)
     }
 
     @Test func toolCallAssemblesArgumentsFromPieces() async throws {
@@ -268,7 +255,7 @@ struct ChatStreamTests {
                 ]),
         ]
         let sent = ProviderRequest(system: "", messages: history, tools: [], maxOutputTokens: 10)
-        _ = try await collect(chatProvider(.githubModels, transport).respond(to: sent))
+        _ = try await collect(chatProvider(.openAI, transport).respond(to: sent))
 
         let sentRequest = try #require(transport.requests.first)
         let body = try #require(JSONValue.parse(sentRequest.body))
@@ -421,17 +408,17 @@ struct ChatErrorTests {
         }
     }
 
-    @Test func gitHubErrorWithStringCode() async {
+    @Test func errorWithStringCode() async {
         let body = #"{"error":{"code":"rate_limit_exceeded","message":"Too many requests","details":"x"}}"#
         let transport = MockTransport([.response(status: 403, chunks: [body])])
-        let error = await failure(chatProvider(.githubModels, transport))
+        let error = await failure(chatProvider(.openAI, transport))
         guard case .api(403, "rate_limit_exceeded", "Too many requests", _)? = error else {
             Issue.record("unexpected \(String(describing: error))")
             return
         }
     }
 
-    @Test(arguments: [ProviderKind.openAI, .githubModels])
+    @Test(arguments: [ProviderKind.openAI])
     func missingKeyStopsBeforeAnyRequest(kind: ProviderKind) async {
         let transport = MockTransport([ok(ChatStream.text(["x"]))])
         #expect(await failure(chatProvider(kind, transport, key: nil)) == .missingAPIKey)
@@ -485,7 +472,7 @@ struct ChatErrorTests {
     // MARK: Endpoints
 
     @Test func plainHTTPEndpointIsRefusedForKeyedProviders() async {
-        for kind in [ProviderKind.openAI, .githubModels] {
+        for kind in [ProviderKind.openAI] {
             let transport = MockTransport([ok(ChatStream.text(["x"]))])
             let provider = chatProvider(kind, transport, baseURL: URL(string: "http://example.com")!)
             #expect(await failure(provider) == .insecureEndpoint)

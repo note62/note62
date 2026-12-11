@@ -13,9 +13,18 @@ protocol StreamAssembling {
 }
 
 enum ProviderEndpoint {
-    /// Hosts that stay on this machine. Plain HTTP is allowed for them only.
+    /// Hosts that stay on this machine. Plain HTTP is allowed for them only: `localhost` (also with the root dot and
+    /// in any case), `::1` (with or without brackets) and the dotted quads of `127.0.0.0/8`. Short forms such as
+    /// `127.1`, `0.0.0.0` and IPv4-mapped IPv6 addresses are not accepted.
     static func isLoopback(_ url: URL) -> Bool {
-        ["localhost", "127.0.0.1", "::1"].contains((url.host ?? "").lowercased())
+        var host = (url.host ?? "").lowercased()
+        if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        if host.hasSuffix(".") { host.removeLast() }
+        if host == "localhost" || host == "::1" { return true }
+        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard octets.count == 4 else { return false }
+        let values = octets.map { $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) ? Int($0) : nil }
+        return values.allSatisfy { ($0 ?? 256) < 256 } && values[0] == 127
     }
 
     /// HTTPS, or HTTP to a loopback address (a local server or proxy); nothing else may carry a key.
@@ -57,6 +66,8 @@ struct StreamingExchange: Sendable {
     let transport: any HTTPTransport
     let retry: RetryPolicy
     let sleep: @Sendable (TimeInterval) async throws -> Void
+    /// The most a response stream may have in total; a longer one is broken (or hostile), not an answer.
+    var maxStreamBytes = 16 * 1024 * 1024
 
     func run<Assembler: StreamAssembling>(
         _ http: HTTPRequest, redact key: String?, makeAssembler: () -> Assembler,
@@ -114,9 +125,14 @@ struct StreamingExchange: Sendable {
         }
 
         var parser = SSEParser()
+        var received = 0
         do {
             for try await chunk in body {
                 try Task.checkCancellation()
+                received += chunk.count
+                guard received <= maxStreamBytes else {
+                    throw AgentError.malformedResponse("The response is too large.")
+                }
                 for event in parser.feed(chunk) {
                     for output in try assembler.handle(event, redact: key) { deliver(output) }
                 }
@@ -135,7 +151,7 @@ struct StreamingExchange: Sendable {
 }
 
 enum ProviderErrors {
-    /// Error body of OpenAI, GitHub Models (`{"error": {"message", "type", "code"}}`) and Gemini
+    /// Error body of OpenAI and Ollama (`{"error": {"message", "type", "code"}}`) and Gemini
     /// (`{"error": {"code", "message", "status"}}`).
     static func apiError(status: Int, headers: [String: String], body: Data, redact key: String?) -> AgentError {
         var type = "error"
@@ -149,7 +165,7 @@ enum ProviderErrors {
             message = first["message"]?.stringValue ?? message
         }
         let retryAfter = headers["retry-after"].flatMap { TimeInterval($0.trimmingCharacters(in: .whitespaces)) }
-        return .api(status: status, type: type, message: clean(message, key), retryAfter: retryAfter)
+        return .api(status: status, type: clean(type, key), message: clean(message, key), retryAfter: retryAfter)
     }
 
     /// An error object of a stream (no HTTP status there): the status is guessed from the type.
@@ -161,7 +177,8 @@ enum ProviderErrors {
             ?? (lowered.contains("rate") || lowered.contains("exhausted") || lowered.contains("overloaded")
                 || lowered.contains("unavailable") ? 529 : 500)
         return .api(
-            status: status, type: type, message: clean(error?["message"]?.stringValue ?? "Stream error", key),
+            status: status, type: clean(type, key),
+            message: clean(error?["message"]?.stringValue ?? "Stream error", key),
             retryAfter: nil)
     }
 

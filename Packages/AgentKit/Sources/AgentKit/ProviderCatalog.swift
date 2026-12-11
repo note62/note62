@@ -6,7 +6,6 @@ public enum ProviderKind: String, Sendable, Hashable, Codable, CaseIterable {
     case anthropic
     case openAI = "openai"
     case gemini
-    case githubModels = "github-models"
     case ollama
 
     public var displayName: String {
@@ -14,7 +13,6 @@ public enum ProviderKind: String, Sendable, Hashable, Codable, CaseIterable {
         case .anthropic: "Anthropic (Claude)"
         case .openAI: "OpenAI"
         case .gemini: "Google Gemini"
-        case .githubModels: "GitHub Models"
         case .ollama: "Ollama (local)"
         }
     }
@@ -24,7 +22,6 @@ public enum ProviderKind: String, Sendable, Hashable, Codable, CaseIterable {
         case .anthropic: ClaudeConfiguration.defaultModel
         case .openAI: "gpt-4.1"
         case .gemini: "gemini-2.5-flash"
-        case .githubModels: "openai/gpt-4.1"
         case .ollama: "llama3.1"
         }
     }
@@ -36,7 +33,6 @@ public enum ProviderKind: String, Sendable, Hashable, Codable, CaseIterable {
         case .anthropic: ClaudeConfiguration.knownModels
         case .openAI: ["gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-4o-mini"]
         case .gemini: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
-        case .githubModels: ["openai/gpt-4.1", "openai/gpt-4.1-mini", "openai/gpt-4o", "openai/gpt-4o-mini"]
         case .ollama: ["llama3.1", "qwen3", "mistral"]
         }
     }
@@ -46,7 +42,6 @@ public enum ProviderKind: String, Sendable, Hashable, Codable, CaseIterable {
         case .anthropic: URL(string: "https://api.anthropic.com")!
         case .openAI: URL(string: "https://api.openai.com")!
         case .gemini: URL(string: "https://generativelanguage.googleapis.com")!
-        case .githubModels: URL(string: "https://models.github.ai")!
         case .ollama: URL(string: "http://127.0.0.1:11434")!
         }
     }
@@ -57,7 +52,6 @@ public enum ProviderKind: String, Sendable, Hashable, Codable, CaseIterable {
         case .anthropic: "anthropic-api-key"
         case .openAI: "openai-api-key"
         case .gemini: "gemini-api-key"
-        case .githubModels: "github-models-token"
         case .ollama: "ollama-api-key"
         }
     }
@@ -106,10 +100,6 @@ public enum ProviderCatalog {
         case .openAI:
             return OpenAICompatibleProvider(
                 configuration: .openAI(model: model, baseURL: baseURL, retry: retry), secrets: secrets,
-                transport: transport, sleep: sleep)
-        case .githubModels:
-            return OpenAICompatibleProvider(
-                configuration: .githubModels(model: model, baseURL: baseURL, retry: retry), secrets: secrets,
                 transport: transport, sleep: sleep)
         case .ollama:
             return OpenAICompatibleProvider(
