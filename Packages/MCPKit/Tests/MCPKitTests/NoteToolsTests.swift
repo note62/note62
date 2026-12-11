@@ -186,6 +186,27 @@ struct NoteToolsTests {
         #expect(!listing.paths.contains("odkaz.md"))
     }
 
+    @Test func readDoesNotFollowASymbolicLinkInThePath() async throws {
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent("outside-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data("# Tajne\n\nTAJNE-HESLO\n".utf8).write(to: outside.appendingPathComponent("secret.md"))
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let env = try await Env { root in
+            try FileManager.default.createSymbolicLink(
+                at: root.appendingPathComponent("odkaz"), withDestinationURL: outside)
+        }
+        for path in ["odkaz/secret.md", "format/../odkaz/secret.md", "odkaz"] {
+            let result = await env.call("read_note", ["path": .string(path)])
+            #expect(result.isError, "\(path)")
+            #expect(!result.text.contains("TAJNE"))
+        }
+        let listing = await env.call("list_notes", ["recursive": true, "limit": 100])
+        #expect(!listing.paths.contains { $0.hasPrefix("odkaz") })
+        let folder = await env.call("list_notes", ["folder": "odkaz"])
+        #expect(folder.isError)
+        #expect(!(await env.call("search_notes", ["query": "TAJNE-HESLO"])).paths.contains { $0.contains("secret") })
+    }
+
     @Test func aBigFileIsNotRead() async throws {
         let env = try await Env()
         try env.write("big.md", String(repeating: "a", count: 2000))

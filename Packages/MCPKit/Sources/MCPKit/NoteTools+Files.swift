@@ -64,7 +64,7 @@ private func readNote(_ arguments: ToolArguments, _ config: Config, _ access: Ac
     let path = indexed?.path ?? requested
     if access.isHidden(path) { throw notFound }
 
-    let text = try readText(path, config, access, notFound: notFound)
+    let text = try readText(path, indexed?.size, config, notFound: notFound)
     try Task.checkCancellation()
     let lines = splitLines(NoteText.normalized(text))
     let range = try lineRange(lines, heading: heading, start: start, end: end)
@@ -127,30 +127,26 @@ private func takeLines(_ lines: [Substring], _ range: LineRange, budget: Int) ->
     return chunk
 }
 
-/// Reads the file after the checks that keep an agent away from things it must not read.
-private func readText(
-    _ path: String, _ config: NoteToolsConfiguration, _ access: NoteAccess, notFound: ToolError
-) throws -> String {
-    let url: URL
-    do {
-        url = try config.vault.url(for: path)
-    } catch {
-        throw ToolError("Invalid path: \(path)")
-    }
-    guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-        attributes[.type] as? FileAttributeType == .typeRegular
-    else { throw notFound }
-    if let size = attributes[.size] as? NSNumber, size.intValue > config.maxFileBytes {
-        throw ToolError("The note is larger than \(config.maxFileBytes) bytes and is not read.")
-    }
+/// Reads the note through `Vault.readNote`, which opens it component by component with `O_NOFOLLOW` (a symbolic
+/// link anywhere in the path is refused, and it cannot be swapped in between a check and the open). Nothing here
+/// resolves the path with Foundation first. The size limit uses the size the index knows, and is checked again
+/// on the text that was read.
+private func readText(_ path: String, _ indexedSize: Int?, _ config: Config, notFound: ToolError) throws -> String {
+    let tooLarge = ToolError("The note is larger than \(config.maxFileBytes) bytes and is not read.")
+    if let indexedSize, indexedSize > config.maxFileBytes { throw tooLarge }
     do {
         let text = try config.vault.readNote(at: path)
+        if text.utf8.count > config.maxFileBytes { throw tooLarge }
         // A locked note has another extension; this guards against a locked payload saved under `.md`.
         if text.hasPrefix("N62LOCK ") { throw ToolError(lockedMessage) }
         return text
     } catch let error as ToolError {
         throw error
     } catch VaultError.notFound {
+        throw notFound
+    } catch VaultError.symbolicLink {
+        throw notFound
+    } catch VaultError.invalidPath {
         throw notFound
     } catch VaultError.notUTF8 {
         throw ToolError("The note is not valid UTF-8 text.")
