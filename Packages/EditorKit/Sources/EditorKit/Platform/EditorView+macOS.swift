@@ -208,6 +208,10 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     // MARK: EditorBuffer
 
+    func applyUserEdit(_ edit: TextEdit) {
+        apply(edit, keeping: textView.selectedRange())
+    }
+
     var text: String { textView.string }
 
     func replace(_ range: NSRange, with replacement: String) {

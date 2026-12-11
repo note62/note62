@@ -10,6 +10,16 @@ public protocol EditorBuffer: AnyObject {
     func replace(_ range: NSRange, with replacement: String)
     /// Replaces the whole text (a note was opened) and forgets the undo history.
     func load(_ text: String)
+    /// Applies an edit as if the user typed it (undoable, the session hears about it through
+    /// `EditorSession.userDidEdit()`), keeping the selection where it was. The default replaces the text
+    /// without any of that; the text views override it.
+    func applyUserEdit(_ edit: TextEdit)
+}
+
+extension EditorBuffer {
+    public func applyUserEdit(_ edit: TextEdit) {
+        replace(edit.range, with: edit.replacement)
+    }
 }
 
 /// A request to write the note: the app writes `text` to the file and answers with `didSave(_:)`.
@@ -73,6 +83,9 @@ public enum EditorEvent: Sendable, Equatable {
 public final class EditorSession {
     /// Called for every event. Set it before the editor shows.
     public var onEvent: ((EditorEvent) -> Void)?
+    /// Called after every change of the text: an edit of the user, a change merged from disk, a conflict
+    /// settled with the text from disk, another note opened. Read `text` to get it (for the preview).
+    public var onTextChange: (() -> Void)?
 
     /// The text the editor is opened with; the buffer gets it when it is attached for the first time.
     public private(set) var initialText: String
@@ -113,6 +126,31 @@ public final class EditorSession {
         self.clock = clock
     }
 
+    /// The text as it is now: the buffer's, or what the last buffer had when it went away.
+    public var text: String { buffer?.text ?? detachedText ?? initialText }
+
+    /// Toggles the task on the 0-based line `line` of the text, like ⌘Enter does. Returns `false` when the
+    /// line is no task or no editor is attached.
+    @discardableResult
+    public func toggleTask(atLine line: Int) -> Bool {
+        guard let buffer, line >= 0 else { return false }
+        let current = buffer.text as NSString
+        var location = 0
+        for _ in 0..<line {
+            let parts = current.lineParts(at: location)
+            guard parts.full.upperBound < current.length else { return false }
+            location = parts.full.upperBound
+        }
+        let selection = NSRange(location: location, length: 0)
+        guard
+            let edit = EditorCommands.edit(
+                .toggleTask, in: current, selection: selection, context: EditorContext(lineKind: .plain)),
+            edit.replacement != "" || edit.range.length > 0
+        else { return false }
+        buffer.applyUserEdit(edit)
+        return true
+    }
+
     /// Connects the text view. A first one shows `initialText`; one that replaces another shows what the other
     /// has (the edits are not lost when the view is created again).
     public func attach(_ buffer: any EditorBuffer) {
@@ -141,6 +179,7 @@ public final class EditorSession {
         flushAfterSave = false
         setDirty(false)
         buffer?.load(text)
+        onTextChange?()
     }
 
     // MARK: Edits and saving
@@ -149,6 +188,7 @@ public final class EditorSession {
     public func userDidEdit() {
         revision += 1
         setDirty(true)
+        onTextChange?()
         guard conflict == nil else { return }
         if maxWaitTask == nil { startMaxWait() }
         scheduleAutosave()
@@ -270,6 +310,7 @@ public final class EditorSession {
             buffer?.replace(diff.range, with: diff.replacement)
             baseline = disk
             onEvent?(.externalChangeMerged(diff))
+            onTextChange?()
             return .merged(diff)
         }
         let found = ExternalConflict(base: baseline, local: local, disk: disk)
@@ -293,6 +334,7 @@ public final class EditorSession {
             if let diff = TextDiff.between(current, found.disk) { buffer?.replace(diff.range, with: diff.replacement) }
             cancelTimers()
             setDirty(false)
+            onTextChange?()
         }
     }
 }

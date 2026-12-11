@@ -226,6 +226,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     // MARK: EditorBuffer
 
+    func applyUserEdit(_ edit: TextEdit) {
+        apply(edit, keeping: textView.selectedRange)
+    }
+
     var text: String { textView.text }
 
     func replace(_ range: NSRange, with replacement: String) {
