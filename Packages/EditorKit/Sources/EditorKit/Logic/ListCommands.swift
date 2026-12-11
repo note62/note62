@@ -1,0 +1,238 @@
+import Foundation
+
+extension EditorCommands {
+    /// What one level of indentation is.
+    static let indentUnit = "    "
+
+    // MARK: Enter
+
+    static func newline(in text: NSString, selection: NSRange, context: EditorContext) -> TextEdit? {
+        guard selection.length == 0, context.lineKind == .plain || context.lineKind == .table else { return nil }
+        let parts = text.lineParts(at: selection.location)
+        let line = text.substring(with: parts.content)
+        guard let item = ListLine.parse(line) else { return nil }
+        let caret = selection.location - parts.content.location
+        // A caret in the marker or before it: Enter does what it always does.
+        guard caret >= item.contentStart || (item.contentStart >= item.length && caret >= item.length) else {
+            return nil
+        }
+        let rest = (line as NSString).substring(from: min(item.contentStart, item.length))
+        if isBlank(rest) {
+            // An empty item ends the list: the marker goes away, a quote prefix stays.
+            let start = parts.content.location + item.indentStart
+            return TextEdit(
+                range: NSRange(location: start, length: parts.content.length - item.indentStart), replacement: "",
+                selection: NSRange(location: start, length: 0))
+        }
+        let insert = "\n" + item.prefix + item.nextMarker
+        return TextEdit(
+            range: NSRange(location: selection.location, length: 0), replacement: insert,
+            selection: NSRange(location: selection.location + (insert as NSString).length, length: 0))
+    }
+
+    // MARK: Tab
+
+    static func indent(in text: NSString, selection: NSRange, context: EditorContext, outdent: Bool) -> TextEdit? {
+        if context.lineKind == .table {
+            return TableNavigation.move(in: text, selection: selection, forward: !outdent)
+        }
+        guard context.lineKind == .plain else { return nil }
+        var replacements: [Replacement] = []
+        for parts in lineRanges(in: text, selection: selection) {
+            let line = text.substring(with: parts.content)
+            guard let item = ListLine.parse(line) else { continue }
+            let start = parts.content.location + item.indentStart
+            if !outdent {
+                replacements.append(Replacement(range: NSRange(location: start, length: 0), text: indentUnit))
+            } else if item.indentLength > 0 {
+                let units = Array(line.utf16)
+                var remove = 0
+                if units[item.indentStart] == 0x09 {
+                    remove = 1
+                } else {
+                    let limit = min(indentUnit.count, item.indentLength)
+                    while remove < limit && units[item.indentStart + remove] == 0x20 { remove += 1 }
+                }
+                replacements.append(Replacement(range: NSRange(location: start, length: remove), text: ""))
+            }
+        }
+        return combined(replacements, in: text, selection: selection)
+    }
+
+    // MARK: ⌥↑ / ⌥↓
+
+    /// A block of whole lines: the lines and, for a list item, the deeper lines below it.
+    private struct Block {
+        var first: Int
+        var last: Int
+    }
+
+    static func moveLines(in text: NSString, selection: NSRange, down: Bool) -> TextEdit? {
+        let selected = lineRanges(in: text, selection: selection)
+        // All lines of the text, as ranges; the cost is linear but a move is rare.
+        var lines: [(full: NSRange, content: NSRange)] = []
+        var position = 0
+        repeat {
+            let parts = text.lineParts(at: position)
+            lines.append(parts)
+            position = parts.full.location + parts.full.length
+        } while position < text.length
+        if text.length > 0, text.character(at: text.length - 1) == 0x0A || text.character(at: text.length - 1) == 0x0D {
+            lines.append((NSRange(location: text.length, length: 0), NSRange(location: text.length, length: 0)))
+        }
+        guard let firstIndex = lines.firstIndex(where: { $0.full.location == selected[0].full.location }) else {
+            return nil
+        }
+        let texts = lines.map { text.substring(with: $0.content) }
+        var block = Block(first: firstIndex, last: firstIndex + selected.count - 1)
+        guard block.last < lines.count, lines[block.first].full.length > 0 else { return nil }
+        let isItem = ListLine.parse(texts[block.first]) != nil
+        let base = leadingWidth(of: texts[block.first])
+        func extendChildren(_ block: Block) -> Block {
+            guard ListLine.parse(texts[block.last]) != nil else { return block }
+            var result = block
+            let width = leadingWidth(of: texts[block.last])
+            func isChild(_ index: Int) -> Bool {
+                index < lines.count && !isBlank(texts[index]) && leadingWidth(of: texts[index]) > width
+            }
+            while isChild(result.last + 1) { result.last += 1 }
+            return result
+        }
+        block = extendChildren(block)
+
+        let other: Block
+        if down {
+            let next = block.last + 1
+            guard next < lines.count, lines[next].full.length > 0 else { return nil }
+            if isItem {
+                guard leadingWidth(of: texts[next]) == base, !isBlank(texts[next]) else { return nil }
+                other = extendChildren(Block(first: next, last: next))
+            } else {
+                other = Block(first: next, last: next)
+            }
+        } else {
+            var previous = block.first - 1
+            guard previous >= 0 else { return nil }
+            if isItem {
+                while previous > 0, !isBlank(texts[previous]), leadingWidth(of: texts[previous]) > base {
+                    previous -= 1
+                }
+                guard !isBlank(texts[previous]), leadingWidth(of: texts[previous]) == base else { return nil }
+            }
+            other = Block(first: previous, last: block.first - 1)
+        }
+
+        let (earlier, later) = down ? (block, other) : (other, block)
+        let start = lines[earlier.first].full.location
+        let end = lines[later.last].full.location + lines[later.last].full.length
+        let earlierRange = NSRange(
+            location: start, length: lines[earlier.last].full.location + lines[earlier.last].full.length - start)
+        let laterRange = NSRange(
+            location: earlierRange.location + earlierRange.length,
+            length: end - earlierRange.location - earlierRange.length)
+        var first = text.substring(with: earlierRange)
+        var second = text.substring(with: laterRange)
+        // The last line of the text may have no terminator: it moves to the front and gives it to the other one.
+        if lineTerminator(of: second).isEmpty {
+            let terminator = lineTerminator(of: first)
+            first = (first as NSString).substring(to: (first as NSString).length - (terminator as NSString).length)
+            second += terminator
+        }
+        let moved = down ? earlierRange : laterRange
+        let newStart = down ? start + (second as NSString).length : start
+        let shift = newStart - moved.location
+        return TextEdit(
+            range: NSRange(location: start, length: end - start), replacement: second + first,
+            selection: NSRange(location: selection.location + shift, length: selection.length))
+    }
+}
+
+/// Tab and ⇧Tab in a table row.
+enum TableNavigation {
+    /// The positions of the `|` of a line that are not escaped.
+    static func pipes(in line: [UInt16]) -> [Int] {
+        var result: [Int] = []
+        var index = 0
+        while index < line.count {
+            if line[index] == 0x5C {
+                index += 2
+                continue
+            }
+            if line[index] == 0x7C { result.append(index) }
+            index += 1
+        }
+        return result
+    }
+
+    private static func isSpace(_ unit: UInt16) -> Bool { unit == 0x20 || unit == 0x09 }
+
+    /// The cells of a row: the ranges between the pipes (the outer pipes are optional).
+    static func cells(of line: [UInt16]) -> [Range<Int>] {
+        let pipes = pipes(in: line)
+        guard let firstPipe = pipes.first, let lastPipe = pipes.last else { return [] }
+        var separators = pipes
+        if line[0..<firstPipe].contains(where: { !isSpace($0) }) { separators.insert(-1, at: 0) }
+        if line[(lastPipe + 1)...].contains(where: { !isSpace($0) }) { separators.append(line.count) }
+        return zip(separators, separators.dropFirst()).map { ($0 + 1)..<$1 }
+    }
+
+    /// The part of a cell to select: its text without the spaces around it, or a caret in an empty cell.
+    static func target(in cell: Range<Int>, of line: [UInt16]) -> NSRange {
+        var lower = cell.lowerBound
+        var upper = cell.upperBound
+        while lower < upper, isSpace(line[lower]) { lower += 1 }
+        while upper > lower, isSpace(line[upper - 1]) { upper -= 1 }
+        if lower == upper {
+            let hasSpace = cell.lowerBound < cell.upperBound && isSpace(line[cell.lowerBound])
+            return NSRange(location: hasSpace ? cell.lowerBound + 1 : cell.lowerBound, length: 0)
+        }
+        return NSRange(location: lower, length: upper - lower)
+    }
+
+    static func isDelimiterRow(_ line: [UInt16]) -> Bool {
+        let meaningful = line.filter { !isSpace($0) }
+        return meaningful.contains(0x2D) && meaningful.allSatisfy { $0 == 0x7C || $0 == 0x2D || $0 == 0x3A }
+    }
+
+    static func move(in text: NSString, selection: NSRange, forward: Bool) -> TextEdit? {
+        let parts = text.lineParts(at: selection.location)
+        let line = Array(text.substring(with: parts.content).utf16)
+        let rowCells = cells(of: line)
+        guard !rowCells.isEmpty else { return nil }
+        let caret = selection.location - parts.content.location
+        let current = rowCells.firstIndex { caret <= $0.upperBound } ?? rowCells.count - 1
+        func select(_ cell: Range<Int>, of row: [UInt16], at start: Int) -> TextEdit {
+            let target = target(in: cell, of: row)
+            return .moveSelection(to: NSRange(location: start + target.location, length: target.length))
+        }
+        if forward, current + 1 < rowCells.count {
+            return select(rowCells[current + 1], of: line, at: parts.content.location)
+        }
+        if !forward, current > 0 { return select(rowCells[current - 1], of: line, at: parts.content.location) }
+        // Another row: the next or the previous one, never the delimiter row.
+        var probe = forward ? parts.full.location + parts.full.length : parts.full.location - 1
+        while probe >= 0, probe < text.length {
+            let rowParts = text.lineParts(at: probe)
+            let row = Array(text.substring(with: rowParts.content).utf16)
+            let neighbors = cells(of: row)
+            if neighbors.isEmpty { break }
+            if isDelimiterRow(row) {
+                probe = forward ? rowParts.full.location + rowParts.full.length : rowParts.full.location - 1
+                continue
+            }
+            let cell = forward ? neighbors[0] : neighbors[neighbors.count - 1]
+            return select(cell, of: row, at: rowParts.content.location)
+        }
+        // The first or the last cell of the table: the key is handled and nothing moves.
+        return .moveSelection(to: selection)
+    }
+}
+
+/// The line terminator at the end of `text`, or an empty string.
+func lineTerminator(of text: String) -> String {
+    let units = Array(text.utf16.suffix(2))
+    if units == [0x0D, 0x0A] { return "\r\n" }
+    if units.last == 0x0A { return "\n" }
+    if units.last == 0x0D { return "\r" }
+    return ""
+}
