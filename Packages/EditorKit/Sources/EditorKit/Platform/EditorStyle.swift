@@ -18,8 +18,6 @@ typealias PlatformColor = UIColor
 extension NSAttributedString.Key {
     /// Value: the raw value of a `ChipKind`. The text stays in the file; only the drawing differs.
     static let editorChip = NSAttributedString.Key("note62.chip")
-    /// Value: an `NSNumber` with the `rawValue` of `TaskDrawing`: 0 open, 1 in progress, 2 done, 3 cancelled.
-    static let editorTask = NSAttributedString.Key("note62.task")
 }
 
 /// The look of the editor: fonts and the colors of one appearance of a theme, and the attributes of the
@@ -29,6 +27,8 @@ final class EditorStyle {
     let theme: Theme
     let appearance: Appearance
     let fontSize: CGFloat
+    /// The minimum height of a line; `nil` leaves it to the font.
+    let lineHeight: CGFloat?
     let tokens: ResolvedTokens
     private let fontName: String
     private var attributeCache: [TextStyle: [NSAttributedString.Key: Any]] = [:]
@@ -54,9 +54,11 @@ final class EditorStyle {
     ///   - appearance: falls back to the first appearance the theme defines when it has not this one.
     ///   - accent: the accent color of the user, replaces the `accent` token.
     init(
-        theme: Theme, appearance: Appearance, fontSize: CGFloat = EditorStyle.defaultFontSize, accent: RGBA? = nil
+        theme: Theme, appearance: Appearance, fontSize: CGFloat = EditorStyle.defaultFontSize, accent: RGBA? = nil,
+        lineHeight: CGFloat? = nil
     ) {
         let usable = theme.supports(appearance) ? appearance : (theme.appearances.first ?? .light)
+        self.lineHeight = lineHeight
         self.theme = theme
         self.appearance = usable
         self.fontSize = fontSize
@@ -88,8 +90,16 @@ final class EditorStyle {
     /// The attributes of text that no token covers.
     var baseAttributes: [NSAttributedString.Key: Any] {
         [
-            .font: baseFont, .foregroundColor: color(.text), .paragraphStyle: NSParagraphStyle.default,
+            .font: baseFont, .foregroundColor: color(.text), .paragraphStyle: lineStyle,
         ]
+    }
+
+    /// The paragraph style of a line without a hanging indent.
+    private var lineStyle: NSParagraphStyle {
+        guard let lineHeight else { return NSParagraphStyle.default }
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = lineHeight
+        return style
     }
 
     func attributes(for style: TextStyle) -> [NSAttributedString.Key: Any] {
@@ -104,11 +114,6 @@ final class EditorStyle {
         if let background = style.background { result[.backgroundColor] = color(background) }
         if style.strikethrough { result[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         if let chip = style.chip { result[.editorChip] = chip.rawValue }
-        if let task = style.taskState {
-            // The text of the checkbox is invisible; the circle is drawn over it.
-            result[.foregroundColor] = PlatformColor.clear
-            result[.editorTask] = NSNumber(value: TaskDrawing(task).rawValue)
-        }
         attributeCache[style] = result
         return result
     }
@@ -117,6 +122,7 @@ final class EditorStyle {
     func hangingStyle(columns: Int) -> NSParagraphStyle {
         if let cached = paragraphCache[columns] { return cached }
         let style = NSMutableParagraphStyle()
+        if let lineHeight { style.minimumLineHeight = lineHeight }
         style.headIndent = CGFloat(columns) * characterWidth
         paragraphCache[columns] = style
         return style
@@ -130,6 +136,18 @@ final class EditorStyle {
         return made
     }
 
+    /// The font of a family or a full or PostScript name, `nil` when the system has no such font.
+    private static func installedFont(named name: String, size: CGFloat) -> PlatformFont? {
+        if let exact = PlatformFont(name: name, size: size) { return exact }
+        #if canImport(AppKit)
+        guard NSFontManager.shared.availableFontFamilies.contains(name) else { return nil }
+        return PlatformFont(descriptor: NSFontDescriptor(fontAttributes: [.family: name]), size: size)
+        #else
+        guard UIFont.familyNames.contains(name) else { return nil }
+        return PlatformFont(descriptor: UIFontDescriptor(fontAttributes: [.family: name]), size: size)
+        #endif
+    }
+
     /// `system-mono` and `system` are the system fonts, anything else a family name (the system monospaced font
     /// when the family is not installed).
     static func makeFont(name: String, size: CGFloat, bold: Bool, italic: Bool) -> PlatformFont {
@@ -137,9 +155,13 @@ final class EditorStyle {
         switch name {
         case "system": font = PlatformFont.systemFont(ofSize: size)
         case "system-mono": font = PlatformFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        case "system-serif":
+            let base = PlatformFont.systemFont(ofSize: size)
+            font = base.fontDescriptor.withDesign(.serif).flatMap { PlatformFont(descriptor: $0, size: size) } ?? base
         default:
+            // A family that is not installed gives the system monospaced font, never a proportional one.
             font =
-                PlatformFont(name: name, size: size)
+                installedFont(named: name, size: size)
                 ?? PlatformFont.monospacedSystemFont(ofSize: size, weight: .regular)
         }
         guard bold || italic else { return font }
@@ -157,23 +179,6 @@ final class EditorStyle {
         }
         #endif
         return font
-    }
-}
-
-/// The state of a task as the editor draws it.
-enum TaskDrawing: Int {
-    case open = 0
-    case inProgress = 1
-    case done = 2
-    case cancelled = 3
-
-    init(_ state: TaskMarkerState) {
-        switch state {
-        case .open: self = .open
-        case .inProgress: self = .inProgress
-        case .done: self = .done
-        case .cancelled: self = .cancelled
-        }
     }
 }
 

@@ -17,6 +17,58 @@
         }
       }
     },
+    "%lld words": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slovo"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slova"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slova"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slov"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld word"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld words"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "1 Minute": {
       "localizations": {
         "cs": {
@@ -1137,6 +1189,22 @@
         }
       }
     },
+    "Hide Sidebar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrýt postranní panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Sidebar"
+          }
+        }
+      }
+    },
     "I Have Saved It": {
       "localizations": {
         "cs": {
@@ -1149,6 +1217,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "I Have Saved It"
+          }
+        }
+      }
+    },
+    "In Progress": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozpracované"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Progress"
           }
         }
       }
@@ -1341,6 +1425,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Links: %lld"
+          }
+        }
+      }
+    },
+    "Ln %lld, Col %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ř. %1$lld, sl. %2$lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ln %1$lld, Col %2$lld"
           }
         }
       }
@@ -1661,6 +1761,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Note"
+          }
+        }
+      }
+    },
+    "New Note (⌘N)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová poznámka (⌘N)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Note (⌘N)"
           }
         }
       }
@@ -2065,6 +2181,22 @@
         }
       }
     },
+    "Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "cs": {
@@ -2221,6 +2353,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Outline"
+          }
+        }
+      }
+    },
+    "Overdue": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overdue"
           }
         }
       }
@@ -2625,6 +2773,38 @@
         }
       }
     },
+    "Resize Agent Panel": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit šířku panelu agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resize Agent Panel"
+          }
+        }
+      }
+    },
+    "Resize Sidebar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit šířku postranního panelu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resize Sidebar"
+          }
+        }
+      }
+    },
     "Save": {
       "localizations": {
         "cs": {
@@ -2637,6 +2817,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save"
+          }
+        }
+      }
+    },
+    "Saved": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloženo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved"
           }
         }
       }
@@ -2657,6 +2853,22 @@
         }
       }
     },
+    "Search Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat v trezoru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Vault"
+          }
+        }
+      }
+    },
     "Search in Vault…": {
       "localizations": {
         "cs": {
@@ -2669,6 +2881,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search in Vault…"
+          }
+        }
+      }
+    },
+    "Search in Vault… (⌘K)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat ve vaultu… (⌘K)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search in Vault… (⌘K)"
           }
         }
       }
@@ -2833,6 +3061,22 @@
         }
       }
     },
+    "Show Sidebar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit postranní panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Sidebar"
+          }
+        }
+      }
+    },
     "Show Themes Folder": {
       "localizations": {
         "cs": {
@@ -2881,6 +3125,22 @@
         }
       }
     },
+    "Show or hide the sidebar (⌃⌘S)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazí nebo skryje postranní panel (⌃⌘S)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide the sidebar (⌃⌘S)"
+          }
+        }
+      }
+    },
     "Side by Side": {
       "localizations": {
         "cs": {
@@ -2909,6 +3169,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Something went wrong."
+          }
+        }
+      }
+    },
+    "Sync Off": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace vypnuta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Off"
+          }
+        }
+      }
+    },
+    "Synchronization is not set up yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace zatím není nastavená."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronization is not set up yet."
           }
         }
       }
@@ -3921,6 +4213,22 @@
         }
       }
     },
+    "Upcoming": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadcházející"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upcoming"
+          }
+        }
+      }
+    },
     "Use High Contrast when the system asks for more contrast": {
       "localizations": {
         "cs": {
@@ -3949,6 +4257,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use Theme Accent"
+          }
+        }
+      }
+    },
+    "Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault"
           }
         }
       }
@@ -3997,6 +4321,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "View Mode"
+          }
+        }
+      }
+    },
+    "Views": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohledy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Views"
           }
         }
       }

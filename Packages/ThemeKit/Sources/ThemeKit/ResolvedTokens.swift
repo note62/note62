@@ -67,10 +67,15 @@ public struct ContrastPair: Sendable, Hashable {
             ContrastPair(.quoteBar, on: .background, minimum: 3),
         ]
         + [
-            ColorToken.syntaxMarker, .syntaxEmphasis, .syntaxStrong, .syntaxStrikethrough, .syntaxLink,
-            .syntaxLinkTarget, .syntaxQuote, .syntaxCallout, .syntaxMath, .syntaxComment, .syntaxFrontmatter,
-            .syntaxFrontmatterKey, .syntaxPriority, .syntaxBlockId,
+            ColorToken.syntaxEmphasis, .syntaxStrong, .syntaxLink, .syntaxLinkTarget, .syntaxQuote, .syntaxCallout,
+            .syntaxMath, .syntaxComment, .syntaxFrontmatter, .syntaxFrontmatterKey, .syntaxPriority, .syntaxBlockId,
         ].map { ContrastPair($0, on: .background) }
+        // Markdown markers and the text of finished tasks are deliberately quiet (the design mutes them, docs/09):
+        // they only have to stay visible, the text around them carries the meaning.
+        + [
+            ContrastPair(.syntaxMarker, on: .background, minimum: 2.4),
+            ContrastPair(.syntaxStrikethrough, on: .background, minimum: 3),
+        ]
 }
 
 /// The measured contrast of a `ContrastPair`.

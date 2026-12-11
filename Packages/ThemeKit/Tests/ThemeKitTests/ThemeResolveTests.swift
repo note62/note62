@@ -36,9 +36,9 @@ private func hex(_ theme: Theme, _ token: ColorToken, accent: RGBA? = nil) -> St
     let overridden = try #require(result.resolved(.light, accent: custom))
     #expect(overridden[.accent] == custom)
     #expect(overridden[.heading] == custom)
-    #expect(overridden[.tagBG].alpha == 0.15)
-    #expect(overridden[.tagBG].hex.hasPrefix("#FF8800"))
-    #expect(overridden[.tagFG] != result.resolved(.light)?[.tagFG])
+    #expect(overridden[.selection].alpha == 0.25)
+    #expect(overridden[.selection].hex.hasPrefix("#FF8800"))
+    #expect(overridden[.cursor] == custom)
     // The accent override ignores a translucent value (the accent is always opaque).
     #expect(result.resolved(.light, accent: custom.withAlpha(0.3))?[.accent].alpha == 1)
 }

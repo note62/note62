@@ -33,6 +33,7 @@ enum VaultActions {
 }
 
 extension FocusedValues {
+    @Entry var sidebarVisible: Binding<Bool>?
     @Entry var appModel: AppModel?
     @Entry var agentPanelVisible: Binding<Bool>?
 }
@@ -41,6 +42,7 @@ struct Note62Commands: Commands {
     let appearance: AppearanceModel
     @FocusedValue(\.appModel) private var model
     @FocusedValue(\.agentPanelVisible) private var agentPanelVisible
+    @FocusedValue(\.sidebarVisible) private var sidebarVisible
     @FocusedValue(\.viewMode) private var viewMode
     @FocusedValue(\.overlay) private var overlay
     @FocusedValue(\.inspectorTab) private var inspectorTab
@@ -153,6 +155,11 @@ struct Note62Commands: Commands {
             }
         }
         CommandGroup(after: .sidebar) {
+            Button(sidebarVisible?.wrappedValue == false ? "Show Sidebar" : "Hide Sidebar") {
+                sidebarVisible?.wrappedValue.toggle()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
+            .disabled(sidebarVisible == nil)
             Button(
                 agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .agent
                     ? "Hide Agent Panel" : "Show Agent Panel"

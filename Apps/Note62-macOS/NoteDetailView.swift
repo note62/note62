@@ -14,6 +14,7 @@ struct NoteDetailView: View {
         VStack(spacing: 0) {
             if !session.tabs.isEmpty { TabBarView(session: session) }
             content
+            if let note = session.openNote, session.openAttachmentPath == nil { StatusBarView(note: note) }
         }
         // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a
         // closed tab, an attachment shown instead of the note).
@@ -76,12 +77,18 @@ struct NoteWorkspace: View {
 
     private var theme: ActiveTheme { appearance.active(colorScheme, contrast) }
 
+    /// The text of the design (docs/09): 13.5 pt on 24 pt lines, 48 pt from the sides, 28 pt from the top.
+    private static let fontSize: CGFloat = 13.5
+
     var body: some View {
         GeometryReader { geometry in
             let half = geometry.size.width / 2
             ZStack(alignment: .leading) {
                 EditorView(
-                    session: note.editor, configuration: EditorConfiguration(theme: theme.theme, accent: theme.accent)
+                    session: note.editor,
+                    configuration: EditorConfiguration(
+                        theme: theme.theme, fontSize: Self.fontSize, lineWidth: nil, accent: theme.accent,
+                        horizontalMargin: 48, verticalMargin: 28, lineHeight: 24)
                 )
                 .frame(width: mode == .split ? half : geometry.size.width)
                 .opacity(mode == .preview ? 0 : 1)
@@ -119,27 +126,5 @@ struct NoteWorkspace: View {
         host.applyTheme(theme)
         host.updateLinks(root: session.root, note: note.path)
         host.show(text: note.text, path: note.path)
-    }
-}
-
-/// Saving state in the toolbar (nothing while everything is saved).
-struct SaveStatusView: View {
-    let status: SaveStatus?
-
-    var body: some View {
-        switch status {
-        case .unsaved, .saving:
-            Label("Saving…", systemImage: "circle.fill")
-                .labelStyle(.titleAndIcon)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        case .failed(let message):
-            Label("Not saved", systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.red)
-                .help(message)
-        case .saved, .none:
-            EmptyView()
-        }
     }
 }
