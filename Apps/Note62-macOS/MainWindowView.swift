@@ -22,6 +22,8 @@ struct MainWindowView: View {
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
     @State private var refactor: RefactorModel?
+    /// The text the search of the vault starts with (a tag clicked in the right panel).
+    @State private var searchSeed = ""
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage("sidebarVisible") private var sidebarVisible = true
     @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
@@ -75,8 +77,11 @@ struct MainWindowView: View {
                 PanelDivider(
                     width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
                     defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
-                InspectorPanel(session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host)
-                    .frame(width: clampedAgentWidth)
+                InspectorPanel(
+                    session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host,
+                    openTag: showTag, hide: { agentPanelVisible = false }
+                )
+                .frame(width: clampedAgentWidth)
             }
         }
         .background { WindowChrome(isFullScreen: $isFullScreen).allowsHitTesting(false) }
@@ -178,7 +183,9 @@ struct MainWindowView: View {
                 case .quickOpen:
                     QuickOpenView(session: session, initialQuery: Self.debugQuery, onClose: closeOverlay)
                 case .search:
-                    VaultSearchView(session: session, initialQuery: Self.debugQuery, onClose: closeOverlay)
+                    VaultSearchView(
+                        session: session, initialQuery: Self.debugQuery.isEmpty ? searchSeed : Self.debugQuery,
+                        onClose: closeOverlay)
                 case .commands:
                     CommandPaletteView(commands: commands, initialQuery: Self.debugQuery, onClose: closeOverlay)
                 }
@@ -186,8 +193,6 @@ struct MainWindowView: View {
             .id(overlay)
         }
     }
-
-    private func closeOverlay() { overlay = nil }
 
     #if DEBUG
     /// `-N62Export <file.html|file.pdf>` writes the open note to that file once it is open and quits the app
@@ -441,6 +446,17 @@ struct MainWindowView: View {
 }
 
 extension MainWindowView {
+    /// A tag clicked in the right panel: the search of the vault for the notes with it.
+    fileprivate func showTag(_ name: String) {
+        searchSeed = "tag:\(name)"
+        overlay = .search
+    }
+
+    fileprivate func closeOverlay() {
+        overlay = nil
+        searchSeed = ""
+    }
+
     /// The explanation of an error of a `tasks` block, localized (the position is added by the session).
     nonisolated static func taskQueryErrorText(_ kind: TaskQueryError.Kind) -> String {
         switch kind {

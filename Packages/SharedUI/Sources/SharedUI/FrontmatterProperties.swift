@@ -98,7 +98,8 @@ public enum FrontmatterEditing {
         switch value {
         case .null: return ""
         case .list(let items): return items.map(describe).joined(separator: ", ")
-        case .map(let map): return map.keys.sorted().map { "\($0): \(describe(map[$0] ?? .null))" }.joined(separator: ", ")
+        case .map(let map):
+            return map.keys.sorted().map { "\($0): \(describe(map[$0] ?? .null))" }.joined(separator: ", ")
         default: return value.scalarText ?? ""
         }
     }
@@ -201,8 +202,10 @@ public enum FrontmatterEditing {
         case .date(let text), .dateTime(let text): return ["\(key): \(text)"]
         case .bool(let flag): return ["\(key): \(flag ? "true" : "false")"]
         case .link(let text): return ["\(key): \(quoted(text))"]
-        case .list(let items): return ["\(key): [\(items.map { scalar($0, forceString: true, inFlow: true) }.joined(separator: ", "))]"]
-        case .tags(let items): return ["\(key): [\(items.map { scalar($0, forceString: true, inFlow: true) }.joined(separator: ", "))]"]
+        case .list(let items):
+            return ["\(key): [\(items.map { scalar($0, forceString: true, inFlow: true) }.joined(separator: ", "))]"]
+        case .tags(let items):
+            return ["\(key): [\(items.map { scalar($0, forceString: true, inFlow: true) }.joined(separator: ", "))]"]
         case .unsupported(let text): return ["\(key): \(quoted(text))"]
         }
     }

@@ -70,10 +70,13 @@ Hlavička (44 pt, pod semaforem a s tažením okna): u Souborů vpravo malé iko
 
 ### Pravý panel
 
-Přepínatelné záložky: **Agent**, **Zpětné odkazy**, **Osnova**, **Vlastnosti** (frontmatter jako formulář).
+Vlastní lišta (40 pt) s řadou ikon jako v Obsidianu: **Agent**, **Zpětné odkazy**, **Osnova**, **Tagy**, **Vlastnosti**, **Informace** (SF Symbols, tooltipy, vybraná ikona je podbarvená). Každá ikona přepíná jedním klikem (`InspectorTab`; dřívější segmentový přepínač `Picker` jde prokliknout až po přepnutí na Agenta, proto jsou ikony vlastní tlačítka). Vpravo je tlačítko skrytí panelu (⇧⌘A). Každá karta kromě Agenta má malou hlavičku s názvem a akcemi.
 
-- **Zpětné odkazy:** poznámky, které na aktuální odkazují, s úryvkem kontextu. Druhá sekce „Nepropojené zmínky“: poznámky, které obsahují název poznámky jako text, s tlačítkem „Propojit“ (vytvoří `[[ ]]`).
-- **Osnova:** nadpisy, klik skočí, aktuální sekce zvýrazněná.
+- **Zpětné odkazy:** kompaktní seznam poznámek, které na aktuální odkazují, s úryvkem kontextu; klik otevře poznámku na řádku odkazu. Druhá skupina „Nepropojené zmínky“: poznámky, které obsahují název poznámky jako text, s tlačítkem „Propojit“ (vytvoří `[[ ]]`).
+- **Osnova:** kompaktní strom nadpisů odsazený podle úrovně, klik posune editor i náhled k nadpisu, aktuální sekce je zvýrazněná.
+- **Tagy:** tagy aktuální poznámky (z frontmatteru i z textu) a tagy vaultu s počty poznámek (`VaultSession.vaultTags`). Klik na tag otevře hledání `tag:<název>`, kontextové menu ukáže i úkoly s tagem.
+- **Vlastnosti:** frontmatter aktuální poznámky jako pole se zadanými typy (`FrontmatterEditing`, čte `MarkdownKit`): text, číslo, datum (výběr data), zaškrtávátko, seznam, tagy a odkaz (šipka otevře poznámku nebo adresu); vnořené hodnoty se jen zobrazí. Hodnotu lze upravit přímo v poli (Return nebo opuštění pole), „+“ v hlavičce přidá vlastnost zadaného typu, „−“ u řádku ji odebere (poslední odebraná vlastnost odstraní celý frontmatter). Změna je úprava textu otevřeného editoru (`OpenNote.editProperties`, `EditorSession.applyTextChange`), takže se ukládá jako psaní, jde vrátit ⌘Z a nikdy se nezapisuje na disk mimo editor. Přepisují se jen řádky měněné vlastnosti, ostatní řádky, pořadí a komentáře zůstanou; seznam se zapíše jako `[a, b]`. Neplatné YAML se neupravuje, panel ukáže chybu s řádkem.
+- **Informace:** cesta, vytvořeno a změněno, velikost souboru, počet slov, znaků a řádků, stav šifrování (nešifrováno / zamčená poznámka).
 
 ### Rychlé otevření a hledání
 

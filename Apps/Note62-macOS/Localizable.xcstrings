@@ -681,6 +681,22 @@
         }
       }
     },
+    "A property with this name exists.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastnost s tímto názvem už existuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A property with this name exists."
+          }
+        }
+      }
+    },
     "A recovery key opens the locked notes when you forget the password. It replaces an earlier one. Keep it somewhere safe and offline.": {
       "localizations": {
         "cs": {
@@ -757,6 +773,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "ACP Agents"
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
+    "Add Property": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat vlastnost"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Property"
           }
         }
       }
@@ -1769,6 +1817,22 @@
         }
       }
     },
+    "Characters": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znaky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Characters"
+          }
+        }
+      }
+    },
     "Check Again": {
       "localizations": {
         "cs": {
@@ -1781,6 +1845,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check Again"
+          }
+        }
+      }
+    },
+    "Checkbox": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaškrtávátko"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkbox"
           }
         }
       }
@@ -2441,6 +2521,22 @@
         }
       }
     },
+    "Created": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created"
+          }
+        }
+      }
+    },
     "Custom Themes": {
       "localizations": {
         "cs": {
@@ -2841,6 +2937,22 @@
         }
       }
     },
+    "Empty": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prázdné"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty"
+          }
+        }
+      }
+    },
     "Enable MCP Server": {
       "localizations": {
         "cs": {
@@ -2853,6 +2965,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enable MCP Server"
+          }
+        }
+      }
+    },
+    "Encrypted": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šifrováno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted"
+          }
+        }
+      }
+    },
+    "Encrypted, unlocked": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šifrováno, odemčeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted, unlocked"
+          }
+        }
+      }
+    },
+    "Encryption": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šifrování"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encryption"
           }
         }
       }
@@ -3497,6 +3657,22 @@
         }
       }
     },
+    "Hide the right panel (⇧⌘A)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrýt pravý panel (⇧⌘A)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the right panel (⇧⌘A)"
+          }
+        }
+      }
+    },
     "Hide Token": {
       "localizations": {
         "cs": {
@@ -3561,6 +3737,38 @@
         }
       }
     },
+    "In the Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ve vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Vault"
+          }
+        }
+      }
+    },
+    "In This Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V této poznámce"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In This Note"
+          }
+        }
+      }
+    },
     "Indexing the vault…": {
       "localizations": {
         "cs": {
@@ -3589,6 +3797,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Indexing…"
+          }
+        }
+      }
+    },
+    "Info": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info"
           }
         }
       }
@@ -3737,6 +3961,22 @@
         }
       }
     },
+    "Lines": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Řádky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines"
+          }
+        }
+      }
+    },
     "Link": {
       "localizations": {
         "cs": {
@@ -3845,6 +4085,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Links: %lld"
+          }
+        }
+      }
+    },
+    "List": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seznam"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
           }
         }
       }
@@ -4329,6 +4585,22 @@
         }
       }
     },
+    "Modified": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změněno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modified"
+          }
+        }
+      }
+    },
     "More": {
       "localizations": {
         "cs": {
@@ -4469,6 +4741,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name (Z to A)"
+          }
+        }
+      }
+    },
+    "Name of the property": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název vlastnosti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name of the property"
           }
         }
       }
@@ -5385,6 +5673,22 @@
         }
       }
     },
+    "Not encrypted": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nešifrováno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not encrypted"
+          }
+        }
+      }
+    },
     "Not saved": {
       "localizations": {
         "cs": {
@@ -5525,6 +5829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notify of tasks without a time"
+          }
+        }
+      }
+    },
+    "Number": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Číslo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number"
           }
         }
       }
@@ -5801,6 +6121,22 @@
         }
       }
     },
+    "Open the link": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít odkaz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the link"
+          }
+        }
+      }
+    },
     "Open the note on the line of the task": {
       "localizations": {
         "cs": {
@@ -5973,6 +6309,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Paste it into the .mcp.json file of a project or into ~/.claude.json."
+          }
+        }
+      }
+    },
+    "Path": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cesta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Path"
           }
         }
       }
@@ -6197,6 +6549,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Projects, Archive/2024"
+          }
+        }
+      }
+    },
+    "Properties": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastnosti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Properties"
           }
         }
       }
@@ -6489,6 +6857,22 @@
         }
       }
     },
+    "Remove %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        }
+      }
+    },
     "Remove Agent": {
       "localizations": {
         "cs": {
@@ -6565,6 +6949,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove Key"
+          }
+        }
+      }
+    },
+    "Remove Property": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat vlastnost"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Property"
           }
         }
       }
@@ -7013,6 +7413,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search"
+          }
+        }
+      }
+    },
+    "Search Notes with the Tag": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat poznámky s tagem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Notes with the Tag"
           }
         }
       }
@@ -7497,6 +7913,22 @@
         }
       }
     },
+    "Show Tasks with the Tag": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukázat úkoly s tagem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Tasks with the Tag"
+          }
+        }
+      }
+    },
     "Show Themes Folder": {
       "localizations": {
         "cs": {
@@ -7669,6 +8101,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Side by Side (⇧⌘E)"
+          }
+        }
+      }
+    },
+    "Size": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velikost"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size"
           }
         }
       }
@@ -8169,6 +8617,22 @@
         }
       }
     },
+    "Tags of the note and of the vault, like #garden, show up here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tady se objeví tagy poznámky a vaultu, třeba #zahrada."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags of the note and of the vault, like #garden, show up here."
+          }
+        }
+      }
+    },
     "Task": {
       "localizations": {
         "cs": {
@@ -8297,6 +8761,22 @@
         }
       }
     },
+    "Text": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
+          }
+        }
+      }
+    },
     "The agent talks to %@ through its API. Your key is kept in the Keychain and is never written to a file.": {
       "localizations": {
         "cs": {
@@ -8357,6 +8837,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The default model of the provider is used when the field is empty. Another model ID can be typed. It applies to the next message."
+          }
+        }
+      }
+    },
+    "The frontmatter is not valid YAML (line %lld): %@. Fix it in the editor.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frontmatter není platné YAML (řádek %lld): %@. Oprav ho v editoru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frontmatter is not valid YAML (line %lld): %@. Fix it in the editor."
           }
         }
       }
@@ -9577,6 +10073,22 @@
         }
       }
     },
+    "The properties cannot be read": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastnosti nejdou přečíst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The properties cannot be read"
+          }
+        }
+      }
+    },
     "The property “%@” holds a nested value, which a view cannot edit.": {
       "localizations": {
         "cs": {
@@ -10265,6 +10777,54 @@
         }
       }
     },
+    "This name cannot be used.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento název nejde použít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This name cannot be used."
+          }
+        }
+      }
+    },
+    "This note has no properties. Add one with +.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato poznámka nemá žádné vlastnosti. Přidej je tlačítkem +."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note has no properties. Add one with +."
+          }
+        }
+      }
+    },
+    "This note has no tags.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato poznámka nemá žádné tagy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note has no tags."
+          }
+        }
+      }
+    },
     "This note is locked or excluded from the agent.": {
       "localizations": {
         "cs": {
@@ -10613,6 +11173,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Undo Rename or Move"
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neznámé"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
           }
         }
       }
@@ -11077,6 +11653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welcome to Note62"
+          }
+        }
+      }
+    },
+    "Words": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slova"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Words"
           }
         }
       }
