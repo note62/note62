@@ -80,7 +80,7 @@ SQLite přes GRDB, jedna databáze na vault (`Application Support/Note62/<vaultI
 
 | Tabulka | Sloupce (výběr) |
 | --- | --- |
-| `notes` | id, **uid** (stabilní UUID poznámky), path, title, mtime, size, hash (SHA-256), frontmatter (JSON) |
+| `notes` | id, **uid** (stabilní UUID poznámky), path, title, mtime, size, hash (SHA-256 textu), frontmatter (JSON) |
 | `aliases` | note_id, alias (pro rozlišení odkazů) |
 | `notes_fts` | FTS5 nad title + body, tokenizer `unicode61 remove_diacritics 2` (hledání „ukol“ najde „úkol“); text i dotaz v NFC |
 | `headings` | note_id, level, text, line |

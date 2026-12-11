@@ -35,7 +35,7 @@ final class Recorder {
 
 // swiftlint:disable large_tuple
 @MainActor
-private func makeSession(
+func makeSession(
     _ text: String = "hello", delay: Duration = .seconds(1), maxDelay: Duration = .seconds(10)
 ) -> (EditorSession, StringBuffer, Recorder, ManualClock) {
     let clock = ManualClock()
@@ -49,7 +49,7 @@ private func makeSession(
 // swiftlint:enable large_tuple
 
 @MainActor
-private func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: String) {
+func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: String) {
     buffer.text += added
     session.userDidEdit()
 }
@@ -258,6 +258,62 @@ private func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: Str
         session.attach(replacement)
         #expect(replacement.text == "start more")
         #expect(session.isDirty)
+    }
+
+    @Test func aDetachedSessionStillSavesItsText() async {
+        let (session, buffer, recorder, clock) = makeSession("start")
+        type(session, buffer, " more")
+        session.detach()
+        session.flush()
+        #expect(recorder.saves.map(\.text) == ["start more"])
+        guard let request = recorder.saves.first else { return }
+        session.didSave(request)
+        #expect(!session.isDirty)
+        _ = clock
+    }
+
+    @Test func autosaveRunsOutWithoutAViewAndAttachingWaitsAgain() async {
+        let (session, buffer, recorder, clock) = makeSession("start")
+        type(session, buffer, "1")
+        await waitForSleepers(clock, count: 2)
+        session.detach()
+        clock.advance(by: .seconds(1))
+        await settle()
+        #expect(recorder.saves.map(\.text) == ["start1"])
+        guard let first = recorder.saves.first else { return }
+        session.saveFailed(first)
+        let replacement = StringBuffer()
+        session.attach(replacement)
+        #expect(replacement.text == "start1")
+        await waitForSleepers(clock, count: 1)
+        clock.advance(by: .seconds(1))
+        await settle()
+        #expect(recorder.saves.count == 2)
+    }
+
+    @Test func anExternalChangeWithoutAViewIsShownByTheNextOne() {
+        let (session, _, _, _) = makeSession("original")
+        session.detach()
+        let result = session.externalChange("new disk")
+        guard case .merged = result else {
+            Issue.record("not merged: \(result)")
+            return
+        }
+        let replacement = StringBuffer()
+        session.attach(replacement)
+        #expect(replacement.text == "new disk")
+        #expect(!session.isDirty)
+    }
+
+    @Test func aConflictResolvedWithoutAViewGivesTheDiskTextToTheNextOne() {
+        let (session, buffer, _, _) = makeSession("base")
+        type(session, buffer, " local")
+        session.detach()
+        session.externalChange("base disk")
+        session.resolveConflict(.useDisk)
+        let replacement = StringBuffer()
+        session.attach(replacement)
+        #expect(replacement.text == "base disk")
     }
 
     @Test func openingOtherTextResetsEverything() async {

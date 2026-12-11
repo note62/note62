@@ -1,0 +1,4 @@
+// Shared build settings for all targets (referenced from project.yml).
+// Developer-specific values go into Config/Local.xcconfig (not committed, see docs/11-distribuce.md).
+// The include is optional: without the file (e.g. in CI) the project builds unsigned.
+#include? "Local.xcconfig"

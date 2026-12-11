@@ -105,7 +105,7 @@ struct Note62Commands: Commands {
                 .keyboardShortcut("o")
                 .disabled(overlay == nil)
             Button("Search in Vault…") { overlay?.wrappedValue = .search }
-                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .keyboardShortcut("k")
                 .disabled(overlay == nil)
             Button("Command Palette…") { overlay?.wrappedValue = .commands }
                 .keyboardShortcut("p", modifiers: [.command, .shift])

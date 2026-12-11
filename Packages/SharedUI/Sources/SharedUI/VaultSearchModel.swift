@@ -40,7 +40,7 @@ public enum SearchPhase: Equatable, Sendable {
     case failed(String)
 }
 
-/// The model of the vault search (⌘⇧F): the query, debounced full text search in the index with the operators
+/// The model of the vault search (⌘K): the query, debounced full text search in the index with the operators
 /// `tag:` and `path:`, and the selected result. The search runs in the index (off the main thread); results of
 /// an older query never replace those of a newer one. When the index changes while the search is open
 /// (``VaultSession/indexRevision``), call ``refresh()`` to search again.

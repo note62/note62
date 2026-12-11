@@ -86,10 +86,15 @@ public final class PreviewController {
         }
     }
 
-    /// Remote images (`![](https://…)`) are off by default (docs/04).
+    /// Remote images (`![](https://…)`) are off by default (docs/04). The CSP comes with the page, so a change
+    /// loads the page again (with the new policy), shows the document again and keeps the scroll position.
     public var allowsRemoteImages: Bool {
         get { schemeHandler.allowsRemoteImages }
-        set { schemeHandler.allowsRemoteImages = newValue }
+        set {
+            guard newValue != schemeHandler.allowsRemoteImages else { return }
+            schemeHandler.allowsRemoteImages = newValue
+            reloadPage()
+        }
     }
 
     /// Root folder of the vault whose attachments `note62://vault/…` serves.
@@ -162,6 +167,18 @@ public final class PreviewController {
     }
 
     // MARK: loading
+
+    /// Source line at the top before the page was reloaded; scrolled back to once the document is shown again.
+    private var restoreLine: Double?
+
+    private func reloadPage() {
+        let wasReady = isReady
+        Task { [weak self] in
+            guard let self else { return }
+            if wasReady { self.restoreLine = await self.firstVisibleLine() }
+            self.load()
+        }
+    }
 
     private func load() {
         loadStarted = Date()
@@ -271,6 +288,10 @@ public final class PreviewController {
         let result = value as? [String: Any] ?? [:]
         page = (update.units, update.revision)
         sentEnvironmentVersion = version
+        if let line = restoreLine {
+            restoreLine = nil
+            scroll(toLine: line)
+        }
         func number(_ key: String) -> Double { (result[key] as? NSNumber)?.doubleValue ?? 0 }
         return PreviewRenderReport(
             mode: result["mode"] as? String ?? "",
@@ -462,7 +483,11 @@ public final class PreviewController {
     }
 
     /// Today as `yyyy-MM-dd` in the local calendar.
-    public nonisolated static func todayString(now: Date = Date(), calendar: Calendar = .current) -> String {
+    /// Always the Gregorian calendar (task dates are ISO dates, whatever calendar the user's region uses), in the
+    /// given time zone.
+    public nonisolated static func todayString(now: Date = Date(), timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
         let parts = calendar.dateComponents([.year, .month, .day], from: now)
         return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
     }

@@ -44,7 +44,7 @@ extension EditorCommands {
             selection: NSRange(location: selection.location + width, length: selection.length))
     }
 
-    // MARK: ⌘K
+    // MARK: ⇧⌘K
 
     static func link(in text: NSString, selection: NSRange, context: EditorContext) -> TextEdit? {
         let selected = text.substring(with: selection)
