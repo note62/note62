@@ -77,6 +77,10 @@ struct DailyNotePathTests {
         let calendar = utc()
         let settings = VaultSettings()
         #expect(DailyNote.date(forPath: "Journal/Ideas.md", settings: settings, calendar: calendar) == nil)
+        let plain = DailyNote.date(forPath: "Journal/2026-12-11.md", settings: settings, calendar: calendar)
+        #expect(plain != nil)
+        #expect(
+            DailyNote.date(forPath: "Journal/2026-12-11.md.n62lock", settings: settings, calendar: calendar) == plain)
         #expect(DailyNote.date(forPath: "Other/2026-12-11.md", settings: settings, calendar: calendar) == nil)
         #expect(DailyNote.date(forPath: "Journal/2026-12-11.txt", settings: settings, calendar: calendar) == nil)
         #expect(DailyNote.date(forPath: "Journal/2026-02-31.md", settings: settings, calendar: calendar) == nil)

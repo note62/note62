@@ -340,11 +340,13 @@ public final class VaultLockModel {
     @discardableResult
     public func lock() -> Bool {
         lockRequests += 1
-        guard state == .unlocked else { return true }
+        // The open locked note is closed also when the state was set to locked by something else (the key files were
+        // read again): its text must not stay on the screen.
         if let willLock, !willLock() {
             lockBlocked = true
             return false
         }
+        guard state == .unlocked else { return true }
         session = nil
         state = .locked
         lockBlocked = false

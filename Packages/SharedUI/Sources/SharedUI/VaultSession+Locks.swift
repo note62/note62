@@ -169,10 +169,16 @@ extension VaultSession {
         let key: LockPublicKey
         do { key = try locks.publicKey() } catch { throw NoteLockFailure.failed("the lock keys cannot be read") }
         let reopened = try closeOpenNote(in: paths)
+        try settleClosedNotes(in: paths)
+        // Until the plain files are gone nothing may open or write them (a late autosave would bring one back).
+        let locking = Set(paths.map(VaultPath.normalized))
+        pathsBeingLocked.formUnion(locking)
         let vault = vault
         let outcomes = await Task.detached(priority: .userInitiated) {
             paths.map { path in (path, Self.encryptInPlace(vault: vault, path: path, key: key)) }
         }.value
+        pathsBeingLocked.subtract(locking)
+        scrubWanted = true
         return await finish(outcomes, reopen: reopened)
     }
 
@@ -217,6 +223,18 @@ extension VaultSession {
         closeOpenNote()
         note = .none
         return path
+    }
+
+    /// Notes of `paths` that were closed with a failed write are written (or the locking is refused): their retry
+    /// would otherwise write the plain file after it was replaced.
+    private func settleClosedNotes(in paths: [String]) throws {
+        let keys = Set(paths.map(VaultPath.normalized))
+        let kept = unsavedClosedNotes.filter { keys.contains(VaultPath.normalized($0.path)) }
+        for note in kept {
+            note.flushNow()
+            if note.isDirty { throw NoteLockFailure.failed("a closed note could not be saved") }
+        }
+        unsavedClosedNotes.removeAll { !$0.isDirty }
     }
 
     private func finish(_ outcomes: [(String, NoteLockOutcome)], reopen: String?) async -> FolderLockResult {

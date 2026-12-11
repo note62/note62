@@ -114,6 +114,88 @@ import VaultKit
         #expect(residue.isEmpty)
     }
 
+    @Test func aNoteLockedOutsideTheAppIsScrubbedAtTheFirstRun() async throws {
+        let folder = try lockNotesFolder()
+        let indexFolder = folder.url.deletingLastPathComponent().appendingPathComponent("index-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: indexFolder) }
+        let first = try await makeLockSession(
+            folder, services: lockServices(), indexed: true, indexFolder: indexFolder)
+        #expect(try await first.index?.search(secret).count == 3)
+        first.stop()
+        // `n62 lock` (or another device) locked a note while the app was closed.
+        try folder.remove("Secret.md")
+        try folder.write("Secret.md.n62lock", "locked bytes")
+        let second = try await makeLockSession(
+            folder, services: lockServices(), indexed: true, indexFolder: indexFolder)
+        defer { second.stop() }
+        #expect(await eventually { second.scrubCount >= 1 })
+        var residue = filesContaining("a heslo k wifi", below: indexFolder)
+        for _ in 0..<200 where !residue.isEmpty {
+            try await Task.sleep(for: .milliseconds(50))
+            residue = filesContaining("a heslo k wifi", below: indexFolder)
+        }
+        #expect(residue.isEmpty)
+    }
+
+    @Test func removingAnOrdinaryNoteDoesNotScrubTheIndex() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        try folder.write("B.md", "# B\n")
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        defer { session.stop() }
+        try folder.remove("A.md")
+        #expect(await eventually { session.root.item(at: "A.md") == nil })
+        await session.waitForIndex()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(session.scrubCount == 0)
+    }
+
+    @Test func scrubRequestsAreMergedIntoOneRunningAndOneWaiting() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        defer { session.stop() }
+        for _ in 0..<20 { session.requestScrub() }
+        #expect(await eventually { session.scrubCount >= 1 && !session.scrubRunning })
+        #expect(session.scrubCount <= 2)
+    }
+
+    @Test func aNoteThatIsBeingLockedCannotBeOpened() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        session.pathsBeingLocked = ["Public.md"]
+        session.open("Public.md")
+        session.select("Public.md")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(session.openNote == nil)
+        #expect(session.note == .none)
+    }
+
+    @Test func aClosedNoteWithAFailedWriteIsWrittenBeforeItsFileIsLocked() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        session.select("Private/One.md")
+        #expect(await eventually { session.openNote?.path == "Private/One.md" })
+        let note = try #require(session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        try folder.remove("Private")
+        try folder.write("Private", "in the way")
+        buffer.type(" late", in: note)
+        session.select("Public.md")
+        #expect(await eventually { session.openNote?.path == "Public.md" })
+        #expect(session.unsavedClosedNotes.count == 1)
+        try folder.remove("Private")
+        try folder.write("Private/One.md", "# One\n")
+        try await session.lockNote("Private/One.md")
+        #expect(session.unsavedClosedNotes.isEmpty)
+        #expect(!folder.exists("Private/One.md"), "no plain file is left behind")
+        #expect(folder.exists("Private/One.md.n62lock"))
+        withExtendedLifetime(buffer) {}
+    }
+
     @Test func anUnlockedNoteIsNotIndexedEither() async throws {
         let folder = try lockNotesFolder()
         let session = try await makeLockSession(folder, services: lockServices(), indexed: true)

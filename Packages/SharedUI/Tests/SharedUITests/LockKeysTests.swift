@@ -166,6 +166,22 @@ import VaultKit
         #expect(session.locks.state == .locked)
     }
 
+    @Test func lockingRunsTheCloseOfTheOpenNoteEvenWhenTheStateIsAlreadyLocked() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        // The key files were read again and the state fell to locked while a note is still on the screen.
+        session.locks.refresh()
+        var called = false
+        session.locks.willLock = {
+            called = true
+            return true
+        }
+        #expect(session.locks.lock())
+        #expect(called)
+    }
+
     @Test func aFailingKeychainLeavesThePasswordWorking() async throws {
         let folder = try lockNotesFolder()
         let store = MemoryKeyStore()

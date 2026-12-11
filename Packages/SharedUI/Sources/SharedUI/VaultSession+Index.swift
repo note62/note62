@@ -38,13 +38,15 @@ extension VaultSession {
                 indexFollowTask = Task { [weak session = self] in
                     await indexer.follow(stream) { [weak session] result in
                         guard case .success(let report) = result, report.changedAnything else { return }
-                        // A note that left the index (it was locked, docs/16) must not stay in the log either.
-                        if report.removed > 0 { Task { try? await index.scrub() } }
-                        Task { @MainActor in session?.indexRevision += 1 }
+                        Task { @MainActor in
+                            if report.removed > 0 { session?.scrubAfterRemoval() }
+                            session?.indexRevision += 1
+                        }
                     }
                 }
                 do {
-                    _ = try await indexer.sync()
+                    let report = try await indexer.sync()
+                    if report.removed > 0 { scrubAfterRemoval() }
                     indexState = .ready
                     indexRevision += 1
                 } catch is CancellationError {
@@ -53,6 +55,37 @@ extension VaultSession {
                     indexState = .failed((error as NSError).localizedDescription)
                 }
             }
+        }
+    }
+
+    /// A note left the index. When it may have been locked (the app locked one, or the vault has locked notes, which
+    /// may have been locked by `n62` or another device), its text must go from the files of the index too (docs/16).
+    /// Removing an ordinary note costs nothing more.
+    func scrubAfterRemoval() {
+        guard scrubWanted || Self.hasLockedNotes(root) else { return }
+        scrubWanted = false
+        requestScrub()
+    }
+
+    nonisolated static func hasLockedNotes(_ item: TreeItem) -> Bool {
+        item.children.contains { $0.isLocked || ($0.isFolder && hasLockedNotes($0)) }
+    }
+
+    /// One scrub runs at a time; requests that come meanwhile are merged into one more run.
+    func requestScrub() {
+        if scrubRunning {
+            scrubPending = true
+            return
+        }
+        scrubRunning = true
+        Task { [weak self] in
+            repeat {
+                guard let self, let index = self.index else { break }
+                self.scrubPending = false
+                try? await index.scrub()
+                self.scrubCount += 1
+            } while self?.scrubPending == true
+            self?.scrubRunning = false
         }
     }
 

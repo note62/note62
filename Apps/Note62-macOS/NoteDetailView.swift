@@ -15,7 +15,12 @@ struct NoteDetailView: View {
             if !session.tabs.isEmpty { TabBarView(session: session) }
             content
         }
+        // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a
+        // closed tab, an attachment shown instead of the note).
+        .onChange(of: previewIsHidden, initial: true) { if previewIsHidden { host.clear() } }
     }
+
+    private var previewIsHidden: Bool { session.openAttachmentPath != nil || session.openNote == nil }
 
     @ViewBuilder private var content: some View {
         if let attachment = session.openAttachmentPath {

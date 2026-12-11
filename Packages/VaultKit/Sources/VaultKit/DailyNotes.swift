@@ -96,6 +96,9 @@ public enum DailyNote {
     public static func date(
         forPath path: String, settings: VaultSettings, calendar: Calendar = NoteDates.calendar
     ) -> Date? {
+        // A locked daily note (`2026-12-11.md.n62lock`) is the note of its day too.
+        var path = path
+        if path.lowercased().hasSuffix(Vault.lockedSuffix) { path = String(path.dropLast(Vault.lockedSuffix.count)) }
         guard VaultPath.isDescendant(path, of: settings.dailyFolder), path.lowercased().hasSuffix(".md") else {
             return nil
         }

@@ -116,6 +116,15 @@ public final class VaultSession {
     /// Notes that were closed in the editor while their last write failed: they keep trying to save (the text is
     /// not lost) until it is written; quitting and `saveOpenNote()` write them too.
     @ObservationIgnored var unsavedClosedNotes: [OpenNote] = []
+    /// Notes that are being locked right now (normalized paths): they cannot be opened, so no editor writes the
+    /// plain file again while it is replaced by the locked one.
+    @ObservationIgnored var pathsBeingLocked: Set<String> = []
+    /// A note was locked by the app: the next removal from the index has to be scrubbed (docs/16).
+    @ObservationIgnored var scrubWanted = false
+    @ObservationIgnored var scrubRunning = false
+    @ObservationIgnored var scrubPending = false
+    /// How many scrubs of the index ran (tests).
+    @ObservationIgnored var scrubCount = 0
     /// True until the first scan is done.
     public private(set) var isLoading = true
     /// Set when the vault could not be scanned (the folder was moved away, ...).
@@ -379,6 +388,7 @@ public final class VaultSession {
 
     /// Shows the note `path` (a line, when given, is selected once the note is in the editor).
     func startOpening(_ path: String, line: Int? = nil) {
+        guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else { return }
         openAttachmentPath = nil
         if let line { pendingReveal = line > 0 ? (path, line) : nil }
         noteOpened(path)

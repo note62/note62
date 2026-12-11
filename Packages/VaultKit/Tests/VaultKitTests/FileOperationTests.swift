@@ -44,6 +44,19 @@ import Testing
         }
     }
 
+    @Test func aNoteWithALockedSiblingIsNeverCreatedAsAPlainFile() throws {
+        try withVault { vault, folder in
+            try folder.write("Secret.md.n62lock", "locked")
+            #expect(throws: VaultError.alreadyExists("Secret.md")) { try vault.writeNote("plain", to: "Secret.md") }
+            #expect(!FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("Secret.md").path))
+            // A plain note that exists is still written (a note that is being locked is written until it is gone).
+            try folder.write("Other.md", "x")
+            try folder.write("Other.md.n62lock", "locked")
+            try vault.writeNote("y", to: "Other.md")
+            #expect(try vault.readNote(at: "Other.md") == "y\n")
+        }
+    }
+
     @Test func overwritesAtomicallyAndLeavesNoTemporaryFiles() throws {
         try withVault { vault, folder in
             try vault.writeNote("one", to: "a.md")

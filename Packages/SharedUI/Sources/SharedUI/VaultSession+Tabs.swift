@@ -44,6 +44,7 @@ extension VaultSession {
 
     /// A note was opened in the active tab (a tab is created when there is none): it goes into its history.
     func navigate(to path: String) {
+        guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else { return }
         if activeTabIndex == nil { insertTab() }
         guard let index = activeTabIndex else { return }
         recordCaret()
