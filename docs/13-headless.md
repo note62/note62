@@ -18,7 +18,7 @@ Server bez GUI, který běží trvale např. na Raspberry Pi nebo jiném počít
 
 ## Vault
 
-Rozhodnuto: **`note62d` je WebDAV sync server** a zároveň má vault u sebe. Aplikace se s ním synchronizují WebDAV adaptérem (06), který rozpozná rozšíření `note62d` (změny od tokenu, WebSocket s oznámením). Vault na serveru je obyčejná složka, takže nad ní běží index, MCP i iCal.
+Rozhodnuto: **`note62d` je WebDAV sync server** a zároveň má vault u sebe. Aplikace se s ním synchronizují WebDAV adaptérem (06), který rozpozná rozšíření `note62d` (změny od tokenu, WebSocket s oznámením). Rozpoznání: odpověď na `OPTIONS` kořene vaultu nese hlavičky `X-Note62-Server: note62d/<verze>` a `X-Note62-Features: changes, notify` (seznam oddělený čárkami); klient je čte při capability probe (`Note62dInfo`), bez nich se chová jako k obecnému WebDAV. Vault na serveru je obyčejná složka, takže nad ní běží index, MCP i iCal.
 
 Další možnosti, jak vault na server dostat:
 
@@ -41,7 +41,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 
 ## MCP server
 
-- Transport **Streamable HTTP** (`/mcp`) pro vzdálené klienty, volitelně stdio (`note62d mcp`) pro lokální agenty na stejném stroji.
+- Transport **Streamable HTTP** (`/mcp`) pro vzdálené klienty, volitelně stdio (`note62d mcp`) pro lokální agenty na stejném stroji. Jádro protokolu, stdio transport a čtecí nástroje jsou v balíčku `MCPKit` ([01](01-architektura.md)); k vyzkoušení je `Tools/note62-mcp` (`note62-mcp --vault <cesta>`). HTTP transport přijde s `note62d`.
 - Autentizace: bearer token (tokeny v konfiguraci, každý s názvem a oprávněním `read` / `write`).
 - Rozhodnuto: **jen lokální MCP server** (v aplikaci a v `note62d`), běží u uživatele. Žádný cloudový ani vzdálený prostředník (např. konektor, který by připojoval vault přes cizí službu); vzdálený klient se připojuje přímo na `note62d` uživatele.
 - Stejné nástroje jako MCP server v aplikaci (08) + navíc:
@@ -53,6 +53,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `list_notes` | read | výpis složky, filtrování podle tagu / frontmatteru |
 | `get_backlinks` | read | zpětné odkazy |
 | `list_tasks` | read | pohledy na úkoly (today, overdue, upcoming, tag …) |
+| `list_tags` | read | tagy vaultu s počty poznámek |
 | `create_note` | write | nová poznámka (volitelně ze šablony) |
 | `append_to_note` | write | připojení textu na konec poznámky nebo do sekce (např. `## Úkoly`) |
 | `edit_note` | write | nahrazení přesného úseku textu (jako Edit v Claude Code) |
@@ -77,6 +78,8 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 - Proč `VEVENT` a ne `VTODO`: Apple Kalendář ani Google Kalendář `VTODO` z odebíraného kalendáře nezobrazí a Připomínky odběr `.ics` neumí. Varianta `tasks-vtodo.ics` s `VTODO` pro klienty, kteří to umí (Thunderbird, DAVx⁵ + Tasks.org) – volitelně.
 - Odběr je jen pro čtení. Obnovu řídí klient (Apple 5 min – 1 týden podle nastavení, Google cca 8–24 h, mimo naši kontrolu). `ETag` / `Last-Modified` pro levné dotazy.
 - Časové pásmo z konfigurace (`Europe/Prague`), `VTIMEZONE` v souboru.
+- Generátor je čistá funkce v `TasksKit` (`ICalExport.generate`, běží i na Linuxu): vstupem jsou úkoly s identitou od volajícího (`ICalTask`), konfigurace kanálu (`ICalConfiguration`: složka, tag, délka události, alarm, pásmo, hotové za N dní, `VEVENT` / `VTODO`) a čas `generatedAt`, který je `DTSTAMP`. Stejný vstup dává stejné bajty (řazení podle termínu a identity, CRLF, skládání na 75 oktetů po znacích UTF-8), takže ETag lze odvodit z obsahu. Pro stabilní ETag má `generatedAt` odpovídat poslední změně dat, ne aktuálnímu času.
+- Detaily generátoru: délka události je `DURATION` (uplynulý čas, ne `DTEND` v místním čase), takže přes přechod letního času vydrží; čas, který v den přechodu neexistuje (jaro 02:00–03:00) nebo je dvojznačný (podzim), se zapíše tak, jak ho uživatel napsal, a klient ho podle RFC 5545 čte s posunem před přechodem (jarní 02:50 je 03:50 letního času, podzimní 02:30 je to první, letní); kalendář nemá `METHOD` (patří jen do iTIP zpráv); úkol bez termínu a zrušený úkol se nevypisují; hotový úkol s termínem a `done:` v posledních N dnech (včetně dneška) dostane v `VEVENT` předponu „✓“, ve `VTODO` `STATUS:COMPLETED`; připomínka (`VALARM`) jen u úkolů s časem; `VTIMEZONE` obsahuje konkrétní přechody letního času pro roky úkolů s časem (a rok před nimi), ne `RRULE`, protože Foundation poskytuje přechody a ne pravidla; bez `TZNAME`, aby byl výstup stejný na všech platformách.
 
 ## Ostatní
 

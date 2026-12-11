@@ -1,15 +1,18 @@
 import Foundation
+import LockKit
 import VaultKit
 
 /// A folder or a note in the sidebar tree. A value type that is cheap to copy (children are copy-on-write)
 /// and safe to build on a background thread.
 ///
-/// Only folders and Markdown notes are shown; other files (attachments, ...) are left out. The `id` is the
-/// vault-relative path in the spelling the file system uses; compare paths through ``VaultPath``.
+/// Folders, Markdown notes and other files (attachments) are in the tree, hidden files (`.DS_Store`) are not. The `id` is the vault-relative path
+/// in the spelling the file system uses; compare paths through ``VaultPath``.
 public struct TreeItem: Identifiable, Hashable, Sendable {
     public enum Kind: Sendable, Hashable {
         case folder
         case note
+        /// Any other file: an image, a PDF, ...
+        case attachment
     }
 
     public let id: String
@@ -27,9 +30,17 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
 
     public var isFolder: Bool { kind == .folder }
 
-    /// Name for display: notes without the `.md` extension.
+    public var isAttachment: Bool { kind == .attachment }
+
+    /// What the attachment is (images and PDFs have a preview); `.other` for everything else.
+    public var attachmentKind: AttachmentKind { AttachmentKind(fileName: name) }
+
+    /// A locked note (`Note.md.n62lock`, docs/16): its name is visible, its content is not.
+    public var isLocked: Bool { kind == .note && LockedNoteName.isLocked(name) }
+
+    /// Name for display: notes without the `.md` extension (and without `.n62lock`).
     public var displayName: String {
-        kind == .note ? (name as NSString).deletingPathExtension : name
+        kind == .note ? LockedNoteName.stem(name) : name
     }
 
     /// An empty root (`id == ""`).
@@ -37,15 +48,17 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
         TreeItem(id: "", name: name, kind: .folder)
     }
 
-    /// Converts a scanned node. Returns `nil` for files that are not notes.
-    public init?(node: VaultNode) {
+    /// Converts a scanned node.
+    public init(node: VaultNode) {
         switch node.kind {
         case .directory:
-            let items = node.children.compactMap { TreeItem(node: $0) }
+            // Hidden files (`.DS_Store`, `.gitattributes`) are not content of the vault.
+            let visible = node.children.filter { $0.kind == .directory || !$0.name.hasPrefix(".") }
+            let items = visible.map { TreeItem(node: $0) }
             self.init(id: node.path, name: node.name, kind: .folder, children: Self.sorted(items))
         case .file:
-            guard node.isNote else { return nil }
-            self.init(id: node.path, name: node.name, kind: .note)
+            let isNote = node.isNote || LockedNoteName.isLocked(node.name)
+            self.init(id: node.path, name: node.name, kind: isNote ? .note : .attachment)
         }
     }
 
@@ -93,6 +106,36 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
         }
     }
 
+    /// Paths (NFC normalized) of all files, notes and attachments, below this item.
+    public var filePaths: Set<String> {
+        var result = Set<String>()
+        collectFilePaths(into: &result)
+        return result
+    }
+
+    private func collectFilePaths(into result: inout Set<String>) {
+        for child in children {
+            if child.isFolder {
+                child.collectFilePaths(into: &result)
+            } else {
+                result.insert(VaultPath.normalized(child.id))
+            }
+        }
+    }
+
+    /// File names (folded: Unicode normalized, lower case) of all files below this item. Attachment names are
+    /// unique in the whole vault (docs/05), so a new one must not equal any of these.
+    public var fileNames: Set<String> {
+        var result = Set<String>()
+        func visit(_ item: TreeItem) {
+            for child in item.children {
+                if child.isFolder { visit(child) } else { result.insert(VaultPath.folded(child.name)) }
+            }
+        }
+        visit(self)
+        return result
+    }
+
     /// Number of notes below this item.
     public var noteCount: Int {
         children.reduce(0) { $0 + ($1.kind == .note ? 1 : $1.noteCount) }
@@ -130,5 +173,21 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
             updated[index] = child
         }
         return TreeItem(id: id, name: name, kind: kind, children: Self.sorted(updated))
+    }
+}
+
+/// File names of locked notes: `Note.md.n62lock` is a note whose content is encrypted.
+public enum LockedNoteName {
+    private static let suffix = ".md." + LockedFile.pathExtension
+
+    /// True for `Note.md.n62lock` (the vault scan reports it as a plain file).
+    public static func isLocked(_ name: String) -> Bool {
+        name.lowercased().hasSuffix(suffix) && name.count > suffix.count
+    }
+
+    /// The name without the note extension: `Note.md` and `Note.md.n62lock` both give `Note`.
+    public static func stem(_ name: String) -> String {
+        if isLocked(name) { return String(name.dropLast(suffix.count)) }
+        return (name as NSString).deletingPathExtension
     }
 }

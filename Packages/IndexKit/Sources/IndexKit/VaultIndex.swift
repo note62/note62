@@ -134,7 +134,12 @@ public final class VaultIndex: Sendable {
         configuration.busyMode = .timeout(10)
         configuration.readonly = mode == .readOnly
         configuration.prepareDatabase { db in
-            if !db.configuration.readonly { try db.execute(sql: "PRAGMA synchronous = NORMAL") }
+            if !db.configuration.readonly {
+                try db.execute(sql: "PRAGMA synchronous = NORMAL")
+                // Deleted rows are overwritten with zeros: the text of a note that was locked (docs/16) must not
+                // stay readable in the free pages of the database file.
+                try db.execute(sql: "PRAGMA secure_delete = ON")
+            }
         }
         let pool = try DatabasePool(path: file.path, configuration: configuration)
         do {
@@ -235,6 +240,22 @@ public final class VaultIndex: Sendable {
 
     static func checkCapabilities() throws {
         try capabilityCheck.get()
+    }
+
+    /// Makes the text of notes that were removed (locked, docs/16) disappear from the files of the index. Rows
+    /// deleted before are zeroed in the file (`secure_delete`), but the words of the full text index stay in its
+    /// segments (a removal only marks them) until they are merged, and earlier versions of the pages stay in the
+    /// write-ahead log: the segments are merged (`optimize`) and the log is written into the database file and
+    /// emptied.
+    public func scrub() async throws {
+        do {
+            try await pool.barrierWriteWithoutTransaction { db in
+                try db.execute(sql: "INSERT INTO notes_fts(notes_fts) VALUES('optimize')")
+                try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+            }
+        } catch {
+            throw Self.map(error)
+        }
     }
 
     // MARK: Database access

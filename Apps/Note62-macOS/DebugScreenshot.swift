@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import WebKit
 
 /// Debug builds only: `-N62Screenshot <prefix>` writes PNGs of the app window (`<prefix>-1.png` after 4 s,
 /// `<prefix>-2.png` after 9 s) and quits. It draws the window itself, so it also works when the screen is
@@ -7,13 +8,45 @@ import AppKit
 /// table are drawn one by one, because `cacheDisplay` of the whole window leaves them out.
 @MainActor
 enum DebugScreenshot {
+    /// `-N62DebugType <text>` types `text` at the end of the note in the editor after 2.5 s (through the text
+    /// view, like the keyboard would), `-N62DebugClick <css selector>` clicks that element of the preview
+    /// after 3 s. Both run before the screenshots, so that these show the result.
+    private static func scheduleAutomation() {
+        let defaults = UserDefaults.standard
+        if let text = defaults.string(forKey: "N62DebugType") {
+            Task {
+                try? await Task.sleep(for: .seconds(2.5))
+                guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }),
+                    let textView = textViews(in: window.contentView?.superview ?? NSView()).first
+                else { return }
+                textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+                textView.insertText(text, replacementRange: textView.selectedRange())
+            }
+        }
+        if let selector = defaults.string(forKey: "N62DebugClick") {
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }),
+                    let web = webViews(in: window.contentView?.superview ?? NSView()).first
+                else { return }
+                let script = "document.querySelector(\(selector.debugDescription))?.click()"
+                _ = try? await web.evaluateJavaScript(script)
+            }
+        }
+    }
+
+    private static func textViews(in view: NSView) -> [NSTextView] {
+        (view as? NSTextView).map { [$0] } ?? view.subviews.flatMap { textViews(in: $0) }
+    }
+
     static func scheduleIfRequested() {
+        scheduleAutomation()
         guard let prefix = UserDefaults.standard.string(forKey: "N62Screenshot") else { return }
         Task {
             try? await Task.sleep(for: .seconds(4))
-            capture(to: "\(prefix)-1.png")
+            await capture(to: "\(prefix)-1.png")
             try? await Task.sleep(for: .seconds(5))
-            capture(to: "\(prefix)-2.png")
+            await capture(to: "\(prefix)-2.png")
             NSApp.terminate(nil)
         }
     }
@@ -45,18 +78,50 @@ enum DebugScreenshot {
         return image
     }
 
-    private static func capture(to path: String) {
+    private static func webViews(in view: NSView) -> [WKWebView] {
+        (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap { webViews(in: $0) }
+    }
+
+    /// The window is drawn offscreen, where the scroll pockets of the title bar (the system's edge effect under the
+    /// top bar) come out as a white wash over the tab bar; they are left out of the picture.
+    private static func hidePockets(in view: NSView) {
+        if String(describing: type(of: view)).contains("Pocket") { view.isHidden = true }
+        for sub in view.subviews { hidePockets(in: sub) }
+    }
+
+    private static func capture(to path: String) async {
         guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }),
-            let frameView = window.contentView?.superview,
-            let base = snapshot(frameView, background: .windowBackgroundColor)
+            let frameView = window.contentView?.superview
         else { return }
-        let result = NSImage(size: frameView.bounds.size)
-        result.lockFocus()
+        hidePockets(in: frameView)
+        guard let base = snapshot(frameView, background: .windowBackgroundColor) else { return }
+        // A web view is not drawn by `displayIgnoringOpacity`: its own snapshot is put over the window.
+        var snapshots: [(NSImage, NSRect)] = []
+        for web in webViews(in: frameView) where !web.isHidden && web.bounds.width > 10 {
+            if let image = try? await web.takeSnapshot(configuration: WKSnapshotConfiguration()) {
+                snapshots.append((image, frameView.convert(web.bounds, from: web)))
+            }
+        }
+        // Composed in a bitmap of its own: `lockFocus` of an image needs a display, which a locked screen lacks.
+        let scale = 2
+        guard
+            let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(frameView.bounds.width) * scale,
+                pixelsHigh: Int(frameView.bounds.height) * scale, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+            let context = NSGraphicsContext(bitmapImageRep: rep)
+        else { return }
+        rep.size = frameView.bounds.size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        context.cgContext.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
         base.draw(in: frameView.bounds)
         for table in tables(in: frameView) {
             let visible = table.rows(in: table.visibleRect)
+            // A list without rows (an empty panel) has nothing to draw: asking for row -1 would raise.
+            guard visible.length > 0 else { continue }
             let lastRow = table.rowView(atRow: visible.location + visible.length - 1, makeIfNecessary: true)
-            if let last = lastRow, visible.length > 0 {
+            if let last = lastRow {
                 // Below the last row the sidebar column would stay black.
                 let lastFrame = frameView.convert(last.bounds, from: last)
                 NSColor(white: 0.95, alpha: 1).setFill()
@@ -74,8 +139,15 @@ enum DebugScreenshot {
                 image?.draw(in: frameView.convert(rowView.bounds, from: rowView))
             }
         }
-        result.unlockFocus()
-        guard let tiff = result.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return }
+        for (image, frame) in snapshots { image.draw(in: frame) }
+        // A sheet is a window of its own: it is drawn over the top of the window, where the system puts it.
+        let sheetView = window.attachedSheet?.contentView?.superview
+        if let sheetView, let image = snapshot(sheetView, background: .windowBackgroundColor) {
+            let size = sheetView.bounds.size
+            let origin = NSPoint(x: (frameView.bounds.width - size.width) / 2, y: frameView.bounds.height - size.height)
+            image.draw(in: NSRect(origin: origin, size: size))
+        }
+        NSGraphicsContext.restoreGraphicsState()
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }

@@ -71,5 +71,9 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 | HTML | jeden soubor: HTML + inline CSS + obrázky jako `data:` URI + diagramy jako inline SVG |
 | Markdown pro sdílení | volitelně převede `[[wikilinky]]` na běžné odkazy a `![[obrázek]]` na `![](...)` a zkopíruje přílohy vedle |
 
+- Export dělá `PreviewExporter` v PreviewKit: vlastní stránka s týmž kódem, tématem a vaultem jako náhled, takže nezávisí na tom, co okno zrovna ukazuje (náhled nemusel být vůbec otevřený). Text bere z editoru, včetně neuložených změn.
+- PDF: tisková operace webového pohledu do souboru (`NSPrintOperation` s `jobDisposition = .save`), takže je stránkované a nese tiskové CSS; `WKWebView.createPDF` dává jen jednu dlouhou stránku. Okraje 54 pt, zalomení se vyhýbá kódu, tabulkám a obrázkům a nechává nadpis s textem. Záhlaví s názvem zatím není (WebKit nezná `@page` záhlaví).
+- ⌘P tiskne tutéž stránku se světlým tématem (papír), systémový panel tisku.
+- HTML: jeden soubor bez skriptu. Obrázky z vaultu jsou `data:` URI (nad 25 MB dohromady zůstanou odkazem), písma vzorců jen v poznámce se vzorci. Odkazy na poznámky a přílohy vaultu ztratí adresu (mimo aplikaci nic neotevřou), text zůstane.
 - Export celé složky do HTML (jednoduchý statický web) – ne v první verzi, otevřená otázka.
 - Transkluze `![[Poznámka]]` se při exportu vloží celé.

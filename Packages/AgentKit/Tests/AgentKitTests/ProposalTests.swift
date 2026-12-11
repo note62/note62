@@ -120,6 +120,27 @@ struct ProposalTests {
         #expect(try env.read("Ideas/New.md") == "# New\ntext\n")
     }
 
+    @Test func createNoteDoesNotOverwriteANoteThatAppearsDuringTheWrite() async throws {
+        let env = try await Env()
+        let proposal = try #require(
+            await env.call("create_note", ["path": "Race.md", "content": "agent", "summary": "s"]).proposal)
+        let root = env.root
+        // A competing writer gets in after the checks, before the note is published.
+        await env.proposals.setBeforeWrite { try? Env.write(root, "Race.md", "the other writer\n") }
+
+        await #expect(throws: ProposalError.conflict("Race.md")) { try await env.proposals.approve(id: proposal.id) }
+        #expect(try env.read("Race.md") == "the other writer\n")
+        #expect(await env.proposals.proposal(id: proposal.id)?.status == .conflicted)
+    }
+
+    @Test func createNoteIsNotPublishedOverALockedNoteOfThatName() async throws {
+        let env = try await Env(files: ["Sealed.md.n62lock": "N62LOCK 1\n{}\nAAAA\n"])
+        let proposal = try #require(
+            await env.call("create_note", ["path": "Sealed.md", "content": "agent", "summary": "s"]).proposal)
+        await #expect(throws: ProposalError.conflict("Sealed.md")) { try await env.proposals.approve(id: proposal.id) }
+        #expect(!env.exists("Sealed.md"))
+    }
+
     @Test func createNoteDoesNotOverwriteANoteThatAppearedMeanwhile() async throws {
         let env = try await Env()
         let proposal = try #require(

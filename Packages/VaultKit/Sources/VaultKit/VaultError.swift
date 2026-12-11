@@ -12,6 +12,8 @@ public enum VaultError: Error, Equatable, Sendable {
     case symbolicLink(String)
     /// The file is not valid UTF-8.
     case notUTF8(String)
+    /// The file is larger than the limit the caller gave; nothing beyond the limit was read.
+    case fileTooLarge(String)
     /// `.note62/vault.json` is unreadable or malformed.
     case invalidManifest(String)
     /// The vault was created by a newer version of the format than this build understands.

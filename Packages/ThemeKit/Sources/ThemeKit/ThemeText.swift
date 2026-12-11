@@ -17,7 +17,7 @@ public enum ThemeText: Sendable, Equatable {
         }
     }
 
-    private static func lookup(_ key: String, languages: [String]) -> String {
+    static func lookup(_ key: String, languages: [String]) -> String {
         for language in languages + ["en"] {
             let code = String(language.split(separator: "-").first ?? "").lowercased()
             if let path = Bundle.module.path(forResource: code, ofType: "lproj"), let bundle = Bundle(path: path) {

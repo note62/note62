@@ -87,7 +87,7 @@ Pořadí uvnitř fáze:
 1. Okno se třemi sloupci, výběr vaultu (bookmark), strom složek, otevření poznámky.
 2. Editor z prototypu P1 → EditorKit: zvýraznění, chování kláves, ukládání, změny na disku.
 3. Náhled z prototypu P2 → PreviewKit: režimy Editor / Náhled / Vedle sebe, synchronizace posunu.
-4. Rychlé otevření ⌘O, hledání ⌘K, paleta příkazů ⌘⇧P.
+4. Rychlé otevření ⌘O, hledání ⇧⌘F, paleta příkazů ⌘⇧P.
 5. Odkazy: našeptávání `[[`, ⌘-klik, přejmenování a přesun s úpravou odkazů, zpětné odkazy.
 6. Přílohy: vkládání, přetahování, náhled obrázků a PDF, přesun s poznámkou.
 7. Karty, historie zpět/vpřed, osnova.
@@ -99,7 +99,7 @@ Pořadí uvnitř fáze:
 
 ## Fáze 3 – Úkoly a pohledy
 
-- Úkoly v editoru: kroužky, stavy, ⌘Enter, `done:`, opakování, popover s datem a časem, našeptávání `every` a `#`.
+- Úkoly v editoru: stavy (značky jako text, kroužky jen v náhledu), ⌘Enter, `done:`, opakování, popover s datem a časem, našeptávání `every` a `#`.
 - Pohledy v levém panelu, blok ` ```tasks ` v náhledu, úpravy úkolu přímo v pohledu.
 - Notifikace s akcemi (Hotovo, Odložit, Zítra).
 - ViewsKit ([18](18-pohledy.md)): tabulkový pohled nad frontmatterem s úpravou hodnot, kanban úkolů a poznámek, kalendář úkolů s přetahováním termínů, blok ` ```view `.
@@ -112,7 +112,7 @@ Pozn.: synchronizace patří do verze Pro, rozsah (iCloud/CloudKit vs. jen WebDA
 
 1. Sync engine nad abstraktním adaptérem, rozhodovací tabulka (06), diff3 pro konflikty – nejdřív s testovacím adaptérem v paměti a fuzz testy.
 2. WebDAV adaptér – primární; testy proti Nextcloudu, Apache, nginx a `rclone` v Dockeru.
-3. S3 adaptér (MinIO v Dockeru, potom AWS S3).
+3. S3 adaptér (Garage v Dockeru, potom AWS S3).
 4. Historie verzí, koš vaultu, okno konfliktů.
 5. Šifrování na straně klienta (může se posunout až za vydání).
 

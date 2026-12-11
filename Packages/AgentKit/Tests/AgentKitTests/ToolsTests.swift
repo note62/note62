@@ -43,6 +43,48 @@ struct ReadToolsTests {
         #expect(json["nextStartLine"]?.intValue == json["endLine"]!.intValue! + 1)
     }
 
+    @Test func excludedFoldersMatchRegardlessOfCase() async throws {
+        let env = try await env()
+        // A case-insensitive volume opens `secret/Diary.md` as `Secret/Diary.md`.
+        #expect(env.configuration.access.isHidden("secret/Diary.md"))
+        #expect(env.configuration.access.isHidden("SECRET/sub/x.md"))
+        #expect(!env.configuration.access.canUse("secret/Diary.md"))
+        #expect(!env.configuration.access.isHidden("Secrets/Diary.md"))
+        let result = await env.call("read_note", ["path": "secret/Diary.md"])
+        #expect(result.isError)
+        #expect(!result.text.contains("zebra"))
+    }
+
+    @Test func aLongLineIsReadInPiecesWithoutLosingText() async throws {
+        let env = try await env()
+        var collected = ""
+        var offset = 0
+        var pieces = 0
+        while true {
+            var input: [String: JSONValue] = ["path": "Big.md", "max_characters": 100]
+            if offset > 0 { input["start_character"] = .int(offset) }
+            let result = await env.call("read_note", .object(input))
+            #expect(!result.isError)
+            let json = try #require(JSONValue.parse(Data(result.text.utf8)))
+            collected += json["text"]?.stringValue ?? ""
+            pieces += 1
+            guard json["truncated"]?.boolValue == true else { break }
+            #expect(json["nextStartLine"]?.intValue == 1)
+            offset = try #require(json["nextStartCharacter"]?.intValue)
+            #expect(pieces < 10)
+        }
+        #expect(collected == String(repeating: "x", count: 300))
+        #expect(pieces == 3)
+    }
+
+    @Test func aSingleShortLineIsNotReportedAsTruncated() async throws {
+        let env = try await Env(files: ["One.md": String(repeating: "y", count: 50)])
+        let result = await env.call("read_note", ["path": "One.md", "max_characters": 50])
+        let json = try #require(JSONValue.parse(Data(result.text.utf8)))
+        #expect(json["truncated"]?.boolValue == false)
+        #expect(json["text"]?.stringValue == String(repeating: "y", count: 50))
+    }
+
     @Test func lockedExcludedIgnoredAndInvalidPathsAreNotReadable() async throws {
         let env = try await env()
         let locked = await env.call("read_note", ["path": "Locked.md.n62lock"])
@@ -93,6 +135,18 @@ struct ReadToolsTests {
         #expect(paths == ["Notes/Idea.md"])
         #expect(result.text.contains("**zebra**"))
         #expect(!result.text.contains("secret"))
+    }
+
+    @Test func searchAndTasksDoNotServeCachedTextOfANoteThatIsGone() async throws {
+        let env = try await env()
+        // The note was locked (or deleted) and the indexer has not caught up yet.
+        try FileManager.default.removeItem(at: env.root.appendingPathComponent("Notes/Idea.md"))
+        try FileManager.default.removeItem(at: env.root.appendingPathComponent("Plan.md"))
+        let search = await env.call("search_notes", ["query": "zebra"])
+        #expect(JSONValue.parse(Data(search.text.utf8))?["results"]?.arrayValue?.isEmpty == true)
+        let tasks = await env.call("list_tasks", ["view": "overdue"])
+        #expect(JSONValue.parse(Data(tasks.text.utf8))?["tasks"]?.arrayValue?.isEmpty == true)
+        #expect(!tasks.text.contains("report"))
     }
 
     @Test func searchInAHiddenFolderFindsNothing() async throws {

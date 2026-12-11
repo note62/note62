@@ -15,12 +15,19 @@ import ViewsKit
 
 @main
 struct Note62App: App {
+    @State private var appearance = AppearanceSetup.makeModel()
+
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
             RootView()
+                .environment(appearance)
         }
         .defaultSize(width: 1100, height: 700)
-        .commands { Note62Commands() }
+        .commands { Note62Commands(appearance: appearance) }
+        Settings {
+            SettingsView()
+                .environment(appearance)
+        }
     }
 }
 

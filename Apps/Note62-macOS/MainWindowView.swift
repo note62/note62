@@ -1,71 +1,409 @@
+import AppKit
+import LockKit
+import PreviewKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
-/// The window with a vault: sidebar | note | agent panel.
+/// The window with a vault: the top bar over sidebar | note | agent panel (docs/09).
 ///
-/// `NavigationSplitView` (sidebar + detail) with an `inspector` for the agent panel is the SwiftUI form of the
-/// three column `NSSplitViewController` from docs/09-gui.md: AppKit's split view controller sits underneath
-/// (unified toolbar, sidebar toggle, column widths, state restoration), and the same code carries over to iPad.
+/// The top bar, the sidebar and the tabs are drawn by the app (`TopBarView`, `SidebarView`, `TabBarView`), because
+/// the design differs from the system toolbar and sidebar. The agent panel has its own divider. The window has no
+/// title bar of its own: `WindowChrome` puts the traffic lights into the top bar.
 struct MainWindowView: View {
     let session: VaultSession
     let model: AppModel
     @Binding var agentPanelVisible: Bool
+    @Binding var inspectorTab: InspectorTab
+    @Binding var viewMode: ViewMode
+    @Binding var overlay: WindowOverlay?
+    @State private var host = PreviewHost()
+    @State private var lockFlow: LockFlow?
+    @State private var refactor: RefactorModel?
+    @AppStorage("sidebarVisible") private var sidebarVisible = true
+    @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
+    @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
+    @State private var isFullScreen = false
+    @Environment(\.openWindow) private var openWindow
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var clampedSidebarWidth: CGFloat {
+        CGFloat(min(max(sidebarWidth, PanelWidth.sidebarRange.lowerBound), PanelWidth.sidebarRange.upperBound))
+    }
+
+    private var clampedAgentWidth: CGFloat {
+        CGFloat(min(max(agentPanelWidth, PanelWidth.agentRange.lowerBound), PanelWidth.agentRange.upperBound))
+    }
+
+    /// The colors of the window around the editor, from the theme.
+    private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
+
+    /// The theme of this window and the one for paper.
+    private var themes: NoteThemes {
+        NoteThemes(window: appearance.active(colorScheme, contrast), printing: appearance.printing())
+    }
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(session: session, model: model)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 400)
-        } detail: {
-            NoteDetailView(session: session)
-                .inspector(isPresented: $agentPanelVisible) {
-                    AgentPanelPlaceholder()
-                        .inspectorColumnWidth(min: 280, ideal: 340, max: 480)
+        VStack(spacing: 0) {
+            TopBarView(
+                session: session, sidebarVisible: $sidebarVisible, viewMode: $viewMode,
+                agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, overlay: $overlay,
+                isFullScreen: $isFullScreen)
+            HStack(spacing: 0) {
+                if sidebarVisible {
+                    SidebarView(
+                        session: session, model: model, width: clampedSidebarWidth, lockFlow: $lockFlow,
+                        refactor: $refactor)
+                    PanelDivider(
+                        width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
+                        defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
                 }
-                .navigationTitle(session.vault.name)
-                .toolbar(removing: .title)
-                .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        BreadcrumbView(session: session)
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            agentPanelVisible.toggle()
-                        } label: {
-                            Label("Agent Panel", systemImage: "sidebar.trailing")
-                        }
-                        .help("Show or hide the agent panel (⇧⌘A)")
-                    }
+                NoteDetailView(session: session, mode: viewMode, host: host)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if agentPanelVisible {
+                    PanelDivider(
+                        width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
+                        defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
+                    InspectorPanel(session: session, tab: $inspectorTab, mode: viewMode, host: host)
+                        .frame(width: clampedAgentWidth)
                 }
+            }
         }
+        .background(chrome.background)
+        .ignoresSafeArea(.container, edges: .top)
+        .environment(\.chrome, chrome)
+        .navigationTitle(session.vault.name)
+        .toolbar(removing: .title)
+        .onAppear {
+            host.showEditor = { viewMode = .editor }
+            connectLinks()
+        }
+        .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
+        .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
+        .alert(
+            "The attachment cannot be stored",
+            isPresented: Binding(
+                get: { session.attachmentFailure != nil }, set: { if !$0 { session.attachmentFailure = nil } }),
+            presenting: session.attachmentFailure
+        ) { _ in
+            Button("OK") {}
+        } message: { failure in
+            if let name = failure.name {
+                Text("“\(name)”: \(failure.message)")
+            } else {
+                Text(failure.message)
+            }
+        }
+        .focusedSceneValue(\.sidebarVisible, $sidebarVisible)
+        .overlay { overlayPanel }
+        .animation(.easeOut(duration: 0.12), value: overlay)
+        #if DEBUG
+        .task { await debugExport() }
+        #endif
+        .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, themes: themes))
+        .focusedSceneValue(\.lockFlow, $lockFlow)
+        .lockDialogs(session: session, flow: $lockFlow)
+        .sheet(item: $refactor) { item in
+            RefactorSheet(session: session, model: item) { refactor = nil }
+        }
+        .lockLifecycle(session: session)
+        #if DEBUG
+        .task { await debugLock() }
+        .task { await debugRefactor() }
+        #endif
+    }
+
+    /// What the links in the editor need from the app: the way to open an attachment and the text of the
+    /// suggestion that creates a note.
+    private func connectLinks() {
+        session.attachmentOpener = { path in AttachmentOpener.open(path, in: session) }
+        session.createNoteSuggestionTitle = { String(localized: "Create note “\($0)”") }
+    }
+
+    @ViewBuilder private var overlayPanel: some View {
+        if let overlay {
+            OverlayBackdrop(onClose: closeOverlay) {
+                switch overlay {
+                case .quickOpen:
+                    QuickOpenView(session: session, initialQuery: Self.debugQuery, onClose: closeOverlay)
+                case .search:
+                    VaultSearchView(session: session, initialQuery: Self.debugQuery, onClose: closeOverlay)
+                case .commands:
+                    CommandPaletteView(commands: commands, initialQuery: Self.debugQuery, onClose: closeOverlay)
+                }
+            }
+            .id(overlay)
+        }
+    }
+
+    private func closeOverlay() { overlay = nil }
+
+    #if DEBUG
+    /// `-N62Export <file.html|file.pdf>` writes the open note to that file once it is open and quits the app
+    /// (an error goes to `<file>.error`; Debug builds, automation).
+    private func debugExport() async {
+        guard let target = UserDefaults.standard.string(forKey: "N62Export") else { return }
+        for _ in 0..<100 where session.openNote == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(1))
+        guard let note = session.openNote else { return }
+        let url = URL(fileURLWithPath: target)
+        do {
+            guard let exporter = host.makeExporter(session: session, note: note.path, theme: themes.window) else {
+                throw PreviewExportError.noContent
+            }
+            try await NoteExport.write(url.pathExtension == "html" ? .html : .pdf, of: note, to: url, using: exporter)
+        } catch {
+            try? "\(error)".write(toFile: target + ".error", atomically: true, encoding: .utf8)
+        }
+        if UserDefaults.standard.string(forKey: "N62Screenshot") == nil { NSApp.terminate(nil) }
+    }
+    #endif
+
+    /// Automation of locked notes (Debug builds): `-N62LockPassword <test password>` with `-N62LockNote <path>` sets
+    /// the vault up with that password (when it has no keys) and locks the note; `-N62UnlockPassword <test password>`
+    /// unlocks with it. Never use a real password: it would show up in the process list.
+    private func debugLock() async {
+        let defaults = UserDefaults.standard
+        let note = defaults.string(forKey: "N62LockNote")
+        let secret = defaults.string(forKey: "N62LockPassword")
+        if let path = note, let password = secret {
+            for _ in 0..<100 where session.root.item(at: path) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            session.locks.refresh()
+            if session.locks.state == .notConfigured {
+                _ = try? await session.locks.setUp(password: password, withRecovery: false)
+            }
+            try? await session.lockNote(path)
+            session.open(path + "." + LockedFile.pathExtension)
+        }
+        if let password = defaults.string(forKey: "N62UnlockPassword") {
+            try? await Task.sleep(for: .seconds(1))
+            try? await session.locks.unlock(password: password)
+        }
+    }
+
+    /// `-N62Rename "<path>|<new name>"` opens the rename dialog of that item with the new name (Debug builds,
+    /// screenshots); `-N62RenameApply YES` confirms it a few seconds later, `-N62MoveTo "<path>|<folder>"` does the
+    /// same for a move.
+    private func debugRefactor() async {
+        let defaults = UserDefaults.standard
+        let rename = defaults.string(forKey: "N62Rename")
+        let move = defaults.string(forKey: "N62MoveTo")
+        guard let spec = rename ?? move else { return }
+        let parts = spec.components(separatedBy: "|")
+        guard parts.count == 2 else { return }
+        await session.waitForIndex()
+        try? await Task.sleep(for: .seconds(1))
+        let model: RefactorModel?
+        if rename != nil {
+            model = session.renameModel(for: parts[0])
+            model?.name = parts[1]
+        } else {
+            model = session.moveModel(for: parts[0], into: parts[1])
+        }
+        guard let model else { return }
+        refactor = model
+        await model.submit()
+        if defaults.bool(forKey: "N62RenameApply") {
+            try? await Task.sleep(for: .seconds(3))
+            await model.confirm()
+        }
+    }
+
+    /// `-N62Query <text>` fills the field of the panel that `-N62Overlay` opens (Debug builds, screenshots).
+    private static var debugQuery: String {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "N62Query") ?? ""
+        #else
+        ""
+        #endif
+    }
+
+    /// Light, dark or the system appearance, and a command for each theme of the current appearance.
+    private var themeCommands: [PaletteCommand] {
+        let current = appearance.appearance(system: colorScheme == .dark ? .dark : .light)
+        let modes = AppearanceMode.allCases.map { mode in
+            PaletteCommand(
+                id: "appearance." + mode.rawValue, title: Self.modeTitle(mode),
+                isEnabled: appearance.settings.mode != mode
+            ) {
+                appearance.setMode(mode)
+            }
+        }
+        let selected = appearance.selectedTheme(for: current).id
+        let themes = appearance.themes(for: current).map { theme in
+            PaletteCommand(
+                id: "theme." + theme.id, title: String(localized: "Theme: \(theme.localizedName())"),
+                isEnabled: theme.id != selected
+            ) {
+                appearance.select(theme: theme.id, for: current)
+            }
+        }
+        return modes + themes
+    }
+
+    private static func modeTitle(_ mode: AppearanceMode) -> String {
+        switch mode {
+        case .system: String(localized: "Appearance: Follow System")
+        case .light: String(localized: "Appearance: Light")
+        case .dark: String(localized: "Appearance: Dark")
+        }
+    }
+
+    /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.
+    private var commands: [PaletteCommand] {
+        let hasNote = session.openNote != nil
+        let note = NoteExport.actions(session: session, host: host, themes: themes)
+        return [
+            PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
+                Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
+            },
+            PaletteCommand(id: "newWindow", title: String(localized: "New Window"), shortcut: "⇧⌘N") {
+                openWindow(id: WindowID.main)
+            },
+            PaletteCommand(id: "quickOpen", title: String(localized: "Quick Open…"), shortcut: "⌘O") {
+                overlay = .quickOpen
+            },
+            PaletteCommand(id: "search", title: String(localized: "Search in Vault…"), shortcut: "⌘K") {
+                overlay = .search
+            },
+            PaletteCommand(id: "newTab", title: String(localized: "New Tab"), shortcut: "⌘T") {
+                session.newTab()
+            },
+            PaletteCommand(
+                id: "closeTab", title: String(localized: "Close Tab"), shortcut: "⌘W", isEnabled: !session.tabs.isEmpty
+            ) {
+                session.closeActiveTab()
+            },
+            PaletteCommand(
+                id: "nextTab", title: String(localized: "Next Tab"), shortcut: "⌃Tab", isEnabled: session.tabs.count > 1
+            ) {
+                session.nextTab()
+            },
+            PaletteCommand(
+                id: "previousTab", title: String(localized: "Previous Tab"), shortcut: "⌃⇧Tab",
+                isEnabled: session.tabs.count > 1
+            ) {
+                session.previousTab()
+            },
+            PaletteCommand(id: "back", title: String(localized: "Back"), shortcut: "⌘[", isEnabled: session.canGoBack) {
+                session.goBack()
+            },
+            PaletteCommand(
+                id: "forward", title: String(localized: "Forward"), shortcut: "⌘]", isEnabled: session.canGoForward
+            ) {
+                session.goForward()
+            },
+            PaletteCommand(
+                id: "outline", title: String(localized: "Show Outline"), shortcut: "⌥⌘O", isEnabled: hasNote
+            ) {
+                InspectorTab.outline.toggle(visible: $agentPanelVisible, current: $inspectorTab)
+            },
+            PaletteCommand(
+                id: "backlinks", title: String(localized: "Show Backlinks"), shortcut: "⌥⌘B", isEnabled: hasNote
+            ) {
+                InspectorTab.backlinks.toggle(visible: $agentPanelVisible, current: $inspectorTab)
+            },
+            PaletteCommand(
+                id: "undoRefactor", title: String(localized: "Undo Rename or Move"),
+                isEnabled: session.lastRefactor != nil
+            ) {
+                Task { try? await session.undoLastRefactor() }
+            },
+            PaletteCommand(id: "newVault", title: String(localized: "New Vault…")) {
+                VaultActions.createNewVault(in: model)
+            },
+            PaletteCommand(id: "openFolder", title: String(localized: "Open Folder…"), shortcut: "⇧⌘O") {
+                VaultActions.openExistingFolder(in: model)
+            },
+            PaletteCommand(id: "save", title: String(localized: "Save"), shortcut: "⌘S", isEnabled: hasNote) {
+                session.openNote?.saveNow()
+            },
+            PaletteCommand(id: "today", title: String(localized: "Today"), shortcut: "⌘D") {
+                Task { await session.openDailyNote() }
+            },
+            PaletteCommand(id: "previousDay", title: String(localized: "Previous Day"), shortcut: "⌥⌘←") {
+                Task { await session.openAdjacentDailyNote(-1) }
+            },
+            PaletteCommand(id: "nextDay", title: String(localized: "Next Day"), shortcut: "⌥⌘→") {
+                Task { await session.openAdjacentDailyNote(1) }
+            },
+            PaletteCommand(id: "exportHTML", title: String(localized: "Export as HTML…"), isEnabled: note != nil) {
+                note?.exportHTML()
+            },
+            PaletteCommand(id: "exportPDF", title: String(localized: "Export as PDF…"), isEnabled: note != nil) {
+                note?.exportPDF()
+            },
+            PaletteCommand(id: "print", title: String(localized: "Print…"), shortcut: "⌘P", isEnabled: note != nil) {
+                note?.printNote()
+            },
+            PaletteCommand(id: "modeEditor", title: String(localized: "Show Editor"), isEnabled: hasNote) {
+                viewMode = .editor
+            },
+            PaletteCommand(
+                id: "modePreview", title: String(localized: "Show Preview"), shortcut: "⌘E", isEnabled: hasNote
+            ) {
+                viewMode = .preview
+            },
+            PaletteCommand(
+                id: "modeSplit", title: String(localized: "Show Side by Side"), shortcut: "⇧⌘E", isEnabled: hasNote
+            ) {
+                viewMode = .split
+            },
+            PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            },
+        ] + themeCommands + [
+            PaletteCommand(
+                id: "agentPanel",
+                title: agentPanelVisible && inspectorTab == .agent
+                    ? String(localized: "Hide Agent Panel") : String(localized: "Show Agent Panel"),
+                shortcut: "⇧⌘A"
+            ) {
+                InspectorTab.agent.toggle(visible: $agentPanelVisible, current: $inspectorTab)
+            },
+            PaletteCommand(
+                id: "lockNotes", title: String(localized: "Lock Notes"), shortcut: "⌘L",
+                isEnabled: session.locks.state == .unlocked
+            ) {
+                session.lockNotes()
+            },
+            PaletteCommand(id: "closeVault", title: String(localized: "Close Vault")) {
+                model.closeVault()
+            },
+        ]
     }
 }
 
-/// Path to the open note in the toolbar; a click on a folder opens it in the sidebar.
+/// Path to the open note in the top bar; a click on a folder opens it in the sidebar.
 struct BreadcrumbView: View {
     let session: VaultSession
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         let crumbs = session.breadcrumb
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             if crumbs.isEmpty {
-                Text(session.vault.name).foregroundStyle(.secondary)
+                Text(session.vault.name).foregroundStyle(chrome.muted)
             }
             ForEach(Array(crumbs.enumerated()), id: \.offset) { index, crumb in
                 if index > 0 {
                     Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .chromeFont(9, .semibold)
+                        .foregroundStyle(chrome.faint)
                         .accessibilityHidden(true)
                 }
                 if index == crumbs.count - 1 {
-                    Text((crumb.name as NSString).deletingPathExtension).fontWeight(.medium)
+                    Text(LockedNoteName.stem(crumb.name)).fontWeight(.semibold).foregroundStyle(chrome.text)
                 } else {
                     Button(crumb.name) { session.revealFolder(crumb.path) }
                         .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(chrome.muted)
                 }
             }
         }
+        .chromeFont(13)
         .lineLimit(1)
         .accessibilityElement(children: .contain)
     }

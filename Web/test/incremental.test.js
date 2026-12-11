@@ -142,16 +142,19 @@ describe("incremental update = full render", () => {
     expect(modes.incremental).toBeGreaterThan(modes.full / 4); // the fast path is really taken
   }, 120_000);
 
-  it("typing characters into prose is incremental and equal to a full render", () => {
+  // Each step also renders the whole note the old way as the reference (~40 ms for this note, several times that on a
+  // slow CI runner), while the incremental update itself takes ~6 ms. 80 steps in one test came close to vitest's 5 s
+  // limit, so they are split into independent runs with their own seed and the limit is set explicitly.
+  it.each([7, 8, 9, 10])("typing characters into prose is incremental and equal to a full render (seed %i)", (seed) => {
     const paragraphs = Array.from({ length: 200 }, (_, i) => `Odstavec ${i} s **tučným** textem a [[Uvod]].\n`);
     const withHeadings = paragraphs.map((p, i) => (i % 20 === 0 ? `## Kapitola ${i / 20}\n\n${p}` : p)).join("\n");
     const env = envFor(index, "Uvod.md", "[[Uvod]]");
     const doc = makeDoc();
     let text = withHeadings;
     doc.update(text, env, { envChanged: true });
-    const r = rng(7);
+    const r = rng(seed);
     let incremental = 0;
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 20; i++) {
       // a position inside a paragraph, not in a heading line
       let at;
       do at = Math.floor(r() * text.length);
@@ -164,8 +167,8 @@ describe("incremental update = full render", () => {
       }
       expect(shown(doc)).toBe(legacy(text, env));
     }
-    expect(incremental).toBe(80);
-  });
+    expect(incremental).toBe(20);
+  }, 30_000);
 
   it("a global change only re-renders the blocks whose markup differs", () => {
     const env = { notePath: "N.md" };
@@ -224,6 +227,21 @@ describe("incremental update = full render", () => {
       text = edit(text);
       doc.update(text, env);
       expect(shown(doc)).toBe(legacy(text, env));
+    }
+  });
+
+  it("a reference definition inside a blockquote or a list is a global change too", () => {
+    const env = { notePath: "N.md" };
+    for (const container of ["> ", "- ", "1. ", "> - "]) {
+      const note = `${container}[x]: http://x.cz\n\nodstavec\n\nčtvrtý\n\n[x] odkaz\n`;
+      const doc = makeDoc();
+      doc.update(note, env, { envChanged: true });
+      expect(shown(doc)).toBe(legacy(note, env));
+      const edited = note.replace("http://x.cz", "http://y.cz");
+      doc.update(edited, env);
+      expect(shown(doc)).toBe(legacy(edited, env));
+      expect(doc.root.innerHTML).toContain("http://y.cz");
+      expect(doc.root.innerHTML).not.toContain("http://x.cz");
     }
   });
 

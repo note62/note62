@@ -1,0 +1,283 @@
+import Foundation
+import Observation
+import ThemeKit
+
+/// Which appearance the app uses (docs/14: the system one or a fixed one).
+public enum AppearanceMode: String, Sendable, Codable, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    public var id: String { rawValue }
+
+    /// The appearance forced by the mode; `nil` follows the system.
+    public var forced: Appearance? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
+/// What the user chose about the look of the app. Stored on the device (docs/14), apart from the themes, so a
+/// theme update never overwrites it.
+public struct AppearanceSettings: Sendable, Codable, Equatable {
+    public var mode: AppearanceMode = .system
+    /// The theme used in the light appearance and in the dark one (ids; unknown ids fall back to Note62).
+    public var lightTheme = Theme.note62.id
+    public var darkTheme = Theme.note62.id
+    /// The accent color (`#RRGGBB`) that replaces the one of the theme.
+    public var accent: String?
+    /// Use the High Contrast theme while the system setting "Increase contrast" is on.
+    public var highContrastAutomatic = true
+    /// Values of the options of the themes: theme id -> option id -> value.
+    public var options: [String: [String: OptionValue]] = [:]
+
+    public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = AppearanceSettings()
+        mode = (try? container.decodeIfPresent(AppearanceMode.self, forKey: .mode)) ?? defaults.mode
+        lightTheme = (try? container.decodeIfPresent(String.self, forKey: .lightTheme)) ?? defaults.lightTheme
+        darkTheme = (try? container.decodeIfPresent(String.self, forKey: .darkTheme)) ?? defaults.darkTheme
+        accent = try? container.decodeIfPresent(String.self, forKey: .accent)
+        highContrastAutomatic =
+            (try? container.decodeIfPresent(Bool.self, forKey: .highContrastAutomatic))
+            ?? defaults.highContrastAutomatic
+        options = (try? container.decodeIfPresent([String: [String: OptionValue]].self, forKey: .options)) ?? [:]
+    }
+}
+
+/// Where the settings live.
+public protocol AppearanceStore: Sendable {
+    func load() -> AppearanceSettings
+    func save(_ settings: AppearanceSettings)
+}
+
+/// Settings in `UserDefaults` as one JSON value.
+public struct UserDefaultsAppearanceStore: AppearanceStore, @unchecked Sendable {
+    private let defaults: UserDefaults
+    private let key: String
+
+    public init(defaults: UserDefaults = .standard, key: String = "appearanceSettings") {
+        self.defaults = defaults
+        self.key = key
+    }
+
+    public func load() -> AppearanceSettings {
+        guard let data = defaults.data(forKey: key),
+            let settings = try? JSONDecoder().decode(AppearanceSettings.self, from: data)
+        else { return AppearanceSettings() }
+        return settings
+    }
+
+    public func save(_ settings: AppearanceSettings) {
+        if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: key) }
+    }
+}
+
+/// Settings kept in memory (tests, previews).
+public final class MemoryAppearanceStore: AppearanceStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var settings: AppearanceSettings
+
+    public init(_ settings: AppearanceSettings = AppearanceSettings()) { self.settings = settings }
+
+    public func load() -> AppearanceSettings { lock.withLock { settings } }
+    public func save(_ settings: AppearanceSettings) { lock.withLock { self.settings = settings } }
+}
+
+/// The theme the windows use right now: everything the editor, the preview, the export and the chrome need.
+/// Equatable, so a view can react to a change of it.
+public struct ActiveTheme: Sendable, Equatable {
+    public var theme: Theme
+    public var appearance: Appearance
+    /// The accent the user chose (replaces the one of the theme), `nil` for the accent of the theme.
+    public var accent: RGBA?
+    public var options: [String: OptionValue]
+
+    public init(theme: Theme, appearance: Appearance, accent: RGBA?, options: [String: OptionValue]) {
+        self.theme = theme
+        self.appearance = appearance
+        self.accent = accent
+        self.options = options
+    }
+
+    /// The accent color the app is tinted with.
+    public var effectiveAccent: RGBA {
+        accent ?? theme.resolved(appearance)?[.accent] ?? RGBA(red8: 0x1F, green8: 0x6F, blue8: 0xEB)
+    }
+
+    /// The CSS variables of the theme for the preview and the export.
+    public var css: String? {
+        ThemeCSS.render(theme, appearance: appearance, accent: accent, options: options)
+    }
+}
+
+/// A user theme folder that did not load, with the reasons in words.
+public struct ThemeProblem: Sendable, Equatable, Identifiable {
+    public var id: String { source + "/" + folder }
+    /// Where the folder is: `app` (Application Support) or `vault`.
+    public var source: String
+    public var folder: String
+    public var issues: [String]
+}
+
+/// The model behind the Appearance settings and the theme commands: the available themes (built-in and the
+/// user's), the choice of the user and the resulting theme for an appearance. Changes are saved at once.
+@MainActor
+@Observable
+public final class AppearanceModel {
+    public private(set) var settings: AppearanceSettings
+    public private(set) var userThemes: [LoadedTheme] = []
+    public private(set) var problems: [ThemeProblem] = []
+    @ObservationIgnored private let store: any AppearanceStore
+    @ObservationIgnored private var applicationSupportFolder: URL?
+    @ObservationIgnored private var vaultFolder: URL?
+
+    public init(store: any AppearanceStore) {
+        self.store = store
+        settings = store.load()
+    }
+
+    // MARK: Themes
+
+    /// Every theme: the built-in ones, then the user's (a user theme never replaces a built-in one or an
+    /// earlier user theme with the same id).
+    public var themes: [Theme] {
+        var seen = Set<String>()
+        return (Theme.builtIn + userThemes.map(\.theme)).filter { seen.insert($0.id).inserted }
+    }
+
+    /// The themes that define `appearance` (a dark-only theme cannot be chosen for the light appearance).
+    public func themes(for appearance: Appearance) -> [Theme] {
+        themes.filter { $0.supports(appearance) }
+    }
+
+    public func theme(id: String) -> Theme? { themes.first { $0.id == id } }
+
+    /// The chosen theme for `appearance`; Note62 when it is gone or does not define the appearance.
+    public func selectedTheme(for appearance: Appearance) -> Theme {
+        let id = appearance == .dark ? settings.darkTheme : settings.lightTheme
+        if let theme = theme(id: id), theme.supports(appearance) { return theme }
+        return Theme.note62
+    }
+
+    /// Loads the user themes of the device (`Application Support/Note62/Themes`) and, when given, those of
+    /// the open vault (`.note62/themes`). Folders that cannot be loaded are listed in `problems`.
+    public func reloadUserThemes(applicationSupport: URL?, vault: URL?) {
+        applicationSupportFolder = applicationSupport
+        vaultFolder = vault
+        reloadUserThemes()
+    }
+
+    /// Reads the same folders again.
+    public func reloadUserThemes() {
+        var loaded: [LoadedTheme] = []
+        var found: [ThemeProblem] = []
+        for (source, folder) in [("app", applicationSupportFolder), ("vault", vaultFolder)] {
+            guard let folder else { continue }
+            let result = ThemeLoader.loadAll(in: folder)
+            loaded += result.themes
+            found += result.failures.map {
+                ThemeProblem(source: source, folder: $0.folder, issues: $0.error.issues.map(\.description))
+            }
+        }
+        userThemes = loaded
+        problems = found
+    }
+
+    /// The vault whose `.note62/themes` is read (the one of the window that opened last); `nil` for none.
+    public func setVaultThemes(_ folder: URL?) {
+        guard folder != vaultFolder else { return }
+        vaultFolder = folder
+        reloadUserThemes()
+    }
+
+    // MARK: Choices
+
+    public func setMode(_ mode: AppearanceMode) {
+        update { $0.mode = mode }
+    }
+
+    /// Chooses the theme for one appearance. A theme that does not define it is refused.
+    @discardableResult
+    public func select(theme id: String, for appearance: Appearance) -> Bool {
+        guard let theme = theme(id: id), theme.supports(appearance) else { return false }
+        update {
+            if appearance == .dark { $0.darkTheme = id } else { $0.lightTheme = id }
+        }
+        return true
+    }
+
+    /// Chooses the theme for every appearance it defines.
+    public func selectEverywhere(theme id: String) {
+        for appearance in Appearance.allCases { select(theme: id, for: appearance) }
+    }
+
+    /// Sets the accent color; `nil` goes back to the accent of the theme.
+    public func setAccent(_ color: RGBA?) {
+        update { $0.accent = color?.withAlpha(1).hex }
+    }
+
+    public var accent: RGBA? { settings.accent.flatMap { RGBA(hex: $0) } }
+
+    public func setHighContrastAutomatic(_ enabled: Bool) {
+        update { $0.highContrastAutomatic = enabled }
+    }
+
+    /// Stores the value of an option of a theme; a value the option does not accept is refused.
+    @discardableResult
+    public func setOption(_ optionID: String, to value: OptionValue, theme: Theme) -> Bool {
+        guard let option = theme.options.first(where: { $0.id == optionID }), let valid = option.validated(value)
+        else { return false }
+        update { $0.options[theme.id, default: [:]][optionID] = valid }
+        return true
+    }
+
+    /// The options of a theme with the stored values over the defaults.
+    public func options(of theme: Theme) -> [String: OptionValue] {
+        theme.effectiveOptions(stored: settings.options[theme.id] ?? [:])
+    }
+
+    /// Forgets the stored values of the options of a theme.
+    public func resetOptions(of theme: Theme) {
+        update { $0.options[theme.id] = nil }
+    }
+
+    /// Back to the defaults (the theme folders stay).
+    public func resetAll() {
+        update { $0 = AppearanceSettings() }
+    }
+
+    private func update(_ change: (inout AppearanceSettings) -> Void) {
+        var changed = settings
+        change(&changed)
+        guard changed != settings else { return }
+        settings = changed
+        store.save(changed)
+    }
+
+    // MARK: Result
+
+    /// The appearance the app uses, given the one of the system.
+    public func appearance(system: Appearance) -> Appearance { settings.mode.forced ?? system }
+
+    /// The theme to use while the system is in `system` appearance. With `increaseContrast` (the system
+    /// setting) and "automatic" on, the High Contrast theme wins.
+    public func active(system: Appearance, increaseContrast: Bool = false) -> ActiveTheme {
+        let appearance = appearance(system: system)
+        let theme =
+            increaseContrast && settings.highContrastAutomatic ? Theme.highContrast : selectedTheme(for: appearance)
+        return ActiveTheme(theme: theme, appearance: appearance, accent: accent, options: options(of: theme))
+    }
+
+    /// The theme for printing: the light appearance of the chosen light theme, whatever the window shows
+    /// (paper is white).
+    public func printing() -> ActiveTheme {
+        let theme = selectedTheme(for: .light)
+        return ActiveTheme(theme: theme, appearance: .light, accent: accent, options: options(of: theme))
+    }
+}

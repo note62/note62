@@ -1,0 +1,387 @@
+#if canImport(AppKit)
+import AppKit
+import SwiftUI
+import ThemeKit
+
+/// The `NSTextView` of the editor: it hands shortcuts and clicks to the controller before AppKit sees them.
+final class EditorTextView: NSTextView {
+    /// Returns `true` when the shortcut was used.
+    var shortcutHandler: ((KeyChord) -> Bool)?
+    /// Gets the insertion point index of a click; returns `true` when the click was used.
+    /// A click with ⌘ held: gets the insertion point index and whether ⌥ is held too; returns `true` when it was
+    /// used (a link was opened).
+    var linkClickHandler: ((Int, Bool) -> Bool)?
+    var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
+    /// Takes files or an image that were pasted or dropped (at the range); returns `true` when it was used.
+    var attachmentHandler: ((EditorAttachment, NSRange) -> Bool)?
+
+    private static let specialKeys: [UInt16: String] = [36: "return", 76: "return", 48: "tab", 126: "up", 125: "down"]
+
+    private func chord(for event: NSEvent) -> KeyChord? {
+        var modifiers = KeyModifiers()
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags.contains(.command) { modifiers.insert(.command) }
+        if flags.contains(.shift) { modifiers.insert(.shift) }
+        if flags.contains(.option) { modifiers.insert(.option) }
+        if flags.contains(.control) { modifiers.insert(.control) }
+        if let name = EditorTextView.specialKeys[event.keyCode] { return KeyChord(name, modifiers) }
+        // The key as printed on it, with Shift and Option not applied (⌘⇧. is ".", not ">").
+        guard let key = event.characters(byApplyingModifiers: []), !key.isEmpty else { return nil }
+        return KeyChord(key, modifiers)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.contains(.command), let chord = chord(for: event), shortcutHandler?(chord) == true {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        // ⌥↑ and ⌥↓ are not key equivalents; Tab, Return and typing go through the delegate.
+        let flags = event.modifierFlags
+        if flags.contains(.option), !flags.contains(.command), let chord = chord(for: event) {
+            if chord.key == "up" || chord.key == "down", shortcutHandler?(chord) == true { return }
+        }
+        super.keyDown(with: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let index = characterIndexForInsertion(at: point)
+        if flags.contains(.command), linkClickHandler?(index, flags.contains(.option)) == true { return }
+        super.mouseDown(with: event)
+    }
+
+    // MARK: Attachments
+
+    /// True when the pasteboard holds files, or an image and no text (a screenshot; a copied web page or table
+    /// has both and stays text).
+    private static func hasAttachment(_ pasteboard: NSPasteboard) -> Bool {
+        let types = pasteboard.types ?? []
+        if pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) { return true }
+        return !types.contains(.string) && (types.contains(.png) || types.contains(.tiff))
+    }
+
+    private static func attachment(from pasteboard: NSPasteboard) -> EditorAttachment? {
+        guard hasAttachment(pasteboard) else { return nil }
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL], !urls.isEmpty {
+            return .files(urls)
+        }
+        if let data = pasteboard.data(forType: .png) { return .image(data, fileExtension: "png") }
+        let tiff = pasteboard.data(forType: .tiff)
+        let png = tiff.flatMap { NSBitmapImageRep(data: $0) }.flatMap {
+            $0.representation(using: .png, properties: [:])
+        }
+        return png.map { .image($0, fileExtension: "png") }
+    }
+
+    override func paste(_ sender: Any?) {
+        let payload = isEditable ? Self.attachment(from: .general) : nil
+        if let payload, attachmentHandler?(payload, selectedRange()) == true { return }
+        super.paste(sender)
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if isEditable, attachmentHandler != nil, Self.hasAttachment(sender.draggingPasteboard) { return .copy }
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if isEditable, attachmentHandler != nil, Self.hasAttachment(sender.draggingPasteboard) { return .copy }
+        return super.draggingUpdated(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if isEditable, let handler = attachmentHandler, let payload = Self.attachment(from: sender.draggingPasteboard) {
+            let index = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+            if handler(payload, NSRange(location: index, length: 0)) { return true }
+        }
+        return super.performDragOperation(sender)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if let inset = horizontalInsetProvider?(newSize.width), textContainerInset.width != inset {
+            textContainerInset = NSSize(width: inset, height: textContainerInset.height)
+        }
+    }
+}
+
+/// Owns the text view and everything around it. `EditorView` creates one per editor.
+@MainActor
+final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
+    let scrollView = NSScrollView()
+    let textView: EditorTextView
+    let core: EditorCore
+    var isApplying = false
+    private var isProgrammatic = false
+    var popup: CompletionPopupView?
+    var completion: LinkCompletionContext?
+    var completionCheck: Task<Void, Never>?
+    var decorationTask: Task<Void, Never>?
+
+    init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
+        textView = EditorTextView(usingTextLayoutManager: true)
+        core = EditorCore(
+            storage: textView.textStorage ?? NSTextStorage(), session: session, configuration: configuration,
+            appearance: appearance)
+        super.init()
+        scrollView.hasVerticalScroller = true
+        scrollView.borderType = .noBorder
+        // The window draws its own top bar over the whole width: the text never goes under a title bar.
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsets()
+        scrollView.drawsBackground = true
+        scrollView.documentView = textView
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+        textView.textContainerInset = NSSize(width: 24, height: 16)
+        textView.isRichText = false
+        textView.allowsUndo = true
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.delegate = self
+        textView.textLayoutManager?.delegate = core.fragmentFactory
+        textView.setAccessibilityLabel(String(localized: "editor.accessibility.label", bundle: .module))
+        textView.shortcutHandler = { [weak self] chord in self?.handle(chord) ?? false }
+        textView.horizontalInsetProvider = { [weak self] width in
+            guard let core = self?.core else { return 24 }
+            return core.horizontalInset(forWidth: width, minimum: core.configuration.horizontalMargin ?? 24)
+        }
+        textView.linkClickHandler = { [weak self] index, newTab in
+            self?.core.session.openLink(at: index, inNewTab: newTab) ?? false
+        }
+        textView.registerForDraggedTypes([.fileURL, .png, .tiff])
+        textView.attachmentHandler = { [weak self] payload, range in
+            self?.insertAttachment(payload, replacing: range) ?? false
+        }
+        core.clipboardURL = { EditorController.pasteboardURL() }
+        applyStyle()
+        session.attach(self)
+    }
+
+    private static func pasteboardURL() -> String? {
+        guard
+            let string = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            let url = URL(string: string), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+            !string.contains(" ")
+        else { return nil }
+        return string
+    }
+
+    /// SwiftUI may give the same view another session.
+    func use(_ session: EditorSession) {
+        core.rebind(to: session, buffer: self)
+    }
+
+    func update(configuration: EditorConfiguration, appearance: Appearance) {
+        if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
+        textView.isEditable = configuration.isEditable
+    }
+
+    private func applyStyle() {
+        let style = core.style
+        // Setting the font of a text view sets it on all the text and so wipes the fonts of headings and
+        // emphasis; the restyle of the highlighting has put the base font on the text already. Only an empty
+        // view needs it (for the first characters typed).
+        if textView.textStorage?.length == 0 { textView.font = style.baseFont }
+        textView.backgroundColor = style.backgroundColor
+        scrollView.backgroundColor = style.backgroundColor
+        textView.insertionPointColor = style.cursorColor
+        textView.selectedTextAttributes = [.backgroundColor: style.selectionColor]
+        textView.typingAttributes = style.baseAttributes
+        let vertical = core.configuration.verticalMargin ?? 16
+        if let inset = textView.horizontalInsetProvider?(textView.frame.width) {
+            textView.textContainerInset = NSSize(width: inset, height: vertical)
+        } else {
+            textView.textContainerInset = NSSize(width: textView.textContainerInset.width, height: vertical)
+        }
+    }
+
+    // MARK: Editing
+
+    private func setSelection(_ range: NSRange) { textView.setSelectedRange(range) }
+
+    /// Applies an edit like a user edit: undoable, and the session learns about it. `keeping` is the selection
+    /// that stays (mapped through the edit) instead of `edit.selection`.
+    func apply(_ edit: TextEdit, keeping selection: NSRange? = nil) {
+        // A key that only moves the selection changes no text: no edit, nothing unsaved.
+        if edit.range.length == 0 && edit.replacement.isEmpty {
+            setSelection(edit.selection)
+            return
+        }
+        isApplying = true
+        defer { isApplying = false }
+        guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+        textView.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+        textView.didChangeText()
+        if let selection {
+            let start = edit.map(selection.location)
+            textView.setSelectedRange(
+                NSRange(location: start, length: max(0, edit.map(selection.location + selection.length) - start)))
+        } else {
+            textView.setSelectedRange(edit.selection)
+        }
+    }
+
+    /// Pasted or dropped files and images become attachments of the note; the link replaces `range`.
+    private func insertAttachment(_ attachment: EditorAttachment, replacing range: NSRange) -> Bool {
+        guard !textView.hasMarkedText(), let edit = core.session.attachmentEdit(for: attachment, replacing: range)
+        else { return false }
+        apply(edit)
+        return true
+    }
+
+    private func run(_ command: EditorCommand) -> Bool {
+        guard !textView.hasMarkedText(), textView.isEditable else { return false }
+        guard let edit = core.edit(for: command, selection: textView.selectedRange()) else { return false }
+        apply(edit)
+        return true
+    }
+
+    private func handle(_ chord: KeyChord) -> Bool {
+        guard let command = EditorKeyMap.command(for: chord) else { return false }
+        return run(command)
+    }
+
+    // MARK: NSTextViewDelegate
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        if popup != nil { validateCompletion() }
+        core.selectionDidChange(to: textView.selectedRange()) { [weak self] line in
+            guard let self, let manager = self.textView.textLayoutManager,
+                let content = manager.textContentManager,
+                let start = content.location(content.documentRange.location, offsetBy: line.location),
+                let end = content.location(start, offsetBy: line.length),
+                let range = NSTextRange(location: start, end: end)
+            else { return }
+            manager.invalidateLayout(for: range)
+        }
+    }
+
+    func textDidChange(_ notification: Notification) {
+        if !isProgrammatic {
+            core.session.userDidEdit()
+            scheduleCompletionCheck()
+        }
+        scheduleLinkDecoration()
+    }
+
+    func textView(
+        _ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?
+    ) -> Bool {
+        guard !isApplying, !isProgrammatic, let typed = replacementString, typed.count == 1, !textView.hasMarkedText(),
+            EditorCommands.isPairCharacter(typed)
+        else { return true }
+        guard let edit = core.edit(for: .typed(typed), selection: affectedCharRange) else { return true }
+        apply(edit)
+        return false
+    }
+
+    func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if popup != nil, handleCompletionCommand(commandSelector) { return true }
+        switch commandSelector {
+        case #selector(NSResponder.insertNewline(_:)): return run(.newline)
+        case #selector(NSResponder.insertTab(_:)): return run(.indent)
+        case #selector(NSResponder.insertBacktab(_:)): return run(.outdent)
+        case #selector(NSResponder.deleteBackward(_:)): return run(.deleteBackward)
+        default: return false
+        }
+    }
+
+    // MARK: EditorBuffer
+
+    func applyUserEdit(_ edit: TextEdit) {
+        apply(edit, keeping: textView.selectedRange())
+    }
+
+    var text: String { textView.string }
+
+    func replace(_ range: NSRange, with replacement: String) {
+        guard let storage = textView.textStorage else { return }
+        let selection = textView.selectedRange()
+        isProgrammatic = true
+        storage.replaceCharacters(in: range, with: replacement)
+        isProgrammatic = false
+        // The edit comes from the disk, not from the user: it is not part of the undo history.
+        textView.undoManager?.removeAllActions()
+        let diff = TextDiff(range: range, replacement: replacement)
+        let start = diff.map(selection.location)
+        textView.setSelectedRange(
+            NSRange(location: start, length: max(0, diff.map(selection.location + selection.length) - start)))
+    }
+
+    func load(_ text: String) {
+        hideCompletion()
+        scheduleLinkDecoration()
+        isProgrammatic = true
+        core.highlight.load(text)
+        isProgrammatic = false
+        textView.undoManager?.removeAllActions()
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+    }
+
+    func applyCommand(_ edit: TextEdit) {
+        apply(edit)
+    }
+
+    func linksDidChange() {
+        scheduleLinkDecoration()
+    }
+
+    func reveal(_ range: NSRange) {
+        textView.setSelectedRange(range)
+        textView.scrollRangeToVisible(range)
+        textView.showFindIndicator(for: range)
+    }
+}
+
+/// The editor as a SwiftUI view (macOS). `session` says what is shown and learns what changes; the app saves
+/// when the session asks for it.
+public struct EditorView: NSViewRepresentable {
+    public let session: EditorSession
+    public var configuration: EditorConfiguration
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(session: EditorSession, configuration: EditorConfiguration = EditorConfiguration()) {
+        self.session = session
+        self.configuration = configuration
+    }
+
+    public func makeCoordinator() -> Coordinator { Coordinator() }
+
+    public func makeNSView(context: Context) -> NSScrollView {
+        let controller = EditorController(
+            session: session, configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
+        context.coordinator.controller = controller
+        controller.scheduleLinkDecoration()
+        controller.textView.isEditable = configuration.isEditable
+        return controller.scrollView
+    }
+
+    public func updateNSView(_ view: NSScrollView, context: Context) {
+        context.coordinator.controller?.use(session)
+        context.coordinator.controller?.update(
+            configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
+    }
+
+    public static func dismantleNSView(_ view: NSScrollView, coordinator: Coordinator) {
+        coordinator.controller?.core.session.detach()
+    }
+
+    @MainActor
+    public final class Coordinator {
+        var controller: EditorController?
+    }
+}
+#endif

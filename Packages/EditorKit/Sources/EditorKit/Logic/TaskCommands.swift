@@ -1,0 +1,140 @@
+import Foundation
+import MarkdownKit
+
+extension EditorCommands {
+    private static func character(of state: TaskMarkerState) -> String {
+        switch state {
+        case .open: " "
+        case .inProgress: "@"
+        case .done: "x"
+        case .cancelled: "-"
+        }
+    }
+
+    private static func state(of character: UInt16) -> TaskMarkerState? {
+        switch character {
+        case 0x20: .open
+        case 0x40: .inProgress
+        case 0x78, 0x58: .done
+        case 0x2D: .cancelled
+        default: nil
+        }
+    }
+
+    /// The task state of the line with the caret, if it is a task (used by the click on the checkbox too).
+    public static func taskState(in text: NSString, at location: Int) -> TaskMarkerState? {
+        let line = text.substring(with: text.lineParts(at: location).content)
+        guard let box = ListLine.parse(line)?.checkbox else { return nil }
+        return state(of: Array(line.utf16)[box.lowerBound + 1])
+    }
+
+    /// The offset of the `[` of the checkbox in the line at `location`, or `nil` when it is not a task.
+    static func checkboxStart(in text: NSString, at location: Int) -> Int? {
+        let parts = text.lineParts(at: location)
+        guard let box = ListLine.parse(text.substring(with: parts.content))?.checkbox else { return nil }
+        return parts.content.location + box.lowerBound
+    }
+
+    /// The range of the `done:YYYY-MM-DD` token of a task line with the space before it, or `nil`. Like in
+    /// `TasksKit`, the first one counts and a `done:` in inline code, a link, a URL or a comment is plain text.
+    static func doneToken(in line: String) -> NSRange? {
+        let units = Array(line.utf16)
+        let protected = MarkdownTokenizer(line).tokens.filter {
+            switch $0.kind {
+            case .inlineCode, .link, .image, .wikilink, .embed, .url, .comment, .math: true
+            default: false
+            }
+        }
+        let key = Array("done:".utf16)
+        var index = 0
+        while index + 15 <= units.count {
+            defer { index += 1 }
+            guard units[index..<(index + 5)].elementsEqual(key),
+                index == 0 || units[index - 1] == 0x20 || units[index - 1] == 0x09
+            else { continue }
+            guard isTaskDate(units, at: index + 5) else { continue }
+            let end = index + 15
+            let boundary = end >= units.count || [0x20, 0x09, 0x2C, 0x3B, 0x2E, 0x29].contains(units[end])
+            guard boundary, !protected.contains(where: { $0.range.contains(index) }) else { continue }
+            // The space before the token goes with it.
+            let start = index > 0 ? index - 1 : index
+            return NSRange(location: start, length: end - start)
+        }
+        return nil
+    }
+
+    /// Whether `units[at...]` starts with a valid `YYYY-MM-DD`.
+    private static func isTaskDate(_ units: [UInt16], at start: Int) -> Bool {
+        guard start + 10 <= units.count else { return false }
+        func number(_ range: Range<Int>) -> Int? { Int(String(decoding: units[range], as: UTF16.self)) }
+        guard units[start + 4] == 0x2D, units[start + 7] == 0x2D, let month = number((start + 5)..<(start + 7)),
+            let day = number((start + 8)..<(start + 10)), number(start..<(start + 4)) != nil,
+            (1...12).contains(month), (1...31).contains(day)
+        else { return false }
+        return true
+    }
+
+    /// The line of a task and where its checkbox is.
+    private struct TaskLine {
+        var text: String
+        var box: Range<Int>
+        var parts: (full: NSRange, content: NSRange)
+    }
+
+    static func toggleTask(in text: NSString, selection: NSRange, context: EditorContext) -> TextEdit? {
+        guard context.lineKind == .plain else { return nil }
+        let parts = text.lineParts(at: selection.location)
+        let line = text.substring(with: parts.content)
+        guard let item = ListLine.parse(line) else { return nil }
+        guard let box = item.checkbox else {
+            // A plain list item becomes an open task.
+            let replacement = Replacement(
+                range: NSRange(location: parts.content.location + item.contentStart, length: 0), text: "[ ] ")
+            return combined([replacement], in: text, selection: selection)
+        }
+        guard let current = state(of: Array(line.utf16)[box.lowerBound + 1]) else { return nil }
+        let target: TaskMarkerState = current == .open || current == .inProgress ? .done : .open
+        let task = TaskLine(text: line, box: box, parts: parts)
+        return setState(target, of: task, selection: selection, in: text, context: context)
+    }
+
+    static func setTask(
+        _ target: TaskMarkerState, in text: NSString, selection: NSRange, context: EditorContext
+    ) -> TextEdit? {
+        guard context.lineKind == .plain else { return nil }
+        let parts = text.lineParts(at: selection.location)
+        let line = text.substring(with: parts.content)
+        guard let box = ListLine.parse(line)?.checkbox,
+            let current = state(of: Array(line.utf16)[box.lowerBound + 1])
+        else { return nil }
+        let task = TaskLine(text: line, box: box, parts: parts)
+        return setState(current == target ? .open : target, of: task, selection: selection, in: text, context: context)
+    }
+
+    private static func setState(
+        _ target: TaskMarkerState, of task: TaskLine, selection: NSRange, in text: NSString, context: EditorContext
+    ) -> TextEdit? {
+        var units = Array(task.text.utf16)
+        units[task.box.lowerBound + 1] = character(of: target).utf16.first ?? 0x20
+        var updated = String(decoding: units, as: UTF16.self)
+        // The old `done:` goes away (the first one that is a token, see `doneToken`); a completed task gets today's.
+        if let old = doneToken(in: updated) {
+            updated = (updated as NSString).replacingCharacters(in: old, with: "")
+        }
+        if target == .done {
+            let token = " done:" + context.today
+            if let id = updated.range(of: #"\s\^[\w-]+\s*$"#, options: .regularExpression) {
+                updated.insert(contentsOf: token, at: id.lowerBound)
+            } else {
+                while updated.last == " " || updated.last == "\t" { updated.removeLast() }
+                updated += token
+            }
+        }
+        // Only what differs from the first changed character on is replaced.
+        let from = task.box.lowerBound + 1
+        let replacement = Replacement(
+            range: NSRange(location: task.parts.content.location + from, length: task.parts.content.length - from),
+            text: (updated as NSString).substring(from: from))
+        return combined([replacement], in: text, selection: selection)
+    }
+}

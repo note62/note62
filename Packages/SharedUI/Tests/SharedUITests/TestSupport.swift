@@ -29,6 +29,14 @@ final class TempFolder: @unchecked Sendable {
         try Data(bytes).write(to: file)
     }
 
+    /// Writes many small files off the main actor: the suites are `@MainActor`, and creating thousands of
+    /// files synchronously there blocks every other test of the run (and its timeouts) for seconds.
+    func writeMany(_ count: Int, path: @escaping @Sendable (Int) -> String, text: String = "x") async throws {
+        try await Task.detached { [self] in
+            for index in 0..<count { try write(path(index), text) }
+        }.value
+    }
+
     func remove(_ path: String) throws {
         try FileManager.default.removeItem(at: url.appendingPathComponent(path))
     }
@@ -45,7 +53,7 @@ final class TempFolder: @unchecked Sendable {
 
 /// Waits until `condition` holds (polling the main actor), at most `timeout` seconds.
 @MainActor
-func eventually(timeout: Double = 8, _ condition: @MainActor () -> Bool) async -> Bool {
+func eventually(timeout: Double = 10, _ condition: @MainActor () -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
         if condition() { return true }

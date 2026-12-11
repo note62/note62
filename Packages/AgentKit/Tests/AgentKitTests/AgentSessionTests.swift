@@ -133,7 +133,7 @@ struct AgentLoopTests {
         #expect(await session.history.isEmpty)
     }
 
-    @Test func longToolResultsAreCut() async throws {
+    @Test func tooLongToolResultsAreRefusedNotCut() async throws {
         let env = try await Env(files: ["Long.md": String(repeating: "word ", count: 5000)])
         var limits = AgentLimits()
         limits.maxToolResultCharacters = 500
@@ -141,12 +141,15 @@ struct AgentLoopTests {
             ScriptedProvider.call("read_note", ["path": "Long.md"]), ScriptedProvider.reply("ok"),
         ])
         _ = try await collect(await env.session(provider: provider, limits: limits).send("Read"))
-        guard case .toolResult(_, let content, _) = provider.requests[1].messages[2].content[0] else {
+        guard case .toolResult(_, let content, let isError) = provider.requests[1].messages[2].content[0] else {
             Issue.record("expected a tool result")
             return
         }
+        // No half of a JSON result with a continuation that points past what the model saw.
+        #expect(isError)
+        #expect(content.hasPrefix("The result is too large"))
+        #expect(!content.contains("nextStartLine"))
         #expect(content.count < 600)
-        #expect(content.hasSuffix("[cut: the result was too long]"))
     }
 
     @Test func secondTurnSeesTheFirst() async throws {
@@ -201,6 +204,20 @@ struct AgentContextTests {
         #expect(!text.contains("private text"))
         #expect(!text.contains("N62LOCK"))
         #expect(text.contains("The first draft."))
+    }
+
+    @Test func aSelectionOfANoteThatIsGoneIsNotSent() async throws {
+        let env = try await env()
+        // The note was locked after the selection was made: its plaintext file is gone.
+        try FileManager.default.removeItem(at: env.root.appendingPathComponent("Plan.md"))
+        let provider = ScriptedProvider([ScriptedProvider.reply("ok")])
+        let events = try await collect(
+            await env.session(provider: provider).send(
+                "Explain", context: AgentContext(selection: .init(path: "Plan.md", text: "the first draft"))))
+
+        #expect(events.contains(.contextSkipped(path: "Plan.md")))
+        let sent = provider.requests.first?.messages.first?.text ?? ""
+        #expect(sent == "Explain")
     }
 
     @Test func largeAttachmentsAreCut() async throws {
@@ -268,6 +285,70 @@ struct AgentOverClaudeTests {
         #expect(outcome == .cancelled)
         try await waitUntil { transport.cancelledBodies == 1 }
         #expect(await session.history.isEmpty)
+    }
+
+    @Test func aRejectedSendDoesNotDisableCancelOfTheRunningTurn() async throws {
+        let env = try await env()
+        let transport = MockTransport([.hang(chunks: Array(Stream.text(["abc"]).prefix(4)))])
+        let session = env.session(provider: claude(transport))
+        let received = Received()
+        let task = Task { () -> AgentError? in
+            do {
+                for try await event in await session.send("Hi") {
+                    if case .textDelta(let text) = event { await received.add(text) }
+                }
+                return nil
+            } catch {
+                return error as? AgentError
+            }
+        }
+        try await waitUntil { await received.texts == ["abc"] }
+
+        await #expect(throws: AgentError.turnInProgress) { _ = try await collect(await session.send("Second")) }
+        await session.cancel()
+        try await waitUntil { transport.cancelledBodies == 1 }
+        let watchdog = Task {  // Only matters when the fix is missing: the test must not hang.
+            try await Task.sleep(nanoseconds: 3_000_000_000)
+            task.cancel()
+        }
+        #expect(await task.value == .cancelled)
+        watchdog.cancel()
+        #expect(await session.history.isEmpty)
+    }
+
+    @Test func resetDuringATurnLeavesAnEmptyConversation() async throws {
+        let env = try await env()
+        let transport = MockTransport([
+            .response(status: 200, chunks: Stream.text(["First"])),
+            .hang(chunks: Array(Stream.text(["abc"]).prefix(4))),
+        ])
+        let session = env.session(provider: claude(transport))
+        _ = try await collect(await session.send("One"))
+        #expect(await session.history.count == 2)
+
+        let received = Received()
+        let task = Task { () -> AgentError? in
+            do {
+                for try await event in await session.send("Two") {
+                    if case .textDelta(let text) = event { await received.add(text) }
+                }
+                return nil
+            } catch {
+                return error as? AgentError
+            }
+        }
+        try await waitUntil { await received.texts == ["abc"] }
+        await session.reset()
+        try await waitUntil { transport.cancelledBodies == 1 }
+        let watchdog = Task {
+            try await Task.sleep(nanoseconds: 3_000_000_000)
+            task.cancel()
+        }
+        _ = await task.value
+        watchdog.cancel()
+
+        #expect(await session.history.isEmpty)
+        #expect(await session.usage == TokenUsage())
     }
 
     @Test func consumerCancellationAlsoStopsTheRequest() async throws {

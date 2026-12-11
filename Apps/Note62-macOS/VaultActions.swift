@@ -1,6 +1,7 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import VaultKit
 
 /// Folder pickers for opening and creating vaults. A folder chosen in `NSOpenPanel` comes with
 /// security-scoped access, which the app turns into a bookmark.
@@ -32,19 +33,65 @@ enum VaultActions {
 }
 
 extension FocusedValues {
+    @Entry var sidebarVisible: Binding<Bool>?
     @Entry var appModel: AppModel?
     @Entry var agentPanelVisible: Binding<Bool>?
 }
 
 struct Note62Commands: Commands {
+    let appearance: AppearanceModel
     @FocusedValue(\.appModel) private var model
     @FocusedValue(\.agentPanelVisible) private var agentPanelVisible
+    @FocusedValue(\.sidebarVisible) private var sidebarVisible
+    @FocusedValue(\.viewMode) private var viewMode
+    @FocusedValue(\.overlay) private var overlay
+    @FocusedValue(\.inspectorTab) private var inspectorTab
+    @FocusedValue(\.noteActions) private var noteActions
+    @FocusedValue(\.lockFlow) private var lockFlow
+    @AppStorage(LockServices.idleMinutesKey) private var idleMinutes = 5
     @Environment(\.openWindow) private var openWindow
+
+    private var canLockOpenNote: Bool {
+        guard lockFlow != nil, let path = model?.session?.openNotePath else { return false }
+        return !LockedNoteName.isLocked(VaultPath.name(of: path))
+    }
+
+    private var canUnlockOpenNote: Bool {
+        guard lockFlow != nil, model?.session?.locks.state == .unlocked, let path = model?.session?.openNotePath else {
+            return false
+        }
+        return LockedNoteName.isLocked(VaultPath.name(of: path))
+    }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
+            Button("New Note") {
+                if let session = model?.session {
+                    Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
+                }
+            }
+            .keyboardShortcut("n")
+            .disabled(model?.session == nil)
+            Menu("New Note from Template") {
+                let templates = model?.session?.templates ?? []
+                ForEach(templates) { template in
+                    Button(template.name) {
+                        guard let session = model?.session else { return }
+                        Task {
+                            await session.createNote(
+                                fromTemplate: template.path, named: String(localized: "Untitled"),
+                                in: session.newNoteFolder)
+                        }
+                    }
+                }
+                if templates.isEmpty { Text("No templates in the Templates folder") }
+            }
+            .disabled(model?.session == nil)
             Button("New Window") { openWindow(id: WindowID.main) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Tab") { model?.session?.newTab() }
+                .keyboardShortcut("t")
+                .disabled(model?.session == nil)
             Divider()
             Button("New Vault…") {
                 if let model { VaultActions.createNewVault(in: model) }
@@ -55,13 +102,153 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .disabled(model == nil)
+            Divider()
+            Button("Quick Open…") { overlay?.wrappedValue = .quickOpen }
+                .keyboardShortcut("o")
+                .disabled(overlay == nil)
+            Button("Search in Vault…") { overlay?.wrappedValue = .search }
+                .keyboardShortcut("k")
+                .disabled(overlay == nil)
+            Button("Command Palette…") { overlay?.wrappedValue = .commands }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(overlay == nil)
+        }
+        CommandGroup(replacing: .saveItem) {
+            Button("Close Tab") {
+                if let session = model?.session, !session.tabs.isEmpty {
+                    session.closeActiveTab()
+                } else {
+                    NSApp.keyWindow?.performClose(nil)
+                }
+            }
+            .keyboardShortcut("w")
+            Button("Save") { model?.session?.openNote?.saveNow() }
+                .keyboardShortcut("s")
+                .disabled(model?.session?.openNote == nil)
+            Divider()
+            Button("Export as HTML…") { noteActions?.exportHTML() }
+                .disabled(noteActions == nil)
+            Button("Export as PDF…") { noteActions?.exportPDF() }
+                .disabled(noteActions == nil)
+        }
+        CommandGroup(replacing: .printItem) {
+            Button("Print…") { noteActions?.printNote() }
+                .keyboardShortcut("p")
+                .disabled(noteActions == nil)
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Editor / Preview") { viewMode?.wrappedValue = viewMode?.wrappedValue.toggled ?? .editor }
+                .keyboardShortcut("e")
+                .disabled(viewMode == nil)
+            Button("Editor / Side by Side") {
+                viewMode?.wrappedValue = viewMode?.wrappedValue.splitToggled ?? .editor
+            }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .disabled(viewMode == nil)
+        }
+        CommandGroup(after: .toolbar) {
+            Picker(
+                "Appearance",
+                selection: Binding(get: { appearance.settings.mode }, set: { appearance.setMode($0) })
+            ) {
+                ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
+            }
         }
         CommandGroup(after: .sidebar) {
-            Button(agentPanelVisible?.wrappedValue == true ? "Hide Agent Panel" : "Show Agent Panel") {
-                agentPanelVisible?.wrappedValue.toggle()
+            Button(sidebarVisible?.wrappedValue == false ? "Show Sidebar" : "Hide Sidebar") {
+                sidebarVisible?.wrappedValue.toggle()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
+            .disabled(sidebarVisible == nil)
+            Button(
+                agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .agent
+                    ? "Hide Agent Panel" : "Show Agent Panel"
+            ) {
+                if let agentPanelVisible, let inspectorTab {
+                    InspectorTab.agent.toggle(visible: agentPanelVisible, current: inspectorTab)
+                }
             }
             .keyboardShortcut("a", modifiers: [.command, .shift])
-            .disabled(agentPanelVisible == nil)
+            .disabled(agentPanelVisible == nil || inspectorTab == nil)
+            Button(
+                agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .backlinks
+                    ? "Hide Backlinks" : "Show Backlinks"
+            ) {
+                if let agentPanelVisible, let inspectorTab {
+                    InspectorTab.backlinks.toggle(visible: agentPanelVisible, current: inspectorTab)
+                }
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option])
+            .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
+            Button(
+                agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .outline
+                    ? "Hide Outline" : "Show Outline"
+            ) {
+                if let agentPanelVisible, let inspectorTab {
+                    InspectorTab.outline.toggle(visible: agentPanelVisible, current: inspectorTab)
+                }
+            }
+            .keyboardShortcut("o", modifiers: [.command, .option])
+            .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
+        }
+        CommandMenu("Locked Notes") {
+            Button("Lock Notes") { model?.session?.lockNotes() }
+                .keyboardShortcut("l")
+                .disabled(model?.session?.locks.state != .unlocked)
+            Divider()
+            Button("Lock Note…") {
+                if let path = model?.session?.openNotePath {
+                    lockFlow?.wrappedValue = .lock(path: path, isFolder: false)
+                }
+            }
+            .disabled(!canLockOpenNote)
+            Button("Unlock Note Permanently…") {
+                if let path = model?.session?.openNotePath {
+                    lockFlow?.wrappedValue = .unlockForGood(path: path, isFolder: false)
+                }
+            }
+            .disabled(!canUnlockOpenNote)
+            Divider()
+            Picker("Lock After Inactivity", selection: $idleMinutes) {
+                Text("1 Minute").tag(1)
+                Text("5 Minutes").tag(5)
+                Text("15 Minutes").tag(15)
+                Text("30 Minutes").tag(30)
+                Text("Never").tag(0)
+            }
+            Button("Create Recovery Key…") { lockFlow?.wrappedValue = .recoveryKey }
+                .disabled(model?.session?.locks.state != .unlocked || model?.session?.locks.hasRecoveryKey == true)
+        }
+        CommandMenu("Go") {
+            Button("Today") {
+                if let session = model?.session { Task { await session.openDailyNote() } }
+            }
+            .keyboardShortcut("d")
+            .disabled(model?.session == nil)
+            Button("Previous Day") {
+                if let session = model?.session { Task { await session.openAdjacentDailyNote(-1) } }
+            }
+            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            .disabled(model?.session == nil)
+            Button("Next Day") {
+                if let session = model?.session { Task { await session.openAdjacentDailyNote(1) } }
+            }
+            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            .disabled(model?.session == nil)
+            Divider()
+            Button("Back") { model?.session?.goBack() }
+                .keyboardShortcut("[")
+                .disabled(model?.session?.canGoBack != true)
+            Button("Forward") { model?.session?.goForward() }
+                .keyboardShortcut("]")
+                .disabled(model?.session?.canGoForward != true)
+            Divider()
+            Button("Next Tab") { model?.session?.nextTab() }
+                .keyboardShortcut(.tab, modifiers: .control)
+                .disabled((model?.session?.tabs.count ?? 0) < 2)
+            Button("Previous Tab") { model?.session?.previousTab() }
+                .keyboardShortcut(.tab, modifiers: [.control, .shift])
+                .disabled((model?.session?.tabs.count ?? 0) < 2)
         }
     }
 }

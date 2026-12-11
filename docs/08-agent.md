@@ -47,11 +47,21 @@ Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, st
 
 | Nástroj | Co dělá |
 | --- | --- |
-| `search_notes` | fulltext a fuzzy hledání přes index |
+| `search_notes` | fulltext přes index (`query`, `folder`, `mode`, `limit`, `cursor`); režim `fulltext`, `semantic` přibude s fází 7 ([17](17-hledani-a-ai.md)) |
+| `read_note` | text poznámky (`path`, volitelně `heading` nebo `start_line`/`end_line`/`start_character`, `max_characters`); dlouhou poznámku ořízne (i podle velikosti výsledku v bajtech) a vrátí `nextStartLine`, případně `nextStartCharacter` pro pokračování uvnitř řádku |
+| `list_notes` | obsah složky, nebo poznámky podle `tag` / `frontmatter_key` + `frontmatter_value` |
 | `get_backlinks` | kdo odkazuje na poznámku |
-| `list_tasks` | úkoly podle pohledu (today, overdue, tag …) |
+| `list_tasks` | úkoly podle pohledu (`view`: today, overdue, upcoming, in-progress, no-date, tag, done; filtry `folder`, `tag`, `priority`, `include`) |
+| `list_tags` | tagy vaultu s počty poznámek |
 | `update_task` | změna stavu/termínu úkolu (přes schválení) |
 | `create_note` | nová poznámka ze šablony (přes schválení) |
+
+Čtecí nástroje (první šest) jsou hotové v `MCPKit` (F6-3), zápisové přijdou později. Společná pravidla:
+
+- **Protokol:** verze 2026-07-28 (bezstavová, `server/discover`, verze a schopnosti v `_meta` každého požadavku) a zároveň starší 2025-11-25 a 2025-06-18 s `initialize` / `notifications/initialized`. Server rozliší éru podle požadavku.
+- **Stránkování a limity:** `limit` a `cursor` (`nextCursor` ve výsledku); výsledek nad 256 KiB se nahradí chybou s výzvou zúžit dotaz; řádek vstupu nad 1 MiB se odmítne.
+- **Neviditelné:** ignorované cesty, `.note62/`, koš a složky vyloučené z agenta se nevypisují, nehledají a nečtou (odpovídají „nenalezeno“). Zamčená poznámka (`*.md.n62lock`) se ve výpisu objeví jen jménem (typ `locked`), obsah se nikdy nečte a nástroje odpoví „zamčeno“; v indexu není, takže ji nenajde hledání, zpětné odkazy ani úkoly. Index může být za diskem, proto se každý výňatek z indexu (název, úryvek, text úkolu, odkaz) před vrácením ověří na disku: soubor musí existovat a nesmí být mezitím zamčený.
+- **Chyby:** chybný protokol je chyba JSON-RPC, chybný argument nebo nenalezená poznámka je výsledek s `isError: true`, aby se model mohl opravit.
 
 Díky tomu agent nemusí procházet celý vault a úkoly mění správně (doplní `done:`, opakování).
 
@@ -68,11 +78,11 @@ Díky tomu agent nemusí procházet celý vault a úkoly mění správně (dopln
 Implementace je v `Packages/AgentKit`, bez UI, na macOS, iOS i Linuxu:
 
 - **Poskytovatel** je protokol `AgentProvider` (jeden streamovaný požadavek → události). Zatím jen `ClaudeProvider` (Messages API, SSE, tool use, spotřeba tokenů); model je položka konfigurace (`ClaudeConfiguration.model`, výchozí `claude-sonnet-5-5`). Opakuje se jen chyba 429/529/5xx a ztracené spojení, a jen dokud se nic z odpovědi nedoručilo; pauza podle `retry-after`.
-- **Klíč** se čte přes protokol `SecretStore` při každém požadavku (Keychain jen na Apple, v testech paměť). Nikdy se neloguje a z textů chyb se maže. Endpoint musí být HTTPS (výjimka: loopback pro lokální proxy).
-- **Smyčka** `AgentSession`: limity `AgentLimits` (kola nástrojů, velikost kontextu, velikost výsledku nástroje a příloh, výstupní tokeny), zrušení zrušením čtecího tasku nebo `cancel()`. Tah, který selže nebo se zruší, vrátí historii do stavu před ním.
-- **Nástroje** `read_note`, `search_notes`, `list_tasks` čtou přes `Vault.readNote` a `VaultIndex`. `propose_edit` (nahrazení jedinečného úseku) a `create_note` jen vytvoří `EditProposal` s diffem.
-- **Aplikace návrhu** (`ProposalStore.approve`) po schválení zapíše atomicky přes `Vault.writeNote`, a jen když je soubor stále takový, jaký návrh viděl (u nové poznámky když neexistuje); jinak `conflict` a nic se nezapíše. Před zápisem se znovu ověří, že cesta není zamčená, ignorovaná ani vyloučená.
-- **Soukromí:** zamčené poznámky (`*.md.n62lock`), ignorované cesty, `.note62/` a složky vyloučené z agenta jsou pro agenta nevidět: nástroje je nevrací, kontext (aktuální poznámka, výběr, přílohy) je vynechá a oznámí událostí `contextSkipped`.
+- **Klíč** se čte přes protokol `SecretStore` při každém požadavku (Keychain jen na Apple, v testech paměť). Nikdy se neloguje a z textů chyb se maže. Endpoint musí být HTTPS (výjimka: loopback pro lokální proxy); přesměrování se nenásleduje, klíč neopustí nastavený endpoint.
+- **Smyčka** `AgentSession`: limity `AgentLimits` (kola nástrojů, velikost kontextu, velikost výsledku nástroje a příloh, výstupní tokeny), zrušení zrušením čtecího tasku nebo `cancel()`. Tah, který selže nebo se zruší, vrátí historii do stavu před ním; `reset()` za běhu tah zruší a nic z něj do nové konverzace nepřejde; druhé `send` za běhu tahu skončí `turnInProgress` a zrušení běžícího tahu neovlivní.
+- **Nástroje** `read_note`, `search_notes`, `list_tasks` čtou přes `Vault.readNote` a `VaultIndex`. `propose_edit` (nahrazení jedinečného úseku) a `create_note` jen vytvoří `EditProposal` s diffem. Výsledek nástroje nad limit `maxToolResultCharacters` se neořezává, model dostane chybu s pokynem žádat méně (ořezaný JSON by byl neúplný a pokračování by ukazovalo za neviděný text). `read_note` vrací příliš dlouhý řádek po kusech (`start_character`, `nextStartCharacter`). Výsledky hledání a úkolů se před vrácením ověří proti disku (poznámka, která se právě zamkla nebo smazala, se z cache neservíruje).
+- **Aplikace návrhu** (`ProposalStore.approve`) po schválení zapíše atomicky přes `Vault.writeNote`, a jen když je soubor stále takový, jaký návrh viděl (u nové poznámky když neexistuje); jinak `conflict` a nic se nezapíše. Nová poznámka se publikuje bez přepsání (`Vault.createFile`). U úpravy existující poznámky zůstává mezi kontrolou a zápisem malé okno, protože `Vault.writeNote` soubor nahrazuje; uzavřít ho půjde podmíněným nahrazením ve VaultKitu. Před zápisem se znovu ověří, že cesta není zamčená, ignorovaná ani vyloučená.
+- **Soukromí:** zamčené poznámky (`*.md.n62lock`), ignorované cesty, `.note62/` a složky vyloučené z agenta jsou pro agenta nevidět (složky se porovnávají bez ohledu na velikost písmen, i na citlivém svazku): nástroje je nevrací, kontext (aktuální poznámka, výběr, přílohy) je vynechá a oznámí událostí `contextSkipped`.
 
 ## AI v zařízení
 

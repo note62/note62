@@ -133,3 +133,14 @@ private struct SeededGenerator: RandomNumberGenerator {
         return z ^ (z >> 31)
     }
 }
+
+@Suite struct BoundedReadTests {
+    @Test func aFileAboveTheLimitIsRefusedWithoutReadingIt() throws {
+        try withVault { vault, _ in
+            try vault.writeNote(String(repeating: "a", count: 2000), to: "big.md")
+            #expect(throws: VaultError.fileTooLarge("big.md")) { try vault.readNote(at: "big.md", maxBytes: 1000) }
+            #expect(try vault.readNote(at: "big.md", maxBytes: 2001).count == 2001)
+            #expect(try vault.readNote(at: "big.md").count == 2001)
+        }
+    }
+}

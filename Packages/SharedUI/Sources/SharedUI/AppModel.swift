@@ -22,6 +22,10 @@ public final class AppModel {
     @ObservationIgnored private let bookmarks: BookmarkService
     @ObservationIgnored private let welcomeNote: @MainActor () -> WelcomeNote
     @ObservationIgnored private let watcherBackend: VaultWatchBackend
+    @ObservationIgnored private let indexLocation: IndexLocation
+    @ObservationIgnored private let recentsStore: (any NoteRecentsStore)?
+    @ObservationIgnored private let workspaceStore: (any WorkspaceStore)?
+    @ObservationIgnored private let lockServices: LockServices
     /// Identifies the latest request to open a vault; results of older requests are dropped.
     @ObservationIgnored private var openRequest = 0
     @ObservationIgnored private let now: @MainActor () -> Date
@@ -31,12 +35,20 @@ public final class AppModel {
         bookmarks: BookmarkService = .live,
         welcomeNote: @escaping @MainActor () -> WelcomeNote,
         watcherBackend: VaultWatchBackend = .automatic,
+        indexLocation: IndexLocation = .none,
+        recentsStore: (any NoteRecentsStore)? = nil,
+        workspaceStore: (any WorkspaceStore)? = nil,
+        lockServices: LockServices = LockServices(),
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.store = store
         self.bookmarks = bookmarks
         self.welcomeNote = welcomeNote
         self.watcherBackend = watcherBackend
+        self.indexLocation = indexLocation
+        self.recentsStore = recentsStore
+        self.workspaceStore = workspaceStore
+        self.lockServices = lockServices
         self.now = now
         self.recents = store.recents.sorted { $0.lastOpened > $1.lastOpened }
     }
@@ -123,7 +135,10 @@ public final class AppModel {
             fail(failure, token: token)
         case .success(let vault):
             if let bookmark { remember(vault, bookmark: bookmark) }
-            let session = VaultSession(vault: vault, scope: scope, watcherBackend: watcherBackend)
+            let session = VaultSession(
+                vault: vault, scope: scope, watcherBackend: watcherBackend, indexLocation: indexLocation,
+                recentsStore: recentsStore, workspaceStore: workspaceStore,
+                lockServices: lockServices)
             phase = .vault(session)
             await session.start()
             if let note, session.root.item(at: note.fileName) != nil { session.select(note.fileName) }

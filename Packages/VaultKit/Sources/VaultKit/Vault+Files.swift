@@ -56,6 +56,40 @@ enum AtomicFile {
         }
     }
 
+    /// Creates the file `name` inside the open folder `directory` only when it does not exist: the content goes
+    /// to a temporary file in the same folder (`openat`, `O_EXCL | O_NOFOLLOW`), is `fsync`ed and then published
+    /// with the no-replace rename of ``AtomicMove`` (`renameatx_np(RENAME_EXCL)` / `renameat2(RENAME_NOREPLACE)`,
+    /// else `linkat`, else the lock file). Everything is relative to `directory`, so a link swapped in for a
+    /// folder cannot redirect the write, and a link at `name` is an occupied name that is never followed.
+    /// - Throws: ``VaultError/alreadyExists(_:)`` when `name` exists or another creator was first.
+    static func create(
+        _ data: Data, inDirectory directory: Int32, name: String, path: String, lockPath: String
+    ) throws {
+        let temporaryName = TemporaryFile.prefix + UUID().uuidString
+        do {
+            let descriptor = openat(
+                directory, temporaryName, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o666)
+            guard descriptor >= 0 else { throw posixError() }
+            defer { close(descriptor) }
+            try writeAll(data, to: descriptor, path: path)
+            try AtomicMove.renameWithoutReplacing(
+                from: AtomicMove.Location(directory: directory, name: temporaryName),
+                to: AtomicMove.Location(directory: directory, name: name),
+                isDirectory: false, lockPath: lockPath)
+            _ = fsync(directory)  // make the new name durable (best effort)
+        } catch let failure as POSIXFailure {
+            unlinkat(directory, temporaryName, 0)
+            if failure.code == EEXIST { throw VaultError.alreadyExists(path) }
+            throw VaultError.io(path: path, message: failure.message)
+        } catch let error as VaultError {
+            unlinkat(directory, temporaryName, 0)
+            throw error
+        } catch {
+            unlinkat(directory, temporaryName, 0)
+            throw VaultError.io(path, error)
+        }
+    }
+
     /// Writes all of `data` and `fsync`s the descriptor. A failure of any step (`ENOSPC`, `EIO`, ...) is thrown,
     /// so the caller never replaces a note with a file that may be incomplete.
     private static func writeAll(_ data: Data, to descriptor: Int32, path: String) throws {
@@ -346,14 +380,20 @@ public enum NoteText {
 }
 
 extension Vault {
+    /// The suffix of the file of a locked note (`Note.md` -> `Note.md.n62lock`).
+    public static let lockedSuffix = ".n62lock"
+
     // MARK: Reading and writing
 
     /// Reads a note as UTF-8 text (BOM dropped, line endings untouched). The file is opened without following
     /// links, relative to the folder it lives in.
     /// - Throws: ``VaultError/notFound(_:)``, ``VaultError/notUTF8(_:)``, ``VaultError/symbolicLink(_:)``.
-    public func readNote(at path: String) throws -> String {
+    ///
+    /// With `maxBytes` the file is never read beyond that size: a larger one throws ``VaultError/fileTooLarge(_:)``.
+    public func readNote(at path: String, maxBytes: Int? = nil) throws -> String {
         _ = try url(for: path)
-        let data = try readFileData(components: try VaultPath.validatedComponents(path), path: path)
+        let data = try readFileData(
+            components: try VaultPath.validatedComponents(path), path: path, maxBytes: maxBytes)
         guard let text = NoteText.decode(data) else { throw VaultError.notUTF8(path) }
         return text
     }
@@ -366,6 +406,11 @@ extension Vault {
         let url = try url(for: path)
         let kind = FileKind.of(path: url.path)
         if kind != .missing && kind != .file { throw VaultError.invalidPath(path) }
+        // A note that is locked (`Note.md.n62lock`, docs/16) is never written again as a plain file: a late autosave
+        // of a note that was being locked would put its text back on the disk.
+        if kind == .missing, FileKind.of(path: url.path + Self.lockedSuffix) != .missing {
+            throw VaultError.alreadyExists(path)
+        }
         let parts = try VaultPath.validatedComponents(path)
         let directory = try openDirectory(Array(parts.dropLast()), create: true, path: path)
         defer { close(directory) }
@@ -375,158 +420,42 @@ extension Vault {
         return normalized
     }
 
+    /// Creates a file with arbitrary content (an attachment) atomically and never replaces: the content is
+    /// written to a temporary file, `fsync`ed and published only while `path` does not exist, so a reader sees
+    /// either nothing or the whole file. Missing folders are created.
+    /// - Throws: ``VaultError/alreadyExists(_:)`` when `path` exists (also when another writer was first),
+    ///   ``VaultError/invalidPath(_:)``, ``VaultError/symbolicLink(_:)``.
+    public func createFile(_ data: Data, at path: String) throws {
+        _ = try url(for: path)
+        let parts = try VaultPath.validatedComponents(path)
+        let directory = try openDirectory(Array(parts.dropLast()), create: true, path: path)
+        defer { close(directory) }
+        try AtomicFile.create(
+            data, inDirectory: directory, name: parts[parts.count - 1], path: path, lockPath: moveLockPath)
+    }
+
+    /// Replaces the content of an existing note atomically with exactly this text: no normalization of line endings,
+    /// BOM or the final newline (unlike ``writeNote(_:to:)``). For edits that must not touch anything but what
+    /// they change, like rewriting links in a file with Windows line endings.
+    /// - Throws: ``VaultError/notFound(_:)`` when the note does not exist.
+    public func replaceNote(_ text: String, at path: String) throws {
+        let url = try url(for: path)
+        switch FileKind.of(path: url.path) {
+        case .missing: throw VaultError.notFound(path)
+        case .file: break
+        default: throw VaultError.invalidPath(path)
+        }
+        let parts = try VaultPath.validatedComponents(path)
+        let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
+        defer { close(directory) }
+        try AtomicFile.write(
+            Data(text.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
+    }
+
     /// Creates a folder (and missing parents). Succeeds when it already exists.
     public func createDirectory(at path: String) throws {
         _ = try url(for: path)
         let directory = try openDirectory(try VaultPath.validatedComponents(path), create: true, path: path)
         close(directory)
-    }
-
-    // MARK: Move, rename, trash
-
-    /// Moves or renames a file or folder. Fails with ``VaultError/alreadyExists(_:)`` when the destination
-    /// exists (except for a change of letter case of the same item on a case-insensitive volume) or lies inside
-    /// the source. Missing destination folders are created.
-    ///
-    /// The rename is atomic and never replaces: of several concurrent moves to one destination exactly one
-    /// succeeds, the others fail and keep their source (see ``AtomicMove``). Across file systems (a mount
-    /// point inside the vault) it fails with ``VaultError/io(path:message:)`` (`EXDEV`).
-    public func move(from source: String, to destination: String) throws {
-        _ = try url(for: source)
-        // A symbolic link at the destination is an occupied name (`alreadyExists`), never followed or replaced.
-        _ = try resolve(destination, allowTrash: false, finalMayBeLink: true)
-        let fromParts = try VaultPath.validatedComponents(source)
-        let toParts = try VaultPath.validatedComponents(destination)
-        let fromDirectory = try openDirectory(Array(fromParts.dropLast()), create: false, path: source)
-        defer { close(fromDirectory) }
-        let from = AtomicMove.Location(directory: fromDirectory, name: fromParts[fromParts.count - 1])
-        var sourceInfo = stat()
-        guard fstatat(from.directory, from.name, &sourceInfo, AT_SYMLINK_NOFOLLOW) == 0 else {
-            throw VaultError.notFound(source)
-        }
-        if VaultPath.isDescendant(destination, of: source) { throw VaultError.invalidPath(destination) }
-        let toDirectory = try openDirectory(Array(toParts.dropLast()), create: true, path: destination)
-        defer { close(toDirectory) }
-        let to = AtomicMove.Location(directory: toDirectory, name: toParts[toParts.count - 1])
-        do {
-            var destinationInfo = stat()
-            if fstatat(to.directory, to.name, &destinationInfo, AT_SYMLINK_NOFOLLOW) == 0 {
-                // Only a rename that differs in letter case (or Unicode normalization) from the source can be the
-                // very same item on a case-insensitive volume. Two hard links to one inode have different names
-                // and are two items: that is `alreadyExists`, not a rename.
-                let sameItem =
-                    sourceInfo.st_ino == destinationInfo.st_ino && sourceInfo.st_dev == destinationInfo.st_dev
-                guard sameItem, Self.differsOnlyInCase(source, destination) else {
-                    throw VaultError.alreadyExists(destination)
-                }
-                try AtomicMove.renameSameItem(from: from, to: to)
-            } else {
-                try AtomicMove.renameWithoutReplacing(
-                    from: from, to: to, isDirectory: sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
-                    lockPath: moveLockPath)
-            }
-        } catch let failure as POSIXFailure {
-            throw mapMoveFailure(failure, source: source, destination: destination)
-        }
-    }
-
-    private var moveLockPath: String { rootURL.path + "/" + Self.metadataFolderName + "/move.lock" }
-
-    private func mapMoveFailure(_ failure: POSIXFailure, source: String, destination: String) -> VaultError {
-        switch failure.code {
-        case EEXIST, ENOTEMPTY: return .alreadyExists(destination)
-        case ENOENT: return .notFound(source)
-        default: return .io(path: source, message: failure.message)
-        }
-    }
-
-    /// Moves a file or folder into `.trash/` at the vault root, keeping its relative path
-    /// (`Notes/a.md` becomes `.trash/Notes/a.md`); a name collision gets a numeric suffix
-    /// (`a 2.md`). Returns the path inside the trash, relative to the vault root. Like ``move(from:to:)`` the
-    /// rename is atomic and never replaces; losing a race for a trash name just picks the next free one.
-    @discardableResult
-    public func moveToTrash(_ path: String) throws -> String {
-        _ = try url(for: path)
-        let parts = try VaultPath.validatedComponents(path)
-        let fromDirectory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
-        defer { close(fromDirectory) }
-        let from = AtomicMove.Location(directory: fromDirectory, name: parts[parts.count - 1])
-        var sourceInfo = stat()
-        guard fstatat(from.directory, from.name, &sourceInfo, AT_SYMLINK_NOFOLLOW) == 0 else {
-            throw VaultError.notFound(path)
-        }
-        let isDirectory = sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
-        try requireUsableTrash()
-        for _ in 0..<Self.maximumTrashAttempts {
-            let target = try trashTarget(for: parts)
-            let targetParts = try VaultPath.validatedComponents(target)
-            let toDirectory = try openDirectory(Array(targetParts.dropLast()), create: true, path: target)
-            defer { close(toDirectory) }
-            do {
-                try AtomicMove.renameWithoutReplacing(
-                    from: from,
-                    to: AtomicMove.Location(directory: toDirectory, name: targetParts[targetParts.count - 1]),
-                    isDirectory: isDirectory, lockPath: moveLockPath)
-                return target
-            } catch let failure as POSIXFailure where failure.code == EEXIST || failure.code == ENOTEMPTY {
-                continue  // someone took this name meanwhile: look for the next free one
-            } catch let failure as POSIXFailure {
-                throw mapMoveFailure(failure, source: path, destination: target)
-            }
-        }
-        throw VaultError.noFreeName(parts.joined(separator: "/"))
-    }
-
-    /// Path inside `.trash/` for the item. An existing item with the same name, or an existing *file* where a
-    /// parent folder would have to be, gets a numeric suffix (`a 2.md`, `Notes 2/a.md`).
-    private func trashTarget(for original: [String]) throws -> String {
-        var parts = original
-        var index = 0
-        var counter = 2
-        var attempts = 0
-        while index < parts.count {
-            attempts += 1
-            guard attempts <= Self.maximumTrashAttempts else {
-                throw VaultError.noFreeName(original.joined(separator: "/"))
-            }
-            let candidate = ([Self.trashFolderName] + parts[...index]).joined(separator: "/")
-            // `lstat`, never following: a symbolic link (also a link to a folder) in the trash is just a taken
-            // name, so the next free one is chosen instead of failing, and nothing is ever written through it.
-            let kind = try FileKind.inspect(path: rootURL.path + "/" + candidate)
-            let isLast = index == parts.count - 1
-            let conflict = isLast ? kind != .missing : (kind != .missing && kind != .directory)
-            if conflict {
-                parts[index] = Self.numbered(original[index], counter)
-                counter += 1
-            } else {
-                index += 1
-                counter = 2
-            }
-        }
-        return ([Self.trashFolderName] + parts).joined(separator: "/")
-    }
-
-    /// Upper bound for the search of a free name in the trash.
-    private static let maximumTrashAttempts = 10_000
-
-    /// `.trash` must be a real folder or not exist yet; a file, link or uninspectable item is an error (the
-    /// name search would otherwise never find a free slot below it).
-    private func requireUsableTrash() throws {
-        let trash = rootURL.path + "/" + Self.trashFolderName
-        switch try FileKind.inspect(path: trash) {
-        case .missing, .directory: return
-        default: throw VaultError.trashUnavailable(Self.trashFolderName)
-        }
-    }
-
-    private static func numbered(_ name: String, _ counter: Int) -> String {
-        let base = (name as NSString).deletingPathExtension
-        let ext = (name as NSString).pathExtension
-        return ext.isEmpty || base.isEmpty ? "\(name) \(counter)" : "\(base) \(counter).\(ext)"
-    }
-
-    private static func differsOnlyInCase(_ a: String, _ b: String) -> Bool {
-        VaultPath.folded(a).unicodeScalars.elementsEqual(VaultPath.folded(b).unicodeScalars)
-            && !a.unicodeScalars.elementsEqual(b.unicodeScalars)
     }
 }
