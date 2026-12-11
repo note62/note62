@@ -103,14 +103,14 @@ export default function tasksPlugin(md) {
     if (data && typeof data.error === "string") {
       body = `<p class="tasks-error">${esc(own(labels, "tasksError") || "Error")}: ${esc(data.error)}</p>`;
     } else if (data && Array.isArray(data.items)) {
-      body = data.items.length ? renderTaskItems(data.items) : `<p class="tasks-empty">${esc(own(labels, "tasksEmpty") || "No tasks")}</p>`;
+      body = data.items.length ? renderTaskItems(data.items, labels) : `<p class="tasks-empty">${esc(own(labels, "tasksEmpty") || "No tasks")}</p>`;
     } else {
       body = `<p class="tasks-empty">${esc(own(labels, "tasksPlaceholder") || "Task view")}: <code>${esc(view || tok.content.trim())}</code></p>`;
     }
     return `<div class="tasks-block" data-view="${esc(view)}"${lineAttrs(tok)}>${body}</div>\n`;
   };
 
-  function renderTaskItems(items) {
+  function renderTaskItems(items, labels) {
     let html = "";
     let group = null;
     for (const it of items) {
@@ -121,7 +121,7 @@ export default function tasksPlugin(md) {
         html += `<ul class="tasks-view">`;
         group = heading;
       }
-      html += renderTaskItem(it);
+      html += renderTaskItem(it, labels);
     }
     return html + "</ul>";
   }
@@ -129,14 +129,14 @@ export default function tasksPlugin(md) {
 
 const STATE_NAMES = new Set(["open", "progress", "done", "cancelled"]);
 
-function renderTaskItem(it) {
+function renderTaskItem(it, labels) {
   const state = STATE_NAMES.has(it.state) ? it.state : "open";
   const editable = typeof it.path === "string" && Number.isInteger(it.line) && it.line >= 0;
   const target = editable
     ? ` data-task-path="${esc(it.path)}" data-task-line="${it.line}" data-task-source="${esc(it.source || "")}"`
     : "";
   let html = `<li class="task task-${state}" data-task="${state}"${target}>`;
-  html += `<button type="button" class="task-circle" data-state="${state}" aria-label="${esc(it.label || state)}"></button>`;
+  html += `<button type="button" class="task-circle" data-state="${state}" aria-label="${esc(it.label || own(labels, "task." + state) || state)}"></button>`;
   html += `<span class="task-text">${esc(it.text)}</span>`;
   if (it.due) html += ` <span class="chip chip-date${it.overdue ? " overdue" : ""}">${esc(it.due)}</span>`;
   if (Number.isInteger(it.priority) && it.priority >= 1 && it.priority <= 3) {

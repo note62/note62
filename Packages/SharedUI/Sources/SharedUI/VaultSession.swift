@@ -177,6 +177,8 @@ public final class VaultSession {
     @ObservationIgnored var linkAliases: [String: [String]] = [:]
     /// The title of the "create note" suggestion; the app sets a localized one.
     @ObservationIgnored public var createNoteSuggestionTitle: @MainActor (String) -> String = { "Create “\($0)”" }
+    /// The words the ```` ```tasks ```` blocks of the preview show themselves; the app sets localized ones.
+    @ObservationIgnored public var taskTexts = TaskTexts()
     /// Opens an attachment that a link points to (the app knows how: preview or the system).
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
