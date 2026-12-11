@@ -44,6 +44,9 @@ Společné volby příkazů nad vaultem (`index`, `search`, `tasks`, `links`):
 
 - Klíče vaultu jsou v `.note62/locked.json` a `.note62/lock-keys/`. Vault se hledá od složky souboru nahoru (první složka s `.note62`), jinak ho určí `--vault`.
 - `lock` nepotřebuje heslo, stačí veřejný klíč. **Poprvé** (vault bez klíčů) vytvoří pár klíčů a zeptá se na **nové heslo**. Bez hesla jsou zamčené poznámky nenávratně ztracené, klíč pro obnovení `n62` zatím nenastavuje.
+- Výstup se zveřejní výlučně (dočasný soubor s právy 0600 a `link(2)`): existující cíl se nikdy nepřepíše, ani když vznikne po kontrole, např. při zadávání hesla. Před smazáním vstupu se zapsaný soubor přečte zpět a porovná.
+- Po zamknutí se poznámka odstraní z existujícího indexu (text, nadpisy, odkazy, úkoly), aby nešla najít bez hesla (`--index-dir` jako u `index`; index, který neexistuje, se nezakládá). Při `--keep` zůstává prostý text i v indexu. Souběžné *první* zamknutí ve vaultu bez klíčů dvěma procesy není ošetřeno.
+- Heslo je v paměti procesu jako `String`, kterou Swift nejde spolehlivě vynulovat; chybové hlášky neobsahují heslo ani text poznámky.
 - Vstupní soubor se po zápisu výstupu smaže (`--keep` ho ponechá). Smazání nepřepisuje bloky na disku a nemaže kopie v historii, synchronizaci ani zálohách (docs/16).
 - **Heslo se nikdy nepředává argumentem** (je vidět v seznamu procesů a v historii shellu). Zdroje: proměnná prostředí `N62_PASSWORD` (pro skripty a testy), jinak terminál bez ozvěny (nové heslo se ptá dvakrát) nebo jeden řádek ze standardního vstupu: `echo "$HESLO" | n62 unlock Poznámka.md.n62lock`.
 - Poškozený nebo cizí zamčený soubor se odmítne dřív, než se zeptá na heslo; špatné heslo končí chybou a soubory zůstanou beze změny.

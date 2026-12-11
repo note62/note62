@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import IndexKit
 import LockKit
 import VaultKit
 
@@ -95,6 +96,11 @@ struct LockCommand: ParsableCommand, CLIExecutable {
 
     @OptionGroup var options: LockOptions
 
+    @Option(
+        name: .customLong("index-dir"),
+        help: "Folder of the index database whose record of the note is removed (default: as for `n62 index`).")
+    var indexDirectory: String?
+
     func execute(_ environment: CLIEnvironment) async throws {
         let source = try requireFile(options.file)
         guard source.pathExtension != LockedFile.pathExtension else {
@@ -129,8 +135,18 @@ struct LockCommand: ParsableCommand, CLIExecutable {
             created = true
         }
 
-        try LockedFileIO.encryptFile(at: source, to: publicKey)
-        if !options.keep { try removePlain(source) }
+        let plain: Data
+        do { plain = try Data(contentsOf: source) } catch { throw CLIError.failure("cannot read \(options.file)") }
+        let encrypted = try LockedFile.encrypt(plain, to: publicKey)
+        try ExclusiveFile.publish(encrypted, to: destination)
+        // Verify what is on disk before the plain file goes away.
+        guard let written = try? Data(contentsOf: destination), written == encrypted else {
+            throw CLIError.failure("the locked file could not be verified; the original was kept")
+        }
+        if !options.keep {
+            try removePlain(source)
+            try await dropFromIndex(root: root, source: source)
+        }
 
         if options.json {
             environment.print(
@@ -144,6 +160,26 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         if created { environment.print("Created the key pair \(publicKey.kid) in \(root.lastPathComponent)/.note62") }
         environment.print("Locked \(options.file) -> \(destination.lastPathComponent)")
         environment.print("Key pair \(publicKey.kid), fingerprint \(publicKey.fingerprint)")
+    }
+
+    /// The index holds the text of the note (full text, headings, links, tasks); without this it would stay
+    /// searchable without the password. Only an existing index is touched.
+    private func dropFromIndex(root: URL, source: URL) async throws {
+        do {
+            let vault = try Vault.open(at: root)
+            let directory =
+                try indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                ?? VaultIndex.defaultDirectory(for: vault.id)
+            guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("index.sqlite").path),
+                let relative = vault.relativePath(of: source)
+            else { return }
+            let index = try VaultIndex.open(vault: vault, directory: directory)
+            let indexer = VaultIndexer(vault: vault, index: index)
+            _ = try await indexer.apply([.changed(relative), .changed(relative + ".\(LockedFile.pathExtension)")])
+        } catch {
+            throw CLIError.failure(
+                "locked, but the index could not be updated (run `n62 index <vault>`): \(N62Runner.describe(error))")
+        }
     }
 
     private func removePlain(_ source: URL) throws {
@@ -187,7 +223,12 @@ struct UnlockCommand: ParsableCommand, CLIExecutable {
 
         let password = try PasswordSource.read(environment)
         let session = LockSession(primary: try primary.unlock(password: password), keyFiles: keyFiles)
-        try LockedFileIO.decryptFile(at: locked, with: session)
+        let plain = try session.decrypt(data)
+        try ExclusiveFile.publish(plain, to: destination)
+        // Verify what is on disk before the locked file goes away.
+        guard let written = try? Data(contentsOf: destination), written == plain else {
+            throw CLIError.failure("the unlocked file could not be verified; the locked file was kept")
+        }
         if !options.keep {
             do { try FileManager.default.removeItem(at: locked) } catch {
                 throw CLIError.failure("unlocked, but the locked file could not be removed: \(locked.path)")

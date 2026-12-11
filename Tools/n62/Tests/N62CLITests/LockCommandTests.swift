@@ -217,4 +217,99 @@ struct LockCommandTests {
         let search = await n62(["search", workspace.vaultPath, "tajneheslo123"] + workspace.indexArguments)
         #expect(search.out.isEmpty)  // the content of a locked note is not indexed
     }
+
+    // MARK: Index, races, safety
+
+    @Test func lockRemovesTheNoteFromAnExistingIndex() async throws {
+        let index = workspace.indexArguments
+        let before = try await n62(["index", workspace.vaultPath, "--json"] + index).json()
+        let notes = try #require((before["stats"] as? [String: Any])?["notes"] as? Int)
+        let found = await n62(["search", workspace.vaultPath, "tajneheslo123", "--no-sync"] + index)
+        #expect(found.out.contains("Tajne/Hesla.md"))
+
+        let lock = await n62(["lock", workspace.path("Tajne/Hesla.md")] + index, variables: password)
+        #expect(lock.code == 0, "\(lock.err)")
+
+        // Without scanning (`--no-sync`): the index itself must no longer hold the text.
+        let after = await n62(["search", workspace.vaultPath, "tajneheslo123", "--no-sync"] + index)
+        #expect(after.code == 0 && after.out.isEmpty)
+        let title = await n62(["search", workspace.vaultPath, "Hesla", "--no-sync", "--json"] + index)
+        let hits = try #require(try title.json()["hits"] as? [[String: Any]])
+        #expect(!hits.contains { ($0["path"] as? String)?.hasPrefix("Tajne/") == true })
+        let stats = try await n62(["index", workspace.vaultPath, "--json"] + index).json()
+        #expect((stats["stats"] as? [String: Any])?["notes"] as? Int == notes - 1)  // the locked file is no note
+    }
+
+    @Test func lockWithoutAnIndexDoesNotCreateOne() async throws {
+        let lock = await n62(
+            ["lock", workspace.path("Tajne/Hesla.md")] + workspace.indexArguments, variables: password)
+        #expect(lock.code == 0)
+        #expect(!FileManager.default.fileExists(atPath: workspace.indexDirectory.path))
+    }
+
+    @Test func lockNeverReplacesADestinationCreatedWhilePromptingForThePassword() async throws {
+        let target = workspace.path("Tajne/Hesla.md.n62lock")
+        let result = await n62(
+            ["lock", workspace.path("Tajne/Hesla.md")], secrets: [secret],
+            whilePrompting: {
+                try? Data("cizi soubor\n".utf8).write(to: URL(fileURLWithPath: target))
+            })
+        #expect(result.code == 1)
+        #expect(result.err.contains("already exists"))
+        #expect(try workspace.read("Tajne/Hesla.md.n62lock") == "cizi soubor\n")
+        #expect(workspace.exists("Tajne/Hesla.md"))  // the original stays
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: workspace.path("Tajne"))
+        #expect(!leftovers.contains { $0.contains(".n62tmp-") })
+    }
+
+    @Test func unlockNeverReplacesADestinationCreatedWhilePromptingForThePassword() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password).code == 0)
+        let target = workspace.path("Tajne/Hesla.md")
+        let result = await n62(
+            ["unlock", workspace.path("Tajne/Hesla.md.n62lock")], secrets: [secret],
+            whilePrompting: {
+                try? Data("moje nove\n".utf8).write(to: URL(fileURLWithPath: target))
+            })
+        #expect(result.code == 1)
+        #expect(result.err.contains("already exists"))
+        #expect(try workspace.read("Tajne/Hesla.md") == "moje nove\n")
+        #expect(workspace.exists("Tajne/Hesla.md.n62lock"))
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: workspace.path("Tajne"))
+        #expect(!leftovers.contains { $0.contains(".n62tmp-") })
+    }
+
+    @Test func concurrentLocksOfOneFileNeverLoseTheNote() async throws {
+        let original = try workspace.read("Tajne/Hesla.md")
+        try workspace.write("Tajne/Jina.md", "jina\n")
+        #expect(await n62(["lock", workspace.path("Tajne/Jina.md")], variables: password).code == 0)  // keys exist
+        let path = workspace.path("Tajne/Hesla.md")
+        let codes = await withTaskGroup(of: Int32.self) { group in
+            for _ in 0..<6 { group.addTask { await n62(["lock", path, "--keep"]).code } }
+            var all: [Int32] = []
+            for await code in group { all.append(code) }
+            return all
+        }
+        #expect(codes.filter { $0 == 0 }.count == 1, "\(codes)")  // exactly one publishes, the rest see it exists
+        let unlock = await n62(
+            ["unlock", path + ".n62lock", "--keep", "--vault", workspace.vaultPath], variables: password)
+        #expect(unlock.code == 1)  // Hesla.md still exists (--keep)
+        try FileManager.default.removeItem(atPath: path)
+        let again = await n62(["unlock", path + ".n62lock"], variables: password)
+        #expect(again.code == 0, "\(again.err)")
+        #expect(try workspace.read("Tajne/Hesla.md") == original)
+    }
+
+    @Test func errorsNeverContainTheNoteOrThePassword() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password).code == 0)
+        let wrong = await n62(
+            ["unlock", workspace.path("Tajne/Hesla.md.n62lock")], variables: [PasswordSource.variable: "spatneheslo99"])
+        try workspace.write("Tajne/Zle.md.n62lock", "N62LOCK 1\ntajneheslo123\n")
+        let damaged = await n62(["unlock", workspace.path("Tajne/Zle.md.n62lock")], variables: password)
+        for result in [wrong, damaged] {
+            #expect(result.code == 1)
+            for text in [result.err, result.out] {
+                #expect(!text.contains("tajneheslo123") && !text.contains("spatneheslo99") && !text.contains(secret))
+            }
+        }
+    }
 }

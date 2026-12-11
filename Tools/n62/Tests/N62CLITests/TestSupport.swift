@@ -48,12 +48,17 @@ struct TestError: Error, CustomStringConvertible {
 /// Runs `n62` in process.
 func n62(
     _ arguments: [String], variables: [String: String] = [:], secrets: [String] = [], interactive: Bool = false,
+    whilePrompting: (@Sendable () -> Void)? = nil,
     now: Date = Date(timeIntervalSince1970: 1_800_000_000), timeZone: TimeZone = TimeZone(identifier: "UTC") ?? .current
 ) async -> RunResult {
     let capture = Capture(secrets: secrets)
     let environment = CLIEnvironment(
         standardOutput: { capture.appendOut($0) }, standardError: { capture.appendErr($0) }, variables: variables,
-        isInteractive: interactive, readSecret: { capture.nextSecret(prompt: $0) }, now: { now }, timeZone: timeZone)
+        isInteractive: interactive,
+        readSecret: {
+            whilePrompting?()
+            return capture.nextSecret(prompt: $0)
+        }, now: { now }, timeZone: timeZone)
     let code = await N62Runner.run(arguments, environment: environment)
     return RunResult(code: code, out: capture.standardOutput, err: capture.standardError, prompts: capture.prompts)
 }
