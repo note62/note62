@@ -10,13 +10,16 @@ struct MainWindowView: View {
     let session: VaultSession
     let model: AppModel
     @Binding var agentPanelVisible: Bool
+    @Binding var viewMode: ViewMode
+    @State private var host = PreviewHost()
 
     var body: some View {
         NavigationSplitView {
             SidebarView(session: session, model: model)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 400)
         } detail: {
-            NoteDetailView(session: session)
+            NoteDetailView(session: session, mode: viewMode, host: host)
+                .onAppear { host.showEditor = { viewMode = .editor } }
                 .inspector(isPresented: $agentPanelVisible) {
                     AgentPanelPlaceholder()
                         .inspectorColumnWidth(min: 280, ideal: 340, max: 480)
@@ -26,6 +29,20 @@ struct MainWindowView: View {
                 .toolbar {
                     ToolbarItem(placement: .principal) {
                         BreadcrumbView(session: session)
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        SaveStatusView(status: session.openNote?.status)
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Picker("View Mode", selection: $viewMode) {
+                            ForEach(ViewMode.allCases) { mode in
+                                Label(mode.title, systemImage: mode.symbol).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelStyle(.iconOnly)
+                        .disabled(session.openNote == nil)
+                        .help("Editor, preview or both (⌘E, ⇧⌘E)")
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button {

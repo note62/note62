@@ -177,6 +177,70 @@
         }
       }
     },
+    "Editor": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor"
+          }
+        }
+      }
+    },
+    "Editor / Preview": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor / Náhled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor / Preview"
+          }
+        }
+      }
+    },
+    "Editor / Side by Side": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor / Vedle sebe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor / Side by Side"
+          }
+        }
+      }
+    },
+    "Editor, preview or both (⌘E, ⇧⌘E)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor, náhled nebo obojí (⌘E, ⇧⌘E)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor, preview or both (⌘E, ⇧⌘E)"
+          }
+        }
+      }
+    },
     "Expand": {
       "localizations": {
         "cs": {
@@ -205,6 +269,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide Agent Panel"
+          }
+        }
+      }
+    },
+    "Keep My Version": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponechat moji verzi"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep My Version"
+          }
+        }
+      }
+    },
+    "Load from Disk": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načíst z disku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load from Disk"
           }
         }
       }
@@ -273,18 +369,18 @@
         }
       }
     },
-    "Note text": {
+    "Not saved": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Text poznámky"
+            "value": "Neuloženo"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Note text"
+            "value": "Not saved"
           }
         }
       }
@@ -401,6 +497,22 @@
         }
       }
     },
+    "Preview": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Náhled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        }
+      }
+    },
     "Reading vault…": {
       "localizations": {
         "cs": {
@@ -449,6 +561,38 @@
         }
       }
     },
+    "Save": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "Saving…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukládání…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving…"
+          }
+        }
+      }
+    },
     "Show Agent Panel": {
       "localizations": {
         "cs": {
@@ -477,6 +621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show or hide the agent panel (⇧⌘A)"
+          }
+        }
+      }
+    },
+    "Side by Side": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vedle sebe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side by Side"
           }
         }
       }
@@ -513,6 +673,22 @@
         }
       }
     },
+    "The file was changed by another app while you had unsaved changes here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor změnila jiná aplikace, zatímco jste tady měli neuložené změny."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was changed by another app while you had unsaved changes here."
+          }
+        }
+      }
+    },
     "The folder no longer exists or was moved. Choose it again with Open Folder.": {
       "localizations": {
         "cs": {
@@ -541,6 +717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note cannot be shown"
+          }
+        }
+      }
+    },
+    "The note changed on disk": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se změnila na disku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note changed on disk"
           }
         }
       }
@@ -621,6 +813,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vaults"
+          }
+        }
+      }
+    },
+    "View Mode": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Režim zobrazení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Mode"
           }
         }
       }

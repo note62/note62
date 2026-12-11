@@ -1,3 +1,4 @@
+import AppKit
 import SharedUI
 import SwiftUI
 
@@ -5,6 +6,7 @@ import SwiftUI
 struct RootView: View {
     @State private var model = AppModel(store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() })
     @State private var agentPanelVisible = false
+    @AppStorage("viewMode") private var viewMode = ViewMode.editor
 
     var body: some View {
         Group {
@@ -15,12 +17,21 @@ struct RootView: View {
                 ProgressView("Opening vault…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .vault(let session):
-                MainWindowView(session: session, model: model, agentPanelVisible: $agentPanelVisible)
+                MainWindowView(
+                    session: session, model: model, agentPanelVisible: $agentPanelVisible, viewMode: $viewMode)
             }
         }
         .frame(minWidth: 760, minHeight: 440)
         .focusedSceneValue(\.appModel, model)
         .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
+        .focusedSceneValue(\.viewMode, model.session == nil ? nil : $viewMode)
+        // Nothing typed is lost: the note is written when the app goes to the background or quits.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            model.session?.openNote?.saveNow()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            model.shutdown()
+        }
         .alert(
             OpenFailureText.title(model.failure),
             isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }),
@@ -66,6 +77,7 @@ struct RootView: View {
             }
             heartbeat.cancel()
             if let note = UserDefaults.standard.string(forKey: "N62OpenNote") { model.session?.reveal(note) }
+            if let mode = UserDefaults.standard.string(forKey: "N62ViewMode").flatMap(ViewMode.init) { viewMode = mode }
             agentPanelVisible = UserDefaults.standard.bool(forKey: "N62Agent")
             return
         }

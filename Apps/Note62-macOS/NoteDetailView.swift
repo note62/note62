@@ -1,28 +1,34 @@
-import AppKit
+import EditorKit
+import PreviewKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
-/// Middle column: the open note as read-only text. The editor and the preview replace it in later tasks.
+/// Middle column: the open note in the editor, the preview or both.
 struct NoteDetailView: View {
     let session: VaultSession
+    let mode: ViewMode
+    let host: PreviewHost
 
     var body: some View {
-        switch session.note {
-        case .none:
-            ContentUnavailableView(
-                "No note selected",
-                systemImage: "doc.text",
-                description: Text("Pick a note in the sidebar."))
-        case .loading:
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .loaded(let path, let text):
-            ReadOnlyTextView(text: text)
-                .id(path)
-        case .failed(_, let failure):
-            ContentUnavailableView(
-                "The note cannot be shown",
-                systemImage: "exclamationmark.triangle",
-                description: Text(Self.message(failure)))
+        if let note = session.openNote {
+            NoteWorkspace(session: session, note: note, mode: mode, host: host)
+                .id(note.path)
+        } else {
+            switch session.note {
+            case .none, .loaded:
+                ContentUnavailableView(
+                    "No note selected",
+                    systemImage: "doc.text",
+                    description: Text("Pick a note in the sidebar."))
+            case .loading:
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed(_, let failure):
+                ContentUnavailableView(
+                    "The note cannot be shown",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(Self.message(failure)))
+            }
         }
     }
 
@@ -36,25 +42,78 @@ struct NoteDetailView: View {
     }
 }
 
-/// A selectable, non-editable text view (`NSTextView` copes with long notes far better than `Text`).
-struct ReadOnlyTextView: NSViewRepresentable {
-    let text: String
+/// The editor and the preview of one note. The editor stays in the window in every mode (its undo history and
+/// unsaved text live in it); in the preview mode it is only hidden.
+struct NoteWorkspace: View {
+    let session: VaultSession
+    let note: OpenNote
+    let mode: ViewMode
+    let host: PreviewHost
 
-    func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSTextView.scrollableTextView()
-        guard let textView = scrollView.documentView as? NSTextView else { return scrollView }
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.isRichText = false
-        textView.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        textView.textContainerInset = NSSize(width: 24, height: 20)
-        textView.setAccessibilityLabel(String(localized: "Note text"))
-        textView.string = text
-        return scrollView
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        GeometryReader { geometry in
+            let half = geometry.size.width / 2
+            ZStack(alignment: .leading) {
+                EditorView(session: note.editor, configuration: EditorConfiguration(theme: .note62))
+                    .frame(width: mode == .split ? half : geometry.size.width)
+                    .opacity(mode == .preview ? 0 : 1)
+                    .allowsHitTesting(mode != .preview)
+                    .accessibilityHidden(mode == .preview)
+                if mode != .editor {
+                    HStack(spacing: 0) {
+                        if mode == .split { Divider() }
+                        PreviewView(controller: host.controller)
+                    }
+                    .frame(width: mode == .split ? half : geometry.size.width)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+        }
+        .onAppear { refreshPreview() }
+        .onChange(of: mode) { refreshPreview() }
+        .onChange(of: note.text) { if mode != .editor { host.show(text: note.text, path: note.path) } }
+        .onChange(of: session.root) { if mode != .editor { host.updateLinks(root: session.root, note: note.path) } }
+        .onChange(of: colorScheme) { host.applyTheme(colorScheme) }
+        .alert(
+            "The note changed on disk",
+            isPresented: Binding(get: { note.conflict != nil }, set: { _ in })
+        ) {
+            Button("Keep My Version", role: .cancel) { note.resolveConflict(.keepLocal) }
+            Button("Load from Disk", role: .destructive) { note.resolveConflict(.useDisk) }
+        } message: {
+            Text("The file was changed by another app while you had unsaved changes here.")
+        }
     }
 
-    func updateNSView(_ scrollView: NSScrollView, context: Context) {
-        guard let textView = scrollView.documentView as? NSTextView, textView.string != text else { return }
-        textView.string = text
+    private func refreshPreview() {
+        guard mode != .editor else { return }
+        host.attach(session)
+        host.applyTheme(colorScheme)
+        host.updateLinks(root: session.root, note: note.path)
+        host.show(text: note.text, path: note.path)
+    }
+}
+
+/// Saving state in the toolbar (nothing while everything is saved).
+struct SaveStatusView: View {
+    let status: SaveStatus?
+
+    var body: some View {
+        switch status {
+        case .unsaved, .saving:
+            Label("Saving…", systemImage: "circle.fill")
+                .labelStyle(.titleAndIcon)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .failed(let message):
+            Label("Not saved", systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.red)
+                .help(message)
+        case .saved, .none:
+            EmptyView()
+        }
     }
 }

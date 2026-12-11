@@ -39,6 +39,7 @@ extension FocusedValues {
 struct Note62Commands: Commands {
     @FocusedValue(\.appModel) private var model
     @FocusedValue(\.agentPanelVisible) private var agentPanelVisible
+    @FocusedValue(\.viewMode) private var viewMode
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -55,6 +56,21 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .disabled(model == nil)
+        }
+        CommandGroup(replacing: .saveItem) {
+            Button("Save") { model?.session?.openNote?.saveNow() }
+                .keyboardShortcut("s")
+                .disabled(model?.session?.openNote == nil)
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Editor / Preview") { viewMode?.wrappedValue = viewMode?.wrappedValue.toggled ?? .editor }
+                .keyboardShortcut("e")
+                .disabled(viewMode == nil)
+            Button("Editor / Side by Side") {
+                viewMode?.wrappedValue = viewMode?.wrappedValue.splitToggled ?? .editor
+            }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .disabled(viewMode == nil)
         }
         CommandGroup(after: .sidebar) {
             Button(agentPanelVisible?.wrappedValue == true ? "Hide Agent Panel" : "Show Agent Panel") {

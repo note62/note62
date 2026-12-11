@@ -1,0 +1,78 @@
+import AppKit
+import PreviewKit
+import SharedUI
+import SwiftUI
+import ThemeKit
+
+/// Owns the preview of the window and answers what the page reports: a click on a task, a link, a double
+/// click. The web view is created when the preview is shown for the first time.
+@MainActor
+final class PreviewHost: PreviewControllerDelegate {
+    private weak var session: VaultSession?
+    private var linkIndex: NoteLinkIndex?
+    /// Switches the window to the editor (double click in the preview).
+    var showEditor: () -> Void = {}
+
+    private(set) lazy var controller: PreviewController = {
+        let controller = PreviewController(vaultRoot: session?.vault.rootURL)
+        controller.delegate = self
+        return controller
+    }()
+
+    /// The session the preview belongs to.
+    func attach(_ session: VaultSession) {
+        guard self.session !== session else { return }
+        self.session = session
+        linkIndex = nil
+        controller.vaultRoot = session.vault.rootURL
+    }
+
+    /// Shows `text` as the note `path`.
+    func show(text: String, path: String) {
+        controller.setDocument(text: text, notePath: path)
+    }
+
+    /// Hands the links of the vault, resolved from `note`, to the page.
+    func updateLinks(root: TreeItem, note: String) {
+        let index = NoteLinkIndex(root: root)
+        linkIndex = index
+        var links: [String: PreviewLinkTarget] = [:]
+        for (key, target) in index.targets(from: note) {
+            links[key] = PreviewLinkTarget(path: target.path, isAmbiguous: target.isAmbiguous)
+        }
+        var environment = controller.environment
+        environment.links = links
+        controller.environment = environment
+    }
+
+    /// The colors of the built-in theme for the current appearance.
+    func applyTheme(_ colorScheme: ColorScheme) {
+        let appearance: Appearance = colorScheme == .dark ? .dark : .light
+        guard let css = ThemeCSS.render(.note62, appearance: appearance) else { return }
+        controller.setTheme(PreviewTheme(css: css), colorScheme: colorScheme == .dark ? .dark : .light)
+    }
+
+    // MARK: PreviewControllerDelegate
+
+    func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) {
+        session?.openNote?.editor.toggleTask(atLine: line)
+    }
+
+    func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
+        guard let session else { return }
+        if let path, session.root.item(at: path)?.kind == .note {
+            session.reveal(path)
+        } else if let note = session.openNotePath, let found = linkIndex?.resolve(target, from: note) {
+            session.reveal(found.path)
+        }
+    }
+
+    func preview(_ preview: PreviewController, openURL url: URL) {
+        guard let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    func preview(_ preview: PreviewController, editLine line: Int) {
+        showEditor()
+    }
+}
