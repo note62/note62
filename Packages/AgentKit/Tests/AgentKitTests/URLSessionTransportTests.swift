@@ -43,7 +43,9 @@ class StubProtocol: URLProtocol, @unchecked Sendable {
             }
             stream.close()
         }
-        let headers = request.allHTTPHeaderFields ?? [:]
+        let headers = (request.allHTTPHeaderFields ?? [:]).reduce(into: [String: String]()) {
+            $0[$1.key.lowercased()] = $1.value
+        }
         let stub: Stub? = Self.lock.withLock {
             Self.seen[host, default: []].append((headers, body))
             return Self.stubs[host]
