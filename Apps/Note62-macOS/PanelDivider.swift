@@ -1,3 +1,4 @@
+import SharedUI
 import SwiftUI
 
 /// The divider between a side panel and the note (docs/09): a hairline with a wider grab area. Dragging changes

@@ -1,13 +1,20 @@
 import SwiftUI
 import ThemeKit
 
-/// The colors of the screen around the editor (lists, bars, chips), taken from the tokens of the active theme
-/// (docs/14), so that the app follows the theme, the accent and the dark appearance. The values of the default
-/// theme are the ones of the design (docs/09, `docs/design/hlavni-okno.html`).
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
+
+/// The colors of the window around the editor (bars, lists, sidebar, chips), taken from the tokens of the active
+/// theme (docs/14), so that the app follows the theme, the accent and the dark appearance. The values of the
+/// default theme are the ones of the design (docs/09, `docs/design/hlavni-okno.html`). Shared by the Mac and the
+/// iOS app.
 public struct ThemePalette: Equatable, Sendable {
-    /// The editor and the content area.
+    /// The editor and the active tab.
     public var background: Color
-    /// Bars and the folder list.
+    /// Bars and the sidebar.
     public var chrome: Color
     public var border: Color
     public var text: Color
@@ -19,6 +26,11 @@ public struct ThemePalette: Equatable, Sendable {
     public var accentSoft: Color
     /// Text on ``accentSoft``.
     public var accentText: Color
+    /// The font of the window (`fonts.ui` of the theme): `system` or the name of an installed family.
+    public var uiFont: String
+    /// Overdue tasks.
+    public var danger: Color
+    public var dangerText: Color
 
     public init(_ active: ActiveTheme) {
         let tokens =
@@ -31,15 +43,56 @@ public struct ThemePalette: Equatable, Sendable {
         muted = tokens[.textMuted].color
         faint = tokens[.syntaxMarker].color
         accent = tokens[.accent].color
-        accentSoft = tokens[.accent].color.opacity(0.12)
-        accentText = tokens[.accent].color
+        accentSoft = tokens[.dateBG].color
+        accentText = tokens[.dateFG].color
+        uiFont = active.theme.fonts.ui
+        let dark = active.appearance == .dark
+        danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
+        dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
     }
+
+    public static let fallback = ThemePalette(
+        ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:]))
 
     private static var fallbackTokens: ResolvedTokens {
         Theme.note62.resolved(.light) ?? { preconditionFailure("The built-in theme has no light appearance") }()
     }
+
+    /// The font of the window at `size`: the one the theme names when the system has it, otherwise the system font.
+    public func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        switch uiFont {
+        case "system-mono": return .system(size: size, weight: weight, design: .monospaced)
+        case "system-serif": return .system(size: size, weight: weight, design: .serif)
+        case "system": return .system(size: size, weight: weight)
+        default:
+            return Self.isInstalled(uiFont, size: size)
+                ? .custom(uiFont, size: size).weight(weight) : .system(size: size, weight: weight)
+        }
+    }
+
+    private static func isInstalled(_ family: String, size: CGFloat) -> Bool {
+        #if canImport(AppKit)
+        NSFont(name: family, size: size) != nil || NSFontManager.shared.availableFontFamilies.contains(family)
+        #else
+        UIFont(name: family, size: size) != nil || !UIFont.fontNames(forFamilyName: family).isEmpty
+        #endif
+    }
+
+    /// A hairline between the parts of the window.
+    public var hairline: Color { border }
+    /// Hover background of buttons and rows.
+    public var hover: Color { text.opacity(0.06) }
+    /// Field and segmented control backgrounds.
+    public var control: Color { text.opacity(0.08) }
+}
+
+extension Color {
+    fileprivate init(red8 red: Int, _ green: Int, _ blue: Int) {
+        self.init(.sRGB, red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255, opacity: 1)
+    }
 }
 
 extension EnvironmentValues {
-    @Entry public var themePalette = ThemePalette(.fallback)
+    /// The palette of the window (set by the app from the active theme).
+    @Entry public var themePalette = ThemePalette.fallback
 }

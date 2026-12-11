@@ -1,9 +1,6 @@
 import EditorKit
-import PreviewKit
 import SharedUI
 import SwiftUI
-import ThemeKit
-import UIKit
 import VaultKit
 
 /// Last column: the open note in the editor or in the preview.
@@ -50,8 +47,13 @@ struct NoteColumn: View {
     @ViewBuilder private var content: some View {
         if let note = session.openNote {
             VStack(spacing: 0) {
-                NoteWorkspace(session: session, note: note, mode: effectiveMode, host: host)
-                    .id(note.path)
+                NoteWorkspace(
+                    session: session, note: note, mode: effectiveMode, host: host, minimumSplitWidth: 640
+                ) { theme in
+                    EditorConfiguration(
+                        theme: theme.theme, lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent)
+                }
+                .id(note.path)
                 SaveStatusFooter(status: note.status)
             }
         } else {
@@ -72,89 +74,12 @@ struct NoteColumn: View {
                 ContentUnavailableView(
                     "The note cannot be shown",
                     systemImage: "exclamationmark.triangle",
-                    description: Text(Self.message(failure)))
+                    description: Text(NoteFailureText.message(failure)))
             }
         }
     }
 
     private var effectiveMode: ViewMode { modes.contains(mode) ? mode : .editor }
-
-    private static func message(_ failure: NoteFailure) -> String {
-        switch failure {
-        case .notFound: String(localized: "The note no longer exists.")
-        case .notUTF8: String(localized: "The file is not valid UTF-8 text.")
-        case .symbolicLink: String(localized: "The note is a symbolic link, which Note62 does not follow.")
-        case .tooLarge: String(localized: "The file is too large to be shown as a note.")
-        case .other(let message): message
-        }
-    }
-}
-
-/// The editor and the preview of one note. The editor stays in the view in every mode (its undo history and unsaved
-/// text live in it); in the preview mode it is only hidden.
-private struct NoteWorkspace: View {
-    let session: VaultSession
-    let note: OpenNote
-    let mode: ViewMode
-    let host: PreviewHost
-    @Environment(\.activeTheme) private var theme
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    var body: some View {
-        GeometryReader { geometry in
-            // Side by side only when both halves are wide enough to read.
-            let split = mode == .split && geometry.size.width >= 640
-            let half = geometry.size.width / 2
-            ZStack(alignment: .leading) {
-                EditorView(
-                    session: note.editor,
-                    configuration: EditorConfiguration(
-                        theme: theme.theme, lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent)
-                )
-                .frame(width: split ? half : geometry.size.width)
-                .opacity(mode == .preview ? 0 : 1)
-                .allowsHitTesting(mode != .preview)
-                .accessibilityHidden(mode == .preview)
-                if mode != .editor {
-                    HStack(spacing: 0) {
-                        if split { Divider() }
-                        PreviewView(controller: host.controller)
-                    }
-                    .frame(width: split ? half : geometry.size.width)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
-        }
-        .onAppear { refreshPreview() }
-        .onChange(of: mode) {
-            // The keyboard belongs to the editor.
-            if mode == .preview {
-                UIApplication.shared.sendAction(
-                    #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            }
-            refreshPreview()
-        }
-        .onChange(of: note.text) { if mode != .editor { host.show(text: note.text, path: note.path) } }
-        .onChange(of: session.root) { if mode != .editor { host.updateLinks(root: session.root, note: note.path) } }
-        .onChange(of: theme) { if mode != .editor { host.applyTheme(theme) } }
-        .alert(
-            "The note changed on disk",
-            isPresented: Binding(get: { note.conflict != nil }, set: { _ in })
-        ) {
-            Button("Keep My Version", role: .cancel) { note.resolveConflict(.keepLocal) }
-            Button("Load from Disk", role: .destructive) { note.resolveConflict(.useDisk) }
-        } message: {
-            Text("The file was changed by another app while you had unsaved changes here.")
-        }
-    }
-
-    private func refreshPreview() {
-        guard mode != .editor else { return }
-        host.attach(session)
-        host.applyTheme(theme)
-        host.updateLinks(root: session.root, note: note.path)
-        host.show(text: note.text, path: note.path)
-    }
 }
 
 /// The footer of the note (docs/09): whether everything is written to the disk.

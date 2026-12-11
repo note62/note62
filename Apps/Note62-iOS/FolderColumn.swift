@@ -129,7 +129,7 @@ private struct SearchResults: View {
         case .unavailable:
             message("Search is not available for this vault.")
         case .failed(let text):
-            message(LocalizedStringKey(text))
+            message(verbatim: text)
         case .searching, .results:
             ForEach(search.results) { result in
                 Button {
@@ -158,7 +158,16 @@ private struct SearchResults: View {
     }
 
     private func message(_ text: LocalizedStringKey) -> some View {
-        Text(text)
+        row(Text(text))
+    }
+
+    /// A message that is not in the string catalog (the text comes from the index).
+    private func message(verbatim text: String) -> some View {
+        row(Text(verbatim: text))
+    }
+
+    private func row(_ text: Text) -> some View {
+        text
             .foregroundStyle(palette.muted)
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.clear)

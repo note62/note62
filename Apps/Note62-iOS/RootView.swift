@@ -29,7 +29,6 @@ struct RootView: View {
                 VaultView(session: session, model: model)
             }
         }
-        .environment(\.activeTheme, theme)
         .environment(\.themePalette, ThemePalette(theme))
         .environment(
             \.chooseFolder,
@@ -94,6 +93,5 @@ struct ChooseFolder {
 
 extension EnvironmentValues {
     /// The theme of the scene (appearance and contrast resolved).
-    @Entry var activeTheme = ActiveTheme.fallback
     @Entry var chooseFolder = ChooseFolder { _ in }
 }
