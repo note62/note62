@@ -30,6 +30,8 @@ packages:
     path: Packages/ThemeKit
   LockKit:
     path: Packages/LockKit
+  MCPKit:
+    path: Packages/MCPKit
   IntelligenceKit:
     path: Packages/IntelligenceKit
   ViewsKit:
@@ -49,6 +51,7 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.files.bookmarks.app-scope: true
+        com.apple.security.network.server: true
     dependencies:
       - package: VaultKit
       - package: MarkdownKit
@@ -60,6 +63,7 @@ targets:
       - package: AgentKit
       - package: ThemeKit
       - package: LockKit
+      - package: MCPKit
       - package: IntelligenceKit
       - package: ViewsKit
       - package: SharedUI

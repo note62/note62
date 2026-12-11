@@ -38,6 +38,7 @@ struct RootView: View {
         .task(id: model.session?.vault.rootURL) {
             appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
         }
+        .modifier(McpAttachment(model: model))
         .focusedSceneValue(\.appModel, model)
         .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
         .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)
@@ -148,5 +149,24 @@ struct RootView: View {
         }
         #endif
         await model.restoreLastVault()
+    }
+}
+
+/// The MCP server works on the vault (and its live index) of the window that was in front last (docs/08).
+private struct McpAttachment: ViewModifier {
+    let model: AppModel
+    @Environment(McpServerModel.self) private var mcp
+    @Environment(\.controlActiveState) private var controlActiveState
+
+    func body(content: Content) -> some View {
+        content
+            .task { mcp.startIfEnabled() }
+            .onChange(of: model.session?.index.map(ObjectIdentifier.init), initial: true) {
+                mcp.attach(session: model.session, owner: model)
+            }
+            .onChange(of: controlActiveState) {
+                if controlActiveState == .key { mcp.attach(session: model.session, owner: model) }
+            }
+            .onDisappear { mcp.detach(owner: model) }
     }
 }

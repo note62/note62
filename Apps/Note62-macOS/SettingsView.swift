@@ -13,6 +13,8 @@ struct SettingsView: View {
         TabView {
             AppearanceSettingsView()
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
+            AgentSettingsPane()
+                .tabItem { Label("Agent", systemImage: "sparkles") }
         }
         .frame(width: 520)
         .preferredColorScheme(appearance.preferredColorScheme)
