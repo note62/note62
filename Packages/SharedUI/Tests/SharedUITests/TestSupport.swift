@@ -112,6 +112,12 @@ func waitUntil(watching watch: @MainActor @escaping () -> Void, _ condition: @Ma
     }
 }
 
+/// ``waitUntil(watching:_:)`` with both closures labeled (a call with two trailing closures does not lint).
+@MainActor
+func waitUntil(watching watch: @MainActor @escaping () -> Void, until condition: @MainActor () -> Bool) async {
+    await waitUntil(watching: watch, condition)
+}
+
 /// A note writer that fails the first `failures` times and then stores through the vault; it counts the attempts.
 final class FlakyWriter: @unchecked Sendable {
     struct Failure: Error {}
