@@ -9,6 +9,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "ThemeKit"),
-        .testTarget(name: "ThemeKitTests", dependencies: ["ThemeKit"]),
+        .testTarget(name: "ThemeKitTests", dependencies: ["ThemeKit"], resources: [.copy("Snapshots")]),
     ]
 )

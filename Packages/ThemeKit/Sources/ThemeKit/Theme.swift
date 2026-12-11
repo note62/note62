@@ -1,0 +1,69 @@
+import Foundation
+
+/// A validated theme (`theme.json`, see `docs/14-temata.md`). A `Theme` value is always loadable: every token of
+/// every declared appearance resolves without a cycle or a missing reference, so `resolved(_:accent:)` cannot fail.
+public struct Theme: Sendable, Equatable {
+    /// The version of the `theme.json` schema this code reads.
+    public static let supportedSchemaVersion = 1
+
+    /// A stable identifier, also the name of the theme folder (`a-z`, `0-9`, `-`).
+    public let id: String
+    public let name: String
+    /// The version of the theme (`1.0.0`), not of the schema.
+    public let version: String
+    public let author: String?
+    /// The appearances the theme defines, in the order light, dark.
+    public let appearances: [Appearance]
+    public let fonts: ThemeFonts
+    public let options: [ThemeOption]
+
+    /// Tokens of each declared appearance after merging with the default theme: always complete.
+    let tokens: [Appearance: TokenSet]
+    private let resolvedBase: [Appearance: ResolvedTokens]
+
+    init(
+        id: String, name: String, version: String, author: String?, appearances: [Appearance], fonts: ThemeFonts,
+        options: [ThemeOption], tokens: [Appearance: TokenSet], resolved: [Appearance: ResolvedTokens]
+    ) {
+        self.id = id
+        self.name = name
+        self.version = version
+        self.author = author
+        self.appearances = appearances
+        self.fonts = fonts
+        self.options = options
+        self.tokens = tokens
+        self.resolvedBase = resolved
+    }
+
+    /// Reads and validates a `theme.json`. Tokens the theme does not define come from the default theme `note62`.
+    /// - Throws: `ThemeValidationError` with the path of every problem.
+    public init(json: Data) throws(ThemeValidationError) {
+        self = try ThemeParser.parse(json, base: Theme.note62)
+    }
+
+    /// Whether the theme defines this appearance.
+    public func supports(_ appearance: Appearance) -> Bool { appearances.contains(appearance) }
+
+    /// The colors of an appearance, or `nil` when the theme does not define it.
+    /// - Parameter accent: replaces the `accent` token (the user's accent color); tokens derived from `accent`
+    ///   follow it.
+    public func resolved(_ appearance: Appearance, accent: RGBA? = nil) -> ResolvedTokens? {
+        guard let base = resolvedBase[appearance], var set = tokens[appearance] else { return nil }
+        guard let accent else { return base }
+        set.colors[.accent] = .color(accent.withAlpha(1))
+        var resolver = TokenResolver(expressions: set.colors, pathPrefix: "")
+        guard let colors = resolver.resolveAll() else { return base }
+        return ResolvedTokens(appearance: appearance, colors: colors, highlightBold: base.highlightBold)
+    }
+
+    /// The values of all options: the default of each, replaced by the valid stored value. Stored values of
+    /// options the theme does not have (or of another type) are ignored.
+    public func effectiveOptions(stored: [String: OptionValue] = [:]) -> [String: OptionValue] {
+        var values: [String: OptionValue] = [:]
+        for option in options {
+            values[option.id] = stored[option.id].flatMap { option.validated($0) } ?? option.defaultValue
+        }
+        return values
+    }
+}

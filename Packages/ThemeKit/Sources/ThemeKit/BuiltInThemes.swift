@@ -1,0 +1,216 @@
+import Foundation
+
+extension Theme {
+    /// The default theme (accent from the logo). Complete: every other theme is filled in from it. Parsed by the
+    /// same validating code as user themes.
+    public static let note62: Theme = {
+        do {
+            return try ThemeParser.parse(Data(BuiltInThemeSources.note62.utf8), base: nil)
+        } catch {
+            fatalError("Built-in theme note62 is invalid: \(error)")
+        }
+    }()
+
+    /// Warm cream background and a serif font in the preview, for long reading.
+    public static let paper: Theme = builtIn(BuiltInThemeSources.paper)
+
+    /// For accessibility: black and white with strong colors (AAA contrast for text).
+    public static let highContrast: Theme = builtIn(BuiltInThemeSources.highContrast)
+
+    /// The built-in themes: Note62, Papír, Vysoký kontrast.
+    public static let builtIn: [Theme] = [note62, paper, highContrast]
+
+    private static func builtIn(_ source: String) -> Theme {
+        do {
+            return try Theme(json: Data(source.utf8))
+        } catch {
+            fatalError("A built-in theme is invalid: \(error)")
+        }
+    }
+}
+
+/// The `theme.json` of the built-in themes. (Their display names are localized by the app by `id`.)
+enum BuiltInThemeSources {
+    static let note62 = #"""
+        {
+          "schemaVersion": 1,
+          "id": "note62",
+          "name": "Note62",
+          "version": "1.0.0",
+          "author": "Note62",
+          "appearances": ["light", "dark"],
+          "tokens": {
+            "light": {
+              "accent": "#1F6FEB",
+              "background": "#FFFFFF",
+              "chrome": { "mix": ["background", "#000000", 0.04] },
+              "text": "#1F2328",
+              "textMuted": "#59636E",
+              "heading": "accent",
+              "border": { "mix": ["background", "#000000", 0.15] },
+              "selection": { "alpha": ["accent", 0.25] },
+              "cursor": "accent",
+              "tag": { "fg": { "mix": ["accent", "#000000", 0.25] }, "bg": { "alpha": ["accent", 0.15] } },
+              "date": { "fg": "#116329", "bg": { "alpha": ["#1A7F37", 0.15] } },
+              "badge": { "fg": "text", "bg": { "mix": ["background", "#000000", 0.08] } },
+              "highlight": { "bg": "#FFF3B0", "fg": "#5C4400", "bold": true },
+              "code": { "bg": { "mix": ["background", "#000000", 0.04] } },
+              "quote": { "bar": { "mix": ["background", "text", 0.55] } },
+              "syntax": {
+                "marker": "textMuted",
+                "emphasis": "text",
+                "strong": "text",
+                "strikethrough": "textMuted",
+                "code": "#B3121F",
+                "codeLanguage": "textMuted",
+                "link": "accent",
+                "linkTarget": "textMuted",
+                "quote": "textMuted",
+                "callout": "accent",
+                "math": "#7B3FD0",
+                "comment": "textMuted",
+                "frontmatter": "textMuted",
+                "frontmatterKey": "#0550AE",
+                "priority": "#B04400",
+                "blockId": "textMuted"
+              }
+            },
+            "dark": {
+              "accent": "#3B82F6",
+              "background": "#0D1117",
+              "chrome": { "mix": ["background", "#FFFFFF", 0.05] },
+              "text": "#E6EDF3",
+              "textMuted": "#8B949E",
+              "heading": "accent",
+              "border": { "mix": ["background", "#FFFFFF", 0.15] },
+              "selection": { "alpha": ["accent", 0.35] },
+              "cursor": "accent",
+              "tag": { "fg": { "mix": ["accent", "#FFFFFF", 0.3] }, "bg": { "alpha": ["accent", 0.2] } },
+              "date": { "fg": "#56D364", "bg": { "alpha": ["#2EA043", 0.2] } },
+              "badge": { "fg": "text", "bg": { "mix": ["background", "#FFFFFF", 0.1] } },
+              "highlight": { "bg": "#5C4400", "fg": "#FFF3B0", "bold": true },
+              "code": { "bg": { "mix": ["background", "#FFFFFF", 0.06] } },
+              "quote": { "bar": { "mix": ["background", "text", 0.45] } },
+              "syntax": {
+                "marker": "textMuted",
+                "emphasis": "text",
+                "strong": "text",
+                "strikethrough": "textMuted",
+                "code": "#FF7B72",
+                "codeLanguage": "textMuted",
+                "link": "accent",
+                "linkTarget": "textMuted",
+                "quote": "textMuted",
+                "callout": "accent",
+                "math": "#D2A8FF",
+                "comment": "textMuted",
+                "frontmatter": "textMuted",
+                "frontmatterKey": "#79C0FF",
+                "priority": "#FFA657",
+                "blockId": "textMuted"
+              }
+            }
+          },
+          "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" },
+          "options": [
+            { "id": "tintedChrome", "label": "Tónovaný rámec", "type": "toggle", "default": true },
+            { "id": "chromeAmount", "label": "Síla tónování", "type": "slider", "min": 0, "max": 0.3, "default": 0.1 },
+            { "id": "boldFolders", "label": "Tučné složky", "type": "toggle", "default": true },
+            { "id": "dimFolders", "label": "Ztlumené složky", "type": "folders", "default": [] },
+            { "id": "headingRule", "label": "Linka pod H1 a H2", "type": "toggle", "default": true }
+          ]
+        }
+        """#
+
+    static let paper = #"""
+        {
+          "id": "paper",
+          "name": "Papír",
+          "version": "1.0.0",
+          "author": "Note62",
+          "appearances": ["light", "dark"],
+          "tokens": {
+            "light": {
+              "accent": "#9A4A1B",
+              "background": "#FBF5E9",
+              "text": "#2B2620",
+              "textMuted": "#6B5F4E",
+              "highlight": { "bg": "#F5E08A", "fg": "#4A3600" },
+              "syntax": { "code": "#9B1C1C", "math": "#6B3FA0", "frontmatterKey": "#5B4A8A", "priority": "#A04000" }
+            },
+            "dark": {
+              "accent": "#E0A06A",
+              "background": "#1E1A16",
+              "text": "#E8DFD0",
+              "textMuted": "#A89C88",
+              "highlight": { "bg": "#5A4410", "fg": "#F5E6B0" },
+              "syntax": { "code": "#F0928A", "math": "#C9A8F0", "frontmatterKey": "#B8A8E0", "priority": "#F0B070" }
+            }
+          },
+          "fonts": { "editor": "system-serif", "preview": "system-serif" },
+          "options": [
+            { "id": "boldFolders", "label": "Tučné složky", "type": "toggle", "default": false },
+            { "id": "headingRule", "label": "Linka pod H1 a H2", "type": "toggle", "default": false }
+          ]
+        }
+        """#
+
+    static let highContrast = #"""
+        {
+          "id": "high-contrast",
+          "name": "Vysoký kontrast",
+          "version": "1.0.0",
+          "author": "Note62",
+          "appearances": ["light", "dark"],
+          "tokens": {
+            "light": {
+              "accent": "#0033CC",
+              "background": "#FFFFFF",
+              "chrome": "#F0F0F0",
+              "text": "#000000",
+              "textMuted": "#333333",
+              "border": "#000000",
+              "selection": { "alpha": ["accent", 0.25] },
+              "cursor": "#000000",
+              "tag": { "fg": "#00227A", "bg": { "alpha": ["accent", 0.12] } },
+              "date": { "fg": "#00400F", "bg": { "alpha": ["#00400F", 0.12] } },
+              "badge": { "fg": "#000000", "bg": "#E0E0E0" },
+              "highlight": { "bg": "#FFE600", "fg": "#000000", "bold": true },
+              "code": { "bg": "#EDEDED" },
+              "quote": { "bar": "#000000" },
+              "syntax": {
+                "code": "#8A0000",
+                "math": "#4B0099",
+                "frontmatterKey": "#00227A",
+                "priority": "#7A2E00"
+              }
+            },
+            "dark": {
+              "accent": "#7CB7FF",
+              "background": "#000000",
+              "chrome": "#1A1A1A",
+              "text": "#FFFFFF",
+              "textMuted": "#D0D0D0",
+              "border": "#FFFFFF",
+              "selection": { "alpha": ["accent", 0.35] },
+              "cursor": "#FFFFFF",
+              "tag": { "fg": "#B8DAFF", "bg": { "alpha": ["accent", 0.25] } },
+              "date": { "fg": "#8CF0A0", "bg": { "alpha": ["#8CF0A0", 0.2] } },
+              "badge": { "fg": "#FFFFFF", "bg": "#333333" },
+              "highlight": { "bg": "#FFE600", "fg": "#000000", "bold": true },
+              "code": { "bg": "#1A1A1A" },
+              "quote": { "bar": "#FFFFFF" },
+              "syntax": {
+                "code": "#FF9E96",
+                "math": "#E0C4FF",
+                "frontmatterKey": "#B8DAFF",
+                "priority": "#FFC27A"
+              }
+            }
+          },
+          "options": [
+            { "id": "boldFolders", "label": "Tučné složky", "type": "toggle", "default": true }
+          ]
+        }
+        """#
+}
