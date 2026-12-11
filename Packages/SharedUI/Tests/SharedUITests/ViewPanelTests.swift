@@ -271,7 +271,7 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         #expect(await eventually { todayMarked() != nil })
         let first = todayMarked()
         clock.date = clock.date.addingTimeInterval(86_400)
-        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        session.dayNotifications.post(name: .NSCalendarDayChanged, object: nil)
         #expect(await eventually { todayMarked() != nil && todayMarked() != first })
     }
 
