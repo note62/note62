@@ -50,6 +50,12 @@ public enum ProposalError: Error, Equatable, Sendable {
 public actor ProposalStore {
     private let access: AgentNoteAccess
     private var items: [EditProposal] = []
+    /// Test hook: runs after the checks and right before the write, where a concurrent writer could get in.
+    var beforeWrite: (@Sendable () -> Void)?
+
+    func setBeforeWrite(_ hook: (@Sendable () -> Void)?) {
+        beforeWrite = hook
+    }
 
     public init(vault: Vault, excludedFolders: [String] = []) {
         access = AgentNoteAccess(vault: vault, excludedFolders: excludedFolders)
@@ -111,8 +117,24 @@ public actor ProposalStore {
                 throw ProposalError.conflict(proposal.path)
             }
         }
+        beforeWrite?()
         do {
-            try access.vault.writeNote(editedText ?? proposal.proposedText, to: proposal.path)
+            switch proposal.kind {
+            case .edit:
+                try access.vault.writeNote(editedText ?? proposal.proposedText, to: proposal.path)
+            case .create:
+                // Published only while the path is free (no replacing rename), so a note that appeared in the
+                // meantime (an editor, sync) is never overwritten. A locked note of that name counts as taken.
+                guard !access.isPresent(proposal.path + Vault.lockedSuffix) else {
+                    items[index].status = .conflicted
+                    throw ProposalError.conflict(proposal.path)
+                }
+                let text = NoteText.normalized(editedText ?? proposal.proposedText)
+                try access.vault.createFile(Data(text.utf8), at: proposal.path)
+            }
+        } catch VaultError.alreadyExists {
+            items[index].status = .conflicted
+            throw ProposalError.conflict(proposal.path)
         } catch let error as VaultError {
             throw ProposalError.vault(error)
         }

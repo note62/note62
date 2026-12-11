@@ -203,6 +203,20 @@ struct AgentContextTests {
         #expect(text.contains("The first draft."))
     }
 
+    @Test func aSelectionOfANoteThatIsGoneIsNotSent() async throws {
+        let env = try await env()
+        // The note was locked after the selection was made: its plaintext file is gone.
+        try FileManager.default.removeItem(at: env.root.appendingPathComponent("Plan.md"))
+        let provider = ScriptedProvider([ScriptedProvider.reply("ok")])
+        let events = try await collect(
+            await env.session(provider: provider).send(
+                "Explain", context: AgentContext(selection: .init(path: "Plan.md", text: "the first draft"))))
+
+        #expect(events.contains(.contextSkipped(path: "Plan.md")))
+        let sent = provider.requests.first?.messages.first?.text ?? ""
+        #expect(sent == "Explain")
+    }
+
     @Test func largeAttachmentsAreCut() async throws {
         let env = try await Env(files: ["Big.md": String(repeating: "abc ", count: 5000)])
         var limits = AgentLimits()

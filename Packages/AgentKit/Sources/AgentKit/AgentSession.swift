@@ -284,7 +284,11 @@ public actor AgentSession {
         if let current = context.currentNote { attach(current, label: "current") }
         for path in context.attachedNotes { attach(path, label: "attached") }
         if let selection = context.selection {
-            if let access, let path = try? access.normalizedPath(selection.path), access.canUse(path) {
+            let path = try? access?.normalizedPath(selection.path)
+            // The source note must still be a plaintext note: a selection of a note that was locked meanwhile
+            // is not sent.
+            let allowed = path.flatMap { access?.canUse($0) == true && access?.isPresent($0) == true } ?? false
+            if let path, allowed {
                 sections.append(
                     "<selection path=\"\(escape(path))\">\n"
                         + String(selection.text.prefix(limits.maxAttachmentCharacters)) + "\n</selection>")
