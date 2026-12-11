@@ -14,7 +14,7 @@ Návrh hlavního okna pro Mac: [Note62 – macOS GUI (canvas)](https://claude.ai
 ### Okno
 
 - Tři sloupce: levý panel (240 pt), střed, panel agenta (340 pt, skrývatelný ⌘⇧A). Implementace: `NavigationSplitView` (levý panel + střed) s `.inspector` pro panel agenta. Pod nimi běží `NSSplitViewController`, takže okno má sjednocenou lištu, přepínač panelu, šířky sloupců i obnovu stavu jako nativní okno, a stejný kód jde použít na iPadu. Vlastní `NSSplitViewController` přijde, až bude potřeba něco, co SwiftUI nenabídne (například karty nad editorem).
-- Horní lišta sjednocená s titulkem okna: skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (⇧⌘F), přepínač Editor / Náhled / Vedle sebe, stav synchronizace, tlačítko Agent.
+- Horní lišta sjednocená s titulkem okna: skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (⌘K), přepínač Editor / Náhled / Vedle sebe, stav synchronizace, tlačítko Agent.
 - Vlastní karty nad editorem (ne systémové karty oken). Klik v levém panelu nahradí aktuální kartu, pokud není připnutá, ⌘-klik otevře novou kartu.
 - Více oken (⌘⇧N nové okno) a poznámka v samostatném okně (dvojklik na kartu).
 - Režim soustředění (⌃⌘F): skryje panely, celá obrazovka, jen editor.
@@ -42,7 +42,7 @@ Přepínatelné záložky: **Agent**, **Zpětné odkazy**, **Osnova**, **Vlastno
 ### Rychlé otevření a hledání
 
 - **⌘O Rychlé otevření:** fuzzy hledání názvů a aliasů, nedávné nahoře. Enter otevře, ⌘Enter otevře v nové kartě, když nic neodpovídá, Enter vytvoří novou poznámku.
-- **⇧⌘F Hledání ve vaultu:** fulltext přes FTS5 s operátory `tag:`, `path:`, `task:`, uvozovky pro frázi. Výsledky s úryvky. Enter otevře poznámku na řádku prvního výskytu.
+- **⌘K Hledání ve vaultu:** fulltext přes FTS5 s operátory `tag:`, `path:`, `task:`, uvozovky pro frázi. Výsledky s úryvky. Enter otevře poznámku na řádku prvního výskytu.
 - **⌘⇧P Paleta příkazů:** všechny příkazy aplikace s jejich zkratkami.
 
 Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteView`) jsou plovoucí okna přes hlavní okno, logika je ve view modelech v `SharedUI` (`QuickOpenModel`, `VaultSearchModel`, `CommandPaletteModel`).
