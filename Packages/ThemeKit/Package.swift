@@ -8,8 +8,15 @@ let package = Package(
     products: [
         .library(name: "ThemeKit", targets: ["ThemeKit"])
     ],
+    dependencies: [
+        // Pinned to the 0.9.21 line (docs/11-distribuce.md); a patch release is accepted, a new minor is a decision.
+        .package(url: "https://github.com/weichsel/ZIPFoundation.git", .upToNextMinor(from: "0.9.21"))
+    ],
     targets: [
-        .target(name: "ThemeKit", resources: [.process("Resources")]),
+        .target(
+            name: "ThemeKit",
+            dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")],
+            resources: [.process("Resources")]),
         .testTarget(name: "ThemeKitTests", dependencies: ["ThemeKit"], resources: [.copy("Snapshots")]),
     ]
 )
