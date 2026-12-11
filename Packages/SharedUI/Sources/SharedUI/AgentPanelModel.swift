@@ -12,6 +12,14 @@ public enum AgentFailure: Equatable, Sendable {
     case api(status: Int, message: String)
     case contextTooLarge
     case toolRoundLimit(Int)
+    /// The build is sandboxed (Mac App Store): local agents cannot be started (ADR 0004).
+    case acpSandboxed
+    /// The chosen ACP agent is not in the settings any more.
+    case acpAgentMissing
+    /// The agent could not be started (not found, not executable).
+    case acpLaunch(String)
+    /// The agent exited or the connection broke; the text is the end of its error output when it had one.
+    case acpDisconnected(String)
     case other(String)
 
     init(_ error: any Error) {
@@ -40,6 +48,8 @@ public enum AgentNotice: Equatable, Sendable {
     /// The open note could not be written, so the agent would read an older text than the editor shows; the
     /// message was not sent (the draft is still there).
     case noteNotSaved
+    /// The agent stopped because it reached its limit of requests in one turn.
+    case turnLimit
 }
 
 /// What goes wrong when a proposal is approved, apart from a conflict (that is the status of the proposal).
@@ -66,6 +76,15 @@ public struct AgentChatEntry: Identifiable, Equatable, Sendable {
         case skipped(path: String)
         case failure(AgentFailure)
         case notice(AgentNotice)
+        /// The plan of an ACP agent; the agent sends it whole every time, so it is replaced in place.
+        case plan([AgentPlanItem])
+        /// A tool call of an ACP agent (a card that changes status while the agent works).
+        case toolCall(AgentToolCard)
+        /// `session/request_permission`: the agent asks and offers choices.
+        case permission(AgentPermissionCard)
+        /// Notes that changed in the vault during the turn and not through ACP: the agent wrote them with its own
+        /// tools (docs/08, "Riziko"). `rescan` says the watcher lost events, so there may be more.
+        case externalChanges(paths: [String], rescan: Bool)
     }
 
     public let id: Int
@@ -86,6 +105,10 @@ public struct AgentComposerContext: Equatable, Sendable {
 /// What the panel can do right now.
 public enum AgentAvailability: Equatable, Sendable {
     case ready
+    /// An ACP agent is chosen in a sandboxed build, which cannot start it (ADR 0004).
+    case acpSandboxed
+    /// The chosen ACP agent was removed from the settings.
+    case acpAgentMissing
     /// There is no usable API key: the panel asks for one in the settings.
     case needsAPIKey
     /// The search index of the vault is not ready (the tools need it).
@@ -102,34 +125,42 @@ public final class AgentPanelModel {
     /// applies to the next message without ending the conversation.
     public typealias ProviderFactory = @Sendable (_ model: String, _ secrets: any SecretStore) -> any AgentProvider
 
-    public private(set) var entries: [AgentChatEntry] = []
+    public internal(set) var entries: [AgentChatEntry] = []
     /// What is typed in the composer.
     public var draft = ""
-    public private(set) var isRunning = false
+    public internal(set) var isRunning = false
     /// The tokens of the conversation so far.
-    public private(set) var usage = TokenUsage()
+    public internal(set) var usage = TokenUsage()
     /// The open note and its selection as last read.
     public private(set) var context = AgentComposerContext()
 
-    @ObservationIgnored private let vault: Vault
+    /// Which agent the conversation talks to: the direct API or an ACP agent of the settings.
+    public internal(set) var backend: AgentBackend
+
+    @ObservationIgnored let vault: Vault
     @ObservationIgnored private let indexProvider: @MainActor () -> VaultIndex?
     @ObservationIgnored private let contextSource: @MainActor () -> AgentComposerContext
     @ObservationIgnored private let willSend: @MainActor (_ path: String?) -> Bool
-    @ObservationIgnored private let settings: AgentSettingsModel
+    @ObservationIgnored let settings: AgentSettingsModel
+    @ObservationIgnored let acpLauncher: ACPAgentLauncher
+    @ObservationIgnored let isSandboxed: Bool
+    @ObservationIgnored let acpMCPServers: @MainActor () -> [ACPMCPServer]
+    @ObservationIgnored var acp = ACPState()
+    @ObservationIgnored private var changesTask: Task<Void, Never>?
     @ObservationIgnored private let makeProvider: ProviderFactory
     @ObservationIgnored private let modelBox: ModelBox
 
     @ObservationIgnored private var built: Built?
-    @ObservationIgnored private var runTask: Task<Void, Never>?
+    @ObservationIgnored var runTask: Task<Void, Never>?
     /// Changes with every new conversation; a turn of an older one does not touch the entries any more.
-    @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var cancelRequested = false
-    @ObservationIgnored private var isShutDown = false
+    @ObservationIgnored var generation = 0
+    @ObservationIgnored var cancelRequested = false
+    @ObservationIgnored var isShutDown = false
     @ObservationIgnored private var nextID = 0
     /// Text that arrived and is not in `entries` yet: the answer is shown at most every `flushInterval`, not for
     /// every piece the stream delivers (each change redraws the transcript).
-    @ObservationIgnored private var pendingText = ""
-    @ObservationIgnored private var flushTask: Task<Void, Never>?
+    @ObservationIgnored var pendingText = ""
+    @ObservationIgnored var flushTask: Task<Void, Never>?
     /// How many times streamed text was written to `entries` (tests check that the pieces are batched).
     @ObservationIgnored private(set) var textUpdates = 0
     static let flushInterval: Duration = .milliseconds(60)
@@ -151,11 +182,20 @@ public final class AgentPanelModel {
     ///     the open note is written and it returns whether the file is now what the editor shows (the agent and the
     ///     check of the proposal read the file). Nothing happens when it returns `false`.
     ///   - providerFactory: how the provider is made; the default is the Claude API with the key of the settings.
+    ///   - acpLauncher: how an ACP agent is started; the default starts a process (a Mac outside the sandbox).
+    ///   - isSandboxed: the build runs in the App Sandbox and cannot start agents (ADR 0004).
+    ///   - mcpServers: the MCP servers handed to the agent in `session/new` (the MCP server of Note62, docs/08).
+    ///   - vaultChanges: what the watcher of the vault reports; the changes the agent made with its own tools are
+    ///     found in it while a turn runs.
     public init(
         vault: Vault, settings: AgentSettingsModel, indexProvider: @escaping @MainActor () -> VaultIndex?,
         context: @escaping @MainActor () -> AgentComposerContext = { AgentComposerContext() },
         willSend: @escaping @MainActor (_ path: String?) -> Bool = { _ in true },
-        providerFactory: ProviderFactory? = nil
+        providerFactory: ProviderFactory? = nil,
+        acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system,
+        isSandboxed: Bool = ACPSupport.isSandboxed,
+        mcpServers: @escaping @MainActor () -> [ACPMCPServer] = { [] },
+        vaultChanges: AsyncStream<[VaultChange]>? = nil
     ) {
         self.vault = vault
         self.settings = settings
@@ -167,7 +207,12 @@ public final class AgentPanelModel {
                 ClaudeProvider(configuration: ClaudeConfiguration(model: model), secrets: secrets)
             }
         modelBox = ModelBox(settings.settings.model)
+        self.acpLauncher = acpLauncher
+        self.isSandboxed = isSandboxed
+        acpMCPServers = mcpServers
+        backend = AgentBackend.initial(settings.settings)
         watchSettings()
+        if let vaultChanges { forwardVaultChanges(vaultChanges) }
     }
 
     /// Applies a change of the settings whenever it happens, whether or not the panel is on screen: a turn that
@@ -192,12 +237,28 @@ public final class AgentPanelModel {
         generation += 1
         discardPendingText()
         runTask?.cancel()
+        changesTask?.cancel()
         isRunning = false
+        endACPConversation()
+    }
+
+    /// Passes the changes of the vault to the running ACP client.
+    private func forwardVaultChanges(_ stream: AsyncStream<[VaultChange]>) {
+        changesTask = Task { [weak self] in
+            for await batch in stream {
+                guard let self, !isShutDown else { return }
+                await acp.run?.client.vaultDidChange(batch)
+            }
+        }
     }
 
     // MARK: State
 
     public var availability: AgentAvailability {
+        if case .acp(let id) = backend {
+            if settings.acpAgent(id) == nil { return .acpAgentMissing }
+            return isSandboxed ? .acpSandboxed : .ready
+        }
         switch settings.keyState {
         case .missing, .unavailable: return .needsAPIKey
         case .unknown, .stored: break
@@ -249,6 +310,10 @@ public final class AgentPanelModel {
             return
         }
         let attached = attachedContext
+        if case .acp = backend {
+            sendACP(text, attached: attached)
+            return
+        }
         let session: AgentSession
         do {
             session = try prepareSession()
@@ -274,6 +339,7 @@ public final class AgentPanelModel {
         cancelRequested = true
         runTask?.cancel()
         if let session = built?.session { Task { await session.cancel() } }
+        cancelACPTurn()
     }
 
     /// Ends the conversation: a running turn is cancelled, the pending proposals are rejected (nothing was
@@ -286,15 +352,26 @@ public final class AgentPanelModel {
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
         modelBox.value = settings.settings.model
+        if case .acp(let id) = backend, settings.acpAgent(id) == nil {
+            // The agent was removed: its conversation is gone with it, the panel is back at the API.
+            backend = .api
+            resetConversation(notice: nil)
+            return
+        }
+        if let run = acp.run, run.excludedFolders != settings.settings.excludedFolders {
+            resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
+            return
+        }
         guard let built else { return }
         if built.excludedFolders != settings.settings.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
         }
     }
 
-    private func resetConversation(notice: AgentNotice?) {
+    func resetConversation(notice: AgentNotice?) {
         generation += 1
         discardPendingText()
+        endACPConversation()
         runTask?.cancel()
         runTask = nil
         isRunning = false
@@ -312,6 +389,12 @@ public final class AgentPanelModel {
         entries = []
         usage = TokenUsage()
         if let notice { append(.notice(notice)) }
+    }
+
+    /// The store the proposals of the running conversation live in (the API session's or the ACP client's).
+    var activeProposals: ProposalStore? {
+        if case .acp = backend { return acp.run?.proposals ?? acp.lastProposals }
+        return built?.proposals
     }
 
     private func prepareSession() throws -> AgentSession {
@@ -366,14 +449,7 @@ public final class AgentPanelModel {
 
     private func handle(_ event: AgentEvent) {
         if case .textDelta(let delta) = event {
-            pendingText += delta
-            if flushTask == nil {
-                flushTask = Task { [weak self] in
-                    try? await Task.sleep(for: Self.flushInterval)
-                    guard !Task.isCancelled else { return }
-                    self?.flushText()
-                }
-            }
+            enqueueText(delta)
             return
         }
         flushText()
@@ -407,7 +483,19 @@ public final class AgentPanelModel {
         }
     }
 
-    private func flushText() {
+    /// Streamed text waits a moment and is written to `entries` in batches.
+    func enqueueText(_ delta: String) {
+        pendingText += delta
+        if flushTask == nil {
+            flushTask = Task { [weak self] in
+                try? await Task.sleep(for: Self.flushInterval)
+                guard !Task.isCancelled else { return }
+                self?.flushText()
+            }
+        }
+    }
+
+    func flushText() {
         flushTask?.cancel()
         flushTask = nil
         guard !pendingText.isEmpty else { return }
@@ -421,13 +509,13 @@ public final class AgentPanelModel {
         }
     }
 
-    private func discardPendingText() {
+    func discardPendingText() {
         flushTask?.cancel()
         flushTask = nil
         pendingText = ""
     }
 
-    private func append(_ kind: AgentChatEntry.Kind) {
+    func append(_ kind: AgentChatEntry.Kind) {
         nextID += 1
         entries.append(AgentChatEntry(id: nextID, kind: kind))
     }
@@ -454,7 +542,7 @@ public final class AgentPanelModel {
     }
 
     private func resolve(_ id: UUID, _ action: (ProposalStore) async throws -> Void) async {
-        guard let store = built?.proposals, let index = proposalIndex(id),
+        guard let store = activeProposals, let index = proposalIndex(id),
             case .proposal(_, _, false) = entries[index].kind
         else { return }
         let turn = generation
@@ -478,7 +566,7 @@ public final class AgentPanelModel {
         entries[position].kind = .proposal(fresh, problem: problem, isBusy: false)
     }
 
-    private func proposalIndex(_ id: UUID) -> Int? {
+    func proposalIndex(_ id: UUID) -> Int? {
         entries.firstIndex { if case .proposal(let proposal, _, _) = $0.kind { proposal.id == id } else { false } }
     }
 
@@ -519,7 +607,9 @@ private struct LiveProvider: AgentProvider {
 extension AgentPanelModel {
     /// A model for a vault window: the open note and its selection come from the session.
     public convenience init(
-        session: VaultSession, settings: AgentSettingsModel, providerFactory: ProviderFactory? = nil
+        session: VaultSession, settings: AgentSettingsModel, providerFactory: ProviderFactory? = nil,
+        acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system, isSandboxed: Bool = ACPSupport.isSandboxed,
+        mcpServers: @escaping @MainActor () -> [ACPMCPServer] = { [] }
     ) {
         self.init(
             vault: session.vault, settings: settings,
@@ -537,6 +627,7 @@ extension AgentPanelModel {
                 guard let note = session?.openNote, path == nil || note.path == path else { return true }
                 note.flushNow()
                 return !note.isDirty
-            }, providerFactory: providerFactory)
+            }, providerFactory: providerFactory, acpLauncher: acpLauncher, isSandboxed: isSandboxed,
+            mcpServers: mcpServers, vaultChanges: session.changes())
     }
 }

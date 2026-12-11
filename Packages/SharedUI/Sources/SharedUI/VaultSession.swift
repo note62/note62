@@ -166,6 +166,8 @@ public final class VaultSession {
     @ObservationIgnored var indexFollowTask: Task<Void, Never>?
     /// Watcher batches for the indexer, processed one after another.
     @ObservationIgnored var indexEvents: AsyncStream<[VaultChange]>.Continuation?
+    /// Subscribers to the watcher events (`changes()`).
+    @ObservationIgnored private var changeObservers: [UUID: AsyncStream<[VaultChange]>.Continuation] = [:]
     /// The indexer of the open index (renames tell it about their moves).
     @ObservationIgnored var indexer: VaultIndexer?
     /// What the links of the editors are resolved with, built from the tree and the index on demand.
@@ -259,6 +261,8 @@ public final class VaultSession {
         indexFollowTask = nil
         indexEvents?.finish()
         indexEvents = nil
+        for observer in changeObservers.values { observer.finish() }
+        changeObservers = [:]
         stopDayWatch()
     }
 
@@ -464,8 +468,20 @@ public final class VaultSession {
 
     // MARK: - Watcher events
 
+    /// The batches of changes the watcher reports (the application's own writes are in them too). The stream ends when the session stops. The agent panel finds what an agent changed in it.
+    public func changes() -> AsyncStream<[VaultChange]> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<[VaultChange]>.makeStream()
+        changeObservers[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.changeObservers[id] = nil }
+        }
+        return stream
+    }
+
     func handle(_ batch: [VaultChange]) async {
         indexEvents?.yield(batch)
+        for observer in changeObservers.values { observer.yield(batch) }
         let vault = vault
         let current = root
         let outcome = await Task.detached(priority: .utility) {

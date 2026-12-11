@@ -417,7 +417,7 @@ import VaultKit
 }
 
 extension TempFolder {
-    fileprivate func text(_ path: String) throws -> String {
+    func text(_ path: String) throws -> String {
         try String(contentsOf: url.appendingPathComponent(path), encoding: .utf8)
     }
 }

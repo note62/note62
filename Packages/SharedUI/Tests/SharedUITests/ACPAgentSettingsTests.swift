@@ -1,0 +1,149 @@
+import Foundation
+import Testing
+
+@testable import AgentKit
+@testable import SharedUI
+
+@MainActor
+@Suite struct ACPAgentSettingsTests {
+    private func model(
+        _ store: MemoryAgentSettingsStore = MemoryAgentSettingsStore(), secrets: InMemorySecretStore = InMemorySecretStore()
+    ) -> AgentSettingsModel {
+        AgentSettingsModel(store: store, secrets: secrets)
+    }
+
+    @Test func startsWithoutAgentsAndWithTheAPI() {
+        let model = model()
+        #expect(model.settings.acpAgents.isEmpty)
+        #expect(model.settings.defaultAgentID == nil)
+    }
+
+    @Test func presetsBecomeAgentsWithoutAnyPath() throws {
+        let model = model()
+        for preset in ACPAgentCommand.presets { model.addACPAgent(preset: preset) }
+        #expect(model.settings.acpAgents.map(\.id) == ACPAgentCommand.presets.map(\.id))
+        // The command is a name for the PATH of the login shell, never a path of this machine.
+        #expect(model.settings.acpAgents.allSatisfy { !$0.executable.contains("/") })
+        #expect(model.acpAgent("claude-code")?.executable == "claude-code-acp")
+    }
+
+    @Test func aPresetAddedTwiceGetsAnotherID() {
+        let model = model()
+        let preset = ACPAgentCommand.presets[0]
+        let first = model.addACPAgent(preset: preset)
+        let second = model.addACPAgent(preset: preset)
+        #expect(first != second)
+        #expect(model.settings.acpAgents.count == 2)
+    }
+
+    @Test func anAgentCanBeEditedAndKeepsItsID() throws {
+        let model = model()
+        let id = model.addACPAgent(named: "Mine")
+        var agent = try #require(model.acpAgent(id))
+        agent.name = "  Custom  "
+        agent.executable = " my-agent "
+        agent.arguments = ["--acp", "--flag value"]
+        agent.environment = ["MODE": "fast", "not valid": "x"]
+        model.updateACPAgent(agent)
+        let saved = try #require(model.acpAgent(id))
+        #expect(saved.name == "Custom")
+        #expect(saved.executable == "my-agent")
+        #expect(saved.arguments == ["--acp", "--flag value"])
+        #expect(saved.environment == ["MODE": "fast"])
+    }
+
+    @Test func theSettingsSurviveARestart() {
+        let store = MemoryAgentSettingsStore()
+        let first = model(store)
+        let id = first.addACPAgent(preset: ACPAgentCommand.presets[2])
+        first.setDefaultAgent(id)
+        let second = model(store)
+        #expect(second.settings.acpAgents.map(\.id) == [id])
+        #expect(second.settings.defaultAgentID == id)
+    }
+
+    @Test func oldSettingsWithoutAgentsStillLoad() throws {
+        let data = Data(#"{"model":"claude-sonnet-5-5","excludedFolders":["Personal"]}"#.utf8)
+        let settings = try JSONDecoder().decode(AgentSettings.self, from: data)
+        #expect(settings.acpAgents.isEmpty)
+        #expect(settings.excludedFolders == ["Personal"])
+    }
+
+    @Test func theDefaultAgentMustExist() {
+        let model = model()
+        let id = model.addACPAgent(named: "Mine")
+        model.setDefaultAgent("nothing")
+        #expect(model.settings.defaultAgentID == nil)
+        model.setDefaultAgent(id)
+        #expect(model.settings.defaultAgentID == id)
+        model.setDefaultAgent(nil)
+        #expect(model.settings.defaultAgentID == nil)
+    }
+
+    @Test func secretsGoToTheSecretStoreAndNeverIntoTheSettings() async throws {
+        let secrets = InMemorySecretStore()
+        let store = MemoryAgentSettingsStore()
+        let model = model(store, secrets: secrets)
+        let id = model.addACPAgent(preset: ACPAgentCommand.presets[0])
+
+        #expect(await model.saveACPSecret(agent: id, variable: "FAKE_API_KEY", value: "  top-secret-value\n"))
+        #expect(try await secrets.secret(for: model.secretAccount(agent: id, variable: "FAKE_API_KEY")) == "top-secret-value")
+        #expect(model.acpAgent(id)?.secretVariables == ["FAKE_API_KEY"])
+        #expect(model.hasACPSecret(agent: id, variable: "FAKE_API_KEY"))
+        let saved = try JSONEncoder().encode(store.load())
+        #expect(String(bytes: saved, encoding: .utf8)?.contains("top-secret-value") == false)
+
+        // The launch command carries the value; the setting does not.
+        let command = await model.launchCommand(for: id)
+        #expect(command?.environment["FAKE_API_KEY"] == "top-secret-value")
+        #expect(model.acpAgent(id)?.environment["FAKE_API_KEY"] == nil)
+
+        await model.removeACPSecret(agent: id, variable: "FAKE_API_KEY")
+        #expect(try await secrets.secret(for: model.secretAccount(agent: id, variable: "FAKE_API_KEY")) == nil)
+        #expect(model.acpAgent(id)?.secretVariables.isEmpty == true)
+    }
+
+    @Test func invalidSecretsAreRefused() async {
+        let model = model()
+        let id = model.addACPAgent(named: "Mine")
+        #expect(await model.saveACPSecret(agent: id, variable: "bad name", value: "x") == false)
+        #expect(await model.saveACPSecret(agent: id, variable: "KEY", value: "  ") == false)
+        #expect(await model.saveACPSecret(agent: "unknown", variable: "KEY", value: "x") == false)
+        #expect(model.acpAgent(id)?.secretVariables.isEmpty == true)
+    }
+
+    @Test func removingAnAgentRemovesItsSecretsAndTheDefault() async throws {
+        let secrets = InMemorySecretStore()
+        let model = model(secrets: secrets)
+        let id = model.addACPAgent(preset: ACPAgentCommand.presets[0])
+        model.setDefaultAgent(id)
+        await model.saveACPSecret(agent: id, variable: "FAKE_API_KEY", value: "value")
+
+        await model.removeACPAgent(id)
+        #expect(model.settings.acpAgents.isEmpty)
+        #expect(model.settings.defaultAgentID == nil)
+        #expect(try await secrets.secret(for: model.secretAccount(agent: id, variable: "FAKE_API_KEY")) == nil)
+    }
+
+    @Test func variableNames() {
+        #expect(AgentSettingsModel.isValidVariableName("ANTHROPIC_API_KEY"))
+        #expect(AgentSettingsModel.isValidVariableName("_x1"))
+        #expect(!AgentSettingsModel.isValidVariableName("1X"))
+        #expect(!AgentSettingsModel.isValidVariableName("A B"))
+        #expect(!AgentSettingsModel.isValidVariableName("A=B"))
+        #expect(!AgentSettingsModel.isValidVariableName(""))
+    }
+
+    @Test func argumentsAreSplitLikeAShellWithoutExpandingAnything() {
+        #expect(ACPArguments.parse("--acp  --model fast") == ["--acp", "--model", "fast"])
+        #expect(ACPArguments.parse(#"--name "two words" 'single quoted'"#) == ["--name", "two words", "single quoted"])
+        #expect(ACPArguments.parse(#"a\ b $HOME ~"#) == ["a b", "$HOME", "~"])
+        #expect(ACPArguments.parse(#""" x"#) == ["", "x"])
+        #expect(ACPArguments.parse("   ").isEmpty)
+    }
+
+    @Test func formattingAndParsingAgree() {
+        let arguments = ["--acp", "two words", "it's", "", #"back\slash"#, #"quo"te"#]
+        #expect(ACPArguments.parse(ACPArguments.format(arguments)) == arguments)
+    }
+}

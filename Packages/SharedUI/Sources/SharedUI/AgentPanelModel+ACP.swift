@@ -1,0 +1,485 @@
+import AgentKit
+import Foundation
+import VaultKit
+
+// The conversation of the panel with an ACP agent (docs/08, "ACP klient"). `ACPClient` of AgentKit does the
+// protocol; this file turns its events into the entries of the panel, answers permission requests through a card and
+// starts and ends the agent. Nothing here speaks JSON-RPC.
+
+/// A running agent: the process, the client and the session of the conversation.
+@MainActor
+final class ACPRun {
+    let id: UUID
+    let client: ACPClient
+    let launched: ACPLaunchedAgent
+    let sessionID: ACPSessionID
+    let proposals: ProposalStore
+    let excludedFolders: [String]
+    var eventTask: Task<Void, Never>?
+    /// The failure of this agent was shown (the turn and the event of the connection both report it).
+    var failureShown = false
+    /// How many turns the stream has told the end of (`ACPEvent.turnEnded`).
+    var endedTurns = 0
+
+    init(
+        id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
+        excludedFolders: [String]
+    ) {
+        self.id = id
+        self.client = client
+        self.launched = launched
+        self.sessionID = sessionID
+        self.proposals = proposals
+        self.excludedFolders = excludedFolders
+    }
+}
+
+/// What the panel keeps about the ACP conversation.
+@MainActor
+final class ACPState {
+    var run: ACPRun?
+    /// The store of an agent that is gone: its proposals can still be shown as rejected.
+    var lastProposals: ProposalStore?
+    /// Permission requests the user has not answered, by the ID of their card.
+    var permissionWaits: [UUID: CheckedContinuation<ACPPermissionDecision, Never>] = [:]
+    /// Requests cancelled before their card was registered.
+    var earlyCancelled: Set<UUID> = []
+    /// The proposals that came from the agent's `fs/write_text_file`.
+    var agentWrites: Set<UUID> = []
+}
+
+/// Hands the permission requests of the client to the panel: a card with the agent's choices, answered by the user.
+final class ACPPermissionBridge: ACPPermissionHandler, @unchecked Sendable {
+    private let model: @MainActor () -> AgentPanelModel?
+    private let runID: UUID
+
+    init(model: AgentPanelModel, runID: UUID) {
+        self.model = { [weak model] in model }
+        self.runID = runID
+    }
+
+    func decide(_ request: ACPPermissionRequest) async -> ACPPermissionDecision {
+        let id = UUID()
+        let model = model
+        let runID = runID
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<ACPPermissionDecision, Never>) in
+                Task { @MainActor in
+                    guard let panel = model() else {
+                        continuation.resume(returning: .cancelled)
+                        return
+                    }
+                    panel.registerPermission(id: id, request: request, runID: runID, continuation: continuation)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in model()?.resolvePermission(id: id, with: .cancelled) }
+        }
+    }
+}
+
+extension AgentPanelModel {
+    // MARK: Choosing the agent
+
+    /// The agents the header offers: the API and the ACP agents of the settings.
+    public var choices: [AgentBackend] {
+        [.api] + settings.settings.acpAgents.map { .acp($0.id) }
+    }
+
+    /// Switches to another agent. The conversation ends (the agents do not share it) and the next message starts a
+    /// new one with the chosen agent.
+    public func selectBackend(_ new: AgentBackend) {
+        guard new != backend else { return }
+        if case .acp(let id) = new, settings.acpAgent(id) == nil { return }
+        resetConversation(notice: nil)
+        backend = new
+    }
+
+    /// The name of the chosen ACP agent as set in the settings.
+    public var acpAgentName: String? {
+        guard case .acp(let id) = backend else { return nil }
+        return settings.acpAgent(id)?.name
+    }
+
+    /// Whether the proposal came from the agent's own write request (`fs/write_text_file`), so its summary is the
+    /// panel's wording, not the agent's.
+    public func isAgentWrite(_ proposal: UUID) -> Bool { acp.agentWrites.contains(proposal) }
+
+    // MARK: Sending
+
+    func sendACP(_ text: String, attached: AgentContext) {
+        draft = ""
+        cancelRequested = false
+        append(
+            .user(
+                text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
+        isRunning = true
+        let turn = generation
+        runTask = Task { [weak self] in
+            await self?.runACP(text, context: attached, generation: turn)
+        }
+    }
+
+    /// Cancels the turn of the agent: the questions waiting for the user are answered as cancelled and the writes
+    /// waiting for approval are rejected (the client does it, the agent ends the turn).
+    func cancelACPTurn() {
+        guard let run = acp.run else { return }
+        Task { await run.client.cancel(session: run.sessionID) }
+    }
+
+    private func runACP(_ text: String, context: AgentContext, generation turn: Int) async {
+        var started: ACPRun?
+        do {
+            let run = try await ensureACPRun(turn: turn)
+            started = run
+            guard turn == generation else { return }
+            let prompt = run.client.promptBlocks(text: text, context: context)
+            for path in prompt.skipped { append(.skipped(path: path)) }
+            let before = run.endedTurns
+            let reason = try await run.client.prompt(session: run.sessionID, prompt.blocks)
+            await waitForTurnEnd(run, after: before, generation: turn)
+            guard turn == generation else { return }
+            flushText()
+            noteStop(reason)
+        } catch {
+            guard turn == generation else { return }
+            flushText()
+            failACP(error, run: started)
+        }
+        guard turn == generation else { return }
+        await syncProposals()
+        if turn == generation {
+            isRunning = false
+            runTask = nil
+        }
+    }
+
+    /// `prompt` returns when the agent answered, and the updates of the turn may still be on their way through the
+    /// stream: the end of the turn comes after the last of them (`ACPEvent.turnEnded`).
+    private func waitForTurnEnd(_ run: ACPRun, after count: Int, generation turn: Int) async {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while run.endedTurns == count, acp.run === run, turn == generation, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    private func noteStop(_ reason: ACPStopReason) {
+        switch reason {
+        case .cancelled: append(.notice(.cancelled))
+        case .maxTokens: append(.notice(.outputLimit))
+        case .maxTurnRequests: append(.notice(.turnLimit))
+        case .refusal: append(.notice(.refusal))
+        case .endTurn, .other: break
+        }
+    }
+
+    // MARK: Starting and ending the agent
+
+    /// The running agent of the conversation, started on the first message: the process, `initialize` and
+    /// `session/new` with the working directory of the vault and the MCP server of Note62.
+    private func ensureACPRun(turn: Int) async throws -> ACPRun {
+        if let run = acp.run { return run }
+        guard !isSandboxed else { throw ACPError.launchFailed("sandboxed") }
+        guard case .acp(let agentID) = backend, let command = await settings.launchCommand(for: agentID) else {
+            throw ACPPanelError.agentMissing
+        }
+        let launched = try await acpLauncher(command, vault.rootURL)
+        let excluded = settings.settings.excludedFolders
+        let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
+        let runID = UUID()
+        let bridge = ACPPermissionBridge(model: self, runID: runID)
+        let client = ACPClient(
+            transport: launched.transport, access: AgentNoteAccess(vault: vault, excludedFolders: excluded),
+            proposals: proposals, permissionHandler: bridge)
+        let events = client.events
+        do {
+            _ = try await client.initialize()
+            let session: ACPSessionID
+            do {
+                session = try await client.newSession(mcpServers: acpMCPServers())
+            } catch ACPError.unsupported {
+                // The agent cannot connect to this kind of MCP server: it works without it.
+                session = try await client.newSession(mcpServers: [])
+            }
+            guard turn == generation, !isShutDown else { throw CancellationError() }
+            let run = ACPRun(
+                id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
+                excludedFolders: excluded)
+            run.eventTask = Task { [weak self, weak run] in
+                for await event in events {
+                    guard let self, let run else { return }
+                    handleACP(event, run: run)
+                }
+            }
+            acp.run = run
+            return run
+        } catch {
+            await client.shutdown()
+            await launched.terminate()
+            throw error
+        }
+    }
+
+    /// Ends the agent of the conversation: the process is stopped, what waits for the user is answered as cancelled.
+    func endACPConversation() {
+        for wait in acp.permissionWaits.values { wait.resume(returning: .cancelled) }
+        acp.permissionWaits = [:]
+        acp.earlyCancelled = []
+        acp.agentWrites = []
+        acp.lastProposals = nil
+        guard let run = acp.run else { return }
+        acp.run = nil
+        run.eventTask?.cancel()
+        Task {
+            await run.client.shutdown()
+            await run.launched.terminate()
+        }
+    }
+
+    // MARK: Failures
+
+    private func failACP(_ error: any Error, run: ACPRun?) {
+        if error is CancellationError { return }
+        if case .launchFailed = error as? ACPError, isSandboxed {
+            append(.failure(.acpSandboxed))
+            return
+        }
+        if error as? ACPPanelError == .agentMissing {
+            append(.failure(.acpAgentMissing))
+            return
+        }
+        switch error as? ACPError {
+        case .launchFailed(let message)?:
+            append(.failure(.acpLaunch(message)))
+        case .disconnected(let reason)?:
+            reportDisconnect(run: run, reason: reason)
+        default:
+            append(.failure(.other(Self.describe(error))))
+        }
+    }
+
+    private static func describe(_ error: any Error) -> String {
+        (error as? ACPError)?.description ?? (error as NSError).localizedDescription
+    }
+
+    /// The agent exited or the connection broke: shown once, with the end of its error output.
+    private func reportDisconnect(run: ACPRun?, reason: String) {
+        if let run {
+            guard !run.failureShown else { return }
+            run.failureShown = true
+        }
+        let tail = run?.launched.errorTail().trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        append(.failure(.acpDisconnected(tail.isEmpty ? reason : String(tail.suffix(600)))))
+    }
+
+    // MARK: Events of the agent
+
+    private func handleACP(_ event: ACPEvent, run: ACPRun) {
+        guard acp.run === run, !isShutDown else { return }
+        switch event {
+        case .update(_, let update):
+            handleUpdate(update)
+        case .proposalCreated(_, let proposal):
+            flushText()
+            acp.agentWrites.insert(proposal.id)
+            append(.proposal(proposal, problem: nil, isBusy: false))
+        case .externalChange(let change):
+            flushText()
+            noteExternalChange(change)
+        case .turnEnded:
+            run.endedTurns += 1
+        case .diagnostic:
+            break
+        case .disconnected(let error):
+            acp.run = nil
+            acp.lastProposals = run.proposals
+            Task { await run.launched.terminate() }
+            let reason = (error as ACPError).description
+            // A running turn reports it itself (its call to the agent fails); without one, it is shown here.
+            if !isRunning { reportDisconnect(run: run, reason: reason) }
+            Task { await syncProposals() }
+        }
+    }
+
+    private func handleUpdate(_ update: ACPSessionUpdate) {
+        switch update {
+        case .agentMessageChunk(let content):
+            if case .text(let text) = content { enqueueText(text) }
+        case .toolCall(let call), .toolCallUpdate(let call):
+            flushText()
+            upsertToolCard(call)
+        case .plan(let entries):
+            flushText()
+            setPlan(entries)
+        case .userMessageChunk, .agentThoughtChunk, .other:
+            break
+        }
+    }
+
+    private func upsertToolCard(_ call: ACPToolCall) {
+        let existing = entries.lastIndex {
+            if case .toolCall(let card) = $0.kind { card.id == call.id } else { false }
+        }
+        var card: AgentToolCard
+        if let existing, case .toolCall(let previous) = entries[existing].kind {
+            card = previous
+        } else {
+            card = AgentToolCard(id: call.id, title: "", kind: .other, status: .pending, detail: nil, paths: [])
+        }
+        if let title = call.title ?? call.name, !title.isEmpty { card.title = title }
+        if let kind = call.kind { card.kind = AgentToolCard.Kind(kind) }
+        switch call.status {
+        case .pending?: card.status = .pending
+        case .inProgress?: card.status = .running
+        case .completed?: card.status = .completed
+        case .failed?: card.status = .failed
+        case .unknown?, nil: break
+        }
+        if let content = call.content, let detail = Self.detail(of: content, root: vault.rootURL) {
+            card.detail = detail
+        }
+        if let locations = call.locations {
+            card.paths = locations.compactMap { Self.relativePath($0.path, root: vault.rootURL) }
+        }
+        if let existing {
+            entries[existing].kind = .toolCall(card)
+        } else {
+            append(.toolCall(card))
+        }
+    }
+
+    /// A short text of the result, or the file a diff is about.
+    private static func detail(of content: [ACPToolContent], root: URL) -> String? {
+        for item in content {
+            switch item {
+            case .text(let text):
+                let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !line.isEmpty { return String(line.prefix(400)) }
+            case .diff(let path, _, _):
+                return relativePath(path, root: root) ?? path
+            case .terminal, .other:
+                continue
+            }
+        }
+        return nil
+    }
+
+    /// The path in the vault for an absolute path of the agent (`nil` for anything outside it).
+    static func relativePath(_ path: String, root: URL) -> String? {
+        let parts = VaultPath.components(path)
+        let base = VaultPath.components(root.standardizedFileURL.path)
+        guard path.hasPrefix("/"), parts.count > base.count, Array(parts.prefix(base.count)) == base else {
+            return nil
+        }
+        return parts.dropFirst(base.count).joined(separator: "/")
+    }
+
+    private func setPlan(_ plan: [ACPPlanEntry]) {
+        let items = plan.map { entry in
+            AgentPlanItem(
+                content: entry.content,
+                status: entry.status == "completed" ? .completed : entry.status == "in_progress" ? .inProgress : .pending)
+        }
+        let turnStart = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? -1
+        if let existing = entries.indices.last(where: { $0 > turnStart && isPlan(entries[$0]) }) {
+            entries[existing].kind = .plan(items)
+        } else if !items.isEmpty {
+            append(.plan(items))
+        }
+    }
+
+    private func isPlan(_ entry: AgentChatEntry) -> Bool {
+        if case .plan = entry.kind { true } else { false }
+    }
+
+    // MARK: Changes outside ACP
+
+    private func noteExternalChange(_ change: ACPExternalChange) {
+        let paths = change.paths.filter { path in
+            !VaultPath.components(path).contains { $0.lowercased() == ".note62" }
+        }
+        guard !paths.isEmpty || change.needsRescan else { return }
+        let turnStart = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? -1
+        let existing = entries.indices.last { index in
+            index > turnStart && { if case .externalChanges = entries[index].kind { true } else { false } }()
+        }
+        if let existing, case .externalChanges(let known, let rescan) = entries[existing].kind {
+            let merged = known + paths.filter { !known.contains($0) }
+            entries[existing].kind = .externalChanges(paths: merged, rescan: rescan || change.needsRescan)
+        } else {
+            append(.externalChanges(paths: paths, rescan: change.needsRescan))
+        }
+    }
+
+    // MARK: Permission cards
+
+    fileprivate func cardIndex(_ id: UUID) -> Int? {
+        entries.firstIndex { if case .permission(let card) = $0.kind { card.id == id } else { false } }
+    }
+
+    func registerPermission(
+        id: UUID, request: ACPPermissionRequest, runID: UUID,
+        continuation: CheckedContinuation<ACPPermissionDecision, Never>
+    ) {
+        guard acp.run?.id == runID, !isShutDown, acp.earlyCancelled.remove(id) == nil else {
+            continuation.resume(returning: .cancelled)
+            return
+        }
+        flushText()
+        let call = request.toolCall
+        let options = request.options.map { option -> AgentPermissionCard.Option in
+            let allows = option.kind == .allowOnce || option.kind == .allowAlways
+            return AgentPermissionCard.Option(id: option.id, name: option.name, allows: allows)
+        }
+        acp.permissionWaits[id] = continuation
+        append(
+            .permission(
+                AgentPermissionCard(
+                    id: id, title: call.title ?? call.name ?? "", kind: AgentToolCard.Kind(call.kind), options: options,
+                    state: .pending)))
+    }
+
+    /// The user chose one of the options the agent offered.
+    public func answerPermission(_ card: UUID, option: String) {
+        guard let index = cardIndex(card), case .permission(var value) = entries[index].kind,
+            value.options.contains(where: { $0.id == option })
+        else { return }
+        guard let continuation = acp.permissionWaits.removeValue(forKey: card) else { return }
+        value.state = .chosen(optionID: option)
+        entries[index].kind = .permission(value)
+        continuation.resume(returning: .selected(optionID: option))
+    }
+
+    /// The question was cancelled (the turn was cancelled, the agent went away): the card shows it.
+    func resolvePermission(id: UUID, with decision: ACPPermissionDecision) {
+        guard let continuation = acp.permissionWaits.removeValue(forKey: id) else {
+            // The cancel came before the card was registered.
+            if cardIndex(id) == nil { acp.earlyCancelled.insert(id) }
+            return
+        }
+        if let index = cardIndex(id), case .permission(var card) = entries[index].kind {
+            card.state = .cancelled
+            entries[index].kind = .permission(card)
+        }
+        continuation.resume(returning: decision)
+    }
+
+    // MARK: Proposals
+
+    /// Shows what became of proposals the agent's client resolved itself (a cancelled turn, an agent that is gone).
+    func syncProposals() async {
+        guard let store = activeProposals else { return }
+        for entry in entries {
+            guard case .proposal(let proposal, let problem, let busy) = entry.kind, proposal.status == .pending,
+                let fresh = await store.proposal(id: proposal.id), fresh.status != .pending,
+                let index = proposalIndex(proposal.id)
+            else { continue }
+            entries[index].kind = .proposal(fresh, problem: problem, isBusy: busy)
+        }
+    }
+}
+
+/// What goes wrong before a conversation with an ACP agent starts.
+enum ACPPanelError: Error, Equatable {
+    case agentMissing
+}

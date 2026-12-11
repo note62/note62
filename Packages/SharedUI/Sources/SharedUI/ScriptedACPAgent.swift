@@ -1,0 +1,241 @@
+#if DEBUG
+import AgentKit
+import Foundation
+
+/// An ACP agent played by a script in the process of the app: for tests, previews and screenshots (debug builds
+/// only). It speaks the protocol over a pair of pipes and never starts a process or reaches the network.
+///
+/// Every `session/prompt` plays the next list of steps. The outcome of what the agent asked the client (permission
+/// choices, results of writes) is recorded in `outcomes`.
+public final class ScriptedACPAgent: @unchecked Sendable {
+    public enum Step: Sendable {
+        case text(String)
+        case plan([(content: String, status: String)])
+        case toolCall(id: String, title: String, kind: String, status: String)
+        case toolUpdate(id: String, status: String, text: String?)
+        /// `session/request_permission`; the choice is recorded as `permission:<option id>` (or `permission:cancelled`).
+        case permission(title: String, options: [(id: String, name: String, kind: String)])
+        /// `fs/write_text_file` with a vault-relative path; waits for the answer and records `write:ok` or
+        /// `write:error:<message>`.
+        case write(path: String, content: String)
+        /// A pause between the steps.
+        case pause(Duration)
+        /// Waits for `session/cancel`, then ends the turn as cancelled.
+        case hang
+        /// The agent exits in the middle of the turn (its end of the pipes closes).
+        case crash
+        /// The prompt fails with an error.
+        case fail(code: Int, message: String)
+    }
+
+    /// The end of the client: pass it to `ACPClient`.
+    public let transport: PipeTransport
+    private let agentSide: PipeTransport
+    private let lock = NSLock()
+    private var prompts: [[Step]]
+    private var received: [JSONValue] = []
+    private var recorded: [String] = []
+    private var waiting: [Int: CheckedContinuation<JSONValue, Never>] = [:]
+    private var nextID = 1000
+    private var cancelled = false
+    private var directory = ""
+    private var servers: [JSONValue] = []
+    private var readTask: Task<Void, Never>?
+
+    /// - Parameter prompts: the steps of each `session/prompt`, in order.
+    public init(_ prompts: [[Step]]) {
+        self.prompts = prompts
+        let toAgent = Pipe()
+        let toClient = Pipe()
+        transport = PipeTransport(input: toClient.fileHandleForReading, output: toAgent.fileHandleForWriting)
+        agentSide = PipeTransport(input: toAgent.fileHandleForReading, output: toClient.fileHandleForWriting)
+        let agent = agentSide
+        readTask = Task { [weak self] in
+            do {
+                for try await line in agent.messages {
+                    guard let self else { return }
+                    receive(line)
+                }
+            } catch {}
+        }
+    }
+
+    /// The launcher that hands the panel this agent instead of a process.
+    public var launcher: ACPAgentLauncher {
+        { [self] _, _ in
+            ACPLaunchedAgent(
+                transport: transport, errorTail: { "The scripted agent stopped." },
+                terminate: { [agentSide] in await agentSide.close() })
+        }
+    }
+
+    /// What the client asked the agent and what the user decided (see `Step`).
+    public var outcomes: [String] { lock.withLock { recorded } }
+    /// The messages the client sent, in order.
+    public var messages: [JSONValue] { lock.withLock { received } }
+    /// The `cwd` of `session/new`.
+    public var workingDirectory: String { lock.withLock { directory } }
+    /// The `mcpServers` of `session/new`.
+    public var mcpServers: [JSONValue] { lock.withLock { servers } }
+
+    /// The agent exits at once: its end of the pipes closes.
+    public func crash() async { await agentSide.close() }
+
+    // MARK: Messages
+
+    private func receive(_ line: Data) {
+        guard let value = JSONValue.parse(line) else { return }
+        lock.withLock { received.append(value) }
+        guard let method = value["method"]?.stringValue else {
+            if case .some(.int(let id)) = value["id"] {
+                let continuation = lock.withLock { waiting.removeValue(forKey: id) }
+                continuation?.resume(returning: value)
+            }
+            return
+        }
+        let id = value["id"]
+        let params = value["params"] ?? .null
+        switch method {
+        case "initialize":
+            Task {
+                await reply(
+                    id,
+                    [
+                        "protocolVersion": .int(acpProtocolVersion),
+                        "agentCapabilities": ["mcpCapabilities": ["http": true, "sse": false]],
+                        "agentInfo": ["name": "scripted-agent", "title": "Scripted Agent", "version": "0"],
+                        "authMethods": [],
+                    ])
+            }
+        case "session/new":
+            lock.withLock {
+                directory = params["cwd"]?.stringValue ?? ""
+                servers = params["mcpServers"]?.arrayValue ?? []
+            }
+            Task { await reply(id, ["sessionId": "scripted-1"]) }
+        case "session/prompt":
+            let steps: [Step] = lock.withLock {
+                cancelled = false
+                return prompts.isEmpty ? [] : prompts.removeFirst()
+            }
+            Task { await play(steps, id: id) }
+        case "session/cancel":
+            lock.withLock { cancelled = true }
+        default:
+            Task { await replyError(id, code: -32601, "Method not found: \(method)") }
+        }
+    }
+
+    private func send(_ value: JSONValue) async {
+        try? await agentSide.send(Data(value.text.utf8))
+    }
+
+    private func reply(_ id: JSONValue?, _ result: JSONValue) async {
+        guard let id else { return }
+        await send(["jsonrpc": "2.0", "id": id, "result": result])
+    }
+
+    private func replyError(_ id: JSONValue?, code: Int, _ message: String) async {
+        guard let id else { return }
+        await send(["jsonrpc": "2.0", "id": id, "error": ["code": .int(code), "message": .string(message)]])
+    }
+
+    private func update(_ update: JSONValue) async {
+        await send(
+            [
+                "jsonrpc": "2.0", "method": "session/update",
+                "params": ["sessionId": "scripted-1", "update": update],
+            ])
+    }
+
+    /// A request to the client; returns the whole response message.
+    private func call(_ method: String, _ params: JSONValue) async -> JSONValue {
+        let id = lock.withLock {
+            nextID += 1
+            return nextID
+        }
+        return await withCheckedContinuation { continuation in
+            lock.withLock { waiting[id] = continuation }
+            Task {
+                await send(["jsonrpc": "2.0", "id": .int(id), "method": .string(method), "params": params])
+            }
+        }
+    }
+
+    private func record(_ text: String) { lock.withLock { recorded.append(text) } }
+
+    private var isCancelled: Bool { lock.withLock { cancelled } }
+
+    // MARK: Script
+
+    private func play(_ steps: [Step], id: JSONValue?) async {
+        for step in steps {
+            switch step {
+            case .text(let text):
+                await update(["sessionUpdate": "agent_message_chunk", "content": ["type": "text", "text": .string(text)]])
+            case .plan(let entries):
+                await update(
+                    [
+                        "sessionUpdate": "plan",
+                        "entries": .array(
+                            entries.map {
+                                ["content": .string($0.content), "priority": "medium", "status": .string($0.status)]
+                            }),
+                    ])
+            case .toolCall(let toolID, let title, let kind, let status):
+                await update(
+                    [
+                        "sessionUpdate": "tool_call", "toolCallId": .string(toolID), "title": .string(title),
+                        "kind": .string(kind), "status": .string(status),
+                    ])
+            case .toolUpdate(let toolID, let status, let text):
+                var update: [String: JSONValue] = [
+                    "sessionUpdate": "tool_call_update", "toolCallId": .string(toolID), "status": .string(status),
+                ]
+                if let text {
+                    update["content"] = [["type": "content", "content": ["type": "text", "text": .string(text)]]]
+                }
+                await self.update(.object(update))
+            case .permission(let title, let options):
+                let response = await call(
+                    "session/request_permission",
+                    [
+                        "sessionId": "scripted-1",
+                        "toolCall": ["toolCallId": "permission-1", "title": .string(title), "kind": "edit"],
+                        "options": .array(
+                            options.map {
+                                ["optionId": .string($0.id), "name": .string($0.name), "kind": .string($0.kind)]
+                            }),
+                    ])
+                let outcome = response["result"]?["outcome"]
+                if outcome?["outcome"]?.stringValue == "selected", let option = outcome?["optionId"]?.stringValue {
+                    record("permission:\(option)")
+                } else {
+                    record("permission:cancelled")
+                }
+            case .write(let path, let content):
+                let absolute = workingDirectory + "/" + path
+                let response = await call(
+                    "fs/write_text_file",
+                    ["sessionId": "scripted-1", "path": .string(absolute), "content": .string(content)])
+                if let message = response["error"]?["message"]?.stringValue {
+                    record("write:error:\(message)")
+                } else {
+                    record("write:ok")
+                }
+            case .pause(let duration):
+                try? await Task.sleep(for: duration)
+            case .hang:
+                while !isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+            case .crash:
+                await agentSide.close()
+                return
+            case .fail(let code, let message):
+                await replyError(id, code: code, message)
+                return
+            }
+        }
+        await reply(id, ["stopReason": isCancelled ? "cancelled" : "end_turn"])
+    }
+}
+#endif

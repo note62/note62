@@ -197,12 +197,16 @@ public actor ACPClient {
                 }
             }
         } catch is CancellationError {
+            eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
             return .cancelled
         }
         guard let reason = result["stopReason"]?.stringValue else {
             throw ACPError.malformed("The response to session/prompt has no stop reason.")
         }
-        return ACPStopReason(wire: reason)
+        let stop = ACPStopReason(wire: reason)
+        // After the last update of the turn in the stream, so whoever reads `events` knows it has them all.
+        eventSink.yield(.turnEnded(sessionID: sessionID, stop))
+        return stop
     }
 
     /// `session/cancel`. Questions waiting for the user are answered as cancelled, and the writes waiting for

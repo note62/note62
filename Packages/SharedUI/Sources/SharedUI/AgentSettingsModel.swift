@@ -10,6 +10,10 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var model = ClaudeConfiguration.defaultModel
     /// Vault-relative folders the agent never sees (docs/08, "Soukromí"). They apply to every vault.
     public var excludedFolders: [String] = []
+    /// The ACP agents the user set up (docs/08, "Spuštění"). Their secret variables are not here, see `ACPAgentSetting`.
+    public var acpAgents: [ACPAgentSetting] = []
+    /// The agent a new conversation starts with: the ID of one of `acpAgents`, `nil` for the direct API.
+    public var defaultAgentID: String?
 
     public init() {}
 
@@ -18,6 +22,8 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         let defaults = AgentSettings()
         model = (try? container.decodeIfPresent(String.self, forKey: .model)) ?? defaults.model
         excludedFolders = (try? container.decodeIfPresent([String].self, forKey: .excludedFolders)) ?? []
+        acpAgents = (try? container.decodeIfPresent([ACPAgentSetting].self, forKey: .acpAgents)) ?? []
+        defaultAgentID = try? container.decodeIfPresent(String.self, forKey: .defaultAgentID)
     }
 }
 
@@ -76,7 +82,9 @@ public enum APIKeyState: Equatable, Sendable {
 @Observable
 public final class AgentSettingsModel {
     public private(set) var settings: AgentSettings
-    public private(set) var keyState: APIKeyState = .unknown
+    public internal(set) var keyState: APIKeyState = .unknown
+    /// Accounts of the secret variables of ACP agents that have a stored value.
+    public internal(set) var acpSecretsStored: Set<String> = []
     @ObservationIgnored public let secrets: any SecretStore
     @ObservationIgnored private let store: any AgentSettingsStore
     @ObservationIgnored private let account: String
@@ -142,7 +150,7 @@ public final class AgentSettingsModel {
         }
     }
 
-    private static func describe(_ error: any Error) -> String {
+    static func describe(_ error: any Error) -> String {
         // `AgentError` messages never contain the key.
         (error as? AgentError)?.description ?? (error as NSError).localizedDescription
     }
@@ -175,7 +183,7 @@ public final class AgentSettingsModel {
         return parts.joined(separator: "/")
     }
 
-    private func update(_ change: (inout AgentSettings) -> Void) {
+    func update(_ change: (inout AgentSettings) -> Void) {
         var changed = settings
         change(&changed)
         guard changed != settings else { return }
