@@ -179,10 +179,8 @@ public final class AgentPanelModel {
         let access = AgentNoteAccess(vault: vault, excludedFolders: settings.settings.excludedFolders)
         var attached = AgentContext()
         if let note = context.note, access.canUse(note), note != dismissedNote { attached.currentNote = note }
-        if let selection = context.selection, !selection.text.isEmpty, access.canUse(selection.path),
-            selection != dismissedSelection
-        {
-            attached.selection = selection
+        if let selection = context.selection, selection != dismissedSelection {
+            if !selection.text.isEmpty && access.canUse(selection.path) { attached.selection = selection }
         }
         return attached
     }

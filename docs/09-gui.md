@@ -127,6 +127,10 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | Úkoly | výchozí čas notifikací, notifikace bez času, Připomínky a Kalendář |
 | Synchronizace | služba, účet, šifrování, vyloučené soubory, historie verzí |
 | Agent | ACP agenti (cesty, vzdálené), API klíče, výchozí model, vyloučené složky |
+
+Sekce Agent (hotová část, F7-3): klíč Anthropic API (jen v Keychainu, nikdy v souboru ani v logu; stav „uložen“, uložit, odebrat), model (výchozí nejnovější Sonnet, jde zadat i vlastní ID, platí od další zprávy) a vyloučené složky (cesty ve vaultu, platí pro všechny vaulty; změna seznamu začne novou konverzaci, aby v ní nezůstal text z nově vyloučených složek). Zbytek (ACP agenti, vzdálené) přijde s F7-2. Aplikace potřebuje entitlement `com.apple.security.network.client`.
+
+Panel agenta (záložka Agent): hlavička s modelem a tlačítkem nové konverzace, konverzace se streamovanými odpověďmi, u tahu řádek použitých nástrojů, karta „Návrh úpravy“ s diffem (změněné řádky s kontextem, ostatní sbaleno) a tlačítky Zamítnout / Schválit zápis, stavy zapsáno, zamítnuto a konflikt (poznámka se od návrhu změnila, nic se nezapsalo), pole zprávy s chipy kontextu (aktuální poznámka a výběr v editoru, jdou odpojit; zamčená a vyloučená poznámka chip nemá) a tlačítkem Odeslat / Zastavit. Bez klíče panel nabídne otevření Nastavení. Logika je ve view modelu `AgentPanelModel` v `SharedUI` nad `AgentSession` a `ProposalStore` z `AgentKit`. Rozšířené příznaky pro snímky: `-N62AgentDemo YES` (skriptovaný poskytovatel místo API, klíč jen v paměti) a `-N62AgentAsk <text>`.
 | Diagnostika | logy, přestavění indexu, reset synchronizace |
 
 ## iPad

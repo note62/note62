@@ -46,7 +46,8 @@ import VaultKit
                 models.record(model)
                 return provider
             })
-        return Setup(folder: folder, session: session, settings: settings, provider: provider, panel: panel, models: models)
+        return Setup(
+            folder: folder, session: session, settings: settings, provider: provider, panel: panel, models: models)
     }
 
     private func finish(_ setup: Setup) {
@@ -175,7 +176,9 @@ import VaultKit
         #expect(await ask(setup, "Hello"))
         #expect(setup.provider.requests.last?.messages.count == 1)
         // Nothing was written by the abandoned proposal.
-        #expect(try String(contentsOf: setup.folder.url.appendingPathComponent("Garden.md"), encoding: .utf8).contains("Buy seeds\n"))
+        #expect(
+            try String(contentsOf: setup.folder.url.appendingPathComponent("Garden.md"), encoding: .utf8).contains(
+                "Buy seeds\n"))
     }
 
     @Test func aNewConversationDuringATurnCancelsItAndIgnoresLateEvents() async throws {

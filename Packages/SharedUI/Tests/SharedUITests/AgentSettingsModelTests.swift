@@ -1,7 +1,7 @@
-@testable import AgentKit
 import Foundation
 import Testing
 
+@testable import AgentKit
 @testable import SharedUI
 
 @MainActor
@@ -28,7 +28,7 @@ import Testing
         model.setModel("claude-opus-5-5")
         model.addExcludedFolder("Personal")
         let saved = try JSONEncoder().encode(store.load())
-        #expect(!String(decoding: saved, as: UTF8.self).contains("sk-ant"))
+        #expect(String(bytes: saved, encoding: .utf8)?.contains("sk-ant") == false)
 
         await model.removeKey()
         #expect(model.keyState == .missing)
@@ -67,6 +67,14 @@ import Testing
         #expect(model.settings.model == "claude-haiku-5-5")
         model.setModel("   ")
         #expect(model.settings.model == ClaudeConfiguration.defaultModel)
+    }
+
+    @Test func modelIDsGetReadableNames() {
+        #expect(AgentSettingsModel.displayName(ofModel: "claude-sonnet-5-5") == "Claude Sonnet 5.5")
+        #expect(AgentSettingsModel.displayName(ofModel: "claude-fable-5-2") == "Claude Fable 5.2")
+        #expect(AgentSettingsModel.displayName(ofModel: "claude-haiku-4-5-20251001") == "claude-haiku-4-5-20251001")
+        #expect(AgentSettingsModel.displayName(ofModel: "llama3") == "llama3")
+        #expect(AgentSettingsModel.displayName(ofModel: "claude-sonnet") == "claude-sonnet")
     }
 
     @Test func excludedFoldersAreNormalizedAndUnique() {

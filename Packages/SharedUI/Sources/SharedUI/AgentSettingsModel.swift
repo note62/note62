@@ -93,6 +93,16 @@ public final class AgentSettingsModel {
         settings = store.load()
     }
 
+    /// A readable name of a model ID: `claude-sonnet-5-5` is "Claude Sonnet 5.5". An ID of another shape is
+    /// returned as it is.
+    public static func displayName(ofModel id: String) -> String {
+        let parts = id.split(separator: "-").map(String.init)
+        guard parts.count >= 3, parts[0] == "claude", let family = parts[1].first, parts[1].allSatisfy(\.isLetter),
+            parts[2...].allSatisfy({ (1...3).contains($0.count) && $0.allSatisfy(\.isNumber) })
+        else { return id }
+        return "Claude \(family.uppercased())\(parts[1].dropFirst()) \(parts[2...].joined(separator: "."))"
+    }
+
     /// The account name of the key in the secret store.
     public var keyAccount: String { account }
 
