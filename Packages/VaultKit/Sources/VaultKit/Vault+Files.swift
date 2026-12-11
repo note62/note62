@@ -351,9 +351,12 @@ extension Vault {
     /// Reads a note as UTF-8 text (BOM dropped, line endings untouched). The file is opened without following
     /// links, relative to the folder it lives in.
     /// - Throws: ``VaultError/notFound(_:)``, ``VaultError/notUTF8(_:)``, ``VaultError/symbolicLink(_:)``.
-    public func readNote(at path: String) throws -> String {
+    ///
+    /// With `maxBytes` the file is never read beyond that size: a larger one throws ``VaultError/fileTooLarge(_:)``.
+    public func readNote(at path: String, maxBytes: Int? = nil) throws -> String {
         _ = try url(for: path)
-        let data = try readFileData(components: try VaultPath.validatedComponents(path), path: path)
+        let data = try readFileData(
+            components: try VaultPath.validatedComponents(path), path: path, maxBytes: maxBytes)
         guard let text = NoteText.decode(data) else { throw VaultError.notUTF8(path) }
         return text
     }
