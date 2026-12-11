@@ -253,6 +253,7 @@ extension VaultSession {
                 result.failures.append(.init(path: path, reason: reason))
             }
         }
+        mergeDuplicateTabs()
         await reload()
         if let reopen {
             // The note that was open: its new file (or the old one when it failed) is shown again.

@@ -240,6 +240,7 @@ extension VaultSession {
     func remapPaths(_ moves: [(from: String, to: String)]) {
         let map = { (path: String) in Self.moved(path, by: moves) }
         for index in tabs.indices { tabs[index].history.remapPaths(map) }
+        mergeDuplicateTabs()
         recentPaths = recentPaths.map(map)
         recentsStore?.save(recentPaths, vault: vault.id)
         expanded = Set(expanded.map(map))

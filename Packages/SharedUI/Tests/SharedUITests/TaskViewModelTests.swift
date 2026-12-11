@@ -205,7 +205,7 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         }
     }
 
-    @Test func theActiveTabLeavesTheViewWhenItIsClickedAgain() async throws {
+    @Test func theTabOfTheNoteLeavesTheViewWhenItIsClicked() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "- [ ] one @\(try day(0))\n")
         let session = try await taskSession(folder)
@@ -214,9 +214,10 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         #expect(await eventually { session.openNote?.path == "A.md" })
         let tab = try #require(session.activeTabID)
         _ = session.showTaskView(.today)
+        #expect(session.activeTabID != tab)
         session.activateTab(tab)
         #expect(session.taskView == nil)
-        #expect(session.openNote?.path == "A.md")
+        #expect(await eventually { session.openNote?.path == "A.md" })
     }
 
     @Test func openingANoteLeavesTheView() async throws {
@@ -364,7 +365,7 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
 
     // MARK: The open note
 
-    @Test func theOpenNoteChangesThroughItsEditorAndKeepsUnsavedText() async throws {
+    @Test func unsavedTextIsWrittenBeforeTheViewTakesTheTabAndTheChangeFollows() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "- [ ] one @\(try day(0))\n- [ ] two @\(try day(0))\n")
         let session = try await taskSession(folder)
@@ -377,48 +378,51 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         buffer.type("unsaved line\n", in: note)
         #expect(note.isDirty)
 
+        // The view has a tab of its own: the note of the other tab is closed and what was unsaved is written.
         let model = session.showTaskView(.today)
+        #expect(session.openNote == nil)
         #expect(await reload(model, until: { shown(model).count == 2 }))
         let row = try #require(model.sections.first?.rows.first)
         model.setPriority(.medium, of: row)
-        #expect(model.failure == nil)
-        #expect(buffer.text == "- [ ] one @\(try day(0)) !!\n- [ ] two @\(try day(0))\nunsaved line\n")
-        // The change was written together with what was unsaved, nothing was lost or written behind the editor.
-        #expect(!note.isDirty)
-        #expect(try read(session, "A.md") == buffer.text)
+        let expected = "- [ ] one @\(try day(0)) !!\n- [ ] two @\(try day(0))\nunsaved line\n"
+        #expect(await eventually { (try? read(session, "A.md")) == expected })
         #expect(session.taskView === model, "editing in the view does not leave it")
     }
 
-    @Test func theOpenNoteWithoutATextViewKeepsTheChangeInItsEditor() async throws {
+    @Test func aChangeInTheViewIsWrittenToTheNoteOfAnotherTab() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "- [ ] one @\(try day(0))\n")
         let session = try await taskSession(folder)
         defer { session.stop() }
         session.select("A.md")
         #expect(await eventually { session.openNote?.path == "A.md" })
-        let note = try #require(session.openNote)
         let model = session.showTaskView(.today)
         #expect(await reload(model, until: { shown(model).count == 1 }))
         model.toggle(try #require(model.sections.first?.rows.first))
-        #expect(note.editor.text.hasPrefix("- [x] one"))
-        #expect(await eventually { !note.isDirty })
-        #expect(try read(session, "A.md") == note.editor.text)
+        #expect(await eventually { (try? read(session, "A.md"))?.hasPrefix("- [x] one") == true })
     }
 
-    @Test func aRepeatingTaskInTheOpenNote() async throws {
+    @Test func theHeaderCountOfTodayIsTheBadge() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "- [ ] due @\(try day(0))\n- [ ] late @\(try day(-3))\n")
+        let session = try await taskSession(folder)
+        defer { session.stop() }
+        let model = session.showTaskView(.today)
+        #expect(await reload(model, until: { shown(model).count == 2 }))
+        #expect(model.count == 2)
+        #expect(model.headerCount == 1)
+    }
+
+    @Test func aRepeatingTaskIsWrittenToItsNote() async throws {
         let folder = try TempFolder()
         let due = try day(0)
         try folder.write("A.md", "- [ ] water @\(due) every day\n")
         let session = try await taskSession(folder)
         defer { session.stop() }
-        session.select("A.md")
-        #expect(await eventually { session.openNote?.path == "A.md" })
-        let note = try #require(session.openNote)
-        let buffer = FakeBuffer()
-        note.editor.attach(buffer)
         let model = session.showTaskView(.today)
         #expect(await reload(model, until: { shown(model).count == 1 }))
         model.toggle(try #require(model.sections.first?.rows.first))
-        #expect(buffer.text == "- [ ] water @\(try day(1)) every day\n- [x] water @\(due) every day done:\(due)\n")
+        let expected = "- [ ] water @\(try day(1)) every day\n- [x] water @\(due) every day done:\(due)\n"
+        #expect(await eventually { (try? read(session, "A.md")) == expected })
     }
 }

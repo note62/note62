@@ -1,14 +1,31 @@
 import Foundation
 import VaultKit
 
-/// A place in a note: the note and the 0-based line the caret was on (0 = the top).
+/// A view that a tab shows instead of a note.
+public enum ViewTarget: Codable, Hashable, Sendable {
+    /// A view of tasks (Today, Overdue, a tag…).
+    case tasks(TaskViewKind)
+    /// A saved view of the vault, by name (NFC).
+    case saved(String)
+    /// A view that is not saved yet; it does not outlive the session.
+    case draft(UUID)
+}
+
+/// A place in a note: the note and the 0-based line the caret was on (0 = the top). The place of a tab that
+/// shows a view has a `view` and no path.
 public struct NoteLocation: Codable, Hashable, Sendable {
     public var path: String
     public var line: Int
+    public var view: ViewTarget?
 
-    public init(path: String, line: Int = 0) {
+    public init(path: String, line: Int = 0, view: ViewTarget? = nil) {
         self.path = path
         self.line = max(0, line)
+        self.view = view
+    }
+
+    init(view: ViewTarget) {
+        self.init(path: "", view: view)
     }
 }
 
@@ -33,7 +50,7 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
 
     /// The note was opened in this tab (a click in the sidebar, a link, quick open).
     public mutating func visit(_ path: String, line: Int = 0) {
-        if let current, VaultPath.normalized(current.path) == VaultPath.normalized(path) {
+        if let current, current.view == nil, VaultPath.normalized(current.path) == VaultPath.normalized(path) {
             if line > 0 { entries[index].line = line }
             return
         }
@@ -43,22 +60,40 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
         index = entries.count - 1
     }
 
+    /// A view was opened in this tab. Showing the same view only keeps the entry.
+    public mutating func visit(view: ViewTarget) {
+        if current?.view == view { return }
+        entries.removeSubrange((index + 1)...)
+        entries.append(NoteLocation(view: view))
+        if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
+        index = entries.count - 1
+    }
+
+    /// The view of the current entry is another one now (a new view was saved under a name).
+    public mutating func setCurrentView(_ view: ViewTarget) {
+        guard entries.indices.contains(index), entries[index].view != nil else { return }
+        entries[index].view = view
+    }
+
     /// A note was renamed (locked or unlocked): its entries point to the new path.
     public mutating func replacePath(_ old: String, with new: String) {
         let key = VaultPath.normalized(old)
-        for position in entries.indices where VaultPath.normalized(entries[position].path) == key {
+        for position in entries.indices
+        where entries[position].view == nil && VaultPath.normalized(entries[position].path) == key {
             entries[position].path = new
         }
     }
 
     /// Notes or folders were moved: every entry gets the path `transform` gives for it.
     mutating func remapPaths(_ transform: (String) -> String) {
-        for position in entries.indices { entries[position].path = transform(entries[position].path) }
+        for position in entries.indices where entries[position].view == nil {
+            entries[position].path = transform(entries[position].path)
+        }
     }
 
     /// Remembers where the caret is in the current note, before the tab leaves it.
     public mutating func updateCurrentLine(_ line: Int) {
-        guard entries.indices.contains(index) else { return }
+        guard entries.indices.contains(index), entries[index].view == nil else { return }
         entries[index].line = max(0, line)
     }
 
@@ -67,7 +102,7 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
     public mutating func back(exists: (String) -> Bool = { _ in true }) -> NoteLocation? {
         var candidate = index - 1
         while candidate >= 0 {
-            if exists(entries[candidate].path) {
+            if has(entries[candidate], exists) {
                 index = candidate
                 return entries[candidate]
             }
@@ -81,7 +116,7 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
     public mutating func forward(exists: (String) -> Bool = { _ in true }) -> NoteLocation? {
         var candidate = index + 1
         while candidate < entries.count {
-            if exists(entries[candidate].path) {
+            if has(entries[candidate], exists) {
                 index = candidate
                 return entries[candidate]
             }
@@ -90,16 +125,30 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
         return nil
     }
 
+    /// A view is always there (a saved view that is gone shows nothing); a note has to exist.
+    private func has(_ entry: NoteLocation, _ exists: (String) -> Bool) -> Bool {
+        entry.view != nil || exists(entry.path)
+    }
+
+    /// Whether a restored entry stays: a view that was not saved is gone with its session.
+    private static func keeps(_ entry: NoteLocation, _ exists: (String) -> Bool) -> Bool {
+        switch entry.view {
+        case .draft: false
+        case .some: true
+        case nil: exists(entry.path)
+        }
+    }
+
     /// Whether `back(exists:)` would find a note.
     public func canGoBack(exists: (String) -> Bool) -> Bool {
         guard index > 0 else { return false }
-        return entries[..<index].contains { exists($0.path) }
+        return entries[..<index].contains { has($0, exists) }
     }
 
     /// Whether `forward(exists:)` would find a note.
     public func canGoForward(exists: (String) -> Bool) -> Bool {
         guard index >= 0, index < entries.count - 1 else { return false }
-        return entries[(index + 1)...].contains { exists($0.path) }
+        return entries[(index + 1)...].contains { has($0, exists) }
     }
 
     /// Drops the entries of notes that do not exist (restoring after a start); the current entry becomes the
@@ -107,7 +156,7 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
     mutating func prune(exists: (String) -> Bool) {
         var kept: [NoteLocation] = []
         var newIndex = -1
-        for (offset, entry) in entries.enumerated() where exists(entry.path) {
+        for (offset, entry) in entries.enumerated() where Self.keeps(entry, exists) {
             kept.append(entry)
             if offset <= index { newIndex = kept.count - 1 }
         }
@@ -127,5 +176,11 @@ public struct NoteTab: Identifiable, Codable, Equatable, Sendable {
     }
 
     /// The note the tab shows (`nil` for an empty tab).
-    public var path: String? { history.current?.path }
+    public var path: String? {
+        guard let current = history.current, current.view == nil else { return nil }
+        return current.path
+    }
+
+    /// The view the tab shows (`nil` for a note or an empty tab).
+    public var view: ViewTarget? { history.current?.view }
 }

@@ -6,7 +6,7 @@ import VaultKit
 import ViewsKit
 
 /// The fixed views of tasks shown in the middle column (docs/07, "Pohledy"): the ones of the sidebar.
-public enum TaskViewKind: Hashable, Sendable {
+public enum TaskViewKind: Hashable, Codable, Sendable {
     case today
     case overdue
     case upcoming
@@ -228,6 +228,13 @@ public final class TaskViewModel {
 
     /// How many tasks the view shows (after the filters).
     public var count: Int { sections.reduce(0) { $0 + $1.rows.count } }
+
+    /// The number in the header. It is the number of the sidebar badge (docs/09): the Today view shows the
+    /// overdue tasks too, but the badge and the header count only the tasks due today.
+    public var headerCount: Int {
+        guard kind == .today else { return count }
+        return sections.filter { $0.kind == .today }.reduce(0) { $0 + $1.rows.count }
+    }
 
     /// Whether a filter is on.
     public var isFiltered: Bool { folder != nil || tagFilter != nil || priority != nil }
