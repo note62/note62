@@ -41,10 +41,11 @@ struct RootView: View {
         }
         // The Settings window shows the synchronization of the vault that was opened last.
         .onChange(of: model.session?.vault.id, initial: true) { old, _ in
-            if let service = model.session?.sync {
-                activeSync.service = service
+            if let session = model.session, session.sync != nil {
+                activeSync.show(session)
             } else if activeSync.service?.vault.id == old {
                 activeSync.service = nil
+                activeSync.session = nil
             }
         }
         .focusedSceneValue(\.appModel, model)

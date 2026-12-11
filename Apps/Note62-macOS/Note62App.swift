@@ -25,7 +25,13 @@ struct Note62App: App {
                 .environment(activeSync)
         }
         .defaultSize(width: 1100, height: 700)
-        .commands { Note62Commands(appearance: appearance) }
+        .commands { Note62Commands(appearance: appearance, activeSync: activeSync) }
+        Window("Sync Conflicts", id: WindowID.conflicts) {
+            ConflictsWindowView()
+                .environment(appearance)
+                .environment(activeSync)
+        }
+        .defaultSize(width: 1020, height: 640)
         Settings {
             SettingsView()
                 .environment(appearance)
@@ -36,4 +42,5 @@ struct Note62App: App {
 
 enum WindowID {
     static let main = "main"
+    static let conflicts = "conflicts"
 }

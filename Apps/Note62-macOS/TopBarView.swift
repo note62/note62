@@ -37,7 +37,7 @@ struct TopBarView: View {
             Spacer(minLength: 8)
             ViewModeSwitch(mode: $viewMode)
                 .disabled(session.openNote == nil)
-            SyncPill(service: session.sync)
+            SyncPill(session: session)
             AgentButton(isOn: agentPanelVisible && inspectorTab == .agent) {
                 InspectorTab.agent.toggle(visible: $agentPanelVisible, current: $inspectorTab)
             }

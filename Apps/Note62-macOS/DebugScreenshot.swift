@@ -48,6 +48,11 @@ enum DebugScreenshot {
             captureSettingsWindow(to: "\(prefix)-settings.png")
             try? await Task.sleep(for: .seconds(5))
             await capture(to: "\(prefix)-2.png")
+            if DebugSync.conflicts {
+                // The conflict window opens after the conflicts were made (see `DebugSync`).
+                try? await Task.sleep(for: .seconds(18))
+                captureWindow(identifierContaining: "conflicts", to: "\(prefix)-conflicts.png")
+            }
             NSApp.terminate(nil)
         }
     }
@@ -166,6 +171,18 @@ enum DebugScreenshot {
             NSGraphicsContext.restoreGraphicsState()
         }
         NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// A window of a scene with this identifier (when it is open) in a file of its own.
+    private static func captureWindow(identifierContaining part: String, to path: String) {
+        guard
+            let window = NSApp.windows.first(where: {
+                $0.isVisible && ($0.identifier?.rawValue.contains(part) ?? false)
+            }),
+            let view = window.contentView?.superview, let image = snapshot(view, background: .windowBackgroundColor),
+            let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff)
+        else { return }
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 
