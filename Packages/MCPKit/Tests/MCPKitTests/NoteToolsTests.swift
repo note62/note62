@@ -146,7 +146,8 @@ struct NoteToolsTests {
         let result = await env.call("read_note", ["path": "huge.md", "max_characters": 100])
         #expect(result.data?["text"]?.stringValue?.count == 100)
         #expect(result.data?["lastLineCut"] == true)
-        #expect(result.data?["nextStartLine"] == 2)
+        #expect(result.data?["nextStartLine"] == 1)
+        #expect(result.data?["nextStartCharacter"] == 101)
     }
 
     @Test func readNormalizesLineEndings() async throws {

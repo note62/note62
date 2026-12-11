@@ -45,7 +45,14 @@ var arguments = CommandLine.arguments.dropFirst()
 while let argument = arguments.popFirst() {
     switch argument {
     case "--vault": vaultPath = value(of: "--vault")
-    case "--exclude": excluded.append(value(of: "--exclude"))
+    case "--exclude":
+        do {
+            excluded.append(try NoteAccess.validatedExclusion(value(of: "--exclude")))
+        } catch let error as ToolError {
+            fail(error.message)
+        } catch {
+            fail("\(error)")
+        }
     case "--index-dir":
         indexDirectory = URL(fileURLWithPath: value(of: "--index-dir"), isDirectory: true)
     case "--no-sync": sync = false

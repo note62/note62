@@ -68,7 +68,7 @@ private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: 
             try Task.checkCancellation()
             let hits = try await configuration.index.search(
                 query, limit: batch, offset: position, folder: folder.isEmpty ? nil : folder)
-            for hit in hits where access.canList(hit.note.path) {
+            for hit in hits where access.canReveal(hit.note.path) {
                 if skipped < paging.offset {
                     skipped += 1
                 } else if page.count < paging.limit {
@@ -124,10 +124,12 @@ private func backlinksTool(_ configuration: NoteToolsConfiguration, _ access: No
         let path = try access.notePath(try arguments.requiredString("path"))
         let paging = try Paging(arguments, configuration: configuration)
         if NoteAccess.isLocked(path) && !access.isHidden(path) { throw ToolError(lockedMessage) }
-        guard !access.isHidden(path), let note = try await configuration.index.note(atPath: path) else {
+        guard !access.isHidden(path), let note = try await configuration.index.note(atPath: path),
+            access.canReveal(note.path)
+        else {
             throw ToolError("Note not found: \(path)")
         }
-        let links = try await configuration.index.backlinks(to: note.id).filter { access.canList($0.source.path) }
+        let links = try await configuration.index.backlinks(to: note.id).filter { access.canReveal($0.source.path) }
         let (page, next) = paging.slice(links)
         let items = page.map { backlink -> JSONValue in
             var item: [String: JSONValue] = [
@@ -234,7 +236,9 @@ private func listTasksTool(_ configuration: NoteToolsConfiguration, _ access: No
         let groups = try await configuration.index.tasks(query, context: context)
         var rows: [(IndexedTask, String)] = []
         for group in groups {
-            for task in group.tasks where access.canList(task.notePath) { rows.append((task, groupLabel(group.kind))) }
+            for task in group.tasks where access.canReveal(task.notePath) {
+                rows.append((task, groupLabel(group.kind)))
+            }
         }
         let (page, next) = paging.slice(rows)
         return pageResult(

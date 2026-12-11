@@ -13,7 +13,8 @@ func readNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCP
         description:
             "The Markdown text of a note (with its frontmatter), whole or a range of lines or one section under a "
             + "heading. Long notes are cut at 'max_characters'; the result then says where to continue "
-            + "('nextStartLine'). Lines are 1-based. A locked note cannot be read.",
+            + "('nextStartLine', and 'nextStartCharacter' when the cut fell inside a line). Lines and characters "
+            + "are 1-based. A locked note cannot be read.",
         inputSchema: objectSchema(
             [
                 "path": ["type": "string", "description": "Vault-relative path of the note, e.g. 'Projects/Plan.md'."],
@@ -25,6 +26,13 @@ func readNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCP
                 "start_line": ["type": "integer", "minimum": 1, "description": "First line to return (default 1)."],
                 "end_line": [
                     "type": "integer", "minimum": 1, "description": "Last line to return (default: the end).",
+                ],
+                "start_character": [
+                    "type": "integer", "minimum": 1,
+                    "description":
+                        .string(
+                            "With 'start_line': the first character of that line to return (default 1). Use it "
+                                + "with 'nextStartCharacter' to read a line that is longer than 'max_characters'."),
                 ],
                 "max_characters": [
                     "type": "integer", "minimum": 1, "maximum": .int(config.maxNoteCharacters),
@@ -43,7 +51,7 @@ private struct LineRange {
 }
 
 private func readNote(_ arguments: ToolArguments, _ config: Config, _ access: Access) async throws -> ToolOutput {
-    try arguments.requireOnly(["path", "heading", "start_line", "end_line", "max_characters"])
+    try arguments.requireOnly(["path", "heading", "start_line", "end_line", "start_character", "max_characters"])
     let requested = try access.notePath(try arguments.requiredString("path"))
     let heading = try arguments.string("heading")
     let start = try arguments.int("start_line", in: 1...Int.max)
@@ -51,9 +59,11 @@ private func readNote(_ arguments: ToolArguments, _ config: Config, _ access: Ac
     let budget =
         try arguments.int("max_characters", in: 1...config.maxNoteCharacters)
         ?? config.defaultNoteCharacters
-    if heading != nil && (start != nil || end != nil) {
-        throw ToolError("Use either 'heading' or 'start_line'/'end_line', not both.")
+    let startCharacter = try arguments.int("start_character", in: 1...Int.max)
+    if heading != nil && (start != nil || end != nil || startCharacter != nil) {
+        throw ToolError("Use either 'heading' or 'start_line'/'end_line'/'start_character', not both.")
     }
+    if startCharacter != nil && start == nil { throw ToolError("'start_character' needs 'start_line'.") }
     if let start, let end, end < start { throw ToolError("'end_line' must not be before 'start_line'.") }
 
     let notFound = ToolError("Note not found: \(requested)")
@@ -68,19 +78,29 @@ private func readNote(_ arguments: ToolArguments, _ config: Config, _ access: Ac
     try Task.checkCancellation()
     let lines = splitLines(NoteText.normalized(text))
     let range = try lineRange(lines, heading: heading, start: start, end: end)
-    let chunk = takeLines(lines, range, budget: budget)
+    let offset = (startCharacter ?? 1) - 1
+    if !lines.isEmpty, offset > lines[range.first].count {
+        throw ToolError("'start_character' is beyond the end of the line (\(lines[range.first].count) characters).")
+    }
+    let chunk = takeLines(lines, range, budget: budget, byteBudget: config.maxResultBytes, offset: offset)
 
     var result: [String: JSONValue] = [
         "path": .string(path),
         "title": .string(indexed?.title ?? String(VaultPath.name(of: path).dropLast(3))),
         "totalLines": .int(lines.count),
-        "startLine": .int(range.first + 1),
-        "endLine": .int(max(chunk.taken, range.first)),
+        "startLine": .int(lines.isEmpty ? 0 : range.first + 1),
+        "endLine": .int(lines.isEmpty ? 0 : chunk.lastLine),
         "text": .string(chunk.lines.joined(separator: "\n")),
-        "truncated": .bool(chunk.taken < range.last || chunk.cutLine),
+        "truncated": .bool(chunk.taken < range.last || chunk.nextCharacter != nil),
     ]
-    if chunk.taken < range.last { result["nextStartLine"] = .int(chunk.taken + 1) }
-    if chunk.cutLine { result["lastLineCut"] = true }
+    if offset > 0 { result["startCharacter"] = .int(offset + 1) }
+    if let next = chunk.nextCharacter {
+        result["nextStartLine"] = .int(chunk.taken + 1)
+        result["nextStartCharacter"] = .int(next)
+        result["lastLineCut"] = true
+    } else if chunk.taken < range.last {
+        result["nextStartLine"] = .int(chunk.taken + 1)
+    }
     if let title = range.heading { result["heading"] = .string(title) }
     return ToolOutput(.object(result))
 }
@@ -91,7 +111,8 @@ private func lineRange(_ lines: [Substring], heading: String?, start: Int?, end:
         guard let found = section(of: lines, heading: heading) else { throw ToolError("Heading not found: \(heading)") }
         return LineRange(first: found.start, last: found.end, heading: found.title)
     }
-    let first = (start ?? 1) - 1
+    // An empty note has no lines to start at: any start is the (empty) beginning.
+    let first = lines.isEmpty ? 0 : (start ?? 1) - 1
     if !lines.isEmpty && first >= lines.count {
         throw ToolError("'start_line' is beyond the end of the note (\(lines.count) lines).")
     }
@@ -99,30 +120,59 @@ private func lineRange(_ lines: [Substring], heading: String?, start: Int?, end:
 }
 
 private struct Chunk {
-    var lines: [Substring] = []
-    /// The index after the last line taken.
+    var lines: [String] = []
+    /// The index after the last line taken completely.
     var taken: Int
-    var cutLine = false
+    /// The 1-based number of the last line with text in the result (a cut line counts).
+    var lastLine: Int
+    /// When the result ends inside the line at index `taken`: the 1-based character to continue at.
+    var nextCharacter: Int?
 }
 
-/// Takes whole lines while the budget allows; the first line is cut if it alone is longer.
-private func takeLines(_ lines: [Substring], _ range: LineRange, budget: Int) -> Chunk {
-    var chunk = Chunk(taken: range.first)
+/// The bytes a text takes inside a serialized JSON string.
+private func serializedBytes(_ text: some StringProtocol) -> Int {
+    JSONValue.string(String(text)).serializedString().utf8.count - 2
+}
+
+/// Takes whole lines while both budgets allow (`budget` characters, `byteBudget` bytes of serialized text); the
+/// first line is cut if it alone is longer, and the chunk then says where to continue inside it.
+private func takeLines(_ lines: [Substring], _ range: LineRange, budget: Int, byteBudget: Int, offset: Int) -> Chunk {
+    var chunk = Chunk(taken: range.first, lastLine: range.first)
     var used = 0
+    var bytes = 0
     while chunk.taken < range.last {
-        let line = lines[chunk.taken]
-        let cost = line.count + 1
-        if used + cost > budget {
-            if chunk.lines.isEmpty {
-                chunk.lines.append(line.prefix(budget))
-                chunk.cutLine = true
-                chunk.taken += 1
-            }
-            break
+        let start = chunk.taken == range.first ? offset : 0
+        let text = lines[chunk.taken].dropFirst(start)
+        let cost = text.count + 1
+        let size = serializedBytes(text) + 2
+        if used + cost <= budget && bytes + size <= byteBudget {
+            chunk.lines.append(String(text))
+            used += cost
+            bytes += size
+            chunk.taken += 1
+            chunk.lastLine = chunk.taken
+            continue
         }
-        chunk.lines.append(line)
-        used += cost
-        chunk.taken += 1
+        if chunk.lines.isEmpty {
+            var count = 0
+            var characters = 0
+            var cutBytes = 0
+            for character in text {
+                let width = serializedBytes(String(character))
+                if count > 0 && (characters + 1 > budget || cutBytes + width > byteBudget) { break }
+                characters += 1
+                cutBytes += width
+                count += 1
+            }
+            chunk.lines.append(String(text.prefix(count)))
+            chunk.lastLine = chunk.taken + 1
+            if count >= text.count {
+                chunk.taken += 1
+            } else {
+                chunk.nextCharacter = start + count + 1
+            }
+        }
+        break
     }
     return chunk
 }
@@ -328,15 +378,15 @@ private func filteredNotes(_ config: Config, _ access: Access, _ filter: NoteFil
     var notes: [IndexedNote]
     if let tag = filter.tag {
         notes = try await config.index.notes(taggedWith: tag)
-        if !folder.isEmpty { notes = notes.filter { VaultPath.isDescendant($0.path, of: folder) } }
+        if !folder.isEmpty { notes = notes.filter { NoteAccess.isInFolder($0.path, folder) } }
     } else {
         notes = try await config.index.notes(inFolder: folder.isEmpty ? nil : folder)
     }
     notes = notes.filter { note in
-        guard access.canList(note.path) else { return false }
+        guard access.canReveal(note.path) else { return false }
         if !recursive {
-            let parent = VaultPath.normalized(VaultPath.parent(of: note.path))
-            guard parent == VaultPath.normalized(folder) else { return false }
+            let parent = NoteAccess.key(VaultPath.parent(of: note.path))
+            guard parent == NoteAccess.key(folder) else { return false }
         }
         if let key { return frontmatterMatches(note.frontmatterJSON, key: key, value: value) }
         return true

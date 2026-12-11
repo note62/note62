@@ -162,4 +162,127 @@ struct ReviewFixTests {
         let answers = output.fileHandleForReading.readDataToEndOfFile().split(separator: 0x0A)
         #expect(answers.count == 500)
     }
+
+    // MARK: Third round
+
+    private func lockOnDisk(_ env: Env, _ path: String) throws {
+        let url = env.root.appendingPathComponent(path)
+        try FileManager.default.moveItem(at: url, to: URL(fileURLWithPath: url.path + ".n62lock"))
+    }
+
+    @Test func aNoteLockedSinceIndexingIsNeverQuotedFromTheIndex() async throws {
+        let env = try await Env()
+        try env.write("Tgt.md", "# Tgt\ntarget text\n")
+        try env.write("Lk.md", "# Tajny titul\nzzsnippetword [[Tgt]]\n- [ ] zzsecrettask #zztag\n")
+        try await env.sync()
+        #expect((await env.call("search_notes", ["query": "zzsnippetword"])).paths == ["Lk.md"])
+        #expect((await env.call("get_backlinks", ["path": "Tgt.md"])).paths == ["Lk.md"])
+        #expect((await env.call("list_tasks", ["view": "no-date", "limit": 100])).text.contains("zzsecrettask"))
+        #expect((await env.call("list_notes", ["tag": "zztag"])).paths == ["Lk.md"])
+
+        try lockOnDisk(env, "Lk.md")  // the index is not synced yet
+        let search = await env.call("search_notes", ["query": "zzsnippetword"])
+        #expect(search.paths.isEmpty && !search.text.contains("zzsnippetword"))
+        #expect((await env.call("get_backlinks", ["path": "Tgt.md"])).items.isEmpty)
+        let tasks = await env.call("list_tasks", ["view": "no-date", "limit": 100])
+        #expect(!tasks.text.contains("zzsecrettask"))
+        #expect(!(await env.call("list_notes", ["tag": "zztag"])).text.contains("Tajny"))
+        #expect((await env.call("read_note", ["path": "Lk.md"])).isError)
+
+        // A deleted note is not quoted either.
+        try env.write("Gone.md", "# Gone\nzzgoneword\n")
+        try await env.sync()
+        try FileManager.default.removeItem(at: env.root.appendingPathComponent("Gone.md"))
+        #expect((await env.call("search_notes", ["query": "zzgoneword"])).paths.isEmpty)
+    }
+
+    @Test func aLongLineCanBeReadToTheEnd() async throws {
+        let env = try await Env()
+        let long = String(repeating: "abcdefghij", count: 35)  // 350 characters
+        try env.write("long.md", "\(long)\nshort\n")
+        var collected = ""
+        var line = 1
+        var character = 1
+        for _ in 0..<20 {
+            let result = await env.call(
+                "read_note",
+                [
+                    "path": "long.md", "start_line": .int(line), "start_character": .int(character),
+                    "max_characters": 100,
+                ])
+            #expect(!result.isError)
+            let part = result.data?["text"]?.stringValue ?? ""
+            let nextLine = result.data?["nextStartLine"]?.intValue
+            collected += part + (nextLine == line ? "" : "\n")
+            guard let nextLine else { break }
+            line = nextLine
+            character = result.data?["nextStartCharacter"]?.intValue ?? 1
+        }
+        #expect(collected == "\(long)\nshort\n")
+        #expect(await env.call("read_note", ["path": "long.md", "start_character": 3]).isError)
+        #expect(await env.call("read_note", ["path": "long.md", "start_line": 1, "start_character": 999]).isError)
+    }
+
+    @Test func theTextIsCutByBytesNotOnlyByCharacters() async throws {
+        let env = try await Env()
+        try env.write("wide.md", String(repeating: "žlutý kůň ", count: 12_000))
+        let result = await env.call("read_note", ["path": "wide.md", "max_characters": 100_000])
+        #expect(!result.isError)
+        #expect(result.data?["nextStartCharacter"] != nil)
+        let size = result.data?.serializedString().utf8.count ?? .max
+        #expect(size <= MCPLimits().maxToolOutputBytes)
+        // Many short lines are cut by bytes too and can be continued.
+        try env.write("lines.md", (0..<30_000).map { "řádek č. \($0)" }.joined(separator: "\n"))
+        let lines = await env.call("read_note", ["path": "lines.md", "max_characters": 100_000])
+        #expect(!lines.isError && lines.data?["nextStartLine"] != nil)
+    }
+
+    @Test func anEmptyNoteHasAConsistentRange() async throws {
+        let env = try await Env()
+        try env.write("empty.md", "")
+        for arguments: [String: JSONValue] in [["path": "empty.md"], ["path": "empty.md", "start_line": 5]] {
+            let result = await env.call("read_note", arguments)
+            #expect(!result.isError)
+            #expect(result.data?["startLine"] == 0 && result.data?["endLine"] == 0)
+            #expect(result.data?["text"] == "")
+        }
+    }
+
+    @Test func hugeNumbersAndBlankLinesDoNotBreakTheProtocol() async throws {
+        let env = try await Env()
+        let server = env.server
+        let huge = await server.handle(
+            line: Data(
+                (#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"search_notes","#
+                    + #""arguments":{"query":"a","limit":1e400},"_meta":{"#
+                    + #""io.modelcontextprotocol/protocolVersion":"2026-07-28","#
+                    + #""io.modelcontextprotocol/clientCapabilities":{}}}}"#).utf8))
+        let parsed = parse(huge)
+        #expect(parsed?["id"] == 7)
+        #expect(parsed?["result"]?["isError"] == true)
+        #expect(parsed?["error"] == nil)
+        for blank in ["", "\r", "  \t "] {
+            #expect(await server.handle(line: Data(blank.utf8)) == nil)
+        }
+    }
+
+    @Test func excludedFolderArgumentsAreValidated() throws {
+        #expect(try NoteAccess.validatedExclusion("Private/Sub/") == "Private/Sub")
+        for bad in ["..", "a/../b", "/etc", "", "/", ".", "a/./b"] {
+            #expect(throws: ToolError.self) { try NoteAccess.validatedExclusion(bad) }
+        }
+    }
+
+    @Test func tagAndFolderFilterMatchesTheFolderLikeWithoutATag() async throws {
+        let env = try await Env()
+        try env.write("Proj/A.md", "# A\n#zzcase\n")
+        try await env.sync()
+        // The index finds the folder whatever the case; the tag filter must do the same.
+        #expect((await env.call("list_notes", ["folder": "Proj", "tag": "zzcase"])).paths == ["Proj/A.md"])
+        #expect((await env.call("list_notes", ["folder": "proj", "tag": "zzcase"])).paths == ["Proj/A.md"])
+        #expect(
+            (await env.call("list_notes", ["folder": "PROJ", "tag": "zzcase", "recursive": false])).paths == [
+                "Proj/A.md"
+            ])
+    }
 }

@@ -16,6 +16,9 @@ public struct NoteToolsConfiguration: Sendable {
     public var maxNoteCharacters = 100_000
     /// Files above this size are not read at all.
     public var maxFileBytes = 8 * 1_048_576
+    /// The text of one `read_note` result is cut so that its serialized form stays below this many bytes (the
+    /// default leaves room for the other fields below the 256 KiB result limit of the server).
+    public var maxResultBytes = MCPLimits().maxToolOutputBytes - 8_192
     /// A search snippet is cut to this many characters.
     public var maxSnippetCharacters = 300
     /// The current time, for the "today" of the task views.
@@ -36,7 +39,7 @@ public struct NoteToolsConfiguration: Sendable {
 /// the folders excluded from agents. Locked notes (`*.md.n62lock`) are listed by name only, as docs/16 wants
 /// ("Název souboru zůstává viditelný"), their content is never read, and every tool that would need it says
 /// the note is locked. Locked notes are not in the index, so search, backlinks and tasks never contain them.
-struct NoteAccess: Sendable {
+public struct NoteAccess: Sendable {
     let vault: Vault
     let excluded: [String]
 
@@ -72,6 +75,37 @@ struct NoteAccess: Sendable {
     /// A note that may appear in results.
     func canList(_ path: String) -> Bool {
         !isHidden(path)
+    }
+
+    /// A note whose indexed content (title, snippet, task text, link) may be returned. The index can be behind
+    /// the disk, so this looks at the disk: the note must still exist as a plain file, must not have been locked
+    /// since (`X.md` replaced by `X.md.n62lock`) and must not carry a locked payload.
+    func canReveal(_ path: String) -> Bool {
+        guard canList(path), !Self.isLocked(path), let url = try? vault.url(for: path) else { return false }
+        guard let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType,
+            type == .typeRegular
+        else { return false }
+        if let lock = try? vault.url(for: path + ".n62lock") {
+            if (try? FileManager.default.attributesOfItem(atPath: lock.path)) != nil { return false }
+        }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        let head = (try? handle.read(upToCount: 8)) ?? Data()
+        return head != Data("N62LOCK ".utf8)
+    }
+
+    /// True when `path` is `folder` or below it, compared like the exclusions (case and Unicode spelling aside).
+    static func isInFolder(_ path: String, _ folder: String) -> Bool {
+        VaultPath.isDescendant(key(path), of: key(folder))
+    }
+
+    /// The folder of an exclusion given on a command line: a plain vault-relative path without `.` or `..`.
+    public static func validatedExclusion(_ argument: String) throws -> String {
+        let parts = VaultPath.components(argument)
+        if argument.hasPrefix("/") || parts.isEmpty || parts.contains(".") || parts.contains("..") {
+            throw ToolError("Invalid excluded folder '\(argument)': use a vault-relative folder without '.' or '..'.")
+        }
+        return parts.joined(separator: "/")
     }
 
     /// Normalizes a folder argument: no leading or trailing slashes, no `.` or `..`. The empty string is the root.

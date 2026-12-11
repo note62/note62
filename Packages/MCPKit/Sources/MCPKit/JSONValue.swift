@@ -83,8 +83,62 @@ public enum JSONValue: Sendable, Hashable, Codable {
     }
 
     /// Parses a JSON document, `nil` for anything that is not valid JSON.
+    ///
+    /// A number outside the range of `Double` (`1e400`) is valid JSON; it is read as the largest finite value of
+    /// that sign, so the message still parses and a tool rejects the argument by its own range check.
     public static func parse(_ data: Data) -> JSONValue? {
-        try? JSONDecoder().decode(JSONValue.self, from: data)
+        let decoder = JSONDecoder()
+        if let value = try? decoder.decode(JSONValue.self, from: data) { return value }
+        guard let clamped = clampingHugeNumbers(data) else { return nil }
+        return try? decoder.decode(JSONValue.self, from: clamped)
+    }
+
+    /// The input with every number token that overflows `Double` replaced; nil when there is none.
+    private static func clampingHugeNumbers(_ data: Data) -> Data? {
+        var output = Data()
+        output.reserveCapacity(data.count)
+        var changed = false
+        var inString = false
+        var escaped = false
+        let bytes = Array(data)
+        var index = 0
+        func isNumberByte(_ byte: UInt8) -> Bool {
+            (0x30...0x39).contains(byte) || byte == 0x2B || byte == 0x2D || byte == 0x2E || byte == 0x65 || byte == 0x45
+        }
+        while index < bytes.count {
+            let byte = bytes[index]
+            if inString {
+                if escaped {
+                    escaped = false
+                } else if byte == 0x5C {
+                    escaped = true
+                } else if byte == 0x22 {
+                    inString = false
+                }
+                output.append(byte)
+                index += 1
+            } else if byte == 0x22 {
+                inString = true
+                output.append(byte)
+                index += 1
+            } else if isNumberByte(byte) {
+                var end = index
+                while end < bytes.count, isNumberByte(bytes[end]) { end += 1 }
+                let token = String(bytes: bytes[index..<end], encoding: .utf8) ?? ""
+                if let number = Double(token), number.isInfinite {
+                    output.append(
+                        contentsOf: Array((number < 0 ? "-1.7976931348623157e308" : "1.7976931348623157e308").utf8))
+                    changed = true
+                } else {
+                    output.append(contentsOf: bytes[index..<end])
+                }
+                index = end
+            } else {
+                output.append(byte)
+                index += 1
+            }
+        }
+        return changed ? output : nil
     }
 }
 

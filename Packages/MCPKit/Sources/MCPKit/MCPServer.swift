@@ -79,6 +79,8 @@ public actor MCPServer {
     /// Parses one message and starts handling it. It returns without waiting for a tool, but the request is
     /// registered when it returns, in the order of the input.
     public func accept(line: Data) -> Pending {
+        // An empty or whitespace-only line (a `\r` left by a CRLF client) is not a message.
+        if line.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D || $0 == 0x0A }) { return .none }
         guard let json = JSONValue.parse(line) else {
             return .response(Self.errorMessage(nil, RPCError(code: RPCErrorCode.parseError, message: "Parse error.")))
         }
