@@ -21,15 +21,23 @@ enum LinkTarget {
         return parts.isEmpty ? nil : parts.joined(separator: "/")
     }
 
+    /// A wikilink or an embed with `.` or `..` in its path (`[[../B]]`) is relative to the folder of the note, like
+    /// a Markdown link; one without them is a path from the root of the vault (docs/02).
+    static func isRelative(_ link: ParsedLink) -> Bool {
+        guard link.kind == .wikilink || link.kind == .embed else { return false }
+        return VaultPath.components(link.target).contains { $0 == "." || $0 == ".." }
+    }
+
     /// `(targetKey, nameKey)` of a link: the folded path or reference and the folded last component. Notes are
     /// compared without `.md`, files with their extension.
     static func keys(_ link: ParsedLink, fromPath: String) -> (target: String, name: String) {
         if link.target.isEmpty { return ("", "") }
         let reference: String
         switch link.kind {
-        case .wikilink, .embed:
+        case .wikilink where !isRelative(link), .embed where !isRelative(link):
             reference = link.target
-        case .markdown, .image:
+        case .wikilink, .embed, .markdown, .image:
+            // Leaving the vault with `..` is a link to nothing.
             guard let resolved = resolvedPath(raw: link.target, fromPath: fromPath) else { return ("", "") }
             reference = resolved
         }
@@ -80,12 +88,17 @@ final class LinkResolver {
         if link.raw.isEmpty { return ResolvedLink(note: link.fromNote) }  // `[[#Heading]]`
         guard !link.nameKey.isEmpty else { return ResolvedLink() }
         let explicitPath: String?
+        let relative = VaultPath.components(link.raw).contains { $0 == "." || $0 == ".." }
+        let isPathMatch: Bool
         switch link.kind {
-        case .wikilink, .embed: explicitPath = link.raw.contains("/") ? link.raw : nil
-        case .markdown, .image: explicitPath = LinkTarget.resolvedPath(raw: link.raw, fromPath: link.fromPath)
+        case .wikilink where !relative, .embed where !relative:
+            explicitPath = link.raw.contains("/") ? link.raw : nil
+            isPathMatch = false
+        case .wikilink, .embed, .markdown, .image:
+            explicitPath = LinkTarget.resolvedPath(raw: link.raw, fromPath: link.fromPath)
+            isPathMatch = true
         }
         let fromFolder = VaultPath.components(VaultPath.parent(of: link.fromPath))
-        let isPathMatch = link.kind == .markdown || link.kind == .image
         if link.toNote {
             var found = try notes(named: link.nameKey)
             found = Self.filterByPath(found, key: link.targetKey, reference: explicitPath, exactOnly: isPathMatch)

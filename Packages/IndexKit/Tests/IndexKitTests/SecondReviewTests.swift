@@ -119,6 +119,62 @@ struct SecondReviewTests {
         #expect(try await index.backlinks(to: plain.id).count == 1)
     }
 
+    // MARK: Third round
+
+    @Test func aTaskThatOpensACommentIsEditedOutsideTheComment() async throws {
+        let text = "- [ ] visible %% comment\nmore\n%%\n- [ ] plain %% closed %% tail\n- [ ] other\n"
+        try await write("a.md", text)
+        let note = try #require(await index.note(atPath: "a.md"))
+        let stored = try await index.tasks(inNote: note.id)
+        let truth = TaskItem.parseAll(in: text)
+        #expect(stored.count == truth.count)
+        for (indexed, expected) in zip(stored, truth) {
+            for edit in [
+                { (task: inout TaskItem) in task.setPriority(.high) },
+                { (task: inout TaskItem) in task.setDue(TaskDue(date: TaskDate(year: 2026, month: 12, day: 1)!)) },
+                { (task: inout TaskItem) in task.setDone(TaskDate(year: 2026, month: 12, day: 1)) },
+            ] as [(inout TaskItem) -> Void] {
+                var left = indexed.task
+                var right = expected
+                edit(&left)
+                edit(&right)
+                #expect(left.source == right.source, "line \(indexed.line)")
+            }
+        }
+        var first = stored[0].task
+        first.setPriority(.high)
+        #expect(first.source.hasSuffix("%% comment") || first.source.contains("!!! %% comment"))
+        #expect(!first.source.contains("comment !!!"))
+    }
+
+    @Test func relativeWikilinksAreResolvedAgainstTheFolderOfTheNote() async throws {
+        try env.write("B.md", "# Kořen\n")
+        try env.write("Notes/B.md", "# Vedle\n")
+        try env.write("Other/B.md", "# Jiná\n")
+        try env.writeData("img.png", Data([1]))
+        try env.write(
+            "Notes/a.md",
+            "[[../B]] [[./B]] [[../../B]] [[../Other/B]] [[Other/../B]] ![[../img.png]] ![[../../img.png]] [[B]] [[./Nove/C]]\n"
+        )
+        try await indexer.sync()
+        let source = try #require(await index.note(atPath: "Notes/a.md"))
+        let root = try #require(await index.note(atPath: "B.md"))
+        let beside = try #require(await index.note(atPath: "Notes/B.md"))
+        let other = try #require(await index.note(atPath: "Other/B.md"))
+        let links = try await index.links(fromNote: source.id)
+        #expect(
+            links.map(\.resolution) == [
+                .note(root.id), .note(beside.id), .unresolved, .note(other.id), .note(beside.id),
+                .attachment("img.png"), .unresolved, .note(beside.id), .unresolved,
+            ])
+        #expect(try await index.backlinks(to: root.id).count == 1)
+        // the target appears later: the link is resolved again
+        try env.write("Notes/Nove/C.md", "# Vnořená\n")
+        try await indexer.apply([.changed("Notes/Nove/C.md")])
+        let nested = try #require(await index.note(atPath: "Notes/Nove/C.md"))
+        #expect(try await index.links(fromNote: source.id).map(\.resolution)[8] == .note(nested.id))
+    }
+
     @Test func valuesOfMarkdownKitAndTasksKitAreStoredAsTheyAre() async throws {
         let text =
             "---\ntags: [Cafe\u{301}]\n---\n# Cafe\u{301} nadpis\n\n- [ ] U\u{301}kol cafe\u{301} #Cafe\u{301}\n"
