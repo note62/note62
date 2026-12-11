@@ -133,6 +133,22 @@ struct ProposalTests {
         #expect(await env.proposals.proposal(id: proposal.id)?.status == .conflicted)
     }
 
+    @Test func editDoesNotOverwriteAChangeMadeBetweenTheCheckAndTheWrite() async throws {
+        let env = try await Env(files: ["Plan.md": "one\ntwo\n"])
+        let proposal = try #require(
+            await env.call("propose_edit", ["path": "Plan.md", "old_text": "two", "new_text": "2", "summary": "s"])
+                .proposal)
+        let root = env.root
+        // The user saves the note after the approval was checked, before the replacement.
+        await env.proposals.setBeforeWrite { try? Env.write(root, "Plan.md", "one\ntwo\ntyped meanwhile\n") }
+
+        await #expect(throws: ProposalError.conflict("Plan.md")) { try await env.proposals.approve(id: proposal.id) }
+
+        #expect(try env.read("Plan.md") == "one\ntwo\ntyped meanwhile\n")
+        #expect(await env.proposals.proposal(id: proposal.id)?.status == .conflicted)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: env.root.path).sorted() == [".note62", "Plan.md"])
+    }
+
     @Test func createNoteIsNotPublishedOverALockedNoteOfThatName() async throws {
         let env = try await Env(files: ["Sealed.md.n62lock": "N62LOCK 1\n{}\nAAAA\n"])
         let proposal = try #require(
