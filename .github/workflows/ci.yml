@@ -146,3 +146,46 @@ jobs:
         run: |
           docker logs apache 2>&1 | tail -50
           docker logs rclone 2>&1 | tail -50
+
+  s3:
+    name: S3 (integration)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # MinIO is started with `docker run` (a service container cannot take the `server /data` command). The
+      # image is pinned: MinIO stopped publishing new community images, so `latest` would not move anyway. The
+      # keys are made up for this run and masked in the log; nothing of them is stored.
+      - name: Start MinIO
+        run: |
+          set -e
+          ACCESS_KEY="note62$(openssl rand -hex 6)"
+          SECRET_KEY="$(openssl rand -hex 20)"
+          echo "::add-mask::$ACCESS_KEY"
+          echo "::add-mask::$SECRET_KEY"
+          echo "SYNCKIT_S3_ACCESS_KEY=$ACCESS_KEY" >> "$GITHUB_ENV"
+          echo "SYNCKIT_S3_SECRET_KEY=$SECRET_KEY" >> "$GITHUB_ENV"
+          MINIO_ROOT_USER="$ACCESS_KEY" MINIO_ROOT_PASSWORD="$SECRET_KEY" \
+            docker run -d --name minio -p 9000:9000 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD \
+            docker.io/minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9000/minio/health/ready || true)
+            [ "$code" = "200" ] && break
+            sleep 1
+          done
+          echo "MinIO ready: $code"
+          [ "$code" = "200" ]
+
+      - name: Tests against MinIO
+        run: |
+          docker run --rm --network host -v "$PWD:/work" -w /work \
+            -e SYNCKIT_S3_ENDPOINT=http://localhost:9000 -e SYNCKIT_S3_BUCKET=note62-it \
+            -e SYNCKIT_S3_REGION=us-east-1 -e SYNCKIT_S3_ACCESS_KEY -e SYNCKIT_S3_SECRET_KEY \
+            -e SYNCKIT_S3_FUZZ_SEEDS=4 -e SYNCKIT_S3_FUZZ_STEPS=40 \
+            docker.io/library/swift:6.0-noble \
+            swift test --package-path Packages/SyncKit --filter S3IntegrationTests
+
+      - name: Server log
+        if: failure()
+        run: docker logs minio 2>&1 | tail -50

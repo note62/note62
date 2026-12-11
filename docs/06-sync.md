@@ -87,9 +87,18 @@ WebDAV je hlavní a první implementovaný způsob synchronizace. Funguje s bě�
 
 ### S3 (AWS S3, MinIO a další S3-kompatibilní služby)
 
-- Nastavení: endpoint, region, bucket, prefix, access key + secret (Keychain).
-- `ListObjectsV2` s prefixem, ETag. Podmíněné `PutObject` s `If-Match` / `If-None-Match` (AWS S3 je podporuje od 2024; u ostatních služeb ověřit, bez podpory se adaptér vrátí ke kontrole ETagu před zápisem).
-- Podpis AWS SigV4 vlastní implementací (malá, bez AWS SDK).
+Implementace: `S3Adapter` v `SyncKit` (`Sources/SyncKit/S3/`). HTTP přes `URLSession` (na Linuxu `FoundationNetworking`) za stejným protokolem `WebDAVTransport` jako WebDAV, XML přes `XMLParser`, podpis AWS Signature V4 vlastní implementací (`SigV4`) nad HMAC-SHA256 z CryptoKitu / swift-crypto (jako `ContentHash`). Bez AWS SDK a bez nové závislosti. Podpis je otestovaný oficiálními vektory z dokumentace AWS (`SigV4Tests`). Přihlašovací údaje (access key, secret, případně session token) přes `S3CredentialProvider` stejně jako u WebDAV: dotaz před každým požadavkem, Keychain je na straně aplikace, tajemství se nikdy nevypisují do popisů, logů ani chybových zpráv (chyba nese jen kód S3 a stavový kód, nikdy tělo odpovědi). Výsledek capability probe (`S3ServerProfile`, JSON) se ukládá u účtu.
+
+- Nastavení: endpoint, region, bucket, prefix vaultu v bucketu, access key + secret (Keychain), adresování path-style (`https://endpoint/bucket/klíč`, MinIO a většina vlastních serverů) nebo virtual-host (`https://bucket.endpoint/klíč`, AWS). Vlastní endpoint umožňuje MinIO, Cloudflare R2 (`region: auto`), Backblaze B2 a další.
+- Výpis: `ListObjectsV2` s prefixem `<prefix>/` (lomítko na konci, aby sourozenecká složka `vault2/` nepatřila k `vault/`) a `encoding-type=url`, strana po straně přes `NextContinuationToken`. S3 je plochý, složky se nevytvářejí ani neprocházejí. Zástupné objekty složek (klíč končí `/`), `.git`, `.trash` a dočasné objekty probe se nevypisují.
+- Verze souboru je ETag (MD5 obsahu, u multipart nahrání jiný tvar; porovnává se jako neprůhledný řetězec). Sleduje obsah, takže vzdálená verze není nikdy „racy“. Obsahový hash (SHA-256) adaptér zapisuje do metadat `x-amz-meta-sha256` a vrací ho `stat`, `read` i `write`; výpis metadata nenese, proto se capability `contentHash` nenastavuje.
+- Zápis `PutObject` s `If-None-Match: *` a `If-Match: <ETag>` (AWS S3 je podporuje od listopadu 2024), selhání = 412 nebo 409 (`ConditionalRequestConflict`) = `preconditionFailed`. Podporu změří probe, bez ní se adaptér chová jako omezený režim WebDAV (před přepsáním kontrola `stat` v enginu).
+- Přesun: S3 nemá přejmenování, adaptér udělá `CopyObject` + `DeleteObject`. Cíl se nepřepisuje: je-li probe-ověřený `If-None-Match` na `CopyObject`, posílá se; jinak se cíl před kopií zjistí `HeadObject` (okno mezi kontrolou a kopií zůstává). Odpověď 200 s `<Error>` v těle se bere jako chyba.
+- Smazání: `DeleteObject` s `If-Match`, pokud to služba umí (AWS S3 od roku 2025, probe to změří); jinak `HeadObject` a porovnání verze těsně před smazáním (okno zůstává, engine se v omezeném režimu ptá `stat` sám).
+- **Jména souborů v NFC:** klíč se vždy posílá v NFC, objekt s klíčem v NFD se nevypisuje (neodpovídá žádné cestě vaultu) a hlásí se v `listingIssues()`.
+- **Capability probe:** při nastavení účtu adaptér zapíše do dočasné složky v prefixu dva objekty a změří, zda ETag závisí na obsahu, zda `If-None-Match`/`If-Match` na `PutObject` vrací 412 (a s platným ETagem zapíše), zda `CopyObject` a `DeleteObject` podmínky respektují. Skončí asi 15 požadavky a objekty smaže. Selže-li, hlásí chybu účtu (špatný bucket = `notFound("bucket")`, 401/403 = `unauthorized`).
+- Chyby: 403 (`AccessDenied`, `SignatureDoesNotMatch`, `InvalidAccessKeyId`, také příliš velký rozdíl hodin, `RequestTimeTooSkewed`) = `unauthorized` a běh končí; 404 `NoSuchKey` = `notFound`; 404 u `If-Match` na zmizelý objekt = `preconditionFailed`; 413 = `tooLarge`; ostatní = `server`. Podrobnosti a naměřené chování v [ADR 0006](adr/0006-s3.md).
+- Testy: vektory SigV4, parsování výpisu, stránkování, chyby 412/404/403, kontrakt adaptéru stejný jako u WebDAV, fuzz se 2 až 3 zařízeními proti S3 serveru v procesu a v CI proti MinIO (job „S3 (integration)“). AWS S3 samotné se v CI netestuje (účet a náklady), ověřuje se ručně před vydáním.
 
 ### CloudKit (volitelný, později)
 
