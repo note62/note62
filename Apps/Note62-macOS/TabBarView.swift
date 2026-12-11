@@ -1,17 +1,17 @@
 import SharedUI
 import SwiftUI
 
-/// The tabs above the editor (docs/09): the note of every tab. The active tab is a white tile with a rounded top
-/// edge and the accent dot, the others are plain text on the grey strip. A click activates a tab, the x closes it,
-/// + opens an empty one.
+/// The top bar of the middle column (docs/09), at the very top of the window: the sidebar toggle, the tabs in the
+/// style of Obsidian (compact, borderless, the active one is a soft tile, × shows on hover) and, on the right, the
+/// button for a new tab and the list of all tabs. Empty space of the bar drags the window.
 struct TabBarView: View {
-    static let height: CGFloat = 38
-
     let session: VaultSession
+    @Binding var sidebarVisible: Bool
+    let isFullScreen: Bool
     @Environment(\.chrome) private var chrome
 
     private var tabs: some View {
-        HStack(alignment: .bottom, spacing: 2) {
+        HStack(spacing: 2) {
             ForEach(session.tabs) { tab in
                 TabItemView(
                     tab: tab, isActive: tab.id == session.activeTabID,
@@ -23,8 +23,6 @@ struct TabBarView: View {
                 .id(tab.id)
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 8)
     }
 
     /// Brings the active tab into view (after the layout of the new tabs, hence the extra turn).
@@ -34,38 +32,67 @@ struct TabBarView: View {
     }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            // The tabs scroll when they do not fit; the active tab is always brought into view.
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) { tabs }
-                    .onAppear { reveal(in: proxy) }
-                    .onChange(of: session.activeTabID) { reveal(in: proxy) }
-                    .onChange(of: session.tabs.count) { reveal(in: proxy) }
+        HStack(spacing: 6) {
+            HeaderIconButton(
+                symbol: "sidebar.left", label: sidebarVisible ? "Hide Sidebar" : "Show Sidebar",
+                help: "Show or hide the sidebar (⌃⌘S)"
+            ) {
+                sidebarVisible.toggle()
             }
-            Button {
-                session.newTab()
-            } label: {
-                Image(systemName: "plus")
-                    .chromeFont(12, .medium)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+            // The tabs are as wide as they are; when they do not fit they scroll and the active tab is always
+            // brought into view. While they fit, the space after them is the bar itself (it drags the window).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    tabs
+                    Spacer(minLength: 0)
+                }
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) { tabs }
+                        .onAppear { reveal(in: proxy) }
+                        .onChange(of: session.activeTabID) { reveal(in: proxy) }
+                        .onChange(of: session.tabs.count) { reveal(in: proxy) }
+                }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(chrome.muted)
-            .padding(.trailing, 10)
-            .padding(.bottom, 4)
-            .help("New tab (⌘T)")
-            .accessibilityLabel(Text("New Tab"))
-        }
-        .frame(height: Self.height)
-        .background(alignment: .bottom) {
-            ZStack(alignment: .bottom) {
-                chrome.chrome.opacity(0.5).background(chrome.background)
-                chrome.hairline.frame(height: 1)
+            HStack(spacing: 0) {
+                HeaderIconButton(symbol: "plus", label: "New Tab", help: "New tab (⌘T)") { session.newTab() }
+                tabList
             }
         }
+        // The traffic lights hang over the bar while the sidebar is hidden.
+        .padding(.leading, sidebarVisible || isFullScreen ? 8 : 44)
+        .padding(.trailing, 8)
+        .frame(height: WindowChrome.barHeight)
+        .background { WindowDragArea() }
+        .background(chrome.chrome)
+        .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Tabs"))
+    }
+
+    /// The list of all tabs: a long row of tabs scrolls, so the list gets to every one of them.
+    private var tabList: some View {
+        Menu {
+            ForEach(session.tabs) { tab in
+                Button {
+                    session.activateTab(tab.id)
+                } label: {
+                    if tab.id == session.activeTabID {
+                        Label(TabItemView.title(of: tab, limit: 40), systemImage: "checkmark")
+                    } else {
+                        Text(TabItemView.title(of: tab, limit: 40))
+                    }
+                }
+            }
+        } label: {
+            HeaderIcon(symbol: "chevron.down")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .disabled(session.tabs.isEmpty)
+        .help("Show all tabs")
+        .accessibilityLabel(Text("All Tabs"))
     }
 }
 
@@ -80,19 +107,23 @@ private struct TabItemView: View {
     @State private var hovering = false
 
     /// The title and the icon of a tab that shows a view: a view of tasks has its localized name, a saved view its own.
-    private var viewTitle: (name: String, symbol: String)? {
+    private var viewSymbol: String? {
         switch tab.view {
-        case .tasks(let kind): (TaskViewTitle.string(kind), TaskViewTitle.symbol(kind))
-        case .saved(let name): (name, "tablecells")
-        case .draft: (String(localized: "New View"), "tablecells")
+        case .tasks(let kind): TaskViewTitle.symbol(kind)
+        case .saved, .draft: "tablecells"
         case nil: nil
         }
     }
 
-    private var title: String {
-        if let viewTitle { return Self.shortened(viewTitle.name) }
+    static func title(of tab: NoteTab, limit: Int = 24) -> String {
+        switch tab.view {
+        case .tasks(let kind): return shortened(TaskViewTitle.string(kind), limit: limit)
+        case .saved(let name): return shortened(name, limit: limit)
+        case .draft: return shortened(String(localized: "New View"), limit: limit)
+        case nil: break
+        }
         guard let path = tab.path else { return String(localized: "New Tab") }
-        return Self.shortened(LockedNoteName.stem(URL(fileURLWithPath: path).lastPathComponent))
+        return shortened(LockedNoteName.stem(URL(fileURLWithPath: path).lastPathComponent), limit: limit)
     }
 
     /// A long title loses the middle, so that a tab is as wide as its title (up to 24 characters).
@@ -104,20 +135,18 @@ private struct TabItemView: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            if isActive {
-                Circle().fill(chrome.accent).frame(width: 6, height: 6).accessibilityHidden(true)
+        HStack(spacing: 6) {
+            if let viewSymbol {
+                Image(systemName: viewSymbol).font(.system(size: 11, weight: .regular)).accessibilityHidden(true)
             }
-            if let viewTitle {
-                Image(systemName: viewTitle.symbol).chromeFont(11).accessibilityHidden(true)
-            }
-            Text(title)
+            Text(Self.title(of: tab))
                 .lineLimit(1)
                 .fixedSize()
             Button(action: close) {
                 Image(systemName: "xmark")
-                    .chromeFont(9, .semibold)
+                    .font(.system(size: 9, weight: .semibold))
                     .frame(width: 16, height: 16)
+                    .background(Circle().fill(hovering ? chrome.hover : .clear))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -126,24 +155,15 @@ private struct TabItemView: View {
             .help("Close tab (⌘W)")
             .accessibilityLabel(Text("Close Tab"))
         }
-        .chromeFont(12.5, isActive ? .semibold : .regular)
+        .chromeFont(12.5, isActive ? .medium : .regular)
         .foregroundStyle(isActive ? chrome.text : chrome.muted)
-        .padding(.horizontal, 12)
-        .frame(height: 31)
-        .background {
-            if isActive {
-                UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
-                    .fill(chrome.background)
-                    .overlay(
-                        UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
-                            .strokeBorder(chrome.border, lineWidth: 1)
-                            .mask(alignment: .top) { Rectangle().frame(height: 30) })
-            } else if hovering {
-                RoundedRectangle(cornerRadius: 7).fill(chrome.hover)
-            }
-        }
-        // The active tab covers the line of the strip under it.
-        .padding(.bottom, isActive ? -1 : 0)
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .frame(height: 28)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(isActive ? chrome.background : (hovering ? chrome.hover : .clear))
+        )
         .contentShape(Rectangle())
         .onTapGesture(perform: activate)
         .onHover { hovering = $0 }

@@ -1,11 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// Turns the title bar of the window into the top bar of the design (docs/09): no title, no system toolbar, the
-/// window content reaches under it and the traffic lights sit in the middle of its 44 pt. As the background of the
-/// top bar it is also the part of the window that drags it (a double click zooms, like a title bar does).
+/// Turns the title bar of the window into the bars of the columns (docs/09): no title, no system toolbar, the
+/// window content reaches under it and the traffic lights sit in the middle of the 40 pt of the first bar. It
+/// draws nothing and takes no clicks; the bars drag the window with `WindowDragArea`.
 struct WindowChrome: NSViewRepresentable {
-    static let barHeight: CGFloat = 44
+    static let barHeight: CGFloat = 40
 
     /// Whether the window that holds this top bar is in full screen (the traffic lights are gone then).
     @Binding var isFullScreen: Bool
@@ -37,9 +37,12 @@ struct WindowChrome: NSViewRepresentable {
         }
     }
 
-    final class ChromeView: DragView {
+    final class ChromeView: NSView {
         private var observers: [any NSObjectProtocol] = []
         var fullScreenChanged: (Bool) -> Void = { _ in }
+
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()

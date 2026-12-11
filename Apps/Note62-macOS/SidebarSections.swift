@@ -201,6 +201,7 @@ struct VaultFooter: View {
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Vaults"))
+            SyncPill(service: session.sync)
             HeaderIconButton(symbol: "gearshape", label: "Settings", help: "Settings… (⌘,)") {
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
             }

@@ -45,16 +45,20 @@ struct InspectorPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Panel", selection: $tab) {
-                ForEach(InspectorTab.allCases) { tab in
-                    Text(tab.title).tag(tab)
+            HStack(spacing: 0) {
+                Picker("Panel", selection: $tab) {
+                    ForEach(InspectorTab.allCases) { tab in
+                        Text(tab.title).tag(tab)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 12)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 16)
-            .frame(height: 52)
-            chrome.hairline.frame(height: 1)
+            .frame(maxWidth: .infinity)
+            .frame(height: WindowChrome.barHeight)
+            .background { WindowDragArea() }
+            .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
             switch tab {
             case .agent:
                 if let agent {

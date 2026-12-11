@@ -857,6 +857,22 @@
         }
       }
     },
+    "All Tabs": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Všechny záložky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Tabs"
+          }
+        }
+      }
+    },
     "API": {
       "localizations": {
         "cs": {
@@ -3449,6 +3465,22 @@
         }
       }
     },
+    "Hide Right Panel": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrýt pravý panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Right Panel"
+          }
+        }
+      }
+    },
     "Hide Sidebar": {
       "localizations": {
         "cs": {
@@ -4293,6 +4325,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Model %@"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Další"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
           }
         }
       }
@@ -6041,6 +6089,22 @@
         }
       }
     },
+    "Preview (⌘E)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Náhled (⌘E)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview (⌘E)"
+          }
+        }
+      }
+    },
     "Previous Day": {
       "localizations": {
         "cs": {
@@ -7257,6 +7321,22 @@
         }
       }
     },
+    "Show all tabs": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit seznam záložek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all tabs"
+          }
+        }
+      }
+    },
     "Show Attachment Folders": {
       "localizations": {
         "cs": {
@@ -7321,6 +7401,22 @@
         }
       }
     },
+    "Show or hide the right panel (⇧⌘A)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit nebo skrýt pravý panel (⇧⌘A)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide the right panel (⇧⌘A)"
+          }
+        }
+      }
+    },
     "Show Outline": {
       "localizations": {
         "cs": {
@@ -7349,6 +7445,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Preview"
+          }
+        }
+      }
+    },
+    "Show Right Panel": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit pravý panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Right Panel"
           }
         }
       }
@@ -7541,6 +7653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Side by Side"
+          }
+        }
+      }
+    },
+    "Side by Side (⇧⌘E)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vedle sebe (⇧⌘E)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side by Side (⇧⌘E)"
           }
         }
       }

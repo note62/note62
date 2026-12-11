@@ -64,24 +64,22 @@ struct MainWindowView: View {
                     width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
                     defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
             }
-            VStack(spacing: 0) {
-                TopBarView(
-                    session: session, sidebarVisible: $sidebarVisible, viewMode: $viewMode,
-                    agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, overlay: $overlay,
-                    isFullScreen: $isFullScreen)
-                HStack(spacing: 0) {
-                    NoteDetailView(session: session, mode: viewMode, host: host, contextMenu: { editorContextMenu() })
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    if agentPanelVisible {
-                        PanelDivider(
-                            width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
-                            defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
-                        InspectorPanel(session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host)
-                            .frame(width: clampedAgentWidth)
-                    }
-                }
+            NoteDetailView(
+                session: session, mode: $viewMode, sidebarVisible: $sidebarVisible,
+                agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, isFullScreen: isFullScreen,
+                actions: NoteExport.actions(session: session, host: host, themes: themes), host: host,
+                contextMenu: { editorContextMenu() }
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if agentPanelVisible {
+                PanelDivider(
+                    width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
+                    defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
+                InspectorPanel(session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host)
+                    .frame(width: clampedAgentWidth)
             }
         }
+        .background { WindowChrome(isFullScreen: $isFullScreen).allowsHitTesting(false) }
         .background(chrome.background)
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.chrome, chrome)
