@@ -152,3 +152,36 @@ public enum InMemoryStoreError: Error, Equatable, Sendable {
     case notFound(String)
     case alreadyExists(String)
 }
+
+/// ``VersionHistoryStorage`` in memory, for tests.
+public actor InMemoryVersionHistoryStorage: VersionHistoryStorage {
+    private var index: HistoryIndex?
+    private var blobs: [String: Data] = [:]
+
+    public init() {}
+
+    public func loadIndex() -> HistoryIndex? { index }
+    public func saveIndex(_ index: HistoryIndex) { self.index = index }
+    public func blob(hash: String) -> Data? { blobs[hash] }
+    public func saveBlob(_ data: Data, hash: String) { blobs[hash] = data }
+    public func deleteBlob(hash: String) { blobs[hash] = nil }
+    public func blobHashes() -> Set<String> { Set(blobs.keys) }
+
+    public func deleteEverything() {
+        index = nil
+        blobs = [:]
+    }
+}
+
+/// Passes every version to several histories (tests record what the engine preserves and keep the real history).
+public struct CompositeSyncHistory: SyncHistory {
+    private let parts: [any SyncHistory]
+
+    public init(_ parts: [any SyncHistory]) {
+        self.parts = parts
+    }
+
+    public func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws {
+        for part in parts { try await part.preserve(path: path, data: data, reason: reason) }
+    }
+}

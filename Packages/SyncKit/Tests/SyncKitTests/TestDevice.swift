@@ -9,6 +9,8 @@ struct TestDevice: Sendable {
     let local: InMemoryLocalStore
     let storage: InMemoryStateStorage
     let history: InMemorySyncHistory
+    /// The real history (retention, index) over memory; the engine feeds it together with `history`.
+    let versions: StoredVersionHistory
     let hooks: AdapterHooks
     let engine: SyncEngine
 
@@ -31,13 +33,25 @@ struct TestDevice: Sendable {
         self.clock = clock
         local = InMemoryLocalStore(clock: clock)
         storage = InMemoryStateStorage()
-        history = InMemorySyncHistory()
+        let history = InMemorySyncHistory()
+        self.history = history
+        let versions = StoredVersionHistory(
+            storage: InMemoryVersionHistoryStorage(), deviceName: name, calendar: Self.utcCalendar,
+            clock: { [clock] in Date(timeIntervalSince1970: clock.now) })
+        self.versions = versions
         self.hooks = hooks
         var syncOptions = SyncOptions(deviceName: name, timeZone: TimeZone(identifier: "UTC")!)
         options?(&syncOptions)
         engine = SyncEngine(
-            local: local, adapter: adapter, storage: storage, history: history, options: syncOptions,
+            local: local, adapter: adapter, storage: storage, history: CompositeSyncHistory([history, versions]),
+            options: syncOptions,
             clock: { [clock] in clock.now })
+    }
+
+    static var utcCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        return calendar
     }
 
     /// Lets time pass (so that edits get new modification times), then runs a synchronization.
