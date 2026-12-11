@@ -1,0 +1,156 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import IndexKit
+
+/// What a rename or a move refuses, and what happens when it fails halfway.
+struct LinkRefactorSafetyTests {
+    // MARK: Safety
+
+    @Test func refusesWhatCannotBeDone() async throws {
+        let fx = try LinkFixture(
+            files: ["a.md": "x\n", "b.md": "y\n", "dir/c.md": "z\n"], binary: ["p.png"])
+        try await fx.sync()
+        await #expect(throws: LinkRefactorError.notFound("nope.md")) {
+            try await fx.refactor.planMove(from: "nope.md", to: "x.md")
+        }
+        await #expect(throws: LinkRefactorError.destinationExists("b.md")) {
+            try await fx.refactor.planMove(from: "a.md", to: "b.md")
+        }
+        await #expect(throws: LinkRefactorError.destinationExists("b.md")) {
+            try await fx.refactor.planMove(from: "dir", to: "b.md")
+        }
+        await #expect(throws: LinkRefactorError.invalidDestination("dir")) {
+            try await fx.refactor.planMove(from: "dir", to: "dir")
+        }
+        await #expect(throws: LinkRefactorError.destinationExists("a.md/x.md")) {
+            try await fx.refactor.planMove(from: "b.md", to: "a.md/x.md")
+        }
+        await #expect(throws: LinkRefactorError.movedIntoItself("dir/sub/dir")) {
+            try await fx.refactor.planMove(from: "dir", to: "dir/sub/dir")
+        }
+        await #expect(throws: LinkRefactorError.invalidDestination("a.txt")) {
+            try await fx.refactor.planMove(from: "a.md", to: "a.txt")
+        }
+        await #expect(throws: LinkRefactorError.invalidDestination("p.md")) {
+            try await fx.refactor.planMove(from: "p.png", to: "p.md")
+        }
+        await #expect(throws: LinkRefactorError.invalidDestination("a.md")) {
+            try await fx.refactor.planMove(from: "a.md", to: "a.md")
+        }
+        await #expect(throws: LinkRefactorError.invalidDestination("../out.md")) {
+            try await fx.refactor.planMove(from: "a.md", to: "../out.md")
+        }
+        await #expect(throws: LinkRefactorError.invalidDestination(".trash/a.md")) {
+            try await fx.refactor.planMove(from: "a.md", to: ".trash/a.md")
+        }
+        await #expect(throws: LinkRefactorError.invalidDestination("x/y")) {
+            try await fx.refactor.planRename("a.md", to: "x/y")
+        }
+    }
+
+    @Test func aNoteIsRenamedByLetterCaseOnly() async throws {
+        let fx = try LinkFixture(files: ["note.md": "x\n", "Other.md": "[[note]] [m](note.md)\n"])
+        try await fx.sync()
+        let plan = try await fx.refactor.planRename("note.md", to: "Note.md")
+        #expect(plan.moves.map(\.to) == ["Note.md"])
+        try await fx.perform(plan)
+        // Links are matched without regard to the letter case (docs/02), so they still find the note.
+        #expect(try fx.text("Other.md") == "[[note]] [m](note.md)\n")
+        #expect(try await fx.brokenLinks().isEmpty)
+        #expect(try await fx.index.note(atPath: "Note.md") != nil)
+    }
+
+    @Test func aStalePlanChangesNothing() async throws {
+        let fx = try LinkFixture(files: ["Old.md": "x\n", "A.md": "[[Old]]\n", "B.md": "[[Old]]\n"])
+        try await fx.sync()
+        let plan = try await fx.refactor.planRename("Old.md", to: "New.md")
+        try fx.env.write("B.md", "[[Old]] and a new edit\n")
+        let before = try fx.contents()
+        #expect(throws: LinkRefactorError.planChanged("B.md")) { try fx.refactor.apply(plan) }
+        #expect(try fx.contents() == before)
+    }
+
+    @Test func aFailureInTheMiddleRollsEverythingBack() async throws {
+        let fx = try LinkFixture(
+            files: ["Old.md": "x\n", "A.md": "[[Old]] ![[p.png]]\n", "B.md": "[t](Old.md)\n", "C.md": "[[../x]]\n"],
+            binary: ["p.png"])
+        try await fx.sync()
+        let plan = try await fx.refactor.planMove(from: "Old.md", to: "deep/er/New.md")
+        // After the plan something blocks the destination folder: a file where a folder would be.
+        try fx.env.write("deep", "I am a file\n")
+        let before = try fx.contents()
+        do {
+            try fx.refactor.apply(plan)
+            Issue.record("The move should fail")
+        } catch let error as LinkRefactorError {
+            guard case .failed(_, _, let rolledBack) = error else {
+                Issue.record("Wrong error \(error)")
+                return
+            }
+            #expect(rolledBack)
+        }
+        #expect(try fx.contents() == before)
+        #expect(!FileManager.default.fileExists(atPath: fx.env.path("deep/er")))
+    }
+
+    @Test func aRollbackAlsoRemovesTheFoldersItCreated() async throws {
+        let fx = try LinkFixture(files: ["n.md": "![](p.png) [[Old]]\n", "Old.md": "o\n"], binary: ["p.png"])
+        try await fx.sync()
+        let plan = try await fx.refactor.planMove(from: "n.md", to: "new/n.md")
+        #expect(plan.moves.map(\.to) == ["new/n.md", "new/attachments/p.png"])
+        // The note moves first and creates `new/`; the attachment then finds a file where its folder should be.
+        try fx.env.write("new-blocker", "x\n")
+        let before = try fx.contents()
+        let blocked = try await fx.refactor.planMove(from: "n.md", to: "new/n.md")
+        var steps = blocked
+        steps.moves[1].to = "new-blocker/p.png"
+        do {
+            try fx.refactor.apply(steps)
+            Issue.record("The move should fail")
+        } catch let error as LinkRefactorError {
+            guard case .failed(_, _, let rolledBack) = error else {
+                Issue.record("Wrong error \(error)")
+                return
+            }
+            #expect(rolledBack)
+        }
+        #expect(try fx.contents() == before)
+        #expect(
+            !FileManager.default.fileExists(atPath: fx.env.path("new")), "The folder created for the first move is gone"
+        )
+    }
+
+    @Test func undoTakesTheWholeOperationBack() async throws {
+        let fx = try LinkFixture(files: LinkRefactorTests.moveVault, binary: LinkRefactorTests.moveBinaries)
+        try await fx.sync()
+        let before = try fx.contents()
+        let plan = try await fx.refactor.planMove(from: "Inbox/Report.md", to: "New/Folder/Report.md")
+        let receipt = try await fx.perform(plan)
+        #expect(try fx.contents() != before)
+        #expect(receipt.editedPaths.contains("New/Folder/Report.md"))
+        try fx.refactor.undo(receipt)
+        #expect(try fx.contents() == before)
+        #expect(!FileManager.default.fileExists(atPath: fx.env.path("New")), "The folders that were created are gone")
+    }
+
+    @Test func undoRefusesWhenANoteWasEditedSince() async throws {
+        let fx = try LinkFixture(files: ["Old.md": "x\n", "A.md": "[[Old]]\n"])
+        try await fx.sync()
+        let receipt = try await fx.perform(try await fx.refactor.planRename("Old.md", to: "New.md"))
+        try fx.env.write("A.md", "[[New]] edited\n")
+        #expect(throws: LinkRefactorError.planChanged("A.md")) { try fx.refactor.undo(receipt) }
+        #expect(fx.env.exists("New.md"))
+        #expect(!fx.env.exists("Old.md"))
+    }
+
+    @Test func aBrokenLinkInAMovedNoteKeepsPointingToTheSamePlace() async throws {
+        let fx = try LinkFixture(files: [
+            "a/n.md": "[x](missing.md) [[./gone]] [[nothing]]\n", "b/other.md": "o\n",
+        ])
+        try await fx.sync()
+        try await fx.perform(try await fx.refactor.planMove(from: "a/n.md", to: "b/n.md"))
+        #expect(try fx.text("b/n.md") == "[x](../a/missing.md) [[../a/gone]] [[nothing]]\n")
+    }
+}

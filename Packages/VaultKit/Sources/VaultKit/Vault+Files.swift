@@ -386,7 +386,11 @@ extension Vault {
         case .file: break
         default: throw VaultError.invalidPath(path)
         }
-        try AtomicFile.write(Data(text.utf8), to: url)
+        let parts = try VaultPath.validatedComponents(path)
+        let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
+        defer { close(directory) }
+        try AtomicFile.write(
+            Data(text.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
     }
 
     /// Creates a folder (and missing parents). Succeeds when it already exists.

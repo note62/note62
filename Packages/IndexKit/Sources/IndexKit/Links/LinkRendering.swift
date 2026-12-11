@@ -28,6 +28,8 @@ enum LinkRendering {
         var end = range.lowerBound
         while end < range.upperBound, units[end] != 0x23 { end += 1 }  // `#`
         var start = range.lowerBound
+        // The destination of a Markdown link is exact (`<␣Old.md>` is a name that starts with a space).
+        guard link.kind == .wikilink || link.kind == .embed else { return start..<end }
         while start < end, isSpace(units[start]) { start += 1 }
         while end > start, isSpace(units[end - 1]) { end -= 1 }
         return start..<end
