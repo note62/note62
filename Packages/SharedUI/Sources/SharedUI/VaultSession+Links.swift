@@ -272,7 +272,7 @@ extension VaultSession {
         let vault = vault
         let folder = VaultPath.parent(of: note)
         Task { [weak self] in
-            let path = await Task.detached(priority: .userInitiated) {
+            let path = await OffMain.job {
                 Self.writeNewNote(vault: vault, name: name, folder: folder, text: "")
             }.value
             guard let path, let self else { return }
