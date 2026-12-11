@@ -79,7 +79,18 @@ private struct TabItemView: View {
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
+    /// The title and the icon of a tab that shows a view: a view of tasks has its localized name, a saved view its own.
+    private var viewTitle: (name: String, symbol: String)? {
+        switch tab.view {
+        case .tasks(let kind): (TaskViewTitle.string(kind), TaskViewTitle.symbol(kind))
+        case .saved(let name): (name, "tablecells")
+        case .draft: (String(localized: "New View"), "tablecells")
+        case nil: nil
+        }
+    }
+
     private var title: String {
+        if let viewTitle { return Self.shortened(viewTitle.name) }
         guard let path = tab.path else { return String(localized: "New Tab") }
         return Self.shortened(LockedNoteName.stem(URL(fileURLWithPath: path).lastPathComponent))
     }
@@ -96,6 +107,9 @@ private struct TabItemView: View {
         HStack(spacing: 8) {
             if isActive {
                 Circle().fill(chrome.accent).frame(width: 6, height: 6).accessibilityHidden(true)
+            }
+            if let viewTitle {
+                Image(systemName: viewTitle.symbol).chromeFont(11).accessibilityHidden(true)
             }
             Text(title)
                 .lineLimit(1)
