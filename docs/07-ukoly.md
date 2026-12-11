@@ -153,15 +153,15 @@ include: done
 
 ## Výběr data a času v editoru
 
-- Po napsání `@` se otevře popover (Mac `NSDatePicker` grafický + pole času, iOS `UIDatePicker` inline v listu nad klávesnicí).
-- Rychlé volby: **Dnes**, **Zítra**, **Za týden**, **Příští pondělí**, **Bez času**, **Zrušit**.
+- Po napsání `@` se otevře popover (Mac vlastní mřížka měsíce přes celou šířku + pole času, iOS `UIDatePicker` inline v listu nad klávesnicí).
+- Rychlé volby: **Dnes**, **Zítra**, **Za týden**, **Příští pondělí** (kompaktní řada nad kalendářem); **Bez času** je odkaz u pole času, dole **Zrušit** a **Vložit**.
 - Psaní pokračuje i bez popoveru: `@zítra`, `@po` se po potvrzení převede na datum (návrh, česky i anglicky).
 - Klik na existující `@datum` (chip) otevře popover s předvyplněnou hodnotou a přepíše text.
 - Ve stejném duchu našeptávání pro `every …` a `#tag`.
 - **Upřesnění (EditorKit, Mac):**
   - Popover se otevře po napsání `@` na začátku slova (za mezerou, tabulátorem, `(` nebo na začátku řádku), dokud napsané slovo může ještě být datem (`@zít`, `@2026-1`). `@petrovi` a e-mail popover nemají. Napsané slovo posouvá datum v popoveru (`@zítra` = zítřek); den týdne je nejbližší následující (`@po` v pondělí je za týden).
   - Klik na existující `@datum` (i s časem) otevře popover s jeho hodnotou, časem a opakováním úkolu; pouhý pohyb kurzoru ho neotevírá.
-  - Rychlé volby: Dnes, Zítra, Za týden, Příští pondělí vloží datum hned (čas a opakování z popoveru zůstanou), Bez času vymaže čas, Zrušit zavře popover. Čas se píše `9`, `9:30`, `09:30` nebo `0930` a zapíše se `HH:MM`; neplatný čas vložení zablokuje.
+  - Rychlé volby: Dnes, Zítra, Za týden, Příští pondělí vloží datum hned (čas a opakování z popoveru zůstanou), Bez času vymaže čas, Zrušit zavře popover. Klik na den v mřížce den jen vybere, vloží ho **Vložit** nebo Enter. Mřížka měsíce (`MonthGrid`) má vždy šest týdnů, dnešek je orámovaný, vybraný den vyplněný akcentem, víkendy a dny okolních měsíců tlumeně. Nápověda zkratek je jen tooltip tlačítka Zrušit. Čas se píše `9`, `9:30`, `09:30` nebo `0930` a zapíše se `HH:MM`; neplatný čas vložení zablokuje.
   - Opakování (jen na řádku úkolu): žádné, každý den, týden, měsíc, rok a současné opakování úkolu, pokud je jiné. Zapíše se za text úkolu před blokové ID jako `every week` (`TaskItem.setRecurrence`), existující se přepíše nebo odstraní.
   - Vložený text vždy odpovídá gramatice výše (test načte výsledek přes `TaskItem.parse`). Celá úprava včetně opakování je jedna změna textu, tedy jeden krok ⌘Z (po něm zůstane napsané `@`).
   - Popover je podview textového pohledu (jako seznam návrhů), ne `NSPopover`: pohybuje se s textem, nechává fokus v editoru, takže klávesy zpracuje editor, a je vidět na snímku okna. iOS zatím nemá popover ani seznam, jen sdílenou logiku.
