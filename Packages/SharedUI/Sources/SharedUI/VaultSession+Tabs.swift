@@ -134,6 +134,7 @@ extension VaultSession {
     func showEmpty() {
         noteTask?.cancel()
         pendingReveal = nil
+        openAttachmentPath = nil
         closeOpenNote()
         note = .none
     }

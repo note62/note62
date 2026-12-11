@@ -93,7 +93,8 @@ struct OutlinePanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: session.openNote?.text, initial: true) { outline.update(text: session.openNote?.text ?? "") }
         .onChange(of: session.openNote?.path) { outline.currentLine = 0 }
-        .task(id: session.openNote?.path) { await followCaret() }
+        // The loop reads `mode` of the value it started with: it starts again when the view mode changes.
+        .task(id: "\(session.openNote?.path ?? "")|\(mode.rawValue)") { await followCaret() }
         .onAppear(perform: bindHost)
         .onChange(of: mode) { bindHost() }
         .onDisappear { host.onVisibleLine = nil }

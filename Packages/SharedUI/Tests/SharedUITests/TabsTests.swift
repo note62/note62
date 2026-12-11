@@ -170,6 +170,19 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         #expect(session.tabs[0].history.entries.count == 1)
     }
 
+    @Test func anEmptyTabDoesNotShowTheAttachmentOfTheTabBefore() async throws {
+        let folder = try notesFolder()
+        try folder.write("photo.png", "png")
+        let session = try await tabSession(folder)
+        defer { session.stop() }
+        session.select("A.md")
+        session.select("photo.png")
+        #expect(session.openAttachmentPath == "photo.png")
+        session.newTab()
+        #expect(session.openAttachmentPath == nil)
+        #expect(session.note == .none)
+    }
+
     @Test func switchingTabsShowsTheirNotes() async throws {
         let folder = try notesFolder()
         let session = try await tabSession(folder)

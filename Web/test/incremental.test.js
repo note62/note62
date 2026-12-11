@@ -227,6 +227,21 @@ describe("incremental update = full render", () => {
     }
   });
 
+  it("a reference definition inside a blockquote or a list is a global change too", () => {
+    const env = { notePath: "N.md" };
+    for (const container of ["> ", "- ", "1. ", "> - "]) {
+      const note = `${container}[x]: http://x.cz\n\nodstavec\n\nčtvrtý\n\n[x] odkaz\n`;
+      const doc = makeDoc();
+      doc.update(note, env, { envChanged: true });
+      expect(shown(doc)).toBe(legacy(note, env));
+      const edited = note.replace("http://x.cz", "http://y.cz");
+      doc.update(edited, env);
+      expect(shown(doc)).toBe(legacy(edited, env));
+      expect(doc.root.innerHTML).toContain("http://y.cz");
+      expect(doc.root.innerHTML).not.toContain("http://x.cz");
+    }
+  });
+
   it("raw HTML that is not self-contained renders as one piece, like before", () => {
     const env = { notePath: "N.md" };
     const doc = makeDoc();
