@@ -39,7 +39,8 @@ public final class PreviewExporter {
         #if os(macOS)
         // the page is laid out only in a view of some size that sits in a window
         let size = NSSize(width: 595, height: 842)
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size), styleMask: [], backing: .buffered, defer: false)
         window.contentView = controller.webView
         controller.webView.frame = NSRect(origin: .zero, size: size)
         self.window = window
@@ -72,20 +73,30 @@ public final class PreviewExporter {
             throw PreviewExportError.noContent
         }
         let css = Self.stylesheet(root: controller.schemeHandler.appRoot, usesMath: content.contains("class=\"katex"))
-        return Self.standalone(
-            title: title, content: Self.inlineImages(in: content, vaultRoot: controller.vaultRoot), css: css,
-            rootStyle: page["style"] as? String ?? "", theme: page["theme"] as? String ?? "",
+        let parts = PageParts(
+            title: title,
+            content: Self.withoutVaultLinks(Self.inlineImages(in: content, vaultRoot: controller.vaultRoot)),
+            css: css, rootStyle: page["style"] as? String ?? "", theme: page["theme"] as? String ?? "",
             language: page["lang"] as? String ?? "")
+        return Self.standalone(parts)
+    }
+
+    /// What goes into the exported document.
+    struct PageParts {
+        var title: String
+        var content: String
+        var css: String
+        var rootStyle: String
+        var theme: String
+        var language: String
     }
 
     /// Assembles the document. Attribute values are escaped, so a theme or a title cannot break out of them.
-    nonisolated static func standalone(
-        title: String, content: String, css: String, rootStyle: String, theme: String, language: String
-    ) -> String {
+    nonisolated static func standalone(_ parts: PageParts) -> String {
         var attributes = ""
-        if !language.isEmpty { attributes += " lang=\"\(escape(language))\"" }
-        if !theme.isEmpty { attributes += " data-theme=\"\(escape(theme))\"" }
-        if !rootStyle.isEmpty { attributes += " style=\"\(escape(rootStyle))\"" }
+        if !parts.language.isEmpty { attributes += " lang=\"\(escape(parts.language))\"" }
+        if !parts.theme.isEmpty { attributes += " data-theme=\"\(escape(parts.theme))\"" }
+        if !parts.rootStyle.isEmpty { attributes += " style=\"\(escape(parts.rootStyle))\"" }
         return """
             <!doctype html>
             <html\(attributes)>
@@ -93,15 +104,15 @@ public final class PreviewExporter {
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta name="color-scheme" content="light dark">
-            <title>\(escape(title))</title>
+            <title>\(escape(parts.title))</title>
             <style>
-            \(css.replacingOccurrences(of: "</style", with: "<\\/style", options: .caseInsensitive))
+            \(parts.css.replacingOccurrences(of: "</style", with: "<\\/style", options: .caseInsensitive))
             \(printStyle)
             </style>
             </head>
             <body>
             <main id="content">
-            \(content)
+            \(parts.content)
             </main>
             </body>
             </html>
@@ -142,6 +153,12 @@ public final class PreviewExporter {
         return css
     }
 
+    /// Links to notes and attachments of the vault (`<a href="note62://vault/…">`) mean nothing outside the app: the
+    /// link text stays, the address goes.
+    nonisolated static func withoutVaultLinks(_ html: String) -> String {
+        html.replacingOccurrences(of: #"\shref="note62://vault/[^"]*""#, with: "", options: .regularExpression)
+    }
+
     /// Images of the vault (`note62://vault/…`) become `data:` URIs. Only files the preview itself would serve
     /// are read (nothing outside the vault, nothing hidden); an image that cannot be read keeps its address.
     nonisolated static func inlineImages(in html: String, vaultRoot: URL?, limit: Int = 25_000_000) -> String {
@@ -158,18 +175,24 @@ public final class PreviewExporter {
             else { continue }
             let text = String(result[address]).replacingOccurrences(of: "&amp;", with: "&")
             var uri = cache[text]
-            if uri == nil, let url = URL(string: text),
-                case .file(let file) = PreviewSchemeHandler.resolve(url: url, appRoot: vaultRoot, vaultRoot: vaultRoot),
-                let data = try? Data(contentsOf: file), total + data.count <= limit
-            {
-                total += data.count
-                uri = "data:\(PreviewSchemeHandler.mimeType(for: file));base64,\(data.base64EncodedString())"
+            if uri == nil, let data = vaultFile(text, root: vaultRoot), total + data.bytes.count <= limit {
+                total += data.bytes.count
+                uri = "data:\(data.mime);base64,\(data.bytes.base64EncodedString())"
                 cache[text] = uri
             }
             guard let uri else { continue }
             result.replaceSubrange(whole, with: "\(result[attribute])\"\(uri)\"")
         }
         return result
+    }
+
+    /// The file `note62://vault/…` points to, when the preview itself would serve it.
+    private nonisolated static func vaultFile(_ address: String, root: URL) -> (bytes: Data, mime: String)? {
+        guard let url = URL(string: address),
+            case .file(let file) = PreviewSchemeHandler.resolve(url: url, appRoot: root, vaultRoot: root),
+            let bytes = try? Data(contentsOf: file)
+        else { return nil }
+        return (bytes, PreviewSchemeHandler.mimeType(for: file))
     }
 
     #if os(macOS)
@@ -238,12 +261,13 @@ private final class PrintRunner: NSObject, @unchecked Sendable {
         return await withCheckedContinuation { continuation in
             runner.continuation = continuation
             operation.runModal(
-                for: window, delegate: runner, didRun: #selector(PrintRunner.printOperationDidRun(_:success:contextInfo:)),
+                for: window, delegate: runner,
+                didRun: #selector(PrintRunner.didRun(_:success:contextInfo:)),
                 contextInfo: nil)
         }
     }
 
-    @objc func printOperationDidRun(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {
+    @objc func didRun(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {
         continuation?.resume(returning: success)
         continuation = nil
         retain = nil

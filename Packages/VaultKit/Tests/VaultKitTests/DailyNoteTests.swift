@@ -31,10 +31,17 @@ struct NoteDatesTests {
     @Test func leapDayAndNewYearNeighbours() {
         let calendar = utc()
         let leap = calendar.date(from: DateComponents(year: 2028, month: 2, day: 28, hour: 12)) ?? sample
-        #expect(NoteDates.format("YYYY-MM-DD", date: DailyNote.day(1, from: leap, calendar: calendar), calendar: calendar) == "2028-02-29")
-        #expect(NoteDates.format("YYYY-MM-DD", date: DailyNote.day(2, from: leap, calendar: calendar), calendar: calendar) == "2028-03-01")
+        #expect(
+            NoteDates.format("YYYY-MM-DD", date: DailyNote.day(1, from: leap, calendar: calendar), calendar: calendar)
+                == "2028-02-29")
+        #expect(
+            NoteDates.format("YYYY-MM-DD", date: DailyNote.day(2, from: leap, calendar: calendar), calendar: calendar)
+                == "2028-03-01")
         let newYear = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 0, minute: 30)) ?? sample
-        #expect(NoteDates.format("YYYY-MM-DD", date: DailyNote.day(-1, from: newYear, calendar: calendar), calendar: calendar) == "2026-12-31")
+        #expect(
+            NoteDates.format(
+                "YYYY-MM-DD", date: DailyNote.day(-1, from: newYear, calendar: calendar), calendar: calendar)
+                == "2026-12-31")
     }
 }
 
@@ -94,11 +101,15 @@ struct VaultSettingsTests {
             {"dailyFolder": "Diary", "dailyFormat": "YYYY/MM/DD", "dailyTemplate": "Daily", "templatesFolder": "Tpl", "ignore": ["x"]}
             """#
         let settings = VaultSettings(json: Data(json.utf8))
-        #expect(settings == VaultSettings(dailyFolder: "Diary", dailyFormat: "YYYY/MM/DD", dailyTemplate: "Daily", templatesFolder: "Tpl"))
+        #expect(
+            settings
+                == VaultSettings(
+                    dailyFolder: "Diary", dailyFormat: "YYYY/MM/DD", dailyTemplate: "Daily", templatesFolder: "Tpl"))
     }
 
     @Test func unsafeValuesFallBackOneByOne() {
-        let json = #"{"dailyFolder": "../outside", "dailyFormat": "../YYYY", "templatesFolder": ".note62", "dailyTemplate": "  "}"#
+        let json =
+            #"{"dailyFolder": "../outside", "dailyFormat": "../YYYY", "templatesFolder": ".note62", "dailyTemplate": "  "}"#
         #expect(VaultSettings(json: Data(json.utf8)) == VaultSettings())
         let mixed = #"{"dailyFolder": "/abs", "templatesFolder": "Shablony"}"#
         let settings = VaultSettings(json: Data(mixed.utf8))
@@ -108,7 +119,8 @@ struct VaultSettingsTests {
 
     @Test func loadsFromTheVaultFolder() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("note62-settings-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root.appendingPathComponent(".note62"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent(".note62"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         try Data(#"{"dailyFolder": "Diary"}"#.utf8).write(to: root.appendingPathComponent(".note62/settings.json"))
         let vault = try Vault.open(at: root)
@@ -117,7 +129,7 @@ struct VaultSettingsTests {
 }
 
 struct NoteTemplateTests {
-    private func render(_ text: String, title: String = "Idea", settings: VaultSettings = VaultSettings()) -> RenderedTemplate {
+    private func render(_ text: String, title: String = "Idea", settings: VaultSettings = .init()) -> RenderedTemplate {
         NoteTemplate.render(text, title: title, date: sample, now: sample, settings: settings, calendar: utc())
     }
 
@@ -129,13 +141,16 @@ struct NoteTemplateTests {
     }
 
     @Test func neighbouringDaysUseTheDailyFormat() {
-        let result = render("[[{{yesterday}}]] | [[{{tomorrow}}]] | {{ tomorrow : DD }}", settings: VaultSettings(dailyFormat: "YYYY/MM-DD"))
+        let result = render(
+            "[[{{yesterday}}]] | [[{{tomorrow}}]] | {{ tomorrow : DD }}",
+            settings: VaultSettings(dailyFormat: "YYYY/MM-DD"))
         #expect(result.text == "[[2026/12-10]] | [[2026/12-12]] | 12")
     }
 
     @Test func dateFollowsTheDayOfTheNote() {
         let other = utc().date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 12)) ?? sample
-        let result = NoteTemplate.render("{{date}} / {{time}} / {{yesterday}}", title: "t", date: other, now: sample, calendar: utc())
+        let result = NoteTemplate.render(
+            "{{date}} / {{time}} / {{yesterday}}", title: "t", date: other, now: sample, calendar: utc())
         #expect(result.text == "2026-03-01 / 08:05 / 2026-02-28")
     }
 

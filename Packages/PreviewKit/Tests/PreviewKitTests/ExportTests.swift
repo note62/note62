@@ -10,8 +10,9 @@ import PDFKit
 @Suite struct ExportDocumentTests {
     @Test func standaloneEscapesTitleAndRootAttributes() {
         let html = PreviewExporter.standalone(
-            title: "A <b> & \"c\"", content: "<p>x</p>", css: "p{}", rootStyle: "--n62-text: #111;", theme: "dark",
-            language: "cs")
+            .init(
+                title: "A <b> & \"c\"", content: "<p>x</p>", css: "p{}", rootStyle: "--n62-text: #111;",
+                theme: "dark", language: "cs"))
         #expect(html.contains("<title>A &lt;b&gt; &amp; &quot;c&quot;</title>"))
         #expect(html.contains("<html lang=\"cs\" data-theme=\"dark\" style=\"--n62-text: #111;\">"))
         #expect(html.contains("<main id=\"content\">\n<p>x</p>\n</main>"))
@@ -19,8 +20,9 @@ import PDFKit
     }
 
     @Test func standaloneKeepsTheStylesheetInsideItsElement() {
+        let css = "a{}</style><script>alert(1)</script>"
         let html = PreviewExporter.standalone(
-            title: "t", content: "", css: "a{}</style><script>alert(1)</script>", rootStyle: "", theme: "", language: "")
+            .init(title: "t", content: "", css: css, rootStyle: "", theme: "", language: ""))
         #expect(!html.contains("</style><script>"))
         #expect(html.components(separatedBy: "</style>").count == 2)
     }
@@ -49,8 +51,16 @@ import PDFKit
         defer { try? FileManager.default.removeItem(at: vault) }
         try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
         try Data(count: 100).write(to: vault.appendingPathComponent("big.png"))
-        let result = PreviewExporter.inlineImages(in: "<img src=\"note62://vault/big.png\">", vaultRoot: vault, limit: 50)
+        let result = PreviewExporter.inlineImages(
+            in: "<img src=\"note62://vault/big.png\">", vaultRoot: vault, limit: 50)
         #expect(result == "<img src=\"note62://vault/big.png\">")
+    }
+
+    @Test func linksIntoTheVaultLoseTheirAddress() {
+        let html = "<a class=\"wikilink\" href=\"note62://vault/A%20b.md\">A</a> <a href=\"https://example.com\">x</a>"
+        #expect(
+            PreviewExporter.withoutVaultLinks(html)
+                == "<a class=\"wikilink\">A</a> <a href=\"https://example.com\">x</a>")
     }
 
     @Test func noVaultNoChange() {
@@ -73,7 +83,8 @@ import PDFKit
             at: vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
         try PageHarness.png.write(to: vault.appendingPathComponent("attachments/pic.png"))
         let exporter = exporter(vault: vault)
-        try await exporter.load(text: "# Nadpis\n\nText s **tučným**.\n\n![[pic.png]]\n\n![](attachments/pic.png)\n", notePath: "N.md")
+        try await exporter.load(
+            text: "# Nadpis\n\nText s **tučným**.\n\n![[pic.png]]\n\n![](attachments/pic.png)\n", notePath: "N.md")
         let html = try await exporter.html(title: "Moje poznámka")
         #expect(html.contains("<title>Moje poznámka</title>"))
         #expect(html.contains("Nadpis"))
@@ -90,7 +101,8 @@ import PDFKit
         let exporter = exporter(vault: nil)
         let paragraphs = (1...160).map { "Odstavec číslo \($0) s trochou textu, aby řádek něco vážil." }
         try await exporter.load(text: "# Dlouhá poznámka\n\n" + paragraphs.joined(separator: "\n\n"), notePath: "N.md")
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("note62-export-\(UUID().uuidString).pdf")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "note62-export-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: file) }
         try await exporter.writePDF(to: file, title: "Dlouhá poznámka")
         let document = try #require(PDFDocument(url: file))

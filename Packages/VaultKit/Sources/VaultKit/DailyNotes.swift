@@ -101,26 +101,7 @@ public enum DailyNote {
         }
         let folder = VaultPath.components(settings.dailyFolder).count
         let relative = VaultPath.components(path).dropFirst(folder).joined(separator: "/").dropLast(3)
-        var pattern = "^"
-        var order: [String] = []
-        for token in NoteDates.tokens(of: settings.dailyFormat) {
-            switch token {
-            case .literal(let text):
-                pattern += NSRegularExpression.escapedPattern(for: text)
-            case .field(let name):
-                switch name {
-                case "YYYY", "YY", "MM", "DD":
-                    pattern += "(\\d{\(name.count)})"
-                    order.append(name)
-                case "M", "D":
-                    pattern += "(\\d{1,2})"
-                    order.append(name)
-                default:
-                    pattern += "\\d{\(name.count)}"
-                }
-            }
-        }
-        pattern += "$"
+        let (pattern, order) = namePattern(for: settings.dailyFormat)
         let text = String(relative)
         guard let regex = try? NSRegularExpression(pattern: pattern),
             let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
@@ -147,6 +128,27 @@ public enum DailyNote {
         let back = calendar.dateComponents([.year, .month, .day], from: date)
         guard back.year == year, back.month == month, back.day == day else { return nil }
         return date
+    }
+
+    /// The regular expression a name made by `format` matches, and the date fields its groups hold, in order.
+    private static func namePattern(for format: String) -> (pattern: String, groups: [String]) {
+        var pattern = "^"
+        var groups: [String] = []
+        for token in NoteDates.tokens(of: format) {
+            switch token {
+            case .literal(let text):
+                pattern += NSRegularExpression.escapedPattern(for: text)
+            case .field(let name) where ["YYYY", "YY", "MM", "DD"].contains(name):
+                pattern += "(\\d{\(name.count)})"
+                groups.append(name)
+            case .field(let name) where ["M", "D"].contains(name):
+                pattern += "(\\d{1,2})"
+                groups.append(name)
+            case .field(let name):
+                pattern += "\\d{\(name.count)}"
+            }
+        }
+        return (pattern + "$", groups)
     }
 
     /// The day `days` away from `date` (negative: earlier), at noon.

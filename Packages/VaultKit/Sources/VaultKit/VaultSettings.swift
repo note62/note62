@@ -35,11 +35,8 @@ public struct VaultSettings: Equatable, Sendable {
         if let value = (object["dailyFolder"] as? String).flatMap(Self.safeFolder) { dailyFolder = value }
         if let value = (object["dailyFormat"] as? String).flatMap(Self.safeFormat) { dailyFormat = value }
         if let value = (object["templatesFolder"] as? String).flatMap(Self.safeFolder) { templatesFolder = value }
-        if let value = (object["dailyTemplate"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !value.isEmpty
-        {
-            dailyTemplate = value
-        }
+        let template = (object["dailyTemplate"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let template, !template.isEmpty { dailyTemplate = template }
     }
 
     /// The settings of `vault` (the defaults when there is no usable file).
