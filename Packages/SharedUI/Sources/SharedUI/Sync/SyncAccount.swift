@@ -114,6 +114,14 @@ public enum SyncSecret: Codable, Sendable, Equatable, CustomStringConvertible, C
 
     public var debugDescription: String { description }
 
+    /// The kind of account the secret belongs to.
+    public var kind: SyncAdapterKind {
+        switch self {
+        case .webDAV: .webDAV
+        case .s3: .s3
+        }
+    }
+
     /// The user name or the access key ID, which the settings show again (the secret part is never shown).
     public var identity: String {
         switch self {

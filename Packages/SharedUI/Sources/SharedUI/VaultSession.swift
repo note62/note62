@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import EditorKit
 import Foundation
 import IndexKit
@@ -164,6 +165,8 @@ public final class VaultSession {
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored var noteTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    /// ``stop()`` ran; a ``start()`` still scanning must not arm anything.
+    @ObservationIgnored private var stopped = false
     /// Observers that refresh the task counts when the day changes.
     @ObservationIgnored var dayObservers: [any NSObjectProtocol] = []
     @ObservationIgnored var indexTask: Task<Void, Never>?
@@ -218,7 +221,7 @@ public final class VaultSession {
     /// Arms the watcher, then scans the vault (in this order, so no change is missed) and starts processing
     /// watcher events. Returns after the first scan.
     public func start() async {
-        guard !started else { return }
+        guard !started, !stopped else { return }
         started = true
         settings = VaultSettings.load(from: vault)
         var stream: AsyncStream<[VaultChange]>?
@@ -230,6 +233,8 @@ public final class VaultSession {
             watcherFailed = true
         }
         await reload()
+        // Closed during the scan: nothing may be attached now, nobody would ever undo it.
+        guard !stopped else { return }
         if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
@@ -248,6 +253,7 @@ public final class VaultSession {
     /// Stops the watcher and cancels pending reads; unsaved changes of the open note are written first. The
     /// session is not usable afterwards.
     public func stop() {
+        stopped = true
         recordCaret()
         persistWorkspace()
         openNote?.close()

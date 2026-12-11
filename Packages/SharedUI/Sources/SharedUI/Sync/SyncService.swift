@@ -47,6 +47,19 @@ public enum SyncIndicator: Equatable, Sendable {
 /// the start, after changes in the vault with a pause, periodically, on request), backs off after a failure and
 /// tells the UI what is going on.
 ///
+/// Invariants (every change of this class has to keep them):
+/// 1. The engine runs only while the service is started, the synchronization is on, nobody is replacing the account
+///    or the secrets (`reconfiguring`) and the secrets are known to belong to the account.
+/// 2. At most one run per vault works on the state and the files at a time, also across stopped services and
+///    restarts (`lastRuns`).
+/// 3. A run belongs to one `generation`; stopping and every change of the account or the secrets start a new one.
+///    What a run of an older generation produces (a result, a freshly built engine) is dropped.
+/// 4. The account in `account.json` and the secrets in the Keychain change together or not at all (a failed save
+///    puts the old secrets back); the changes are serialized, so two of them never interleave.
+/// 5. The service of a vault is shared by its windows and owned by none of them; it runs from the first attach to
+///    the last detach, and a session attaches at most once and only while it is alive.
+/// 6. The synchronization state belongs to the server and the principal (user, access key), never to the vault alone.
+///
 /// The service never touches the editor. A file the engine replaces is written to the vault like any other write
 /// from outside, so the watcher of the ``VaultSession`` reports it and the open note takes it through the usual
 /// handling of changes on disk (``OpenNote/diskDidChange(_:)``): a note without unsaved changes shows the new text,
@@ -95,6 +108,12 @@ public final class SyncService {
     @ObservationIgnored private var attachments = 0
     /// Greater than zero while the account or the secrets are being replaced: no run starts meanwhile.
     @ObservationIgnored private var reconfiguring = 0
+    /// A failed save could not put the old secrets back: they may not belong to the account, so nothing runs until
+    /// the next save that writes secrets.
+    @ObservationIgnored private var secretsUntrusted = false
+    /// The changes of the account and the secrets run one after another (``exclusive(_:)``).
+    @ObservationIgnored private var changing = false
+    @ObservationIgnored private var changeWaiters: [CheckedContinuation<Void, Never>] = []
     /// The latest run of each vault, also of a service that was stopped: a cancelled run ends only when the
     /// engine notices it, and a new run of the same vault (a restart, a changed account, the vault opened again)
     /// must not work on the same state and the same files at the same time.
@@ -218,7 +237,12 @@ public final class SyncService {
     /// - Parameter allowMassDeletion: the user confirmed a deletion that looked like a failure.
     public func syncNow(allowMassDeletion: Bool = false) async {
         guard started, account.isEnabled else { return }
-        if !isRunning { startRun(allowMassDeletion: allowMassDeletion) }
+        if isRunning {
+            await runTask?.value
+            // The run that was going did not have the confirmation: it has to run once more with it.
+            guard allowMassDeletion, started, account.isEnabled, !isRunning else { return }
+        }
+        startRun(allowMassDeletion: allowMassDeletion)
         await runTask?.value
     }
 
@@ -244,7 +268,7 @@ public final class SyncService {
     }
 
     private func startRun(allowMassDeletion: Bool = false) {
-        guard started, account.isEnabled, !isRunning, reconfiguring == 0 else { return }
+        guard started, account.isEnabled, !isRunning, reconfiguring == 0, !secretsUntrusted else { return }
         timer?.cancel()
         timer = nil
         nextRun = nil
@@ -267,8 +291,10 @@ public final class SyncService {
     private func perform(generation current: Int, allowMassDeletion: Bool) async {
         var outcome: Result<SyncReport, any Error>
         var conflicts: Int?
+        // Stopped or reconfigured while it waited for the run before: nothing to do, and no engine to build.
+        guard current == generation, !Task.isCancelled else { return }
         do {
-            let engine = try await engine(allowMassDeletion: allowMassDeletion)
+            let engine = try await engine(allowMassDeletion: allowMassDeletion, generation: current)
             outcome = .success(try await engine.sync())
             conflicts = try? await engine.conflicts().count
         } catch {
@@ -304,10 +330,18 @@ public final class SyncService {
         rerunRequested = false
     }
 
-    private func engine(allowMassDeletion: Bool) async throws -> SyncEngine {
+    private func engine(allowMassDeletion: Bool, generation current: Int) async throws -> SyncEngine {
         if let engine, engineAllowsMassDeletion == allowMassDeletion { return engine }
-        guard try await credentials.secret(for: vault.id) != nil else { throw SyncSetupError.missingCredentials }
-        let built = try await backend.makeEngine(account: account, vault: vault, allowMassDeletion: allowMassDeletion)
+        let account = account
+        let secret: SyncSecret?
+        do { secret = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
+        // Secrets of another kind than the account (WebDAV secrets for an S3 account) are no secrets for it.
+        guard let secret, secret.kind == account.kind else { throw SyncSetupError.missingCredentials }
+        let built = try await backend.makeEngine(
+            account: account, vault: vault, principal: secret.identity, allowMassDeletion: allowMassDeletion)
+        // The account or the secrets changed while the engine was being built: it belongs to the old ones and must
+        // not be kept for the next run.
+        guard current == generation else { throw CancellationError() }
         engine = built
         engineAllowsMassDeletion = allowMassDeletion
         return built
@@ -347,41 +381,82 @@ public final class SyncService {
     }
 
     /// Stores the account and, when given, the secrets. A changed connection drops the test result and turns the
-    /// synchronization off: it has to be tested again before it runs.
+    /// synchronization off: it has to be tested again before it runs. When the account cannot be written, the
+    /// secrets that were replaced for it are put back.
     public func save(_ new: SyncAccount, secret: SyncSecret?) async throws {
-        var updated = new
-        // Without the result of a test of this connection the synchronization cannot run.
-        if !updated.isTested { updated.isEnabled = false }
-        // The run that is going works with the old server: it has to be over before the secrets change, or it
-        // could send the new password there.
-        await quiesce()
-        defer { resume() }
-        if let secret {
-            do { try await credentials.setSecret(secret, for: vault.id) } catch { throw Self.keychain(error) }
+        try await exclusive {
+            var updated = new
+            // Without the result of a test of this connection the synchronization cannot run.
+            if !updated.isTested { updated.isEnabled = false }
+            // The run that is going works with the old server: it has to be over before the secrets change, or it
+            // could send the new password there.
+            await quiesce()
+            defer { resume() }
+            let previous: SyncSecret?
+            do { previous = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
+            if updated.isEnabled {
+                guard let effective = secret ?? previous, effective.kind == updated.kind else {
+                    throw SyncSetupError.missingCredentials
+                }
+            }
+            if let secret {
+                do { try await credentials.setSecret(secret, for: vault.id) } catch { throw Self.keychain(error) }
+            }
+            do {
+                try accounts.save(updated, vault: vault.id)
+            } catch {
+                if secret != nil { await restore(previous) }
+                throw error
+            }
+            if secret != nil { secretsUntrusted = false }
+            account = updated
+            // What the popover would show belongs to the old connection.
+            clearState()
         }
-        try accounts.save(updated, vault: vault.id)
-        let wasEnabled = account.isEnabled
-        account = updated
-        if wasEnabled && !updated.isEnabled { clearState() }
+    }
+
+    /// Puts the secrets back after a failed save; when the Keychain refuses that too, nothing runs until the next
+    /// save, because the account and the secrets would not match.
+    private func restore(_ previous: SyncSecret?) async {
+        do {
+            if let previous {
+                try await credentials.setSecret(previous, for: vault.id)
+            } else {
+                try await credentials.removeSecret(for: vault.id)
+            }
+        } catch {
+            secretsUntrusted = true
+            failure = SyncFailure(kind: .other, detail: "secrets")
+        }
     }
 
     /// Turns the synchronization of this vault on or off. Turning it on needs a tested connection and secrets.
     public func setEnabled(_ on: Bool) async throws {
-        guard on != account.isEnabled else { return }
-        if on {
-            guard account.isTested else { throw SyncSetupError.notTested }
-            do {
-                guard try await credentials.secret(for: vault.id) != nil else {
-                    throw SyncSetupError.missingCredentials
-                }
-            } catch let error as SyncSetupError {
-                throw error
-            } catch {
-                throw Self.keychain(error)
+        try await exclusive {
+            guard on != account.isEnabled else { return }
+            if on {
+                guard account.isTested else { throw SyncSetupError.notTested }
+                let stored: SyncSecret?
+                do { stored = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
+                guard let stored, stored.kind == account.kind else { throw SyncSetupError.missingCredentials }
             }
+            await quiesce()
+            defer { resume() }
+            try applyEnabled(on)
         }
-        await quiesce()
-        defer { resume() }
+    }
+
+    /// Forgets the secrets of this vault in the Keychain and turns the synchronization off.
+    public func removeCredentials() async throws {
+        try await exclusive {
+            await quiesce()
+            defer { resume() }
+            if account.isEnabled { try applyEnabled(false) }
+            do { try await credentials.removeSecret(for: vault.id) } catch { throw Self.keychain(error) }
+        }
+    }
+
+    private func applyEnabled(_ on: Bool) throws {
         var updated = account
         updated.isEnabled = on
         try accounts.save(updated, vault: vault.id)
@@ -389,10 +464,22 @@ public final class SyncService {
         if !on { clearState() }
     }
 
-    /// Forgets the secrets of this vault in the Keychain and turns the synchronization off.
-    public func removeCredentials() async throws {
-        if account.isEnabled { try await setEnabled(false) }
-        do { try await credentials.removeSecret(for: vault.id) } catch { throw Self.keychain(error) }
+    /// Runs `work` when no other change of the account or the secrets is going on: two of them interleaving at
+    /// their awaits could leave the account of one with the secrets of the other.
+    private func exclusive<T>(_ work: () async throws -> T) async throws -> T {
+        if changing {
+            await withCheckedContinuation { changeWaiters.append($0) }
+        } else {
+            changing = true
+        }
+        defer {
+            if changeWaiters.isEmpty {
+                changing = false
+            } else {
+                changeWaiters.removeFirst().resume()
+            }
+        }
+        return try await work()
     }
 
     /// Stops the run in progress and waits until it has really ended. No run starts until ``resume()``.

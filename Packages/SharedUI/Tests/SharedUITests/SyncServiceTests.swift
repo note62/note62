@@ -7,15 +7,15 @@ import VaultKit
 @testable import SharedUI
 
 /// Short pauses, so that the tests wait for milliseconds, not seconds.
-private let fastSchedule = SyncSchedule(
+let fastSchedule = SyncSchedule(
     debounce: .milliseconds(60), maxDebounce: .milliseconds(300), interval: .seconds(30),
     backoffBase: .milliseconds(80), backoffMax: .milliseconds(320))
 
-private let testSecret = SyncSecret.webDAV(user: "tester", password: "correct-horse-battery")
+let testSecret = SyncSecret.webDAV(user: "tester", password: "correct-horse-battery")
 
 /// A vault folder, a server in memory and the stores of one test.
 @MainActor
-private struct Rig {
+struct Rig {
     let folder: TempFolder
     let vault: Vault
     let backend: MemorySyncBackend
@@ -426,7 +426,7 @@ private struct Rig {
 
 /// Holds the first `list` of the engine until released (and ignores the cancellation, like a request that is
 /// already on the wire), and counts how many are inside at once.
-private final class ListProbe: @unchecked Sendable {
+final class ListProbe: @unchecked Sendable {
     private let lock = NSLock()
     private var held: [CheckedContinuation<Void, Never>] = []
     private var released = false

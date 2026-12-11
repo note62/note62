@@ -10,7 +10,7 @@ Vault je vždy lokální složka a synchronizace je volitelná vrstva. Engine je
 
 ## Stav
 
-Stav (`SyncState`, balíček `SyncKit`) leží mimo vault v `Application Support/Note62/<vaultID>/sync/` jako verzovaný JSON (`state.json`, `formatVersion` 1; novější verzi starší aplikace odmítne, nečitelný nebo cizí stav = jako „Reset synchronizace“). Pro velké vaulty se může později přejít na SQLite za stejným protokolem `SyncStateStorage`. Na každý soubor jeden záznam „posledního synchronizovaného stavu“ (base):
+Stav (`SyncState`, balíček `SyncKit`) leží mimo vault v `Application Support/Note62/<vaultID>/sync/state-<otisk>/`, kde otisk je hash typu serveru a přihlášeného uživatele (jméno, access key ID): jiný uživatel téhož serveru může vidět jiné soubory, proto začíná s prázdným stavem; změna hesla stav zachová. Stav je verzovaný JSON (`state.json`, `formatVersion` 1; novější verzi starší aplikace odmítne, nečitelný nebo cizí stav = jako „Reset synchronizace“). Pro velké vaulty se může později přejít na SQLite za stejným protokolem `SyncStateStorage`. Na každý soubor jeden záznam „posledního synchronizovaného stavu“ (base):
 
 | Pole | Význam |
 | --- | --- |

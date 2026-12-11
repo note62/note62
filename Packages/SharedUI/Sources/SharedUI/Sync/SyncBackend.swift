@@ -79,7 +79,12 @@ public protocol SyncBackend: Sendable {
     /// Tests the connection with the capability probe and returns the account with the measured profile.
     func probe(_ account: SyncAccount, secret: SyncSecret) async throws -> SyncAccount
     /// The engine of a vault. `allowMassDeletion` is the confirmation of a deletion that looked like a failure.
-    func makeEngine(account: SyncAccount, vault: Vault, allowMassDeletion: Bool) async throws -> SyncEngine
+    /// `principal` is the user name or the access key ID the engine works as: the synchronization state belongs to
+    /// the pair of the server and the principal (a server may show different files to different users), so
+    /// another principal starts from an empty state while a rotated password keeps it.
+    func makeEngine(
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+    ) async throws -> SyncEngine
 }
 
 /// WebDAV and S3 over the network with the secrets from a ``SyncCredentialStore``, the state and the history of
@@ -119,7 +124,16 @@ public struct LiveSyncBackend: SyncBackend {
         return result
     }
 
-    public func makeEngine(account: SyncAccount, vault: Vault, allowMassDeletion: Bool) async throws -> SyncEngine {
+    /// The state of one principal (a hash, so that no user name is in a path) next to `account.json`.
+    static func stateFolder(applicationSupport: URL, vault: UUID, kind: SyncAdapterKind, principal: String) -> URL {
+        let key = ContentHash.sha256Hex(Data("\(kind.rawValue)\n\(principal)".utf8)).prefix(16)
+        return VaultSupportFolders.sync(applicationSupport: applicationSupport, vaultID: vault)
+            .appendingPathComponent("state-\(key)", isDirectory: true)
+    }
+
+    public func makeEngine(
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+    ) async throws -> SyncEngine {
         let adapter: any SyncAdapter
         switch account.kind {
         case .webDAV:
@@ -146,7 +160,8 @@ public struct LiveSyncBackend: SyncBackend {
             local: VaultLocalStore(vault: vault),
             adapter: adapter,
             storage: FileSyncStateStorage(
-                directory: VaultSupportFolders.sync(applicationSupport: applicationSupport, vaultID: vault.id)),
+                directory: Self.stateFolder(
+                    applicationSupport: applicationSupport, vault: vault.id, kind: account.kind, principal: principal)),
             history: history, options: options)
     }
 }
@@ -201,7 +216,7 @@ public struct MemorySyncBackend: SyncBackend {
     public let server: InMemoryRemoteServer
     public let adapterHooks: AdapterHooks
     private let deviceName: String
-    private let state = InMemoryStateStorage()
+    private let states = StatesByPrincipal()
     private let history = InMemorySyncHistory()
     /// What the probe returns; the default is a server that protects concurrent writes.
     public var protection: SyncProtection
@@ -232,7 +247,9 @@ public struct MemorySyncBackend: SyncBackend {
         return result
     }
 
-    public func makeEngine(account: SyncAccount, vault: Vault, allowMassDeletion: Bool) async throws -> SyncEngine {
+    public func makeEngine(
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+    ) async throws -> SyncEngine {
         guard account.isTested else { throw SyncSetupError.notTested }
         var options = SyncOptions(deviceName: deviceName)
         options.allowMassRemoteDeletion = allowMassDeletion
@@ -240,6 +257,21 @@ public struct MemorySyncBackend: SyncBackend {
         return SyncEngine(
             local: VaultLocalStore(vault: vault),
             adapter: InMemorySyncAdapter(server: server, capabilities: .full, hooks: adapterHooks),
-            storage: state, history: history, options: options)
+            storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options)
+    }
+}
+
+/// The states of ``MemorySyncBackend``, one per principal like the folders of ``LiveSyncBackend``.
+private final class StatesByPrincipal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var states: [String: InMemoryStateStorage] = [:]
+
+    func storage(for key: String) -> InMemoryStateStorage {
+        lock.withLock {
+            if let existing = states[key] { return existing }
+            let created = InMemoryStateStorage()
+            states[key] = created
+            return created
+        }
     }
 }
