@@ -53,7 +53,10 @@ enum LinkRendering {
             let keepsExtension = !parsed.pointsToNote || link.target.lowercased().hasSuffix(".md")
             func leafSpelled(_ parts: [String]) -> [String] {
                 guard !keepsExtension, let last = parts.last else { return parts }
-                return Array(parts.dropLast()) + [Keys.stripNoteExtension(last)]
+                // `Release.beta` without `.md` would look like a file with an extension: the `.md` stays.
+                let stripped = Keys.stripNoteExtension(last)
+                let probe = MarkdownDocument("[[" + stripped + "]]").links.first
+                return Array(parts.dropLast()) + [probe?.targetKind == .note ? stripped : last]
             }
             let candidates: [String]
             if LinkTarget.isRelative(parsed) {
@@ -71,6 +74,21 @@ enum LinkRendering {
             }
             return candidates.filter(isWritableInWikilink).map { Spelling(source: $0, logical: $0) }
         }
+    }
+
+    /// The link the new spelling makes, read by MarkdownKit as it will be when the note is read again.
+    static func reparsed(_ spelling: Spelling, like link: Link) -> ParsedLink? {
+        let text: String
+        let destination = spelling.source.contains(" ") ? "<" + spelling.source + ">" : spelling.source
+        switch link.kind {
+        case .wikilink: text = "[[" + spelling.source + "]]"
+        case .embed: text = "![[" + spelling.source + "]]"
+        case .markdown: text = "[x](" + destination + ")"
+        case .image: text = "![x](" + destination + ")"
+        }
+        let links = MarkdownDocument(text).links
+        guard links.count == 1, let parsed = links.first.flatMap(ParsedLink.init(_:)) else { return nil }
+        return parsed
     }
 
     /// `|`, `#`, `[` and `]` end or break a wikilink; a name with them cannot be written in one.

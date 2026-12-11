@@ -316,8 +316,9 @@ public struct LinkRefactor: Sendable {
             let spellings = LinkRendering.spellings(at: site, target: targetPath, from: newPath)
             let chosen = spellings.first { spelling in
                 if literal != nil { return true }
-                var candidate = parsed
-                candidate.target = spelling.logical
+                // Read the candidate the way the note will be read, so that a name that looks like an extension
+                // (`Release.beta`) is not taken for a note.
+                guard let candidate = LinkRendering.reparsed(spelling, like: link) else { return false }
                 return after.resolve(candidate, from: newPath) == expected
             }
             guard let chosen else {

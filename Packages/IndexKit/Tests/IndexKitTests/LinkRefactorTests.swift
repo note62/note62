@@ -300,6 +300,23 @@ struct LinkRefactorTests {
         #expect(try await fx.brokenLinks().isEmpty)
     }
 
+    @Test func aNameThatLooksLikeAnExtensionKeepsMdInTheLink() async throws {
+        let fx = try LinkFixture(files: [
+            "Old.md": "x\n",
+            "Other.md": "[[Old]] ![[Old]] [[Old|text]] [[Old#Head]] [m](Old.md)\n",
+            "sub/Deep.md": "d\n",
+        ])
+        try await fx.sync()
+        let plan = try await fx.refactor.planRename("Old.md", to: "Release.beta.md")
+        #expect(plan.warnings.isEmpty)
+        try await fx.perform(plan)
+        #expect(
+            try fx.text("Other.md")
+                == "[[Release.beta.md]] ![[Release.beta.md]] [[Release.beta.md|text]] [[Release.beta.md#Head]] [m](Release.beta.md)\n"
+        )
+        #expect(try await fx.brokenLinks().isEmpty)
+    }
+
     @Test func aHashInANewNameIsEncodedAlsoInAngleBrackets() async throws {
         let fx = try LinkFixture(files: [
             "Old.md": "x\n",
