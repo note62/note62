@@ -22,6 +22,8 @@ public final class AppModel {
     @ObservationIgnored private let bookmarks: BookmarkService
     @ObservationIgnored private let welcomeNote: @MainActor () -> WelcomeNote
     @ObservationIgnored private let watcherBackend: VaultWatchBackend
+    /// Identifies the latest request to open a vault; results of older requests are dropped.
+    @ObservationIgnored private var openRequest = 0
     @ObservationIgnored private let now: @MainActor () -> Date
 
     public init(
@@ -58,54 +60,67 @@ public final class AppModel {
     /// Opens a vault from the list of remembered vaults.
     public func open(recent: RecentVault) async {
         let name = recent.name
-        beginOpening()
+        let token = beginOpening()
         let resolved: (url: URL, isStale: Bool)
         do {
             resolved = try bookmarks.resolve(recent.bookmark)
         } catch {
-            fail(.bookmarkUnresolvable(name: name))
+            fail(.bookmarkUnresolvable(name: name), token: token)
             return
         }
         let scope = SecurityScope(url: resolved.url)
         // A stale bookmark still resolves, but must be replaced by a fresh one or it stops working soon.
         var fresh: Data?
         if resolved.isStale { fresh = try? bookmarks.make(resolved.url) }
-        await open(url: resolved.url, scope: scope, name: name, bookmark: fresh ?? recent.bookmark, welcome: false)
+        await open(
+            url: resolved.url, scope: scope, name: name, bookmark: fresh ?? recent.bookmark, welcome: false,
+            token: token)
     }
 
     /// Opens a folder the user has just chosen (a folder from `NSOpenPanel` carries security-scoped access).
     /// - Parameter createWelcomeNote: for a new vault: writes the sample note when the folder has no notes.
     public func open(folder url: URL, createWelcomeNote: Bool = false, remember: Bool = true) async {
-        beginOpening()
+        let token = beginOpening()
         let scope = SecurityScope(url: url)
         let bookmark: Data?
         if remember {
             do {
                 bookmark = try bookmarks.make(url)
             } catch {
-                fail(.other(name: url.lastPathComponent, message: (error as NSError).localizedDescription))
+                fail(
+                    .other(name: url.lastPathComponent, message: (error as NSError).localizedDescription), token: token)
                 return
             }
         } else {
             bookmark = nil
         }
-        await open(url: url, scope: scope, name: url.lastPathComponent, bookmark: bookmark, welcome: createWelcomeNote)
+        await open(
+            url: url, scope: scope, name: url.lastPathComponent, bookmark: bookmark, welcome: createWelcomeNote,
+            token: token)
     }
 
-    private func open(url: URL, scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool) async {
+    private func open(url: URL, scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool, token: Int) async {
         let note = welcome ? welcomeNote() : nil
         let result = await Task.detached(priority: .userInitiated) { () -> Result<Vault, OpenFailure> in
             do {
                 let vault = try Vault.open(at: url)
-                if let note, try vault.scan().notes.isEmpty { _ = try vault.writeNote(note.text, to: note.fileName) }
+                // Never overwrite an existing file: an ignore rule can hide notes from the scan.
+                let target = vault.rootURL.appendingPathComponent(note?.fileName ?? "")
+                if let note, try vault.scan().notes.isEmpty,
+                    (try? FileManager.default.attributesOfItem(atPath: target.path)) == nil
+                {
+                    _ = try vault.writeNote(note.text, to: note.fileName)
+                }
                 return .success(vault)
             } catch {
                 return .failure(OpenFailure(error, name: name))
             }
         }.value
+        // A newer request to open a vault replaced this one while it was running.
+        guard token == openRequest else { return }
         switch result {
         case .failure(let failure):
-            fail(failure)
+            fail(failure, token: token)
         case .success(let vault):
             if let bookmark { remember(vault, bookmark: bookmark) }
             let session = VaultSession(vault: vault, scope: scope, watcherBackend: watcherBackend)
@@ -115,22 +130,36 @@ public final class AppModel {
         }
     }
 
-    private func beginOpening() {
+    private func beginOpening() -> Int {
+        openRequest += 1
         session?.stop()
         phase = .opening
+        return openRequest
     }
 
-    private func fail(_ failure: OpenFailure) {
+    private func fail(_ failure: OpenFailure, token: Int) {
+        guard token == openRequest else { return }
         phase = .welcome
         self.failure = failure
     }
 
     private func remember(_ vault: Vault, bookmark: Data) {
-        var list = recents.filter { $0.id != vault.id }
+        // Merge into what is stored now: other windows may have changed the list since this model loaded it.
+        var list = store.recents.filter { $0.id != vault.id }
         list.insert(RecentVault(id: vault.id, name: vault.name, bookmark: bookmark, lastOpened: now()), at: 0)
-        recents = list
         store.recents = list
+        recents = Self.sorted(list)
         store.lastVaultID = vault.id
+    }
+
+    private static func sorted(_ list: [RecentVault]) -> [RecentVault] {
+        list.sorted { $0.lastOpened > $1.lastOpened }
+    }
+
+    /// Reloads the list of vaults from the shared store (other windows may have changed it).
+    public func refreshRecents() {
+        let list = Self.sorted(store.recents)
+        if list != recents { recents = list }
     }
 
     // MARK: - Closing and forgetting
@@ -149,8 +178,9 @@ public final class AppModel {
 
     /// Removes a vault from the list of remembered vaults (the folder on disk is left alone).
     public func forget(_ recent: RecentVault) {
-        recents.removeAll { $0.id == recent.id }
-        store.recents = recents
+        let list = store.recents.filter { $0.id != recent.id }
+        store.recents = list
+        recents = Self.sorted(list)
         if store.lastVaultID == recent.id { store.lastVaultID = nil }
     }
 }

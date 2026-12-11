@@ -30,6 +30,9 @@ struct RootView: View {
         } message: { failure in
             Text(OpenFailureText.message(failure))
         }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            model.refreshRecents()
+        }
         .task { await start() }
         .onDisappear { model.shutdown() }
     }

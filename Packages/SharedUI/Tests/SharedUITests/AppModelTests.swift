@@ -235,6 +235,73 @@ final class FakeBookmarks: @unchecked Sendable {
         model.shutdown()
     }
 
+    @Test func existingWelcomeFileIsNeverOverwritten() async throws {
+        let folder = try TempFolder()
+        // The ignore rule hides every note from the scan, but the file exists.
+        try folder.write(".note62/settings.json", "{\"ignore\": [\"*.md\"]}")
+        try folder.write("Welcome.md", "my own text\n")
+        let model = makeModel()
+        await model.open(folder: folder.url, createWelcomeNote: true)
+        #expect(model.session != nil)
+        let text = try String(contentsOf: folder.url.appendingPathComponent("Welcome.md"), encoding: .utf8)
+        #expect(text == "my own text\n")
+        model.shutdown()
+    }
+
+    /// A big vault (with a welcome note, so it is scanned) takes longer to open than a small one.
+    private func slowFolder() throws -> TempFolder {
+        let folder = try TempFolder()
+        for index in 0..<4000 { try folder.write("Folder \(index % 40)/Note \(index).md", "x") }
+        try folder.write(".note62/settings.json", "{\"ignore\": [\"*.md\"]}")
+        return folder
+    }
+
+    @Test func slowerOlderOpenDoesNotOverrideNewerOne() async throws {
+        let slow = try slowFolder()
+        let fast = try TempFolder()
+        let model = makeModel()
+        let first = Task { await model.open(folder: slow.url, createWelcomeNote: true) }
+        try await Task.sleep(for: .milliseconds(5))
+        await model.open(folder: fast.url)  // finishes first
+        await first.value  // finishes last and must be ignored
+        #expect(model.session?.vault.name == fast.url.lastPathComponent)
+        #expect(model.recents.map(\.name) == [fast.url.lastPathComponent])
+        model.shutdown()
+    }
+
+    @Test func olderOpenSuccessDoesNotHideNewerFailure() async throws {
+        let slow = try slowFolder()
+        let missing = try TempFolder()
+        let model = makeModel()
+        let first = Task { await model.open(folder: slow.url, createWelcomeNote: true) }
+        try await Task.sleep(for: .milliseconds(5))
+        await model.open(folder: missing.url.appendingPathComponent("nope"))
+        await first.value
+        #expect(model.session == nil)
+        #expect(model.failure != nil)
+        #expect(model.recents.isEmpty)
+    }
+
+    @Test func windowsShareTheListOfVaults() async throws {
+        let one = try TempFolder()
+        let two = try TempFolder()
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+        let windowA = makeModel(store: store, bookmarks: bookmarks)
+        let windowB = makeModel(store: store, bookmarks: bookmarks)
+        await windowA.open(folder: one.url)
+        await windowB.open(folder: two.url)  // B loaded its list before A added a vault
+        #expect(Set(store.recents.map(\.name)) == [one.url.lastPathComponent, two.url.lastPathComponent])
+        #expect(windowB.recents.count == 2)
+        windowA.refreshRecents()
+        #expect(windowA.recents.count == 2)
+        windowA.forget(try #require(windowA.recents.first { $0.name == one.url.lastPathComponent }))
+        windowB.refreshRecents()
+        #expect(windowB.recents.map(\.name) == [two.url.lastPathComponent])
+        windowA.shutdown()
+        windowB.shutdown()
+    }
+
     @Test func userDefaultsStoreRoundTrips() throws {
         let suite = "note62.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
