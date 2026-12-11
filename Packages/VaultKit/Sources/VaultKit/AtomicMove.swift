@@ -59,23 +59,28 @@ enum AtomicMove {
         case failed(Int32)
     }
 
-    /// Moves `from` to `to` (both relative to the root descriptor) unless `to` exists.
-    static func renameWithoutReplacing(
-        root: Int32, from: String, to: String, isDirectory: Bool, lockPath: String
-    ) throws {
+    /// A name inside an open folder.
+    struct Location {
+        let directory: Int32
+        let name: String
+    }
+
+    /// Moves `from` to `to` unless `to` exists. Both are given as a name inside an already opened folder
+    /// (see ``Vault/openDirectory(_:create:path:)``), so no path is resolved again at the moment of the rename.
+    static func renameWithoutReplacing(from: Location, to: Location, isDirectory: Bool, lockPath: String) throws {
         let mode = modeBox.current
         if mode == .native {
-            switch nativeNoReplace(root: root, from: from, to: to) {
+            switch nativeNoReplace(from: from, to: to) {
             case .done: return
             case .failed(let code): throw POSIXFailure(code: code)
             case .unsupported: break
             }
         }
         if !isDirectory && mode != .withoutRenameFlagsAndLinks {
-            if linkat(root, from, root, to, 0) == 0 {
-                guard unlinkat(root, from, 0) == 0 else {
+            if linkat(from.directory, from.name, to.directory, to.name, 0) == 0 {
+                guard unlinkat(from.directory, from.name, 0) == 0 else {
                     let code = errno
-                    unlinkat(root, to, 0)  // undo, the source stays the only name
+                    unlinkat(to.directory, to.name, 0)  // undo, the source stays the only name
                     throw POSIXFailure(code: code)
                 }
                 return
@@ -86,24 +91,28 @@ enum AtomicMove {
         }
         try AtomicFile.withLock(at: lockPath) {
             var info = stat()
-            if fstatat(root, to, &info, AT_SYMLINK_NOFOLLOW) == 0 { throw POSIXFailure(code: EEXIST) }
-            guard renameat(root, from, root, to) == 0 else { throw POSIXFailure(code: errno) }
+            if fstatat(to.directory, to.name, &info, AT_SYMLINK_NOFOLLOW) == 0 { throw POSIXFailure(code: EEXIST) }
+            guard renameat(from.directory, from.name, to.directory, to.name) == 0 else {
+                throw POSIXFailure(code: errno)
+            }
         }
     }
 
     /// Plain `renameat` for a change of letter case of the very same item (it cannot replace anything else).
-    static func renameSameItem(root: Int32, from: String, to: String) throws {
-        guard renameat(root, from, root, to) == 0 else { throw POSIXFailure(code: errno) }
+    static func renameSameItem(from: Location, to: Location) throws {
+        guard renameat(from.directory, from.name, to.directory, to.name) == 0 else {
+            throw POSIXFailure(code: errno)
+        }
     }
 
-    private static func nativeNoReplace(root: Int32, from: String, to: String) -> NativeResult {
+    private static func nativeNoReplace(from: Location, to: Location) -> NativeResult {
         #if canImport(Darwin)
         // RENAME_EXCL (0x4) of <sys/stdio.h>
-        if renameatx_np(root, from, root, to, 0x4) == 0 { return .done }
+        if renameatx_np(from.directory, from.name, to.directory, to.name, 0x4) == 0 { return .done }
         #else
         guard let renameat2 = LinuxRenameAt2.shared else { return .unsupported }
         // RENAME_NOREPLACE (1) of <linux/fs.h>
-        if renameat2.call(root, from, root, to, 1) == 0 { return .done }
+        if renameat2.call(from.directory, from.name, to.directory, to.name, 1) == 0 { return .done }
         #endif
         let code = errno
         // EINVAL / ENOSYS / ENOTSUP: the kernel or file system does not know the flag.

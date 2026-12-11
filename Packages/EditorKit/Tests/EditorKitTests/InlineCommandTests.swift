@@ -21,6 +21,21 @@ import Testing
         #expect(run(.toggleTask, input) == expected)
     }
 
+    @Test(arguments: [
+        ("-  [ ] task|", "-  [x] task done:2026-12-11|"),
+        ("-\t[ ] task|", "-\t[x] task done:2026-12-11|"),
+        ("1.  [ ] task|", "1.  [x] task done:2026-12-11|"),
+        ("- [ ]   task|", "- [x]   task done:2026-12-11|"),
+        ("    -  [@] nested|", "    -  [x] nested done:2026-12-11|"),
+    ])
+    func spacesAroundTheCheckboxAsInMarkdownKit(input: String, expected: String) {
+        #expect(run(.toggleTask, input) == expected)
+    }
+
+    @Test func enterAfterATaskWithMoreSpaces() {
+        #expect(run(.newline, "-  [ ] task|") == "-  [ ] task\n- [ ] |")
+    }
+
     @Test func anOldDoneIsReplaced() {
         #expect(run(.toggleTask, "- [@] a done:2026-01-01|") == "- [x] a done:2026-12-11|")
     }
@@ -264,13 +279,18 @@ import Testing
         (KeyChord("i", .command), .wrap(.italic)),
         (KeyChord("x", [.command, .shift]), .wrap(.strikethrough)),
         (KeyChord("h", [.command, .shift]), .wrap(.highlight)),
-        (KeyChord("k", .command), .link),
+        (KeyChord("k", [.command, .shift]), .link),
         (KeyChord("1", .command), .heading(1)),
         (KeyChord("6", .command), .heading(6)),
         (KeyChord("/", .command), .toggleComment),
     ])
     func shortcuts(chord: KeyChord, command: EditorCommand) {
         #expect(EditorKeyMap.command(for: chord) == command)
+    }
+
+    @Test func commandKIsLeftToTheApp() {
+        // ⌘K is the search of the vault (docs/09); the link is ⇧⌘K.
+        #expect(EditorKeyMap.command(for: KeyChord("k", .command)) == nil)
     }
 
     @Test func unknownShortcutsAreNotUsed() {

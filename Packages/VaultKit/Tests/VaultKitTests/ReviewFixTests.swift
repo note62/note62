@@ -163,7 +163,7 @@ private final class SinkBox: @unchecked Sendable {
         try withVault { vault, folder in
             let collector = ChangeCollector()
             let watcher = InotifyWatcher(vault: vault, fallbackInterval: 0.05)
-            watcher.armFailureForTesting = { $0 == "Limited" }
+            watcher.armFailureForTesting = { $0 == "Limited" ? ENOSPC : nil }
             try watcher.start(collector.handler)
             defer { watcher.stop() }
             try folder.mkdir("Limited")

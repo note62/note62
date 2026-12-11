@@ -37,6 +37,9 @@ public struct SaveRequest: Sendable, Equatable {
     /// Counts the notes opened in the session (`EditorSession.open(text:)`); the result of a write for an
     /// earlier note is ignored.
     public let generation: Int
+    /// Tells this write from every other one; `didSave` and `saveFailed` take the request back, and a result
+    /// for a request that is no longer the current write is ignored.
+    public let token: Int
     public let reason: Reason
 }
 
@@ -110,6 +113,10 @@ public final class EditorSession {
     private var debounceTask: Task<Void, Never>?
     private var maxWaitTask: Task<Void, Never>?
     private var inFlight: SaveRequest?
+    /// The write in progress was overtaken (a conflict, a change from disk): its result says nothing about the
+    /// text the editor has now.
+    private var inFlightIsStale = false
+    private var nextToken = 0
     private var flushAfterSave = false
 
     /// - Parameters:
@@ -154,11 +161,20 @@ public final class EditorSession {
     /// Connects the text view. A first one shows `initialText`; one that replaces another shows what the other
     /// has (the edits are not lost when the view is created again).
     public func attach(_ buffer: any EditorBuffer) {
-        let text = self.buffer?.text ?? detachedText ?? initialText
+        let text = currentText
         self.buffer = buffer
         detachedText = nil
         buffer.load(text)
+        // The timers may have run out while no view was there (the save went out of the retained text); what
+        // is still unsaved is waited for again.
+        if isDirty, conflict == nil, inFlight == nil {
+            scheduleAutosave()
+            if maxWaitTask == nil { startMaxWait() }
+        }
     }
+
+    /// The text of the note now: the buffer's, or the retained one while no view is attached.
+    private var currentText: String { buffer?.text ?? detachedText ?? initialText }
 
     /// The text view goes away: the session keeps its text for the next one.
     public func detach() {
@@ -175,6 +191,7 @@ public final class EditorSession {
         detachedText = nil
         baseline = text
         inFlight = nil
+        inFlightIsStale = false
         conflict = nil
         flushAfterSave = false
         setDirty(false)
@@ -201,9 +218,20 @@ public final class EditorSession {
 
     /// The app wrote `request` to disk.
     public func didSave(_ request: SaveRequest) {
-        guard request.generation == generation else { return }
+        guard request.generation == generation, inFlight == request else { return }
+        let overtaken = inFlightIsStale
+        inFlight = nil
+        inFlightIsStale = false
+        if overtaken {
+            // A conflict or a change from disk came while the write was out: its result does not say what the
+            // disk has now. What is still unsaved goes out again (not during a conflict, `resolveConflict`
+            // decides then).
+            let reason: SaveRequest.Reason = flushAfterSave ? .flush : .autosave
+            flushAfterSave = false
+            if conflict == nil { requestSave(reason) }
+            return
+        }
         baseline = request.text
-        if inFlight == request { inFlight = nil }
         if request.revision == revision {
             cancelTimers()
             setDirty(false)
@@ -220,8 +248,9 @@ public final class EditorSession {
 
     /// The app could not write `request`. The changes stay unsaved and the save is tried again.
     public func saveFailed(_ request: SaveRequest) {
-        guard request.generation == generation else { return }
-        if inFlight == request { inFlight = nil }
+        guard request.generation == generation, inFlight == request else { return }
+        inFlight = nil
+        inFlightIsStale = false
         flushAfterSave = false
         if isDirty, conflict == nil {
             scheduleAutosave()
@@ -230,16 +259,24 @@ public final class EditorSession {
     }
 
     private func requestSave(_ reason: SaveRequest.Reason) {
-        guard isDirty, conflict == nil, let buffer else { return }
+        guard isDirty, conflict == nil else { return }
         guard inFlight == nil else {
             // The write in progress is not the latest text: save once more when it finishes.
             if reason == .flush { flushAfterSave = true }
             return
         }
         cancelTimers()
-        let request = SaveRequest(text: buffer.text, revision: revision, generation: generation, reason: reason)
+        nextToken += 1
+        let request = SaveRequest(
+            text: currentText, revision: revision, generation: generation, token: nextToken, reason: reason)
         inFlight = request
+        inFlightIsStale = false
         onEvent?(.saveRequested(request))
+    }
+
+    /// The state of the note changed in a way that makes the result of a write in progress meaningless.
+    private func overtakeWrite() {
+        if inFlight != nil { inFlightIsStale = true }
     }
 
     private func scheduleAutosave() {
@@ -283,11 +320,12 @@ public final class EditorSession {
     /// buffer (as the smallest replacement, so the caret stays), with them it is a conflict.
     @discardableResult
     public func externalChange(_ disk: String) -> ExternalChangeResult {
-        let local = buffer?.text ?? baseline
+        let local = buffer?.text ?? detachedText ?? initialText
         if disk == local {
             // The disk has what the editor has: nothing is unsaved, and an open conflict is gone.
             baseline = disk
             conflict = nil
+            overtakeWrite()
             if inFlight == nil { cancelTimers() }
             setDirty(false)
             return .unchanged
@@ -297,6 +335,7 @@ public final class EditorSession {
             if conflict != nil, disk == baseline {
                 // The disk went back to the text the editor started from: no conflict, saving continues.
                 conflict = nil
+                overtakeWrite()
                 if isDirty {
                     scheduleAutosave()
                     if maxWaitTask == nil { startMaxWait() }
@@ -307,14 +346,21 @@ public final class EditorSession {
         if !isDirty {
             let diff =
                 TextDiff.between(local, disk) ?? TextDiff(range: NSRange(location: 0, length: 0), replacement: "")
-            buffer?.replace(diff.range, with: diff.replacement)
+            if let buffer {
+                buffer.replace(diff.range, with: diff.replacement)
+            } else {
+                // No view now: the next one shows the new text.
+                detachedText = disk
+            }
             baseline = disk
+            overtakeWrite()
             onEvent?(.externalChangeMerged(diff))
             onTextChange?()
             return .merged(diff)
         }
         let found = ExternalConflict(base: baseline, local: local, disk: disk)
         conflict = found
+        overtakeWrite()
         cancelTimers()
         onEvent?(.conflictDetected(found))
         return .conflict(found)
@@ -325,13 +371,19 @@ public final class EditorSession {
         guard let found = conflict else { return }
         conflict = nil
         baseline = found.disk
+        overtakeWrite()
         switch resolution {
         case .keepLocal:
             scheduleAutosave()
             startMaxWait()
         case .useDisk:
-            let current = buffer?.text ?? found.local
-            if let diff = TextDiff.between(current, found.disk) { buffer?.replace(diff.range, with: diff.replacement) }
+            if let buffer {
+                if let diff = TextDiff.between(buffer.text, found.disk) {
+                    buffer.replace(diff.range, with: diff.replacement)
+                }
+            } else {
+                detachedText = found.disk
+            }
             cancelTimers()
             setDirty(false)
             onTextChange?()

@@ -31,6 +31,8 @@ Přes `Makefile`:
 - `make build-macos`, `make build-ios` – build aplikací.
 - `make test` – testy balíčků.
 
+Build je ve výchozím stavu nepodepsaný. Podepsaný build: zkopíruj `Config/Local.xcconfig.example` do `Config/Local.xcconfig` (necommituje se), doplň vlastní `DEVELOPMENT_TEAM` a spusť `make build-macos SIGNING=`. Team ID nikdy necommituj, repo je veřejné (viz `docs/11-distribuce.md`).
+
 Dotčený balíček jde testovat i přímo: `swift test --package-path Packages/<Balíček>`.
 
 Lint a formát (`brew install swiftlint swift-format`):
