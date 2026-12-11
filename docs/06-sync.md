@@ -67,7 +67,19 @@ U Markdown souborů se navíc ukládá **obsah base verze** (`base/<hash>` vedle
 - Po lokální změně s prodlevou 3 s, po návratu aplikace do popředí, pravidelně každých 5 min v popředí.
 - WebDAV s `note62d`: okamžitě po oznámení přes WebSocket. CloudKit: po push notifikaci (CKSyncEngine to dělá sám).
 - iOS na pozadí: `BGAppRefreshTask` (systém rozhoduje kdy), u CloudKitu navíc tiché push notifikace.
-- Ukazatel stavu v horní liště: synchronizováno / probíhá (počet souborů) / chyba / offline.
+- Ukazatel stavu v horní liště: vypnuto / synchronizováno / probíhá / chyba / konflikty (viz [09](09-gui.md)).
+
+### Napojení v aplikaci
+
+`SyncService` (`SharedUI`, view model nad jedním `SyncEngine`) patří k `VaultSession` a startuje i končí s ní. Skutečné chování:
+
+- **Kdy běží:** hned po otevření vaultu (je-li synchronizace zapnutá), po změnách ve vaultu s prodlevou 3 s (každá další změna prodlevu restartuje, nejpozději ale 30 s po první nezpracované změně, aby psaní nezdrželo běh donekonečna), po návratu aplikace do popředí (prodleva 3 s), periodicky po 5 minutách a na požádání („Synchronizovat teď“). Změny v `.note62/` a `.trash/` běh nespouštějí. Změny během běhu naplánují další běh. Watcher vaultu hlásí i změny, které vyvolala sama synchronizace, takže po stažení souborů následuje jeden běh navíc, který nic nenajde.
+- **Chyba:** síť, 5xx a ostatní chyby běh odloží s exponenciálním odstupem 30 s, 60 s, … nejvýš 15 min (změny ve vaultu odstup neskracují). Chyba přihlášení a podezřelé hromadné smazání automatické opakování zastaví, dál čeká na uživatele (oprava přihlášení v Nastavení a „Synchronizovat teď“, u smazání „Přesto synchronizovat“, což jednorázově zapne `allowMassRemoteDeletion` a `allowMassLocalDeletion`). „Synchronizovat teď“ odstup přeskočí. Úspěšný běh odstup vynuluje.
+- **Otevřená poznámka:** služba editor nikdy neobchází. Stažený soubor se zapíše do vaultu jako každá změna zvenku, watcher ho nahlásí a otevřená poznámka ho zpracuje stávajícím mechanismem (`OpenNote.diskDidChange`): bez neuložených změn ukáže nový text, s neuloženými změnami editor zachová napsaný text a nabídne dialog konfliktu (viz [03](03-editor.md)). Vlastní uložení editoru se nevrací jako změna. Na disk se přitom nic nezapisuje z editoru za jeho zády; neuložený text se nahraje až po uložení jako obyčejná lokální změna.
+- **Zamčené poznámky** (`*.n62lock`) jsou pro engine obyčejné soubory, takže cestují jen zašifrované; čitelný text na disku ani na serveru nevzniká (test).
+- **Účet a tajemství:** `SyncAccount` (adaptér, adresa, region, bucket, prefix, výsledek capability probe, příznak zapnuto) je soubor `account.json` vedle stavu synchronizace, tedy mimo vault a bez tajemství. Jméno a heslo (nebo access key a secret) jsou jen v Keychainu (`KeychainSyncCredentialStore`, jedna položka na vault), adaptér je čte před každým požadavkem (`WebDAVCredentialProvider`, `S3CredentialProvider`). Změna adresy zahodí výsledek probe a synchronizaci vypne, dokud se spojení znovu neotestuje; zapnout lze jen otestované spojení s uloženým přihlášením.
+- **Testy** (`SharedUI`, `SyncServiceTests`, `SyncSettingsModelTests`) běží proti serveru v paměti (`MemorySyncBackend`): stavy, prodleva a její maximum, odstup, zastavení při chybě přihlášení, vypnutí a zapnutí, otevřená poznámka bez a s neuloženými změnami, `.n62lock`, žádné tajemství v souborech.
+- **Zatím chybí:** okno konfliktů (F4-6), šifrování vaultu na straně klienta, WebSocket `note62d`, iOS (`BGAppRefreshTask`).
 
 ## Adaptéry
 
