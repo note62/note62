@@ -120,7 +120,7 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | --- | --- |
 | Obecné | jazyk, výchozí režim zobrazení, spouštění |
 | Vzhled | téma pro světlý a tmavý režim, akcent, volby tématu, editor témat, CSS úryvky pro náhled |
-| Editor | písmo, velikost, šířka řádku, zalamování, párování znaků, pravopis |
+| Editor | písmo, velikost, šířka řádku, čísla řádků (Mac: přepínač v Nastavení › Editor, ve výchozím stavu zapnuto, uložené v `editorLineNumbers`), zalamování, párování znaků, pravopis |
 | Vault | denní poznámky, šablony, přílohy (umístění, HEIC, EXIF), vyloučené složky |
 | Zamčené poznámky | heslo, Face ID / Touch ID, automatické zamknutí, klíč pro obnovení |
 | Hledání a AI | sémantické hledání, OCR, přepis hlasových poznámek, AI v zařízení |
@@ -176,6 +176,7 @@ Panel agenta (záložka Agent): hlavička s modelem a tlačítkem nové konverza
 - Otevřená poznámka je `OpenNote` v `SharedUI`: drží `EditorSession`, ukládá přes `Vault.writeNote` (atomicky, mimo hlavní vlákno; 1 s po poslední úpravě, nejdéle po 10 s psaní) a při přepnutí poznámky, zavření okna, ukončení aplikace a při přechodu aplikace do pozadí zapisuje neuložené změny hned. ⌘S uloží ihned. V liště se ukáže „Ukládání…“ nebo „Neuloženo“ (po chybě zápisu se zápis opakuje).
 - Změna souboru na disku (watcher) se načte a sloučí do editoru, když nejsou neuložené změny; jinak se zobrazí dialog „Poznámka se změnila na disku“: *Ponechat moji verzi* (další uložení přepíše disk) nebo *Načíst z disku*. Ozvěna vlastního zápisu (soubor se při zápisu normalizuje) se za změnu nebere.
 - Přepínač Editor / Náhled / Vedle sebe je v liště, ⌘E přepíná editor ↔ náhled, ⌘⇧E vedle sebe. Editor zůstává v okně i v režimu Náhled (jen skrytý), aby se nezahodila historie zpět a neuložený text. Režim se pamatuje pro okno, ne pro kartu.
+- Editor i náhled jsou zarovnané vlevo: text začíná u levého okraje sloupce s běžným vnitřním odsazením (editor 48 pt, náhled 22 px), náhled si ponechává nejvýš 52 em široký sloupec (`#content` v `preview.css`), ale nevystřeďuje ho. Ve Vedle sebe začíná každý sloupec u svého levého okraje. V editoru jsou čísla řádků ([03](03-editor.md)); příkaz „Zobrazit / Skrýt čísla řádků“ je v paletě.
 - Náhled dostává text z editoru po každé úpravě (PreviewKit ho zpožďuje a posílá jen změny). Klik na kroužek úkolu v náhledu přepne úkol v editoru jako uživatelskou úpravu (jde vrátit zpět), klik na odkaz otevře poznámku ve vaultu (cíl se hledá podle docs/02: přesná cesta, název souboru, nejbližší ve stromu; aliasy čekají na index), dvojklik přepne do editoru, externí odkazy jdou do prohlížeče.
 - Barvy obou částí, export a akcent aplikace určuje téma z ThemeKitu, viz „Témata (Mac)“ níže.
 - Zatím chybí synchronizace posunu v režimu Vedle sebe (EditorKit nevystavuje pozici posunu) a umístění kurzoru na řádek po dvojkliku v náhledu.

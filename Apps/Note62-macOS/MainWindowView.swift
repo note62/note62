@@ -22,6 +22,7 @@ struct MainWindowView: View {
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
     @State private var refactor: RefactorModel?
+    @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage("sidebarVisible") private var sidebarVisible = true
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
@@ -149,7 +150,7 @@ struct MainWindowView: View {
             session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #endif
         agent = panel
-        Task { await agentSettings.refreshKey() }
+        Task { await agentSettings.refreshAllKeys() }
         #if DEBUG
         if AgentDemo.isOn || AgentDemo.acpMode != nil { Task { await AgentDemo.ask(panel, vault: session.vault) } }
         #endif
@@ -410,6 +411,12 @@ struct MainWindowView: View {
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
             },
         ] + themeCommands + viewCommands + quickActionCommands + [
+            PaletteCommand(
+                id: "lineNumbers",
+                title: lineNumbers ? String(localized: "Hide Line Numbers") : String(localized: "Show Line Numbers")
+            ) {
+                lineNumbers.toggle()
+            },
             PaletteCommand(
                 id: "agentPanel",
                 title: agentPanelVisible && inspectorTab == .agent

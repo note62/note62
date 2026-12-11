@@ -17,6 +17,22 @@
         }
       }
     },
+    "%@ API": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ API"
+          }
+        }
+      }
+    },
     "%@ The provider from the settings is used instead.": {
       "localizations": {
         "cs": {
@@ -77,6 +93,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · API"
+          }
+        }
+      }
+    },
+    "%@ · API · local": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · API · místní"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · API · local"
+          }
+        }
+      }
+    },
+    "%@ · local": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · místní"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · local"
           }
         }
       }
@@ -697,6 +745,22 @@
         }
       }
     },
+    "Agents": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents"
+          }
+        }
+      }
+    },
     "AI Actions": {
       "localizations": {
         "cs": {
@@ -757,6 +821,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI on this device needs macOS 26 or later."
+          }
+        }
+      }
+    },
+    "AI Provider": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poskytovatel AI"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Provider"
           }
         }
       }
@@ -2521,6 +2601,22 @@
         }
       }
     },
+    "Direct API": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přímé API"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct API"
+          }
+        }
+      }
+    },
     "Dismiss": {
       "localizations": {
         "cs": {
@@ -3257,6 +3353,22 @@
         }
       }
     },
+    "Hide Line Numbers": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrýt čísla řádků"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Line Numbers"
+          }
+        }
+      }
+    },
     "Hide Outline": {
       "localizations": {
         "cs": {
@@ -3493,6 +3605,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Line %lld, column %lld: %@"
+          }
+        }
+      }
+    },
+    "Line Numbers": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čísla řádků"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line Numbers"
+          }
+        }
+      }
+    },
+    "Line numbers hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čísla se počítají po řádcích poznámky: zalomený řádek má číslo jen u svého začátku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The numbers count the lines of the note: a wrapped line has a number only at its start."
           }
         }
       }
@@ -4601,6 +4745,22 @@
         }
       }
     },
+    "No key stored (optional)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč není uložen (volitelný)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No key stored (optional)"
+          }
+        }
+      }
+    },
     "No Priority": {
       "localizations": {
         "cs": {
@@ -5193,6 +5353,38 @@
         }
       }
     },
+    "Ollama Address": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa Ollamy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama Address"
+          }
+        }
+      }
+    },
+    "Ollama runs on this Mac, so only a loopback address is accepted. An empty field brings the default back.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama běží na tomto Macu, proto se přijímá jen adresa smyčky (loopback). Prázdné pole vrátí výchozí adresu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama runs on this Mac, so only a loopback address is accepted. An empty field brings the default back."
+          }
+        }
+      }
+    },
     "One per line, NAME=value. Not for secrets: use the fields below.": {
       "localizations": {
         "cs": {
@@ -5205,6 +5397,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "One per line, NAME=value. Not for secrets: use the fields below."
+          }
+        }
+      }
+    },
+    "Only an address on this Mac is accepted (localhost or 127.0.0.1).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přijímá se jen adresa na tomto Macu (localhost nebo 127.0.0.1)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only an address on this Mac is accepted (localhost or 127.0.0.1)."
           }
         }
       }
@@ -5829,6 +6037,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protection against concurrent writes: yes"
+          }
+        }
+      }
+    },
+    "Provider": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poskytovatel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Provider"
           }
         }
       }
@@ -6873,6 +7097,22 @@
         }
       }
     },
+    "Show Line Numbers": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit čísla řádků"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Line Numbers"
+          }
+        }
+      }
+    },
     "Show Outline": {
       "localizations": {
         "cs": {
@@ -7673,6 +7913,22 @@
         }
       }
     },
+    "The agent talks to %@ through its API. Your key is kept in the Keychain and is never written to a file.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent komunikuje s poskytovatelem %@ přes jeho API. Klíč zůstává v Klíčence a nikdy se nezapisuje do souboru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent talks to %@ through its API. Your key is kept in the Keychain and is never written to a file."
+          }
+        }
+      }
+    },
     "The API answered with an error (%lld): %@": {
       "localizations": {
         "cs": {
@@ -7701,6 +7957,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The Apple Intelligence model is still downloading. Try again in a while."
+          }
+        }
+      }
+    },
+    "The default model of the provider is used when the field is empty. Another model ID can be typed. It applies to the next message.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Když je pole prázdné, použije se výchozí model poskytovatele. Jde zadat i jiné ID modelu. Platí od další zprávy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The default model of the provider is used when the field is empty. Another model ID can be typed. It applies to the next message."
+          }
+        }
+      }
+    },
+    "The key is kept only in the Keychain of this Mac. It is never written to a file or a log, and it is sent only to the API of this provider.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč zůstává jen v Klíčence tohoto Macu. Nikdy se nezapisuje do souboru ani do logu a posílá se jen na API tohoto poskytovatele."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key is kept only in the Keychain of this Mac. It is never written to a file or a log, and it is sent only to the API of this provider."
           }
         }
       }
@@ -8921,6 +9209,22 @@
         }
       }
     },
+    "The provider a new conversation starts with. The agent panel can switch to another one for a single conversation.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poskytovatel, kterým začíná nová konverzace. Panel agenta může pro jednu konverzaci přepnout na jiného."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The provider a new conversation starts with. The agent panel can switch to another one for a single conversation."
+          }
+        }
+      }
+    },
     "The recovery key is not valid. Check all 24 words.": {
       "localizations": {
         "cs": {
@@ -8981,6 +9285,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The saved view was written by a newer version of Note62 and was not changed."
+          }
+        }
+      }
+    },
+    "The saved view “%@” cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložený pohled „%@“ nejde přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved view “%@” cannot be read."
           }
         }
       }
@@ -9353,6 +9673,22 @@
         }
       }
     },
+    "The view could not be evaluated: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled se nepodařilo vyhodnotit: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view could not be evaluated: %@"
+          }
+        }
+      }
+    },
     "Theme: %@": {
       "localizations": {
         "cs": {
@@ -9381,6 +9717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is no API key. Add one in the settings."
+          }
+        }
+      }
+    },
+    "There is no saved view “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložený pohled „%@“ neexistuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no saved view “%@”."
           }
         }
       }
@@ -9717,6 +10069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tool"
+          }
+        }
+      }
+    },
+    "Total": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Celkem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
           }
         }
       }
@@ -10505,6 +10873,54 @@
         }
       }
     },
+    "invalid value of `%@`: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "neplatná hodnota klíče `%@`: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "invalid value of `%@`: %@"
+          }
+        }
+      }
+    },
+    "key `%@` is not valid for `type: %@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klíč `%@` neplatí pro `type: %@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "key `%@` is not valid for `type: %@`"
+          }
+        }
+      }
+    },
+    "missing key `%@`": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chybí klíč `%@`"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "missing key `%@`"
+          }
+        }
+      }
+    },
     "missing key `view`": {
       "localizations": {
         "cs": {
@@ -10789,118 +11205,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "↩ Run   ↑↓ Choose   esc Close"
-          }
-        }
-      }
-    },
-    "Total": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Celkem"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Total"
-          }
-        }
-      }
-    },
-    "There is no saved view “%@”.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uložený pohled „%@“ neexistuje."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There is no saved view “%@”."
-          }
-        }
-      }
-    },
-    "The saved view “%@” cannot be read.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uložený pohled „%@“ nejde přečíst."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The saved view “%@” cannot be read."
-          }
-        }
-      }
-    },
-    "The view could not be evaluated: %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pohled se nepodařilo vyhodnotit: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The view could not be evaluated: %@"
-          }
-        }
-      }
-    },
-    "key `%@` is not valid for `type: %@`": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "klíč `%@` neplatí pro `type: %@`"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "key `%@` is not valid for `type: %@`"
-          }
-        }
-      }
-    },
-    "invalid value of `%@`: %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "neplatná hodnota klíče `%@`: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "invalid value of `%@`: %@"
-          }
-        }
-      }
-    },
-    "missing key `%@`": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "chybí klíč `%@`"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "missing key `%@`"
           }
         }
       }

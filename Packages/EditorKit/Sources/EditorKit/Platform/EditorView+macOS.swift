@@ -174,6 +174,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     var decorationTask: Task<Void, Never>?
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
+    /// The gutter with the line numbers; it is created when they are first shown.
+    private var lineNumbers: LineNumberRulerView?
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
         textView = EditorTextView(usingTextLayoutManager: true)
@@ -212,7 +214,9 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.shortcutHandler = { [weak self] chord in self?.handle(chord) ?? false }
         textView.horizontalInsetProvider = { [weak self] width in
             guard let core = self?.core else { return 24 }
-            return core.horizontalInset(forWidth: width, minimum: core.configuration.horizontalMargin ?? 24)
+            let margin = core.configuration.horizontalMargin ?? 24
+            // The gutter has its own space left of the numbers: the text starts close to it.
+            return core.horizontalInset(forWidth: width, minimum: core.configuration.showsLineNumbers ? 6 : margin)
         }
         textView.linkClickHandler = { [weak self] index, newTab in
             self?.core.session.openLink(at: index, inNewTab: newTab) ?? false
@@ -225,6 +229,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         }
         core.clipboardURL = { EditorController.pasteboardURL() }
         applyStyle()
+        applyLineNumbers()
         session.attach(self)
     }
 
@@ -243,8 +248,28 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     }
 
     func update(configuration: EditorConfiguration, appearance: Appearance) {
-        if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
+        if core.update(configuration: configuration, appearance: appearance) {
+            applyStyle()
+            applyLineNumbers()
+        }
         textView.isEditable = configuration.isEditable
+    }
+
+    /// Shows or hides the gutter (⌘ the setting of the editor) and gives it the colors of the theme.
+    private func applyLineNumbers() {
+        guard core.configuration.showsLineNumbers else {
+            scrollView.rulersVisible = false
+            return
+        }
+        if let lineNumbers {
+            lineNumbers.update(style: core.style)
+        } else {
+            let ruler = LineNumberRulerView(scrollView: scrollView, textView: textView, style: core.style)
+            scrollView.hasVerticalRuler = true
+            scrollView.verticalRulerView = ruler
+            lineNumbers = ruler
+        }
+        scrollView.rulersVisible = true
     }
 
     private func applyStyle() {
@@ -317,6 +342,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     func textViewDidChangeSelection(_ notification: Notification) {
         if popup != nil { validateCompletion() }
         if datePopup != nil { validateDate() }
+        lineNumbers?.selectionDidChange()
         core.selectionDidChange(to: textView.selectedRange()) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,

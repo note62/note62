@@ -12,6 +12,21 @@ private let files = [
 
 private func ok(_ chunks: [String]) -> MockTransport.Step { .response(status: 200, chunks: chunks) }
 
+@Suite("Ollama endpoint")
+struct OllamaEndpointTests {
+    @Test func onlyLoopbackIsAccepted() {
+        for text in ["http://127.0.0.1:11434", "http://localhost:11434", "https://localhost", "http://[::1]:11434"] {
+            #expect(ProviderCatalog.isValidOllamaEndpoint(URL(string: text)!), "\(text)")
+        }
+        for text in [
+            "https://ollama.example.com", "http://192.168.1.5:11434", "http://0.0.0.0:11434", "ftp://127.0.0.1",
+            "http://user:pw@127.0.0.1", "http://127.0.0.1/?a=b", "http://127.0.0.1/#x", "http://127.1",
+        ] {
+            #expect(!ProviderCatalog.isValidOllamaEndpoint(URL(string: text)!), "\(text)")
+        }
+    }
+}
+
 @Suite("Provider catalog")
 struct ProviderCatalogTests {
     @Test func listsAllProvidersWithModelsAndDefaults() {
