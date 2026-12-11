@@ -177,6 +177,11 @@ public actor VaultIndexer {
             mapped.append(Keys.path(newPath))
         }
         defer { for key in mapped { forcedUIDs[key] = nil } }
+        // The tasks keep their ids too, even when the move rewrote a link inside a task.
+        try await rememberTaskIDs(in: region) { path in
+            let rest = VaultPath.components(path).dropFirst(fromCount)
+            return ([to] + rest).joined(separator: "/")
+        }
         var isDirectory: ObjCBool = false
         let isFolder =
             (try? vault.url(for: to)).map {
@@ -184,6 +189,32 @@ public actor VaultIndexer {
             } ?? false
         return try await run(
             regions: [Region(path: from, subtree: isFolder), Region(path: to, subtree: isFolder)], deep: false)
+    }
+
+    /// Tells the index which notes ``LinkRefactor/apply(_:)`` rewrote, so that their tasks keep their ids although
+    /// the text of a task changed (`Read [[Old]]` became `Read [[New]]`). Call it before indexing the notes, with
+    /// the receipt of the operation; ``recordMove(from:to:)`` does the same for the notes that moved.
+    public func recordRewrites(_ receipt: LinkChangeReceipt) async throws {
+        for note in receipt.editedNotes {
+            try await rememberTaskIDs(in: Region(path: note.before, subtree: false)) { _ in note.after }
+        }
+    }
+
+    /// The tasks of the notes in the region (by the index as it is now) get their ids as hints for the notes at the
+    /// new paths. A rewrite of links keeps the lines, so the line identifies the task.
+    private func rememberTaskIDs(in region: Region, newPath: @Sendable (String) -> String) async throws {
+        let rows = try await index.read { db -> [TaskIdentityHint] in
+            let (condition, arguments) = region.sqlCondition(column: "n.path_key")
+            return try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT n.path, t.line, t.task_id FROM tasks t JOIN notes n ON n.id = t.note_id WHERE \(condition)
+                    """, arguments: arguments
+            ).map { TaskIdentityHint(notePath: $0["path"], line: $0["line"], taskID: $0["task_id"]) }
+        }
+        for row in rows where !row.taskID.contains("^") {
+            pendingHints[Keys.path(newPath(row.notePath)), default: [:]][row.line] = row.taskID
+        }
     }
 
     /// Remembers task ids the app passes for the next time the note is indexed.

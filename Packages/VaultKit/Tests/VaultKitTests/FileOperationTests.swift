@@ -31,6 +31,19 @@ import Testing
         }
     }
 
+    @Test func replaceNoteKeepsTheTextExactlyAndNeedsAnExistingNote() throws {
+        try withVault { vault, folder in
+            try folder.write("a.md", "x")
+            try vault.replaceNote("\u{FEFF}Ahoj\r\nsvět\r\n\r\n", at: "a.md")
+            #expect(Array(try folder.read("a.md")) == Array("\u{FEFF}Ahoj\r\nsvět\r\n\r\n".utf8))
+            #expect(throws: VaultError.notFound("b.md")) { try vault.replaceNote("x", at: "b.md") }
+            try folder.mkdir("dir")
+            #expect(throws: VaultError.invalidPath("dir")) { try vault.replaceNote("x", at: "dir") }
+            let names = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+            #expect(names.filter { $0.hasPrefix(TemporaryFile.prefix) }.isEmpty)
+        }
+    }
+
     @Test func overwritesAtomicallyAndLeavesNoTemporaryFiles() throws {
         try withVault { vault, folder in
             try vault.writeNote("one", to: "a.md")

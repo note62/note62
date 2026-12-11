@@ -72,6 +72,25 @@ struct ParsedLink: Sendable {
     var pointsToNote: Bool
 }
 
+extension ParsedLink {
+    /// The link as the index stores it. Nil for an external URL and for a link without a target (`[[]]`).
+    init?(_ link: Link) {
+        guard !link.isExternal else { return nil }
+        // MarkdownKit has decoded and trimmed the target already (`%20A.md` is ` A.md`): keep it as it is.
+        if link.target.isEmpty && link.heading == nil && link.blockID == nil { return nil }
+        let kind: IndexedLinkKind
+        switch link.kind {
+        case .wikilink: kind = .wikilink
+        case .embed: kind = .embed
+        case .markdown: kind = .markdown
+        case .image: kind = .image
+        }
+        self.init(
+            kind: kind, target: link.target, heading: link.heading, blockID: link.blockID,
+            line: link.location.line, pointsToNote: link.targetKind == .note)
+    }
+}
+
 struct ParsedTag: Sendable {
     var key: String
     var name: String
@@ -129,24 +148,7 @@ enum NoteParser {
     }
 
     private static func links(of document: MarkdownDocument) -> [ParsedLink] {
-        var result: [ParsedLink] = []
-        for link in document.links where !link.isExternal {
-            // MarkdownKit has decoded and trimmed the target already (`%20A.md` is ` A.md`): keep it as it is.
-            let target = link.target
-            if target.isEmpty && link.heading == nil && link.blockID == nil { continue }
-            let kind: IndexedLinkKind
-            switch link.kind {
-            case .wikilink: kind = .wikilink
-            case .embed: kind = .embed
-            case .markdown: kind = .markdown
-            case .image: kind = .image
-            }
-            result.append(
-                ParsedLink(
-                    kind: kind, target: target, heading: link.heading, blockID: link.blockID,
-                    line: link.location.line, pointsToNote: link.targetKind == .note))
-        }
-        return result
+        document.links.compactMap(ParsedLink.init(_:))
     }
 
     /// Whether the line means something else on its own than in the note, which can only be so when it has a `%%`
