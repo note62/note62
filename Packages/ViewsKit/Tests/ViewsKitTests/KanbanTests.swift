@@ -247,4 +247,31 @@ import Testing
         #expect(cards.map(\.title) == ["D", "A", "B", "C", "E"])  // `3` first, the rest by title
         #expect(cards.map(\.priority) == [.high, nil, nil, nil, nil])
     }
+
+    @Test func tasksOutsideTheDisplayedLanesDoNotUseUpTheLimit() async throws {
+        // `Vynést bioodpad` and others come first by due date but have no `#čeká`.
+        let tagged = try await board(
+            "type: kanban\nitems: tasks\nby: tag\nlanes: [čeká]\nsource: folder:Tasks\nlimit: 1", TestVault())
+        #expect(tagged.cardCount == 1)
+        // The cancelled task is not shown with the default lanes, so it must not take the place of a card.
+        let state = try await board("type: kanban\nitems: tasks\nsource: folder:Tasks\nlimit: 100", TestVault())
+        let all = try await board("type: kanban\nitems: tasks\nsource: folder:Tasks", TestVault())
+        #expect(state.cardCount == all.cardCount)
+        let doneOnly = try await board(
+            "type: kanban\nitems: tasks\nsource: folder:Tasks\nlanes: [done]\nlimit: 1", TestVault())
+        #expect(titles(doneOnly.lanes[0]) == ["Odeslat fakturu"])
+    }
+
+    @Test func aLaneThatIsNotACanonicalNumberStaysText() throws {
+        let notes = [
+            ViewNote(path: "a.md", title: "a", properties: ["code": .text("x")]),
+            ViewNote(path: "b.md", title: "b", properties: ["code": .text("007")]),
+        ]
+        let board = try parseDefinition("type: kanban\nby: code").evaluateKanban(notes: notes, context: testContext)
+        guard case .setProperty(_, _, let value, _) = try board.edit(movingCard: "a.md", toLane: "007") else {
+            Issue.record("not a property edit")
+            return
+        }
+        #expect(value == .text("007"))
+    }
 }

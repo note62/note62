@@ -53,7 +53,13 @@ public struct KanbanBoard: Sendable, Hashable {
         }
         switch layout.by {
         case .property(let key):
-            let value: ViewValue? = laneID.map { id in Int(id).map { .number(Double($0)) } ?? .text(id) }
+            // A lane that is the canonical text of a whole number is a number; `007` or `+5` stay texts.
+            let value: ViewValue? = laneID.map { id in
+                if let number = Int(id), String(number) == id, abs(number) < 1_000_000_000_000_000 {
+                    return .number(Double(number))
+                }
+                return .text(id)
+            }
             return .setProperty(notePath: card.notePath, key: key, value: value, expected: .value(card.laneValue))
         case .state:
             guard let id = laneID, let state = TaskStateName(rawValue: id)?.taskState else {
@@ -177,6 +183,8 @@ extension ViewDefinition {
             return KanbanBoard(layout: KanbanLayout(items: .tasks, by: .state), lanes: [], context: context)
         }
         var selected = tasks.filter { record in filters.allMatch(context: context) { record.value(of: $0) } }
+        // Only tasks of a displayed lane count for the limit; the others would take the place of visible cards.
+        selected = selected.filter { Self.lane(of: $0, layout: layout) != nil }
         if sort.isEmpty {
             selected.sort(by: TaskRecord.defaultOrder)
         } else {
@@ -187,14 +195,7 @@ extension ViewDefinition {
         var cards: [(lane: String?, card: KanbanCard)] = []
         for record in selected {
             let item = record.task.task
-            let lane: String?
-            switch layout.by {
-            case .state: lane = TaskStateName(item.state).rawValue
-            case .tag:
-                let own = Set(item.tags.map(Self.fold))
-                lane = layout.lanes.first { own.contains(Self.fold($0)) }
-            case .property: lane = nil
-            }
+            let lane = Self.lane(of: record, layout: layout)
             guard lane != nil else { continue }
             cards.append(
                 (
@@ -207,6 +208,22 @@ extension ViewDefinition {
                 ))
         }
         return KanbanBoard(layout: layout, lanes: Self.lanes(of: cards, layout: layout), context: context)
+    }
+
+    /// The lane of a task card, nil when the board does not show it.
+    private static func lane(of record: TaskRecord, layout: KanbanLayout) -> String? {
+        let item = record.task.task
+        switch layout.by {
+        case .state:
+            let state = TaskStateName(item.state).rawValue
+            let shown = layout.lanes.isEmpty ? ["open", "in-progress", "done"] : layout.lanes.map { $0.lowercased() }
+            return shown.contains { fold($0) == fold(state) } ? state : nil
+        case .tag:
+            let own = Set(item.tags.map(fold))
+            return layout.lanes.first { own.contains(fold($0)) }
+        case .property:
+            return nil
+        }
     }
 
     private static func fold(_ text: String) -> String { text.precomposedStringWithCanonicalMapping.lowercased() }
