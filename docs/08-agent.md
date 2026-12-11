@@ -59,6 +59,17 @@ Díky tomu agent nemusí procházet celý vault a úkoly mění správně (dopln
 - Výchozí model pro Claude: nejnovější Sonnet (poměr cena/výkon), volba v nastavení.
 - Streamování odpovědí, zrušení běhu, zobrazení spotřeby tokenů za konverzaci.
 
+### Jádro přímé API (AgentKit, F7-1)
+
+Implementace je v `Packages/AgentKit`, bez UI, na macOS, iOS i Linuxu:
+
+- **Poskytovatel** je protokol `AgentProvider` (jeden streamovaný požadavek → události). Zatím jen `ClaudeProvider` (Messages API, SSE, tool use, spotřeba tokenů); model je položka konfigurace (`ClaudeConfiguration.model`, výchozí `claude-sonnet-5-5`). Opakuje se jen chyba 429/529/5xx a ztracené spojení, a jen dokud se nic z odpovědi nedoručilo; pauza podle `retry-after`.
+- **Klíč** se čte přes protokol `SecretStore` při každém požadavku (Keychain jen na Apple, v testech paměť). Nikdy se neloguje a z textů chyb se maže. Endpoint musí být HTTPS (výjimka: loopback pro lokální proxy); přesměrování se nenásleduje, klíč neopustí nastavený endpoint.
+- **Smyčka** `AgentSession`: limity `AgentLimits` (kola nástrojů, velikost kontextu, velikost výsledku nástroje a příloh, výstupní tokeny), zrušení zrušením čtecího tasku nebo `cancel()`. Tah, který selže nebo se zruší, vrátí historii do stavu před ním; `reset()` za běhu tah zruší a nic z něj do nové konverzace nepřejde; druhé `send` za běhu tahu skončí `turnInProgress` a zrušení běžícího tahu neovlivní.
+- **Nástroje** `read_note`, `search_notes`, `list_tasks` čtou přes `Vault.readNote` a `VaultIndex`. `propose_edit` (nahrazení jedinečného úseku) a `create_note` jen vytvoří `EditProposal` s diffem. Výsledek nástroje nad limit `maxToolResultCharacters` se neořezává, model dostane chybu s pokynem žádat méně (ořezaný JSON by byl neúplný a pokračování by ukazovalo za neviděný text). `read_note` vrací příliš dlouhý řádek po kusech (`start_character`, `nextStartCharacter`). Výsledky hledání a úkolů se před vrácením ověří proti disku (poznámka, která se právě zamkla nebo smazala, se z cache neservíruje).
+- **Aplikace návrhu** (`ProposalStore.approve`) po schválení zapíše atomicky přes `Vault.writeNote`, a jen když je soubor stále takový, jaký návrh viděl (u nové poznámky když neexistuje); jinak `conflict` a nic se nezapíše. Nová poznámka se publikuje bez přepsání (`Vault.createFile`). U úpravy existující poznámky zůstává mezi kontrolou a zápisem malé okno, protože `Vault.writeNote` soubor nahrazuje; uzavřít ho půjde podmíněným nahrazením ve VaultKitu. Před zápisem se znovu ověří, že cesta není zamčená, ignorovaná ani vyloučená.
+- **Soukromí:** zamčené poznámky (`*.md.n62lock`), ignorované cesty, `.note62/` a složky vyloučené z agenta jsou pro agenta nevidět (složky se porovnávají bez ohledu na velikost písmen, i na citlivém svazku): nástroje je nevrací, kontext (aktuální poznámka, výběr, přílohy) je vynechá a oznámí událostí `contextSkipped`.
+
 ## AI v zařízení
 
 Poskytovatel „Apple (v zařízení)“ přes framework Foundation Models: zdarma, offline, bez klíče, jen na systémech a zařízeních s Apple Intelligence. Hodí se na rychlé akce nad poznámkou a výběrem (shrnutí, převod na úkoly, oprava textu). Na práci s celým vaultem je model malý, tam se použije API nebo CLI agent. Podrobnosti v [17](17-hledani-a-ai.md).
