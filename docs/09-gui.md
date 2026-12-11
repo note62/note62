@@ -229,7 +229,7 @@ Logika je v `SharedUI` (`VaultSession+Links`, `VaultSession+Refactor`, `Refactor
 
 ## Přístupnost
 
-- VoiceOver popisky u chipů a kroužků úkolů (v náhledu) („Úkol otevřený, termín zítra 9:30, priorita vysoká“).
+- VoiceOver popisky u chipů a čtverečků úkolů (v náhledu) („Úkol otevřený, termín zítra 9:30, priorita vysoká“).
 - Dynamic Type na iOS, zvětšení písma editoru na Macu ⌘+ / ⌘−.
 - Ovládání bez myši: všechny akce v menu a paletě příkazů.
 - Kontrast barev chipů ověřit podle WCAG AA ve světlém i tmavém režimu.

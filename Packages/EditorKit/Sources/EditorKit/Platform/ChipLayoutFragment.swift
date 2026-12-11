@@ -56,7 +56,7 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         forEachRun(.editorChip) { fragment, run, value in
             guard let raw = value as? String, let kind = ChipKind(rawValue: raw) else { return }
             if chrome.isRevealed(NSRange(location: base + run.location, length: run.length)) { return }
-            let rect = bounds(of: run, in: fragment, at: point).insetBy(dx: -2, dy: 1)
+            let rect = Self.pill(of: bounds(of: run, in: fragment, at: point), run: run, in: fragment, at: point)
             let text = fragment.attributedString.attributedSubstring(from: run).string
             context.setFillColor(chipColor(kind, text: text, chrome: chrome))
             let radius = min(rect.height / 2, 8)
@@ -80,6 +80,18 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
             }
             return chrome.style.color(.dateBG).cgColor
         }
+    }
+
+    /// The pill of a chip: the width of the token with a little padding, and a band around the letters (cap height
+    /// plus a margin above and below the baseline), so that the pills of consecutive lines leave a gap.
+    static func pill(of rect: CGRect, run: NSRange, in fragment: NSTextLineFragment, at point: CGPoint) -> CGRect {
+        let font = fragment.attributedString.attribute(.font, at: run.location, effectiveRange: nil) as? PlatformFont
+        let capHeight = font?.capHeight ?? rect.height * 0.6
+        let baseline = point.y + fragment.typographicBounds.minY + fragment.glyphOrigin.y
+        let top = baseline - capHeight - 2.5
+        let bottom = baseline + 3.5
+        let band = CGRect(x: rect.minX, y: top, width: rect.width, height: bottom - top)
+        return band.insetBy(dx: -2, dy: 0).intersection(rect.insetBy(dx: -4, dy: 0))
     }
 
     private func bounds(of run: NSRange, in fragment: NSTextLineFragment, at point: CGPoint) -> CGRect {

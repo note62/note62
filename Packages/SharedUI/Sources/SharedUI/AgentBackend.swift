@@ -5,6 +5,8 @@ import Foundation
 public enum AgentBackend: Equatable, Hashable, Sendable {
     /// The direct API (Claude).
     case api
+    /// The language model of this device (Apple Foundation Models): no key, nothing leaves the Mac.
+    case onDevice
     /// An ACP agent of the settings, by its ID.
     case acp(String)
 

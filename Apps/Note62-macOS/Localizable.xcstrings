@@ -17,6 +17,22 @@
         }
       }
     },
+    "%@ The provider from the settings is used instead.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Použije se poskytovatel z nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ The provider from the settings is used instead."
+          }
+        }
+      }
+    },
     "%@ · ACP": {
       "localizations": {
         "cs": {
@@ -61,6 +77,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · API"
+          }
+        }
+      }
+    },
+    "%@ · offline": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · offline"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · offline"
           }
         }
       }
@@ -665,6 +697,70 @@
         }
       }
     },
+    "AI Actions": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akce AI"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Actions"
+          }
+        }
+      }
+    },
+    "AI on this device is not available": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI v zařízení není dostupná"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI on this device is not available"
+          }
+        }
+      }
+    },
+    "AI on this device is not available.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI v zařízení není dostupná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI on this device is not available."
+          }
+        }
+      }
+    },
+    "AI on this device needs macOS 26 or later.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI v zařízení vyžaduje macOS 26 nebo novější."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI on this device needs macOS 26 or later."
+          }
+        }
+      }
+    },
     "API": {
       "localizations": {
         "cs": {
@@ -1081,6 +1177,38 @@
         }
       }
     },
+    "Apple (on this device)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple (v zařízení)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple (on this device)"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is turned off. Turn it on in System Settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence je vypnutá. Zapněte ji v Nastavení systému."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence is turned off. Turn it on in System Settings."
+          }
+        }
+      }
+    },
     "Apply": {
       "localizations": {
         "cs": {
@@ -1173,6 +1301,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ask about your notes"
+          }
+        }
+      }
+    },
+    "Ask Apple Intelligence": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeptejte se Apple Intelligence"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Apple Intelligence"
           }
         }
       }
@@ -1961,6 +2105,54 @@
         }
       }
     },
+    "Convert Note to Tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Převést poznámku na úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert Note to Tasks"
+          }
+        }
+      }
+    },
+    "Convert Selection to Tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Převést výběr na úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert Selection to Tasks"
+          }
+        }
+      }
+    },
+    "Convert to Tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Převést na úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert to Tasks"
+          }
+        }
+      }
+    },
     "Copied": {
       "localizations": {
         "cs": {
@@ -2649,6 +2841,54 @@
         }
       }
     },
+    "Explain": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysvětlit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain"
+          }
+        }
+      }
+    },
+    "Explain Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysvětlit poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain Note"
+          }
+        }
+      }
+    },
+    "Explain Selection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysvětlit výběr"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain Selection"
+          }
+        }
+      }
+    },
     "Export": {
       "localizations": {
         "cs": {
@@ -2757,6 +2997,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fetch"
+          }
+        }
+      }
+    },
+    "Fix Spelling": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opravit pravopis"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix Spelling"
+          }
+        }
+      }
+    },
+    "Fix Spelling of Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opravit pravopis v poznámce"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix Spelling of Note"
+          }
+        }
+      }
+    },
+    "Fix Spelling of Selection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opravit pravopis ve výběru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix Spelling of Selection"
           }
         }
       }
@@ -7001,6 +7289,54 @@
         }
       }
     },
+    "Summarize": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shrnout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize"
+          }
+        }
+      }
+    },
+    "Summarize Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shrnout poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize Note"
+          }
+        }
+      }
+    },
+    "Summarize Selection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shrnout výběr"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize Selection"
+          }
+        }
+      }
+    },
     "Sync Conflicts": {
       "localizations": {
         "cs": {
@@ -7413,6 +7749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The API answered with an error (%lld): %@"
+          }
+        }
+      }
+    },
+    "The Apple Intelligence model is still downloading. Try again in a while.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model Apple Intelligence se ještě stahuje. Zkuste to za chvíli."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Apple Intelligence model is still downloading. Try again in a while."
           }
         }
       }
@@ -8121,6 +8473,118 @@
         }
       }
     },
+    "The model on this device did not answer this request.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model v tomto zařízení na tento požadavek neodpověděl."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model on this device did not answer this request."
+          }
+        }
+      }
+    },
+    "The model on this device does not support the language of the app.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model v tomto zařízení nepodporuje jazyk aplikace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model on this device does not support the language of the app."
+          }
+        }
+      }
+    },
+    "The model on this device does not support the language of the app. Set up another provider.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model v tomto zařízení nepodporuje jazyk aplikace. Nastavte jiného poskytovatele."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model on this device does not support the language of the app. Set up another provider."
+          }
+        }
+      }
+    },
+    "The answer was cut off because the text is too long for the provider. Select a shorter passage.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odpověď byla useknutá, protože text je pro poskytovatele příliš dlouhý. Vyberte kratší úsek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The answer was cut off because the text is too long for the provider. Select a shorter passage."
+          }
+        }
+      }
+    },
+    "The model on this device failed: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model v tomto zařízení selhal: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model on this device failed: %@"
+          }
+        }
+      }
+    },
+    "The model returned nothing. Try again, or select other text.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model nic nevrátil. Zkuste to znovu nebo vyberte jiný text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model returned nothing. Try again, or select other text."
+          }
+        }
+      }
+    },
+    "The model runs on this Mac, offline and without a key. It is small: it answers about the open note, and every change is a proposal you approve.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model běží na tomto Macu, offline a bez klíče. Je malý: odpovídá k otevřené poznámce a každá změna je návrh, který schvalujete."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model runs on this Mac, offline and without a key. It is small: it answers about the open note, and every change is a proposal you approve."
+          }
+        }
+      }
+    },
     "The name cannot be empty, start with a dot or contain / or \\.": {
       "localizations": {
         "cs": {
@@ -8537,6 +9001,22 @@
         }
       }
     },
+    "The result is the same as the note, so there is nothing to propose.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Výsledek je stejný jako poznámka, není co navrhnout."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result is the same as the note, so there is nothing to propose."
+          }
+        }
+      }
+    },
     "The same text as in a view block in a note. Lists go in brackets, filters are joined with “and”.": {
       "localizations": {
         "cs": {
@@ -8613,6 +9093,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The search index is not available."
+          }
+        }
+      }
+    },
+    "The selected text is not in the saved note. Select it again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybraný text není v uložené poznámce. Vyberte ho znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected text is not in the saved note. Select it again."
+          }
+        }
+      }
+    },
+    "The selected text occurs more than once in the note. Select a longer passage.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybraný text je v poznámce víckrát. Vyberte delší úsek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected text occurs more than once in the note. Select a longer passage."
           }
         }
       }
@@ -8741,6 +9253,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text."
+          }
+        }
+      }
+    },
+    "The text is longer than the model on this device takes (%lld characters).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text je delší, než model v tomto zařízení zpracuje (%lld znaků)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text is longer than the model on this device takes (%lld characters)."
+          }
+        }
+      }
+    },
+    "The text is too long (more than %lld characters).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text je příliš dlouhý (víc než %lld znaků)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text is too long (more than %lld characters)."
+          }
+        }
+      }
+    },
+    "The text is too long for the model on this device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text je pro model v tomto zařízení příliš dlouhý."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text is too long for the model on this device."
           }
         }
       }
@@ -8985,6 +9545,22 @@
         }
       }
     },
+    "This build of Note62 was made without support for AI on this device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato verze Note62 vznikla bez podpory AI v zařízení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This build of Note62 was made without support for AI on this device."
+          }
+        }
+      }
+    },
     "This build runs in the App Sandbox of the Mac App Store and cannot start local agents. The version distributed outside the App Store can.": {
       "localizations": {
         "cs": {
@@ -9045,6 +9621,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "This is not a value of the type of the column."
+          }
+        }
+      }
+    },
+    "This Mac does not support Apple Intelligence.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento Mac nepodporuje Apple Intelligence."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac does not support Apple Intelligence."
+          }
+        }
+      }
+    },
+    "This note is locked or excluded from the agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato poznámka je zamčená nebo vyloučená z agenta."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note is locked or excluded from the agent."
           }
         }
       }
@@ -9253,6 +9861,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Touch ID is not available for this vault yet. Unlock with the password once."
+          }
+        }
+      }
+    },
+    "Translate": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přeložit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate"
+          }
+        }
+      }
+    },
+    "Translate Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přeložit poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate Note"
+          }
+        }
+      }
+    },
+    "Translate Selection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přeložit výběr"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate Selection"
           }
         }
       }

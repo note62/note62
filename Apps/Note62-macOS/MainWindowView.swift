@@ -28,7 +28,7 @@ struct MainWindowView: View {
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
     /// The conversation with the agent: it lives with the window, so hiding the panel or switching its tab keeps it.
-    @State private var agent: AgentPanelModel?
+    @State var agent: AgentPanelModel?
     @Environment(AgentSettingsModel.self) private var agentSettings
     @Environment(McpServerModel.self) private var mcp
     @Environment(\.openWindow) private var openWindow
@@ -67,7 +67,7 @@ struct MainWindowView: View {
                         width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
                         defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
                 }
-                NoteDetailView(session: session, mode: viewMode, host: host)
+                NoteDetailView(session: session, mode: viewMode, host: host, contextMenu: { editorContextMenu() })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if agentPanelVisible {
                     PanelDivider(
@@ -410,7 +410,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
             },
-        ] + themeCommands + viewCommands + [
+        ] + themeCommands + viewCommands + quickActionCommands + [
             PaletteCommand(
                 id: "lineNumbers",
                 title: lineNumbers ? String(localized: "Hide Line Numbers") : String(localized: "Show Line Numbers")
