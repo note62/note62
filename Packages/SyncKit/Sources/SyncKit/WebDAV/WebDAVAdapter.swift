@@ -96,8 +96,17 @@ public actor WebDAVAdapter: SyncAdapter {
         guard response.status == 200 else { throw WebDAVSession.failure(response, "GET", path: path) }
         var version = response.headers["etag"]
         var statRacy: Bool?
-        if !profile.usableETags || version == nil {
+        if !profile.usableETags, let lastModified = response.headers["last-modified"] {
+            // Derived from this very response (same form as in a listing), so the version always belongs to
+            // the bytes returned, even when another client rewrites the file right after the download.
+            version = "lm:\(lastModified)|\(response.body.count)"
+            statRacy = false
+        } else if !profile.usableETags || version == nil {
             guard let current = try await stat(path) else { throw SyncAdapterError.notFound(path) }
+            // The metadata must describe the downloaded bytes: a different size means a rewrite in between.
+            guard current.size == Int64(response.body.count) else {
+                throw SyncAdapterError.server("GET: file changed while downloading")
+            }
             version = current.version
             statRacy = current.isRacy
         }

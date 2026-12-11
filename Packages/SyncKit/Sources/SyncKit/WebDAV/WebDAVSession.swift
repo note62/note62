@@ -68,7 +68,7 @@ struct WebDAVSession: Sendable {
             let withoutQuery = href.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0]
             decodedPath = String(withoutQuery).removingPercentEncoding ?? String(withoutQuery)
         }
-        let basePath = baseURL.path.removingPercentEncoding ?? baseURL.path
+        let basePath = baseURL.path  // already percent-decoded, decoding it again would change `%25` names
         let prefix = basePath.hasSuffix("/") ? basePath : basePath + "/"
         func strip(_ path: String, _ prefix: String) -> String? {
             let withSlash = path.hasSuffix("/") ? path : path + "/"
@@ -127,7 +127,10 @@ struct WebDAVSession: Sendable {
             }
         case 404: return nil
         case 301, 302, 307, 308:
-            return collection ? nil : nil  // Apache redirects a folder asked for without "/"
+            // The transport never follows redirects. A file path that answers with one is a folder asked for
+            // without "/" (Apache): not a file. A redirected collection is not evidence of absence: a failure.
+            if collection { throw SyncAdapterError.server("PROPFIND: unexpected redirect (HTTP \(response.status))") }
+            return nil
         default: throw Self.failure(response, "PROPFIND", path: path)
         }
     }
