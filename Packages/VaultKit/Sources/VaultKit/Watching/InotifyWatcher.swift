@@ -44,12 +44,18 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     /// Polling that covers the whole vault once inotify cannot (watch limit reached, root replaced).
     private var fallback: PollingWatcher?
     private let fallbackInterval: TimeInterval
+    /// Timeout of the reader's `poll` in milliseconds (-1 = none). Only tests change it, to prove that the
+    /// wake pipe alone ends the reader thread.
+    private let pollTimeoutMilliseconds: Int32
+    /// Entered when a reader thread starts and left when it has closed its descriptors and is about to exit.
+    private let readerGroup = DispatchGroup()
     /// Test hook: makes arming of the given relative path fail as if the watch limit (`ENOSPC`) was reached.
     /// Returns the errno to fail with, or `nil`.
     var armFailureForTesting: (@Sendable (String) -> Int32?)?
 
-    init(vault: Vault, fallbackInterval: TimeInterval = 2) {
+    init(vault: Vault, fallbackInterval: TimeInterval = 2, pollTimeoutMilliseconds: Int32 = 1000) {
         self.vault = vault
+        self.pollTimeoutMilliseconds = pollTimeoutMilliseconds
         rootPath = vault.rootURL.path
         self.fallbackInterval = fallbackInterval
     }
@@ -100,6 +106,7 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         let myGeneration = generation
         let wakeRead = pipeEnds[0]
         let wakeEnd = pipeEnds[1]
+        readerGroup.enter()
         let thread = Thread { [self] in
             readLoop(descriptor, wakeRead: wakeRead, wakeWrite: wakeEnd, generation: myGeneration)
         }
@@ -122,6 +129,12 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         poller?.stop()
         closingSink?.close()
         // The reader thread notices `running == false`, closes the descriptors and exits.
+    }
+
+    /// Test hook: waits until every reader thread started so far has closed its descriptors and finished.
+    /// Returns false when that did not happen within `timeout` seconds.
+    func waitForReaderExitForTesting(timeout: TimeInterval) -> Bool {
+        readerGroup.wait(timeout: .now() + timeout) == .success
     }
 
     // MARK: Watches (call with `lock` held)
@@ -206,7 +219,7 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
                 pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0),
                 pollfd(fd: wakeRead, events: Int16(POLLIN), revents: 0),
             ]
-            let ready = poll(&pollDescriptors, 2, 1000)
+            let ready = poll(&pollDescriptors, 2, pollTimeoutMilliseconds)
             if ready < 0 {
                 if errno == EINTR { continue }
                 failed = true
@@ -258,6 +271,7 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         lock.unlock()
         // The inotify descriptor broke while the watcher is still wanted: never go quiet, poll instead.
         if failed { readerFailed(generation: generation) }
+        readerGroup.leave()
     }
 
     /// The reader could not go on (read/poll error): poll the whole vault and tell the consumer to rescan.

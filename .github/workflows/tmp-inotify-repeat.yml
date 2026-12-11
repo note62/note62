@@ -1,0 +1,33 @@
+name: TEMP inotify repeat (issue 91, remove before merge)
+
+# Temporary: repeats the VaultKit inotify test on Linux. Remove this file before merging (#91).
+on:
+  pull_request:
+    paths:
+      - .github/workflows/tmp-inotify-repeat.yml
+      - Packages/VaultKit/**
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    container: swift:6.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tests
+        run: swift build --build-tests --package-path Packages/VaultKit
+      - name: Reader thread test 30 times
+        run: |
+          for i in $(seq 1 30); do
+            echo "== run $i"
+            swift test --skip-build --package-path Packages/VaultKit --filter DroppedWatcherTests/inotifyReaderThreadEndsPromptlyWhenStopped
+          done
+      - name: Whole VaultKit suite 5 times (parallel load)
+        run: |
+          for i in $(seq 1 5); do
+            echo "== full run $i"
+            swift test --skip-build --package-path Packages/VaultKit
+          done
