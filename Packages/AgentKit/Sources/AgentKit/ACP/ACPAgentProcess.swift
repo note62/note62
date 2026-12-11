@@ -105,37 +105,89 @@ extension LoginShellPath {
     public static func read(shell: String? = nil, timeout: TimeInterval = 5) async -> String? {
         let shellPath = shell ?? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
         return await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
-            DispatchQueue.global().async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: shellPath)
-                process.arguments = ["-l", "-i", "-c", "printf '\(marker)%s\(marker)' \"$PATH\""]
-                let output = Pipe()
-                process.standardOutput = output
-                process.standardError = FileHandle.nullDevice
-                process.standardInput = FileHandle.nullDevice
-                do { try process.run() } catch {
-                    continuation.resume(returning: nil)
-                    return
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: shellPath)
+            process.arguments = ["-l", "-i", "-c", "printf '\(marker)%s\(marker)' \"$PATH\""]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            process.standardInput = FileHandle.nullDevice
+            let reader = ShellOutputReader(handle: pipe.fileHandleForReading, continuation: continuation)
+            // The answer is complete when the shell exits, not when the pipe reaches its end: a background process
+            // that the startup files left running keeps the pipe open (and its end never comes).
+            process.terminationHandler = { process in
+                reader.finish(succeeded: process.terminationStatus == 0)
+            }
+            do { try process.run() } catch {
+                reader.finish(succeeded: false)
+                return
+            }
+            // A shell that does not answer in time (or ignores SIGTERM) is killed and the read gives up.
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                guard reader.finish(succeeded: false) else { return }
+                guard process.isRunning else { return }
+                process.terminate()
+                DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
+                    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
                 }
-                // A shell that ignores SIGTERM is killed, so reading its output cannot wait forever.
-                let watchdog = DispatchWorkItem {
-                    guard process.isRunning else { return }
-                    process.terminate()
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
-                        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                    }
-                }
-                DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
-                let data = output.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                watchdog.cancel()
-                guard process.terminationStatus == 0, let text = String(bytes: data, encoding: .utf8) else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                continuation.resume(returning: extract(from: text))
             }
         }
+    }
+}
+
+/// Collects the output of the login shell without ever blocking on the pipe, and resumes the read exactly once:
+/// when the shell exits, or when the deadline passes, whichever comes first.
+private final class ShellOutputReader: @unchecked Sendable {
+    private let lock = NSLock()
+    private let handle: FileHandle
+    private var continuation: CheckedContinuation<String?, Never>?
+    private var data = Data()
+
+    init(handle: FileHandle, continuation: CheckedContinuation<String?, Never>) {
+        self.handle = handle
+        self.continuation = continuation
+        _ = fcntl(handle.fileDescriptor, F_SETFL, fcntl(handle.fileDescriptor, F_GETFL) | O_NONBLOCK)
+        // Keeps the pipe from filling up (a shell that prints a lot would block on it).
+        handle.readabilityHandler = { [weak self] _ in self?.collect() }
+    }
+
+    private func collect() {
+        lock.lock()
+        defer { lock.unlock() }
+        drain()
+    }
+
+    /// Reads what is in the pipe now (the caller holds the lock).
+    private func drain() {
+        guard continuation != nil else { return }
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while data.count < 1_048_576 {
+            let count = read(handle.fileDescriptor, &buffer, buffer.count)
+            if count <= 0 { break }
+            data.append(contentsOf: buffer[0..<count])
+        }
+    }
+
+    /// Ends the read. Returns `false` when it had ended already.
+    @discardableResult
+    func finish(succeeded: Bool) -> Bool {
+        lock.lock()
+        guard let continuation else {
+            lock.unlock()
+            return false
+        }
+        var text: String?
+        if succeeded {
+            // The shell wrote its answer before it exited; it is in the pipe.
+            drain()
+            text = String(bytes: data, encoding: .utf8).flatMap { LoginShellPath.extract(from: $0) }
+        }
+        self.continuation = nil
+        handle.readabilityHandler = nil
+        try? handle.close()
+        lock.unlock()
+        continuation.resume(returning: text)
+        return true
     }
 }
 

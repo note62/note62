@@ -116,6 +116,17 @@ struct ACPWriteTests {
         return try #require(await rig.log.proposals().first)
     }
 
+    @Test func aWriteToAnExistingNoteLargerThanTheReadLimitIsRefused() async throws {
+        // The file is refused before it is read in full (the read of the vault is bounded by the limit).
+        let rig = try await ACPHarness.make(
+            files: ["Big.md": String(repeating: "abcd ", count: 100)], maxReadBytes: 100)
+        _ = try await rig.openSession()
+        let response = await writeRequest(rig, rig.path("Big.md"), "small\n")
+        #expect(response["error"]?["code"]?.intValue == ACPErrorCode.invalidParams)
+        #expect(await rig.log.proposals().isEmpty)
+        await rig.client.shutdown()
+    }
+
     @Test func aWriteBecomesAProposalAndWaitsForApproval() async throws {
         let rig = try await harness()
         let request = Task { await writeRequest(rig, rig.path("Plan.md"), "one\nTWO\nthree\n") }
@@ -392,6 +403,20 @@ struct ACPPromptBlocksTests {
                     mimeType: "text/markdown"))
         #expect(skipped == ["Secret.md.n62lock", "Personal/Diary.md", "../outside.md"])
         #expect(!blocks.map { "\($0)" }.joined().contains("private"))
+        await rig.client.shutdown()
+    }
+
+    @Test func aNoteThatIsLockedMeanwhileIsNotSent() async throws {
+        // The plaintext files are gone (the notes were locked after the context was captured): only the locked
+        // files are left, and the cached text of the selection must not reach the agent.
+        let rig = try await ACPHarness.make(files: vaultFiles.merging(["Gone.md.n62lock": "N62LOCK 1\n"]) { $1 })
+        let context = AgentContext(
+            currentNote: "Gone.md", selection: AgentContext.Selection(path: "Gone.md", text: "private text"),
+            attachedNotes: ["Plan.md"])
+        let (blocks, skipped) = rig.client.promptBlocks(text: "x", context: context)
+        #expect(skipped == ["Gone.md", "Gone.md"])
+        #expect(blocks.count == 2)
+        #expect(!blocks.map { "\($0)" }.joined().contains("private text"))
         await rig.client.shutdown()
     }
 

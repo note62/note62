@@ -237,7 +237,9 @@ public actor ACPClient {
         var blocks: [ACPPromptBlock] = [.text(text)]
         var skipped: [String] = []
         func usable(_ path: String) -> String? {
-            guard let normalized = try? access.normalizedPath(path), access.canUse(normalized) else {
+            // The plaintext file has to be there: a note locked after its selection was captured has only the locked
+            // file left, and the cached text must not reach the agent (the same check as `AgentSession` makes).
+            guard let normalized = try? access.normalizedPath(path), access.canUseNow(normalized) else {
                 skipped.append(path)
                 return nil
             }
@@ -296,7 +298,9 @@ public actor ACPClient {
 
     /// The note is what an approved write of this client left in it.
     private func isOwnWrite(_ path: String) -> Bool {
-        guard let applied = appliedTexts[path], let current = try? access.vault.readNote(at: path) else { return false }
+        guard let applied = appliedTexts[path],
+            let current = try? access.vault.readNote(at: path, maxBytes: configuration.maxReadBytes)
+        else { return false }
         return NoteText.normalized(current) == applied
     }
 
@@ -425,7 +429,7 @@ public actor ACPClient {
 
         let current: String?
         do {
-            current = try access.vault.readNote(at: relative)
+            current = try access.vault.readNote(at: relative, maxBytes: configuration.maxReadBytes)
         } catch VaultError.notFound {
             current = nil
         } catch {
@@ -453,7 +457,7 @@ public actor ACPClient {
         sessions[sessionID]?.proposals.remove(proposal.id)
         switch status {
         case .applied:
-            if let written = try? access.vault.readNote(at: relative) {
+            if let written = access.writtenText(relative, maxBytes: configuration.maxReadBytes) {
                 appliedTexts[relative] = NoteText.normalized(written)
             }
             return [:]

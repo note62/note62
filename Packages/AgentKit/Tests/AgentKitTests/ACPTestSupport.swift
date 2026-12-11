@@ -233,7 +233,7 @@ struct ACPHarness {
     static func make(
         files: [String: String] = [:], excluded: [String] = [],
         permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled },
-        cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true,
+        cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true, maxReadBytes: Int? = nil,
         other: @escaping FakeAgent.Handler = { _, _, _, _ in }
     ) async throws -> ACPHarness {
         let env = try await Env(files: files, excluded: excluded)
@@ -242,6 +242,7 @@ struct ACPHarness {
         await agent.start()
         var configuration = ACPClientConfiguration()
         configuration.cancelGrace = cancelGrace
+        if let maxReadBytes { configuration.maxReadBytes = maxReadBytes }
         let client = ACPClient(
             transport: clientTransport, access: env.configuration.access, proposals: env.proposals,
             permissionHandler: permissions, configuration: configuration)

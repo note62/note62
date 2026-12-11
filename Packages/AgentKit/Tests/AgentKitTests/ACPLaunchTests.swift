@@ -189,6 +189,35 @@ struct ACPProcessTests {
         await eventually(timeout: .seconds(8), "the read gives up") { finished.isSet }
     }
 
+    @Test func aBackgroundProcessHoldingThePipeDoesNotDelayTheAnswer() async throws {
+        let directory = workingDirectory().appendingPathComponent("acp-shell-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let shell = directory.appendingPathComponent("shell")
+        // The startup files leave a process behind that keeps standard output open, then the shell answers and exits.
+        let script = "#!/bin/sh\nsleep 5 &\nprintf '\(LoginShellPath.marker)/first:/second\(LoginShellPath.marker)'\n"
+        try Data(script.utf8).write(to: shell)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
+
+        let started = ContinuousClock.now
+        let path = await LoginShellPath.read(shell: shell.path, timeout: 10)
+        #expect(path == "/first:/second")
+        #expect(ContinuousClock.now - started < .seconds(3))
+    }
+
+    @Test func aShellThatExitsLeavingThePipeOpenWithoutAnAnswerFailsAtOnce() async throws {
+        let directory = workingDirectory().appendingPathComponent("acp-shell-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let shell = directory.appendingPathComponent("shell")
+        try Data("#!/bin/sh\nsleep 5 &\nexit 0\n".utf8).write(to: shell)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
+
+        let started = ContinuousClock.now
+        #expect(await LoginShellPath.read(shell: shell.path, timeout: 10) == nil)
+        #expect(ContinuousClock.now - started < .seconds(3))
+    }
+
     @Test func theLoginShellAnswersWithAPath() async throws {
         let path = await LoginShellPath.read(shell: "/bin/sh", timeout: 10)
         #expect(path?.contains("/usr/bin") == true)
