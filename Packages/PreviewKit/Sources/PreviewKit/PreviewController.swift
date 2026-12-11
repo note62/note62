@@ -148,6 +148,8 @@ public final class PreviewController {
     private var page: (units: [UInt16], revision: Int)?
     private var environmentVersion = 1
     private var sentEnvironmentVersion = 0
+    /// The day and the minute the page was last given (`yyyy-MM-dd HH:mm`).
+    private var sentClock = ""
 
     private var theme = PreviewTheme()
     private var colorScheme = PreviewColorScheme.system
@@ -225,6 +227,13 @@ public final class PreviewController {
         }
     }
 
+    /// Renders the shown text again when the day or the minute is not the one the page was given: the overdue marks
+    /// of the date chips depend on them, also in a note whose text and blocks did not change.
+    public func refreshClock() {
+        guard let text = lastText, sentClock != "\(todayProvider()) \(timeProvider())" else { return }
+        setDocument(text: text, notePath: documentNote)
+    }
+
     private func flush() {
         guard !isUpdating, let text = pendingText else { return }
         pendingText = nil
@@ -287,8 +296,11 @@ public final class PreviewController {
 
     private func send(_ update: Update, allowPatch: Bool) async throws -> PreviewRenderReport {
         let started = Date()
+        let today = todayProvider()
+        let time = timeProvider()
+        sentClock = "\(today) \(time)"
         var payload: [String: Any] = [
-            "rev": update.revision, "notePath": update.notePath, "today": todayProvider(), "time": timeProvider(),
+            "rev": update.revision, "notePath": update.notePath, "today": today, "time": time,
         ]
         let version = environmentVersion
         if version != sentEnvironmentVersion { payload["environment"] = environment.json }

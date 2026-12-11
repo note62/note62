@@ -73,6 +73,14 @@ public final class PreviewHost: PreviewControllerDelegate {
         }
     }
 
+    /// The day or the minute changed: the page marks the dates that are past (also of plain tasks, which have no
+    /// block to evaluate again) and the blocks are evaluated again.
+    public func refreshClock() {
+        guard hasContent else { return }
+        controller.refreshClock()
+        refreshTaskViews()
+    }
+
     /// Drops the text of the shown note (the vault was locked).
     public func clear() {
         guard hasContent else { return }

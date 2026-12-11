@@ -51,15 +51,11 @@ public struct TaskViewContext: Sendable, Hashable {
         guard let time else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        let next = dueTimes.filter { $0 > time }.min()
-        var components = calendar.dateComponents([.year, .month, .day], from: now)
-        if let next {
-            components.hour = next.hour
-            components.minute = next.minute
-            return calendar.date(from: components)
-        }
+        // `nextDate` looks for the instant after `now`, so a time in the hour that the clocks repeat is taken in the
+        // occurrence that is still ahead, never in the one that is already past.
+        let wanted = dueTimes.filter { $0 > time }.min().map { DateComponents(hour: $0.hour, minute: $0.minute) }
         return calendar.nextDate(
-            after: now, matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime)
+            after: now, matching: wanted ?? DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime)
     }
 }
 

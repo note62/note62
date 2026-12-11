@@ -84,4 +84,21 @@ private func names(_ groups: [TaskGroup]) -> [String] { groups.flatMap(\.entries
         let dayOnly = TaskViewContext(today: TaskDate("2026-12-11")!)
         #expect(dayOnly.nextBoundary(after: now, timeZone: prague, dueTimes: times) == nil)
     }
+
+    @Test func theBoundaryInTheRepeatedHourIsInTheOccurrenceThatIsAhead() throws {
+        // 2026-10-25 02:00-03:00 is there twice in Prague. At the second 02:10 (01:10 UTC) the due time 02:30 is the
+        // second 02:30 (01:30 UTC), not the first one, which is 40 minutes past.
+        let secondTenPast = Date(timeIntervalSince1970: 1_792_890_600)  // 2026-10-25 01:10 UTC
+        let context = try #require(TaskViewContext(now: secondTenPast, timeZone: prague))
+        #expect(context.time == TaskTime(hour: 2, minute: 10))
+        let boundary = try #require(
+            context.nextBoundary(after: secondTenPast, timeZone: prague, dueTimes: [TaskTime(hour: 2, minute: 30)!]))
+        #expect(boundary == secondTenPast.addingTimeInterval(20 * 60))
+        // in the first occurrence of the hour the first 02:30 is the boundary
+        let first = secondTenPast.addingTimeInterval(-3600)
+        let firstContext = try #require(TaskViewContext(now: first, timeZone: prague))
+        #expect(
+            firstContext.nextBoundary(after: first, timeZone: prague, dueTimes: [TaskTime(hour: 2, minute: 30)!])
+                == first.addingTimeInterval(20 * 60))
+    }
 }
