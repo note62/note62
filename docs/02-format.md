@@ -31,6 +31,17 @@ aliases: [Note 62]
 
 **Přejmenování a přesun:** aplikace upraví odkazy ve všech poznámkách, které na soubor odkazují (najde je přes index). Při přesunu do jiné složky přepočítá i **odchozí relativní odkazy přesouvané poznámky** (`[B](B.md)`, `![](attachments/x.png)`, `[[složka/Poznámka]]` s relativní cestou) vůči nové složce tak, aby mířily na stejné soubory jako před přesunem. Cíle se vezmou z indexu před přesunem, takže odkaz nikdy tiše nezačne mířit na jiný soubor se stejným názvem v cílové složce. Totéž platí pro přesun celé složky (odkazy uvnitř přesouvané složky mezi sebou se nemění). Před hromadnou změnou ukáže, kolik souborů se změní. Akci jde vrátit (⌘Z vrátí celé přejmenování).
 
+**Jak se odkaz přepíše** (implementace `LinkRefactor`, IndexKit):
+
+- Mění se jen cesta v odkazu. Alias (`|text`), kotva (`#Nadpis`, `#^id`), velikost vložení, titulek Markdown odkazu, `.md` na konci a styl (wiki / Markdown, relativní / od kořene) zůstanou. Odkazy v kódu (blok i inline), v komentářích `%% %%` a externí URL se nemění; neměnný soubor se nepřepisuje a zbytek textu (konce řádků, BOM) zůstane bajt po bajtu.
+- Odkaz se přepíše, jen když by po změně už nemířil na stejný soubor jako před ní. Odkaz přes `aliases` a odkaz, který po změně pořád najde totéž, se nemění. Neplatné a nejednoznačné odkazy se nemění; nevyřešený Markdown odkaz přesouvané poznámky mířící na neexistující soubor dál míří na totéž (neexistující) místo.
+- Jméno bez cesty zůstane jménem. Když by po změně našlo jiný soubor (nově vzniklá shoda názvů, změněná vzdálenost) nebo by bylo nejednoznačné, přidá se cesta po jedné složce zprava, nejmenší, která mířící soubor určí. Odkaz, který cestu měl, ji neztratí (nikdy není kratší než zapsaný) a přizpůsobí se novému jménu (`[[A/Todo]]` → `[[A/Hotovo]]`).
+- Relativní odkazy (`[B](B.md)`, `![](attachments/x.png)`, `[[../B]]`) se přepočítají vůči nové složce poznámky; relativní wikilink vždy zůstane s `./` nebo `../`. Markdown odkaz se zakóduje jako původní (procenta u mezer a závorek; české znaky jen když byly zakódované i předtím; `<…>` zůstane).
+- Název, který nejde zapsat do wikilinku (`|`, `#`, `[`, `]`), se ohlásí jako varování a odkaz se nezmění.
+- Při změně jen velikosti písmen v názvu (`Notes` → `notes`, `note.md` → `Note.md`) se odkazy na přejmenovanou položku přepíšou na nové psaní, i když by se bez ohledu na velikost písmen našly pořád (jiné nástroje a souborové systémy ji rozlišují). Odkazy podle jména (`[[A]]`) se nemění, ty velikost cesty neobsahují.
+- Název, který by v textu poznámky četl parser jinak (`%%` začíná komentář, zpětný apostrof může spárovat s jiným do kódu), se do wikilinku nezapíše a plán to ohlásí jako `cannotKeepLink`; v Markdown odkazu se zakóduje (`%25`, `%60`). V cíli Markdown odkazu se kódují i `|` (tabulky) a `&` (HTML entity). Kdyby se přepsaná poznámka přesto četla jinak, než má, plán ji nepřepíše a ohlásí varování, nespadne.
+- Před zápisem plán ověří, že nově zapsaný odkaz po přečtení míří, kam má. Plán (`LinkChangePlan`) obsahuje přesuny, počet dotčených poznámek a odkazů a varování; zápis kontroluje, že se poznámky od plánu nezměnily.
+
 ## Vkládání (embed)
 
 | Zápis | Výsledek v náhledu |

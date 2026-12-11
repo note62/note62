@@ -351,9 +351,12 @@ extension Vault {
     /// Reads a note as UTF-8 text (BOM dropped, line endings untouched). The file is opened without following
     /// links, relative to the folder it lives in.
     /// - Throws: ``VaultError/notFound(_:)``, ``VaultError/notUTF8(_:)``, ``VaultError/symbolicLink(_:)``.
-    public func readNote(at path: String) throws -> String {
+    ///
+    /// With `maxBytes` the file is never read beyond that size: a larger one throws ``VaultError/fileTooLarge(_:)``.
+    public func readNote(at path: String, maxBytes: Int? = nil) throws -> String {
         _ = try url(for: path)
-        let data = try readFileData(components: try VaultPath.validatedComponents(path), path: path)
+        let data = try readFileData(
+            components: try VaultPath.validatedComponents(path), path: path, maxBytes: maxBytes)
         guard let text = NoteText.decode(data) else { throw VaultError.notUTF8(path) }
         return text
     }
@@ -373,6 +376,24 @@ extension Vault {
         try AtomicFile.write(
             Data(normalized.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
         return normalized
+    }
+
+    /// Replaces the content of an existing note atomically with exactly this text: no normalization of line endings,
+    /// BOM or the final newline (unlike ``writeNote(_:to:)``). For edits that must not touch anything but what
+    /// they change, like rewriting links in a file with Windows line endings.
+    /// - Throws: ``VaultError/notFound(_:)`` when the note does not exist.
+    public func replaceNote(_ text: String, at path: String) throws {
+        let url = try url(for: path)
+        switch FileKind.of(path: url.path) {
+        case .missing: throw VaultError.notFound(path)
+        case .file: break
+        default: throw VaultError.invalidPath(path)
+        }
+        let parts = try VaultPath.validatedComponents(path)
+        let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
+        defer { close(directory) }
+        try AtomicFile.write(
+            Data(text.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
     }
 
     /// Creates a folder (and missing parents). Succeeds when it already exists.

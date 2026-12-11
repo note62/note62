@@ -1,0 +1,221 @@
+#if canImport(AppKit) || canImport(UIKit)
+import Foundation
+import MarkdownKit
+
+#if canImport(AppKit)
+import AppKit
+
+typealias StorageEditActions = NSTextStorageEditActions
+#else
+import UIKit
+
+typealias StorageEditActions = NSTextStorage.EditActions
+#endif
+
+/// Keeps the attributes of a text storage in line with the tokens of `MarkdownKit` (docs/03).
+///
+/// On open the first screens are styled at once and the rest in short slices on the main thread, so the
+/// note shows quickly. After an edit the tokenizer scans the lines around it (and, when the block context
+/// changes, as many more as it takes) and the styles of exactly that range are replaced.
+@MainActor
+final class HighlightController: NSObject, NSTextStorageDelegate {
+    let storage: NSTextStorage
+    var style: EditorStyle {
+        didSet { restyleAll() }
+    }
+    private(set) var syntax = SyntaxModel("")
+    /// Everything before this offset is styled with the current tokens; what follows is waiting for a slice.
+    private(set) var styledEnd = 0
+    private var suppressed = false
+    private var slicePending = false
+    /// Edits with a bigger rescanned range than this (UTF-16 units) are not styled at once.
+    private let synchronousLimit = 40_000
+    /// How many lines after an edit the tokenizer scans before it hands the rest to a slice.
+    private let lineBudget = 300
+    /// Called when the whole note is styled.
+    var onFullyStyled: (() -> Void)?
+
+    // Measurements for the tests.
+    private(set) var lastEditMicroseconds = 0.0
+    private(set) var editMicroseconds: [Double] = []
+    var recordsTimings = false
+
+    init(storage: NSTextStorage, style: EditorStyle) {
+        self.storage = storage
+        self.style = style
+        super.init()
+        storage.delegate = self
+    }
+
+    var isFullyStyled: Bool { styledEnd >= storage.length && !syntax.needsRecompute }
+
+    // MARK: Loading
+
+    /// Replaces the whole text and styles the first `initialUnits` characters at once.
+    func load(_ text: String, initialUnits: Int = 20_000) {
+        suppressed = true
+        storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+        suppressed = false
+        syntax = SyntaxModel(storage.string)
+        storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
+        styledEnd = 0
+        styleNext(maxUnits: initialUnits)
+        scheduleSlice()
+    }
+
+    /// Styles everything now (tests, and the first use of a feature that needs the whole note).
+    func styleAllNow() {
+        finishRecompute()
+        styleNext(maxUnits: Int.max)
+    }
+
+    private func restyleAll() {
+        guard storage.length > 0 else { return }
+        storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
+        styledEnd = 0
+        styleNext(maxUnits: 20_000)
+        scheduleSlice()
+    }
+
+    // MARK: Painting
+
+    /// Styles the lines that follow `styledEnd`, about `maxUnits` characters.
+    private func styleNext(maxUnits: Int) {
+        let length = storage.length
+        guard styledEnd < length, !syntax.needsRecompute else { return }
+        let string = storage.string as NSString
+        let target = maxUnits >= length - styledEnd ? length : styledEnd + maxUnits
+        let end = target >= length ? length : NSMaxRange(string.lineRange(for: NSRange(location: target, length: 0)))
+        paint(styledEnd..<end)
+        styledEnd = end
+    }
+
+    /// Replaces the attributes of whole lines with the styles of their tokens.
+    private func paint(_ range: Range<Int>) {
+        guard !range.isEmpty else { return }
+        paint(tokens: syntax.tokens(in: range), range: range)
+    }
+
+    private func paint(tokens: [Token], range: Range<Int>) {
+        let string = storage.string as NSString
+        storage.setAttributes(style.baseAttributes, range: NSRange(location: range.lowerBound, length: range.count))
+        for run in StylePlanner.runs(for: tokens, in: range) {
+            storage.addAttributes(
+                style.attributes(for: run.style),
+                range: NSRange(location: run.range.lowerBound, length: run.range.count))
+        }
+        let hanging = StylePlanner.hangingIndents(for: tokens) { offset in
+            string.lineRange(for: NSRange(location: offset, length: 0)).location
+        }
+        for item in hanging where item.columns > 0 {
+            let line = string.lineRange(for: NSRange(location: item.lineStart, length: 0))
+            storage.addAttribute(.paragraphStyle, value: style.hangingStyle(columns: item.columns), range: line)
+        }
+    }
+
+    private func scheduleSlice() {
+        guard !slicePending else { return }
+        guard !isFullyStyled else {
+            onFullyStyled?()
+            return
+        }
+        slicePending = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.slicePending = false
+            self.runSlice()
+            self.scheduleSlice()
+        }
+    }
+
+    /// One time-boxed slice: finishes the tokenizer's open work, or styles the next lines.
+    private func runSlice() {
+        let deadline = ContinuousClock.now + .milliseconds(6)
+        storage.beginEditing()
+        defer { storage.endEditing() }
+        repeat {
+            if syntax.needsRecompute {
+                guard let update = syntax.continueRecompute(maxLines: 1000) else { break }
+                apply(update)
+            } else if styledEnd < storage.length {
+                styleNext(maxUnits: 8_000)
+            } else {
+                break
+            }
+        } while ContinuousClock.now < deadline
+    }
+
+    private func finishRecompute() {
+        while syntax.needsRecompute {
+            guard let update = syntax.continueRecompute(maxLines: nil) else { break }
+            apply(update)
+        }
+    }
+
+    /// Paints the range the tokenizer rescanned, when it is next to the styled part of the note.
+    private func apply(_ update: MarkdownTokenizer.Update) {
+        guard update.range.lowerBound <= styledEnd else { return }
+        paint(tokens: update.tokens, range: update.range)
+        styledEnd = max(styledEnd, update.range.upperBound)
+    }
+
+    // MARK: Editing
+
+    nonisolated func textStorage(
+        _ textStorage: NSTextStorage, didProcessEditing editedMask: StorageEditActions, range editedRange: NSRange,
+        changeInLength delta: Int
+    ) {
+        MainActor.assumeIsolated {
+            guard editedMask.contains(.editedCharacters), !suppressed else { return }
+            didEdit(range: editedRange, changeInLength: delta)
+        }
+    }
+
+    private func didEdit(range edited: NSRange, changeInLength delta: Int) {
+        let started = ContinuousClock.now
+        let oldLength = edited.length - delta
+        let replacement = (storage.string as NSString).substring(with: edited)
+        let update = syntax.replace(
+            edited.location..<(edited.location + oldLength), with: replacement, budget: lineBudget)
+        // Where the styled part ends after the edit.
+        if edited.location + oldLength <= styledEnd {
+            styledEnd += delta
+        } else if edited.location < styledEnd {
+            styledEnd = edited.location + edited.length
+        }
+        if update.range.count <= synchronousLimit {
+            apply(update)
+        } else {
+            // A note with an unclosed `%%` or frontmatter is scanned in full after every edit; styling all of
+            // it would stall the typing. The lines around the caret are styled, the rest in slices.
+            let string = storage.string as NSString
+            let window = NSRange(location: edited.location, length: edited.length)
+            let lines = string.lineRange(for: window)
+            let lower = max(update.range.lowerBound, lines.location - 2_000)
+            let upper = min(update.range.upperBound, NSMaxRange(lines) + 4_000)
+            let aligned = string.lineRange(for: NSRange(location: lower, length: upper - lower))
+            paint(
+                tokens: syntax.tokens(in: aligned.location..<NSMaxRange(aligned)),
+                range: aligned.location..<NSMaxRange(aligned))
+            styledEnd = min(styledEnd, update.range.lowerBound)
+        }
+        if recordsTimings {
+            let elapsed = ContinuousClock.now - started
+            lastEditMicroseconds =
+                Double(elapsed.components.seconds) * 1e6 + Double(elapsed.components.attoseconds) / 1e12
+            editMicroseconds.append(lastEditMicroseconds)
+        }
+        if !isFullyStyled { scheduleSlice() }
+    }
+
+    // MARK: Context
+
+    /// What the line at `location` is, for the keys.
+    func lineKind(at location: Int) -> LineKind {
+        finishRecompute()
+        let string = storage.string as NSString
+        let line = string.lineRange(for: NSRange(location: min(location, string.length), length: 0))
+        return syntax.lineKind(in: line.location..<NSMaxRange(line))
+    }
+}
+#endif

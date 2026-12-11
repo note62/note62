@@ -76,7 +76,7 @@ jobs:
     name: Linux (core)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
-    container: swift:6.0-noble
+    container: swift:6.2-noble
     steps:
       - uses: actions/checkout@v4
 
@@ -86,18 +86,26 @@ jobs:
           path: |
             Packages/*/.build
             Tools/gen-vault/.build
-          key: spm-linux-${{ hashFiles('Packages/*/Package.swift', 'Tools/gen-vault/Package.swift') }}
-          restore-keys: spm-linux-
+            Tools/note62-mcp/.build
+            Tools/n62/.build
+          key: spm-linux-swift62-${{ hashFiles('Packages/*/Package.swift', 'Tools/*/Package.swift') }}
+          restore-keys: spm-linux-swift62-
+
+      - name: System libraries
+        # GRDB (IndexKit) builds against the system SQLite on Linux.
+        run: apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev
 
       - name: Build and test core packages
         run: |
           set -e
           swift --version
-          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/LockKit Packages/SyncKit Tools/gen-vault; do
+          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/ViewsKit Packages/LockKit Packages/SyncKit Packages/EditorKit Packages/MCPKit Tools/gen-vault Tools/n62; do
             echo "== $p"
             swift build --package-path "$p"
             swift test --package-path "$p"
           done
+          # The command line tool for trying out the MCP server (no tests of its own).
+          swift build --package-path Tools/note62-mcp
 
   webdav:
     name: WebDAV (integration)

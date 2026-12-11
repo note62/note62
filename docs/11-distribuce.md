@@ -48,7 +48,7 @@ Import a export `.note62theme` ([14](14-temata.md)) je zip složky tématu. Rozh
 
 - Funguje na macOS, iOS i Linuxu (na Apple platformách přes `Compression`, na Linuxu přes systémový zlib), takže ji může použít i `note62d`. Má manifest pro Swift 6.4.
 - Čte i zapisuje archivy a vystačí si bez dalších závislostí; psát vlastní čtečku zipu by bylo víc kódu a rizik (cesty mimo složku, zip bomby), které stejně musíme ošetřit.
-- Do kódu přibude až v samostatném issue (ThemeKit: import a export `.note62theme`).
+- Použití v ThemeKitu: `ThemePackage` ([14](14-temata.md)). Verze v `Package.swift` je `.upToNextMinor(from: "0.9.21")`: záplaty ano, nová minor verze až vědomě.
 
 ### SQLite v `note62d`
 

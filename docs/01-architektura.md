@@ -25,6 +25,7 @@ Note62/
     ├── SyncKit/               # sync engine + adaptéry WebDAV (primární) / S3 / CloudKit
     ├── TasksKit/              # parser úkolů, opakování, notifikace, pohledy
     ├── AgentKit/              # ACP klient, přímá API, schvalování změn
+    ├── MCPKit/                # MCP server: JSON-RPC, protokol, stdio, čtecí nástroje (nad VaultKit, IndexKit, TasksKit; běží i na Linuxu)
     ├── ThemeKit/              # témata: tokeny, volby, výstup pro UI, editor a CSS náhledu
     ├── LockKit/               # zamčené poznámky a šifrování: formát .n62lock, klíče, Keychain + biometrie
     ├── IntelligenceKit/       # AI v zařízení, embeddingy a sémantické hledání, OCR, přepis řeči
@@ -32,7 +33,7 @@ Note62/
     └── SharedUI/              # společné view modely (okno, strom vaultu, otevřená poznámka), SwiftUI komponenty, barvy, písma
 ```
 
-Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit`, `IndexKit` → `VaultKit` + `MarkdownKit`, `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit`. Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
+Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `ViewsKit` → `IndexKit` + `TasksKit` + `VaultKit` + `MarkdownKit`, `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit`, `MCPKit` → `VaultKit` + `IndexKit` + `TasksKit` (`AgentKit` a `note62d` ho jen spouštějí, neimplementuje se v něm). Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
 
 ## Vault
 
@@ -51,7 +52,7 @@ Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit`, `IndexKit` → `Vaul
 | `templates/` | jen pokud uživatel nechce šablony ve viditelné složce | ano |
 | `workspace-<zařízení>.json` | otevřené karty, rozbalené složky | ne |
 
-Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**. Leží v `Application Support/Note62/<vaultID>/`, aby je nepřenášela synchronizace. Liší se tím, co se smí smazat:
+Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**. Leží v `Application Support/Note62/<vaultID>/` (index ve vlastní podsložce `index/`, aby ho šlo přestavět, aniž by se dotklo ostatních dat), aby je nepřenášela synchronizace. Liší se tím, co se smí smazat:
 
 | Data | Smazání |
 | --- | --- |
@@ -76,21 +77,30 @@ Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**
 
 ## Index (IndexKit)
 
-SQLite přes GRDB, jedna databáze na vault. Index je jen cache a dá se kdykoli znovu postavit ze souborů.
+SQLite přes GRDB, jedna databáze na vault (`Application Support/Note62/<vaultID>/index/index.sqlite`, režim WAL: jeden zapisovatel, libovolně čtenářů). Index je jen cache a dá se kdykoli znovu postavit ze souborů. Čtení je ve třídě `VaultIndex`, soubory čte a databázi zapisuje `VaultIndexer` (`actor`, jeden na vault a proces).
 
 | Tabulka | Sloupce (výběr) |
 | --- | --- |
-| `notes` | id, path, title, mtime, size, hash, frontmatter (JSON) |
-| `notes_fts` | FTS5 nad title + body, tokenizer `unicode61 remove_diacritics 2` (hledání „ukol“ najde „úkol“) |
+| `notes` | id, **uid** (stabilní UUID poznámky), path, title, mtime, size, hash (SHA-256 textu), frontmatter (JSON) |
+| `aliases` | note_id, alias (pro rozlišení odkazů) |
+| `notes_fts` | FTS5 nad title + body, tokenizer `unicode61 remove_diacritics 2` (hledání „ukol“ najde „úkol“); text i dotaz v NFC |
 | `headings` | note_id, level, text, line |
-| `links` | from_note, target_raw, target_note (NULL = nevyřešený), kind (wikilink / md / embed), line |
-| `tags` | note_id, tag, line |
-| `tasks` | note_id, line, status, text, due, has_time, priority, recurrence, done_date, tags |
-| `attachments` | path, name, size, hash, kind |
+| `links` | from_note, target_raw, target_note (NULL = nevyřešený), target_attachment, ambiguous, kind (wikilink / markdown / embed / image), line; externí URL se neindexují |
+| `tags` | note_id, tag (klíč: NFC, malá písmena), name (jak je zapsán), line; i tagy z frontmatteru |
+| `tasks` | task_id (identita úkolu, viz [07](07-ukoly.md)), note_id, line, status, text, due, has_time, priority, recurrence, done_date, tags, block_id, source (řádek), parent_line |
+| `attachments` | path, name, size, mtime, hash (zatím NULL), kind |
+| `issues` | path, kind (symbolicLink / unreadable / notUTF8 / duplicateDirectory / invalidFrontmatter), message |
+| `orphan_tasks`, `pending_tasks`, `removed_notes` | krátkodobá paměť identit smazaných úkolů a poznámek (1 hodina) a úkolů s novým ID čekajících na sladění na konci běhu (přežijí zrušený běh), aby přesun, který přijde jako smazání a pozdější vytvoření, zachoval identitu |
 
-- Při startu se porovnají mtime a velikost, přeindexují se jen změněné soubory.
-- Parsování běží na pozadí v `actor` s omezenou souběžností. Vault s 10 000 poznámkami by se měl poprvé zaindexovat do pár sekund (neověřeno).
+- **Aktuálnost:** při startu (`sync`) se porovná disk s indexem podle mtime a velikosti, u změněných souborů se počítá hash a poznámka se znovu zpracuje, jen když se obsah opravdu změnil. Události z `VaultWatcher` (`changed`, `subtreeChanged`, `rescan`) určují jen, kam se podívat; index vždy porovná skutečný stav disku. `sync(deep: true)` čte a hashuje všechny poznámky (zachytí i úpravu se stejnou velikostí a mtime).
+- **Transakce:** mazání a soubory jsou v jedné transakci, poznámky po dávkách (výchozí 200). Každá dávka včetně přepočtu odkazů je jedna transakce, takže čtenář vidí vždy konzistentní stav; zrušená nebo selhaná indexace se zastaví mezi dávkami a další běh naváže. Parsování poznámek běží souběžně (nejvýš `activeProcessorCount`, max. 8 úloh).
+- **Identita poznámky:** `uid` přežije přejmenování a přesun (i celé složky). Index ji pozná podle shodného hashe obsahu u zmizelého a nově objeveného souboru, aplikace ji předá přímo přes `recordMove(from:to:)` (i při změněném obsahu). Soubor, který se po smazání objeví s jiným obsahem, je nová poznámka.
+- **Poškození a verze:** databáze, kterou nejde otevřít, nesplňuje kontrolu integrity, má schéma novější verze, jinou verzi obsahu (`contentVersion`) nebo patří jinému vaultu, se smaže (jen `index.sqlite`, `-wal`, `-shm` v podsložce `index/`) a postaví znovu. Na SQLite se při otevření ověří FTS5 s `remove_diacritics 2` (na Linuxu je to systémová SQLite, viz [ADR 0005](adr/0005-linux.md)); chybějící schopnost je chyba s jasnou zprávou.
+- **Nečitelné soubory:** poznámka, kterou nejde přečíst nebo není UTF-8, se neindexuje a je v `issues`; neměnný nevalidní soubor se znovu nečte. Neplatný frontmatter je jen upozornění, poznámka se indexuje.
+- Vault s 10 000 poznámkami (`Tools/gen-vault --count 10000 --seed 1`) se zaindexuje za zhruba 6,5 s (macOS, Apple Silicon, release); změna jedné poznámky trvá jednotky ms, fulltext dotaz jednotky až nízké desítky ms (měření v PR F1-6).
+- **Rozlišení odkazů, přejmenování a přesun:** pravidla rozlišení z [02](02-format.md) jsou jedna implementace (`LinkResolver`) se dvěma zdroji kandidátů: databází při indexaci a snímkem vaultu v paměti (`LinkSnapshot`: cesty poznámek s aliasy a cesty příloh). Nad snímkem staví `LinkRefactor` plán přejmenování a přesunu (poznámka, příloha, složka). Žije v IndexKit, protože potřebuje stejná pravidla a index (kdo na co odkazuje); soubory zapisuje přes VaultKit. `planMove` nic nezapíše a vrátí `LinkChangePlan`: přesuny a nový text každé dotčené poznámky. `apply` je jedna operace (nejdřív zápisy poznámek, potom přesuny; selže-li krok, vrátí se vše před ním) a vrací stvrzenku pro `undo`. Zápis jde přes `Vault.replaceNote`, který nemění nic mimo odkazy (konce řádků, BOM). Index má být před plánem aktuální; po `apply` (i po `undo`, které vrací stvrzenku vrácení) aplikace zavolá `recordRewrites(receipt)` (úkoly v přepsaných poznámkách si drží ID; nápovědy platí jen pro poznámku s přesně tím textem, který přepis zapsal, jinak se zahodí) a `recordMove` a pak indexaci. `recordMove` samo ID podle řádků nepřiřazuje. `apply` i `undo` ověřují SHA-256 obsahu poznámek, které se jen přesouvají (stejná funkce `noteContentHash` jako index), a odmítnou změněnou poznámku.
 - Index slouží pro rychlé otevření (⌘O), hledání, našeptávání odkazů a tagů, zpětné odkazy, pohledy na úkoly, widgety a Spotlight.
+
 
 ## Souběžnost a stav aplikace
 
