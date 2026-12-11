@@ -152,6 +152,7 @@ private enum Marker: View {
 struct VaultFooter: View {
     let session: VaultSession
     let model: AppModel
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -203,7 +204,7 @@ struct VaultFooter: View {
             .accessibilityLabel(Text("Vaults"))
             SyncPill(service: session.sync)
             HeaderIconButton(symbol: "gearshape", label: "Settings", help: "Settings… (⌘,)") {
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                openSettings()
             }
         }
         .padding(.horizontal, 6)
