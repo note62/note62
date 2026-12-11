@@ -77,7 +77,10 @@ private struct AgentEmptyState: View {
             case .needsAPIKey:
                 Text("Add an API key").chromeFont(15, .semibold).foregroundStyle(chrome.text)
                 Text(
-                    "The agent talks to Claude through the Anthropic API. Your key is kept in the Keychain and is never written to a file."
+                    """
+                    The agent talks to \(model.provider.displayName) through its API. Your key is kept in the \
+                    Keychain and is never written to a file.
+                    """
                 )
                 .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("Open Settings…", action: openSettings).controlSize(.regular)
