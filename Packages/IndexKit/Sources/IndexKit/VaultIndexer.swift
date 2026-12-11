@@ -100,6 +100,8 @@ public actor VaultIndexer {
     private var running = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var pendingHints: [String: [Int: String]] = [:]
+    /// Hints that are only valid for a note with this content hash (set after a rewrite of links).
+    private var hintGuards: [String: String] = [:]
     private var forcedUIDs: [String: String] = [:]
     /// Names in the folders looked at during the current run (for the spelling on the disk).
     private var directoryNames: [String: [String]] = [:]
@@ -177,11 +179,6 @@ public actor VaultIndexer {
             mapped.append(Keys.path(newPath))
         }
         defer { for key in mapped { forcedUIDs[key] = nil } }
-        // The tasks keep their ids too, even when the move rewrote a link inside a task.
-        try await rememberTaskIDs(in: region) { path in
-            let rest = VaultPath.components(path).dropFirst(fromCount)
-            return ([to] + rest).joined(separator: "/")
-        }
         var isDirectory: ObjCBool = false
         let isFolder =
             (try? vault.url(for: to)).map {
@@ -193,16 +190,18 @@ public actor VaultIndexer {
 
     /// Tells the index which notes ``LinkRefactor/apply(_:)`` rewrote, so that their tasks keep their ids although
     /// the text of a task changed (`Read [[Old]]` became `Read [[New]]`). Call it before indexing the notes, with
-    /// the receipt of the operation; ``recordMove(from:to:)`` does the same for the notes that moved.
+    /// the receipt of the operation (also for the notes that moved).
     public func recordRewrites(_ receipt: LinkChangeReceipt) async throws {
         for note in receipt.editedNotes {
-            try await rememberTaskIDs(in: Region(path: note.before, subtree: false)) { _ in note.after }
+            try await rememberTaskIDs(in: Region(path: note.before, subtree: false), newPath: note.after)
+            hintGuards[Keys.path(note.after)] = note.contentHash
         }
     }
 
-    /// The tasks of the notes in the region (by the index as it is now) get their ids as hints for the notes at the
-    /// new paths. A rewrite of links keeps the lines, so the line identifies the task.
-    private func rememberTaskIDs(in region: Region, newPath: @Sendable (String) -> String) async throws {
+    /// The tasks of a note (by the index as it is now) get their ids as hints for the note at `newPath`. A rewrite of
+    /// links keeps the lines, so the line identifies the task, but only while the note is the text the rewrite wrote:
+    /// the hints are dropped when the note is indexed with another content (``hintGuards``).
+    private func rememberTaskIDs(in region: Region, newPath: String) async throws {
         let rows = try await index.read { db -> [TaskIdentityHint] in
             let (condition, arguments) = region.sqlCondition(column: "n.path_key")
             return try Row.fetchAll(
@@ -213,7 +212,7 @@ public actor VaultIndexer {
             ).map { TaskIdentityHint(notePath: $0["path"], line: $0["line"], taskID: $0["task_id"]) }
         }
         for row in rows where !row.taskID.contains("^") {
-            pendingHints[Keys.path(newPath(row.notePath)), default: [:]][row.line] = row.taskID
+            pendingHints[Keys.path(newPath), default: [:]][row.line] = row.taskID
         }
     }
 
@@ -335,7 +334,9 @@ public actor VaultIndexer {
         var writes: [NoteWrite] = []
         for (item, kind) in zip(batch, kinds) {
             let key = Keys.path(item.item.path)
-            writes.append(NoteWrite(kind: kind, forceUID: forcedUIDs[key], hints: pendingHints[key] ?? [:]))
+            var hints = pendingHints[key] ?? [:]
+            if let required = hintGuards[key], case .parsed(let note) = kind, note.hash != required { hints = [:] }
+            writes.append(NoteWrite(kind: kind, forceUID: forcedUIDs[key], hints: hints))
         }
         let toWrite = writes
         let state = try await index.write { db -> WriteState in
@@ -344,7 +345,10 @@ public actor VaultIndexer {
             try IndexWriter.resolveLinks(db: db, state: &state)
             return state
         }
-        for item in batch { pendingHints[Keys.path(item.item.path)] = nil }
+        for item in batch {
+            pendingHints[Keys.path(item.item.path)] = nil
+            hintGuards[Keys.path(item.item.path)] = nil
+        }
         return state
     }
 

@@ -18,6 +18,8 @@ public struct LinkChangeReceipt: Sendable, Hashable {
 public struct EditedNote: Sendable, Hashable {
     public var before: String
     public var after: String
+    /// Hash of the text that was written (as the index hashes notes), to tell it from a later edit.
+    public var contentHash: String
 }
 
 /// One step of the operation. Every step has an inverse, which is how the operation is rolled back.
@@ -63,7 +65,7 @@ extension LinkRefactor {
         let map = PathMap(moves: plan.moves.map { PathMap.Move(from: $0.from, to: $0.to) })
         return LinkChangeReceipt(
             moves: plan.moves, editedPaths: plan.edits.map { map.apply($0.path) },
-            editedNotes: plan.edits.map { EditedNote(before: $0.path, after: map.apply($0.path)) },
+            editedNotes: plan.edits.map { EditedNote(before: $0.path, after: map.apply($0.path), contentHash: noteContentHash($0.newText)) },
             createdFolders: created,
             steps: steps)
     }

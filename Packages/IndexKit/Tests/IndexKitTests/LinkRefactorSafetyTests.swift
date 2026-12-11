@@ -271,4 +271,31 @@ struct LinkRefactorSafetyTests {
         try fx.refactor.undo(moved)
         #expect(try fx.contents() == before)
     }
+
+    @Test func taskIdsFollowTheTextWhenANoteWasEditedAlongWithTheMove() async throws {
+        let fx = try LinkFixture(files: ["A.md": "- [ ] Alpha one\n- [ ] Beta two\n- [ ] Link [[Target]]\n", "Target.md": "t\n"])
+        try await fx.sync()
+        let note = try #require(try await fx.index.note(atPath: "A.md"))
+        let ids = Dictionary(
+            uniqueKeysWithValues: try await fx.index.tasks(inNote: note.id).map { ($0.task.text, $0.id) })
+        // A plain move together with an edit that swaps the first two tasks: identity goes by text, not by line.
+        try fx.env.move("A.md", "B.md")
+        try fx.env.write("B.md", "- [ ] Beta two\n- [ ] Alpha one\n- [ ] Link [[Target]]\n")
+        try await fx.indexer.recordMove(from: "A.md", to: "B.md")
+        let moved = try #require(try await fx.index.note(atPath: "B.md"))
+        let after = try await fx.index.tasks(inNote: moved.id)
+        #expect(after.map(\.task.text) == ["Beta two", "Alpha one", "Link [[Target]]"])
+        #expect(after.map(\.id) == [ids["Beta two"], ids["Alpha one"], ids["Link [[Target]]"]].compactMap { $0 })
+
+        // After a rewrite by the refactor the hints hold only for the text it wrote.
+        let plan = try await fx.refactor.planRename("Target.md", to: "Goal.md")
+        let receipt = try fx.refactor.apply(plan)
+        try fx.env.write("B.md", "- [ ] Alpha one\n- [ ] Beta two\n- [ ] Link [[Goal]]\n- [ ] Extra\n")
+        try await fx.indexer.recordRewrites(receipt)
+        try await fx.indexer.recordMove(from: "Target.md", to: "Goal.md")
+        try await fx.sync()
+        let final = try await fx.index.tasks(inNote: moved.id)
+        #expect(final.map(\.task.text) == ["Alpha one", "Beta two", "Link [[Goal]]", "Extra"])
+        #expect(Array(final.map(\.id).prefix(3)) == [ids["Alpha one"], ids["Beta two"], ids["Link [[Target]]"]].compactMap { $0 })
+    }
 }
