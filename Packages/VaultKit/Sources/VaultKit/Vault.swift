@@ -140,6 +140,7 @@ public struct Vault: Sendable {
 
     private static func readIgnorePatterns(in metadata: URL) -> [String] {
         let url = metadata.appendingPathComponent("settings.json")
+        guard FileKind.of(path: url.path) == .file else { return [] }  // never through a link
         guard let data = try? Data(contentsOf: url),
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let patterns = object["ignore"] as? [String]

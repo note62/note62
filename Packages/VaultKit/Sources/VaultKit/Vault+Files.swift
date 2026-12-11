@@ -12,33 +12,53 @@ enum TemporaryFile {
 
 /// Atomic file replacement: temporary file in the same folder, `fsync`, `rename`.
 enum AtomicFile {
-    static func write(_ data: Data, to destination: URL) throws {
-        let temporary = TemporaryFile.url(besides: destination)
+    /// Replaces (or creates) the file `name` inside the open folder `directory` atomically: temporary file in
+    /// the same folder, `fsync`, `renameat`. Everything is done relative to `directory`, so a folder swapped
+    /// for a link after the path was checked cannot redirect the write.
+    ///
+    /// - Parameter path: the path shown in errors (and used by the test hooks).
+    static func write(_ data: Data, inDirectory directory: Int32, name: String, path: String) throws {
+        let temporaryName = TemporaryFile.prefix + UUID().uuidString
         do {
-            let existing = try? FileManager.default.attributesOfItem(atPath: destination.path)
+            var existing = stat()
+            let replacing = fstatat(directory, name, &existing, AT_SYMLINK_NOFOLLOW) == 0
+            if replacing && existing.st_mode & mode_t(S_IFMT) != mode_t(S_IFREG) {
+                throw VaultError.invalidPath(path)  // a link (swapped in meanwhile) or something else
+            }
             // A replacement is created readable by its owner only and gets the original mode after everything
             // else (owner, ACL, extended attributes) is in place, so the content is never exposed more widely
             // than the original, not even for a moment. A brand new file has no original: it is created with
             // the default mode `0666` and the kernel applies the process umask. The umask is never read or
             // changed here (changing it is process wide and races with other threads).
-            let permissions = (existing?[.posixPermissions] as? NSNumber).map { mode_t($0.intValue) }
-            try writeTemporary(data, at: temporary, mode: permissions == nil ? 0o666 : 0o600)
-            if existing != nil { FileMetadata.copy(from: destination.path, to: temporary.path) }
-            if let permissions, chmod(temporary.path, permissions) != 0 { throw posixError() }
-            guard rename(temporary.path, destination.path) == 0 else { throw posixError() }
-            sync(destination.deletingLastPathComponent())  // make the rename itself durable (best effort)
+            let descriptor = openat(
+                directory, temporaryName, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                replacing ? 0o600 : 0o666)
+            guard descriptor >= 0 else { throw posixError() }
+            defer { close(descriptor) }
+            try writeAll(data, to: descriptor, path: path)
+            if replacing {
+                let original = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+                if original >= 0 {
+                    FileMetadata.copy(from: original, to: descriptor)
+                    close(original)
+                }
+                _ = fchown(descriptor, existing.st_uid, existing.st_gid)  // needs privileges for the owner; best effort
+                guard fchmod(descriptor, existing.st_mode & 0o7777) == 0 else { throw posixError() }
+            }
+            guard renameat(directory, temporaryName, directory, name) == 0 else { throw posixError() }
+            _ = fsync(directory)  // make the rename itself durable (best effort)
+        } catch let error as VaultError {
+            unlinkat(directory, temporaryName, 0)
+            throw error
         } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw VaultError.io(destination.path, error)
+            unlinkat(directory, temporaryName, 0)
+            throw VaultError.io(path, error)
         }
     }
 
-    /// Creates `url` exclusively with `mode` (the kernel applies the umask), writes `data` and `fsync`s it. A failure of any step
-    /// (`ENOSPC`, `EIO`, ...) is thrown, so the caller never replaces a note with a file that may be incomplete.
-    private static func writeTemporary(_ data: Data, at url: URL, mode: mode_t) throws {
-        let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode)
-        guard descriptor >= 0 else { throw posixError() }
-        defer { close(descriptor) }
+    /// Writes all of `data` and `fsync`s the descriptor. A failure of any step (`ENOSPC`, `EIO`, ...) is thrown,
+    /// so the caller never replaces a note with a file that may be incomplete.
+    private static func writeAll(_ data: Data, to descriptor: Int32, path: String) throws {
         try data.withUnsafeBytes { buffer in
             var offset = 0
             while offset < buffer.count {
@@ -50,7 +70,16 @@ enum AtomicFile {
                 offset += written
             }
         }
-        guard fsyncHook.fsync(descriptor, path: url.path) == 0 else { throw posixError() }
+        guard fsyncHook.fsync(descriptor, path: path) == 0 else { throw posixError() }
+    }
+
+    /// Creates `url` exclusively with `mode` (the kernel applies the umask), writes `data` and `fsync`s it. A failure of any step
+    /// (`ENOSPC`, `EIO`, ...) is thrown, so the caller never replaces a note with a file that may be incomplete.
+    private static func writeTemporary(_ data: Data, at url: URL, mode: mode_t) throws {
+        let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode)
+        guard descriptor >= 0 else { throw posixError() }
+        defer { close(descriptor) }
+        try writeAll(data, to: descriptor, path: url.path)
     }
 
     private static func posixError() -> NSError {
@@ -319,21 +348,12 @@ public enum NoteText {
 extension Vault {
     // MARK: Reading and writing
 
-    /// Reads a note as UTF-8 text (BOM dropped, line endings untouched).
+    /// Reads a note as UTF-8 text (BOM dropped, line endings untouched). The file is opened without following
+    /// links, relative to the folder it lives in.
     /// - Throws: ``VaultError/notFound(_:)``, ``VaultError/notUTF8(_:)``, ``VaultError/symbolicLink(_:)``.
     public func readNote(at path: String) throws -> String {
-        let url = try url(for: path)
-        let data: Data
-        switch FileKind.of(path: url.path) {
-        case .missing: throw VaultError.notFound(path)
-        case .file: break
-        default: throw VaultError.invalidPath(path)
-        }
-        do {
-            data = try Data(contentsOf: url)
-        } catch {
-            throw VaultError.io(path, error)
-        }
+        _ = try url(for: path)
+        let data = try readFileData(components: try VaultPath.validatedComponents(path), path: path)
         guard let text = NoteText.decode(data) else { throw VaultError.notUTF8(path) }
         return text
     }
@@ -346,24 +366,20 @@ extension Vault {
         let url = try url(for: path)
         let kind = FileKind.of(path: url.path)
         if kind != .missing && kind != .file { throw VaultError.invalidPath(path) }
-        try createFolders(for: url.deletingLastPathComponent())
+        let parts = try VaultPath.validatedComponents(path)
+        let directory = try openDirectory(Array(parts.dropLast()), create: true, path: path)
+        defer { close(directory) }
         let normalized = NoteText.normalized(text)
-        try AtomicFile.write(Data(normalized.utf8), to: url)
+        try AtomicFile.write(
+            Data(normalized.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
         return normalized
     }
 
     /// Creates a folder (and missing parents). Succeeds when it already exists.
     public func createDirectory(at path: String) throws {
-        let url = try url(for: path)
-        try createFolders(for: url)
-    }
-
-    private func createFolders(for url: URL) throws {
-        do {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        } catch {
-            throw VaultError.io(url.path, error)
-        }
+        _ = try url(for: path)
+        let directory = try openDirectory(try VaultPath.validatedComponents(path), create: true, path: path)
+        close(directory)
     }
 
     // MARK: Move, rename, trash
@@ -376,27 +392,37 @@ extension Vault {
     /// succeeds, the others fail and keep their source (see ``AtomicMove``). Across file systems (a mount
     /// point inside the vault) it fails with ``VaultError/io(path:message:)`` (`EXDEV`).
     public func move(from source: String, to destination: String) throws {
-        let from = try url(for: source)
+        _ = try url(for: source)
         // A symbolic link at the destination is an occupied name (`alreadyExists`), never followed or replaced.
-        let to = try resolve(destination, allowTrash: false, finalMayBeLink: true)
-        let kind = FileKind.of(path: from.path)
-        guard kind != .missing else { throw VaultError.notFound(source) }
+        _ = try resolve(destination, allowTrash: false, finalMayBeLink: true)
+        let fromParts = try VaultPath.validatedComponents(source)
+        let toParts = try VaultPath.validatedComponents(destination)
+        let fromDirectory = try openDirectory(Array(fromParts.dropLast()), create: false, path: source)
+        defer { close(fromDirectory) }
+        let from = AtomicMove.Location(directory: fromDirectory, name: fromParts[fromParts.count - 1])
+        var sourceInfo = stat()
+        guard fstatat(from.directory, from.name, &sourceInfo, AT_SYMLINK_NOFOLLOW) == 0 else {
+            throw VaultError.notFound(source)
+        }
         if VaultPath.isDescendant(destination, of: source) { throw VaultError.invalidPath(destination) }
-        try createFolders(for: to.deletingLastPathComponent())
-        let fromRelative = try VaultPath.validatedComponents(source).joined(separator: "/")
-        let toRelative = try VaultPath.validatedComponents(destination).joined(separator: "/")
+        let toDirectory = try openDirectory(Array(toParts.dropLast()), create: true, path: destination)
+        defer { close(toDirectory) }
+        let to = AtomicMove.Location(directory: toDirectory, name: toParts[toParts.count - 1])
         do {
-            if FileKind.of(path: to.path) != .missing {
+            var destinationInfo = stat()
+            if fstatat(to.directory, to.name, &destinationInfo, AT_SYMLINK_NOFOLLOW) == 0 {
                 // Only a rename that differs in letter case (or Unicode normalization) from the source can be the
                 // very same item on a case-insensitive volume. Two hard links to one inode have different names
                 // and are two items: that is `alreadyExists`, not a rename.
-                guard Self.isSameItem(from, to), Self.differsOnlyInCase(source, destination) else {
+                let sameItem =
+                    sourceInfo.st_ino == destinationInfo.st_ino && sourceInfo.st_dev == destinationInfo.st_dev
+                guard sameItem, Self.differsOnlyInCase(source, destination) else {
                     throw VaultError.alreadyExists(destination)
                 }
-                try AtomicMove.renameSameItem(root: rootHandle.descriptor, from: fromRelative, to: toRelative)
+                try AtomicMove.renameSameItem(from: from, to: to)
             } else {
                 try AtomicMove.renameWithoutReplacing(
-                    root: rootHandle.descriptor, from: fromRelative, to: toRelative, isDirectory: kind == .directory,
+                    from: from, to: to, isDirectory: sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
                     lockPath: moveLockPath)
             }
         } catch let failure as POSIXFailure {
@@ -420,19 +446,27 @@ extension Vault {
     /// rename is atomic and never replaces; losing a race for a trash name just picks the next free one.
     @discardableResult
     public func moveToTrash(_ path: String) throws -> String {
-        let source = try url(for: path)
-        let kind = FileKind.of(path: source.path)
-        guard kind != .missing else { throw VaultError.notFound(path) }
+        _ = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)
+        let fromDirectory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
+        defer { close(fromDirectory) }
+        let from = AtomicMove.Location(directory: fromDirectory, name: parts[parts.count - 1])
+        var sourceInfo = stat()
+        guard fstatat(from.directory, from.name, &sourceInfo, AT_SYMLINK_NOFOLLOW) == 0 else {
+            throw VaultError.notFound(path)
+        }
+        let isDirectory = sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
         try requireUsableTrash()
         for _ in 0..<Self.maximumTrashAttempts {
             let target = try trashTarget(for: parts)
-            let destination = try resolve(target, allowTrash: true)
-            try createFolders(for: destination.deletingLastPathComponent())
+            let targetParts = try VaultPath.validatedComponents(target)
+            let toDirectory = try openDirectory(Array(targetParts.dropLast()), create: true, path: target)
+            defer { close(toDirectory) }
             do {
                 try AtomicMove.renameWithoutReplacing(
-                    root: rootHandle.descriptor, from: parts.joined(separator: "/"), to: target,
-                    isDirectory: kind == .directory, lockPath: moveLockPath)
+                    from: from,
+                    to: AtomicMove.Location(directory: toDirectory, name: targetParts[targetParts.count - 1]),
+                    isDirectory: isDirectory, lockPath: moveLockPath)
                 return target
             } catch let failure as POSIXFailure where failure.code == EEXIST || failure.code == ENOTEMPTY {
                 continue  // someone took this name meanwhile: look for the next free one
@@ -494,14 +528,5 @@ extension Vault {
     private static func differsOnlyInCase(_ a: String, _ b: String) -> Bool {
         VaultPath.folded(a).unicodeScalars.elementsEqual(VaultPath.folded(b).unicodeScalars)
             && !a.unicodeScalars.elementsEqual(b.unicodeScalars)
-    }
-
-    private static func isSameItem(_ a: URL, _ b: URL) -> Bool {
-        func identity(_ url: URL) -> [NSNumber?]? {
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
-            return [attributes[.systemNumber] as? NSNumber, attributes[.systemFileNumber] as? NSNumber]
-        }
-        guard let left = identity(a), let right = identity(b), left[1] != nil else { return false }
-        return left == right
     }
 }
