@@ -20,7 +20,13 @@ public struct TaskQueryError: Error, Sendable, Hashable, CustomStringConvertible
     /// 1-based column in the line, in unicode scalars.
     public let column: Int
 
-    public var description: String {
+    public var description: String { "\(line):\(column): \(explanation)" }
+
+    /// The English explanation without the position (UI code localizes it from ``kind`` instead).
+    public var explanation: String { Self.explanation(of: kind) }
+
+    /// The English explanation of a kind of error.
+    public static func explanation(of kind: Kind) -> String {
         let what: String
         switch kind {
         case .malformedLine: what = "expected `key: value`"
@@ -31,7 +37,7 @@ public struct TaskQueryError: Error, Sendable, Hashable, CustomStringConvertible
         case .missingView: what = "missing key `view`"
         case .missingTag: what = "`view: tag` needs a `tag` key"
         }
-        return "\(line):\(column): \(what)"
+        return what
     }
 }
 

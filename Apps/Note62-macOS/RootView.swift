@@ -8,12 +8,13 @@ struct RootView: View {
     @State private var model = AppModel(
         store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
         recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore,
-        lockServices: .app)
+        lockServices: .app, syncServices: Self.syncServices)
     @State private var agentPanelVisible = false
     @State private var inspectorTab = InspectorTab.agent
     @State private var overlay: WindowOverlay?
     @AppStorage("viewMode") private var viewMode = ViewMode.editor
     @Environment(AppearanceModel.self) private var appearance
+    @Environment(ActiveSync.self) private var activeSync
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -39,6 +40,15 @@ struct RootView: View {
             appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
         }
         .modifier(McpAttachment(model: model))
+        // The Settings window shows the synchronization of the vault that was opened last.
+        .onChange(of: model.session?.vault.id, initial: true) { old, _ in
+            if let service = model.session?.sync {
+                activeSync.service = service
+            } else if activeSync.service?.vault.id == old {
+                activeSync.service = nil
+            }
+        }
+        .taskNotifications(for: model)
         .focusedSceneValue(\.appModel, model)
         .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
         .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)
@@ -51,6 +61,7 @@ struct RootView: View {
         // The task views are relative to today: back in the app, the counts are read again.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.session?.refreshTaskCounts()
+            model.session?.sync?.appDidBecomeActive()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             model.shutdown()
@@ -81,9 +92,19 @@ struct RootView: View {
         return UserDefaultsWorkspaceStore()
     }
 
+    /// Accounts of the vaults in `Application Support`, the secrets in the Keychain. Debug runs with
+    /// `-N62DebugSync` use a server in memory (see `DebugSync`).
+    private static var syncServices: SyncServices {
+        #if DEBUG
+        if DebugSync.isOn { return DebugSync.services() }
+        #endif
+        return .live()
+    }
+
     private func start() async {
         #if DEBUG
         DebugScreenshot.scheduleIfRequested()
+        DebugSync.openSettingsIfRequested()
         // Automation and screenshots: `-N62OpenVault <folder> [-N62OpenNote <path in vault>] [-N62Agent YES]`.
         if let folder = UserDefaults.standard.string(forKey: "N62OpenVault") {
             let started = ContinuousClock.now

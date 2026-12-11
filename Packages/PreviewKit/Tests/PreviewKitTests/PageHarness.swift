@@ -20,6 +20,12 @@ final class PageHarness: PreviewControllerDelegate {
 
     private var window: AnyObject?
     var toggled: [Int] = []
+    struct ViewToggle: Equatable {
+        var path: String
+        var line: Int
+        var source: String
+    }
+    var toggledInNotes: [ViewToggle] = []
     var edited: [Int] = []
     var opened: [(path: String?, target: String)] = []
     var urls: [URL] = []
@@ -77,6 +83,9 @@ final class PageHarness: PreviewControllerDelegate {
     // MARK: delegate
 
     func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) { toggled.append(line) }
+    func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String) {
+        toggledInNotes.append(ViewToggle(path: path, line: line, source: source))
+    }
     func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
         opened.append((path, target))
     }

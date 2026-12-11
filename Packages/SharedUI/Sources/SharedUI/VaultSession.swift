@@ -109,6 +109,10 @@ public final class VaultSession {
     public internal(set) var settings = VaultSettings()
     /// The lock keys of the vault and the unlocked state of its locked notes (docs/16).
     public let locks: VaultLockModel
+    /// The synchronization of the vault (docs/06); `nil` when the app has none (tests, tools).
+    public let sync: SyncService?
+    /// This session uses ``sync`` (several windows of a vault share it; it stops with the last one).
+    @ObservationIgnored private var syncAttached = false
     /// The `attachments` folders are hidden in the tree unless this is on (docs/05).
     public var showsAttachmentFolders = false {
         didSet { if showsAttachmentFolders != oldValue { rebuildRows() } }
@@ -143,6 +147,9 @@ public final class VaultSession {
     }
     /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
     public internal(set) var taskCounts = TaskViewCounts()
+    /// Grows whenever "today" may have become another day (midnight, a new time zone, a changed clock), so views
+    /// that show the tasks relative to today can evaluate them again.
+    public internal(set) var dayRevision = 0
     /// Vault paths of the notes opened last, the newest first.
     public internal(set) var recentPaths: [String]
     /// The tabs of the window; each has its own history. No tab until a note is opened.
@@ -160,6 +167,8 @@ public final class VaultSession {
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored var noteTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    /// ``stop()`` ran; a ``start()`` still scanning must not arm anything.
+    @ObservationIgnored private var stopped = false
     /// Observers that refresh the task counts when the day changes.
     @ObservationIgnored var dayObservers: [any NSObjectProtocol] = []
     @ObservationIgnored var indexTask: Task<Void, Never>?
@@ -177,6 +186,8 @@ public final class VaultSession {
     @ObservationIgnored var linkAliases: [String: [String]] = [:]
     /// The title of the "create note" suggestion; the app sets a localized one.
     @ObservationIgnored public var createNoteSuggestionTitle: @MainActor (String) -> String = { "Create “\($0)”" }
+    /// The words the ```` ```tasks ```` blocks of the preview show themselves; the app sets localized ones.
+    @ObservationIgnored public var taskTexts = TaskTexts()
     /// Opens an attachment that a link points to (the app knows how: preview or the system).
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
@@ -192,9 +203,10 @@ public final class VaultSession {
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
         recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
-        lockServices: LockServices = LockServices()
+        lockServices: LockServices = LockServices(), sync: SyncServices? = nil
     ) {
         self.vault = vault
+        self.sync = sync.map { SyncService.shared(vault: vault, services: $0) }
         self.locks = VaultLockModel(vaultRoot: vault.rootURL, services: lockServices)
         self.workspaceStore = workspaceStore
         self.scope = scope
@@ -213,7 +225,7 @@ public final class VaultSession {
     /// Arms the watcher, then scans the vault (in this order, so no change is missed) and starts processing
     /// watcher events. Returns after the first scan.
     public func start() async {
-        guard !started else { return }
+        guard !started, !stopped else { return }
         started = true
         settings = VaultSettings.load(from: vault)
         var stream: AsyncStream<[VaultChange]>?
@@ -225,9 +237,13 @@ public final class VaultSession {
             watcherFailed = true
         }
         await reload()
+        // Closed during the scan: nothing may be attached now, nobody would ever undo it.
+        guard !stopped else { return }
         if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
+        syncAttached = sync != nil
+        sync?.attach()
         if let stream {
             watchTask = Task { [weak self] in
                 for await batch in stream {
@@ -241,12 +257,15 @@ public final class VaultSession {
     /// Stops the watcher and cancels pending reads; unsaved changes of the open note are written first. The
     /// session is not usable afterwards.
     public func stop() {
+        stopped = true
         recordCaret()
         persistWorkspace()
         openNote?.close()
         for kept in unsavedClosedNotes { kept.close() }
         unsavedClosedNotes = []
         locks.lock()
+        if syncAttached { sync?.detach() }
+        syncAttached = false
         watchTask?.cancel()
         watchTask = nil
         noteTask?.cancel()
@@ -466,6 +485,7 @@ public final class VaultSession {
 
     func handle(_ batch: [VaultChange]) async {
         indexEvents?.yield(batch)
+        sync?.vaultDidChange(batch)
         let vault = vault
         let current = root
         let outcome = await OffMain.job {
@@ -491,99 +511,5 @@ public final class VaultSession {
         }
         if let selected = selection, root.item(at: selected) == nil { selection = nil }
         if let shown = openAttachmentPath, root.item(at: shown) == nil { openAttachmentPath = nil }
-    }
-
-    // MARK: - Off-main work
-
-    enum ScanResult: Sendable {
-        case success(TreeItem)
-        case failure(String)
-    }
-
-    struct Refresh: Sendable {
-        var result: ScanResult
-        /// `.changed` paths of the batch.
-        var changedPaths: [String] = []
-        /// Folders that were rescanned (`""` for the whole vault).
-        var rescanned: [String] = []
-
-        func affects(_ path: String) -> Bool {
-            if changedPaths.contains(where: { VaultPath.normalized($0) == VaultPath.normalized(path) }) { return true }
-            return rescanned.contains { VaultPath.isDescendant(path, of: $0) }
-        }
-    }
-
-    nonisolated static func scanAll(_ vault: Vault) -> ScanResult {
-        do {
-            let tree = try vault.scan()
-            guard let node = tree.root else {
-                return .failure("The vault could not be scanned.")
-            }
-            return .success(TreeItem(node: node))
-        } catch {
-            return .failure((error as NSError).localizedDescription)
-        }
-    }
-
-    /// Applies one batch of watcher changes to the tree. Rescans only the folders that really changed: a
-    /// modified note that is already in the tree does not touch the tree at all.
-    nonisolated static func refresh(vault: Vault, root: TreeItem, batch: [VaultChange]) -> Refresh {
-        var full = false
-        var folders = Set<String>()
-        var changed: [String] = []
-        var known: Set<String>?  // every file of the tree
-        for change in batch {
-            switch change {
-            case .rescan:
-                full = true
-            case .subtreeChanged(let path):
-                folders.insert(path)
-            case .changed(let path):
-                changed.append(path)
-                let files = known ?? root.filePaths
-                known = files
-                if isFileOnDisk(vault, path) != files.contains(VaultPath.normalized(path)) {
-                    folders.insert(VaultPath.parent(of: path))
-                }
-            }
-        }
-        if full || folders.contains("") {
-            return Refresh(result: scanAll(vault), changedPaths: changed, rescanned: [""])
-        }
-        var tree = root
-        var done: [String] = []
-        for path in minimal(folders) {
-            guard let updated = rescan(vault: vault, tree: tree, path: path) else {
-                return Refresh(result: scanAll(vault), changedPaths: changed, rescanned: [""])
-            }
-            tree = updated
-            done.append(path)
-        }
-        return Refresh(result: .success(tree), changedPaths: changed, rescanned: done)
-    }
-
-    /// Drops paths that lie below another path of the set.
-    nonisolated static func minimal(_ folders: Set<String>) -> [String] {
-        let sorted = folders.sorted { VaultPath.components($0).count < VaultPath.components($1).count }
-        var kept: [String] = []
-        for path in sorted where !kept.contains(where: { VaultPath.isDescendant(path, of: $0) }) {
-            kept.append(path)
-        }
-        return kept
-    }
-
-    private nonisolated static func rescan(vault: Vault, tree: TreeItem, path: String) -> TreeItem? {
-        guard let scanned = try? vault.scan(subtree: path) else { return nil }
-        let replacement = scanned.root.map { TreeItem(node: $0) }
-        return tree.replacing(path: path, with: replacement)
-    }
-
-    private nonisolated static func isFileOnDisk(_ vault: Vault, _ path: String) -> Bool {
-        guard !VaultPath.name(of: path).hasPrefix("."), !vault.isExcluded(path, isDirectory: false) else {
-            return false
-        }
-        var info = stat()
-        let full = vault.rootURL.path + "/" + path
-        return lstat(full, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG
     }
 }

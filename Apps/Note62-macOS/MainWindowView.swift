@@ -3,6 +3,7 @@ import LockKit
 import PreviewKit
 import SharedUI
 import SwiftUI
+import TasksKit
 import ThemeKit
 
 /// The window with a vault: the top bar over sidebar | note | agent panel (docs/09).
@@ -141,6 +142,24 @@ struct MainWindowView: View {
     private func connectLinks() {
         session.attachmentOpener = { path in AttachmentOpener.open(path, in: session) }
         session.createNoteSuggestionTitle = { String(localized: "Create note “\($0)”") }
+        var texts = TaskTexts()
+        texts.overdue = String(localized: "Overdue")
+        texts.today = String(localized: "Today")
+        texts.queryError = Self.taskQueryErrorText
+        session.taskTexts = texts
+    }
+
+    /// The explanation of an error of a `tasks` block, localized (the position is added by the session).
+    private nonisolated static func taskQueryErrorText(_ kind: TaskQueryError.Kind) -> String {
+        switch kind {
+        case .malformedLine: String(localized: "expected `key: value`")
+        case .unknownKey(let key): String(localized: "unknown key `\(key)`")
+        case .duplicateKey(let key): String(localized: "duplicate key `\(key)`")
+        case .emptyValue(let key): String(localized: "empty value of `\(key)`")
+        case .invalidValue(let key): String(localized: "invalid value of `\(key)`")
+        case .missingView: String(localized: "missing key `view`")
+        case .missingTag: String(localized: "`view: tag` needs a `tag` key")
+        }
     }
 
     @ViewBuilder private var overlayPanel: some View {

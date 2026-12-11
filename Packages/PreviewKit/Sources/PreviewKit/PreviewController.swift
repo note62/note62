@@ -7,6 +7,9 @@ import WebKit
 public protocol PreviewControllerDelegate: AnyObject {
     /// A task circle was clicked. The host edits the line (TasksKit) and shows the new text; the preview then updates.
     func preview(_ preview: PreviewController, toggleTaskAtLine line: Int)
+    /// A circle in a ```` ```tasks ```` block was clicked. The task is on `line` (0-based) of the note `path`; `source`
+    /// is the line as the view saw it, so the host can refuse a change made on stale data.
+    func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String)
     /// A link to a note or an attachment was clicked. `path` is what the host's link map resolved, nil when it did not.
     func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String)
     /// A web or mail link was clicked (only `http`, `https` and `mailto` ever arrive here).
@@ -19,6 +22,7 @@ public protocol PreviewControllerDelegate: AnyObject {
 
 extension PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) {}
+    public func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String) {}
     public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {}
     public func preview(_ preview: PreviewController, openURL url: URL) {}
     public func preview(_ preview: PreviewController, editLine line: Int) {}
@@ -436,6 +440,8 @@ public final class PreviewController {
         switch message {
         case .toggleTask(let line, let stamp):
             if isCurrent(stamp) { delegate?.preview(self, toggleTaskAtLine: line) }
+        case .toggleViewTask(let path, let line, let source, let stamp):
+            if isCurrent(stamp) { delegate?.preview(self, toggleTaskInNote: path, line: line, source: source) }
         case .editLine(let line, let stamp):
             if isCurrent(stamp) { delegate?.preview(self, editLine: line) }
         case .openNote(let path, let target, let fragment):

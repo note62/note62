@@ -11,12 +11,14 @@ let package = Package(
     dependencies: [
         .package(path: "../MarkdownKit"),
         .package(path: "../ThemeKit"),
+        .package(path: "../TasksKit"),
     ],
     targets: [
         .target(
             name: "EditorKit",
             dependencies: [
                 .product(name: "MarkdownKit", package: "MarkdownKit"),
+                .product(name: "TasksKit", package: "TasksKit"),
                 // The colors are only needed by the AppKit / UIKit part; the logic builds on Linux without it.
                 .product(name: "ThemeKit", package: "ThemeKit", condition: .when(platforms: [.macOS, .iOS])),
             ],

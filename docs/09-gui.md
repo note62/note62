@@ -43,7 +43,7 @@ Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem 
 ### Okno
 
 - Tři sloupce: levý panel (výchozí 264 pt, skrývatelný ⌃⌘S), střed, panel agenta (výchozí 340 pt, skrývatelný ⌘⇧A). Implementace: vlastní lišta okna a `HStack` s levým panelem, středem a pravým panelem. Okno nemá systémový titulek ani toolbar (`WindowChrome`: průhledný titulek, obsah pod něj, semafor uprostřed lišty), protože návrh má vlastní lištu a panely, které systémový toolbar a sidebar nenabídnou. Šířku obou panelů mění tažení dělítka (`PanelDivider`: kurzor pro změnu šířky, levý panel 200 až 420 pt, pravý 240 až 480 pt); dvojklik na dělítko vrátí výchozí šířku, VoiceOver ji upravuje po 16 pt. Šířky se pamatují pro celou aplikaci (`UserDefaults`), skrytí panelu je nemění. iPad si vezme `NavigationSplitView`.
-- Horní lišta (52 pt, `TopBarView`): logo, skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (klik nebo ⌘K), přepínač Editor / Náhled / Vedle sebe, stav synchronizace (zatím šedé „Synchronizace vypnuta“, služba neexistuje), tlačítko Agent.
+- Horní lišta (52 pt, `TopBarView`): logo, skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (klik nebo ⌘K), přepínač Editor / Náhled / Vedle sebe, stav synchronizace (`SyncPill`, viz níže), tlačítko Agent.
 - Vlastní karty nad editorem (ne systémové karty oken). Klik v levém panelu nahradí aktuální kartu, pokud není připnutá, ⌘-klik otevře novou kartu.
 - Více oken (⌘⇧N nové okno) a poznámka v samostatném okně (dvojklik na kartu).
 - Režim soustředění (⌃⌘F): skryje panely, celá obrazovka, jen editor.
@@ -124,10 +124,19 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | Vault | denní poznámky, šablony, přílohy (umístění, HEIC, EXIF), vyloučené složky |
 | Zamčené poznámky | heslo, Face ID / Touch ID, automatické zamknutí, klíč pro obnovení |
 | Hledání a AI | sémantické hledání, OCR, přepis hlasových poznámek, AI v zařízení |
-| Úkoly | výchozí čas notifikací, notifikace bez času, Připomínky a Kalendář |
-| Synchronizace | služba, účet, šifrování, vyloučené soubory, historie verzí |
+| Úkoly | přepínač notifikací, výchozí čas notifikací, notifikace bez času, délka odložení, Připomínky a Kalendář (Mac: pane Úkoly, zatím bez Připomínek a Kalendáře) |
+| Synchronizace | služba, účet, šifrování, vyloučené soubory, historie verzí (hotová část: server, přihlášení, test, zapnutí, viz níže) |
 | Agent | ACP agenti (cesty, vzdálené), API klíče, výchozí model, vyloučené složky |
 | Diagnostika | logy, přestavění indexu, reset synchronizace |
+
+### Synchronizace (Mac, F4-5)
+
+Logika je ve `SharedUI` (`SyncService`, `SyncSettingsModel`, `SyncServices`), v aplikaci je jen UI (`SyncViews.swift`). Podrobnosti chování služby jsou v [06](06-sync.md#napojení-v-aplikaci).
+
+- **Pilulka v liště** má pět stavů: vypnuto (šedá „Synchronizace vypnuta“), synchronizováno (zelená z návrhu), probíhá (akcentová, s indikátorem), chyba (červená) a konflikty (oranžová). Klik otevře popover: nadpis stavu, čas posledního běhu, co poslední běh změnil (nahráno, staženo, smazáno, sloučeno, přeskočeno, nepovedlo se), chyba slovy s technickým detailem, čas dalšího pokusu po chybě, počet konfliktů a server. Tlačítka: Nastavení… (otevře Nastavení na záložce Synchronizace), Synchronizovat teď a u podezřelého hromadného smazání Přesto synchronizovat. Vypnutá synchronizace nabídne jen Nastavení.
+- **Nastavení › Synchronizace** (pro vault otevřený naposledy): typ serveru (WebDAV, S3), adresa nebo endpoint, region, bucket a složka v bucketu, adresování path-style, jméno a heslo (nebo access key a secret). Přihlašovací údaje jdou jen do Keychainu (heslo se po uložení z pole zmizí, pole ukáže „Uloženo v Klíčence“), účet bez tajemství leží v `Application Support/Note62/<vaultID>/sync/account.json`. „Otestovat spojení“ spustí capability probe a ukáže ochranu proti souběžným zápisům (ano / jen částečná / žádná). Přepínač „Synchronizovat tento vault“ nejdřív spojení otestuje; změna adresy ho vypne, dokud se spojení znovu neotestuje; „Použít změny“ uloží upravený formulář při zapnuté synchronizaci. „Odstranit přihlašovací údaje…“ vymaže Keychain a synchronizaci vypne.
+- Okno konfliktů (výběr verze, porovnání) je v F4-6; do té doby popover počet konfliktů ukazuje a vysvětlí, že druhá verze je poznámka vedle originálu.
+- Snímky: [nastavení](screenshots/f4-5-nastaveni-synchronizace.png), [popover](screenshots/f4-5-stav-synchronizace.png). Ladicí argument `-N62DebugSync settings|popover` (jen Debug) spustí synchronizaci proti serveru v paměti s vymyšleným účtem (bez sítě a Keychainu), `-N62DebugSyncOff YES` ji nechá vypnutou.
 
 Sekce Agent (hotová část, F7-3): klíč Anthropic API (jen v Keychainu, nikdy v souboru ani v logu; stav „uložen“, uložit, odebrat), model (výchozí nejnovější Sonnet, jde zadat i vlastní ID, platí od další zprávy) a vyloučené složky (cesty ve vaultu, platí pro všechny vaulty; změna seznamu začne novou konverzaci, aby v ní nezůstal text z nově vyloučených složek). Zbytek (ACP agenti, vzdálené) přijde s F7-2. Aplikace potřebuje entitlement `com.apple.security.network.client`.
 
