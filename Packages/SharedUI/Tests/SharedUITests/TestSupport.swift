@@ -69,7 +69,9 @@ enum MainThreadWatchdog {
                 answered.wait()
                 let late = Date().timeIntervalSince(sent)
                 if late > 2 {
-                    FileHandle.standardError.write(Data("MAINSTALL \(String(format: "%.1f", late)) s from \(String(format: "%.2f", sent.timeIntervalSince1970))\n".utf8))
+                    let seconds = String(format: "%.1f", late)
+                    let from = String(format: "%.2f", sent.timeIntervalSince1970)
+                    FileHandle.standardError.write(Data("MAINSTALL \(seconds) s from \(from)\n".utf8))
                 }
                 Thread.sleep(forTimeInterval: 0.25)
             }
