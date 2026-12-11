@@ -76,7 +76,7 @@ jobs:
     name: Linux (core)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
-    container: swift:6.0-noble
+    container: swift:6.2-noble
     steps:
       - uses: actions/checkout@v4
 
@@ -86,8 +86,8 @@ jobs:
           path: |
             Packages/*/.build
             Tools/gen-vault/.build
-          key: spm-linux-${{ hashFiles('Packages/*/Package.swift', 'Tools/gen-vault/Package.swift') }}
-          restore-keys: spm-linux-
+          key: spm-linux-swift62-${{ hashFiles('Packages/*/Package.swift', 'Tools/gen-vault/Package.swift') }}
+          restore-keys: spm-linux-swift62-
 
       - name: System libraries
         # GRDB (IndexKit) builds against the system SQLite on Linux.
