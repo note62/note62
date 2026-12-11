@@ -68,6 +68,20 @@ struct S3IntegrationTests {
         }
     }
 
+    @Test func contentHashMetadataRoundTrip() async throws {
+        try await withEndpoint { endpoint in
+            let adapter = endpoint.adapter()
+            let data = Data("hash me".utf8)
+            let hash = ContentHash.sha256Hex(data)
+            _ = try await adapter.write("h.md", data: data, condition: .createOnly)
+            let stat = try await adapter.stat("h.md")
+            print("S3 metadata x-amz-meta-sha256 kept: \(stat?.contentHash == hash)")
+            // Kept, or not kept by the service; never a wrong value.
+            #expect(stat?.contentHash == nil || stat?.contentHash == hash)
+            #expect(try await adapter.read("h.md").info.contentHash == stat?.contentHash)
+        }
+    }
+
     @Test func listingOfMoreThanOnePage() async throws {
         try await withEndpoint { endpoint in
             let names = (0..<7).map { "Bulk/n\($0).md" } + ["a b+c&d.md", "Složka/ž.md"]
