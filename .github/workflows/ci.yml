@@ -2,17 +2,19 @@ name: CI
 
 # What runs is decided by scripts/packages.py (job `changes`): on a pull request only the packages touched by
 # the change and the packages that depend on them; on a push to main everything. Jobs that are not needed are
-# skipped (a skipped job counts as passed for branch protection). Packages are found automatically, nothing in
-# this file lists them. Details: docs/11-distribuce.md, section CI/CD.
+# skipped (a job skipped by its own `if` counts as passed for branch protection; the job names stay the same). If
+# the plan itself fails, every job below fails too (a job skipped only because `needs` failed would count as
+# passed). Packages are found automatically, nothing in this file lists them. Details: docs/11-distribuce.md.
 
 on:
   pull_request:
   push:
     branches: [main]
 
-# A new push to a pull request cancels the run of the previous one; runs on main are never cancelled.
+# A new push to a pull request cancels the run of the previous one. Every run on main has its own group (the commit),
+# so none of them is cancelled or replaced while it waits in the queue (a shared group keeps only one waiting run).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -38,26 +40,39 @@ jobs:
         with:
           fetch-depth: 0
 
+      # A pull request is compared with its base branch (full history, so the merge base is found); a push to
+      # main runs everything, so a force push or a first commit cannot lose a run. If the diff cannot be made,
+      # the script runs everything. The output goes through a file so that a failing script fails the step.
       - name: Plan
         id: plan
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
         run: |
+          set -eu
           if [ "$EVENT" = pull_request ]; then
-            git diff --name-only "origin/$BASE_REF...HEAD" | sed 's/^/changed: /'
-            python3 scripts/packages.py plan --base "origin/$BASE_REF" | tee -a "$GITHUB_OUTPUT"
+            git diff --name-only "origin/$BASE_REF...HEAD" | sed 's/^/changed: /' || true
+            python3 scripts/packages.py plan --base "origin/$BASE_REF" > plan.txt
           else
-            python3 scripts/packages.py plan --all | tee -a "$GITHUB_OUTPUT"
+            python3 scripts/packages.py plan --all > plan.txt
           fi
+          cat plan.txt
+          grep -q '^run_macos=' plan.txt
+          cat plan.txt >> "$GITHUB_OUTPUT"
 
   macos:
     name: macOS (build, test, lint)
     needs: changes
-    if: needs.changes.outputs.run_macos == 'true'
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_macos == 'true') }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
+      - name: Fail when the plan failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "::error::The plan (job 'changes') failed, so nothing can be decided; failing instead of skipping."
+          exit 1
+
       - uses: actions/checkout@v4
 
       - name: Select Xcode
@@ -90,7 +105,6 @@ jobs:
           key: spm-macos-v2-${{ runner.arch }}-${{ steps.xcode.outputs.name }}-${{ hashFiles('Packages/*/Package.swift', 'project.yml') }}
           restore-keys: |
             spm-macos-v2-${{ runner.arch }}-${{ steps.xcode.outputs.name }}-
-            spm-macos-v2-${{ runner.arch }}-
 
       - name: Install tools
         env:
@@ -153,11 +167,17 @@ jobs:
   linux:
     name: Linux (core)
     needs: changes
-    if: needs.changes.outputs.run_linux == 'true'
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_linux == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     container: swift:6.2-noble
     steps:
+      - name: Fail when the plan failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "::error::The plan (job 'changes') failed, so nothing can be decided; failing instead of skipping."
+          exit 1
+
       - uses: actions/checkout@v4
 
       - name: Restore cache
@@ -173,7 +193,7 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev
 
       # Packages that build on Linux and the tools are found by scripts/packages.py (everything except the
-      # Apple-only packages listed there). Tools without tests (note62-mcp) are only built.
+      # packages marked `// ci: apple-only` in Package.swift). Tools without tests (note62-mcp) are only built.
       - name: Build and test core packages
         env:
           LINUX_PACKAGES: ${{ needs.changes.outputs.linux_packages }}
@@ -191,10 +211,16 @@ jobs:
   webdav:
     name: WebDAV (integration)
     needs: changes
-    if: needs.changes.outputs.run_sync_integration == 'true'
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_sync_integration == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: Fail when the plan failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "::error::The plan (job 'changes') failed, so nothing can be decided; failing instead of skipping."
+          exit 1
+
       - uses: actions/checkout@v4
 
       # Servers are started with `docker run` (not `services:`), because the Apache config and the rclone
@@ -241,10 +267,16 @@ jobs:
   s3:
     name: S3 (integration)
     needs: changes
-    if: needs.changes.outputs.run_sync_integration == 'true'
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_sync_integration == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: Fail when the plan failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "::error::The plan (job 'changes') failed, so nothing can be decided; failing instead of skipping."
+          exit 1
+
       - uses: actions/checkout@v4
 
       # Garage (single node) is started with `docker run`: it needs a config file and, after the start, a layout,

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Finds Swift packages and decides what CI has to run (issue #77).
 
-Nothing here is listed by hand except two short rules below: which packages do not build on Linux and which
-packages must not share a time with others. A new package under Packages/ or Tools/ is picked up automatically.
+Nothing here is listed by hand except one short rule below (which package must run alone). A new package under
+Packages/ or Tools/ is picked up automatically. A package that cannot build on Linux says so itself with the line
+`// ci: apple-only` in its Package.swift; every other package is built and tested on Linux, so a forgotten marker
+fails loudly on Linux instead of a package silently never being tested there.
 
   scripts/packages.py list [--platform macos|linux]   package paths, dependencies first
   scripts/packages.py deps                            direct local dependencies of every package
@@ -21,9 +23,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Apple-only packages (AppKit, UIKit, WebKit, SwiftUI) plus the empty placeholders AgentKit and IntelligenceKit,
-# which were never part of the Linux job. Everything else under Packages/ and Tools/ runs on Linux.
-LINUX_EXCLUDED = {"AgentKit", "IntelligenceKit", "PreviewKit", "SharedUI", "ThemeKit"}
+# Marker in Package.swift of a package that does not build on Linux (AppKit, UIKit, WebKit, SwiftUI, ...). Detecting
+# the imports instead does not work: EditorKit imports AppKit/UIKit behind `#if canImport` and does run on Linux.
+APPLE_ONLY_MARKER = re.compile(r"^\s*//\s*ci:\s*apple-only\b", re.MULTILINE)
 
 # Tests that are sensitive to load (timing, UI) run at the very end, on their own.
 RUN_LAST = ["SharedUI"]
@@ -59,6 +61,12 @@ def local_deps(path):
         if os.path.isfile(os.path.join(ROOT, dep, "Package.swift")):
             result.append(dep)
     return result
+
+
+def apple_only(path):
+    """True if the package's Package.swift carries the `// ci: apple-only` marker."""
+    with open(os.path.join(ROOT, path, "Package.swift"), encoding="utf-8") as f:
+        return bool(APPLE_ONLY_MARKER.search(f.read()))
 
 
 def graph():
@@ -108,12 +116,34 @@ def ordered(selection, deps):
 
 
 def platform_packages(platform, deps):
-    """macOS tests Packages/*; Linux builds and tests everything except LINUX_EXCLUDED, tools included."""
+    """macOS tests Packages/*; Linux builds and tests everything without the apple-only marker, tools included."""
     if platform == "linux":
-        names = [p for p in deps if os.path.basename(p) not in LINUX_EXCLUDED]
+        names = [p for p in deps if not apple_only(p)]
     else:
         names = [p for p in deps if p.startswith("Packages/")]
     return ordered(names, deps)
+
+
+def project_packages():
+    """Package name -> repo-relative path, from the `packages:` section of project.yml (no YAML library)."""
+    result, in_section, name = {}, False, None
+    with open(os.path.join(ROOT, "project.yml"), encoding="utf-8") as f:
+        for line in f:
+            if re.match(r"^packages:\s*$", line):
+                in_section = True
+                continue
+            if in_section and re.match(r"^\S", line):
+                in_section = False
+            if not in_section:
+                continue
+            m = re.match(r"^  ([\w.-]+):\s*$", line)
+            if m:
+                name = m.group(1)
+                continue
+            m = re.match(r"^    path:\s*(\S+)", line)
+            if m and name:
+                result[name] = os.path.normpath(m.group(1).strip("\"'"))
+    return result
 
 
 def project_targets():
@@ -144,19 +174,24 @@ def project_targets():
             if m and section == "dependencies":
                 targets[current]["packages"].append(m.group(1))
                 continue
-            m = re.match(r"^      - (.+)$", line)
+            m = re.match(r"^      - (?:path:\s*)?(.+)$", line)
             if m and section == "sources":
-                targets[current]["sources"].append(m.group(1).strip())
+                targets[current]["sources"].append(m.group(1).strip().strip("\"'"))
     return targets
 
 
 def changed_files(args):
+    """Changed files, or None when they cannot be determined (the caller then runs everything)."""
     if args.files:
         stream = sys.stdin if args.files == "-" else open(args.files, encoding="utf-8")
         return [line.strip() for line in stream if line.strip()]
-    out = subprocess.run(["git", "diff", "--name-only", f"{args.base}...HEAD"], cwd=ROOT, check=True,
-                         capture_output=True, text=True).stdout
-    return [line for line in out.splitlines() if line]
+    result = subprocess.run(["git", "diff", "--name-only", f"{args.base}...HEAD"], cwd=ROOT,
+                            capture_output=True, text=True)
+    if result.returncode != 0:  # unknown base, no merge base, shallow clone: never guess "nothing changed"
+        print(f"warning: git diff {args.base}...HEAD failed, running everything: {result.stderr.strip()}",
+              file=sys.stderr)
+        return None
+    return [line for line in result.stdout.splitlines() if line]
 
 
 def flag(value):
@@ -168,11 +203,12 @@ def plan(args):
     mac_all = platform_packages("macos", deps)
     linux_all = platform_packages("linux", deps)
     targets = project_targets()
+    package_paths = project_packages()
 
-    if args.all:
+    files = [] if args.all else changed_files(args)
+    if args.all or files is None:
         files, everything = [], True
     else:
-        files = changed_files(args)
         everything = any(f.startswith(GLOBAL_PREFIXES) for f in files)
         for f in files:  # a file nobody knows about: be safe and run everything
             known = f.startswith(KNOWN_PREFIXES) or f.startswith(IGNORED_PREFIXES) or f == "project.yml"
@@ -184,17 +220,26 @@ def plan(args):
         parts = f.split("/")
         if len(parts) > 1 and f"{parts[0]}/{parts[1]}" in deps:
             touched.add(f"{parts[0]}/{parts[1]}")
+    if any(f.startswith("Web/") for f in files) and "Packages/PreviewKit" in deps:
+        touched.add("Packages/PreviewKit")  # the preview bundle is built from Web/ and tested in PreviewKit
     affected = set(deps) if everything else closure_up(touched, deps)
 
     mac_packages = [p for p in mac_all if p in affected]
     linux_packages = [p for p in linux_all if p in affected]
 
+    # Everything under Apps/ that no app target takes its sources from (an extension, a shared folder) could be
+    # part of any app, so it rebuilds both.
+    all_sources = tuple(s.rstrip("/") + "/" for t in targets.values() for s in t["sources"])
+    orphan_apps = any(f.startswith("Apps/") and not f.startswith(all_sources) for f in files)
+
     def app_changed(target):
         """Its sources, project settings, or a package it depends on (also indirectly)."""
-        if everything:
+        if everything or orphan_apps:
             return True
         t = targets[target]
-        used = closure_down({f"Packages/{n}" for n in t["packages"]}, deps)
+        if not t["sources"]:  # project.yml in a shape this parser does not know: do not guess
+            return True
+        used = closure_down({package_paths.get(n, f"Packages/{n}") for n in t["packages"]}, deps)
         if touched & used:
             return True
         folders = tuple(s.rstrip("/") + "/" for s in t["sources"])
