@@ -48,14 +48,14 @@ public actor VaultIndexer {
         public init() {}
     }
 
-    private struct DiskItem: Sendable {
+    struct DiskItem: Sendable {
         var path: String
         var isNote: Bool
         var size: Int
         var mtime: Double
     }
 
-    private struct NoteRecord: Sendable {
+    struct NoteRecord: Sendable {
         var rowID: Int64
         var path: String
         var pathKey: String
@@ -67,7 +67,8 @@ public actor VaultIndexer {
         var foldOnly = false
     }
 
-    private struct AttachmentRecord: Sendable {
+    struct AttachmentRecord: Sendable {
+        var path: String
         var pathKey: String
         var mtime: Double
         var size: Int
@@ -75,20 +76,20 @@ public actor VaultIndexer {
         var foldOnly = false
     }
 
-    private struct IssueRecord: Sendable {
+    struct IssueRecord: Sendable {
         var pathKey: String
         var kind: String
         var mtime: Double
         var size: Int
     }
 
-    private struct Snapshot: Sendable {
+    struct Snapshot: Sendable {
         var notes: [NoteRecord] = []
         var attachments: [AttachmentRecord] = []
         var issues: [IssueRecord] = []
     }
 
-    private struct WorkItem: Sendable {
+    struct WorkItem: Sendable {
         var item: DiskItem
         var existingHash: String?
     }
@@ -211,7 +212,7 @@ public actor VaultIndexer {
     }
 
     /// What differs between the disk and the index.
-    private struct Difference: Sendable {
+    struct Difference: Sendable {
         var removeNotes: [Int64] = []
         var removeAttachments: [String] = []
         var upsertAttachments: [DiskItem] = []
@@ -240,7 +241,9 @@ public actor VaultIndexer {
         let snapshot = try await index.read { db in try Self.snapshot(db, regions: regions) }
 
         // 2. Removals, files and folder issues in one transaction.
-        let difference = Self.difference(disk: disk, snapshot: snapshot, deep: deep)
+        let difference = Self.difference(disk: disk, snapshot: snapshot, deep: deep) { path in
+            self.canonicalPath(path).map { $0.unicodeScalars.elementsEqual(path.unicodeScalars) } ?? false
+        }
         // (a note and the file of the same name in another letter case are one file on a case-insensitive volume)
         var report = IndexReport()
         let removals = try await removalTransaction(difference, listings: listings, now: now)
@@ -308,15 +311,19 @@ public actor VaultIndexer {
         return state
     }
 
-    private static func difference(disk: [String: DiskItem], snapshot: Snapshot, deep: Bool) -> Difference {
+    /// - Parameter spellingExists: whether a path exists on the disk spelled exactly like that (on a
+    ///   case-insensitive volume `A.md` is not there any more after the file was renamed to `a.md`, on a
+    ///   case-sensitive one both may be).
+    static func difference(
+        disk: [String: DiskItem], snapshot: Snapshot, deep: Bool, spellingExists: (String) -> Bool
+    ) -> Difference {
         var result = Difference()
         var known = Set<String>()
-        let diskFolds = Set(disk.values.map { $0.isNote ? Keys.fold(path: $0.path) : VaultPath.folded($0.path) })
         for record in snapshot.notes {
             known.insert(record.pathKey)
             guard let item = disk[record.pathKey], item.isNote else {
                 // A record found only by its folded path is the old spelling of a renamed file, or another file.
-                if !record.foldOnly || diskFolds.contains(record.fold) { result.removeNotes.append(record.rowID) }
+                if !record.foldOnly || !spellingExists(record.path) { result.removeNotes.append(record.rowID) }
                 continue
             }
             if deep || item.mtime != record.mtime || item.size != record.size {
@@ -326,7 +333,7 @@ public actor VaultIndexer {
         let attachments = Dictionary(
             snapshot.attachments.map { ($0.pathKey, $0) }, uniquingKeysWith: { first, _ in first })
         for record in snapshot.attachments where disk[record.pathKey].map({ !$0.isNote }) != true {
-            if !record.foldOnly || diskFolds.contains(record.fold) { result.removeAttachments.append(record.pathKey) }
+            if !record.foldOnly || !spellingExists(record.path) { result.removeAttachments.append(record.pathKey) }
         }
         let issues = Dictionary(grouping: snapshot.issues, by: \.pathKey)
         for (key, item) in disk.sorted(by: { $0.key < $1.key }) {
@@ -463,10 +470,12 @@ extension VaultIndexer {
                     hash: $0["hash"], fold: $0["path_fold"])
             }
             snapshot.attachments += try Row.fetchAll(
-                db, sql: "SELECT path_key, mtime, size, path_fold FROM attachments WHERE \(condition)",
+                db, sql: "SELECT path, path_key, mtime, size, path_fold FROM attachments WHERE \(condition)",
                 arguments: arguments
             ).map {
-                AttachmentRecord(pathKey: $0["path_key"], mtime: $0["mtime"], size: $0["size"], fold: $0["path_fold"])
+                AttachmentRecord(
+                    path: $0["path"], pathKey: $0["path_key"], mtime: $0["mtime"], size: $0["size"],
+                    fold: $0["path_fold"])
             }
             try addCaseVariants(of: region, db: db, to: &snapshot)
             snapshot.issues += try Row.fetchAll(
@@ -500,13 +509,13 @@ extension VaultIndexer {
         }
         let attachments = try Row.fetchAll(
             db,
-            sql: "SELECT path_key, mtime, size, path_fold FROM attachments WHERE path_fold = ? OR (\(range))",
+            sql: "SELECT path, path_key, mtime, size, path_fold FROM attachments WHERE path_fold = ? OR (\(range))",
             arguments: [folded, folded + "/", folded + "0"])
         for row in attachments where !attachmentKeys.contains(row["path_key"] as String) {
             snapshot.attachments.append(
                 AttachmentRecord(
-                    pathKey: row["path_key"], mtime: row["mtime"], size: row["size"], fold: row["path_fold"],
-                    foldOnly: true))
+                    path: row["path"], pathKey: row["path_key"], mtime: row["mtime"], size: row["size"],
+                    fold: row["path_fold"], foldOnly: true))
         }
     }
 

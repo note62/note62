@@ -8,7 +8,7 @@ import GRDB
 enum Schema {
     /// Changes whenever the way notes are parsed or stored changes in a way that old rows would not match a fresh
     /// index. A different value rebuilds the index.
-    static let contentVersion = 3
+    static let contentVersion = 4
     static let formatName = "note62-index"
 
     static func migrator() -> DatabaseMigrator {
@@ -132,6 +132,7 @@ enum Schema {
           seq INTEGER PRIMARY KEY AUTOINCREMENT,
           note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
           line INTEGER NOT NULL,
+          key TEXT NOT NULL,
           task_id TEXT NOT NULL,
           created_at REAL NOT NULL
         );

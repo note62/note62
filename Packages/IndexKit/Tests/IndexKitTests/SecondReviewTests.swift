@@ -297,6 +297,122 @@ struct SecondReviewTests {
         #expect(try await index.attachments().map(\.path) == ["projekt/obr.png"])
     }
 
+    /// On a case-sensitive volume `a.md` and `A.md` are two files: the change of one must not remove the other.
+    @Test(arguments: [true, false])
+    func aCaseVariantThatStillExistsIsNotRemoved(stillExists: Bool) {
+        typealias Indexer = VaultIndexer
+        let item = Indexer.DiskItem(path: "a.md", isNote: true, size: 1, mtime: 1)
+        let notes = [
+            Indexer.NoteRecord(
+                rowID: 1, path: "a.md", pathKey: "a.md", mtime: 1, size: 1, hash: "h", fold: "a"),
+            Indexer.NoteRecord(
+                rowID: 2, path: "A.md", pathKey: "A.md", mtime: 1, size: 1, hash: "h", fold: "a", foldOnly: true),
+        ]
+        let attachments = [
+            Indexer.AttachmentRecord(path: "i.png", pathKey: "i.png", mtime: 1, size: 1, fold: "i.png"),
+            Indexer.AttachmentRecord(
+                path: "I.png", pathKey: "I.png", mtime: 1, size: 1, fold: "i.png", foldOnly: true),
+        ]
+        let disk = [
+            "a.md": item, "i.png": Indexer.DiskItem(path: "i.png", isNote: false, size: 1, mtime: 1),
+        ]
+        let difference = Indexer.difference(
+            disk: disk, snapshot: Indexer.Snapshot(notes: notes, attachments: attachments), deep: false
+        ) { path in stillExists && (path == "A.md" || path == "I.png") }
+        #expect(difference.removeNotes == (stillExists ? [] : [2]))
+        #expect(difference.removeAttachments == (stillExists ? [] : ["I.png"]))
+    }
+
+    /// Needs a case-sensitive volume: `NOTE62_CASE_SENSITIVE_DIR=/Volumes/<volume> swift test` (a disk image made by
+    /// `hdiutil create -size 30m -fs "Case-sensitive APFS" -attach`); skipped without it (and on Linux, where
+    /// every volume is case-sensitive, the unit test above and the whole suite cover the rule).
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["NOTE62_CASE_SENSITIVE_DIR"] != nil))
+    func filesThatDifferOnlyInLetterCaseStayTwoNotes() async throws {
+        let base = try #require(ProcessInfo.processInfo.environment["NOTE62_CASE_SENSITIVE_DIR"])
+        let folder = URL(fileURLWithPath: base).appendingPathComponent("vault-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "# Malé\n".write(to: folder.appendingPathComponent("a.md"), atomically: true, encoding: .utf8)
+        try "# Velké\n".write(to: folder.appendingPathComponent("A.md"), atomically: true, encoding: .utf8)
+        try Data([1]).write(to: folder.appendingPathComponent("i.png"))
+        try Data([2]).write(to: folder.appendingPathComponent("I.png"))
+        let vault = try Vault.open(at: folder)
+        let index = try VaultIndex.open(vault: vault, directory: env.indexDirectory)
+        let indexer = VaultIndexer(vault: vault, index: index)
+        try await indexer.sync()
+        #expect(try await index.notes().count == 2)
+        try "# Malé změněné\n".write(to: folder.appendingPathComponent("a.md"), atomically: true, encoding: .utf8)
+        try await indexer.apply([.changed("a.md"), .changed("i.png")])
+        #expect(try await index.notes().map(\.path).sorted() == ["A.md", "a.md"])
+        #expect(try await index.attachments().map(\.path).sorted() == ["I.png", "i.png"])
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("A.md"))
+        try await indexer.apply([.changed("a.md")])
+        #expect(try await index.notes().map(\.path) == ["a.md"])  // only when the other one is really gone
+    }
+
+    // MARK: A hint follows its task
+
+    @Test func aDeferredHintFollowsTheTaskWhenTheDestinationIsEditedAgain() async throws {
+        try env.write("z.md", "# S\n\n- [ ] Vyřídit pojistku @2026-12-18 !!\n")
+        try env.write("a.md", "# D\n")
+        try await indexer.sync()
+        let source = try #require(await index.note(atPath: "z.md"))
+        let moved = try #require(await index.tasks(inNote: source.id).first)
+
+        await indexer.expect([TaskIdentityHint(notePath: "a.md", line: 2, taskID: moved.id)])
+        try env.write("a.md", "# D\n\n- [ ] Vyřídit pojistku včas @2026-12-30\n")
+        try await indexer.apply([.changed("a.md")])
+        // the destination is edited before the source is processed: a task is inserted above
+        try env.write("a.md", "# D\n\n- [ ] Cizí úkol\n- [ ] Vyřídit pojistku včas @2026-12-30\n")
+        try await indexer.apply([.changed("a.md")])
+        try env.write("z.md", "# S\n")
+        try await indexer.apply([.changed("z.md")])
+
+        let destination = try #require(await index.note(atPath: "a.md"))
+        let tasks = try await index.tasks(inNote: destination.id)
+        #expect(tasks.first { $0.task.text == "Vyřídit pojistku včas" }?.id == moved.id)
+        #expect(tasks.first { $0.task.text == "Cizí úkol" }?.id != moved.id)
+        #expect(try await index.count("pending_hints") == 0)
+    }
+
+    @Test func aDeferredHintIsDroppedWhenItsTaskIsEdited() async throws {
+        try env.write("z.md", "# S\n\n- [ ] Vyřídit pojistku\n")
+        try env.write("a.md", "# D\n")
+        try await indexer.sync()
+        let source = try #require(await index.note(atPath: "z.md"))
+        let moved = try #require(await index.tasks(inNote: source.id).first)
+        await indexer.expect([TaskIdentityHint(notePath: "a.md", line: 2, taskID: moved.id)])
+        try env.write("a.md", "# D\n\n- [ ] Vyřídit pojistku včas\n")
+        try await indexer.apply([.changed("a.md")])
+        try env.write("a.md", "# D\n\n- [ ] Úplně jiný text\n")  // the hinted task is gone
+        try await indexer.apply([.changed("a.md")])
+        try env.write("z.md", "# S\n")
+        try await indexer.apply([.changed("z.md")])
+        let destination = try #require(await index.note(atPath: "a.md"))
+        #expect(try await index.tasks(inNote: destination.id).map(\.id).contains(moved.id) == false)
+        #expect(try await index.count("pending_hints") == 0)
+    }
+
+    // MARK: Folders written with a slash
+
+    @Test(arguments: ["Notes", "Notes/", "/Notes", "//Notes//", "Notes//"])
+    func foldersOfQueriesAreNormalized(folder: String) async throws {
+        try env.write("Notes/a.md", "# Alfa kolo\n")
+        try env.write("Notes/Pod/b.md", "# Beta kolo\n")
+        try env.write("NotesX/c.md", "# Gama kolo\n")
+        try env.write("d.md", "# Delta kolo\n")
+        try await indexer.sync()
+        #expect(try await index.notes(inFolder: folder).map(\.path) == ["Notes/Pod/b.md", "Notes/a.md"])
+        #expect(
+            try await index.search("kolo", folder: folder).map(\.note.path).sorted() == [
+                "Notes/Pod/b.md", "Notes/a.md",
+            ])
+        for everything in ["", "/", "//"] {
+            #expect(try await index.notes(inFolder: everything).count == 4)
+            #expect(try await index.search("kolo", folder: everything).count == 4)
+        }
+    }
+
     // MARK: Links out of the vault
 
     @Test func linksOutOfTheVaultAreUnresolvedButLinksToTheNoteItselfAreNot() async throws {

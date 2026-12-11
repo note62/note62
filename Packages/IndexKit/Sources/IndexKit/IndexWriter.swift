@@ -244,10 +244,11 @@ enum IndexWriter {
         // kept and claimed at the end of the run, when the source has released it (or never, when it keeps it).
         let owned = Set(old.map(\.id))
         for (line, id) in hints where !id.contains("^") && !owned.contains(id) && !acceptable.contains(id) {
-            if try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [id]) != nil {
+            let target = zip(lines, columns).first { $0.0 == line }?.1
+            if let target, try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [id]) != nil {
                 try db.run(
-                    "INSERT INTO pending_hints(note_id, line, task_id, created_at) VALUES (?,?,?,?)",
-                    [rowID, line, id, now])
+                    "INSERT INTO pending_hints(note_id, line, key, task_id, created_at) VALUES (?,?,?,?,?)",
+                    [rowID, line, target.fullKey, id, now])
             }
         }
         let assigned = TaskIdentityMatcher.assign(
@@ -319,18 +320,27 @@ enum IndexWriter {
     /// released it, so it is an orphan). An id that is still owned by a task stays hinted until it is released.
     /// Explicit ids beat the guess by text, so this runs before the reconciliation of the other candidates.
     private static func claimHints(db: Database, now: Double) throws {
-        for hint in try Row.fetchAll(db, sql: "SELECT seq, note_id, line, task_id FROM pending_hints ORDER BY seq") {
+        var claimed = Set<String>()
+        let hints = try Row.fetchAll(db, sql: "SELECT seq, note_id, line, key, task_id FROM pending_hints ORDER BY seq")
+        for hint in hints {
             let id: String = hint["task_id"]
             let seq: Int64 = hint["seq"]
             if try Int.fetchOne(db, sql: "SELECT 1 FROM tasks WHERE task_id = ?", arguments: [id]) != nil { continue }
             defer { try? db.run("DELETE FROM pending_hints WHERE seq = ?", [seq]) }
-            guard try Int.fetchOne(db, sql: "SELECT 1 FROM orphan_tasks WHERE task_id = ?", arguments: [id]) != nil,
-                let target = try Row.fetchOne(
-                    db, sql: "SELECT task_id FROM tasks WHERE note_id = ? AND line = ? ORDER BY ordinal LIMIT 1",
-                    arguments: [hint["note_id"] as Int64, hint["line"] as Int])
+            guard try Int.fetchOne(db, sql: "SELECT 1 FROM orphan_tasks WHERE task_id = ?", arguments: [id]) != nil
             else { continue }
-            let current: String = target["task_id"]
-            guard !current.contains("^") else { continue }
+            // The hint belongs to the task it was given for (its text and tokens), wherever it is now: lines shift
+            // when the note is edited again. When that task is gone or was edited, the hint is dropped.
+            let hintedLine: Int = hint["line"]
+            let hintedKey: String = hint["key"]
+            let candidates = try storedTasks(rowID: hint["note_id"], db: db).filter {
+                $0.columns.fullKey == hintedKey && !$0.id.contains("^") && !claimed.contains($0.id)
+            }
+            guard let target = candidates.min(by: { abs($0.line - hintedLine) < abs($1.line - hintedLine) }) else {
+                continue
+            }
+            let current = target.id
+            claimed.insert(id)
             try db.run("UPDATE tasks SET task_id = ? WHERE task_id = ?", [id, current])
             try db.run("DELETE FROM orphan_tasks WHERE task_id = ?", [id])
             try db.run("DELETE FROM pending_tasks WHERE task_id = ?", [current])
@@ -438,12 +448,13 @@ struct Region: Sendable, Hashable {
     /// True for a folder and everything in it (`""` is the whole vault); false for one file.
     var subtree: Bool
 
-    var isRoot: Bool { subtree && path.isEmpty }
+    /// The whole vault: `""`, and also `/` (leading, trailing and repeated `/` mean nothing in a vault path).
+    var isRoot: Bool { subtree && VaultPath.components(path).isEmpty }
 
     /// SQL that selects the rows of `column` (a path key) in the region.
     func sqlCondition(column: String) -> (String, StatementArguments) {
         if isRoot { return ("1 = 1", StatementArguments()) }
-        let key = Keys.path(path)
+        let key = Keys.path(VaultPath.components(path).joined(separator: "/"))
         if !subtree { return ("\(column) = ?", [key]) }
         return ("(\(column) = ? OR (\(column) >= ? AND \(column) < ?))", [key, key + "/", key + "0"])
     }
