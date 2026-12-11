@@ -185,6 +185,8 @@ public final class VaultSession {
     @ObservationIgnored var indexFollowTask: Task<Void, Never>?
     /// Watcher batches for the indexer, processed one after another.
     @ObservationIgnored var indexEvents: AsyncStream<[VaultChange]>.Continuation?
+    /// Subscribers to the watcher events (`changes()`).
+    @ObservationIgnored var changeObservers: [UUID: AsyncStream<[VaultChange]>.Continuation] = [:]
     /// The indexer of the open index (renames tell it about their moves).
     @ObservationIgnored var indexer: VaultIndexer?
     /// What the links of the editors are resolved with, built from the tree and the index on demand.
@@ -291,6 +293,7 @@ public final class VaultSession {
         indexFollowTask = nil
         indexEvents?.finish()
         indexEvents = nil
+        finishChangeObservers()
         stopPeriodicWatches()
     }
 
@@ -504,6 +507,7 @@ public final class VaultSession {
 
     func handle(_ batch: [VaultChange]) async {
         indexEvents?.yield(batch)
+        broadcast(batch)
         sync?.vaultDidChange(batch)
         let vault = vault
         let current = root

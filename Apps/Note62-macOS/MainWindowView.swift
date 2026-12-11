@@ -1,3 +1,4 @@
+import AgentKit
 import AppKit
 import LockKit
 import PreviewKit
@@ -28,6 +29,7 @@ struct MainWindowView: View {
     /// The conversation with the agent: it lives with the window, so hiding the panel or switching its tab keeps it.
     @State private var agent: AgentPanelModel?
     @Environment(AgentSettingsModel.self) private var agentSettings
+    @Environment(McpServerModel.self) private var mcp
     @Environment(\.openWindow) private var openWindow
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
@@ -126,14 +128,31 @@ struct MainWindowView: View {
         agent?.shutdown()
         #if DEBUG
         let factory = AgentDemo.isOn ? AgentDemo.makeFactory() : nil
+        let scripted = AgentDemo.makeACP(vault: session.vault)
         #else
         let factory: AgentPanelModel.ProviderFactory? = nil
         #endif
-        let panel = AgentPanelModel(session: session, settings: agentSettings, providerFactory: factory)
+        let servedSession = session
+        let mcpServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { [mcp] capabilities in
+            mcp.acpServers(for: servedSession, capabilities: capabilities)
+        }
+        #if DEBUG
+        let panel =
+            scripted.map {
+                AgentPanelModel(
+                    session: session, settings: agentSettings, providerFactory: factory, acpLauncher: $0.launcher,
+                    isSandboxed: false, mcpServers: mcpServers)
+            }
+            ?? AgentPanelModel(
+                session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
+        #else
+        let panel = AgentPanelModel(
+            session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
+        #endif
         agent = panel
         Task { await agentSettings.refreshKey() }
         #if DEBUG
-        if AgentDemo.isOn { Task { await AgentDemo.ask(panel) } }
+        if AgentDemo.isOn || AgentDemo.acpMode != nil { Task { await AgentDemo.ask(panel, vault: session.vault) } }
         #endif
     }
 

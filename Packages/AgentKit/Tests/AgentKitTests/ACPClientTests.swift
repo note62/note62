@@ -167,6 +167,25 @@ struct ACPPromptTests {
         await rig.client.shutdown()
     }
 
+    @Test func theEndOfATurnComesAfterItsUpdatesInTheStream() async throws {
+        let rig = try await ACPHarness.make { agent, method, id, _ in
+            guard method == "session/prompt" else { return }
+            await agent.text("sess-1", "Hel")
+            await agent.text("sess-1", "lo")
+            await agent.reply(id, ["stopReason": "end_turn"])
+        }
+        let session = try await rig.openSession()
+        _ = try await rig.client.prompt(session: session, [.text("Hi")])
+        await eventually("the end of the turn") { await rig.log.turnEnds().count == 1 }
+        let events = await rig.log.events
+        let end = try #require(events.firstIndex { if case .turnEnded = $0 { true } else { false } })
+        let updates = events.indices.filter { if case .update = events[$0] { true } else { false } }
+        #expect(updates.count == 2)
+        #expect(updates.allSatisfy { $0 < end })
+        #expect(await rig.log.turnEnds() == [.endTurn])
+        await rig.client.shutdown()
+    }
+
     @Test func stopReasonsAreMapped() async throws {
         let reasons = Holder<[String]>()
         let rig = try await ACPHarness.make { agent, method, id, _ in
