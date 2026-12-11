@@ -76,6 +76,7 @@ public struct NoteWorkspace: View {
         .onChange(of: session.root) { if mode != .editor { host.updateLinks(root: session.root, note: note.path) } }
         .onChange(of: theme) { if mode != .editor { host.applyTheme(theme) } }
         .onChange(of: session.indexRevision) { if mode != .editor { host.refreshTaskViews() } }
+        .onChange(of: session.savedViewsRevision) { if mode != .editor { host.refreshTaskViews() } }
         .onChange(of: session.dayRevision) { if mode != .editor { host.refreshTaskViews() } }
         .alert(
             "The note changed on disk",

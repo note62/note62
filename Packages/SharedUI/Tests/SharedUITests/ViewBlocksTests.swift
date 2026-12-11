@@ -109,6 +109,28 @@ import ViewsKit
         #expect(quoted.savedName == "Projekty")
     }
 
+    @Test func aChangeOfASavedViewBumpsTheRevisionEvenWithTheSameNameAndReadability() async throws {
+        let (session, folder) = try await session()
+        defer { session.stop(); withExtendedLifetime(folder) {} }
+        session.openNewView(definition: "type: table\nsource: folder:P\ncolumns: [title]")
+        try session.saveOpenView(as: "Projekty")
+        session.startSavedViewsWatch(interval: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(300))
+        let revision = session.savedViewsRevision
+        let names = session.savedViews
+
+        // Another window edits the definition; the list of views stays the same.
+        guard
+            case .success(let definition) = ViewDefinition.parse(
+                block: "type: table\nsource: folder:T\ncolumns: [title]")
+        else { Issue.record("wrong definition"); return }
+        let edited = SavedView(name: "Projekty", definition: definition)
+        try SavedViewStore(vault: session.vault).save(edited)
+        for _ in 0..<200 where session.savedViewsRevision == revision { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(session.savedViewsRevision > revision)
+        #expect(session.savedViews == names)
+    }
+
     @Test func aLockedNoteNeverGetsIntoAResult() async throws {
         let (session, folder) = try await session { folder in
             try folder.write(

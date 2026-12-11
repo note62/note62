@@ -33,6 +33,19 @@ describe("view block", () => {
     expect(h).toContain('<button type="button" class="view-open">');
   });
 
+  it("keeps an empty value in the first column and links only the title column", () => {
+    const data = {
+      ...table,
+      columns: [{ label: "price", numeric: true }, { label: "title", numeric: false }],
+      groups: [{ count: 1, rows: [{ note: 0, title: "Alpha", cells: ["", "Alpha"] }] }],
+      totals: null,
+    };
+    const h = render(block("type: table"), { viewBlocks: { "type: table": data } });
+    expect(h).toContain('<td class="num"></td>');
+    expect(h.match(/Alpha/g)).toHaveLength(1);
+    expect(h).toContain('<td><a class="view-note" href=');
+  });
+
   it("shows the title of a group with its count and says how many rows were left out", () => {
     const grouped = { ...table, hidden: 7, groups: [{ ...table.groups[0], title: "active", totals: null }] };
     const h = render(block("type: table"), { viewBlocks: { "type: table": grouped }, labels: { "view.more": "%d dalších" } });

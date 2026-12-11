@@ -73,7 +73,10 @@ function renderTable(data, link, label) {
       html += `<tr>`;
       columns.forEach((c, i) => {
         const text = String(cells[i] ?? "");
-        const inner = i === 0 ? link(row.note, text || row.title) : esc(text);
+        // Only the title column links to the note (and falls back to the title of the row); any other column,
+        // the first one included, shows exactly what the index holds, an empty value too.
+        const isTitle = c && c.label === "title";
+        const inner = isTitle ? link(row.note, text || row.title) : esc(text);
         html += `<td${c && c.numeric ? ' class="num"' : ""}>${inner}</td>`;
       });
       html += `</tr>`;

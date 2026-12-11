@@ -107,6 +107,9 @@ public final class VaultSession {
     public internal(set) var openView: ViewPanelModel?
     /// The saved views of the vault (`.note62/views`), by name.
     public internal(set) var savedViews: [SavedViewItem] = []
+    /// Counts the reads of `.note62/views` that finished; it grows also when a view changed without changing the
+    /// list (the blocks of the preview that refer to it are evaluated again).
+    public internal(set) var savedViewsRevision = 0
     /// Why an attachment could not be stored (the app shows it once and clears it).
     public var attachmentFailure: AttachmentFailure?
     /// How links to new attachments are written (a setting of the vault).
