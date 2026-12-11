@@ -67,9 +67,9 @@ extension EditorCommands {
         var last: Int
     }
 
-    static func moveLines(in text: NSString, selection: NSRange, down: Bool) -> TextEdit? {
-        let selected = lineRanges(in: text, selection: selection)
-        // All lines of the text, as ranges; the cost is linear but a move is rare.
+    /// All lines of the text as ranges (with an empty last one after a final line break); a move is rare, so the
+    /// linear cost does not matter.
+    private static func allLines(of text: NSString) -> [(full: NSRange, content: NSRange)] {
         var lines: [(full: NSRange, content: NSRange)] = []
         var position = 0
         repeat {
@@ -80,6 +80,12 @@ extension EditorCommands {
         if text.length > 0, text.character(at: text.length - 1) == 0x0A || text.character(at: text.length - 1) == 0x0D {
             lines.append((NSRange(location: text.length, length: 0), NSRange(location: text.length, length: 0)))
         }
+        return lines
+    }
+
+    static func moveLines(in text: NSString, selection: NSRange, down: Bool) -> TextEdit? {
+        let selected = lineRanges(in: text, selection: selection)
+        let lines = allLines(of: text)
         guard let firstIndex = lines.firstIndex(where: { $0.full.location == selected[0].full.location }) else {
             return nil
         }
@@ -149,9 +155,13 @@ extension EditorCommands {
         let moved = down ? earlierRange : laterRange
         let newStart = down ? start + (second as NSString).length : start
         let shift = newStart - moved.location
+        // The moved block that gave its terminator away is shorter now; the selection stays inside it.
+        let movedEnd = down ? newStart + (first as NSString).length : Int.max
+        let newLocation = selection.location + shift
+        let newLength = max(0, min(selection.length, movedEnd - newLocation))
         return TextEdit(
             range: NSRange(location: start, length: end - start), replacement: second + first,
-            selection: NSRange(location: selection.location + shift, length: selection.length))
+            selection: NSRange(location: newLocation, length: newLength))
     }
 }
 

@@ -130,9 +130,16 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     // MARK: Editing
 
+    private func setSelection(_ range: NSRange) { textView.setSelectedRange(range) }
+
     /// Applies an edit like a user edit: undoable, and the session learns about it. `keeping` is the selection
     /// that stays (mapped through the edit) instead of `edit.selection`.
     func apply(_ edit: TextEdit, keeping selection: NSRange? = nil) {
+        // A key that only moves the selection changes no text: no edit, nothing unsaved.
+        if edit.range.length == 0 && edit.replacement.isEmpty {
+            setSelection(edit.selection)
+            return
+        }
         isApplying = true
         defer { isApplying = false }
         guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }

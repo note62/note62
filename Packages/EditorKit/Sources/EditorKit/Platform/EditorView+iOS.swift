@@ -113,8 +113,15 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     // MARK: Editing
 
+    private func setSelection(_ range: NSRange) { textView.selectedRange = range }
+
     /// Applies an edit like a user edit (through the text input, so it is undoable).
     func apply(_ edit: TextEdit, keeping selection: NSRange? = nil) {
+        // A key that only moves the selection changes no text: no edit, nothing unsaved.
+        if edit.range.length == 0 && edit.replacement.isEmpty {
+            setSelection(edit.selection)
+            return
+        }
         isApplying = true
         defer { isApplying = false }
         let before = changeCount

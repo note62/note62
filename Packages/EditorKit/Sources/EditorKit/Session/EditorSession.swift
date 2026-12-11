@@ -116,11 +116,20 @@ public final class EditorSession {
     /// Connects the text view. A first one shows `initialText`; one that replaces another shows what the other
     /// has (the edits are not lost when the view is created again).
     public func attach(_ buffer: any EditorBuffer) {
-        let text = self.buffer?.text ?? detachedText ?? initialText
+        let text = currentText
         self.buffer = buffer
         detachedText = nil
         buffer.load(text)
+        // The timers may have run out while no view was there (the save went out of the retained text); what
+        // is still unsaved is waited for again.
+        if isDirty, conflict == nil, inFlight == nil {
+            scheduleAutosave()
+            if maxWaitTask == nil { startMaxWait() }
+        }
     }
+
+    /// The text of the note now: the buffer's, or the retained one while no view is attached.
+    private var currentText: String { buffer?.text ?? detachedText ?? initialText }
 
     /// The text view goes away: the session keeps its text for the next one.
     public func detach() {
@@ -190,14 +199,14 @@ public final class EditorSession {
     }
 
     private func requestSave(_ reason: SaveRequest.Reason) {
-        guard isDirty, conflict == nil, let buffer else { return }
+        guard isDirty, conflict == nil else { return }
         guard inFlight == nil else {
             // The write in progress is not the latest text: save once more when it finishes.
             if reason == .flush { flushAfterSave = true }
             return
         }
         cancelTimers()
-        let request = SaveRequest(text: buffer.text, revision: revision, generation: generation, reason: reason)
+        let request = SaveRequest(text: currentText, revision: revision, generation: generation, reason: reason)
         inFlight = request
         onEvent?(.saveRequested(request))
     }
@@ -243,7 +252,7 @@ public final class EditorSession {
     /// buffer (as the smallest replacement, so the caret stays), with them it is a conflict.
     @discardableResult
     public func externalChange(_ disk: String) -> ExternalChangeResult {
-        let local = buffer?.text ?? baseline
+        let local = buffer?.text ?? detachedText ?? initialText
         if disk == local {
             // The disk has what the editor has: nothing is unsaved, and an open conflict is gone.
             baseline = disk
@@ -267,7 +276,12 @@ public final class EditorSession {
         if !isDirty {
             let diff =
                 TextDiff.between(local, disk) ?? TextDiff(range: NSRange(location: 0, length: 0), replacement: "")
-            buffer?.replace(diff.range, with: diff.replacement)
+            if let buffer {
+                buffer.replace(diff.range, with: diff.replacement)
+            } else {
+                // No view now: the next one shows the new text.
+                detachedText = disk
+            }
             baseline = disk
             onEvent?(.externalChangeMerged(diff))
             return .merged(diff)
@@ -289,8 +303,13 @@ public final class EditorSession {
             scheduleAutosave()
             startMaxWait()
         case .useDisk:
-            let current = buffer?.text ?? found.local
-            if let diff = TextDiff.between(current, found.disk) { buffer?.replace(diff.range, with: diff.replacement) }
+            if let buffer {
+                if let diff = TextDiff.between(buffer.text, found.disk) {
+                    buffer.replace(diff.range, with: diff.replacement)
+                }
+            } else {
+                detachedText = found.disk
+            }
             cancelTimers()
             setDirty(false)
         }

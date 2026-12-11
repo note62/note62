@@ -198,6 +198,12 @@ import Testing
         #expect(run(.moveDown, "> - a|\n- b") == nil)
     }
 
+    @Test func theSelectionStaysInsideWhenTheTerminatorMovesAway() {
+        // The line that is moved below the last (unterminated) line loses its line break.
+        #expect(run(.moveDown, "‹a\n›b") == "b\n‹a›")
+        #expect(run(.moveUp, "a\n‹b›") == "‹b›\na")
+    }
+
     @Test func lastEmptyLineIsNotMoved() {
         #expect(run(.moveUp, "a\n|") == nil)
         #expect(run(.moveDown, "a|\n") == nil)

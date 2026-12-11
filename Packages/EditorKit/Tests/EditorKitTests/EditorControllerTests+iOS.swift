@@ -55,6 +55,15 @@ private func makeController(_ text: String, selection: NSRange? = nil) -> (Edito
         #expect(controller.textView.text == "a ")
     }
 
+    @Test func aKeyThatOnlyMovesTheSelectionIsNotAnEdit() {
+        let (controller, session) = makeController("(a)", selection: NSRange(location: 2, length: 0))
+        let allowed = controller.textView(
+            controller.textView, shouldChangeTextIn: NSRange(location: 2, length: 0), replacementText: ")")
+        #expect(!allowed)
+        #expect(controller.textView.selectedRange == NSRange(location: 3, length: 0))
+        #expect(!session.isDirty)
+    }
+
     @Test func shortcutsWrapTheSelection() {
         let (controller, _) = makeController("word", selection: NSRange(location: 0, length: 4))
         #expect(controller.textView.shortcutHandler?(KeyChord("b", .command)) == true)

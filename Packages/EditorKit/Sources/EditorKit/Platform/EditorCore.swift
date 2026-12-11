@@ -76,9 +76,11 @@ final class EditorCore {
         let restyle =
             newConfiguration.theme != configuration.theme || newConfiguration.fontSize != configuration.fontSize
             || newConfiguration.accent != configuration.accent || newAppearance != appearance
+        let widthChanged = newConfiguration.lineWidth != configuration.lineWidth
         configuration = newConfiguration
         appearance = newAppearance
-        guard restyle else { return false }
+        // A new line width only moves the insets; the view recomputes them in the same place as for a style.
+        guard restyle else { return widthChanged }
         let style = EditorCore.makeStyle(newConfiguration, newAppearance)
         chrome.style = style
         highlight.style = style
