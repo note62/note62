@@ -500,12 +500,25 @@ public final class EditorSession {
         baseline = disk
     }
 
+    /// The app itself changed the file to `disk` (not the editor: a view, a link refactor) and `merged` is the text
+    /// of the editor with that change made in it. The buffer takes `merged` as one edit of the user (so it is saved
+    /// and can be undone) and `disk` becomes the baseline: that change is known, not a conflict. Returns `false`
+    /// during a conflict, which has to be settled first.
+    @discardableResult
+    public func absorbOwnChange(disk: String, merged: String) -> Bool {
+        guard conflict == nil else { return false }
+        applyTextChange(to: merged)
+        baseline = disk
+        overtakeWrite()
+        return true
+    }
+
     /// The app read a file that changed outside the editor. Without unsaved changes the new text goes into the
     /// buffer (as the smallest replacement, so the caret stays), with them it is a conflict.
     @discardableResult
     public func externalChange(_ disk: String) -> ExternalChangeResult {
         let local = buffer?.text ?? detachedText ?? initialText
-        if disk == local {
+        if Self.same(disk, local) {
             // The disk has what the editor has: nothing is unsaved, and an open conflict is gone.
             baseline = disk
             conflict = nil
@@ -517,8 +530,8 @@ public final class EditorSession {
         // The echo of our own write, or nothing new.
         // The text of a write that was overtaken is not an echo: the disk changed under a conflict or a merge.
         let echo = inFlightIsStale ? nil : inFlight?.text
-        if disk == baseline || disk == echo {
-            if conflict != nil, disk == baseline {
+        if Self.same(disk, baseline) || echo.map({ Self.same(disk, $0) }) == true {
+            if conflict != nil, Self.same(disk, baseline) {
                 // The disk went back to the text the editor started from: no conflict, saving continues.
                 conflict = nil
                 overtakeWrite()
@@ -550,6 +563,12 @@ public final class EditorSession {
         cancelTimers()
         onEvent?(.conflictDetected(found))
         return .conflict(found)
+    }
+
+    /// Whether two texts are the same scalars. `String ==` also treats canonically equivalent text (NFC and NFD)
+    /// as equal and would hide a change that only recomposes characters.
+    private static func same(_ first: String, _ second: String) -> Bool {
+        first.unicodeScalars.elementsEqual(second.unicodeScalars)
     }
 
     /// Settles a conflict. Saving continues afterwards.

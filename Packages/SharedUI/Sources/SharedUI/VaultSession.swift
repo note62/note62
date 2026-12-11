@@ -484,12 +484,14 @@ public final class VaultSession {
         }
         let vault = vault
         noteTask = Task { [weak self] in
+            // When the read began: a read that began before an own write finished can show the older file.
+            let started = Date()
             let result = await OffMain.job { () -> Result<String, NoteFailure> in
                 do { return .success(try vault.readNote(at: path)) } catch { return .failure(NoteFailure(error)) }
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
             switch result {
-            case .success(let text): self.present(text, at: path, writer: nil)
+            case .success(let text): self.present(text, at: path, writer: nil, readStartedAt: started)
             case .failure(let failure):
                 self.note = .failed(path: path, failure)
                 self.pendingReveal = nil
@@ -499,10 +501,10 @@ public final class VaultSession {
     }
 
     /// Shows the text of a note that was read (or decrypted) in the editor.
-    func present(_ text: String, at path: String, writer: OpenNote.Writer?) {
+    func present(_ text: String, at path: String, writer: OpenNote.Writer?, readStartedAt: Date = Date()) {
         note = .loaded(path: path, text: text)
         if let current = openNote, current.path == path {
-            current.diskDidChange(text)
+            current.diskDidChange(text, readStartedAt: readStartedAt)
         } else {
             closeOpenNote()
             let opened = OpenNote(

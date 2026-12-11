@@ -150,7 +150,7 @@ struct MainWindowView: View {
             session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #endif
         agent = panel
-        Task { await agentSettings.refreshKey() }
+        Task { await agentSettings.refreshAllKeys() }
         #if DEBUG
         if AgentDemo.isOn || AgentDemo.acpMode != nil { Task { await AgentDemo.ask(panel, vault: session.vault) } }
         #endif

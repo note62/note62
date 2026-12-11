@@ -43,11 +43,12 @@ extension AgentPanelModel {
         let store = quickProposals ?? ProposalStore(vault: vault, excludedFolders: settings.settings.excludedFolders)
         if quickProposals == nil { quickExcludedFolders = settings.settings.excludedFolders }
         quickProposals = store
+        // The fallback is the provider selected in the settings (none when that is the device model itself).
         let make = makeProvider
-        let box = modelBox
+        let fallbackSelection = settings.selection(for: settings.settings.provider)
         let secrets = settings.secrets
         let runner = QuickActionRunner(
-            onDevice: onDevice, fallback: { make(box.value, secrets) }, locale: .current)
+            onDevice: onDevice, fallback: { make(fallbackSelection, secrets) }, locale: .current)
         let title = QuickActionText.title(action, target)
         let request = QuickActionRequest(
             action: action, scope: scope, path: path, targetLanguage: Self.languageName(), summary: title)
