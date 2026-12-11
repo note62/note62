@@ -258,12 +258,14 @@ import Testing
     @Test func wrongPasswordIsAnAuthenticationErrorWithoutTheSecret() async throws {
         let server = FakeWebDAVServer(quirks: .init(requiredAuthorization: "Basic right"))
         let provider = StaticCredentialProvider(.basic(user: "me", password: "s3cret-password"))
-        let error = await #expect(throws: SyncAdapterError.self) {
-            try await WebDAVAdapter.probe(
+        do {
+            _ = try await WebDAVAdapter.probe(
                 baseURL: Self.baseURL, credentials: provider, transport: server, sleep: Self.noSleep)
+            Issue.record("the probe should have failed")
+        } catch {
+            #expect(error as? SyncAdapterError == .unauthorized)
+            #expect(!"\(error)".contains("s3cret"))
         }
-        #expect(error == .unauthorized)
-        #expect(!"\(String(describing: error))".contains("s3cret"))
     }
 
     @Test func credentialsNeverShowInDescriptions() {
