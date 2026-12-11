@@ -22,6 +22,7 @@ extension AgentPanelModel {
     ) -> AgentPanelModel {
         AgentPanelModel(
             session: session, settings: settings, providerFactory: providerFactory,
-            isSandboxed: BuildFlavor.isSandboxed, mcpServers: mcpServers)
+            acpLauncher: ACPLauncher.system(isDirectBuild: BuildFlavor.isDirect), isSandboxed: BuildFlavor.isSandboxed,
+            mcpServers: mcpServers)
     }
 }
