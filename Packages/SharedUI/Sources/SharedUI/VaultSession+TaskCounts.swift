@@ -58,7 +58,7 @@ extension VaultSession {
     func startDayWatch() {
         guard dayObservers.isEmpty else { return }
         dayObservers = Self.dayChangeNotifications.map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            dayNotifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.dayDidChange() }
             }
         }
@@ -97,7 +97,7 @@ extension VaultSession {
     func stopDayWatch() {
         overdueTimer?.cancel()
         overdueTimer = nil
-        dayObservers.forEach(NotificationCenter.default.removeObserver)
+        dayObservers.forEach(dayNotifications.removeObserver)
         dayObservers = []
     }
 }
