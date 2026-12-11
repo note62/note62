@@ -1,0 +1,138 @@
+import Foundation
+import Testing
+import WebKit
+
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+@testable import PreviewKit
+
+/// A preview controller with a throw-away vault and a recording delegate, for tests that run the real page in
+/// a `WKWebView` (macOS and iOS Simulator).
+@MainActor
+final class PageHarness: PreviewControllerDelegate {
+    let controller: PreviewController
+    let container: URL
+    let vault: URL
+
+    private var window: AnyObject?
+    var toggled: [Int] = []
+    var edited: [Int] = []
+    var opened: [(path: String?, target: String)] = []
+    var urls: [URL] = []
+    var scrolls: [Double] = []
+
+    /// A 1x1 PNG.
+    static let png = Data(
+        base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+
+    init() throws {
+        let fm = FileManager.default
+        container = fm.temporaryDirectory.appendingPathComponent("previewkit-\(UUID().uuidString)")
+        vault = container.appendingPathComponent("vault")
+        try fm.createDirectory(at: vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+        try
+            "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='10'><rect width='20' height='10' fill='red'/></svg>"
+            .write(to: vault.appendingPathComponent("attachments/logo.svg"), atomically: true, encoding: .utf8)
+        try Self.png.write(to: vault.appendingPathComponent("attachments/pic.png"))
+        try "%PDF-1.4\n%%EOF\n".write(
+            to: vault.appendingPathComponent("attachments/doc.pdf"), atomically: true, encoding: .utf8)
+        try "# Vložená\n\nText vložené poznámky.\n".write(
+            to: vault.appendingPathComponent("Vlozena.md"), atomically: true, encoding: .utf8)
+        try "secret".write(to: container.appendingPathComponent("secret.txt"), atomically: true, encoding: .utf8)
+        controller = PreviewController(vaultRoot: vault)
+        controller.delegate = self
+        // layout and scrolling need a view with a size, in a window
+        #if os(macOS)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = controller.webView
+        window.orderFrontRegardless()
+        self.window = window
+        #else
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 420, height: 800))
+        let host = UIViewController()
+        host.view = controller.webView
+        window.rootViewController = host
+        window.isHidden = false
+        self.window = window
+        #endif
+    }
+
+    static func make() async throws -> PageHarness {
+        let harness = try PageHarness()
+        await harness.controller.waitUntilReady()
+        return harness
+    }
+
+    func cleanup() {
+        try? FileManager.default.removeItem(at: container)
+    }
+
+    // MARK: delegate
+
+    func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) { toggled.append(line) }
+    func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
+        opened.append((path, target))
+    }
+    func preview(_ preview: PreviewController, openURL url: URL) { urls.append(url) }
+    func preview(_ preview: PreviewController, editLine line: Int) { edited.append(line) }
+    func preview(_ preview: PreviewController, didScrollToLine line: Double) { scrolls.append(line) }
+
+    // MARK: helpers
+
+    @discardableResult
+    func render(_ text: String, note: String = "N.md") async throws -> PreviewRenderReport {
+        try await controller.renderNow(text: text, notePath: note)
+    }
+
+    func js(_ body: String, _ args: [String: Any] = [:], at location: SourceLocation = #_sourceLocation) async -> Any? {
+        do {
+            return try await controller.callJS(body, arguments: args)
+        } catch {
+            Issue.record("JS error: \(error)", sourceLocation: location)
+            return nil
+        }
+    }
+
+    func number(_ value: Any?) -> Double { (value as? NSNumber)?.doubleValue ?? .nan }
+
+    func sleep(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9)) }
+
+    /// Waits until no diagram is rendering (at most `timeout` seconds).
+    func diagramsIdle(timeout: Double = 20) async {
+        _ = try? await controller.callJS(
+            "await Promise.race([window.note62.whenIdle(), new Promise((r) => setTimeout(r, \(Int(timeout * 1000))))]); return true"
+        )
+    }
+
+    /// Does the page show what a fresh render of the current text gives?
+    func pageMatchesFreshRender(sourceLocation: SourceLocation = #_sourceLocation) async -> Bool {
+        guard let result = await js("return window.note62.verify()", at: sourceLocation) as? [String: Any]
+        else { return false }
+        let equal = result["equal"] as? Bool == true
+        if !equal {
+            Issue.record(
+                "page differs from a fresh render at \(result["at"] ?? "?"): shown \(result["shown"] ?? "") fresh \(result["fresh"] ?? "")",
+                sourceLocation: sourceLocation)
+        }
+        return equal
+    }
+}
+
+/// A seeded generator (the same edits on every run and platform).
+struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed &* 6364136223846793005 &+ 1442695040888963407 }
+    mutating func next() -> UInt64 {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        var z = state
+        z = (z ^ (z >> 33)) &* 0xff51afd7ed558ccd
+        z = (z ^ (z >> 33)) &* 0xc4ceb9fe1a85ec53
+        return z ^ (z >> 33)
+    }
+}
