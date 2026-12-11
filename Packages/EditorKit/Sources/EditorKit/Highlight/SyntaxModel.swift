@@ -35,10 +35,19 @@ public struct SyntaxModel: Sendable {
         tokenizer.continueRecompute(maxLines: maxLines)
     }
 
+    /// The empty line after the last line break has no characters, so no token tells what block it is in. A copy
+    /// of the model with one character typed there answers (a fence that is still open, a table).
+    private func emptyLastLineKind(at offset: Int) -> LineKind {
+        guard offset == length, offset > 0 else { return .plain }
+        var copy = self
+        copy.replace(offset..<offset, with: "x")
+        return copy.lineKind(in: offset..<(offset + 1))
+    }
+
     /// What the line `lineRange` (UTF-16 offsets, with its terminator) is. Finish `continueRecompute` first
     /// when `needsRecompute`, or the answer may be out of date.
     public func lineKind(in lineRange: Range<Int>) -> LineKind {
-        guard !lineRange.isEmpty else { return .plain }
+        guard !lineRange.isEmpty else { return emptyLastLineKind(at: lineRange.lowerBound) }
         var kind = LineKind.plain
         for token in tokenizer.tokens(in: lineRange) {
             switch token.kind {

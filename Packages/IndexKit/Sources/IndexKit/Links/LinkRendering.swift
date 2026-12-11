@@ -11,6 +11,8 @@ enum LinkRendering {
     struct Spelling {
         var source: String
         var logical: String
+        /// The destination of a Markdown link is written between `<` and `>`.
+        var angled = false
     }
 
     /// A link in the text of a note, with the span of its path.
@@ -47,10 +49,17 @@ enum LinkRendering {
         case .markdown, .image:
             let absolute = link.target.hasPrefix("/")
             var parts = absolute ? targetParts : relative(from: fromParts, to: targetParts)
-            if !absolute, link.target.hasPrefix("./"), parts.first != ".." { parts.insert(".", at: 0) }
+            if !absolute, parts.first != "..", link.target.hasPrefix("./") || parts.first?.contains(":") == true {
+                // `./` keeps a first segment like `Release:2026.md` from being read as the scheme of a URL.
+                parts.insert(".", at: 0)
+            }
             let logical = (absolute ? "/" : "") + parts.joined(separator: "/")
             let openedAngle = pathRange.lowerBound > 0 && units[pathRange.lowerBound - 1] == 0x3C  // `<`
-            return [Spelling(source: encode(logical, written: written, inAngleBrackets: openedAngle), logical: logical)]
+            return [
+                Spelling(
+                    source: encode(logical, written: written, inAngleBrackets: openedAngle), logical: logical,
+                    angled: openedAngle)
+            ]
         case .wikilink, .embed:
             let keepsExtension = !parsed.pointsToNote || link.target.lowercased().hasSuffix(".md")
             func leafSpelled(_ parts: [String]) -> [String] {
@@ -70,9 +79,14 @@ enum LinkRendering {
                 // Never shorter than what was written; longer while the shorter form finds another file.
                 let writtenDepth = VaultPath.components(link.target).count
                 let first = max(1, min(writtenDepth, targetParts.count))
-                candidates = (first...max(first, targetParts.count)).map {
+                var named = (first...max(first, targetParts.count)).map {
                     leafSpelled(Array(targetParts.suffix($0))).joined(separator: "/")
                 }
+                // The last resort: a path from the note, which finds the file whatever else has the name.
+                var parts = relative(from: fromParts, to: targetParts)
+                if parts.first != ".." { parts.insert(".", at: 0) }
+                named.append(leafSpelled(parts).joined(separator: "/"))
+                candidates = named
             }
             return candidates.filter(isWritableInWikilink).map { Spelling(source: $0, logical: $0) }
         }
@@ -81,7 +95,8 @@ enum LinkRendering {
     /// The link the new spelling makes, read by MarkdownKit as it will be when the note is read again.
     static func reparsed(_ spelling: Spelling, like link: Link) -> ParsedLink? {
         let text: String
-        let destination = spelling.source.contains(" ") ? "<" + spelling.source + ">" : spelling.source
+        let destination =
+            spelling.angled || spelling.source.contains(" ") ? "<" + spelling.source + ">" : spelling.source
         switch link.kind {
         case .wikilink: text = "[[" + spelling.source + "]]"
         case .embed: text = "![[" + spelling.source + "]]"
@@ -95,7 +110,9 @@ enum LinkRendering {
 
     /// `|`, `#`, `[` and `]` end or break a wikilink; a name with them cannot be written in one.
     private static func isWritableInWikilink(_ path: String) -> Bool {
-        !path.isEmpty && !path.unicodeScalars.contains { "|#[]\n\r".unicodeScalars.contains($0) }
+        // `%%` would start or end a comment, a backtick may pair with another one into a code span.
+        !path.isEmpty && !path.contains("%%") && !path.contains("`")
+            && !path.unicodeScalars.contains { "|#[]\n\r".unicodeScalars.contains($0) }
     }
 
     /// The path from a folder to a file: `..` for each step up, then down.
@@ -110,7 +127,8 @@ enum LinkRendering {
     /// outside ASCII when the destination was written that way.
     private static func encode(_ path: String, written: String, inAngleBrackets: Bool) -> String {
         let encodesNonASCII = hasEncodedNonASCII(written)
-        let alwaysEncoded: Set<UInt32> = [0x25, 0x23, 0x3C, 0x3E, 0x5C, 0x0A, 0x0D]  // % # < > \ and line breaks
+        // `%`, `#`, `|`, `<`, `>`, `\`, `&` (an HTML entity), a backtick and line breaks.
+        let alwaysEncoded: Set<UInt32> = [0x25, 0x23, 0x7C, 0x3C, 0x3E, 0x5C, 0x26, 0x60, 0x0A, 0x0D]
         let encodedOutsideBrackets: Set<UInt32> = [0x20, 0x28, 0x29, 0x5B, 0x5D, 0x22, 0x3F, 0x09]
         var result = ""
         for scalar in path.unicodeScalars {

@@ -35,6 +35,23 @@ import Testing
         #expect(session.baseline == "base local")
     }
 
+    @Test func aWriteThatLandsDuringAConflictUpdatesTheConflict() {
+        let (session, buffer, recorder, _) = makeSession("base")
+        type(session, buffer, " local")
+        session.flush()
+        guard let request = recorder.saves.first else { return }
+        type(session, buffer, "!")
+        guard case .conflict(let first) = session.externalChange("base other") else {
+            Issue.record("no conflict")
+            return
+        }
+        #expect(first.disk == "base other")
+        // The write that was out lands on the disk; the watcher reports it. It is not an echo of the current text.
+        let result = session.externalChange(request.text)
+        #expect(result == .conflict(ExternalConflict(base: "base", local: "base local!", disk: "base local")))
+        #expect(session.conflict?.disk == "base local")
+    }
+
     @Test func aResultForAnotherRequestIsIgnored() {
         let (session, buffer, recorder, _) = makeSession("base")
         type(session, buffer, "1")
@@ -53,10 +70,8 @@ import Testing
 /// Every order of a few events, with the invariants of the session: the text of the user is never lost, and a
 /// note is not clean while it differs from the disk.
 @MainActor @Suite struct EventOrderTests {
-    enum Event: CaseIterable, CustomStringConvertible {
-        case edit, flush, externalNew, externalSame, resolveKeep, resolveDisk, land, fail, reattach
-
-        var description: String { "\(self)" }
+    enum Event: CaseIterable {
+        case edit, flush, externalNew, externalSame, resolveKeep, resolveDisk, write, acknowledge, fail, reattach
     }
 
     /// The session, its view and a model of the file the app writes to.
@@ -64,7 +79,8 @@ import Testing
         let session: EditorSession
         var buffer = StringBuffer()
         var disk: String
-        var outstanding: [SaveRequest] = []
+        /// The writes the session asked for; `written` ones are on the disk and wait for `didSave`.
+        var outstanding: [(request: SaveRequest, written: Bool)] = []
         /// What the user typed and is still owed to the disk.
         var typed: [String] = []
         var counter = 0
@@ -74,7 +90,7 @@ import Testing
             disk = text
             session.attach(buffer)
             session.onEvent = { [weak self] event in
-                if case .saveRequested(let request) = event { self?.outstanding.append(request) }
+                if case .saveRequested(let request) = event { self?.outstanding.append((request, false)) }
             }
         }
 
@@ -107,16 +123,19 @@ import Testing
             case .resolveDisk:
                 if session.conflict != nil { typed = [] }
                 session.resolveConflict(.useDisk)
-            case .land:
-                guard !outstanding.isEmpty else { return }
-                let request = outstanding.removeFirst()
-                disk = request.text
-                session.didSave(request)
-                // The watcher reports the file that was written.
+            case .write:
+                // The oldest write reaches the disk, and the watcher reports the file; the app has not told the
+                // session yet that the write ended.
+                guard let index = outstanding.firstIndex(where: { !$0.written }) else { return }
+                outstanding[index].written = true
+                disk = outstanding[index].request.text
                 receiveFromDisk()
+            case .acknowledge:
+                guard let index = outstanding.firstIndex(where: { $0.written }) else { return }
+                session.didSave(outstanding.remove(at: index).request)
             case .fail:
-                guard !outstanding.isEmpty else { return }
-                session.saveFailed(outstanding.removeFirst())
+                guard let index = outstanding.firstIndex(where: { !$0.written }) else { return }
+                session.saveFailed(outstanding.remove(at: index).request)
             case .reattach:
                 session.detach()
                 buffer = StringBuffer()
@@ -127,13 +146,19 @@ import Testing
         /// The app finishes every write, reports the disk, lets the user keep the local text and saves again.
         func settle() {
             for _ in 0..<8 {
-                while !outstanding.isEmpty { perform(.land) }
+                while !outstanding.isEmpty {
+                    perform(.write)
+                    perform(.acknowledge)
+                }
                 receiveFromDisk()
                 if session.conflict != nil { perform(.resolveKeep) }
                 session.flush()
                 if outstanding.isEmpty, session.conflict == nil, !session.isDirty { break }
             }
-            while !outstanding.isEmpty { perform(.land) }
+            while !outstanding.isEmpty {
+                perform(.write)
+                perform(.acknowledge)
+            }
         }
     }
 
@@ -144,7 +169,7 @@ import Testing
     }
 
     @Test func noOrderOfEventsLosesTheTextOrLeavesADirtyDifferenceUnnoticed() {
-        for length in 1...4 {
+        for length in 1...5 {
             for events in sequences(length: length) {
                 let world = World("base")
                 for event in events {
@@ -153,8 +178,9 @@ import Testing
                     if !world.session.isDirty, world.session.conflict == nil, world.outstanding.isEmpty {
                         #expect(world.buffer.text == world.disk, "\(events): clean but differs after \(event)")
                     }
-                    if world.session.conflict != nil {
+                    if let conflict = world.session.conflict {
                         #expect(world.session.isDirty, "\(events): a conflict on a clean note after \(event)")
+                        #expect(conflict.disk == world.disk, "\(events): the conflict shows an old disk after \(event)")
                     }
                 }
                 world.settle()

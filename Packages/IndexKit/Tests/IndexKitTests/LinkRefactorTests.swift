@@ -30,12 +30,15 @@ struct LinkFixture {
     /// Every file of the vault with its bytes.
     func contents() throws -> [String: Data] {
         var result: [String: Data] = [:]
-        let root = env.root
+        // Both sides resolved, so that `/var` and `/private/var` (macOS) give the same relative paths.
+        let root = env.root.resolvingSymlinksInPath()
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])
         else { return result }
         for case let url as URL in walker {
             guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
-            let path = String(url.path.dropFirst(root.path.count + 1))
+            let full = url.resolvingSymlinksInPath().path
+            precondition(full.hasPrefix(root.path + "/"), "\(full) is not in \(root.path)")
+            let path = String(full.dropFirst(root.path.count + 1))
             if path.hasPrefix(".note62/") { continue }
             result[path] = try Data(contentsOf: url)
         }
@@ -163,7 +166,7 @@ struct LinkRefactorTests {
         let plan = try await fx.refactor.planRename("Old.md", to: "A|B.md")
         #expect(plan.warnings.map(\.kind) == [.cannotKeepLink])
         try await fx.perform(plan)
-        #expect(try fx.text("Other.md") == "[[Old]] [m](A%7CB.md)\n".replacingOccurrences(of: "%7C", with: "|"))
+        #expect(try fx.text("Other.md") == "[[Old]] [m](A%7CB.md)\n")
     }
 
     // MARK: Same names in several folders

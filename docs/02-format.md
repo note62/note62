@@ -38,7 +38,8 @@ aliases: [Note 62]
 - Jméno bez cesty zůstane jménem. Když by po změně našlo jiný soubor (nově vzniklá shoda názvů, změněná vzdálenost) nebo by bylo nejednoznačné, přidá se cesta po jedné složce zprava, nejmenší, která mířící soubor určí. Odkaz, který cestu měl, ji neztratí (nikdy není kratší než zapsaný) a přizpůsobí se novému jménu (`[[A/Todo]]` → `[[A/Hotovo]]`).
 - Relativní odkazy (`[B](B.md)`, `![](attachments/x.png)`, `[[../B]]`) se přepočítají vůči nové složce poznámky; relativní wikilink vždy zůstane s `./` nebo `../`. Markdown odkaz se zakóduje jako původní (procenta u mezer a závorek; české znaky jen když byly zakódované i předtím; `<…>` zůstane).
 - Název, který nejde zapsat do wikilinku (`|`, `#`, `[`, `]`), se ohlásí jako varování a odkaz se nezmění.
-- Změna jen velikosti písmen v názvu odkazy nepřepisuje (odkazy se porovnávají bez ohledu na velikost písmen).
+- Při změně jen velikosti písmen v názvu (`Notes` → `notes`, `note.md` → `Note.md`) se odkazy na přejmenovanou položku přepíšou na nové psaní, i když by se bez ohledu na velikost písmen našly pořád (jiné nástroje a souborové systémy ji rozlišují). Odkazy podle jména (`[[A]]`) se nemění, ty velikost cesty neobsahují.
+- Název, který by v textu poznámky četl parser jinak (`%%` začíná komentář, zpětný apostrof může spárovat s jiným do kódu), se do wikilinku nezapíše a plán to ohlásí jako `cannotKeepLink`; v Markdown odkazu se zakóduje (`%25`, `%60`). V cíli Markdown odkazu se kódují i `|` (tabulky) a `&` (HTML entity). Kdyby se přepsaná poznámka přesto četla jinak, než má, plán ji nepřepíše a ohlásí varování, nespadne.
 - Před zápisem plán ověří, že nově zapsaný odkaz po přečtení míří, kam má. Plán (`LinkChangePlan`) obsahuje přesuny, počet dotčených poznámek a odkazů a varování; zápis kontroluje, že se poznámky od plánu nezměnily.
 
 ## Vkládání (embed)

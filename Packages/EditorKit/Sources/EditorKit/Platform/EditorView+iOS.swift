@@ -7,6 +7,9 @@ import UIKit
 final class EditorTextView: UITextView {
     /// Returns `true` when the shortcut was used.
     var shortcutHandler: ((KeyChord) -> Bool)?
+    /// Whether the editor does something with the shortcut here. A key command that does nothing must not take
+    /// the key from the system (Tab would insert no tab).
+    var shortcutAvailability: ((KeyChord) -> Bool)?
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
 
     private static let inputNames: [String: String] = [
@@ -38,14 +41,30 @@ final class EditorTextView: UITextView {
         return commands
     }
 
-    @objc private func handleShortcut(_ sender: UIKeyCommand) {
-        guard let input = sender.input else { return }
+    private func chord(of command: UIKeyCommand) -> KeyChord? {
+        guard let input = command.input else { return nil }
         var modifiers = KeyModifiers()
-        if sender.modifierFlags.contains(.command) { modifiers.insert(.command) }
-        if sender.modifierFlags.contains(.shift) { modifiers.insert(.shift) }
-        if sender.modifierFlags.contains(.alternate) { modifiers.insert(.option) }
-        if sender.modifierFlags.contains(.control) { modifiers.insert(.control) }
-        _ = shortcutHandler?(KeyChord(EditorTextView.inputNames[input] ?? input, modifiers))
+        if command.modifierFlags.contains(.command) { modifiers.insert(.command) }
+        if command.modifierFlags.contains(.shift) { modifiers.insert(.shift) }
+        if command.modifierFlags.contains(.alternate) { modifiers.insert(.option) }
+        if command.modifierFlags.contains(.control) { modifiers.insert(.control) }
+        return KeyChord(EditorTextView.inputNames[input] ?? input, modifiers)
+    }
+
+    @objc func handleShortcut(_ sender: UIKeyCommand) {
+        guard let chord = chord(of: sender) else { return }
+        if shortcutHandler?(chord) != true, chord.key == "tab", chord.modifiers.isEmpty {
+            // Nothing for the editor to do: the key does what it does without the editor.
+            insertText("\t")
+        }
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(handleShortcut(_:)) {
+            guard let command = sender as? UIKeyCommand, let chord = chord(of: command) else { return false }
+            return shortcutAvailability?(chord) ?? false
+        }
+        return super.canPerformAction(action, withSender: sender)
     }
 
     override func layoutSubviews() {
@@ -81,6 +100,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         textView.textLayoutManager?.delegate = core.fragmentFactory
         textView.accessibilityLabel = String(localized: "editor.accessibility.label", bundle: .module)
         textView.shortcutHandler = { [weak self] chord in self?.handle(chord) ?? false }
+        textView.shortcutAvailability = { [weak self] chord in self?.canHandle(chord) ?? false }
         textView.horizontalInsetProvider = { [weak self] width in
             self?.core.horizontalInset(forWidth: width, minimum: 16) ?? 16
         }
@@ -109,7 +129,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     private func applyStyle() {
         let style = core.style
-        textView.font = style.baseFont
+        // Setting the font of a text view sets it on all the text and so wipes the fonts of headings and
+        // emphasis; the restyle of the highlighting has put the base font on the text already. Only an empty
+        // view needs it (for the first characters typed).
+        if textView.textStorage.length == 0 { textView.font = style.baseFont }
         textView.backgroundColor = style.backgroundColor
         textView.tintColor = style.cursorColor
         textView.typingAttributes = style.baseAttributes
@@ -154,6 +177,14 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         guard let edit = core.edit(for: command, selection: selection ?? textView.selectedRange) else { return false }
         apply(edit)
         return true
+    }
+
+    /// Whether the shortcut would change anything at the selection (nothing is applied).
+    private func canHandle(_ chord: KeyChord) -> Bool {
+        guard textView.markedTextRange == nil, textView.isEditable,
+            let command = EditorKeyMap.command(for: chord)
+        else { return false }
+        return core.edit(for: command, selection: textView.selectedRange) != nil
     }
 
     private func handle(_ chord: KeyChord) -> Bool {

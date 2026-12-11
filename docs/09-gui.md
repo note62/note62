@@ -64,7 +64,7 @@ Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteV
 | ⌘N / ⌘⇧N | nová poznámka / nové okno |
 | ⌘⇧O | otevřít složku s vaultem |
 | ⌘O | rychlé otevření |
-| ⌘K | hledání ve vaultu |
+| ⌘K, ⌘⇧F | hledání ve vaultu |
 | ⇧⌘K | v editoru vložení odkazu (viz [03](03-editor.md)) |
 | ⌘⇧P | paleta příkazů |
 | ⌘D | dnešní denní poznámka |

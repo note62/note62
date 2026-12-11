@@ -83,6 +83,32 @@ extension EditorCommands {
         return lines
     }
 
+    /// The line where the sibling above the item at `first` starts, passing over its children (also when blank
+    /// lines separate them), or `nil` when the item is the first one of its parent.
+    private static func previousSibling(before first: Int, base: LineShape, shapes: [LineShape]) -> Int? {
+        func isChild(_ index: Int) -> Bool {
+            !shapes[index].isBlank && shapes[index].quoteDepth == base.quoteDepth && shapes[index].indent > base.indent
+        }
+        var previous = first - 1
+        var passedChild = false
+        while previous > 0 {
+            var candidate = previous
+            while candidate > 0, shapes[candidate].isBlank { candidate -= 1 }
+            guard isChild(candidate) else {
+                // Blank lines between the children and their parent belong to the block.
+                if passedChild, shapes[previous].isBlank { previous = candidate }
+                break
+            }
+            passedChild = true
+            previous = candidate - 1
+        }
+        let sibling = shapes[previous]
+        guard !sibling.isBlank, sibling.quoteDepth == base.quoteDepth, sibling.indent == base.indent else {
+            return nil
+        }
+        return previous
+    }
+
     static func moveLines(in text: NSString, selection: NSRange, down: Bool) -> TextEdit? {
         let selected = lineRanges(in: text, selection: selection)
         let lines = allLines(of: text)
@@ -105,7 +131,13 @@ extension EditorCommands {
             guard ListLine.parse(texts[block.last]) != nil else { return block }
             var result = block
             let shape = shapes[block.last]
-            while isChild(result.last + 1, of: shape) { result.last += 1 }
+            while true {
+                // Children may be separated from the item by blank lines (a loose list).
+                var next = result.last + 1
+                while next < lines.count, shapes[next].isBlank, lines[next].full.length > 0 { next += 1 }
+                guard isChild(next, of: shape) else { break }
+                result.last = next
+            }
             return result
         }
         block = extendChildren(block)
@@ -127,11 +159,8 @@ extension EditorCommands {
             var previous = block.first - 1
             guard previous >= 0 else { return nil }
             if isItem {
-                while previous > 0, isChild(previous, of: base) { previous -= 1 }
-                let sibling = shapes[previous]
-                guard !sibling.isBlank, sibling.quoteDepth == base.quoteDepth, sibling.indent == base.indent else {
-                    return nil
-                }
+                guard let sibling = previousSibling(before: block.first, base: base, shapes: shapes) else { return nil }
+                previous = sibling
             }
             other = Block(first: previous, last: block.first - 1)
         }

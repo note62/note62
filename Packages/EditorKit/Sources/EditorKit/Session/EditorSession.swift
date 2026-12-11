@@ -438,7 +438,9 @@ public final class EditorSession {
             return .unchanged
         }
         // The echo of our own write, or nothing new.
-        if disk == baseline || disk == inFlight?.text {
+        // The text of a write that was overtaken is not an echo: the disk changed under a conflict or a merge.
+        let echo = inFlightIsStale ? nil : inFlight?.text
+        if disk == baseline || disk == echo {
             if conflict != nil, disk == baseline {
                 // The disk went back to the text the editor started from: no conflict, saving continues.
                 conflict = nil

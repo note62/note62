@@ -222,6 +222,23 @@ import Testing
         #expect(run(.moveUp, "a\n‹b›") == "‹b›\na")
     }
 
+    @Test func aLooseItemMovesWithChildrenSeparatedByABlankLine() {
+        #expect(
+            run(.moveUp, "- preceding\n- parent|\n\n    - child\n- next")
+                == "- parent|\n\n    - child\n- preceding\n- next")
+        #expect(
+            run(.moveDown, "- parent|\n\n    - child\n- next")
+                == "- next\n- parent|\n\n    - child")
+        // The sibling below brings its own loose children.
+        #expect(
+            run(.moveUp, "- a\n\n    - a1\n- b|\n- c")
+                == "- b|\n- a\n\n    - a1\n- c")
+    }
+
+    @Test func aBlankLineAloneDoesNotMakeTheNextItemAChild() {
+        #expect(run(.moveDown, "- a|\n\n- b\n- c") == nil)
+    }
+
     @Test func lastEmptyLineIsNotMoved() {
         #expect(run(.moveUp, "a\n|") == nil)
         #expect(run(.moveDown, "a|\n") == nil)

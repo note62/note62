@@ -70,6 +70,12 @@ public struct LinkChangePlan: Sendable, Hashable {
     public var moves: [PlannedMove]
     public var edits: [PlannedNoteEdit]
     public var warnings: [LinkWarning]
+    /// SHA-256 of the notes that move without being rewritten, as the index knows them: `apply` refuses when one of
+    /// them has changed since (the move would carry an edit the plan has not seen).
+    public var movedNoteHashes: [String: String] = [:]
+    /// The notes found in a moved folder when the plan was made, by folder: `apply` refuses when there are others
+    /// by then (they would be carried along with links nobody checked).
+    public var movedFolderNotes: [String: [String]] = [:]
 
     /// Notes whose text changes.
     public var changedNoteCount: Int { edits.count }
@@ -162,7 +168,22 @@ public struct LinkRefactor: Sendable {
         sourcePaths.sort { Keys.path($0) < Keys.path($1) }
 
         let edits = try planEdits(of: sourcePaths, map: map, before: before, after: after, warnings: &warnings)
-        return LinkChangePlan(moves: moves, edits: edits, warnings: warnings)
+        let rewritten = Set(edits.map { Keys.path($0.path) })
+        let unedited = movedNotes.filter { !rewritten.contains(Keys.path($0)) }
+        let hashes = try await index.noteHashes(of: unedited)
+        var plan = LinkChangePlan(moves: moves, edits: edits, warnings: warnings, movedNoteHashes: hashes)
+        if kind == .folder { plan.movedFolderNotes[from] = try diskNotes(of: from, matching: movedNotes) }
+        return plan
+    }
+
+    /// The notes that are in the folder on the disk. They must be those the index knows (the plan is made from the
+    /// index): a note that is not indexed yet would be moved with its links unchecked.
+    private func diskNotes(of folder: String, matching indexed: [String]) throws -> [String] {
+        let onDisk = try vault.scan(subtree: folder).notes.map(\.path)
+        guard Set(onDisk.map(Keys.path)) == Set(indexed.map(Keys.path)) else {
+            throw LinkRefactorError.planChanged(folder)
+        }
+        return onDisk
     }
 
     /// The names (as links store them) of everything that moves, before and after, and of the aliases of the notes.
@@ -191,6 +212,13 @@ public struct LinkRefactor: Sendable {
                 if let edit = try planEdit(path, map: map, before: before, after: after, warnings: &warnings) {
                     edits.append(edit)
                 }
+            } catch LinkRefactorError.rewriteFailed(let failed, let line) {
+                // The text with the new names does not read as it should (something in the note reads the new
+                // name differently): leave the note alone and say so.
+                warnings.append(
+                    LinkWarning(
+                        kind: .cannotKeepLink, path: failed,
+                        message: "Line \(line + 1): the links in the note cannot be rewritten safely."))
             } catch VaultError.notFound {
                 warnings.append(
                     LinkWarning(kind: .unreadableNote, path: path, message: "The note is not in the vault any more."))
@@ -225,6 +253,18 @@ public struct LinkRefactor: Sendable {
         case .folder: break
         }
         if VaultPath.isDescendant(to, of: from) { throw LinkRefactorError.movedIntoItself(to) }
+        // An item moved into an ignored place would drop out of the vault, and its links would break.
+        if vault.isExcluded(to, isDirectory: kind == .folder) { throw LinkRefactorError.invalidDestination(to) }
+        if kind == .folder {
+            // The rules may match only what is inside: `Archive/*.md` for the notes of a folder moved to `Archive`.
+            let map = PathMap(moves: [PathMap.Move(from: from, to: to)])
+            let inside = snapshot.notes.map(\.path) + snapshot.files
+            for path in inside where VaultPath.isDescendant(path, of: from) {
+                if vault.isExcluded(map.apply(path), isDirectory: false) {
+                    throw LinkRefactorError.invalidDestination(to)
+                }
+            }
+        }
         // A change of the letter case only is a rename of the item itself.
         if VaultPath.folded(from) == VaultPath.folded(to) { return }
         let exists =
@@ -260,6 +300,14 @@ public struct LinkRefactor: Sendable {
             guard others.isEmpty else { continue }
             if Keys.path(VaultPath.parent(of: path)) == Keys.path(folder) { continue }
             let target = VaultPath.join(folder, VaultPath.name(of: path))
+            if isBlocked(target, in: snapshot) {
+                warnings.append(
+                    LinkWarning(
+                        kind: .attachmentNotMoved, path: path,
+                        message: "A file is where the folder of \(target) should be; the attachment stays where it is.")
+                )
+                continue
+            }
             if vault.isExcluded(target, isDirectory: false) {
                 warnings.append(
                     LinkWarning(
@@ -283,6 +331,21 @@ public struct LinkRefactor: Sendable {
         return (moves, warnings)
     }
 
+    /// A part of the path above the target is a file (a note, an attachment or something on the disk).
+    private func isBlocked(_ target: String, in snapshot: LinkSnapshot) -> Bool {
+        var folder = VaultPath.parent(of: target)
+        while !folder.isEmpty {
+            if snapshot.containsFile(at: folder) || snapshot.containsNote(at: folder) { return true }
+            var isDirectory: ObjCBool = false
+            let url = try? vault.url(for: folder)
+            let present =
+                url.map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory) } ?? false
+            if present && !isDirectory.boolValue { return true }
+            folder = VaultPath.parent(of: folder)
+        }
+        return false
+    }
+
     // MARK: The links of one note
 
     private func planEdit(
@@ -293,6 +356,7 @@ public struct LinkRefactor: Sendable {
         let units = Array(text.utf16)
         let newPath = map.apply(path)
         let folderChanged = Keys.path(VaultPath.parent(of: path)) != Keys.path(VaultPath.parent(of: newPath))
+        let caseOnly = map.moves.first.map { VaultPath.folded($0.from) == VaultPath.folded($0.to) } ?? false
         var rewrites: [LinkRewrite] = []
         var expectations: [Int: LinkTargetRef] = [:]
         var literals: [Int: String] = [:]
@@ -307,7 +371,10 @@ public struct LinkRefactor: Sendable {
             switch resolved {
             case .note, .file:
                 expected = resolved.mapped(map)
-                if after.resolve(parsed, from: newPath) == expected { continue }
+                // Links match without regard to the letter case, but when only the case of a name changes the links
+                // to it are written in the new case too.
+                let spellingChanged = caseOnly && Keys.path(resolved.path ?? "") != Keys.path(expected.path ?? "")
+                if after.resolve(parsed, from: newPath) == expected && !spellingChanged { continue }
             case .unresolved:
                 // A broken link by a path keeps pointing to the same (missing) place when its note moves.
                 guard folderChanged, parsed.kind == .markdown || parsed.kind == .image || LinkTarget.isRelative(parsed),
@@ -436,6 +503,19 @@ extension VaultIndex {
                         SELECT DISTINCT n.path FROM links l JOIN notes n ON n.id = l.from_note
                         WHERE l.name_key IN (\(marks))
                         """, arguments: StatementArguments(chunk))
+            }
+            return result
+        }
+    }
+
+    /// The stored hash of each note, by path.
+    func noteHashes(of paths: [String]) async throws -> [String: String] {
+        try await read { db in
+            var result: [String: String] = [:]
+            for path in paths {
+                let hash = try String.fetchOne(
+                    db, sql: "SELECT hash FROM notes WHERE path_key = ?", arguments: [Keys.path(path)])
+                if let hash { result[path] = hash }
             }
             return result
         }

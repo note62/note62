@@ -305,6 +305,19 @@ func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: String) {
         #expect(!session.isDirty)
     }
 
+    @Test func anExternalChangeBeforeTheFirstViewIsShownByIt() {
+        let session = EditorSession(text: "old", clock: ManualClock())
+        guard case .merged = session.externalChange("new") else {
+            Issue.record("not merged")
+            return
+        }
+        let first = StringBuffer()
+        session.attach(first)
+        #expect(first.text == "new")
+        #expect(session.baseline == "new")
+        #expect(!session.isDirty)
+    }
+
     @Test func aConflictResolvedWithoutAViewGivesTheDiskTextToTheNextOne() {
         let (session, buffer, _, _) = makeSession("base")
         type(session, buffer, " local")

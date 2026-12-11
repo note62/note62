@@ -161,6 +161,26 @@ private func makeController(
         #expect(first.isDirty)
     }
 
+    @Test func aNewFontSizeKeepsTheFontsOfTheSyntax() throws {
+        let (controller, _, _, _) = makeController("# Title\n\ntext **bold**\n")
+        var configuration = EditorConfiguration()
+        configuration.fontSize = 20
+        controller.update(configuration: configuration, appearance: .light)
+        let storage = try #require(controller.textView.textStorage)
+        let string = storage.string as NSString
+        let title = try #require(
+            storage.attribute(.font, at: string.range(of: "Title").location, effectiveRange: nil) as? NSFont)
+        let bold = try #require(
+            storage.attribute(.font, at: string.range(of: "bold").location, effectiveRange: nil) as? NSFont)
+        let plain = try #require(
+            storage.attribute(.font, at: string.range(of: "text").location, effectiveRange: nil) as? NSFont)
+        #expect(title.pointSize == 28)
+        #expect(bold.pointSize == 20)
+        #expect(bold.fontDescriptor.symbolicTraits.contains(.bold))
+        #expect(plain.pointSize == 20)
+        #expect(!plain.fontDescriptor.symbolicTraits.contains(.bold))
+    }
+
     @Test func aNewLineWidthMovesTheInsets() {
         let (controller, _, _, _) = makeController("text")
         controller.textView.setFrameSize(NSSize(width: 2000, height: 600))

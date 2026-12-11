@@ -153,6 +153,25 @@ private func style(of piece: String, in text: String) -> TextStyle? {
         #expect(model.lineKind(in: 0..<0) == .plain)
     }
 
+    @Test func theEmptyLastLineBelongsToTheOpenBlock() {
+        func kind(_ text: String) -> LineKind {
+            let length = text.utf16.count
+            return SyntaxModel(text).lineKind(in: length..<length)
+        }
+        #expect(kind("```\ncode\n") == .code)
+        #expect(kind("```\n") == .code)
+        #expect(kind("```\ncode\n```\n") == .plain)
+        #expect(kind("text\n") == .plain)
+        #expect(kind("| a | b |\n| - | - |\n| 1 | 2 |\n") == .table)
+        #expect(kind("") == .plain)
+        // Asking does not change the model.
+        var model = SyntaxModel("```\n")
+        _ = model.lineKind(in: 4..<4)
+        #expect(model.length == 4)
+        model.replace(4..<4, with: "x")
+        #expect(model.tokens == SyntaxModel("```\nx").tokens)
+    }
+
     @Test func editsGiveTheTokensOfAFreshPass() {
         var model = SyntaxModel("# A\n\ntext #tag\n")
         var text = "# A\n\ntext #tag\n"
