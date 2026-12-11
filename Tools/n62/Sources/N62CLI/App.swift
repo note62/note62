@@ -110,6 +110,7 @@ public enum N62Runner {
         case .notUTF8(let path): "not valid UTF-8: \(path)"
         case .invalidManifest(let message): "damaged .note62/vault.json: \(message)"
         case .unsupportedFormatVersion(let version): "the vault has a newer format (version \(version))"
+        case .conflict(let path): "the note changed in the meantime: \(path)"
         case .vaultRootChanged(let path): "the vault folder changed while it was in use: \(path)"
         case .trashUnavailable(let path): "the trash is unavailable: \(path)"
         case .noFreeName(let path): "no free name for \(path)"
