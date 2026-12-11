@@ -51,7 +51,7 @@ Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteV
 - **Rychlé otevření:** každé slovo dotazu se musí shodovat (podřetězec nebo písmena za sebou) s názvem, aliasem nebo cestou, bez ohledu na velikost písmen a diakritiku. Pořadí: přesný název, začátek názvu, začátek slova, ostatní; nedávno otevřené poznámky (pamatují se pro každý vault) mají malý náskok a při prázdném dotazu jsou nahoře. Když nic nevyhovuje, Enter vytvoří poznámku s názvem podle dotazu ve složce vybrané položky.
 - **Hledání:** operátory `tag:` a `path:` zužují výsledky (samotné operátory vypíšou odpovídající poznámky), `task:` zatím chybí. Řádek výskytu se určuje při otevření z textu poznámky (první řádek s nejvíce slovy dotazu), editor ho označí a odroluje na něj.
 - **Paleta příkazů:** příkazy, které jdou v daném okamžiku spustit, s jejich zkratkami; naposledy použité nahoře. ⌘N (nová poznámka) vytvoří „Bez názvu“ ve složce vybrané položky.
-- Zatím chybí: ⌘Enter pro otevření v nové kartě (karty ještě nejsou), živý náhled výsledku hledání, zkratka ⌘K (kolize s vložením odkazu v editoru, viz [03](03-editor.md); do rozhodnutí se nepoužívá).
+- Zatím chybí: ⌘Enter pro otevření v nové kartě (karty ještě nejsou), živý náhled výsledku hledání.
 
 ![Hledání ve vaultu](screenshots/f2-4-hledani-ve-vaultu.jpg)
 ![Rychlé otevření podle aliasu](screenshots/f2-4-rychle-otevreni.jpg)
@@ -64,7 +64,7 @@ Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteV
 | ⌘N / ⌘⇧N | nová poznámka / nové okno |
 | ⌘⇧O | otevřít složku s vaultem |
 | ⌘O | rychlé otevření |
-| ⌘K, ⌘⇧F | hledání ve vaultu |
+| ⌘K | hledání ve vaultu |
 | ⇧⌘K | v editoru vložení odkazu (viz [03](03-editor.md)) |
 | ⌘⇧P | paleta příkazů |
 | ⌘D | dnešní denní poznámka |

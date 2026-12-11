@@ -100,7 +100,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "quickOpen", title: String(localized: "Quick Open…"), shortcut: "⌘O") {
                 overlay = .quickOpen
             },
-            PaletteCommand(id: "search", title: String(localized: "Search in Vault…"), shortcut: "⇧⌘F") {
+            PaletteCommand(id: "search", title: String(localized: "Search in Vault…"), shortcut: "⌘K") {
                 overlay = .search
             },
             PaletteCommand(id: "newVault", title: String(localized: "New Vault…")) {
