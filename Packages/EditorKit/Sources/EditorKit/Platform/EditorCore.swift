@@ -11,6 +11,30 @@ import UIKit
 #endif
 
 /// How the editor looks and behaves; `EditorView` takes it.
+/// An item the app adds to the context menu of the editor (the AI quick actions, docs/08).
+public struct EditorMenuItem {
+    public var title: String
+    public var isEnabled: Bool
+    public var action: @MainActor () -> Void
+
+    public init(title: String, isEnabled: Bool = true, action: @escaping @MainActor () -> Void) {
+        self.title = title
+        self.isEnabled = isEnabled
+        self.action = action
+    }
+}
+
+/// A submenu of the context menu: asked every time the menu opens, so the items can follow the selection.
+public struct EditorContextMenu {
+    public var title: String
+    public var items: [EditorMenuItem]
+
+    public init(title: String, items: [EditorMenuItem]) {
+        self.title = title
+        self.items = items
+    }
+}
+
 public struct EditorConfiguration {
     public var theme: Theme
     /// In points; `nil` is the default of the platform (14 pt on the Mac, 16 pt on iOS).
@@ -29,12 +53,16 @@ public struct EditorConfiguration {
     /// also creates the next occurrence of a recurring task. Gets the text and the offset of the checkbox
     /// `[`; `nil` means the default edit.
     public var taskToggle: (@MainActor (NSString, Int) -> TextEdit?)?
+    /// An extra submenu of the context menu (macOS), made when the menu opens; `nil` adds nothing.
+    public var contextMenu: (@MainActor () -> EditorContextMenu?)?
 
     public init(
         theme: Theme = .note62, fontSize: CGFloat? = nil, lineWidth: Int? = 72, accent: RGBA? = nil,
         isEditable: Bool = true, taskToggle: (@MainActor (NSString, Int) -> TextEdit?)? = nil,
-        horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil
+        horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil,
+        contextMenu: (@MainActor () -> EditorContextMenu?)? = nil
     ) {
+        self.contextMenu = contextMenu
         self.theme = theme
         self.fontSize = fontSize
         self.lineWidth = lineWidth

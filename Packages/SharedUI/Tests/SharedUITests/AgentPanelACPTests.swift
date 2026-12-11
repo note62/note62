@@ -94,7 +94,7 @@ import VaultKit
         let setup = try await setup([])
         defer { finish(setup) }
         #expect(setup.panel.backend == .acp("fake"))
-        #expect(setup.panel.choices == [.api, .acp("fake")])
+        #expect(setup.panel.choices == [.api, .onDevice, .acp("fake")])
         #expect(setup.panel.acpAgentName == "Fake Agent")
         #expect(setup.panel.availability == .ready)
     }
