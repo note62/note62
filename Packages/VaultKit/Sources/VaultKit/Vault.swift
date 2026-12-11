@@ -188,7 +188,9 @@ public struct Vault: Sendable {
         try resolve(path, allowTrash: false)
     }
 
-    func resolve(_ path: String, allowTrash: Bool) throws -> URL {
+    /// - Parameter finalMayBeLink: the last component may be a symbolic link (it is then just an occupied name, as
+    ///   for the destination of a move); links in the parent components are always refused.
+    func resolve(_ path: String, allowTrash: Bool, finalMayBeLink: Bool = false) throws -> URL {
         try verifyRoot()
         let parts = try VaultPath.validatedComponents(path)
         let first = VaultPath.folded(parts[0])
@@ -196,8 +198,9 @@ public struct Vault: Sendable {
             throw VaultError.invalidPath(path)
         }
         var current = rootURL.path
-        for part in parts {
+        for (index, part) in parts.enumerated() {
             current += "/" + part
+            if finalMayBeLink && index == parts.count - 1 { continue }
             if FileKind.of(path: current) == .symbolicLink { throw VaultError.symbolicLink(path) }
         }
         // Defense in depth: whatever the validation above let through, the final path must lie strictly below

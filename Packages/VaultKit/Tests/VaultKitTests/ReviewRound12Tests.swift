@@ -291,3 +291,70 @@ private final class ModeSampler: @unchecked Sendable {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(".note62")) == ["vault.json"])
     }
 }
+
+@Suite struct SymbolicLinkNameTests {
+    @Test func symbolicLinkInTheTrashIsATakenName() throws {
+        let outside = try TempFolder("outside")
+        defer { outside.cleanup() }
+        try outside.write("target.md", "keep\n")
+        try withVault { vault, folder in
+            try folder.mkdir(".trash")
+            try folder.symlink(".trash/a.md", to: outside.path("target.md"))
+            try folder.write("a.md", "note\n")
+            #expect(try vault.moveToTrash("a.md") == ".trash/a 2.md")
+            #expect(try String(bytes: folder.read(".trash/a 2.md"), encoding: .utf8) == "note\n")
+            // The link and what it points to are untouched.
+            #expect(try String(bytes: outside.read("target.md"), encoding: .utf8) == "keep\n")
+            #expect(FileKind.of(path: folder.path(".trash/a.md")) == .symbolicLink)
+        }
+    }
+
+    @Test func symbolicLinkToAFolderInTheTrashIsATakenParentName() throws {
+        let outside = try TempFolder("outside")
+        defer { outside.cleanup() }
+        try withVault { vault, folder in
+            try folder.mkdir(".trash")
+            try folder.symlink(".trash/Notes", to: outside.url.path)
+            try folder.write("Notes/a.md", "note\n")
+            #expect(try vault.moveToTrash("Notes/a.md") == ".trash/Notes 2/a.md")
+            #expect(folder.exists(".trash/Notes 2/a.md"))
+            #expect(try FileManager.default.contentsOfDirectory(atPath: outside.url.path).isEmpty)
+        }
+    }
+
+    @Test func movingOntoASymbolicLinkIsAlreadyExistsAndKeepsTheLink() throws {
+        let outside = try TempFolder("outside")
+        defer { outside.cleanup() }
+        try outside.write("target.md", "keep\n")
+        try withVault { vault, folder in
+            try folder.write("a.md", "a\n")
+            try folder.symlink("link.md", to: outside.path("target.md"))
+            #expect(throws: VaultError.alreadyExists("link.md")) { try vault.move(from: "a.md", to: "link.md") }
+            #expect(FileKind.of(path: folder.path("link.md")) == .symbolicLink)
+            #expect(folder.exists("a.md"))
+            #expect(try String(bytes: outside.read("target.md"), encoding: .utf8) == "keep\n")
+        }
+    }
+
+    @Test func linksInParentComponentsAreStillRefused() throws {
+        let outside = try TempFolder("outside")
+        defer { outside.cleanup() }
+        try withVault { vault, folder in
+            try folder.write("a.md")
+            try folder.symlink("dir", to: outside.url.path)
+            #expect(throws: VaultError.symbolicLink("dir/a.md")) { try vault.move(from: "a.md", to: "dir/a.md") }
+            #expect(throws: VaultError.symbolicLink("dir")) { try vault.moveToTrash("dir") }  // a link is never moved
+            #expect(try FileManager.default.contentsOfDirectory(atPath: outside.url.path).isEmpty)
+            #expect(throws: VaultError.self) { try vault.writeNote("x", to: "dir/new.md") }
+            #expect(throws: VaultError.self) { try vault.createDirectory(at: "dir/sub") }
+        }
+    }
+
+    @Test func writingOrCreatingOnAnOccupiedLinkNameFails() throws {
+        try withVault { vault, folder in
+            try folder.symlink("taken", to: folder.url.path)
+            #expect(throws: VaultError.symbolicLink("taken")) { try vault.writeNote("x", to: "taken") }
+            #expect(throws: VaultError.symbolicLink("taken")) { try vault.createDirectory(at: "taken") }
+        }
+    }
+}

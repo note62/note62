@@ -377,7 +377,8 @@ extension Vault {
     /// point inside the vault) it fails with ``VaultError/io(path:message:)`` (`EXDEV`).
     public func move(from source: String, to destination: String) throws {
         let from = try url(for: source)
-        let to = try url(for: destination)
+        // A symbolic link at the destination is an occupied name (`alreadyExists`), never followed or replaced.
+        let to = try resolve(destination, allowTrash: false, finalMayBeLink: true)
         let kind = FileKind.of(path: from.path)
         guard kind != .missing else { throw VaultError.notFound(source) }
         if VaultPath.isDescendant(destination, of: source) { throw VaultError.invalidPath(destination) }
@@ -455,7 +456,9 @@ extension Vault {
                 throw VaultError.noFreeName(original.joined(separator: "/"))
             }
             let candidate = ([Self.trashFolderName] + parts[...index]).joined(separator: "/")
-            let kind = try FileKind.inspect(path: try resolve(candidate, allowTrash: true).path)
+            // `lstat`, never following: a symbolic link (also a link to a folder) in the trash is just a taken
+            // name, so the next free one is chosen instead of failing, and nothing is ever written through it.
+            let kind = try FileKind.inspect(path: rootURL.path + "/" + candidate)
             let isLast = index == parts.count - 1
             let conflict = isLast ? kind != .missing : (kind != .missing && kind != .directory)
             if conflict {
