@@ -113,6 +113,7 @@ public enum N62Runner {
         case .vaultRootChanged(let path): "the vault folder changed while it was in use: \(path)"
         case .trashUnavailable(let path): "the trash is unavailable: \(path)"
         case .noFreeName(let path): "no free name for \(path)"
+        case .fileTooLarge(let path): "the file is too large: \(path)"
         case .io(let path, let message): "\(path): \(message)"
         }
     }

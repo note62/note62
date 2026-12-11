@@ -5,8 +5,15 @@ import Foundation
 /// A renamed folder shows up as one removed and one created folder, which is exactly the
 /// ``VaultChange/subtreeChanged(_:)`` contract. Costs a full walk per interval, so it is meant as a
 /// backup, not as the preferred backend.
+///
+/// A walk is not atomic: when it runs during a move, it can see the file at both paths (or at neither).
+/// Reporting such a torn snapshot would split the move into two batches. So a scan that differs from the
+/// baseline is repeated until two consecutive scans agree, and only that stable snapshot is diffed and
+/// delivered, as one batch. The repetition is bounded (``maxVerificationScans``): under constant writes the
+/// latest snapshot is delivered after that many extra scans instead of waiting forever. A quiet vault pays
+/// one scan per interval, as before.
 final class PollingWatcher: VaultWatcher, @unchecked Sendable {
-    private struct Stamp: Equatable {
+    struct Stamp: Equatable {
         var isDirectory: Bool
         var size: Int64
         var modified: Date?
@@ -16,7 +23,7 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
     /// Everything that belongs to one `start`...`stop` period. A timer callback that is still running when
     /// the watcher is stopped and started again keeps working on *its own* run, never on the new one, and
     /// drops its result once the run is cancelled (so a stale scan cannot overwrite the new baseline).
-    private final class Run: @unchecked Sendable {
+    final class Run: @unchecked Sendable {
         let sink: ChangeSink
         let ownsSink: Bool
         private let lock = NSLock()
@@ -39,6 +46,18 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
             if !cancelled { body() }
         }
 
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+
+        func currentSnapshot() -> [String: Stamp] {
+            lock.lock()
+            defer { lock.unlock() }
+            return snapshot
+        }
+
         func cancel() {
             lock.lock()
             cancelled = true
@@ -50,7 +69,14 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
         }
     }
 
+    /// Upper bound of extra scans per poll while the vault keeps changing.
+    static let maxVerificationScans = 4
+
+    /// Produces one (non-atomic) snapshot of the vault; replaced in tests to simulate a moving file system.
+    typealias Scanner = @Sendable () throws -> [String: Stamp]
+
     private let vault: Vault
+    private let scanner: Scanner?
     private let interval: TimeInterval
     private let queue = DispatchQueue(label: "note62.vaultkit.polling")
     private let lock = NSLock()
@@ -60,8 +86,11 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
 
     /// - Parameter tolerateMissingRoot: start even when the vault folder cannot be scanned now (it was just
     ///   renamed or replaced); `rescan` is reported when it becomes readable again. Without it `start` throws.
-    init(vault: Vault, interval: TimeInterval, tolerateMissingRoot: Bool = false) {
+    init(
+        vault: Vault, interval: TimeInterval, tolerateMissingRoot: Bool = false, scanner: Scanner? = nil
+    ) {
         self.vault = vault
+        self.scanner = scanner
         self.interval = max(interval, 0.01)
         self.tolerateMissingRoot = tolerateMissingRoot
     }
@@ -85,13 +114,13 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
         let snapshot: [String: Stamp]
         var failed = false
         if tolerateMissingRoot {
-            let taken = try? takeSnapshot()
+            let taken = try? scan()
             snapshot = taken ?? [:]
             failed = taken == nil
             // The vault cannot be read right now (deleted, moved, replaced): tell the consumer at once.
             if failed { sink.deliver([.rescan]) }
         } else {
-            snapshot = try takeSnapshot()
+            snapshot = try scan()
         }
         let newRun = Run(sink: sink, ownsSink: ownsSink, snapshot: snapshot, scanFailed: failed)
         let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -111,8 +140,16 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
         current?.cancel()
     }
 
+    /// Runs one poll cycle now on the current run (for tests, which drive the cycles without the timer).
+    func pollNow() {
+        lock.lock()
+        let current = run
+        lock.unlock()
+        if let current { poll(current) }
+    }
+
     private func poll(_ run: Run) {
-        let scanned = try? takeSnapshot()  // slow part, outside every lock
+        let scanned = stableScan(for: run)  // slow part, outside every lock
         run.commit {
             guard let current = scanned else {
                 if !run.scanFailed { run.sink.deliver([.rescan]) }
@@ -125,6 +162,26 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
             run.snapshot = current
             run.sink.deliver(recovered ? [.rescan] + changes : changes)
         }
+    }
+
+    /// Scans, and while the result differs from the run's baseline scans again until two consecutive scans
+    /// agree (at most ``maxVerificationScans`` extra scans). `nil` when the first scan fails; a failing
+    /// verification scan keeps the last good snapshot.
+    private func stableScan(for run: Run) -> [String: Stamp]? {
+        guard var latest = try? scan() else { return nil }
+        let baseline = run.currentSnapshot()
+        var verifications = 0
+        while latest != baseline, verifications < Self.maxVerificationScans, !run.isCancelled {
+            verifications += 1
+            guard let next = try? scan() else { break }
+            if next == latest { break }
+            latest = next
+        }
+        return latest
+    }
+
+    private func scan() throws -> [String: Stamp] {
+        try scanner?() ?? takeSnapshot()
     }
 
     private func takeSnapshot() throws -> [String: Stamp] {

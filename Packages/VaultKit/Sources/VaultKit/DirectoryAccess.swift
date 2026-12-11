@@ -55,7 +55,7 @@ extension Vault {
     }
 
     /// Reads a regular file (never through a link, never a device or pipe) given by its components.
-    func readFileData(components: [String], path: String) throws -> Data {
+    func readFileData(components: [String], path: String, maxBytes: Int? = nil) throws -> Data {
         guard let name = components.last else { throw VaultError.invalidPath(path) }
         let directory = try openDirectory(Array(components.dropLast()), create: false, path: path)
         defer { close(directory) }
@@ -72,8 +72,15 @@ extension Vault {
         guard fstat(descriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
             throw VaultError.invalidPath(path)
         }
+        if let maxBytes, info.st_size > off_t(maxBytes) { throw VaultError.fileTooLarge(path) }
         do {
-            return try handle.readToEnd() ?? Data()
+            guard let maxBytes else { return try handle.readToEnd() ?? Data() }
+            // One byte more than allowed, so a file that grew after the check is still caught.
+            let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
+            if data.count > maxBytes { throw VaultError.fileTooLarge(path) }
+            return data
+        } catch let error as VaultError {
+            throw error
         } catch {
             throw VaultError.io(path, error)
         }

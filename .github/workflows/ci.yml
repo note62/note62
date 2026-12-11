@@ -86,8 +86,9 @@ jobs:
           path: |
             Packages/*/.build
             Tools/gen-vault/.build
+            Tools/note62-mcp/.build
             Tools/n62/.build
-          key: spm-linux-swift62-${{ hashFiles('Packages/*/Package.swift', 'Tools/gen-vault/Package.swift', 'Tools/n62/Package.swift') }}
+          key: spm-linux-swift62-${{ hashFiles('Packages/*/Package.swift', 'Tools/*/Package.swift') }}
           restore-keys: spm-linux-swift62-
 
       - name: System libraries
@@ -98,8 +99,10 @@ jobs:
         run: |
           set -e
           swift --version
-          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/ViewsKit Packages/LockKit Packages/SyncKit Packages/EditorKit Tools/gen-vault Tools/n62; do
+          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/ViewsKit Packages/LockKit Packages/SyncKit Packages/EditorKit Packages/MCPKit Tools/gen-vault Tools/n62; do
             echo "== $p"
             swift build --package-path "$p"
             swift test --package-path "$p"
           done
+          # The command line tool for trying out the MCP server (no tests of its own).
+          swift build --package-path Tools/note62-mcp
