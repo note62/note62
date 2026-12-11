@@ -53,13 +53,7 @@ public struct KanbanBoard: Sendable, Hashable {
         }
         switch layout.by {
         case .property(let key):
-            // A lane that is the canonical text of a whole number is a number; `007` or `+5` stay texts.
-            let value: ViewValue? = laneID.map { id in
-                if let number = Int(id), String(number) == id, abs(number) < 1_000_000_000_000_000 {
-                    return .number(Double(number))
-                }
-                return .text(id)
-            }
+            let value = laneID.map { laneValue(of: $0) }
             return .setProperty(notePath: card.notePath, key: key, value: value, expected: .value(card.laneValue))
         case .state:
             guard let id = laneID, let state = TaskStateName(rawValue: id)?.taskState else {
@@ -69,6 +63,21 @@ public struct KanbanBoard: Sendable, Hashable {
         case .tag:
             return try taskEdit(card, .setLaneTag(lanes: layout.lanes, tag: laneID))
         }
+    }
+
+    /// The value a lane stands for, of the type the property has: that of a card already in the lane, else the
+    /// type of the other cards (a bool, a number, a link), else a whole number when it is written as one.
+    private func laneValue(of id: String) -> ViewValue {
+        let values = lanes.flatMap(\.cards).map(\.laneValue).filter { !$0.isEmpty }
+        if let same = values.first(where: { $0.displayText == id }) { return same }
+        if let type = values.first?.type, type != .list, let parsed = ViewValue.parse(id, as: type) {
+            let readsBack = parsed.displayText == id || type == .text || type == .link
+            if readsBack { return parsed }
+        }
+        if let number = Int(id), String(number) == id, number.magnitude < 1_000_000_000_000_000 {
+            return .number(Double(number))
+        }
+        return .text(id)
     }
 
     private func taskEdit(_ card: KanbanCard, _ change: TaskChange) throws -> ViewEdit {
