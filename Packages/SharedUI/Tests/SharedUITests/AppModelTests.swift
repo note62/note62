@@ -260,10 +260,11 @@ final class FakeBookmarks: @unchecked Sendable {
         let slow = try await slowFolder()
         let fast = try TempFolder()
         let model = makeModel()
-        let first = Task { await model.open(folder: slow.url, createWelcomeNote: true) }
-        await Task.yield()  // the first open has started (it runs until its first suspension) and is still scanning
-        await model.open(folder: fast.url)  // finishes first
-        await first.value  // finishes last and must be ignored
+        // The older open starts inline (token 1), the newer one is queued before any continuation of the older one
+        // can be, so the order of the tokens does not depend on timing or on how busy the main actor is.
+        let newer = Task { await model.open(folder: fast.url) }
+        await model.open(folder: slow.url, createWelcomeNote: true)  // the older request must be ignored
+        await newer.value
         #expect(model.session?.vault.name == fast.url.lastPathComponent)
         #expect(model.recents.map(\.name) == [fast.url.lastPathComponent])
         model.shutdown()
@@ -273,10 +274,9 @@ final class FakeBookmarks: @unchecked Sendable {
         let slow = try await slowFolder()
         let missing = try TempFolder()
         let model = makeModel()
-        let first = Task { await model.open(folder: slow.url, createWelcomeNote: true) }
-        await Task.yield()  // the first open has started (it runs until its first suspension) and is still scanning
-        await model.open(folder: missing.url.appendingPathComponent("nope"))
-        await first.value
+        let newer = Task { await model.open(folder: missing.url.appendingPathComponent("nope")) }
+        await model.open(folder: slow.url, createWelcomeNote: true)  // the older request must be ignored
+        await newer.value
         #expect(model.session == nil)
         #expect(model.failure != nil)
         #expect(model.recents.isEmpty)
