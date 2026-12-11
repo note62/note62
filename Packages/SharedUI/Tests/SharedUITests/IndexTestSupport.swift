@@ -7,11 +7,12 @@ import VaultKit
 /// A session with the search index in a temporary folder next to `folder`.
 @MainActor
 func makeIndexedSession(_ folder: TempFolder, recents: (any NoteRecentsStore)? = nil) async throws -> VaultSession {
+    // Its own notification center: tests post day changes, which must not reach the other sessions of the run.
     let vault = try Vault.open(at: folder.url)
     let indexFolder = folder.url.deletingLastPathComponent().appendingPathComponent("index-" + UUID().uuidString)
     let session = VaultSession(
         vault: vault, watcherBackend: .polling(interval: 0.1), indexLocation: .directory(indexFolder),
-        recentsStore: recents)
+        recentsStore: recents, dayNotifications: NotificationCenter())
     await session.start()
     await session.waitForIndex()
     return session

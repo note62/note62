@@ -149,7 +149,9 @@ struct Rig {
     @Test func changesDuringABackoffWaitForTheRetry() async throws {
         let rig = try await Rig()
         var slow = rig.services
+        // The cap too: `backoffMax` (320 ms) would otherwise end the pause within the window the test watches.
         slow.schedule.backoffBase = .seconds(60)
+        slow.schedule.backoffMax = .seconds(60)
         rig.backend.adapterHooks.setFault { _, _ in .networkBefore }
         let service = SyncService(vault: rig.vault, services: slow)
         service.start()
