@@ -29,7 +29,8 @@ import Testing
     }
 
     @Test func showsTheTextWithoutMarkup() {
-        let items = OutlineModel.items(in: "# **Bold** and `code`\n## See [[Other|the other]] and [link](https://x.y)\n")
+        let items = OutlineModel.items(
+            in: "# **Bold** and `code`\n## See [[Other|the other]] and [link](https://x.y)\n")
         #expect(items.map(\.title) == ["Bold and code", "See the other and link"])
     }
 

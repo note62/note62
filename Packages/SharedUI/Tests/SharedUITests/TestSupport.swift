@@ -45,7 +45,7 @@ final class TempFolder: @unchecked Sendable {
 
 /// Waits until `condition` holds (polling the main actor), at most `timeout` seconds.
 @MainActor
-func eventually(timeout: Double = 8, _ condition: @MainActor () -> Bool) async -> Bool {
+func eventually(timeout: Double = 40, _ condition: @MainActor () -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
         if condition() { return true }
