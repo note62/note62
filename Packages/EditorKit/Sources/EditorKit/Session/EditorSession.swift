@@ -90,6 +90,10 @@ public final class EditorSession {
     /// Called after every change of the text: an edit of the user, a change merged from disk, a conflict
     /// settled with the text from disk, another note opened. Read `text` to get it (for the preview).
     public var onTextChange: (() -> Void)?
+    /// Turns something pasted or dropped into the editor (files, an image) into the text to insert: the app
+    /// stores it as an attachment and answers with the link. `nil` means it was not handled (the text view then
+    /// does what it always does). Without a provider the editor takes no attachments.
+    public var attachmentProvider: ((EditorAttachment) -> String?)?
 
     /// The text the editor is opened with; the buffer gets it when it is attached for the first time.
     public private(set) var initialText: String

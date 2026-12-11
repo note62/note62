@@ -10,6 +10,8 @@ final class EditorTextView: NSTextView {
     /// Gets the insertion point index of a click; returns `true` when the click was used.
     var clickHandler: ((Int) -> Bool)?
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
+    /// Takes files or an image that were pasted or dropped (at the range); returns `true` when it was used.
+    var attachmentHandler: ((EditorAttachment, NSRange) -> Bool)?
 
     private static let specialKeys: [UInt16: String] = [36: "return", 76: "return", 48: "tab", 126: "up", 125: "down"]
 
@@ -46,6 +48,54 @@ final class EditorTextView: NSTextView {
         let point = convert(event.locationInWindow, from: nil)
         if clickHandler?(characterIndexForInsertion(at: point)) == true { return }
         super.mouseDown(with: event)
+    }
+
+    // MARK: Attachments
+
+    /// True when the pasteboard holds files, or an image and no text (a screenshot; a copied web page or table
+    /// has both and stays text).
+    private static func hasAttachment(_ pasteboard: NSPasteboard) -> Bool {
+        let types = pasteboard.types ?? []
+        if pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) { return true }
+        return !types.contains(.string) && (types.contains(.png) || types.contains(.tiff))
+    }
+
+    private static func attachment(from pasteboard: NSPasteboard) -> EditorAttachment? {
+        guard hasAttachment(pasteboard) else { return nil }
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL], !urls.isEmpty {
+            return .files(urls)
+        }
+        if let data = pasteboard.data(forType: .png) { return .image(data, fileExtension: "png") }
+        let tiff = pasteboard.data(forType: .tiff)
+        let png = tiff.flatMap { NSBitmapImageRep(data: $0) }.flatMap {
+            $0.representation(using: .png, properties: [:])
+        }
+        return png.map { .image($0, fileExtension: "png") }
+    }
+
+    override func paste(_ sender: Any?) {
+        let payload = isEditable ? Self.attachment(from: .general) : nil
+        if let payload, attachmentHandler?(payload, selectedRange()) == true { return }
+        super.paste(sender)
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if isEditable, attachmentHandler != nil, Self.hasAttachment(sender.draggingPasteboard) { return .copy }
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if isEditable, attachmentHandler != nil, Self.hasAttachment(sender.draggingPasteboard) { return .copy }
+        return super.draggingUpdated(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if isEditable, let handler = attachmentHandler, let payload = Self.attachment(from: sender.draggingPasteboard) {
+            let index = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+            if handler(payload, NSRange(location: index, length: 0)) { return true }
+        }
+        return super.performDragOperation(sender)
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -96,6 +146,10 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.horizontalInsetProvider = { [weak self] width in
             self?.core.horizontalInset(forWidth: width, minimum: 24) ?? 24
         }
+        textView.registerForDraggedTypes([.fileURL, .png, .tiff])
+        textView.attachmentHandler = { [weak self] payload, range in
+            self?.insertAttachment(payload, replacing: range) ?? false
+        }
         core.clipboardURL = { EditorController.pasteboardURL() }
         applyStyle()
         session.attach(self)
@@ -145,6 +199,14 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         } else {
             textView.setSelectedRange(edit.selection)
         }
+    }
+
+    /// Pasted or dropped files and images become attachments of the note; the link replaces `range`.
+    private func insertAttachment(_ attachment: EditorAttachment, replacing range: NSRange) -> Bool {
+        guard !textView.hasMarkedText(), let edit = core.session.attachmentEdit(for: attachment, replacing: range)
+        else { return false }
+        apply(edit)
+        return true
     }
 
     private func run(_ command: EditorCommand) -> Bool {
