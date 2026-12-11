@@ -24,7 +24,7 @@
 - GitHub `note62/note62`, workflow: větev → PR → review Codexu → squash-merge.
 - Struktura: `Apps/`, `Packages/` (viz [01](01-architektura.md)), `Web/` (JS bundle náhledu, npm + esbuild), `Tools/` (CLI `n62`, `note62-bridge`), `docs/`.
 - Swift 6, SwiftLint + swift-format v CI.
-- Závislosti (návrh, malý počet): GRDB, swift-markdown (jen pokud se nenahradí vlastním parserem), Sparkle (jen přímá verze), případně tree-sitter. JS: markdown-it + pluginy, mermaid, KaTeX, DOMPurify, morphdom, Readability, Turndown, @plantuml/core.
+- Závislosti (návrh, malý počet): GRDB, Yams (YAML frontmatter v MarkdownKit, MIT), swift-crypto (LockKit na Linuxu a `_CryptoExtras`, Apache 2.0; na Apple platformách CryptoKit), Sparkle (jen přímá verze). Markdown parsuje vlastní MarkdownKit, swift-markdown ani tree-sitter se nepoužívají. Seznam slov BIP-39 pro klíč obnovení (MIT) je součástí LockKit. JS: markdown-it + pluginy, mermaid, KaTeX, DOMPurify, morphdom, Readability, Turndown, @plantuml/core.
 
 ## CI/CD
 

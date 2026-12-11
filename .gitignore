@@ -11,3 +11,6 @@ Package.resolved
 
 # macOS
 .DS_Store
+
+# Local caches of external CLIs (e.g. Cloudflare) must never be committed.
+.cloudflare/
