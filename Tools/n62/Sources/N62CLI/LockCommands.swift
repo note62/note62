@@ -60,10 +60,16 @@ private func vaultRoot(for file: URL, explicit: String?) throws -> URL {
 
 private func requireFile(_ path: String) throws -> URL {
     let url = URL(fileURLWithPath: path)
-    var isDirectory: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+    // lstat, not stat: a symbolic link would be read through, and removing the "source" would remove only the
+    // link, leaving the real note in plain text.
+    var info = stat()
+    guard lstat(url.path, &info) == 0 else {
         throw CLIError.failure("not found: \(path)")
     }
+    guard (info.st_mode & S_IFMT) != S_IFLNK else {
+        throw CLIError.failure("\(path) is a symbolic link; give the file itself")
+    }
+    let isDirectory = ObjCBool((info.st_mode & S_IFMT) == S_IFDIR)
     guard !isDirectory.boolValue else { throw CLIError.failure("\(path) is a folder; give one file") }
     return url
 }

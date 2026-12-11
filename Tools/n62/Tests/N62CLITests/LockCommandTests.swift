@@ -357,4 +357,21 @@ struct LockCommandTests {
         #expect(workspace.exists("Tajne/Hesla.md.n62lock"))
         #expect(workspace.exists("Tajne/Hesla.md"))
     }
+
+    @Test func lockAndUnlockRefuseASymbolicLink() async throws {
+        let link = workspace.path("Tajne/Alias.md")
+        try FileManager.default.createSymbolicLink(
+            atPath: link, withDestinationPath: workspace.path("Tajne/Hesla.md"))
+        let result = await n62(["lock", link], variables: password)
+        #expect(result.code == 1)
+        #expect(result.err.contains("symbolic link"))
+        #expect(!workspace.exists("Tajne/Alias.md.n62lock"))
+        #expect(try workspace.read("Tajne/Hesla.md").contains("tajneheslo123"))
+
+        let lockedLink = workspace.path("Tajne/Odkaz.md.n62lock")
+        try FileManager.default.createSymbolicLink(atPath: lockedLink, withDestinationPath: "Hesla.md")
+        let unlock = await n62(["unlock", lockedLink], variables: password)
+        #expect(unlock.code == 1)
+        #expect(unlock.err.contains("symbolic link"))
+    }
 }
