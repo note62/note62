@@ -70,21 +70,28 @@ extension SyncEngine {
             let source = candidates.removeFirst()
             vanished[hash] = candidates
             do {
-                try await local.move(from: source, to: path)
+                try await local.move(from: localName(source), to: path)
             } catch {
                 continue  // not possible here: the normal decision downloads the file
             }
             guard let info = try await local.stat(path) else { continue }
+            // The file was hashed before the move: a user edit in between would leave different content under
+            // the remote hash. Verify what was really moved; when it differs, the entry cannot be trusted by size
+            // and time, and the path goes through the normal decision (the edited file is then uploaded).
+            let moved = try? await local.read(path)
+            let verified = moved.map { ContentHash.sha256Hex($0) == hash } ?? false
             state.entries[source] = nil
             state.entries[path] = SyncBaseEntry(
-                hash: hash, size: info.size, modified: info.modified, remoteVersion: version, recordedAt: clock(),
-                remoteRacy: remoteRacy[path] ?? false)
+                hash: hash, size: verified ? info.size : -1, modified: verified ? info.modified : -1,
+                remoteVersion: version, recordedAt: clock(), remoteRacy: remoteRacy[path] ?? false)
             localInfos[source] = nil
+            localNames[source] = nil
             localInfos[path] = info
             localHashes[source] = nil
-            localHashes[path] = hash
+            localHashes[path] = verified ? hash : nil
             try await countOperation()
             handled.insert(source)
+            guard verified else { continue }
             handled.insert(path)
             report.moved.append(.init(from: source, to: path))
         }

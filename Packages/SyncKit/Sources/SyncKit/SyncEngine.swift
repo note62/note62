@@ -26,6 +26,12 @@ public actor SyncEngine {
     var state = SyncState()
     var report = SyncReport()
     var localInfos: [String: LocalFileInfo] = [:]
+    /// The spelling of a local file as the scan reported it, by its NFC path, kept only where it differs (a
+    /// file system that tells NFC and NFD names apart, such as ext4). Operations on an existing local file use it.
+    var localNames: [String: String] = [:]
+    /// Files left out of this run because they exceed ``SyncOptions/maximumFileSize`` on either side. They are not
+    /// "absent": neither the decisions nor the deletion safeguard see them, so nothing is deleted because of them.
+    var skippedPaths: Set<String> = []
     var localHashes: [String: String] = [:]
     var remoteView = RemoteView()
     var order: [String] = []
@@ -94,6 +100,8 @@ public actor SyncEngine {
 
     private func run() async throws {
         localInfos = [:]
+        localNames = [:]
+        skippedPaths = []
         localHashes = [:]
         handled = []
         remoteRacy = [:]
@@ -129,9 +137,11 @@ public actor SyncEngine {
             guard options.filter.isSyncable(path) else { continue }
             if info.size > options.maximumFileSize {
                 report.skipped.append(path)
+                skippedPaths.insert(path)
                 continue
             }
             localInfos[path] = info
+            if info.path.unicodeScalars.elementsEqual(path.unicodeScalars) == false { localNames[path] = info.path }
         }
     }
 
@@ -145,6 +155,7 @@ public actor SyncEngine {
             guard options.filter.isSyncable(path) else { continue }
             if entry.size > options.maximumFileSize {
                 report.skipped.append(path)
+                skippedPaths.insert(path)
                 continue
             }
             var normalized = entry
@@ -160,8 +171,10 @@ public actor SyncEngine {
     /// A complete listing that lacks most of the known files is more likely a broken server than a mass deletion.
     private func guardAgainstBrokenListing() throws {
         guard remoteView.isComplete, !options.allowMassRemoteDeletion else { return }
-        let known = state.entries.count
-        let missing = state.entries.keys.filter { remoteView.entries[$0] == nil }.count
+        // Only what this run synchronizes: not the files the filter now excludes, not the oversized ones.
+        let tracked = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
+        let known = tracked.count
+        let missing = tracked.filter { remoteView.entries[$0] == nil }.count
         if missing >= 10 && missing * 2 >= known {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
         }
@@ -172,8 +185,11 @@ public actor SyncEngine {
         paths.formUnion(state.entries.keys)
         paths.formUnion(remoteView.entries.keys)
         paths.formUnion(remoteView.deleted)
-        return paths.filter { options.filter.isSyncable($0) }.sorted()
+        return paths.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }.sorted()
     }
+
+    /// The spelling to use for an operation on the existing local file `path` (see ``localNames``).
+    func localName(_ path: String) -> String { localNames[path] ?? path }
 
     /// The remote side of `path` as of the listing (an incremental listing says nothing about unchanged files, so
     /// they are taken from the base).
@@ -186,7 +202,8 @@ public actor SyncEngine {
 
     func freshRemote(_ path: String) async throws -> RemoteState {
         guard let info = try await adapter.stat(path) else { return .absent }
-        if info.size > options.maximumFileSize { return .absent }
+        // Grown beyond the limit meanwhile: neither present nor absent, the path is left alone.
+        if info.size > options.maximumFileSize { throw SyncAdapterError.tooLarge(path) }
         remoteRacy[path] = info.isRacy
         return .present(version: info.version, hash: info.contentHash)
     }
@@ -194,8 +211,15 @@ public actor SyncEngine {
     /// Local state of `path`: the cached scan, or a fresh look when `fresh` (after a failed condition).
     func localState(_ path: String, fresh: Bool) async throws -> (state: LocalState, info: LocalFileInfo?) {
         if fresh {
-            let current = try await local.stat(VaultPath.normalized(path))
-            if let info = current, info.size <= options.maximumFileSize, options.filter.isSyncable(path) {
+            var current = try await local.stat(localName(path))
+            if current == nil, localNames[path] != nil {  // recreated under the normalized spelling
+                localNames[path] = nil
+                current = try await local.stat(path)
+            }
+            if let info = current, info.size > options.maximumFileSize {
+                throw SyncAdapterError.tooLarge(path)  // grown beyond the limit meanwhile: not "deleted"
+            }
+            if let info = current, options.filter.isSyncable(path) {
                 localInfos[path] = info
                 localHashes[path] = nil
             } else {
@@ -218,7 +242,7 @@ public actor SyncEngine {
             let sameFile = base.size == info.size && base.modified == info.modified
             if sameFile && base.recordedAt - info.modified >= options.racyWindow { return base.hash }
         }
-        let data = try await local.read(path)
+        let data = try await local.read(localName(path))
         let hash = ContentHash.sha256Hex(data)
         if var base = state.entries[path], base.hash == hash {
             // Same content, only the metadata moved: record it, so the next run can trust size and time.
