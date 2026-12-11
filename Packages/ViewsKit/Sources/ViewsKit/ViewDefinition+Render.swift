@@ -70,7 +70,7 @@ extension ViewDefinition {
             let lowered = text.lowercased()
             let needsQuotes =
                 text.isEmpty || text.first?.isWhitespace == true || text.last?.isWhitespace == true
-                || text.first == "\"" || text.first == "'" || lowered.contains(" and ")
+                || text.contains("\"") || text.contains("'") || lowered.contains(" and ")
                 || lowered.contains(" a zároveň ")
             return needsQuotes ? quote(text) : text
         }
