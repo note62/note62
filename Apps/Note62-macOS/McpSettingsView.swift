@@ -19,10 +19,19 @@ struct AgentSettingsPane: View {
 struct McpSettingsSection: View {
     @Environment(McpServerModel.self) private var mcp
     @State private var client = MCPServerDescription.Client.claudeCode
-    @State private var showsToken = false
+    @State private var showsToken = McpSettingsSection.startsWithTokenShown
     @State private var copied = false
     @State private var confirmsNewToken = false
     @State private var portText = ""
+
+    /// Debug builds with `-N62McpToken <placeholder>` (see `McpServerSetup`) show the configuration with that text.
+    private static var startsWithTokenShown: Bool {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "N62McpToken") != nil
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         Section {
@@ -51,8 +60,11 @@ struct McpSettingsSection: View {
             Text("MCP Server")
         } footer: {
             Text(
-                "Lets agents such as Claude Desktop and Claude Code read your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. It only reads: locked notes and folders excluded from agents are never returned."
-            )
+                """
+                Lets agents such as Claude Desktop and Claude Code read your notes through MCP. \
+                The server runs only on this Mac (127.0.0.1) and every request needs the token. \
+                It only reads: locked notes and folders excluded from agents are never returned.
+                """)
         }
         if case .running = mcp.state {
             configurationSection
@@ -119,8 +131,10 @@ struct McpSettingsSection: View {
                 Text("Paste it into the .mcp.json file of a project or into ~/.claude.json.")
             case .claudeDesktop:
                 Text(
-                    "Paste it into claude_desktop_config.json (Settings › Developer › Edit Config). Claude Desktop starts MCP servers as commands, so this needs Node.js (npx) for the mcp-remote bridge."
-                )
+                    """
+                    Paste it into claude_desktop_config.json (Settings › Developer › Edit Config). \
+                    Claude Desktop starts MCP servers as commands, so this needs Node.js (npx) for the mcp-remote bridge.
+                    """)
             }
         }
         .confirmationDialog("Generate a new token?", isPresented: $confirmsNewToken) {
@@ -148,7 +162,8 @@ struct McpSettingsSection: View {
     private var failureText: String? {
         guard case .failed(let failure) = mcp.state else { return nil }
         switch failure {
-        case .tokenStore(let reason): return String(localized: "The token could not be stored in the Keychain: \(reason)")
+        case .tokenStore(let reason):
+            return String(localized: "The token could not be stored in the Keychain: \(reason)")
         case .cannotListen(let port, let reason):
             return String(localized: "The server cannot listen on port \(Int(port)): \(reason)")
         }

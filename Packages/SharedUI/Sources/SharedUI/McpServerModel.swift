@@ -118,7 +118,9 @@ public final class McpServerModel {
             applyVault()
         } catch let error as LoopbackListenerError {
             server = nil
-            if case .cannotListen(let port, let reason) = error { state = .failed(.cannotListen(port: port, reason: reason)) }
+            if case .cannotListen(let port, let reason) = error {
+                state = .failed(.cannotListen(port: port, reason: reason))
+            }
         } catch {
             server = nil
             state = .failed(.tokenStore(Self.message(error)))

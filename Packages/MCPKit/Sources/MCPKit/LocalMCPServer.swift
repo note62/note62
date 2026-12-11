@@ -43,11 +43,17 @@ public struct MCPServerDescription: Sendable, Hashable {
         let entry: JSONValue
         switch client {
         case .claudeCode:
-            entry = ["type": "http", "url": .string(url.absoluteString), "headers": ["Authorization": .string(authorizationHeader)]]
+            entry = [
+                "type": "http", "url": .string(url.absoluteString),
+                "headers": ["Authorization": .string(authorizationHeader)],
+            ]
         case .claudeDesktop:
             entry = [
                 "command": "npx",
-                "args": ["-y", "mcp-remote", .string(url.absoluteString), "--allow-http", "--header", "Authorization:${N62_AUTH}"],
+                "args": [
+                    "-y", "mcp-remote", .string(url.absoluteString), "--allow-http", "--header",
+                    "Authorization:${N62_AUTH}",
+                ],
                 "env": ["N62_AUTH": .string(authorizationHeader)],
             ]
         }
@@ -70,7 +76,9 @@ public final class LocalMCPServer: @unchecked Sendable {
     private var currentToken: String
 
     /// - Parameter port: `0` picks a free port (tests).
-    public init(token: String, port: UInt16 = LocalMCPServer.defaultPort, log: @escaping @Sendable (String) -> Void = { _ in }) {
+    public init(
+        token: String, port: UInt16 = LocalMCPServer.defaultPort, log: @escaping @Sendable (String) -> Void = { _ in }
+    ) {
         currentToken = token
         endpoint = MCPHTTPEndpoint(token: token)
         listener = LoopbackHTTPListener(port: port) { [endpoint] request in await endpoint.handle(request) }
@@ -115,7 +123,8 @@ public final class LocalMCPServer: @unchecked Sendable {
 
     /// How a client reaches the server; `nil` while it is not running.
     public var description: MCPServerDescription? {
-        guard let port = listener.port, let url = URL(string: "http://\(LoopbackHTTPListener.host):\(port)\(MCPHTTPEndpoint.path)")
+        guard let port = listener.port,
+            let url = URL(string: "http://\(LoopbackHTTPListener.host):\(port)\(MCPHTTPEndpoint.path)")
         else { return nil }
         return MCPServerDescription(url: url, token: lock.withLock { currentToken })
     }

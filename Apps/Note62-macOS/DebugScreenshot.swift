@@ -41,6 +41,16 @@ enum DebugScreenshot {
 
     static func scheduleIfRequested() {
         scheduleAutomation()
+        if wantsSettings {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                // The menu item of the app menu (⌘,) opens the window the same way a click does.
+                let items = NSApp.mainMenu?.items.first?.submenu?.items ?? []
+                if let item = items.first(where: { $0.keyEquivalent == "," }), let action = item.action {
+                    NSApp.sendAction(action, to: item.target, from: item)
+                }
+            }
+        }
         guard let prefix = UserDefaults.standard.string(forKey: "N62Screenshot") else { return }
         Task {
             try? await Task.sleep(for: .seconds(4))
@@ -89,8 +99,23 @@ enum DebugScreenshot {
         for sub in view.subviews { hidePockets(in: sub) }
     }
 
+    /// `-N62OpenSettings YES` opens the Settings window (with `-N62SettingsTab`) and the screenshots show it.
+    private static var wantsSettings: Bool { UserDefaults.standard.bool(forKey: "N62OpenSettings") }
+
+    private static var targetWindow: NSWindow? {
+        let settings = NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true }
+        if wantsSettings, let settings {
+            // The pane scrolls; the picture shows all of it.
+            if settings.frame.height < 800 { settings.setContentSize(NSSize(width: 520, height: 820)) }
+            return settings
+        }
+        return NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 })
+    }
+
     private static func capture(to path: String) async {
-        guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }),
+        let listing = NSApp.windows.map { "\($0.identifier?.rawValue ?? "-") | \($0.title) | \($0.frame.size)" }
+        try? listing.joined(separator: "\n").write(toFile: path + ".windows.txt", atomically: true, encoding: .utf8)
+        guard let window = targetWindow,
             let frameView = window.contentView?.superview
         else { return }
         hidePockets(in: frameView)

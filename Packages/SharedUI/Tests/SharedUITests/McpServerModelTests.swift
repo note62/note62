@@ -27,9 +27,9 @@ import VaultKit
         return McpServerModel(store: store, defaults: defaults)
     }
 
-    private func post(_ model: McpServerModel, _ method: String, _ params: [String: JSONValue] = [:], token: String?)
-        async throws -> (status: Int, json: JSONValue?)
-    {
+    private func post(
+        _ model: McpServerModel, _ method: String, _ params: [String: JSONValue] = [:], token: String?
+    ) async throws -> (status: Int, json: JSONValue?) {
         let url = try #require(model.serverDescription?.url ?? URL(string: "http://127.0.0.1:\(model.port)/mcp"))
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -46,9 +46,9 @@ import VaultKit
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, JSONValue.parse(data))
     }
 
-    private func call(_ model: McpServerModel, _ tool: String, _ arguments: [String: JSONValue], token: String)
-        async throws -> JSONValue?
-    {
+    private func call(
+        _ model: McpServerModel, _ tool: String, _ arguments: [String: JSONValue], token: String
+    ) async throws -> JSONValue? {
         let reply = try await post(
             model, "tools/call", ["name": .string(tool), "arguments": .object(arguments)], token: token)
         #expect(reply.status == 200)

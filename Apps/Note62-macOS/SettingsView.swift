@@ -9,12 +9,31 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
+    private enum Tab: String {
+        case appearance
+        case agent
+    }
+
+    @State private var tab = Self.initialTab
+
+    /// Debug builds: `-N62SettingsTab agent` opens that pane (screenshots).
+    private static var initialTab: Tab {
+        #if DEBUG
+        if let name = UserDefaults.standard.string(forKey: "N62SettingsTab"), let tab = Tab(rawValue: name) {
+            return tab
+        }
+        #endif
+        return .appearance
+    }
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             AppearanceSettingsView()
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
+                .tag(Tab.appearance)
             AgentSettingsPane()
                 .tabItem { Label("Agent", systemImage: "sparkles") }
+                .tag(Tab.agent)
         }
         .frame(width: 520)
         .preferredColorScheme(appearance.preferredColorScheme)

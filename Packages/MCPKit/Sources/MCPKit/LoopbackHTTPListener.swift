@@ -191,33 +191,19 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
         }
         guard let head = String(data: buffer[buffer.startIndex..<headEnd.lowerBound], encoding: .utf8)
         else { return .failure(RequestFailure(response: .text(400, "Bad request."))) }
-        var lines = head.components(separatedBy: "\r\n")
-        let requestLine = lines.removeFirst().split(separator: " ", omittingEmptySubsequences: true)
-        guard requestLine.count == 3, requestLine[2].hasPrefix("HTTP/1.") else {
-            return .failure(RequestFailure(response: .text(400, "Bad request line.")))
+        let parsed: ParsedHead
+        switch parseHead(head) {
+        case .success(let value): parsed = value
+        case .failure(let failure): return .failure(failure)
         }
-        var headers: [String: String] = [:]
-        for line in lines {
-            guard let colon = line.firstIndex(of: ":") else {
-                return .failure(RequestFailure(response: .text(400, "Bad header.")))
-            }
-            let name = line[..<colon].lowercased()
-            // A repeated header could smuggle a second Host or Authorization past a check; refuse it.
-            guard headers[name] == nil else {
-                return .failure(RequestFailure(response: .text(400, "Repeated header: \(name).")))
-            }
-            headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-        }
-        if headers["transfer-encoding"] != nil {
-            return .failure(RequestFailure(response: .text(501, "Chunked bodies are not supported.")))
-        }
+        let headers = parsed.headers
         var length = 0
         if let value = headers["content-length"] {
             guard let parsed = Int(value), parsed >= 0 else {
                 return .failure(RequestFailure(response: .text(400, "Bad Content-Length.")))
             }
             length = parsed
-        } else if requestLine[0] == "POST" {
+        } else if parsed.method == "POST" {
             return .failure(RequestFailure(response: .text(411, "Content-Length is required.")))
         }
         guard length <= maxBodyBytes else {
@@ -238,8 +224,38 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
         }
         return .success(
             HTTPRequest(
-                method: String(requestLine[0]), target: String(requestLine[1]), headers: headers,
+                method: parsed.method, target: parsed.target, headers: headers,
                 body: body.prefix(length), localPort: localPort))
+    }
+
+    private struct ParsedHead {
+        var method: String
+        var target: String
+        var headers: [String: String]
+    }
+
+    private func parseHead(_ head: String) -> Result<ParsedHead, RequestFailure> {
+        var lines = head.components(separatedBy: "\r\n")
+        let requestLine = lines.removeFirst().split(separator: " ", omittingEmptySubsequences: true)
+        guard requestLine.count == 3, requestLine[2].hasPrefix("HTTP/1.") else {
+            return .failure(RequestFailure(response: .text(400, "Bad request line.")))
+        }
+        var headers: [String: String] = [:]
+        for line in lines {
+            guard let colon = line.firstIndex(of: ":") else {
+                return .failure(RequestFailure(response: .text(400, "Bad header.")))
+            }
+            let name = line[..<colon].lowercased()
+            // A repeated header could smuggle a second Host or Authorization past a check; refuse it.
+            guard headers[name] == nil else {
+                return .failure(RequestFailure(response: .text(400, "Repeated header: \(name).")))
+            }
+            headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        if headers["transfer-encoding"] != nil {
+            return .failure(RequestFailure(response: .text(501, "Chunked bodies are not supported.")))
+        }
+        return .success(ParsedHead(method: String(requestLine[0]), target: String(requestLine[1]), headers: headers))
     }
 
     private func receive(_ client: Int32) -> Data? {
@@ -258,7 +274,8 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
         headers["Content-Length"] = String(response.body.count)
         headers["Connection"] = "close"
         headers["Cache-Control"] = "no-store"
-        for (name, value) in headers.sorted(by: { $0.key < $1.key }) where !value.contains("\r") && !value.contains("\n") {
+        for (name, value) in headers.sorted(by: { $0.key < $1.key })
+        where !value.contains("\r") && !value.contains("\n") {
             head += "\(name): \(value)\r\n"
         }
         write(Data(head.utf8) + Data("\r\n".utf8) + response.body, to: client)
@@ -315,26 +332,14 @@ public final class LoopbackHTTPListener: @unchecked Sendable {
 
     private static func errnoText() -> String { String(cString: strerror(errno)) }
 
-    private static func reason(_ status: Int) -> String {
-        switch status {
-        case 100: "Continue"
-        case 200: "OK"
-        case 202: "Accepted"
-        case 204: "No Content"
-        case 400: "Bad Request"
-        case 401: "Unauthorized"
-        case 403: "Forbidden"
-        case 404: "Not Found"
-        case 405: "Method Not Allowed"
-        case 411: "Length Required"
-        case 413: "Content Too Large"
-        case 415: "Unsupported Media Type"
-        case 431: "Request Header Fields Too Large"
-        case 501: "Not Implemented"
-        case 503: "Service Unavailable"
-        default: "Error"
-        }
-    }
+    private static let reasons: [Int: String] = [
+        100: "Continue", 200: "OK", 202: "Accepted", 204: "No Content", 400: "Bad Request", 401: "Unauthorized",
+        403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 411: "Length Required",
+        413: "Content Too Large", 415: "Unsupported Media Type", 431: "Request Header Fields Too Large",
+        501: "Not Implemented", 503: "Service Unavailable",
+    ]
+
+    private static func reason(_ status: Int) -> String { reasons[status] ?? "Error" }
 }
 
 private final class ResponseBox: @unchecked Sendable {

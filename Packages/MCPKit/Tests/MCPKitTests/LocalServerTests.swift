@@ -171,7 +171,8 @@ private final class LocalEnv: @unchecked Sendable {
             let reply = try await local.post(call, credentials: .token(wrong))
             #expect(reply.status == 401)
         }
-        let basic = try await local.post(call, credentials: .missing, headers: ["Authorization": "Basic \(local.token)"])
+        let basic = try await local.post(
+            call, credentials: .missing, headers: ["Authorization": "Basic \(local.token)"])
         #expect(basic.status == 401)
         let right = try await local.post(call)
         #expect(right.status == 200)
@@ -201,8 +202,13 @@ private final class LocalEnv: @unchecked Sendable {
 
     @Test func hostAndOriginMustBeLoopback() async throws {
         let env = try await Env()
-        let endpoint = MCPHTTPEndpoint(token: "secret") { MCPServer(info: MCPServerInfo(name: "t", version: "0"), tools: readOnlyNoteTools(env.configuration)) }
-        let body = Data(#"{"jsonrpc":"2.0","id":1,"method":"ping","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}"#.utf8)
+        let endpoint = MCPHTTPEndpoint(token: "secret") {
+            MCPServer(info: MCPServerInfo(name: "t", version: "0"), tools: readOnlyNoteTools(env.configuration))
+        }
+        let ping: JSONValue = [
+            "jsonrpc": "2.0", "id": 1, "method": "ping", "params": ["_meta": Env.modernMeta],
+        ]
+        let body = ping.serialized()
         func send(host: String?, origin: String? = nil, method: String = "POST", target: String = "/mcp") async -> Int {
             var headers = ["Authorization": "Bearer secret", "Content-Type": "application/json"]
             if let host { headers["Host"] = host }
@@ -413,6 +419,6 @@ private final class LocalEnv: @unchecked Sendable {
             if count <= 0 { break }
             answer.append(contentsOf: chunk[0..<count])
         }
-        return String(decoding: answer, as: UTF8.self)
+        return String(bytes: answer, encoding: .utf8) ?? ""
     }
 }

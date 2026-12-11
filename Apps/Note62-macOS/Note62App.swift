@@ -42,6 +42,15 @@ enum WindowID {
 enum McpServerSetup {
     /// The MCP server of the app (docs/08); the token is kept in the Keychain.
     @MainActor static func makeModel() -> McpServerModel {
-        McpServerModel(store: KeychainMCPTokenStore())
+        #if DEBUG
+        // Screenshots and automation: `-N62McpToken <text>` keeps a fixed token in memory instead of the Keychain,
+        // and `-N62McpEnabled YES` turns the server on for that run.
+        if let token = UserDefaults.standard.string(forKey: "N62McpToken") {
+            let model = McpServerModel(store: InMemoryMCPTokenStore(token))
+            if UserDefaults.standard.bool(forKey: "N62McpEnabled") { model.setEnabled(true) }
+            return model
+        }
+        #endif
+        return McpServerModel(store: KeychainMCPTokenStore())
     }
 }

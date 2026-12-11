@@ -9,8 +9,10 @@ public struct HTTPRequest: Sendable, Equatable {
     /// The port of the socket that accepted the request (the `Host` header has to name it).
     public var localPort: UInt16
 
-    public init(method: String, target: String, headers: [String: String] = [:], body: Data = Data(), localPort: UInt16)
-    {
+    public init(
+        method: String, target: String, headers: [String: String] = [:], body: Data = Data(),
+        localPort: UInt16
+    ) {
         self.method = method
         self.target = target
         self.headers = Dictionary(uniqueKeysWithValues: headers.map { ($0.key.lowercased(), $0.value) })
@@ -106,7 +108,8 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
         guard let expected, let given = Self.bearer(request.headers["authorization"]),
             MCPToken.matches(given, expected)
         else {
-            return .text(401, "Unauthorized: send the token as 'Authorization: Bearer <token>'.",
+            return .text(
+                401, "Unauthorized: send the token as 'Authorization: Bearer <token>'.",
                 headers: ["WWW-Authenticate": "Bearer realm=\"Note62\""])
         }
         guard request.path == Self.path else { return .text(404, "Not found. The MCP endpoint is \(Self.path).") }
@@ -155,10 +158,9 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     private func newSession() -> (String, MCPServer)? {
         lock.withLock {
             guard let factory else { return nil }
-            if sessions.count >= Self.maxSessions,
-                let oldest = sessions.min(by: { $0.value.lastUsed < $1.value.lastUsed })?.key
-            {
-                sessions[oldest] = nil
+            if sessions.count >= Self.maxSessions {
+                let oldest = sessions.min { $0.value.lastUsed < $1.value.lastUsed }?.key
+                if let oldest { sessions[oldest] = nil }
             }
             clock += 1
             let id = UUID().uuidString
