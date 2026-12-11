@@ -1,0 +1,421 @@
+import Foundation
+import Observation
+import SyncKit
+import VaultKit
+
+/// When the service runs (`docs/06-sync.md`, "Kdy se synchronizuje"). Tests use short durations.
+public struct SyncSchedule: Sendable, Equatable {
+    /// The pause after the last change in the vault until a run starts.
+    public var debounce: Duration
+    /// A run starts at the latest this long after the first change that has not been synchronized yet, even when
+    /// the changes keep coming (typing in a note saves every second or so).
+    public var maxDebounce: Duration
+    /// The pause between runs when nothing happens.
+    public var interval: Duration
+    /// The first pause after a failure; it doubles with every failure in a row up to ``backoffMax``.
+    public var backoffBase: Duration
+    public var backoffMax: Duration
+
+    public init(
+        debounce: Duration = .seconds(3), maxDebounce: Duration = .seconds(30), interval: Duration = .seconds(300),
+        backoffBase: Duration = .seconds(30), backoffMax: Duration = .seconds(900)
+    ) {
+        self.debounce = debounce
+        self.maxDebounce = maxDebounce
+        self.interval = interval
+        self.backoffBase = backoffBase
+        self.backoffMax = backoffMax
+    }
+
+    /// The pause after `failures` failures in a row (at least one).
+    func backoff(afterFailures failures: Int) -> Duration {
+        let steps = min(max(failures, 1) - 1, 20)
+        return min(backoffBase * (1 << steps), backoffMax)
+    }
+}
+
+/// What the top bar shows.
+public enum SyncIndicator: Equatable, Sendable {
+    case off
+    case synced
+    case syncing
+    case error
+    case conflicts
+}
+
+/// The synchronization of the open vault: one ``SyncEngine`` behind a view model that decides when to run (at
+/// the start, after changes in the vault with a pause, periodically, on request), backs off after a failure and
+/// tells the UI what is going on.
+///
+/// The service never touches the editor. A file the engine replaces is written to the vault like any other write
+/// from outside, so the watcher of the ``VaultSession`` reports it and the open note takes it through the usual
+/// handling of changes on disk (``OpenNote/diskDidChange(_:)``): a note without unsaved changes shows the new text,
+/// one with unsaved changes gets the conflict dialog and keeps what was typed.
+@MainActor
+@Observable
+public final class SyncService {
+    public let vault: Vault
+    public private(set) var account: SyncAccount
+    /// A run is in progress.
+    public private(set) var isRunning = false
+    /// When the last run that finished without a failure ended.
+    public private(set) var lastRun: Date?
+    /// What that run did.
+    public private(set) var lastReport: SyncReport?
+    /// Why the last run failed; cleared by a run that works.
+    public private(set) var failure: SyncFailure?
+    /// When the next run starts by itself (after a failure: when the retry comes), `nil` when none is planned.
+    public private(set) var nextRun: Date?
+    /// How many conflicts wait for the user (``SyncEngine/conflicts(includeResolved:)``).
+    public private(set) var openConflicts = 0
+    /// How many failures in a row (the exponent of the pause).
+    public private(set) var consecutiveFailures = 0
+    /// How many runs started (tests).
+    public private(set) var runCount = 0
+
+    @ObservationIgnored private let accounts: any SyncAccountStore
+    @ObservationIgnored private let credentials: any SyncCredentialStore
+    @ObservationIgnored private let backend: any SyncBackend
+    @ObservationIgnored private let schedule: SyncSchedule
+    @ObservationIgnored private let clock: @Sendable () -> Date
+    @ObservationIgnored private var engine: SyncEngine?
+    @ObservationIgnored private var engineAllowsMassDeletion = false
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private var runTask: Task<Void, Never>?
+    /// Changes the service was told about while a run was going on: another run follows it.
+    @ObservationIgnored private var rerunRequested = false
+    /// When the first change that no run has taken yet arrived (for ``SyncSchedule/maxDebounce``).
+    @ObservationIgnored private var firstPendingChange: ContinuousClock.Instant?
+    /// Grows whenever the service stops or the account changes; a run of an older generation drops its result.
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var started = false
+
+    public init(
+        vault: Vault, accounts: any SyncAccountStore, credentials: any SyncCredentialStore,
+        backend: any SyncBackend, schedule: SyncSchedule = SyncSchedule(),
+        clock: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.vault = vault
+        self.accounts = accounts
+        self.credentials = credentials
+        self.backend = backend
+        self.schedule = schedule
+        self.clock = clock
+        account = accounts.load(vault: vault.id) ?? SyncAccount()
+    }
+
+    /// The service of a vault with what the app provides for all vaults.
+    public convenience init(vault: Vault, services: SyncServices) {
+        self.init(
+            vault: vault, accounts: services.accounts, credentials: services.credentials, backend: services.backend,
+            schedule: services.schedule)
+    }
+
+    // MARK: State for the UI
+
+    public var isEnabled: Bool { account.isEnabled }
+
+    public var indicator: SyncIndicator {
+        if !account.isEnabled { return .off }
+        if isRunning { return .syncing }
+        if failure != nil { return .error }
+        if openConflicts > 0 { return .conflicts }
+        // Before the first run ends the service is about to run (the start), which is "in progress" too.
+        return lastRun == nil ? .syncing : .synced
+    }
+
+    // MARK: Life cycle
+
+    /// Starts the service with the vault (the session has started its watcher): a run follows at once when the
+    /// synchronization is on.
+    public func start() {
+        guard !started else { return }
+        started = true
+        if account.isEnabled { startRun() }
+    }
+
+    /// Stops everything: a run in progress is cancelled (it leaves the state consistent, the next one continues),
+    /// no run is planned. The service can be started again.
+    public func stop() {
+        started = false
+        generation += 1
+        timer?.cancel()
+        timer = nil
+        runTask?.cancel()
+        runTask = nil
+        engine = nil
+        isRunning = false
+        rerunRequested = false
+        firstPendingChange = nil
+        nextRun = nil
+    }
+
+    // MARK: Triggers
+
+    /// The watcher of the vault reported changes: a run follows after the pause. Changes of the app's own files in
+    /// `.note62/` and of the trash do not count (they are not synchronized).
+    public func vaultDidChange(_ batch: [VaultChange]) {
+        guard started, account.isEnabled, batch.contains(where: Self.isSynchronized) else { return }
+        if isRunning {
+            rerunRequested = true
+            return
+        }
+        // While the server fails, the retry with its growing pause takes the changes too: no extra requests.
+        guard failure == nil else { return }
+        let now = ContinuousClock.now
+        let first = firstPendingChange ?? now
+        firstPendingChange = first
+        let waited = now - first
+        arm(after: max(.zero, min(schedule.debounce, schedule.maxDebounce - waited)))
+    }
+
+    /// The app came back to the foreground: a run follows after the pause (unless one is going or backing off).
+    public func appDidBecomeActive() {
+        guard started, account.isEnabled, !isRunning, failure == nil else { return }
+        arm(after: schedule.debounce)
+    }
+
+    /// "Synchronize now": runs at once, also when the service backs off. Returns when the run has ended.
+    /// - Parameter allowMassDeletion: the user confirmed a deletion that looked like a failure.
+    public func syncNow(allowMassDeletion: Bool = false) async {
+        guard started, account.isEnabled else { return }
+        if !isRunning { startRun(allowMassDeletion: allowMassDeletion) }
+        await runTask?.value
+    }
+
+    private static func isSynchronized(_ change: VaultChange) -> Bool {
+        switch change {
+        case .rescan: return true
+        case .changed(let path), .subtreeChanged(let path):
+            return !(path == ".note62" || path.hasPrefix(".note62/") || path == ".trash" || path.hasPrefix(".trash/"))
+        }
+    }
+
+    // MARK: Scheduling
+
+    private func arm(after delay: Duration) {
+        timer?.cancel()
+        nextRun = clock().addingTimeInterval(delay.seconds)
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.timer = nil
+            self.startRun()
+        }
+    }
+
+    private func startRun(allowMassDeletion: Bool = false) {
+        guard started, account.isEnabled, !isRunning else { return }
+        timer?.cancel()
+        timer = nil
+        nextRun = nil
+        isRunning = true
+        rerunRequested = false
+        firstPendingChange = nil
+        runCount += 1
+        let current = generation
+        runTask = Task { [weak self] in
+            await self?.perform(generation: current, allowMassDeletion: allowMassDeletion)
+        }
+    }
+
+    private func perform(generation current: Int, allowMassDeletion: Bool) async {
+        var outcome: Result<SyncReport, any Error>
+        var conflicts: Int?
+        do {
+            let engine = try await engine(allowMassDeletion: allowMassDeletion)
+            outcome = .success(try await engine.sync())
+            conflicts = try? await engine.conflicts().count
+        } catch {
+            outcome = .failure(error)
+        }
+        // The service was stopped or reconfigured meanwhile: the outcome belongs to something that is gone.
+        guard current == generation, !Task.isCancelled else { return }
+        isRunning = false
+        runTask = nil
+        if let conflicts { openConflicts = conflicts }
+        switch outcome {
+        case .success(let report):
+            lastReport = report
+            lastRun = clock()
+            failure = nil
+            consecutiveFailures = 0
+            arm(after: rerunRequested ? schedule.debounce : schedule.interval)
+        case .failure(let error):
+            let failed = SyncFailure(error)
+            failure = failed
+            consecutiveFailures += 1
+            // The next run must not reuse an engine that may have been built from a state that failed.
+            if failed.kind == .notConfigured { engine = nil }
+            if failed.retriesAutomatically {
+                arm(after: schedule.backoff(afterFailures: consecutiveFailures))
+            } else {
+                nextRun = nil
+            }
+        }
+        rerunRequested = false
+    }
+
+    private func engine(allowMassDeletion: Bool) async throws -> SyncEngine {
+        if let engine, engineAllowsMassDeletion == allowMassDeletion { return engine }
+        guard try await credentials.secret(for: vault.id) != nil else { throw SyncSetupError.missingCredentials }
+        let built = try await backend.makeEngine(account: account, vault: vault, allowMassDeletion: allowMassDeletion)
+        engine = built
+        engineAllowsMassDeletion = allowMassDeletion
+        return built
+    }
+
+    // MARK: Account
+
+    /// Tests the connection of `draft` with the capability probe (it needs about 15 requests and a second or two).
+    /// Nothing is stored. Without `secret` the one in the Keychain is used.
+    public func testConnection(_ draft: SyncAccount, secret: SyncSecret?) async throws -> SyncAccount {
+        let used: SyncSecret
+        if let secret {
+            used = secret
+        } else {
+            do {
+                guard let stored = try await credentials.secret(for: vault.id) else {
+                    throw SyncSetupError.missingCredentials
+                }
+                used = stored
+            } catch let error as SyncSetupError {
+                throw error
+            } catch {
+                throw Self.keychain(error)
+            }
+        }
+        return try await backend.probe(draft, secret: used)
+    }
+
+    /// What is in the Keychain for this vault: the kind of the account and the user name or access key ID (never
+    /// the secret part).
+    public func storedCredentials() async -> (kind: SyncAdapterKind, identity: String)? {
+        switch try? await credentials.secret(for: vault.id) {
+        case .webDAV(let user, _)?: (.webDAV, user)
+        case .s3(let key, _)?: (.s3, key)
+        case nil: nil
+        }
+    }
+
+    /// Stores the account and, when given, the secrets. A changed connection drops the test result and turns the
+    /// synchronization off: it has to be tested again before it runs.
+    public func save(_ new: SyncAccount, secret: SyncSecret?) async throws {
+        var updated = new
+        // Without the result of a test of this connection the synchronization cannot run.
+        if !updated.isTested { updated.isEnabled = false }
+        if let secret {
+            do { try await credentials.setSecret(secret, for: vault.id) } catch { throw Self.keychain(error) }
+        }
+        try accounts.save(updated, vault: vault.id)
+        let wasEnabled = account.isEnabled
+        account = updated
+        resetAfterAccountChange()
+        if updated.isEnabled && started { startRun() } else if wasEnabled && !updated.isEnabled { clearState() }
+    }
+
+    /// Turns the synchronization of this vault on or off. Turning it on needs a tested connection and secrets.
+    public func setEnabled(_ on: Bool) async throws {
+        guard on != account.isEnabled else { return }
+        if on {
+            guard account.isTested else { throw SyncSetupError.notTested }
+            do {
+                guard try await credentials.secret(for: vault.id) != nil else { throw SyncSetupError.missingCredentials }
+            } catch let error as SyncSetupError {
+                throw error
+            } catch {
+                throw Self.keychain(error)
+            }
+        }
+        var updated = account
+        updated.isEnabled = on
+        try accounts.save(updated, vault: vault.id)
+        account = updated
+        resetAfterAccountChange()
+        if on {
+            if started { startRun() }
+        } else {
+            clearState()
+        }
+    }
+
+    /// Forgets the secrets of this vault in the Keychain and turns the synchronization off.
+    public func removeCredentials() async throws {
+        if account.isEnabled { try await setEnabled(false) }
+        do { try await credentials.removeSecret(for: vault.id) } catch { throw Self.keychain(error) }
+    }
+
+    private func resetAfterAccountChange() {
+        generation += 1
+        timer?.cancel()
+        timer = nil
+        runTask?.cancel()
+        runTask = nil
+        engine = nil
+        isRunning = false
+        rerunRequested = false
+        firstPendingChange = nil
+        nextRun = nil
+    }
+
+    /// Off: what the popover would show about the last runs is no longer true.
+    private func clearState() {
+        failure = nil
+        consecutiveFailures = 0
+        openConflicts = 0
+        lastRun = nil
+        lastReport = nil
+    }
+
+    private static func keychain(_ error: any Error) -> SyncSetupError {
+        (error as? SyncSetupError) ?? .keychain((error as NSError).localizedDescription)
+    }
+}
+
+extension Duration {
+    fileprivate var seconds: TimeInterval {
+        let parts = components
+        return TimeInterval(parts.seconds) + TimeInterval(parts.attoseconds) / 1e18
+    }
+}
+
+/// What the app lends to the synchronization of every vault: where the accounts and the secrets live, what builds
+/// the engine and when it runs. Tests and debug runs use the in-memory kinds.
+public struct SyncServices: Sendable {
+    public var accounts: any SyncAccountStore
+    public var credentials: any SyncCredentialStore
+    public var backend: any SyncBackend
+    public var schedule: SyncSchedule
+
+    public init(
+        accounts: any SyncAccountStore, credentials: any SyncCredentialStore, backend: any SyncBackend,
+        schedule: SyncSchedule = SyncSchedule()
+    ) {
+        self.accounts = accounts
+        self.credentials = credentials
+        self.backend = backend
+        self.schedule = schedule
+    }
+
+    #if canImport(Security)
+    /// The app: accounts in `Application Support`, secrets in the Keychain, WebDAV and S3 over the network.
+    public static func live(
+        applicationSupport: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
+        credentials: any SyncCredentialStore = KeychainSyncCredentialStore()
+    ) -> SyncServices {
+        SyncServices(
+            accounts: FileSyncAccountStore(applicationSupport: applicationSupport), credentials: credentials,
+            backend: LiveSyncBackend(
+                credentials: credentials, applicationSupport: applicationSupport, deviceName: deviceName()))
+    }
+    #endif
+
+    /// The name of this device in the names of conflict copies and in the history.
+    public static func deviceName() -> String {
+        #if os(macOS)
+        if let name = Host.current().localizedName, !name.isEmpty { return name }
+        #endif
+        let host = ProcessInfo.processInfo.hostName
+        return host.split(separator: ".").first.map(String.init) ?? "Note62"
+    }
+}

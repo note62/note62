@@ -15,6 +15,7 @@ let package = Package(
         .package(path: "../TasksKit"),
         .package(path: "../LockKit"),
         .package(path: "../ThemeKit"),
+        .package(path: "../SyncKit"),
     ],
     targets: [
         .target(
@@ -27,7 +28,10 @@ let package = Package(
                 .product(name: "TasksKit", package: "TasksKit"),
                 .product(name: "LockKit", package: "LockKit"),
                 .product(name: "ThemeKit", package: "ThemeKit"),
+                .product(name: "SyncKit", package: "SyncKit"),
             ]),
-        .testTarget(name: "SharedUITests", dependencies: ["SharedUI"]),
+        .testTarget(
+            name: "SharedUITests",
+            dependencies: ["SharedUI", .product(name: "SyncKit", package: "SyncKit")]),
     ]
 )

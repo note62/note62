@@ -109,6 +109,8 @@ public final class VaultSession {
     public internal(set) var settings = VaultSettings()
     /// The lock keys of the vault and the unlocked state of its locked notes (docs/16).
     public let locks: VaultLockModel
+    /// The synchronization of the vault (docs/06); `nil` when the app has none (tests, tools).
+    public let sync: SyncService?
     /// The `attachments` folders are hidden in the tree unless this is on (docs/05).
     public var showsAttachmentFolders = false {
         didSet { if showsAttachmentFolders != oldValue { rebuildRows() } }
@@ -192,9 +194,10 @@ public final class VaultSession {
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
         recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
-        lockServices: LockServices = LockServices()
+        lockServices: LockServices = LockServices(), sync: SyncServices? = nil
     ) {
         self.vault = vault
+        self.sync = sync.map { SyncService(vault: vault, services: $0) }
         self.locks = VaultLockModel(vaultRoot: vault.rootURL, services: lockServices)
         self.workspaceStore = workspaceStore
         self.scope = scope
@@ -228,6 +231,7 @@ public final class VaultSession {
         if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
+        sync?.start()
         if let stream {
             watchTask = Task { [weak self] in
                 for await batch in stream {
@@ -247,6 +251,7 @@ public final class VaultSession {
         for kept in unsavedClosedNotes { kept.close() }
         unsavedClosedNotes = []
         locks.lock()
+        sync?.stop()
         watchTask?.cancel()
         watchTask = nil
         noteTask?.cancel()
@@ -466,6 +471,7 @@ public final class VaultSession {
 
     func handle(_ batch: [VaultChange]) async {
         indexEvents?.yield(batch)
+        sync?.vaultDidChange(batch)
         let vault = vault
         let current = root
         let outcome = await Task.detached(priority: .utility) {
