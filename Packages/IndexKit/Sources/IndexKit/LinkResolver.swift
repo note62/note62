@@ -60,10 +60,18 @@ struct ResolvedLink: Equatable {
     var ambiguous = false
 }
 
+/// Where the candidates of a link come from: the database while indexing, a ``LinkSnapshot`` in memory when a
+/// rename is planned. The rules of docs/02 are the same for both (``LinkResolver/resolve(_:from:)``).
+protocol LinkCandidateSource {
+    func notes(named key: String) throws -> [LinkCandidate]
+    func aliases(_ key: String) throws -> [LinkCandidate]
+    func files(named key: String) throws -> [LinkCandidate]
+}
+
 /// Resolves links the way docs/02 says: the exact path, then the unique file name, then an alias; among several
 /// candidates the nearest one in the folder tree (a tie is ambiguous), an exact match of the letter case first.
 /// Candidates are looked up by name and cached, so create one resolver per transaction, after the writes.
-final class LinkResolver {
+final class LinkResolver: LinkCandidateSource {
     private let db: Database
     private var notesByName: [String: [LinkCandidate]] = [:]
     private var notesByAlias: [String: [LinkCandidate]] = [:]
@@ -85,6 +93,10 @@ final class LinkResolver {
     }
 
     func resolve(_ link: LinkRow) throws -> ResolvedLink {
+        try Self.resolve(link, from: self)
+    }
+
+    static func resolve(_ link: LinkRow, from source: some LinkCandidateSource) throws -> ResolvedLink {
         if link.raw.isEmpty { return ResolvedLink(note: link.fromNote) }  // `[[#Heading]]`
         guard !link.nameKey.isEmpty else { return ResolvedLink() }
         let explicitPath: String?
@@ -100,12 +112,12 @@ final class LinkResolver {
         }
         let fromFolder = VaultPath.components(VaultPath.parent(of: link.fromPath))
         if link.toNote {
-            var found = try notes(named: link.nameKey)
+            var found = try source.notes(named: link.nameKey)
             found = Self.filterByPath(found, key: link.targetKey, reference: explicitPath, exactOnly: isPathMatch)
-            if found.isEmpty, !isPathMatch { found = try aliases(link.targetKey) }
+            if found.isEmpty, !isPathMatch { found = try source.aliases(link.targetKey) }
             return Self.choose(found, from: fromFolder, reference: explicitPath ?? link.raw, isNote: true)
         }
-        var found = try files(named: link.nameKey)
+        var found = try source.files(named: link.nameKey)
         found = Self.filterByPath(found, key: link.targetKey, reference: explicitPath, exactOnly: isPathMatch)
         return Self.choose(found, from: fromFolder, reference: explicitPath ?? link.raw, isNote: false)
     }
@@ -149,7 +161,7 @@ final class LinkResolver {
 
     // MARK: Candidates
 
-    private func notes(named key: String) throws -> [LinkCandidate] {
+    func notes(named key: String) throws -> [LinkCandidate] {
         if let cached = notesByName[key] { return cached }
         let rows = try Row.fetchAll(
             db.cachedStatement(sql: "SELECT id, path, path_fold FROM notes WHERE name_key = ?"), arguments: [key])
@@ -158,7 +170,7 @@ final class LinkResolver {
         return result
     }
 
-    private func aliases(_ key: String) throws -> [LinkCandidate] {
+    func aliases(_ key: String) throws -> [LinkCandidate] {
         if let cached = notesByAlias[key] { return cached }
         let rows = try Row.fetchAll(
             db.cachedStatement(
@@ -170,7 +182,7 @@ final class LinkResolver {
         return result
     }
 
-    private func files(named key: String) throws -> [LinkCandidate] {
+    func files(named key: String) throws -> [LinkCandidate] {
         if let cached = filesByName[key] { return cached }
         let rows = try Row.fetchAll(
             db.cachedStatement(sql: "SELECT path, path_fold FROM attachments WHERE name_key = ?"), arguments: [key])

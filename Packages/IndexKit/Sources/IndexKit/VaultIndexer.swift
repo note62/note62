@@ -100,6 +100,8 @@ public actor VaultIndexer {
     private var running = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var pendingHints: [String: [Int: String]] = [:]
+    /// Hints that are only valid for a note with this content hash (set after a rewrite of links).
+    private var hintGuards: [String: String] = [:]
     private var forcedUIDs: [String: String] = [:]
     /// Names in the folders looked at during the current run (for the spelling on the disk).
     private var directoryNames: [String: [String]] = [:]
@@ -184,6 +186,34 @@ public actor VaultIndexer {
             } ?? false
         return try await run(
             regions: [Region(path: from, subtree: isFolder), Region(path: to, subtree: isFolder)], deep: false)
+    }
+
+    /// Tells the index which notes ``LinkRefactor/apply(_:)`` rewrote, so that their tasks keep their ids although
+    /// the text of a task changed (`Read [[Old]]` became `Read [[New]]`). Call it before indexing the notes, with
+    /// the receipt of the operation (also for the notes that moved).
+    public func recordRewrites(_ receipt: LinkChangeReceipt) async throws {
+        for note in receipt.editedNotes {
+            try await rememberTaskIDs(in: Region(path: note.before, subtree: false), newPath: note.after)
+            hintGuards[Keys.path(note.after)] = note.contentHash
+        }
+    }
+
+    /// The tasks of a note (by the index as it is now) get their ids as hints for the note at `newPath`. A rewrite of
+    /// links keeps the lines, so the line identifies the task, but only while the note is the text the rewrite wrote:
+    /// the hints are dropped when the note is indexed with another content (``hintGuards``).
+    private func rememberTaskIDs(in region: Region, newPath: String) async throws {
+        let rows = try await index.read { db -> [TaskIdentityHint] in
+            let (condition, arguments) = region.sqlCondition(column: "n.path_key")
+            return try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT n.path, t.line, t.task_id FROM tasks t JOIN notes n ON n.id = t.note_id WHERE \(condition)
+                    """, arguments: arguments
+            ).map { TaskIdentityHint(notePath: $0["path"], line: $0["line"], taskID: $0["task_id"]) }
+        }
+        for row in rows where !row.taskID.contains("^") {
+            pendingHints[Keys.path(newPath), default: [:]][row.line] = row.taskID
+        }
     }
 
     /// Remembers task ids the app passes for the next time the note is indexed.
@@ -304,7 +334,9 @@ public actor VaultIndexer {
         var writes: [NoteWrite] = []
         for (item, kind) in zip(batch, kinds) {
             let key = Keys.path(item.item.path)
-            writes.append(NoteWrite(kind: kind, forceUID: forcedUIDs[key], hints: pendingHints[key] ?? [:]))
+            var hints = pendingHints[key] ?? [:]
+            if let required = hintGuards[key], case .parsed(let note) = kind, note.hash != required { hints = [:] }
+            writes.append(NoteWrite(kind: kind, forceUID: forcedUIDs[key], hints: hints))
         }
         let toWrite = writes
         let state = try await index.write { db -> WriteState in
@@ -313,7 +345,10 @@ public actor VaultIndexer {
             try IndexWriter.resolveLinks(db: db, state: &state)
             return state
         }
-        for item in batch { pendingHints[Keys.path(item.item.path)] = nil }
+        for item in batch {
+            pendingHints[Keys.path(item.item.path)] = nil
+            hintGuards[Keys.path(item.item.path)] = nil
+        }
         return state
     }
 
@@ -531,7 +566,7 @@ extension VaultIndexer {
                 path: item.path, kind: .unreadable, message: (error as NSError).localizedDescription,
                 mtime: item.mtime, size: item.size)
         }
-        let hash = sha256Hex(Data(text.utf8))
+        let hash = noteContentHash(text)
         if hash == work.existingHash { return .unchanged(path: item.path, mtime: item.mtime, size: item.size) }
         return .parsed(
             NoteParser.parse(text: text, path: item.path, mtime: item.mtime, size: item.size, hash: hash))
