@@ -44,3 +44,23 @@ enum ExclusiveFile {
 
     private static func errnoText() -> String { String(cString: strerror(errno)) }
 }
+
+/// An exclusive advisory lock (`flock(2)`) that serializes the first creation of the lock keys of a vault.
+/// The lock file `.note62/locked.json.lock` stays (it is empty; the kernel releases the lock with the process).
+enum KeySetupLock {
+    static func withLock<T>(vaultRoot: URL, _ body: () throws -> T) throws -> T {
+        let folder = vaultRoot.appendingPathComponent(".note62", isDirectory: true)
+        do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch {
+            throw CLIError.failure("cannot create \(folder.path)")
+        }
+        let path = folder.appendingPathComponent("locked.json.lock").path
+        let descriptor = open(path, O_RDWR | O_CREAT, 0o600)
+        guard descriptor >= 0 else { throw CLIError.failure("cannot open the lock file \(path)") }
+        defer { close(descriptor) }
+        while flock(descriptor, LOCK_EX) != 0 {
+            if errno != EINTR { throw CLIError.failure("cannot lock \(path)") }
+        }
+        defer { flock(descriptor, LOCK_UN) }
+        return try body()
+    }
+}

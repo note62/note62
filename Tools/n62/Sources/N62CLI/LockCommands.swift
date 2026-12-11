@@ -110,33 +110,13 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         guard !FileManager.default.fileExists(atPath: destination.path) else {
             throw CLIError.failure("already exists: \(destination.path)")
         }
+        let plain: Data
+        do { plain = try Data(contentsOf: source) } catch { throw CLIError.failure("cannot read \(options.file)") }
         let root = try vaultRoot(for: source, explicit: options.vault)
         let storage = LockKeyStorage(vaultRoot: root)
 
-        var created = false
-        let publicKey: LockPublicKey
-        if let index = try storage.loadIndex() {
-            guard let file = try storage.loadKeyFiles().first(where: { $0.kid == index.primaryKid }) else {
-                throw CLIError.failure("the key file of the pair \(index.primaryKid) is missing in .note62/lock-keys")
-            }
-            guard !file.isRetired else { throw CLIError.failure("the primary key pair \(file.kid) is retired") }
-            publicKey = try file.lockPublicKey
-        } else {
-            guard try storage.loadKeyFiles().isEmpty else {
-                throw CLIError.failure(
-                    "the vault has key files but no .note62/locked.json; refusing to create a new pair")
-            }
-            let password = try PasswordSource.readNew(environment)
-            let pair = try LockKeyFile.create(password: password)
-            // The key file first: with a crash in between the vault has a pair that nothing refers to, not the reverse.
-            try storage.save(pair.file)
-            try storage.save(try LockedIndex(primaryKid: pair.file.kid))
-            publicKey = try pair.file.lockPublicKey
-            created = true
-        }
+        let (publicKey, created) = try resolvePublicKey(storage: storage, environment: environment)
 
-        let plain: Data
-        do { plain = try Data(contentsOf: source) } catch { throw CLIError.failure("cannot read \(options.file)") }
         let encrypted = try LockedFile.encrypt(plain, to: publicKey)
         try ExclusiveFile.publish(encrypted, to: destination)
         // Verify what is on disk before the plain file goes away.
@@ -144,6 +124,7 @@ struct LockCommand: ParsableCommand, CLIExecutable {
             throw CLIError.failure("the locked file could not be verified; the original was kept")
         }
         if !options.keep {
+            try requireUnchanged(source, since: plain, output: destination)
             try removePlain(source)
             try await dropFromIndex(root: root, source: source)
         }
@@ -160,6 +141,40 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         if created { environment.print("Created the key pair \(publicKey.kid) in \(root.lastPathComponent)/.note62") }
         environment.print("Locked \(options.file) -> \(destination.lastPathComponent)")
         environment.print("Key pair \(publicKey.kid), fingerprint \(publicKey.fingerprint)")
+    }
+
+    /// The primary public key of the vault. The first time (no keys yet) a pair is created under an exclusive
+    /// lock, and the keys are read again after the lock was taken: two first `lock`s at once (or while one waits
+    /// for the password) must end with one pair, or notes locked with the losing pair could not be unlocked.
+    private func resolvePublicKey(storage: LockKeyStorage, environment: CLIEnvironment) throws -> (LockPublicKey, Bool)
+    {
+        if let existing = try existingPublicKey(storage) { return (existing, false) }
+        try requireNoOrphanKeys(storage)
+        let password = try PasswordSource.readNew(environment)  // may wait for the user: outside of the lock
+        return try KeySetupLock.withLock(vaultRoot: storage.vaultRoot) {
+            if let existing = try existingPublicKey(storage) { return (existing, false) }
+            try requireNoOrphanKeys(storage)
+            let pair = try LockKeyFile.create(password: password)
+            // The key file first: with a crash in between the vault has a pair that nothing refers to, not the reverse.
+            try storage.save(pair.file)
+            try storage.save(try LockedIndex(primaryKid: pair.file.kid))
+            return (try pair.file.lockPublicKey, true)
+        }
+    }
+
+    private func requireNoOrphanKeys(_ storage: LockKeyStorage) throws {
+        guard try storage.loadKeyFiles().isEmpty else {
+            throw CLIError.failure("the vault has key files but no .note62/locked.json; refusing to create a new pair")
+        }
+    }
+
+    private func existingPublicKey(_ storage: LockKeyStorage) throws -> LockPublicKey? {
+        guard let index = try storage.loadIndex() else { return nil }
+        guard let file = try storage.loadKeyFiles().first(where: { $0.kid == index.primaryKid }) else {
+            throw CLIError.failure("the key file of the pair \(index.primaryKid) is missing in .note62/lock-keys")
+        }
+        guard !file.isRetired else { throw CLIError.failure("the primary key pair \(file.kid) is retired") }
+        return try file.lockPublicKey
     }
 
     /// The index holds the text of the note (full text, headings, links, tasks); without this it would stay
@@ -230,6 +245,7 @@ struct UnlockCommand: ParsableCommand, CLIExecutable {
             throw CLIError.failure("the unlocked file could not be verified; the locked file was kept")
         }
         if !options.keep {
+            try requireUnchanged(locked, since: data, output: destination)
             do { try FileManager.default.removeItem(at: locked) } catch {
                 throw CLIError.failure("unlocked, but the locked file could not be removed: \(locked.path)")
             }
@@ -245,5 +261,15 @@ struct UnlockCommand: ParsableCommand, CLIExecutable {
             return
         }
         environment.print("Unlocked \(options.file) -> \(destination.lastPathComponent)")
+    }
+}
+
+/// Before a source file is deleted: it must still be what was read (a synchronization may have changed it while
+/// the password was being typed). If not, the source stays, the output stays, and the command fails.
+private func requireUnchanged(_ source: URL, since original: Data, output: URL) throws {
+    guard let current = try? Data(contentsOf: source), current == original else {
+        throw CLIError.failure(
+            "\(source.lastPathComponent) changed while it was being processed; it was not removed. "
+                + "\(output.lastPathComponent) holds the earlier content; compare both and delete what you do not need")
     }
 }

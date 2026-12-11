@@ -312,4 +312,49 @@ struct LockCommandTests {
             }
         }
     }
+
+    @Test func concurrentFirstLocksCreateOneKeyPair() async throws {
+        let names = (0..<6).map { "Tajne/N\($0).md" }
+        for name in names { try workspace.write(name, "poznamka \(name)\n") }
+        let paths = names.map { workspace.path($0) }
+        let variables = password
+        let codes = await withTaskGroup(of: Int32.self) { group in
+            for path in paths { group.addTask { await n62(["lock", path], variables: variables).code } }
+            var all: [Int32] = []
+            for await code in group { all.append(code) }
+            return all
+        }
+        #expect(codes.allSatisfy { $0 == 0 }, "\(codes)")
+        let keys = try FileManager.default.contentsOfDirectory(atPath: workspace.path(".note62/lock-keys"))
+        #expect(keys.filter { $0.hasSuffix(".json") }.count == 1)
+        for (name, path) in zip(names, paths) {
+            let unlock = await n62(["unlock", path + ".n62lock"], variables: password)
+            #expect(unlock.code == 0, "\(name): \(unlock.err)")
+            #expect(try workspace.read(name) == "poznamka \(name)\n")
+        }
+    }
+
+    @Test func lockKeepsASourceThatChangedWhilePrompting() async throws {
+        let source = workspace.path("Tajne/Hesla.md")
+        let result = await n62(
+            ["lock", source], secrets: [secret],
+            whilePrompting: { try? Data("zmeneno synchronizaci\n".utf8).write(to: URL(fileURLWithPath: source)) })
+        #expect(result.code == 1)
+        #expect(result.err.contains("changed while"))
+        #expect(try workspace.read("Tajne/Hesla.md") == "zmeneno synchronizaci\n")
+        #expect(workspace.exists("Tajne/Hesla.md.n62lock"))
+    }
+
+    @Test func unlockKeepsALockedFileThatChangedWhilePrompting() async throws {
+        #expect(await n62(["lock", workspace.path("Tajne/Hesla.md")], variables: password).code == 0)
+        let locked = workspace.path("Tajne/Hesla.md.n62lock")
+        let original = try workspace.read("Tajne/Hesla.md.n62lock")
+        let result = await n62(
+            ["unlock", locked], secrets: [secret],
+            whilePrompting: { try? Data((original + "\n").utf8).write(to: URL(fileURLWithPath: locked)) })
+        #expect(result.code == 1)
+        #expect(result.err.contains("changed while"))
+        #expect(workspace.exists("Tajne/Hesla.md.n62lock"))
+        #expect(workspace.exists("Tajne/Hesla.md"))
+    }
 }
