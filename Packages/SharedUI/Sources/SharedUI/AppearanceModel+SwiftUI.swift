@@ -21,3 +21,10 @@ extension ActiveTheme {
     /// The accent color for SwiftUI (`tint`).
     public var tint: Color { effectiveAccent.color }
 }
+
+extension ActiveTheme {
+    /// The built-in theme in the light appearance, for views that are not under a theme yet.
+    public static var fallback: ActiveTheme {
+        ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:])
+    }
+}

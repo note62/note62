@@ -41,6 +41,5 @@ public struct ThemePalette: Equatable, Sendable {
 }
 
 extension EnvironmentValues {
-    @Entry public var themePalette = ThemePalette(
-        ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:]))
+    @Entry public var themePalette = ThemePalette(.fallback)
 }

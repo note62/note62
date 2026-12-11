@@ -1,0 +1,99 @@
+import SharedUI
+import SwiftUI
+import ThemeKit
+import UniformTypeIdentifiers
+
+/// Content of the scene: the welcome screen until a vault is open, then the vault (a stack on the phone, three
+/// columns on the tablet). Owns the folder picker, because the welcome screen and the vault menu both open it.
+struct RootView: View {
+    @State private var model = AppModel(
+        store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
+        recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: UserDefaultsWorkspaceStore())
+    @State private var isPicking = false
+    @State private var pickerCreatesVault = false
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        let theme = appearance.active(colorScheme, contrast)
+        Group {
+            switch model.phase {
+            case .welcome:
+                WelcomeView(model: model)
+            case .opening:
+                ProgressView("Opening vault…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .vault(let session):
+                VaultView(session: session, model: model)
+            }
+        }
+        .environment(\.activeTheme, theme)
+        .environment(\.themePalette, ThemePalette(theme))
+        .environment(
+            \.chooseFolder,
+            ChooseFolder { create in
+                pickerCreatesVault = create
+                isPicking = true
+            }
+        )
+        // The theme: forced light or dark, and the accent color of the app (docs/14).
+        .preferredColorScheme(appearance.preferredColorScheme)
+        .tint(theme.tint)
+        // The folder comes with security-scoped access; the model turns it into a bookmark.
+        .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let url):
+                let create = pickerCreatesVault
+                Task { await model.open(folder: url, createWelcomeNote: create) }
+            case .failure(let error):
+                guard (error as? CocoaError)?.code != .userCancelled else { return }
+                model.failure = .other(name: "", message: (error as NSError).localizedDescription)
+            }
+        }
+        .alert(
+            OpenFailureText.title(model.failure),
+            isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }),
+            presenting: model.failure
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { failure in
+            Text(OpenFailureText.message(failure))
+        }
+        // Nothing typed is lost: the note is written when the app goes to the background.
+        .onChange(of: scenePhase) {
+            if scenePhase != .active { model.session?.saveOpenNote() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            model.refreshRecents()
+        }
+        .task { await start() }
+    }
+
+    private func start() async {
+        #if DEBUG
+        // Automation and screenshots: `-N62OpenVault <folder> [-N62OpenNote <path in vault>]`; `-viewMode editor|preview|split` sets the mode.
+        let defaults = UserDefaults.standard
+        if let folder = defaults.string(forKey: "N62OpenVault") {
+            await model.open(folder: URL(fileURLWithPath: folder, isDirectory: true), remember: false)
+            if let note = defaults.string(forKey: "N62OpenNote") { model.session?.reveal(note) }
+            return
+        }
+        #endif
+        await model.restoreLastVault()
+    }
+}
+
+/// Opens the system folder picker (`create`: for a new vault, where the picker also offers to make a folder).
+struct ChooseFolder {
+    let action: (_ create: Bool) -> Void
+
+    func callAsFunction(create: Bool) { action(create) }
+}
+
+extension EnvironmentValues {
+    /// The theme of the scene (appearance and contrast resolved).
+    @Entry var activeTheme = ActiveTheme.fallback
+    @Entry var chooseFolder = ChooseFolder { _ in }
+}
