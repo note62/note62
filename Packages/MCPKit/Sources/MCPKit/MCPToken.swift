@@ -52,6 +52,10 @@ public final class InMemoryMCPTokenStore: MCPTokenStore, @unchecked Sendable {
 
 public struct MCPTokenStoreError: Error, Sendable, Equatable {
     public var message: String
+
+    public init(message: String) {
+        self.message = message
+    }
 }
 
 #if canImport(Security)
