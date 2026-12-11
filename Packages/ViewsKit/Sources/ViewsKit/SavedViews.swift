@@ -31,6 +31,10 @@ public enum SavedViewError: Error, Sendable, Hashable {
     case unreadable(name: String, reason: String)
     /// `.note62/views` or a file in it is a symbolic link or not what it should be.
     case unsafePath(String)
+    /// Another view has the same name but for the case (the files of the two would be one on some systems).
+    case nameConflict(String)
+    /// The `name` inside the file is not the name of the file.
+    case nameMismatch(file: String, name: String)
 }
 
 /// The saved views of a vault, synchronized with it like the other files of `.note62/` (docs/01). `VaultKit` has no
@@ -75,6 +79,9 @@ public struct SavedViewStore: Sendable {
             guard view.formatVersion <= SavedView.formatVersion else {
                 throw SavedViewError.unreadable(name: name, reason: "format version \(view.formatVersion) is newer")
             }
+            guard view.name.precomposedStringWithCanonicalMapping == name.precomposedStringWithCanonicalMapping else {
+                throw SavedViewError.nameMismatch(file: name, name: view.name)
+            }
             return view
         } catch let error as SavedViewError {
             throw error
@@ -88,6 +95,16 @@ public struct SavedViewStore: Sendable {
         let url = try fileURL(view.name)
         try checkFolder(create: true)
         try checkNotLink(url)
+        // A view that differs only in case would be the same file on a case-insensitive file system.
+        let wanted = view.name.precomposedStringWithCanonicalMapping
+        if let names = try? FileManager.default.contentsOfDirectory(atPath: folderURL.path) {
+            for file in names where file.hasSuffix(".json") {
+                let other = String(file.dropLast(5)).precomposedStringWithCanonicalMapping
+                if other != wanted, other.lowercased() == wanted.lowercased() {
+                    throw SavedViewError.nameConflict(String(file.dropLast(5)))
+                }
+            }
+        }
         // Never overwrite what a newer version of the app wrote.
         let existing = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(FormatHeader.self, from: $0) }
         if let existing, existing.formatVersion > SavedView.formatVersion {
