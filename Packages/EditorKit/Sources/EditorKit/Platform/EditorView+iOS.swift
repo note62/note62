@@ -97,6 +97,11 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         session.attach(self)
     }
 
+    /// SwiftUI may give the same view another session.
+    func use(_ session: EditorSession) {
+        core.rebind(to: session, buffer: self)
+    }
+
     func update(configuration: EditorConfiguration, appearance: Appearance) {
         if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
         textView.isEditable = configuration.isEditable
@@ -113,8 +118,15 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     // MARK: Editing
 
+    private func setSelection(_ range: NSRange) { textView.selectedRange = range }
+
     /// Applies an edit like a user edit (through the text input, so it is undoable).
     func apply(_ edit: TextEdit, keeping selection: NSRange? = nil) {
+        // A key that only moves the selection changes no text: no edit, nothing unsaved.
+        if edit.range.length == 0 && edit.replacement.isEmpty {
+            setSelection(edit.selection)
+            return
+        }
         isApplying = true
         defer { isApplying = false }
         let before = changeCount
@@ -216,7 +228,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         guard !isApplying, !isProgrammatic, textView.markedTextRange == nil else { return true }
         if text == "\n" { return !run(.newline, selection: range) }
-        if text.isEmpty, range.length == 1 {
+        // Backspace at the caret; a selected character that is deleted is an ordinary replacement.
+        if text.isEmpty, range.length == 1, textView.selectedRange.length == 0 {
             // Backspace: the caret is after the deleted character.
             return !run(.deleteBackward, selection: NSRange(location: range.location + 1, length: 0))
         }
@@ -282,6 +295,7 @@ public struct EditorView: UIViewRepresentable {
     }
 
     public func updateUIView(_ view: UITextView, context: Context) {
+        context.coordinator.controller?.use(session)
         context.coordinator.controller?.update(
             configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
     }

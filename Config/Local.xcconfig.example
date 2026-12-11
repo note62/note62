@@ -1,0 +1,3 @@
+// Copy to Config/Local.xcconfig (ignored by git) and fill in your own values.
+// Never commit the real Team ID: the repository is public.
+DEVELOPMENT_TEAM = XXXXXXXXXX

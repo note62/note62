@@ -42,13 +42,13 @@ public struct EditorConfiguration {
 /// fragments and the dispatch of commands.
 @MainActor
 final class EditorCore {
-    let session: EditorSession
+    private(set) var session: EditorSession
     let chrome: EditorChrome
     let highlight: HighlightController
     let fragmentFactory: FragmentFactory
     private(set) var configuration: EditorConfiguration
     private(set) var appearance: Appearance
-    /// The URL on the pasteboard, asked for when ⌘K is pressed.
+    /// The URL on the pasteboard, asked for when ⇧⌘K is pressed.
     var clipboardURL: () -> String? = { nil }
 
     init(storage: NSTextStorage, session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
@@ -76,9 +76,11 @@ final class EditorCore {
         let restyle =
             newConfiguration.theme != configuration.theme || newConfiguration.fontSize != configuration.fontSize
             || newConfiguration.accent != configuration.accent || newAppearance != appearance
+        let widthChanged = newConfiguration.lineWidth != configuration.lineWidth
         configuration = newConfiguration
         appearance = newAppearance
-        guard restyle else { return false }
+        // A new line width only moves the insets; the view recomputes them in the same place as for a style.
+        guard restyle else { return widthChanged }
         let style = EditorCore.makeStyle(newConfiguration, newAppearance)
         chrome.style = style
         highlight.style = style
@@ -119,6 +121,14 @@ final class EditorCore {
             }
         }
         return nil
+    }
+
+    /// Another session for the same view: the old one keeps the text of the view, the new one shows its own.
+    func rebind(to newSession: EditorSession, buffer: any EditorBuffer) {
+        guard newSession !== session else { return }
+        session.detach()
+        session = newSession
+        newSession.attach(buffer)
     }
 
     /// Remembers the selection for the chips (a chip shows its text while the caret is in it) and tells the

@@ -41,8 +41,11 @@ public struct VaultSettings: Equatable, Sendable {
 
     /// The settings of `vault` (the defaults when there is no usable file).
     public static func load(from vault: Vault) -> VaultSettings {
-        let file = vault.rootURL.appendingPathComponent(".note62/settings.json")
-        guard let data = try? Data(contentsOf: file), data.count <= 1_000_000 else { return VaultSettings() }
+        // Read relative to the root descriptor, like everything else: a link in place of the file is refused.
+        let components = [Vault.metadataFolderName, "settings.json"]
+        guard let data = try? vault.readFileData(components: components, path: components.joined(separator: "/")),
+            data.count <= 1_000_000
+        else { return VaultSettings() }
         return VaultSettings(json: data)
     }
 

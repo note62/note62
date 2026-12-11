@@ -17,7 +17,10 @@ private func setAttribute(_ path: String, _ value: String) -> Bool {
     return setxattr(path, xattrName, bytes, bytes.count, 0, 0) == 0
     #else
     guard let xattr = LinuxXattr.shared else { return false }
-    return xattr.set(path, xattrName, bytes, bytes.count, 0) == 0
+    let descriptor = open(path, O_RDONLY)  // the helpers of VaultKit work on descriptors (`fsetxattr`)
+    guard descriptor >= 0 else { return false }
+    defer { close(descriptor) }
+    return xattr.set(descriptor, xattrName, bytes, bytes.count, 0) == 0
     #endif
 }
 
@@ -27,7 +30,10 @@ private func attribute(_ path: String) -> String? {
     let size = getxattr(path, xattrName, &buffer, buffer.count, 0, 0)
     #else
     guard let xattr = LinuxXattr.shared else { return nil }
-    let size = xattr.get(path, xattrName, &buffer, buffer.count)
+    let descriptor = open(path, O_RDONLY)
+    guard descriptor >= 0 else { return nil }
+    defer { close(descriptor) }
+    let size = xattr.get(descriptor, xattrName, &buffer, buffer.count)
     #endif
     guard size >= 0 else { return nil }
     return String(bytes: buffer[0..<size], encoding: .utf8)

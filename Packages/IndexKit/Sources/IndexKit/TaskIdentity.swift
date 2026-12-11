@@ -81,6 +81,7 @@ enum TaskIdentityMatcher {
         var matching = Matching(old: old, new: new, lines: lines)
         matching.assignBlockIDs(noteID: noteID)
         matching.applyHints(hints, acceptable: acceptableHints)
+        matching.pairUnchangedClosedTasks()
         matching.matchCompletedRecurrences()
         matching.pair(by: { $0.fullKey }, { $0.fullKey })
         matching.pair(by: { $0.text }, { $0.text })
@@ -164,6 +165,15 @@ enum TaskIdentityMatcher {
             }
         }
 
+        /// Done and cancelled tasks that are still on a line as they were are history, not new completions: they
+        /// keep their ids before the lines that completed an open task are looked for.
+        mutating func pairUnchangedClosedTasks() {
+            let closed = oldFree.filter { !old[$0].columns.isOpenLike }
+            for (oldIndex, newIndex) in keyPairs(olds: closed, { $0.fullKey }, { $0.fullKey }) {
+                pair(oldIndex, newIndex)
+            }
+        }
+
         /// A recurring task completed on another device: the old open task is now two lines, the done one with the
         /// same due date and the open one (directly above it) with a later date. The done one is the old task, the
         /// open one is new.
@@ -208,23 +218,32 @@ enum TaskIdentityMatcher {
                 !used.contains($0) && new[$0].isOpenLike && new[$0].text == columns.text
                     && new[$0].recurrence != nil && new[$0].due != nil && new[$0].due != columns.due
             }
-            return fits.first { lines[$0] == lines[done] - 1 } ?? fits.first
+            // Not a line that is still the same as another old task: that one is not a new occurrence.
+            let oldKeys = Set(oldFree.map { old[$0].columns.fullKey })
+            return fits.first { lines[$0] == lines[done] - 1 } ?? fits.first { !oldKeys.contains(new[$0].fullKey) }
+                ?? fits.first
         }
 
         /// Pairs old and new tasks with the same key, the k-th with the k-th in file order.
         mutating func pair(by oldKey: (TaskColumns) -> String, _ newKey: (TaskColumns) -> String) {
+            for (oldIndex, newIndex) in keyPairs(olds: oldFree, oldKey, newKey) { pair(oldIndex, newIndex) }
+        }
+
+        private func keyPairs(
+            olds: [Int], _ oldKey: (TaskColumns) -> String, _ newKey: (TaskColumns) -> String
+        ) -> [(Int, Int)] {
             var queues: [String: [Int]] = [:]
             for index in newFree { queues[newKey(new[index]), default: []].append(index) }
             var positions: [String: Int] = [:]
             var pairs: [(Int, Int)] = []
-            for oldIndex in oldFree {
+            for oldIndex in olds {
                 let key = oldKey(old[oldIndex].columns)
                 let position = positions[key, default: 0]
                 guard let queue = queues[key], position < queue.count else { continue }
                 positions[key] = position + 1
                 pairs.append((oldIndex, queue[position]))
             }
-            for (oldIndex, newIndex) in pairs { pair(oldIndex, newIndex) }
+            return pairs
         }
 
         /// The same line and a similar text: an edited task.

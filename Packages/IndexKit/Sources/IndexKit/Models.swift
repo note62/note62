@@ -12,7 +12,7 @@ public struct IndexedNote: Sendable, Hashable {
     public var title: String
     public var modified: Date
     public var size: Int
-    /// SHA-256 of the file content (hex).
+    /// SHA-256 of the text of the note as UTF-8 without a BOM (hex).
     public var hash: String
     /// The frontmatter as a JSON object (typed values, dates as written), nil without a frontmatter.
     public var frontmatterJSON: String?
