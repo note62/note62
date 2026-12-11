@@ -290,6 +290,29 @@ import VaultKit
         #expect(try setup.folder.text("Plans/Spring.md") == "# Spring\n")
     }
 
+    @Test func aProposalIsNotWrittenIntoAFolderExcludedMeanwhile() async throws {
+        let setup = try await setup(
+            [[editCall(path: "Personal/Garden.md")], [.text("Done.")]],
+            files: ["Personal/Garden.md": "# Garden\n\n- [ ] Buy seeds\n"])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Add a date"))
+        let (pending, _) = try #require(proposal(in: setup.panel))
+        // The settings change while nothing calls `applySettings()` (the panel is not on screen).
+        setup.settings.addExcludedFolder("Personal")
+        await setup.panel.approve(pending.id)
+        #expect(try setup.folder.text("Personal/Garden.md") == "# Garden\n\n- [ ] Buy seeds\n")
+    }
+
+    @Test func streamedTextIsShownInBatches() async throws {
+        let pieces = (0..<400).map { ScriptedAgentProvider.Step.text("w\($0) ") }
+        let setup = try await setup([pieces])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Long"))
+        let expected = (0..<400).map { "w\($0) " }.joined()
+        #expect(setup.panel.entries.last?.kind == .assistant(text: expected))
+        #expect(setup.panel.textUpdates < 40)
+    }
+
     // MARK: Context
 
     @Test func theChipsShowOnlyWhatTheAgentMaySee() async throws {

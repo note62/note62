@@ -119,6 +119,13 @@ public final class AgentPanelModel {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var cancelRequested = false
     @ObservationIgnored private var nextID = 0
+    /// Text that arrived and is not in `entries` yet: the answer is shown at most every `flushInterval`, not for
+    /// every piece the stream delivers (each change redraws the transcript).
+    @ObservationIgnored private var pendingText = ""
+    @ObservationIgnored private var flushTask: Task<Void, Never>?
+    /// How many times streamed text was written to `entries` (tests check that the pieces are batched).
+    @ObservationIgnored private(set) var textUpdates = 0
+    static let flushInterval: Duration = .milliseconds(60)
     /// What the user took off the chips (the note, or the text of the selection), until it changes.
     private var dismissedNote: String?
     private var dismissedSelection: AgentContext.Selection?
@@ -155,6 +162,7 @@ public final class AgentPanelModel {
     /// Cancels the running turn (the model is dropped with its window).
     public func shutdown() {
         generation += 1
+        discardPendingText()
         runTask?.cancel()
         isRunning = false
     }
@@ -251,6 +259,7 @@ public final class AgentPanelModel {
 
     private func resetConversation(notice: AgentNotice?) {
         generation += 1
+        discardPendingText()
         runTask?.cancel()
         runTask = nil
         isRunning = false
@@ -291,9 +300,12 @@ public final class AgentPanelModel {
                 guard turn == generation else { return }
                 handle(event)
             }
-            if cancelRequested, turn == generation { append(.notice(.cancelled)) }
+            guard turn == generation else { return }
+            flushText()
+            if cancelRequested { append(.notice(.cancelled)) }
         } catch {
             guard turn == generation else { return }
+            flushText()
             fail(error)
         }
         if turn == generation {
@@ -313,13 +325,20 @@ public final class AgentPanelModel {
     }
 
     private func handle(_ event: AgentEvent) {
-        switch event {
-        case .textDelta(let delta):
-            if let last = entries.indices.last, case .assistant(let text) = entries[last].kind {
-                entries[last].kind = .assistant(text: text + delta)
-            } else {
-                append(.assistant(text: delta))
+        if case .textDelta(let delta) = event {
+            pendingText += delta
+            if flushTask == nil {
+                flushTask = Task { [weak self] in
+                    try? await Task.sleep(for: Self.flushInterval)
+                    guard !Task.isCancelled else { return }
+                    self?.flushText()
+                }
             }
+            return
+        }
+        flushText()
+        switch event {
+        case .textDelta: break
         case .toolCallStarted(let name):
             append(.tool(name: name, isFinished: false, isError: false))
         case .toolCallFinished(let name, let isError):
@@ -336,12 +355,36 @@ public final class AgentPanelModel {
         case .usage(let total):
             usage = total
         case .finished(let reason):
-            switch reason {
-            case .maxTokens: append(.notice(.outputLimit))
-            case .refusal: append(.notice(.refusal))
-            default: break
-            }
+            noteFinish(reason)
         }
+    }
+
+    private func noteFinish(_ reason: StopReason) {
+        switch reason {
+        case .maxTokens: append(.notice(.outputLimit))
+        case .refusal: append(.notice(.refusal))
+        default: break
+        }
+    }
+
+    private func flushText() {
+        flushTask?.cancel()
+        flushTask = nil
+        guard !pendingText.isEmpty else { return }
+        let delta = pendingText
+        pendingText = ""
+        textUpdates += 1
+        if let last = entries.indices.last, case .assistant(let text) = entries[last].kind {
+            entries[last].kind = .assistant(text: text + delta)
+        } else {
+            append(.assistant(text: delta))
+        }
+    }
+
+    private func discardPendingText() {
+        flushTask?.cancel()
+        flushTask = nil
+        pendingText = ""
     }
 
     private func append(_ kind: AgentChatEntry.Kind) {
@@ -353,6 +396,9 @@ public final class AgentPanelModel {
 
     /// Approves a proposal: the note is written (atomically, and only if it is still what the proposal saw).
     public func approve(_ id: UUID) async {
+        // The excluded folders may have changed while the panel was not on screen (nothing watched the settings):
+        // a proposal of the old conversation must not be written into a folder that is excluded now.
+        applySettings()
         await resolve(id) { store in _ = try await store.approve(id: id) }
     }
 

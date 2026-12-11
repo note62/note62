@@ -22,7 +22,8 @@ struct AgentPanelView: View {
             }
             AgentComposer(model: model)
         }
-        .task {
+        .task(id: ObjectIdentifier(model)) {
+            // A new vault in the window brings a new model, so the loop starts again for it.
             // The editor does not report a changed selection, so the chips read it a few times a second.
             while !Task.isCancelled {
                 model.refreshContext()

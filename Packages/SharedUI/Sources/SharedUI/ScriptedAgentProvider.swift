@@ -1,7 +1,9 @@
+#if DEBUG
 import AgentKit
 import Foundation
 
-/// A provider that plays a script instead of calling a model: for tests, previews and screenshots. It never opens
+/// A provider that plays a script instead of calling a model: for tests, previews and screenshots (debug builds
+/// only, a release build does not contain it). It never opens
 /// a connection and never reads a key.
 ///
 /// Every request of the conversation takes the next scripted answer, so a script lists the answers of the model
@@ -106,3 +108,4 @@ extension ContentBlock {
         }
     }
 }
+#endif
