@@ -28,6 +28,12 @@ struct SettingsView: View {
         .frame(width: 520)
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(appearance.active(colorScheme, contrast).tint)
+        #if DEBUG
+        // Debug builds: `-N62SettingsTab agent` opens that pane (screenshots).
+        .onAppear {
+            if let name = UserDefaults.standard.string(forKey: "N62SettingsTab") { tab = name }
+        }
+        #endif
     }
 }
 

@@ -39,6 +39,7 @@ struct RootView: View {
         .task(id: model.session?.vault.rootURL) {
             appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
         }
+        .modifier(McpAttachment(model: model))
         // The Settings window shows the synchronization of the vault that was opened last.
         .onChange(of: model.session?.vault.id, initial: true) { old, _ in
             if let service = model.session?.sync {
@@ -169,5 +170,29 @@ struct RootView: View {
         }
         #endif
         await model.restoreLastVault()
+    }
+}
+
+/// The MCP server works on the vault (and its live index) of the window that was in front last (docs/08).
+private struct McpAttachment: ViewModifier {
+    let model: AppModel
+    @Environment(McpServerModel.self) private var mcp
+    @Environment(AgentSettingsModel.self) private var agentSettings
+    @Environment(\.controlActiveState) private var controlActiveState
+
+    func body(content: Content) -> some View {
+        content
+            .task {
+                mcp.follow(agentSettings)
+                mcp.startIfEnabled()
+            }
+            .onChange(of: model.session?.index.map(ObjectIdentifier.init), initial: true) {
+                // A background window whose index opens late must not take the server from the front one.
+                mcp.attach(session: model.session, owner: model, isForeground: controlActiveState == .key)
+            }
+            .onChange(of: controlActiveState) {
+                if controlActiveState == .key { mcp.attach(session: model.session, owner: model) }
+            }
+            .onDisappear { mcp.detach(owner: model) }
     }
 }

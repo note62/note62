@@ -1061,6 +1061,86 @@
         }
       }
     },
+    "Claude Code": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code"
+          }
+        }
+      }
+    },
+    "Claude Desktop": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Desktop"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Desktop"
+          }
+        }
+      }
+    },
+    "Client": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klient"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client"
+          }
+        }
+      }
+    },
+    "Client Configuration": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konfigurace pro klienta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client Configuration"
+          }
+        }
+      }
+    },
+    "Clients that use the old token stop working until you update their configuration.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klienti se starým tokenem přestanou fungovat, dokud neupravíte jejich konfiguraci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clients that use the old token stop working until you update their configuration."
+          }
+        }
+      }
+    },
     "Close": {
       "localizations": {
         "cs": {
@@ -1221,6 +1301,22 @@
         }
       }
     },
+    "Copied": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkopírováno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
+          }
+        }
+      }
+    },
     "Copy": {
       "localizations": {
         "cs": {
@@ -1233,6 +1329,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy"
+          }
+        }
+      }
+    },
+    "Copy Configuration": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopírovat konfiguraci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Configuration"
           }
         }
       }
@@ -1557,6 +1669,22 @@
         }
       }
     },
+    "Enable MCP Server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapnout server MCP"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable MCP Server"
+          }
+        }
+      }
+    },
     "Endpoint": {
       "localizations": {
         "cs": {
@@ -1845,6 +1973,38 @@
         }
       }
     },
+    "Generate": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generate"
+          }
+        }
+      }
+    },
+    "Generate a new token?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit nový token?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generate a new token?"
+          }
+        }
+      }
+    },
     "Go": {
       "localizations": {
         "cs": {
@@ -1937,6 +2097,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide Sidebar"
+          }
+        }
+      }
+    },
+    "Hide Token": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrýt token"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Token"
           }
         }
       }
@@ -2049,6 +2225,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Last Sync"
+          }
+        }
+      }
+    },
+    "Lets agents such as Claude Desktop and Claude Code read your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. It only reads: locked notes and folders excluded from agents are never returned.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenti jako Claude Desktop a Claude Code si přes MCP přečtou vaše poznámky. Server běží jen na tomto Macu (127.0.0.1) a každý požadavek potřebuje token. Jen čte: zamčené poznámky a složky vyloučené z agentů nikdy nevrací."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lets agents such as Claude Desktop and Claude Code read your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. It only reads: locked notes and folders excluded from agents are never returned."
           }
         }
       }
@@ -2453,6 +2645,22 @@
         }
       }
     },
+    "MCP Server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server MCP"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP Server"
+          }
+        }
+      }
+    },
     "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted.": {
       "localizations": {
         "cs": {
@@ -2689,6 +2897,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Tab"
+          }
+        }
+      }
+    },
+    "New Token…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový token…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Token…"
           }
         }
       }
@@ -3093,6 +3317,22 @@
         }
       }
     },
+    "No vault with an index is open.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není otevřený žádný vault s indexem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No vault with an index is open."
+          }
+        }
+      }
+    },
     "Not saved": {
       "localizations": {
         "cs": {
@@ -3493,6 +3733,38 @@
         }
       }
     },
+    "Paste it into claude_desktop_config.json (Settings › Developer › Edit Config). Claude Desktop starts MCP servers as commands, so this needs Node.js (npx) for the mcp-remote bridge.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložte ji do claude_desktop_config.json (Nastavení › Vývojář › Upravit konfiguraci). Claude Desktop spouští servery MCP jako příkazy, proto je potřeba Node.js (npx) pro most mcp-remote."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste it into claude_desktop_config.json (Settings › Developer › Edit Config). Claude Desktop starts MCP servers as commands, so this needs Node.js (npx) for the mcp-remote bridge."
+          }
+        }
+      }
+    },
+    "Paste it into the .mcp.json file of a project or into ~/.claude.json.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložte ji do souboru .mcp.json v projektu nebo do ~/.claude.json."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste it into the .mcp.json file of a project or into ~/.claude.json."
+          }
+        }
+      }
+    },
     "Path-style addressing": {
       "localizations": {
         "cs": {
@@ -3521,6 +3793,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pick a note in the sidebar."
+          }
+        }
+      }
+    },
+    "Port": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port"
           }
         }
       }
@@ -4357,6 +4645,22 @@
         }
       }
     },
+    "Served Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpřístupněný vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Served Vault"
+          }
+        }
+      }
+    },
     "Server": {
       "localizations": {
         "cs": {
@@ -4561,6 +4865,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Themes Folder"
+          }
+        }
+      }
+    },
+    "Show Token": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit token"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Token"
           }
         }
       }
@@ -5989,6 +6309,22 @@
         }
       }
     },
+    "The server cannot listen on port %lld: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nemůže naslouchat na portu %lld: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server cannot listen on port %lld: %@"
+          }
+        }
+      }
+    },
     "The server did not accept the credentials. Check the user name and password in Settings.": {
       "localizations": {
         "cs": {
@@ -6081,6 +6417,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The theme “%@” was not loaded."
+          }
+        }
+      }
+    },
+    "The token could not be stored in the Keychain: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token se nepodařilo uložit do Klíčenky: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token could not be stored in the Keychain: %@"
           }
         }
       }

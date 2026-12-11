@@ -9,6 +9,7 @@
 | **Mac přímá verze** | note62.com, notarizovaná (Developer ID) | ne (Hardened Runtime) | vše včetně lokálních CLI agentů přes stdio |
 
 - Sandbox (iOS, Mac App Store) potřebuje pro přímé API entitlement `com.apple.security.network.client` (viz [ADR 0004](adr/0004-sandbox-agent.md)); přímá verze bez sandboxu ho nepotřebuje. Klíč API je jen v Keychainu.
+- Sandbox v Macu navíc potřebuje `com.apple.security.network.server` pro lokální MCP server na `127.0.0.1` (viz [08](08-agent.md), „MCP server v aplikaci“); jen target macOS, iOS ho nemá. Přímá verze bez sandboxu ho nepotřebuje.
 - Jeden Xcode projekt, dva macOS targety, které se liší jen entitlements a příznakem `NOTE62_DIRECT` v kódu.
 - Přímá verze se aktualizuje přes Sparkle 2 (EdDSA podpis, appcast na note62.com).
 - CloudKit funguje v obou Mac verzích (stejný kontejner `iCloud.com.note62.app`, Developer ID aplikace může CloudKit používat s provisioning profilem – ověřit).
