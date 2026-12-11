@@ -78,6 +78,25 @@ private func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: Str
         #expect(recorder.saves.first?.reason == .autosave)
     }
 
+    @Test func aDirectWriteOfTheCurrentTextCancelsTheAutosave() async {
+        let (session, buffer, recorder, clock) = makeSession()
+        type(session, buffer, "!")
+        await waitForSleepers(clock, count: 2)
+        session.didWriteDirectly("hello!")
+        #expect(!session.isDirty)
+        #expect(session.baseline == "hello!")
+        clock.advance(by: .seconds(20))
+        await settle()
+        #expect(recorder.saves.isEmpty)
+    }
+
+    @Test func aDirectWriteOfOlderTextChangesNothing() {
+        let (session, buffer, _, _) = makeSession()
+        type(session, buffer, "!")
+        session.didWriteDirectly("hello")
+        #expect(session.isDirty)
+    }
+
     @Test func everyEditRestartsTheDelay() async {
         let (session, buffer, recorder, clock) = makeSession()
         type(session, buffer, "a")

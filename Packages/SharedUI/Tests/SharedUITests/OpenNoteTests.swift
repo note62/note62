@@ -60,6 +60,19 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(try onDisk(folder, "A.md") == "# A\n!\n")
     }
 
+    @Test func aFlushLeavesNoAutosaveThatCouldWriteOverTheFileAgain() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .milliseconds(40))
+        buffer.type("!", in: note)
+        note.flushNow()
+        #expect(!note.isDirty)
+        // Somebody else (a rename that rewrites links) changes the file; the editor must not write over it later.
+        try folder.write("A.md", "# A\nrewritten\n")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try onDisk(folder, "A.md") == "# A\nrewritten\n")
+    }
+
     @Test func closingAnUnchangedNoteLeavesTheFileAlone() throws {
         let folder = try TempFolder()
         try folder.write("A.md", "no newline")

@@ -125,6 +125,7 @@ public final class OpenNote {
             let written = try queue.sync { try writer(text) }
             recentWrites.append(written)
             status = .saved
+            editor.didWriteDirectly(text)
         } catch {
             status = .failed(NoteFailure(error).message)
         }

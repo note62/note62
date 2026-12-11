@@ -295,6 +295,17 @@ public final class EditorSession {
         requestSave(.flush)
     }
 
+    /// The app wrote `saved` to disk by itself, without a `SaveRequest` (the note is closing, or a rename is
+    /// about to rewrite the file): when that is the text of the editor, nothing is unsaved any more and no
+    /// autosave is left to write the text over what the app does to the file next.
+    public func didWriteDirectly(_ saved: String) {
+        guard saved == text else { return }
+        cancelTimers()
+        flushAfterSave = false
+        baseline = saved
+        setDirty(false)
+    }
+
     /// The app wrote `request` to disk.
     public func didSave(_ request: SaveRequest) {
         guard request.generation == generation else { return }
