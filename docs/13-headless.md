@@ -77,6 +77,8 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 - Proč `VEVENT` a ne `VTODO`: Apple Kalendář ani Google Kalendář `VTODO` z odebíraného kalendáře nezobrazí a Připomínky odběr `.ics` neumí. Varianta `tasks-vtodo.ics` s `VTODO` pro klienty, kteří to umí (Thunderbird, DAVx⁵ + Tasks.org) – volitelně.
 - Odběr je jen pro čtení. Obnovu řídí klient (Apple 5 min – 1 týden podle nastavení, Google cca 8–24 h, mimo naši kontrolu). `ETag` / `Last-Modified` pro levné dotazy.
 - Časové pásmo z konfigurace (`Europe/Prague`), `VTIMEZONE` v souboru.
+- Generátor je čistá funkce v `TasksKit` (`ICalExport.generate`, běží i na Linuxu): vstupem jsou úkoly s identitou od volajícího (`ICalTask`), konfigurace kanálu (`ICalConfiguration`: složka, tag, délka události, alarm, pásmo, hotové za N dní, `VEVENT` / `VTODO`) a čas `generatedAt`, který je `DTSTAMP`. Stejný vstup dává stejné bajty (řazení podle termínu a identity, CRLF, skládání na 75 oktetů po znacích UTF-8), takže ETag lze odvodit z obsahu. Pro stabilní ETag má `generatedAt` odpovídat poslední změně dat, ne aktuálnímu času.
+- Detaily generátoru: úkol bez termínu a zrušený úkol se nevypisují; hotový úkol s termínem a `done:` v posledních N dnech (včetně dneška) dostane v `VEVENT` předponu „✓“, ve `VTODO` `STATUS:COMPLETED`; připomínka (`VALARM`) jen u úkolů s časem; `VTIMEZONE` obsahuje konkrétní přechody letního času pro roky úkolů s časem (a rok před nimi), ne `RRULE`, protože Foundation poskytuje přechody a ne pravidla; bez `TZNAME`, aby byl výstup stejný na všech platformách.
 
 ## Ostatní
 
