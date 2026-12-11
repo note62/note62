@@ -22,6 +22,8 @@ public struct EditorConfiguration {
     public var verticalMargin: CGFloat?
     /// A fixed minimum height of a line in points; `nil` is the height of the font.
     public var lineHeight: CGFloat?
+    /// Shows the number of every logical line in a gutter left of the text (macOS).
+    public var showsLineNumbers: Bool
     /// Replaces the user's accent color of the theme.
     public var accent: RGBA?
     public var isEditable: Bool
@@ -33,7 +35,8 @@ public struct EditorConfiguration {
     public init(
         theme: Theme = .note62, fontSize: CGFloat? = nil, lineWidth: Int? = 72, accent: RGBA? = nil,
         isEditable: Bool = true, taskToggle: (@MainActor (NSString, Int) -> TextEdit?)? = nil,
-        horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil
+        horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil,
+        showsLineNumbers: Bool = false
     ) {
         self.theme = theme
         self.fontSize = fontSize
@@ -41,6 +44,7 @@ public struct EditorConfiguration {
         self.horizontalMargin = horizontalMargin
         self.verticalMargin = verticalMargin
         self.lineHeight = lineHeight
+        self.showsLineNumbers = showsLineNumbers
         self.accent = accent
         self.isEditable = isEditable
         self.taskToggle = taskToggle
@@ -91,6 +95,7 @@ final class EditorCore {
             newConfiguration.lineWidth != configuration.lineWidth
             || newConfiguration.horizontalMargin != configuration.horizontalMargin
             || newConfiguration.verticalMargin != configuration.verticalMargin
+            || newConfiguration.showsLineNumbers != configuration.showsLineNumbers
         configuration = newConfiguration
         appearance = newAppearance
         // A new line width only moves the insets; the view recomputes them in the same place as for a style.

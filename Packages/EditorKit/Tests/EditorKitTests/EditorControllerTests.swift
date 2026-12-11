@@ -29,6 +29,19 @@ private func makeController(
         #expect(controller.textView.isRichText == false)
     }
 
+    @Test func theGutterIsShownWhenTheConfigurationAsksForLineNumbers() {
+        var configuration = EditorConfiguration()
+        let (controller, _, _, _) = makeController("a\nb\nc\n", configuration: configuration)
+        #expect(!controller.scrollView.rulersVisible)
+        configuration.showsLineNumbers = true
+        controller.update(configuration: configuration, appearance: .light)
+        #expect(controller.scrollView.rulersVisible)
+        #expect(controller.scrollView.verticalRulerView is LineNumberRulerView)
+        configuration.showsLineNumbers = false
+        controller.update(configuration: configuration, appearance: .light)
+        #expect(!controller.scrollView.rulersVisible)
+    }
+
     @Test func enterContinuesAList() {
         let (controller, session, _, _) = makeController("- a")
         let handled = controller.textView(controller.textView, doCommandBy: #selector(NSResponder.insertNewline(_:)))

@@ -8,6 +8,7 @@ struct NoteDetailView: View {
     let session: VaultSession
     let mode: ViewMode
     let host: PreviewHost
+    @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,7 +53,8 @@ struct NoteDetailView: View {
                 // The text of the design (docs/09): 13.5 pt on 24 pt lines, 48 pt from the sides, 28 pt from the top.
                 EditorConfiguration(
                     theme: theme.theme, fontSize: 13.5, lineWidth: nil, accent: theme.accent,
-                    horizontalMargin: 48, verticalMargin: 28, lineHeight: 24)
+                    horizontalMargin: 48, verticalMargin: 28, lineHeight: 24,
+                    showsLineNumbers: lineNumbers)
             }
             .id(note.path)
         } else {

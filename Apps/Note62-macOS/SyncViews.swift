@@ -20,6 +20,7 @@ enum SettingsTab {
     static let sync = "sync"
     static let tasks = "tasks"
     static let agent = "agent"
+    static let editor = "editor"
 }
 
 // MARK: - Top bar
