@@ -16,7 +16,7 @@ extension ViewDefinition {
         case .table(let table):
             if !table.columns.isEmpty {
                 let columns = table.columns.map { column in
-                    Self.item(column.name) + (column.type.map { ":" + $0.rawValue } ?? "")
+                    Self.item(column.name, extraSpecials: [":"]) + (column.type.map { ":" + $0.rawValue } ?? "")
                 }
                 lines.append("columns: [" + columns.joined(separator: ", ") + "]")
             }
@@ -24,7 +24,7 @@ extension ViewDefinition {
             if !table.totals.isEmpty {
                 lines.append(
                     "totals: "
-                        + table.totals.map { Self.item($0.column) + " " + $0.operation.rawValue }
+                        + table.totals.map { Self.name($0.column) + " " + $0.operation.rawValue }
                         .joined(separator: ", "))
             }
         case .kanban(let kanban):
@@ -48,12 +48,21 @@ extension ViewDefinition {
     public var fencedBlock: String { "```view\n" + blockText + "\n```" }
 
     /// An item of a list, in quotes when it would otherwise be read differently.
-    private static func item(_ text: String) -> String {
+    /// The name of a column or property where it is followed by something (`sort`, `group`, `totals`, `filter`): it
+    /// is quoted also when it has spaces or operator characters.
+    private static func name(_ text: String) -> String {
+        item(text, extraSpecials: [" ", "\t", "=", "!", "<", ">"])
+    }
+
+    private static func item(_ text: String) -> String { item(text, extraSpecials: []) }
+
+    private static func item(_ text: String, extraSpecials: [Character]) -> String {
         let needsQuotes =
             text.isEmpty || text.first == "\"" || text.first == "'" || text.first == "["
             || text.first?.isWhitespace == true
             || text.last?.isWhitespace == true || text.contains(",") || text.contains("]")
-            || text.contains("\"") || text.first == "#"
+            || text.contains("\"") || text.contains("'") || text.first == "#"
+            || extraSpecials.contains(where: text.contains)
         return needsQuotes ? quote(text) : text
     }
 
@@ -62,7 +71,7 @@ extension ViewDefinition {
     }
 
     private static func render(_ sort: ViewSort) -> String {
-        item(sort.column) + (sort.direction == .descending ? " desc" : "")
+        name(sort.column) + (sort.direction == .descending ? " desc" : "")
     }
 
     private static func render(_ filter: ViewFilter) -> String {
@@ -74,7 +83,7 @@ extension ViewDefinition {
                 || lowered.contains(" a zároveň ")
             return needsQuotes ? quote(text) : text
         }
-        let field = filter.field
+        let field = name(filter.field)
         switch filter.condition {
         case .equals(let value): return "\(field) = \(operand(value))"
         case .notEquals(let value): return "\(field) != \(operand(value))"
