@@ -420,8 +420,7 @@ private final class Harness {
         harness.service.attach(harness.session)
         let reply = try await response(harness, .open, text: "call")
         harness.center.onResponse?(reply)
-        for _ in 0..<100 where harness.session.selection != "A.md" { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(harness.session.selection == "A.md")
+        #expect(await eventually { harness.session.selection == "A.md" })
     }
 
     @Test func aResponseBeforeTheVaultIsOpenWaitsForIt() async throws {
@@ -431,7 +430,7 @@ private final class Harness {
         harness.center.onResponse?(reply)
         #expect(try harness.read("A.md") == "- [ ] call @2026-12-11 14:30\n")
         harness.service.attach(harness.session)
-        for _ in 0..<100 where try harness.read("A.md").contains("[ ]") { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(await eventually { (try? harness.read("A.md"))?.contains("[ ]") == false })
         #expect(try harness.read("A.md") == "- [x] call @2026-12-11 14:30 done:2026-12-11\n")
     }
 
@@ -455,8 +454,7 @@ private final class Harness {
                 kind: .open, vaultID: vault.id, taskID: "x", notePath: "A.md", line: 0,
                 source: "- [ ] call @2026-12-11 14:30"))
         await session.start()
-        for _ in 0..<200 where session.selection != "A.md" { try await Task.sleep(for: .milliseconds(30)) }
-        #expect(session.selection == "A.md")
+        #expect(await eventually { session.selection == "A.md" })
     }
 
     @Test func aStaleNotificationDoesNotChangeAnotherTaskWithTheSameText() async throws {
