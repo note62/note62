@@ -102,4 +102,18 @@ import Testing
         #expect(throws: SavedViewError.self) { _ = try store.list() }
         #expect(try FileManager.default.contentsOfDirectory(atPath: target.path).isEmpty)
     }
+
+    @Test func savingNeverOverwritesAViewOfANewerFormat() throws {
+        let env = try TestVault(copyingFixture: false)
+        let store = SavedViewStore(vault: env.vault)
+        try store.save(SavedView(name: "Projekty", definition: definition))
+        let newer = "{\"formatVersion\": 2, \"name\": \"Projekty\", \"future\": [1, 2]}\n"
+        try env.write(".note62/views/Projekty.json", newer)
+        #expect(throws: SavedViewError.self) { try store.save(SavedView(name: "Projekty", definition: definition)) }
+        #expect(try env.read(".note62/views/Projekty.json") == newer)
+        // A view of the current format is replaced as before.
+        try env.write(".note62/views/Jiný.json", "{\"formatVersion\": 1}")
+        try store.save(SavedView(name: "Jiný", definition: definition))
+        #expect(try store.load(name: "Jiný").formatVersion == 1)
+    }
 }

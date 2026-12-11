@@ -88,6 +88,12 @@ public struct SavedViewStore: Sendable {
         let url = try fileURL(view.name)
         try checkFolder(create: true)
         try checkNotLink(url)
+        // Never overwrite what a newer version of the app wrote.
+        let existing = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(FormatHeader.self, from: $0) }
+        if let existing, existing.formatVersion > SavedView.formatVersion {
+            throw SavedViewError.unreadable(
+                name: view.name, reason: "format version \(existing.formatVersion) is newer")
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         var data = try encoder.encode(view)
@@ -102,6 +108,8 @@ public struct SavedViewStore: Sendable {
         try checkNotLink(url)
         try FileManager.default.removeItem(at: url)
     }
+
+    private struct FormatHeader: Decodable { var formatVersion: Int }
 
     // MARK: Paths
 
