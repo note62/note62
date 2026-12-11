@@ -55,13 +55,8 @@ extension DefinitionReader {
     }
 
     private static func parseCondition(_ scalars: [Unicode.Scalar], column: Int) throws -> ViewFilter {
-        var position = 0
-        let operatorStarts = Set<Unicode.Scalar>(["=", "!", "<", ">"])
-        while position < scalars.count, !isWhitespace(scalars[position]), !operatorStarts.contains(scalars[position]) {
-            position += 1
-        }
-        guard position > 0 else { throw Failure(column: column, reason: "expected a property name") }
-        let field = String(String.UnicodeScalarView(scalars[0..<position]))
+        let (field, start) = try fieldName(scalars, column: column)
+        var position = start
         while position < scalars.count, isWhitespace(scalars[position]) { position += 1 }
         guard position < scalars.count else { throw Failure(column: column + position, reason: "expected an operator") }
         let operatorColumn = column + position
@@ -90,6 +85,28 @@ extension DefinitionReader {
             }
         }
         return ViewFilter(field: field, condition: condition)
+    }
+
+    /// The property name at the start of a condition, in quotes or up to a space or an operator, and where it ends.
+    private static func fieldName(_ scalars: [Unicode.Scalar], column: Int) throws -> (String, Int) {
+        let operatorStarts = Set<Unicode.Scalar>(["=", "!", "<", ">"])
+        if let quote = scalars.first, quote == "\"" || quote == "'" {
+            var end = 1
+            while end < scalars.count, scalars[end] != quote {
+                if quote == "\"", scalars[end] == "\\" { end += 1 }
+                end += 1
+            }
+            guard end < scalars.count else { throw Failure(column: column, reason: "unterminated quote") }
+            let field = try unquote(String(String.UnicodeScalarView(scalars[0...end])), column: column)
+            guard !field.isEmpty else { throw Failure(column: column, reason: "expected a property name") }
+            return (field, end + 1)
+        }
+        var position = 0
+        while position < scalars.count, !isWhitespace(scalars[position]), !operatorStarts.contains(scalars[position]) {
+            position += 1
+        }
+        guard position > 0 else { throw Failure(column: column, reason: "expected a property name") }
+        return (String(String.UnicodeScalarView(scalars[0..<position])), position)
     }
 
     private static func wordCondition(_ rest: [Unicode.Scalar], column: Int) throws -> FilterCondition {

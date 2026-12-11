@@ -185,7 +185,7 @@ struct DefinitionReader {
         }
         var sort: [ViewSort] = []
         if let entry = single("sort") {
-            sort = try value(entry) { try Self.items(entry).map { try Self.parseSort($0) } }
+            sort = try value(entry) { try Self.items(entry, unquoting: false).map { try Self.parseSort($0) } }
         }
         var limit: Int?
         if let entry = single("limit") {
@@ -224,13 +224,13 @@ struct DefinitionReader {
         }
         if let entry = entries.first(where: { $0.key == "group" }) {
             layout.group = try value(entry) {
-                let items = try Self.items(entry)
+                let items = try Self.items(entry, unquoting: false)
                 guard items.count == 1 else { throw Failure(column: entry.valueColumn, reason: "expected one column") }
                 return try Self.parseSort(items[0])
             }
         }
         if let entry = entries.first(where: { $0.key == "totals" }) {
-            layout.totals = try value(entry) { try Self.items(entry).map { try Self.parseTotal($0) } }
+            layout.totals = try value(entry) { try Self.items(entry, unquoting: false).map { try Self.parseTotal($0) } }
         }
         return layout
     }
@@ -249,7 +249,9 @@ struct DefinitionReader {
         if let entry = single("lanes") {
             lanes = try value(entry) {
                 let parsed = try Self.items(entry).map(\.text)
-                guard Set(parsed).count == parsed.count else {
+                // Lanes are matched without regard to case and normalization, so they must differ that way.
+                let keys = parsed.map { $0.precomposedStringWithCanonicalMapping.lowercased() }
+                guard Set(keys).count == keys.count else {
                     throw Failure(column: entry.valueColumn, reason: "duplicate lane")
                 }
                 return parsed
@@ -413,14 +415,35 @@ struct DefinitionReader {
         return source
     }
 
+    /// A name at the start of `text`, in quotes or up to the first whitespace, and the rest of the text.
+    static func leadingName(_ text: String, column: Int) throws -> (name: String, rest: String) {
+        let scalars = Array(text.unicodeScalars)
+        guard let quote = scalars.first, quote == "\"" || quote == "'" else {
+            let end = scalars.firstIndex(where: { $0.properties.isWhitespace }) ?? scalars.count
+            return (
+                String(String.UnicodeScalarView(scalars[..<end])),
+                String(String.UnicodeScalarView(scalars[end...]))
+            )
+        }
+        var end = 1
+        while end < scalars.count, scalars[end] != quote {
+            if quote == "\"", scalars[end] == "\\" { end += 1 }
+            end += 1
+        }
+        guard end < scalars.count else { throw Failure(column: column, reason: "unterminated quote") }
+        let quoted = String(String.UnicodeScalarView(scalars[0...end]))
+        return (try unquote(quoted, column: column), String(String.UnicodeScalarView(scalars[(end + 1)...])))
+    }
+
     static func parseSort(_ item: ValueItem) throws -> ViewSort {
-        let words = item.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        guard let name = words.first, words.count <= 2 else {
+        let (name, rest) = try leadingName(item.text, column: item.column)
+        let words = rest.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !name.isEmpty, words.count <= 1 else {
             throw Failure(column: item.column, reason: "expected `column [asc|desc]`")
         }
         var direction = SortDirection.ascending
-        if words.count == 2 {
-            guard let parsed = SortDirection(rawValue: words[1].lowercased()) else {
+        if let word = words.first {
+            guard let parsed = SortDirection(rawValue: word.lowercased()) else {
                 throw Failure(column: item.column, reason: "expected asc or desc")
             }
             direction = parsed
@@ -463,11 +486,12 @@ struct DefinitionReader {
     }
 
     static func parseTotal(_ item: ValueItem) throws -> ViewTotal {
-        let words = item.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        guard words.count == 2, let operation = TotalOperation(rawValue: words[1].lowercased()) else {
+        let (name, rest) = try leadingName(item.text, column: item.column)
+        let words = rest.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !name.isEmpty, words.count == 1, let operation = TotalOperation(rawValue: words[0].lowercased()) else {
             throw Failure(column: item.column, reason: "expected `column sum|avg|count`")
         }
-        return ViewTotal(column: words[0], operation: operation)
+        return ViewTotal(column: name, operation: operation)
     }
 }
 
