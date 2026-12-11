@@ -94,7 +94,7 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 
 | Případ | Pravidlo |
 | --- | --- |
-| Vzdálenost při rozlišení odkazu | kandidáti se řadí podle délky společného prefixu cesty (počet společných složek) s odkazující poznámkou – delší = bližší. Dva kandidáti se stejnou délkou = **nejednoznačný odkaz** |
+| Vzdálenost při rozlišení odkazu | kandidáti se řadí podle vzdálenosti složek od odkazující poznámky: počet kroků nahoru ke společnému předkovi plus počet kroků dolů ke kandidátovi – menší = bližší (z `A/Main` vyhraje `A/Local` nad `A/Deep/Local`). Dva kandidáti se stejnou vzdáleností = **nejednoznačný odkaz** |
 | Velikost písmen v odkazech | rozlišení nerozlišuje velká a malá písmena; přesná shoda velikosti má přednost. Názvy se porovnávají po normalizaci Unicode NFC |
 | `[[ Název ]]` | mezery kolem názvu (i kolem `\|` a `#`) se ignorují |
 | `[[Poznámka.md]]` | přípona `.md` se ignoruje, odkaz vede na poznámku |
@@ -105,4 +105,9 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 | Callout neznámého typu | vykreslí se jako `note`, typ se zobrazí v nadpisu |
 | Aliasy calloutů | `abstract`, `summary`, `tldr`, `todo` → `info`; `hint` → `tip`; `check`, `done` → `success`; `help`, `faq` → `question`; `caution`, `attention` → `warning`; `error`, `fail`, `failure`, `missing` → `danger`; `cite` → `quote` |
 | Odkazy, tagy, úkoly v kódu a v komentáři `%% %%` | nejsou to odkazy, tagy ani úkoly (neindexují se) |
+| Rozměr a stránka u embedu | `![[a.png\|300]]` je šířka v px, `![[a.png\|300x200]]` šířka a výška; rozměr je poslední část za `\|`, text před ním je alt (`![[a.png\|popis\|300]]`). Rozměr platí jen u obrázků a PDF (podle přípony cíle); u poznámky, zvuku, videa a u běžného odkazu (`[[A\|300]]`) je to text. `#page=N` (N ≥ 1, i `#page=2&zoom=50`) je stránka jen u cíle s příponou `.pdf` (i v `[text](a.pdf#page=2)`); u poznámky (`[[Poznámka#page=3]]`) je to název nadpisu |
+| Neplatný frontmatter | frontmatter je jen na úplném začátku (za volitelným BOM), uzavřený `---` nebo `...` bez odsazení; neuzavřený je obyčejný text. Neplatný YAML (včetně opakovaného klíče, tabulátoru a jiného než slovníku) = chyba s řádkem a sloupcem, poznámka se zobrazí a indexuje s prázdnými vlastnostmi, tělo se zpracuje normálně. Hodnoty jsou typované (text, číslo, ano/ne, datum, seznam, slovník); klíč je text tak, jak je zapsaný |
+| `tags` ve frontmatteru | seznam nebo řetězec oddělený čárkami či mezerami; `#` na začátku se ignoruje, zapisují se v NFC a musí začínat písmenem jako tagy v textu. `aliases` je seznam, nebo jeden alias |
+| Blokové ID `^id` | jen na konci odstavce, položky seznamu nebo řádku citace; `id` tvoří písmena, číslice a `-`. Jinde (uprostřed věty, v kódu, v komentáři, v odkazu) to je obyčejný text |
+| Vnořené callouty | callout začíná citací `> [!typ]`; vnořený callout (`> > [!tip]`) je samostatný a končí s řádky, které mají aspoň tolik `>` |
 

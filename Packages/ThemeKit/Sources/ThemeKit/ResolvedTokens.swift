@@ -1,0 +1,97 @@
+import Foundation
+
+/// The fonts of a theme. A name is a family name or one of the keywords `system` (the UI font), `system-mono`
+/// and `system-serif`.
+public struct ThemeFonts: Sendable, Equatable {
+    public var ui: String
+    public var editor: String
+    public var preview: String
+
+    public init(ui: String, editor: String, preview: String) {
+        self.ui = ui
+        self.editor = editor
+        self.preview = preview
+    }
+}
+
+/// All colors of one appearance of a theme, with every reference followed and every mix computed. Complete: there
+/// is a color for every `ColorToken`.
+public struct ResolvedTokens: Sendable, Equatable {
+    public let appearance: Appearance
+    private let colors: [ColorToken: RGBA]
+    /// Whether highlighted text (`==text==`) is bold (`highlight.bold`).
+    public let highlightBold: Bool
+
+    init(appearance: Appearance, colors: [ColorToken: RGBA], highlightBold: Bool) {
+        self.appearance = appearance
+        self.colors = colors
+        self.highlightBold = highlightBold
+    }
+
+    /// The color of a token.
+    public subscript(token: ColorToken) -> RGBA {
+        // Complete by construction (the resolver reports a missing token as an error); the fallback is never used.
+        colors[token] ?? .black
+    }
+
+    /// Every token with its color, in the stable order of `ColorToken.allCases`.
+    public var all: [(token: ColorToken, color: RGBA)] {
+        ColorToken.allCases.map { ($0, self[$0]) }
+    }
+}
+
+/// A pair of tokens whose contrast is checked: text (`foreground`) on `background`.
+public struct ContrastPair: Sendable, Hashable {
+    public var foreground: ColorToken
+    public var background: ColorToken
+    /// The minimum ratio: 4.5 for text, 3 for large text and interface elements.
+    public var minimum: Double
+
+    public init(_ foreground: ColorToken, on background: ColorToken, minimum: Double = Contrast.aaNormalText) {
+        self.foreground = foreground
+        self.background = background
+        self.minimum = minimum
+    }
+
+    /// The pairs that a theme should keep readable: text on the window, sidebar and selection, the chips, code
+    /// and every color of the syntax highlighting on the window background.
+    public static let standard: [ContrastPair] =
+        [
+            ContrastPair(.text, on: .background), ContrastPair(.text, on: .chrome),
+            ContrastPair(.text, on: .selection), ContrastPair(.textMuted, on: .background),
+            ContrastPair(.textMuted, on: .chrome), ContrastPair(.heading, on: .background),
+            ContrastPair(.accent, on: .background), ContrastPair(.tagFG, on: .tagBG),
+            ContrastPair(.dateFG, on: .dateBG), ContrastPair(.badgeFG, on: .badgeBG),
+            ContrastPair(.highlightFG, on: .highlightBG), ContrastPair(.syntaxCode, on: .codeBG),
+            ContrastPair(.syntaxCodeLanguage, on: .codeBG), ContrastPair(.cursor, on: .background, minimum: 3),
+            ContrastPair(.quoteBar, on: .background, minimum: 3),
+        ]
+        + [
+            ColorToken.syntaxMarker, .syntaxEmphasis, .syntaxStrong, .syntaxStrikethrough, .syntaxLink,
+            .syntaxLinkTarget, .syntaxQuote, .syntaxCallout, .syntaxMath, .syntaxComment, .syntaxFrontmatter,
+            .syntaxFrontmatterKey, .syntaxPriority, .syntaxBlockId,
+        ].map { ContrastPair($0, on: .background) }
+}
+
+/// The measured contrast of a `ContrastPair`.
+public struct ContrastResult: Sendable, Equatable {
+    public var pair: ContrastPair
+    public var ratio: Double
+    /// Whether `ratio` reaches `pair.minimum`.
+    public var passes: Bool { ratio >= pair.minimum }
+}
+
+extension ResolvedTokens {
+    /// The contrast of a pair. A translucent background (a chip, a selection) is painted over the `background`
+    /// token first, then the foreground over that.
+    public func contrast(of pair: ContrastPair) -> ContrastResult {
+        let ratio = Contrast.ratio(
+            foreground: self[pair.foreground], background: self[pair.background], over: self[.background])
+        return ContrastResult(pair: pair, ratio: ratio)
+    }
+
+    /// The contrast of every pair of `pairs` (default `ContrastPair.standard`), in the order of `pairs`.
+    public func contrastReport(_ pairs: [ContrastPair] = ContrastPair.standard) -> [ContrastResult] {
+        pairs.map { contrast(of: $0) }
+    }
+}

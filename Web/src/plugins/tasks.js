@@ -1,0 +1,113 @@
+// Tasks (docs/07): list items starting with `[ ] [@] [x] [-]` become clickable circles.
+// The circle is a <button>; a click is sent to Swift together with the source line (data-line
+// of the list item), Swift edits the file and the preview re-renders. Tokens (date, priority,
+// repeat, done) are highlighted as chips; the grammar follows docs/07 (edge cases covered by tests).
+
+import { own } from "../util.js";
+import { tokenRegExp } from "../task-grammar.js";
+
+const STATES = { " ": "open", "@": "progress", x: "done", X: "done", "-": "cancelled" };
+
+// token boundaries live in task-grammar.json, shared with the Swift side (TaskEditing)
+const DATE = tokenRegExp("date");
+const PRIORITY = tokenRegExp("priority");
+const REPEAT = tokenRegExp("repeat");
+const DONE = tokenRegExp("done");
+const TASK_STATE = tokenRegExp("taskState", "^");
+
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Splits text into [{text}|{html}] pieces; only the first date counts, further ones stay text. */
+export function decorateTaskText(text, state = { dateSeen: false }) {
+  const pieces = [];
+  let rest = text;
+  for (;;) {
+    let best = null;
+    for (const [kind, re] of [["date", DATE], ["priority", PRIORITY], ["repeat", REPEAT], ["done", DONE]]) {
+      if (kind === "date" && state.dateSeen) continue;
+      const m = re.exec(rest);
+      if (m && (!best || m.index < best.m.index)) best = { kind, m };
+    }
+    if (!best) break;
+    const { kind, m } = best;
+    if (m.index > 0) pieces.push({ text: rest.slice(0, m.index) });
+    if (kind === "date") {
+      state.dateSeen = true;
+      const time = m[2] ? " " + (m[2].length === 4 ? "0" + m[2] : m[2]) : "";
+      pieces.push({ html: `<span class="chip chip-date" data-date="${m[1]}">${m[1]}${time}</span>` });
+    } else if (kind === "priority") {
+      pieces.push({ html: `<span class="chip chip-priority p${m[1].length}">${m[1]}</span>` });
+    } else if (kind === "repeat") {
+      pieces.push({ html: `<span class="chip chip-repeat">${esc(m[0])}</span>` });
+    } else {
+      pieces.push({ html: `<span class="chip chip-done">${m[1]}</span>` });
+    }
+    rest = rest.slice(m.index + m[0].length);
+  }
+  if (rest) pieces.push({ text: rest });
+  return pieces;
+}
+
+export default function tasksPlugin(md) {
+  md.core.ruler.push("note62_tasks", (state) => {
+    const t = state.tokens;
+    const labels = (state.env && state.env.labels) || {};
+    for (let i = 0; i < t.length; i++) {
+      if (t[i].type !== "list_item_open") continue;
+      // first inline of the item (tight: paragraph is hidden but present)
+      let j = i + 1;
+      if (!t[j] || t[j].type !== "paragraph_open") continue;
+      const inl = t[j + 1];
+      if (!inl || inl.type !== "inline" || !inl.children || !inl.children.length) continue;
+      const first = inl.children[0];
+      const m = first.type === "text" ? TASK_STATE.exec(first.content) : null;
+      if (!m) continue;
+      const state_ = STATES[m[1]];
+      t[i].attrJoin("class", `task task-${state_}`);
+      t[i].attrSet("data-task", state_);
+
+      first.content = first.content.slice(m[0].length).replace(/^ +/, "");
+      const label = own(labels, "task." + state_) || state_;
+      const button = new state.Token("html_inline", "", 0);
+      button.content = `<button type="button" class="task-circle" data-state="${state_}" aria-label="${esc(label)}"></button>`;
+
+      // highlight tokens in plain text children (never in code / links)
+      const out = [button];
+      const seen = { dateSeen: false }; // "first date wins" holds for the whole task, across **bold**, links, ...
+      for (const child of inl.children) {
+        if (child.type !== "text") {
+          out.push(child);
+          continue;
+        }
+        for (const piece of decorateTaskText(child.content, seen)) {
+          const tok = new state.Token(piece.html ? "html_inline" : "text", "", 0);
+          tok.content = piece.html || piece.text;
+          out.push(tok);
+        }
+      }
+      inl.children = out;
+    }
+  });
+
+  // ```tasks blocks: rendered from data supplied by Swift (env.taskViews[view]); placeholder otherwise
+  md.renderer.rules.note62_tasks_block = (tokens, idx, _o, env) => {
+    const tok = tokens[idx];
+    const view = (/^\s*view:\s*([\w-]+)/m.exec(tok.content) || [])[1] || "";
+    const labels = (env && env.labels) || {};
+    const items = own(env && env.taskViews, view);
+    let body;
+    if (Array.isArray(items)) {
+      body = items.length
+        ? `<ul class="tasks-view">` + items.map((it) => `<li class="task task-${esc(it.state || "open")}"><span class="task-circle" data-state="${esc(it.state || "open")}"></span>${esc(it.text)}</li>`).join("") + `</ul>`
+        : `<p class="tasks-empty">${esc(own(labels, "tasksEmpty") || "No tasks")}</p>`;
+    } else {
+      body = `<p class="tasks-empty">${esc(own(labels, "tasksPlaceholder") || "Task view")}: <code>${esc(view || tok.content.trim())}</code></p>`;
+    }
+    return `<div class="tasks-block" data-view="${esc(view)}"${lineAttrs(tok)}>${body}</div>\n`;
+  };
+}
+
+function lineAttrs(tok) {
+  const a = tok.attrGet("data-line");
+  return a === null ? "" : ` data-line="${a}" data-line-end="${tok.attrGet("data-line-end")}"`;
+}

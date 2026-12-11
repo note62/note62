@@ -1,0 +1,2 @@
+install: folder ~/Library/Application Scripts/com.note62.proto.sandbox.on, startAccessing -> true
+install: wrote ~/Library/Application Scripts/com.note62.proto.sandbox.on/n62-run

@@ -1,0 +1,132 @@
+import Foundation
+import Testing
+
+@testable import ThemeKit
+
+// MARK: - Snapshots of the built-in themes
+
+/// Compares `actual` with `Snapshots/<name>.css`. Run with `UPDATE_SNAPSHOTS=1` to rewrite the files.
+private func expectSnapshot(_ actual: String, named name: String) throws {
+    if ProcessInfo.processInfo.environment["UPDATE_SNAPSHOTS"] == "1" {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Snapshots/\(name).css")
+        try actual.write(to: source, atomically: true, encoding: .utf8)
+        return
+    }
+    let url = try #require(
+        Bundle.module.url(forResource: name, withExtension: "css", subdirectory: "Snapshots"),
+        "missing snapshot \(name)")
+    let expected = try String(contentsOf: url, encoding: .utf8)
+    #expect(actual == expected, "snapshot \(name) differs (UPDATE_SNAPSHOTS=1 rewrites it)")
+}
+
+@Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
+    let theme = try #require(Theme.builtIn.first { $0.id == id })
+    let css = try #require(ThemeCSS.render(theme, appearance: appearance))
+    try expectSnapshot(css, named: "\(id).\(appearance.rawValue)")
+}
+
+@Test func cssIsDeterministic() {
+    let first = ThemeCSS.render(Theme.note62, appearance: .dark)
+    for _ in 0..<5 { #expect(ThemeCSS.render(Theme.note62, appearance: .dark) == first) }
+}
+
+@Test func cssHasAVariableForEveryTokenInOrder() throws {
+    let css = try #require(ThemeCSS.render(Theme.note62, appearance: .light))
+    var lastIndex = css.startIndex
+    for token in ColorToken.allCases {
+        let range = try #require(css.range(of: "  \(token.cssName): "), "\(token)")
+        #expect(range.lowerBound > lastIndex || token == .accent)
+        lastIndex = range.lowerBound
+    }
+    #expect(css.hasPrefix(":root {\n  color-scheme: light;\n"))
+    #expect(css.hasSuffix("}\n"))
+}
+
+@Test func cssNamesAreKebabCase() {
+    #expect(ColorToken.textMuted.cssName == "--n62-text-muted")
+    #expect(ColorToken.tagFG.cssName == "--n62-tag-fg")
+    #expect(ColorToken.syntaxLinkTarget.cssName == "--n62-syntax-link-target")
+    #expect(ColorToken.syntaxBlockId.cssName == "--n62-syntax-block-id")
+    #expect(Set(ColorToken.allCases.map(\.cssName)).count == ColorToken.allCases.count)
+}
+
+@Test func cssForUnsupportedAppearanceIsNil() throws {
+    let lightOnly = try Theme(json: themeJSON(appearances: "[\"light\"]"))
+    #expect(ThemeCSS.render(lightOnly, appearance: .dark) == nil)
+    #expect(ThemeCSS.render(lightOnly, appearance: .light) != nil)
+}
+
+@Test func cssAppliesAccentAndOptions() throws {
+    let css = try #require(
+        ThemeCSS.render(
+            Theme.note62, appearance: .light, accent: RGBA(hex: "#FF8800"),
+            options: ["tintedChrome": .bool(false), "chromeAmount": .number(0.125), "headingRule": .string("bad")]))
+    #expect(css.contains("  --n62-accent: #FF8800;\n"))
+    #expect(css.contains("  --n62-heading: #FF8800;\n"))
+    #expect(css.contains("  --n62-opt-tinted-chrome: 0;\n"))
+    #expect(css.contains("  --n62-opt-chrome-amount: 0.125;\n"))
+    #expect(css.contains("  --n62-opt-heading-rule: 1;\n"))  // wrong type: the default
+    #expect(!css.contains("dim-folders"))
+}
+
+@Test func translucentColorsUseRgba() throws {
+    let css = try #require(ThemeCSS.render(Theme.note62, appearance: .light))
+    #expect(css.contains("  --n62-tag-bg: rgba(31, 111, 235, 0.15);\n"))
+}
+
+@Test func selectorIsSanitized() throws {
+    let custom = try #require(ThemeCSS.render(Theme.note62, appearance: .light, selector: "[data-n62=\"x\"] .a"))
+    #expect(custom.hasPrefix("[data-n62=\"x\"] .a {\n"))
+    for bad in ["", "a { b: c }", "a; b", "a</style>", "a\nb", "/* x */", "a\\b"] {
+        let css = try #require(ThemeCSS.render(Theme.note62, appearance: .light, selector: bad))
+        #expect(css.hasPrefix(":root {\n"), "\(bad)")
+    }
+}
+
+// MARK: - Formatting and escaping
+
+@Test func numbersAreFormattedWithoutLocale() {
+    #expect(ThemeCSS.formatNumber(0.15) == "0.15")
+    #expect(ThemeCSS.formatNumber(700) == "700")
+    #expect(ThemeCSS.formatNumber(-0.5) == "-0.5")
+    #expect(ThemeCSS.formatNumber(1.0 / 3.0) == "0.3333")
+    #expect(ThemeCSS.formatNumber(0.00004) == "0")
+    #expect(ThemeCSS.formatNumber(-0.00004) == "0")
+    #expect(ThemeCSS.formatNumber(0.0001) == "0.0001")
+    #expect(ThemeCSS.formatNumber(12.5) == "12.5")
+    #expect(ThemeCSS.formatNumber(.nan) == "0")
+    #expect(ThemeCSS.formatNumber(.infinity) == "0")
+    #expect(ThemeCSS.formatNumber(1e300) == "1000000000000")
+}
+
+@Test func stringsAreEscaped() {
+    #expect(ThemeCSS.quotedString("Inter") == "\"Inter\"")
+    #expect(ThemeCSS.quotedString("a\"b\\c") == "\"a\\\"b\\\\c\"")
+    #expect(ThemeCSS.quotedString("</style><script>") == "\"\\3c /style\\3e \\3c script\\3e \"")
+    #expect(ThemeCSS.quotedString("a\nb") == "\"a\\a b\"")
+    #expect(ThemeCSS.quotedString("Štěpánek") == "\"Štěpánek\"")
+    #expect(ThemeCSS.quotedString("a;}b{") == "\"a;}b{\"")
+}
+
+@Test func fontsAreEmittedAsSafeStacks() throws {
+    let theme = try Theme(
+        json: themeJSON(
+            extra: ##""fonts": {"ui": "Evil\"; } body { x: y", "editor": "JetBrains Mono", "preview": "system-serif"}"##
+        ))
+    let css = try #require(ThemeCSS.render(theme, appearance: .light))
+    #expect(css.contains("  --n62-font-ui: \"Evil\\\"; } body { x: y\", sans-serif;\n"))
+    #expect(css.contains("  --n62-font-editor: \"JetBrains Mono\", monospace;\n"))
+    #expect(css.contains("  --n62-font-preview: ui-serif, \"New York\", Georgia, serif;\n"))
+}
+
+@Test func selectOptionValuesAreEscaped() throws {
+    let theme = try Theme(
+        json: themeJSON(
+            extra:
+                ##""options": [{"id": "mode", "label": "M", "type": "select", "choices": [{"id": "a", "label": "A"}], "default": "a"}]"##
+        ))
+    let css = try #require(ThemeCSS.render(theme, appearance: .light))
+    #expect(css.contains("  --n62-opt-mode: \"a\";\n"))
+}

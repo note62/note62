@@ -1,0 +1,41 @@
+2026-12-10 19:06:43.369 E  kernel[0:162771e] (Sandbox) Sandbox: SandboxProbe(23251) deny(1) file-read-data ~
+2026-12-10 19:06:43.369 E  kernel[0:162771e] (Sandbox) Sandbox: SandboxProbe(23251) deny(1) file-read-data ~/.gitconfig
+2026-12-10 19:06:43.369 E  kernel[0:162771e] (Sandbox) Sandbox: SandboxProbe(23251) deny(1) file-write-create ~/n62-sandbox-probe-23251.tmp
+2026-12-10 19:06:43.536 E  kernel[0:1627724] (Sandbox) Sandbox: n62-agent-inherit(23252) deny(1) file-read-data ~
+2026-12-10 19:06:43.536 E  kernel[0:1627724] (Sandbox) Sandbox: n62-agent-inherit(23252) deny(1) file-read-data ~/.gitconfig
+2026-12-10 19:06:43.536 E  kernel[0:1627724] (Sandbox) Sandbox: n62-agent-inherit(23252) deny(1) file-write-create ~/n62-sandbox-probe-23252.tmp
+2026-12-10 19:06:43.537 E  kernel[0:1627724] (Sandbox) Sandbox: n62-agent-inherit(23252) deny(1) system-info net.link.addr
+2026-12-10 19:06:43.541 E  kernel[0:162329e] (Sandbox) 211 duplicate reports for Sandbox: n62-agent-inherit(23252) deny(1) system-info net.link.addr
+2026-12-10 19:06:43.678 E  kernel[0:1627729] (Sandbox) Sandbox: n62-agent-plain(23253) deny(1) file-read-data ~
+2026-12-10 19:06:43.678 E  kernel[0:1627729] (Sandbox) Sandbox: n62-agent-plain(23253) deny(1) file-read-data ~/.gitconfig
+2026-12-10 19:06:43.678 E  kernel[0:1627729] (Sandbox) Sandbox: n62-agent-plain(23253) deny(1) file-write-create ~/n62-sandbox-probe-23253.tmp
+2026-12-10 19:06:43.679 E  kernel[0:1627729] (Sandbox) Sandbox: n62-agent-plain(23253) deny(1) system-info net.link.addr
+2026-12-10 19:06:43.685 E  kernel[0:162329e] (Sandbox) 211 duplicate reports for Sandbox: n62-agent-plain(23253) deny(1) system-info net.link.addr
+2026-12-10 19:06:43.792 E  kernel[0:162772d] (Sandbox) Sandbox: n62-agent-sandbox-only(23254) deny(1) file-read-data ~
+2026-12-10 19:06:43.799 E  kernel[0:162772f] (Sandbox) Sandbox: env(23256) deny(1) process-exec* /opt/homebrew/Cellar/node/26.14.0_2/bin/node
+2026-12-10 19:06:53.812 E  kernel[0:1627879] (Sandbox) Sandbox: env(23324) deny(1) process-exec* /opt/homebrew/Cellar/node/26.14.0_2/bin/node
+2026-12-10 19:06:53.821 E  kernel[0:162771e] (Sandbox) Sandbox: SandboxProbe(23251) deny(1) process-exec* <Prototypes/Sandbox>/build/ext/n62-
+2026-12-10 19:06:53.823 E  kernel[0:162771e] (Sandbox) Sandbox: SandboxProbe(23251) deny(1) process-exec* <Prototypes/Sandbox>/build/ext/n62-
+2026-12-10 19:06:53.825 E  kernel[0:162771e] (Sandbox) Sandbox: SandboxProbe(23251) deny(1) process-exec* /opt/homebrew/Cellar/node/26.14.0_2/bin/node
+2026-12-10 19:06:53.827 E  kernel[0:162771e] (Sandbox) Sandbox: SandboxProbe(23251) deny(1) process-exec* ~/.local/share/claude/versions/2.1.339
+2026-12-10 19:06:53.838 E  kernel[0:162771e] (Sandbox) Sandbox: SandboxProbe(23251) deny(1) process-exec* ~/Library/Containers/com.note62.proto.sandbox.on/Data/Library/Application Support/com.note62.proto
+2026-12-10 19:06:53.839 E  kernel[0:162771e] (Sandbox) Sandbox: SandboxProbe(23251) deny(1) process-exec* <Prototypes/Sandbox>/build/ext/clau
+2026-12-10 19:06:53.870 E  kernel[0:1627882] (Sandbox) Sandbox: env(23332) deny(1) process-exec* ~/.local/share/claude/versions/2.1.339
+2026-12-10 19:06:53.922 E  kernel[0:162789a] (Sandbox) Sandbox: env(23333) deny(1) process-exec* ~/.local/share/claude/versions/2.1.339
+2026-12-10 19:06:53.974 E  kernel[0:162789e] (Sandbox) Sandbox: zsh(23334) deny(1) file-read-data /private/etc/zprofile
+2026-12-10 19:06:54.031 E  kernel[0:16278a1] (Sandbox) Sandbox: zsh(23336) deny(1) file-read-data /private/etc/zprofile
+2026-12-10 19:06:54.031 E  kernel[0:16278a1] (Sandbox) Sandbox: zsh(23336) deny(1) file-read-data /private/etc/zshrc
+2026-12-10 19:06:54.087 E  kernel[0:16278a2] (Sandbox) Sandbox: zsh(23337) deny(1) file-read-data /private/etc/zprofile
+2026-12-10 19:06:54.087 E  kernel[0:16278a2] (Sandbox) Sandbox: zsh(23337) deny(1) file-read-data ~/.zprofile
+2026-12-10 19:06:54.215 E  kernel[0:16278a8] (Sandbox) Sandbox: zsh(23339) deny(1) file-read-data /private/etc/zprofile
+2026-12-10 19:06:54.281 E  kernel[0:16278ac] (Sandbox) Sandbox: curl(23340) deny(1) system-info net.link.addr
+2026-12-10 19:06:54.750 E  kernel[0:1627426] (Sandbox) 211 duplicate reports for Sandbox: curl(23340) deny(1) system-info net.link.addr
+2026-12-10 19:06:55.900 E  kernel[0:16279b6] (Sandbox) Sandbox: n62-agent-inherit(23382) deny(1) file-read-data <vault>
+2026-12-10 19:06:55.900 E  kernel[0:16279b6] (Sandbox) Sandbox: n62-agent-inherit(23382) deny(1) file-read-data <vault>/note.md
+2026-12-10 19:06:55.901 E  kernel[0:16279b6] (Sandbox) Sandbox: n62-agent-inherit(23382) deny(1) file-write-create <vault>/written-by-23382.md
+2026-12-10 19:06:55.901 E  kernel[0:16279b6] (Sandbox) Sandbox: n62-agent-inherit(23382) deny(1) file-read-data ~
+2026-12-10 19:06:55.901 E  kernel[0:16279b6] (Sandbox) Sandbox: n62-agent-inherit(23382) deny(1) file-write-create ~/n62-sandbox-probe-23382.tmp
+2026-12-10 19:06:55.902 E  kernel[0:16279b6] (Sandbox) Sandbox: n62-agent-inherit(23382) deny(1) system-info net.link.addr
+2026-12-10 19:06:55.902 E  kernel[0:16274b1] (Sandbox) 105 duplicate reports for Sandbox: n62-agent-inherit(23382) deny(1) system-info net.link.addr
+2026-12-10 19:06:55.903 E  kernel[0:16279b6] (Sandbox) Sandbox: n62-agent-inherit(23382) deny(1) system-info net.link.addr
+2026-12-10 19:06:55.912 E  kernel[0:1627426] (Sandbox) 105 duplicate reports for Sandbox: n62-agent-inherit(23382) deny(1) system-info net.link.addr

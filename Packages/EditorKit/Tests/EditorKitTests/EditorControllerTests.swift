@@ -1,0 +1,229 @@
+#if canImport(AppKit)
+import AppKit
+import Foundation
+import Testing
+import ThemeKit
+
+@testable import EditorKit
+
+// swiftlint:disable large_tuple
+@MainActor
+private func makeController(
+    _ text: String, selection: NSRange? = nil, configuration: EditorConfiguration = EditorConfiguration()
+) -> (EditorController, EditorSession, Recorder, ManualClock) {
+    let clock = ManualClock()
+    let session = EditorSession(text: text, clock: clock)
+    let recorder = Recorder()
+    session.onEvent = { recorder.events.append($0) }
+    let controller = EditorController(session: session, configuration: configuration, appearance: .light)
+    controller.textView.setSelectedRange(selection ?? NSRange(location: (text as NSString).length, length: 0))
+    return (controller, session, recorder, clock)
+}
+// swiftlint:enable large_tuple
+
+@MainActor @Suite struct EditorControllerTests {
+    @Test func showsTheTextOfTheSession() {
+        let (controller, session, _, _) = makeController("# Title\n")
+        #expect(controller.textView.string == "# Title\n")
+        #expect(!session.isDirty)
+        #expect(controller.textView.isRichText == false)
+    }
+
+    @Test func enterContinuesAList() {
+        let (controller, session, _, _) = makeController("- a")
+        let handled = controller.textView(controller.textView, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        #expect(handled)
+        #expect(controller.textView.string == "- a\n- ")
+        #expect(controller.textView.selectedRange() == NSRange(location: 6, length: 0))
+        #expect(session.isDirty)
+    }
+
+    @Test func enterInAPlainParagraphIsLeftToAppKit() {
+        let (controller, _, _, _) = makeController("text")
+        #expect(!controller.textView(controller.textView, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        #expect(controller.textView.string == "text")
+    }
+
+    @Test func enterInACodeBlockIsLeftToAppKit() {
+        let (controller, _, _, _) = makeController("```\n- a")
+        #expect(!controller.textView(controller.textView, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+    }
+
+    @Test func enterOnAnEmptyItemEndsTheList() {
+        let (controller, _, _, _) = makeController("- a\n- ")
+        _ = controller.textView(controller.textView, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        #expect(controller.textView.string == "- a\n")
+    }
+
+    @Test func tabAndBacktabIndentItems() {
+        let (controller, _, _, _) = makeController("- a\n- b")
+        #expect(controller.textView(controller.textView, doCommandBy: #selector(NSResponder.insertTab(_:))))
+        #expect(controller.textView.string == "- a\n    - b")
+        #expect(controller.textView(controller.textView, doCommandBy: #selector(NSResponder.insertBacktab(_:))))
+        #expect(controller.textView.string == "- a\n- b")
+    }
+
+    @Test func typingABracketCompletesIt() {
+        let (controller, _, _, _) = makeController("a ")
+        let allowed = controller.textView(
+            controller.textView, shouldChangeTextIn: NSRange(location: 2, length: 0), replacementString: "(")
+        #expect(!allowed)
+        #expect(controller.textView.string == "a ()")
+        #expect(controller.textView.selectedRange() == NSRange(location: 3, length: 0))
+    }
+
+    @Test func typingALetterIsLeftAlone() {
+        let (controller, _, _, _) = makeController("a ")
+        #expect(
+            controller.textView(
+                controller.textView, shouldChangeTextIn: NSRange(location: 2, length: 0), replacementString: "b"))
+    }
+
+    @Test func backspaceRemovesAnEmptyPair() {
+        let (controller, _, _, _) = makeController("a ()", selection: NSRange(location: 3, length: 0))
+        #expect(controller.textView(controller.textView, doCommandBy: #selector(NSResponder.deleteBackward(_:))))
+        #expect(controller.textView.string == "a ")
+    }
+
+    @Test func shortcutsWrapTheSelection() {
+        let (controller, _, _, _) = makeController("word", selection: NSRange(location: 0, length: 4))
+        #expect(controller.textView.shortcutHandler?(KeyChord("b", .command)) == true)
+        #expect(controller.textView.string == "**word**")
+        #expect(controller.textView.selectedRange() == NSRange(location: 2, length: 4))
+        #expect(controller.textView.shortcutHandler?(KeyChord("b", .command)) == true)
+        #expect(controller.textView.string == "word")
+    }
+
+    @Test func commandEnterTogglesATask() {
+        let (controller, session, _, _) = makeController("- [ ] a", selection: NSRange(location: 7, length: 0))
+        #expect(controller.textView.shortcutHandler?(KeyChord("return", .command)) == true)
+        #expect(controller.textView.string == "- [x] a done:\(EditorContext.todayText())")
+        #expect(session.isDirty)
+    }
+
+    @Test func commandEnterUsesTheCustomTaskToggleToo() {
+        var configuration = EditorConfiguration()
+        var calls: [Int] = []
+        configuration.taskToggle = { _, box in
+            calls.append(box)
+            return TextEdit(
+                range: NSRange(location: box + 1, length: 1), replacement: "@",
+                selection: NSRange(location: 0, length: 0))
+        }
+        let (controller, _, _, _) = makeController(
+            "a\n- [ ] b", selection: NSRange(location: 8, length: 0), configuration: configuration)
+        #expect(controller.textView.shortcutHandler?(KeyChord("return", .command)) == true)
+        #expect(controller.textView.string == "a\n- [@] b")
+        #expect(calls == [4])
+        // A line that is not a task goes the ordinary way.
+        controller.textView.setSelectedRange(NSRange(location: 1, length: 0))
+        #expect(controller.textView.shortcutHandler?(KeyChord("return", .command)) == false)
+        #expect(calls == [4])
+    }
+
+    @Test func aNewViewGetsTheEditsOfTheOldOne() {
+        let (controller, session, _, _) = makeController("a")
+        controller.textView.insertText("b", replacementRange: NSRange(location: 1, length: 0))
+        let second = EditorController(session: session, configuration: EditorConfiguration(), appearance: .light)
+        #expect(second.textView.string == "ab")
+        _ = controller
+    }
+
+    @Test func anUnknownShortcutIsNotHandled() {
+        let (controller, _, _, _) = makeController("word")
+        #expect(controller.textView.shortcutHandler?(KeyChord("q", .command)) == false)
+    }
+
+    @Test func aClickOnTheCircleTogglesTheTaskAndKeepsTheCaret() throws {
+        let (controller, _, _, _) = makeController("- [ ] a\nnext", selection: NSRange(location: 10, length: 0))
+        controller.core.highlight.styleAllNow()
+        #expect(controller.textView.clickHandler?(2) == true)
+        #expect(controller.textView.string.hasPrefix("- [x] a done:"))
+        let shift = controller.textView.string.utf16.count - "- [x] a\nnext".utf16.count
+        #expect(controller.textView.selectedRange().location == 10 + shift)
+        #expect(controller.textView.clickHandler?(40) == false)
+    }
+
+    @Test func aCustomTaskToggleReplacesTheDefault() {
+        var configuration = EditorConfiguration()
+        configuration.taskToggle = { _, box in
+            TextEdit(
+                range: NSRange(location: box + 1, length: 1), replacement: "-",
+                selection: NSRange(location: 0, length: 0))
+        }
+        let (controller, _, _, _) = makeController("- [ ] a", configuration: configuration)
+        controller.core.highlight.styleAllNow()
+        #expect(controller.textView.clickHandler?(2) == true)
+        #expect(controller.textView.string == "- [-] a")
+    }
+
+    @Test func typingStartsTheAutosave() async {
+        let (controller, session, recorder, clock) = makeController("a")
+        controller.textView.insertText("b", replacementRange: NSRange(location: 1, length: 0))
+        #expect(session.isDirty)
+        await waitForSleepers(clock, count: 2)
+        clock.advance(by: .seconds(1))
+        await settle()
+        #expect(recorder.saves.map(\.text) == ["ab"])
+    }
+
+    @Test func aChangeFromDiskIsMergedAndKeepsTheCaret() {
+        let (controller, session, recorder, _) = makeController(
+            "one\ntwo\nthree", selection: NSRange(location: 12, length: 0))
+        let result = session.externalChange("one\n2\nthree")
+        guard case .merged = result else {
+            Issue.record("not merged: \(result)")
+            return
+        }
+        #expect(controller.textView.string == "one\n2\nthree")
+        // The caret was in "three" and stays in it.
+        #expect(controller.textView.selectedRange() == NSRange(location: 10, length: 0))
+        #expect(!session.isDirty)
+        #expect(recorder.saves.isEmpty)
+        // The merged text is styled like the rest.
+        controller.core.highlight.styleAllNow()
+    }
+
+    @Test func aChangeFromDiskWithUnsavedEditsIsAConflict() {
+        let (controller, session, recorder, _) = makeController("one")
+        controller.textView.insertText("!", replacementRange: NSRange(location: 3, length: 0))
+        let result = session.externalChange("one two")
+        guard case .conflict(let conflict) = result else {
+            Issue.record("not a conflict: \(result)")
+            return
+        }
+        #expect(conflict.local == "one!")
+        #expect(controller.textView.string == "one!")
+        #expect(recorder.events.contains(.conflictDetected(conflict)))
+        session.resolveConflict(.useDisk)
+        #expect(controller.textView.string == "one two")
+    }
+
+    @Test func openingOtherTextReplacesTheView() {
+        let (controller, session, _, _) = makeController("one")
+        session.open(text: "# Two")
+        #expect(controller.textView.string == "# Two")
+        #expect(controller.textView.selectedRange() == NSRange(location: 0, length: 0))
+        #expect(!session.isDirty)
+    }
+
+    @Test func aNewThemeChangesTheColors() {
+        let (controller, _, _, _) = makeController("text")
+        let light = controller.textView.backgroundColor
+        var configuration = EditorConfiguration()
+        configuration.theme = .paper
+        controller.update(configuration: configuration, appearance: .dark)
+        #expect(controller.textView.backgroundColor != light)
+    }
+
+    @Test func theLineWidthCentersTheText() {
+        let (controller, _, _, _) = makeController("text")
+        controller.textView.setFrameSize(NSSize(width: 2000, height: 600))
+        let columns = CGFloat(72)
+        let expected = (2000 - columns * controller.core.style.characterWidth) / 2
+        #expect(abs(controller.textView.textContainerInset.width - expected) < 0.5)
+        controller.textView.setFrameSize(NSSize(width: 300, height: 600))
+        #expect(controller.textView.textContainerInset.width == 24)
+    }
+}
+#endif

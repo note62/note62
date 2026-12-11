@@ -1,0 +1,57 @@
+import Foundation
+import MarkdownKit
+
+/// The tokens of the text in the editor, kept up to date with its edits. A thin layer over
+/// `MarkdownTokenizer`; the AppKit / UIKit part feeds it with the edits of the text storage.
+public struct SyntaxModel: Sendable {
+    private var tokenizer: MarkdownTokenizer
+
+    public init(_ text: String) {
+        tokenizer = MarkdownTokenizer(text)
+    }
+
+    /// Length of the text in UTF-16 code units; equal to the length of the text storage.
+    public var length: Int { tokenizer.utf16Count }
+
+    /// Lines after the last update still have tokens from before the edit.
+    public var needsRecompute: Bool { tokenizer.needsRecompute }
+
+    /// All tokens (tests, and a full highlight).
+    public var tokens: [Token] { tokenizer.tokens }
+
+    public func tokens(in range: Range<Int>) -> [Token] { tokenizer.tokens(in: range) }
+
+    /// Applies an edit of the text (UTF-16 offsets, as `NSTextStorage` reports them).
+    @discardableResult
+    public mutating func replace(
+        _ range: Range<Int>, with replacement: String, budget: Int? = nil
+    ) -> MarkdownTokenizer.Update {
+        tokenizer.replace(range, with: replacement, budget: budget)
+    }
+
+    /// Scans on after an edit whose budget ran out.
+    @discardableResult
+    public mutating func continueRecompute(maxLines: Int?) -> MarkdownTokenizer.Update? {
+        tokenizer.continueRecompute(maxLines: maxLines)
+    }
+
+    /// What the line `lineRange` (UTF-16 offsets, with its terminator) is. Finish `continueRecompute` first
+    /// when `needsRecompute`, or the answer may be out of date.
+    public func lineKind(in lineRange: Range<Int>) -> LineKind {
+        guard !lineRange.isEmpty else { return .plain }
+        var kind = LineKind.plain
+        for token in tokenizer.tokens(in: lineRange) {
+            switch token.kind {
+            case .frontmatter, .frontmatterDelimiter, .frontmatterKey:
+                return .frontmatter
+            case .codeBlock, .codeFence, .codeLanguage, .indentedCode:
+                return .code
+            case .tableHeader, .tableDelimiter, .tableRow, .tableSeparator:
+                kind = .table
+            default:
+                break
+            }
+        }
+        return kind
+    }
+}

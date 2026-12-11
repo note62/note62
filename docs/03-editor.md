@@ -13,6 +13,10 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 
 - Vlastní inkrementální tokenizér v `MarkdownKit`. Nejdřív se klasifikují řádky (blokový kontext: frontmatter, kódový blok, tabulka, citace, seznam), potom inline prvky v řádku.
 - Po úpravě se přepočítá jen dotčený blok. Pokud se změní blokový kontext (napíšu ` ``` `), přepočítá se zbytek dokumentu na pozadí po viditelných částech.
+- **API (`MarkdownTokenizer`):** `replace(range, with:)` bere UTF-16 offsety (jako `NSTextStorage`) a vrátí přepočítaný rozsah a nové tokeny (typ + rozsah v UTF-16). Přepočítá řádky kolem úpravy a pak další řádky, dokud blokový kontext za řádkem není stejný jako předtím; výsledek je vždy stejný jako plný průchod. `Update.contextChanged` říká, že se kontext změnil a přepočítal se i zbytek. S parametrem `budget` se přepočítá jen daný počet řádků navíc a zbytek (`needsRecompute`) dokončí `continueRecompute` na pozadí.
+- **Rozsah rozpoznávání:** bloky jsou stejná podmnožina CommonMark jako v `TasksKit` (zásobník citací a položek seznamu, fence i za značkou seznamu a v citaci, odsazený kód, tabulky); nepodporuje se líné pokračování citace, setext nadpisy, HTML bloky a víceřádkové `$$` a `<!-- -->`. Inline prvky (zvýraznění, kód, odkazy) se hledají jen v rámci řádku. Řádky delší než 10 000 znaků dostanou jen blokové tokeny.
+- **Neuzavřené `%%` a frontmatter** jsou podle [02](02-format.md) obyčejný text. To závisí na konci dokumentu, takže dokument, který takový prvek obsahuje, se po každé úpravě tokenizuje celý (rozsah je pak celý dokument).
+- **Priorita `!`** se zvýrazní jen v úkolu (v běžném textu by zvýraznila každý samostatný vykřičník); datum `@…` a tag jen na začátku textu nebo za mezerou, nikdy v kódu, odkazu, URL ani komentáři.
 - Kód v kódových blocích se obarví podle jazyka. Návrh: tree-sitter jen pro pár jazyků (Swift, JS/TS, Python, YAML, JSON, Bash), ostatní bez barev. Alternativa je lehká knihovna na regexech – rozhodne prototyp podle velikosti a rychlosti.
 - Barevné téma odvozené z loga: světlé a tmavé, akcent `#1F6FEB`.
 
@@ -46,6 +50,16 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 | Párování | `(`, `[`, `` ` ``, `"`, `*`, `_`, `=` obalí výběr; bez výběru doplní párový znak jen u závorek a `` ` `` |
 | ⌘-klik / klik s ⌘ na iOS klávesnici | otevře odkaz, ⌘⌥-klik do nové karty |
 
+Podrobnosti, které tabulka neříká (implementace v `EditorKit`, `Logic/`):
+
+- **Příkazy jsou čisté funkce** `(text, výběr, kontext) → TextEdit?` (`EditorCommands`), `nil` znamená „klávesa nemá zvláštní význam, udělá se výchozí“. Kontext (obyčejný řádek, kód, frontmatter, tabulka) se bere z tokenů `MarkdownKit`; v kódovém bloku a ve frontmatteru se Enter, Tab ani párování neuplatní. Tabulka kláves (`EditorKeyMap`) je jedna pro macOS i pro hardwarovou klávesnici iOS.
+- **Enter** pokračuje i v položce uvnitř citace (`> - a` → `> - `), očísluje další položku (`9.` → `10.`) a úkol po hotovém nebo zrušeném úkolu začne otevřený. Enter uprostřed textu přenese zbytek řádku do nové položky. Enter ve značce položky (kurzor před textem) ani s výběrem se nemění. Prázdná položka v citaci nechá `> `.
+- **Tab / ⇧Tab** odsadí o 4 mezery (jedna úroveň), předsadí o až 4 mezery nebo jeden tabulátor; platí pro všechny vybrané řádky seznamu. Mimo seznam a tabulku se nic nemění (výchozí chování). V tabulce vybere obsah další (předchozí) buňky, přeskočí oddělovací řádek, mezi řádky přechází; v první a poslední buňce tabulky klávesu jen spotřebuje.
+- **⌥↑ / ⌥↓** přesune řádek, vybrané řádky, nebo položku seznamu i s podpoložkami. Položka zůstane pod svým rodičem (z posledního sourozence se nepřesune ven). Funguje i na poslední řádek bez konce řádku a zachová `\r\n`.
+- **⌘Enter** přepne úkol otevřený/rozpracovaný → hotový (před blokové ID se doplní `done:YYYY-MM-DD`, gregoriánské datum v časovém pásmu uživatele bez ohledu na zobrazený kalendář) a hotový/zrušený → otevřený (`done:` se odstraní; platí první `done:` mimo kód, odkaz a komentář, jako v [07](07-ukoly.md)); z obyčejné odrážky udělá otevřený úkol. Kroužek úkolu na klik dělá totéž. Opakovaný úkol (`every …`) vyžaduje také nový výskyt, který umí `TasksKit`; `EditorConfiguration.taskToggle` proto dovolí aplikaci převzít přepnutí kliknutím i ⌘Enter.
+- **Párování**: bez výběru se doplní `)`, `]` a `` ` ``, ne před slovem (`(slovo`) a ne jako třetí `` ` `` ohrady; napsání zavíracího znaku přeskočí doplněný (zavírací `)` a `]` jen když je v řádku otevřená závorka). Backspace v prázdném páru smaže oba znaky. S výběrem `(`, `[`, `` ` ``, `"`, `*`, `_`, `=` výběr obalí.
+- **⌘B, ⌘I, ⌘⇧X, ⌘⇧H** obalení také odebere (znaky kolem výběru nebo uvnitř něj); bez výběru vloží dvojici se kurzorem uprostřed. **⌘/** přepíná `%% %%` nad výběrem, jinak nad celým řádkem.
+
 Vim režim není v plánu pro první verzi (otevřená otázka).
 
 ## Našeptávání
@@ -68,6 +82,18 @@ Fuzzy hledání pracuje bez diakritiky a podle začátků slov (`appn` najde „
 - Vložení obrázku ze schránky nebo přetažení souboru uloží přílohu podle pravidel v [05](05-prilohy.md) a vloží `![[název.png]]`.
 - Vložení URL nad výběrem textu vytvoří odkaz. Vložení samotné URL nechá URL (volitelně načte titulek stránky – vypnuto ve výchozím stavu, protože jde o síťový požadavek).
 - Vložení HTML (z prohlížeče) se převede na Markdown (⌘⇧V vloží jako prostý text).
+
+## Ukládání a změny na disku
+
+`EditorSession` (v `EditorKit`) je model jedné otevřené poznámky. **Nezapisuje soubory**, zápis dělá aplikace přes `VaultKit`; session jen říká kdy a co, událostmi (`EditorEvent`).
+
+- **Automatické ukládání** s debounce: po poslední úpravě uplyne 1 s (nastavitelné) a session vyšle `saveRequested(SaveRequest)` s textem a číslem revize. Při souvislém psaní bez pauzy se uloží nejpozději po 10 s. `flush()` uloží ihned (ztráta fokusu, zavření okna, ⌘S). Aplikace po zápisu zavolá `didSave(_:)` (nebo `saveFailed(_:)`, uložení se pak zkusí znovu). Úprava během zápisu nechá poznámku neuloženou a uloží se znovu (čekání se počítá od začátku); dva zápisy se nepřekrývají. Výsledek zápisu poznámky, která se mezitím zavřela (`open(text:)`), se ignoruje. Když se text view vytvoří znovu pro stejnou relaci, dostane aktuální text, ne ten z otevření.
+- **Změna souboru mimo editor** (`externalChange(_:)`, aplikace ji zjistí z `VaultKit` a předá nový text):
+  - text je stejný jako poslední uložený, nebo jako v editoru (ozvěna vlastního zápisu) → nic se neděje;
+  - editor nemá neuložené změny → nový text se sloučí do bufferu **nejmenší náhradou** (společný začátek a konec zůstanou), takže kurzor a posun zůstanou, a vyšle se `externalChangeMerged`; změna se nepočítá za úpravu uživatele, nespustí ukládání a nejde vrátit zpět (historie zpět se vymaže);
+  - disk se vrátí na text, se kterým se editor otevřel, nebo se shoduje s textem v editoru → případný konflikt zaniká a ukládání pokračuje;
+  - editor má neuložené změny a disk je jiný → **konflikt**: v bufferu se nic nemění, automatické ukládání se pozastaví a vyšle se `conflictDetected(ExternalConflict)` s verzemi base / lokální / disk. UI rozhodne (zatím žádné dialogy): `resolveConflict(.keepLocal)` (příští uložení přepíše disk) nebo `.useDisk`. Třícestné sloučení po řádcích podle [06](06-sync.md) pro editor zatím není.
+- **Výkon:** zvýraznění po úpravě přepočítá jen dotčené řádky (`MarkdownTokenizer.replace` s rozpočtem 300 řádků, zbytek po změně kontextu po časových řezech do 6 ms); otevření vykreslí prvních 20 000 znaků hned, zbytek také po řezech. Měření a limity testů jsou v `Tests/EditorKitTests/PerformanceTests.swift`.
 
 ## Hledání v poznámce
 
