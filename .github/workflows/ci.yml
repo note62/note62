@@ -103,6 +103,7 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             .build/spm
             .build/xcode
+            .build/xcode-direct
           key: spm-macos-v2-${{ runner.arch }}-${{ steps.xcode.outputs.name }}-${{ hashFiles('Packages/*/Package.swift', 'project.yml') }}
           restore-keys: |
             spm-macos-v2-${{ runner.arch }}-${{ steps.xcode.outputs.name }}-
@@ -167,6 +168,7 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             .build/spm
             .build/xcode
+            .build/xcode-direct
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   linux:
