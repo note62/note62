@@ -100,6 +100,15 @@ private final class StreamingDelegate: NSObject, URLSessionDataDelegate, @unchec
         continuation?.resume(with: result)
     }
 
+    /// Never follows a redirect: the request carries the API key, and the endpoint of the API does not redirect.
+    /// The 3xx answer is delivered as it is (and becomes an error of the provider).
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+
     func urlSession(
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
         completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void

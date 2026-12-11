@@ -116,22 +116,29 @@ private func readNoteTool(_ config: VaultToolsConfiguration) -> AgentTool {
             name: "read_note",
             description:
                 "The Markdown text of a note, whole or a range of lines. Long notes are cut at 'max_characters'; "
-                + "the result then says where to continue ('nextStartLine'). Lines are 1-based. "
+                + "the result then says where to continue ('nextStartLine', and 'nextStartCharacter' when a single "
+                + "long line was cut). Lines are 1-based. "
                 + "A locked note cannot be read.",
             inputSchema: schema(
                 [
                     "path": ["type": "string", "description": "Vault-relative path, e.g. 'Projects/Plan.md'."],
                     "start_line": ["type": "integer", "minimum": 1],
                     "end_line": ["type": "integer", "minimum": 1],
+                    "start_character": [
+                        "type": "integer", "minimum": 0,
+                        "description": "Characters to skip in the first line (continues a line that was cut).",
+                    ],
                     "max_characters": ["type": "integer", "minimum": 1, "maximum": .int(config.maxNoteCharacters)],
                 ], required: ["path"]))
     ) { input in
-        let arguments = try ToolArguments(input, allowed: ["path", "start_line", "end_line", "max_characters"])
+        let arguments = try ToolArguments(
+            input, allowed: ["path", "start_line", "end_line", "start_character", "max_characters"])
         let path = try config.access.normalizedPath(try arguments.requiredString("path"))
         let start = try arguments.int("start_line", in: 1...Int.max) ?? 1
         let end = try arguments.int("end_line", in: 1...Int.max)
         let budget =
             try arguments.int("max_characters", in: 1...config.maxNoteCharacters) ?? config.defaultNoteCharacters
+        let offset = try arguments.int("start_character", in: 0...Int.max) ?? 0
         if let end, end < start { throw ToolError("'end_line' must not be before 'start_line'.") }
 
         let text = NoteText.normalized(try config.access.readText(path, maxBytes: config.maxFileBytes))
@@ -145,12 +152,26 @@ private func readNoteTool(_ config: VaultToolsConfiguration) -> AgentTool {
         var taken = start - 1
         var used = 0
         var chunk: [Substring] = []
+        // A line longer than the budget is returned in pieces: `nextStartCharacter` says where the next piece starts.
+        var nextOffset: Int?
+        let skip = offset
+        if skip > 0 {
+            guard taken < lines.count, skip < max(lines[taken].count, 1) else {
+                throw ToolError("'start_character' is beyond the end of the line.")
+            }
+        }
         while taken < last {
-            let line = lines[taken]
+            var line = lines[taken]
+            let isFirst = chunk.isEmpty && used == 0
+            if isFirst && skip > 0 { line = line.dropFirst(skip) }
             if used + line.count + 1 > budget {
-                if chunk.isEmpty {
+                if isFirst {
                     chunk.append(line.prefix(budget))
-                    taken += 1
+                    if line.count > budget {
+                        nextOffset = (skip > 0 ? skip : 0) + budget
+                    } else {
+                        taken += 1
+                    }
                 }
                 break
             }
@@ -158,11 +179,18 @@ private func readNoteTool(_ config: VaultToolsConfiguration) -> AgentTool {
             used += line.count + 1
             taken += 1
         }
+        let more = nextOffset != nil || taken < last
         var result: [String: JSONValue] = [
             "path": .string(path), "totalLines": .int(lines.count), "startLine": .int(start),
-            "endLine": .int(taken), "truncated": .bool(taken < last), "text": .string(chunk.joined(separator: "\n")),
+            "endLine": .int(max(taken, start)), "truncated": .bool(more),
+            "text": .string(chunk.joined(separator: "\n")),
         ]
-        if taken < last { result["nextStartLine"] = .int(taken + 1) }
+        if let nextOffset {
+            result["nextStartLine"] = .int(taken + 1)
+            result["nextStartCharacter"] = .int(nextOffset)
+        } else if taken < last {
+            result["nextStartLine"] = .int(taken + 1)
+        }
         return ToolOutput(JSONValue.object(result).text)
     }
 }
@@ -200,7 +228,7 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
         while true {
             try Task.checkCancellation()
             let hits = try await config.index.search(query, limit: fetch, folder: folder.isEmpty ? nil : folder)
-            visible = hits.filter { config.access.canUse($0.note.path) }
+            visible = hits.filter { config.access.canUse($0.note.path) && config.access.isPresent($0.note.path) }
             if visible.count >= limit || hits.count < fetch || fetch >= 500 { break }
             fetch = min(500, fetch * 3)
         }
@@ -267,6 +295,7 @@ private func listTasksTool(_ config: VaultToolsConfiguration) -> AgentTool {
         var items: [JSONValue] = []
         for group in groups {
             for task in group.tasks where config.access.canUse(task.notePath) {
+                guard config.access.isPresent(task.notePath) else { continue }
                 items.append(taskJSON(task, group: group.kind))
             }
         }

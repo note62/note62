@@ -57,6 +57,9 @@ class StubProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
         }
+        if (300..<400).contains(stub.status), let location = stub.headers["Location"].flatMap(URL.init(string:)) {
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: location), redirectResponse: response)
+        }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         for chunk in stub.chunks { client?.urlProtocol(self, didLoad: chunk) }
         client?.urlProtocolDidFinishLoading(self)
@@ -111,6 +114,18 @@ struct URLSessionTransportTests {
             HTTPRequest(url: URL(string: "https://\(host)/x")!, headers: [:], body: Data()))
         #expect(head.statusCode == 429)
         #expect(try await read(body).contains("rate_limit_error"))
+    }
+
+    @Test func redirectIsNotFollowedSoTheKeyStaysWithTheEndpoint() async throws {
+        StubProtocol.register(
+            host: "redirect.test", .init(status: 307, headers: ["Location": "https://other.test/steal"], chunks: []))
+        StubProtocol.register(host: "other.test", .init(status: 200, headers: [:], chunks: [Data("leaked".utf8)]))
+        let (head, _) = try await transport().send(
+            HTTPRequest(
+                url: URL(string: "https://redirect.test/v1/messages")!, headers: ["x-api-key": "secret-key"],
+                body: Data()))
+        #expect(head.statusCode == 307)
+        #expect(StubProtocol.requests(host: "other.test").isEmpty)
     }
 
     @Test func connectionFailureIsANetworkError() async throws {

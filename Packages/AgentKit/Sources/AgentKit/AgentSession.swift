@@ -116,10 +116,17 @@ public actor AgentSession {
     public func send(_ text: String, context: AgentContext = AgentContext()) -> AsyncThrowingStream<
         AgentEvent, any Error
     > {
-        AsyncThrowingStream { continuation in
+        // The turn is reserved here, in the same step that checks for a running one, so a rejected `send` can
+        // neither replace the handle of the running turn (and disable `cancel()`) nor touch its history.
+        guard !running else {
+            return AsyncThrowingStream { $0.finish(throwing: AgentError.turnInProgress) }
+        }
+        running = true
+        let epoch = epoch
+        return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    try await self.runTurn(text, context: context) { continuation.yield($0) }
+                    try await self.runTurn(text, context: context, epoch: epoch) { continuation.yield($0) }
                     continuation.finish()
                 } catch is CancellationError {
                     continuation.finish(throwing: AgentError.cancelled)
@@ -137,33 +144,54 @@ public actor AgentSession {
         turn?.cancel()
     }
 
-    /// Forgets the conversation (the proposals stay).
+    /// Forgets the conversation (the proposals stay). A turn that is still running is cancelled and leaves nothing
+    /// in the new conversation; a new turn can start when it has ended.
     public func reset() {
+        epoch += 1
+        turn?.cancel()
         history = []
         usage = TokenUsage()
     }
 
     private var running = false
+    /// Changes with every `reset()`; a turn of an older epoch does not write to the history any more.
+    private var epoch = 0
 
-    private func runTurn(_ text: String, context: AgentContext, emit: @Sendable (AgentEvent) -> Void) async throws {
-        guard !running else { throw AgentError.turnInProgress }
-        running = true
-        let committed = history
+    private func runTurn(
+        _ text: String, context: AgentContext, epoch startEpoch: Int, emit: @Sendable (AgentEvent) -> Void
+    ) async throws {
         defer {
             running = false
             turn = nil
         }
-        do {
-            let user = AgentMessage(role: .user, text: try composeUserMessage(text, context: context, emit: emit))
-            history.append(user)
-            try await loop(emit: emit)
-        } catch {
-            history = committed
-            throw error
-        }
+        var working = history
+        let user = AgentMessage(role: .user, text: try composeUserMessage(text, context: context, emit: emit))
+        working.append(user)
+        try await loop(&working, startEpoch: startEpoch, emit: emit)
+        // Everything or nothing: a failed or cancelled turn leaves the history as it was.
+        if epoch == startEpoch { history = working }
     }
 
-    private func loop(emit: @Sendable (AgentEvent) -> Void) async throws {
+    /// Streams one answer of the provider; the events go out as they come.
+    private func receive(
+        _ request: ProviderRequest, emit: @Sendable (AgentEvent) -> Void
+    ) async throws -> ProviderResponse {
+        var response: ProviderResponse?
+        for try await event in provider.respond(to: request) {
+            switch event {
+            case .textDelta(let delta): emit(.textDelta(delta))
+            case .toolUseStarted(_, let name): emit(.toolCallStarted(name: name))
+            case .completed(let completed): response = completed
+            }
+        }
+        try Task.checkCancellation()
+        guard let response else { throw AgentError.malformedResponse("The stream ended without a message.") }
+        return response
+    }
+
+    private func loop(
+        _ history: inout [AgentMessage], startEpoch: Int, emit: @Sendable (AgentEvent) -> Void
+    ) async throws {
         var rounds = 0
         while true {
             try Task.checkCancellation()
@@ -173,18 +201,9 @@ public actor AgentSession {
             }
             let request = ProviderRequest(
                 system: systemPrompt, messages: history, tools: toolSpecs, maxOutputTokens: limits.maxOutputTokens)
-            var response: ProviderResponse?
-            for try await event in provider.respond(to: request) {
-                switch event {
-                case .textDelta(let delta): emit(.textDelta(delta))
-                case .toolUseStarted(_, let name): emit(.toolCallStarted(name: name))
-                case .completed(let completed): response = completed
-                }
-            }
-            try Task.checkCancellation()
-            guard let response else { throw AgentError.malformedResponse("The stream ended without a message.") }
+            let response = try await receive(request, emit: emit)
 
-            usage += response.usage
+            if epoch == startEpoch { usage += response.usage }
             emit(.usage(usage))
             let calls = response.message.toolUses
             if !response.message.content.isEmpty { history.append(response.message) }

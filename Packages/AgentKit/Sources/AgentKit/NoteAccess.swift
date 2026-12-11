@@ -12,11 +12,13 @@ public struct AgentNoteAccess: Sendable {
     public let vault: Vault
     /// Vault-relative folders excluded from agents.
     public let excludedFolders: [String]
+    private let foldedExcluded: [[String]]
 
     public init(vault: Vault, excludedFolders: [String] = []) {
         self.vault = vault
         self.excludedFolders = excludedFolders.map { VaultPath.components($0).joined(separator: "/") }
             .filter { !$0.isEmpty }
+        foldedExcluded = self.excludedFolders.map(Self.folded)
     }
 
     public static func isLocked(_ path: String) -> Bool {
@@ -30,7 +32,24 @@ public struct AgentNoteAccess: Sendable {
     /// Ignored, internal or excluded from agents.
     public func isHidden(_ path: String, isDirectory: Bool = false) -> Bool {
         if vault.isExcluded(path, isDirectory: isDirectory) { return true }
-        return excludedFolders.contains { VaultPath.isDescendant(path, of: $0) }
+        // Case-insensitive volumes open `secret/` and `Secret/` as one folder, so the comparison folds the case
+        // (and the Unicode form) on every platform. Stricter than needed on a case-sensitive volume, never looser.
+        let parts = Self.folded(path)
+        return foldedExcluded.contains { excluded in
+            excluded.count <= parts.count && zip(excluded, parts).allSatisfy { $0 == $1 }
+        }
+    }
+
+    private static func folded(_ path: String) -> [String] {
+        VaultPath.components(path).map { VaultPath.folded($0) }
+    }
+
+    /// True when the plaintext file of an indexed note is still there. The index follows the disk with a delay, so
+    /// a note that was just locked or removed must not be served from the cached text.
+    func isPresent(_ path: String) -> Bool {
+        guard let url = try? vault.url(for: path) else { return false }
+        var info = stat()
+        return lstat(url.path, &info) == 0 && info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG)
     }
 
     /// A Markdown note the agent may read and propose changes to.
@@ -55,7 +74,7 @@ public struct AgentNoteAccess: Sendable {
         if Self.isLocked(path) { throw ToolError(Self.lockedMessage) }
         guard Self.isMarkdown(path) else { throw ToolError("Only Markdown notes (.md) can be read.") }
         do {
-            let text = try vault.readNote(at: path)
+            let text = try vault.readNote(at: path, maxBytes: maxBytes)
             if text.utf8.count > maxBytes {
                 throw ToolError("The note is larger than \(maxBytes) bytes and is not read.")
             }
@@ -64,6 +83,8 @@ public struct AgentNoteAccess: Sendable {
             return text
         } catch let error as ToolError {
             throw error
+        } catch VaultError.fileTooLarge {
+            throw ToolError("The note is larger than \(maxBytes) bytes and is not read.")
         } catch VaultError.notUTF8 {
             throw ToolError("The note is not valid UTF-8 text.")
         } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {

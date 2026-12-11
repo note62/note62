@@ -270,6 +270,70 @@ struct AgentOverClaudeTests {
         #expect(await session.history.isEmpty)
     }
 
+    @Test func aRejectedSendDoesNotDisableCancelOfTheRunningTurn() async throws {
+        let env = try await env()
+        let transport = MockTransport([.hang(chunks: Array(Stream.text(["abc"]).prefix(4)))])
+        let session = env.session(provider: claude(transport))
+        let received = Received()
+        let task = Task { () -> AgentError? in
+            do {
+                for try await event in await session.send("Hi") {
+                    if case .textDelta(let text) = event { await received.add(text) }
+                }
+                return nil
+            } catch {
+                return error as? AgentError
+            }
+        }
+        try await waitUntil { await received.texts == ["abc"] }
+
+        await #expect(throws: AgentError.turnInProgress) { _ = try await collect(await session.send("Second")) }
+        await session.cancel()
+        try await waitUntil { transport.cancelledBodies == 1 }
+        let watchdog = Task {  // Only matters when the fix is missing: the test must not hang.
+            try await Task.sleep(nanoseconds: 3_000_000_000)
+            task.cancel()
+        }
+        #expect(await task.value == .cancelled)
+        watchdog.cancel()
+        #expect(await session.history.isEmpty)
+    }
+
+    @Test func resetDuringATurnLeavesAnEmptyConversation() async throws {
+        let env = try await env()
+        let transport = MockTransport([
+            .response(status: 200, chunks: Stream.text(["First"])),
+            .hang(chunks: Array(Stream.text(["abc"]).prefix(4))),
+        ])
+        let session = env.session(provider: claude(transport))
+        _ = try await collect(await session.send("One"))
+        #expect(await session.history.count == 2)
+
+        let received = Received()
+        let task = Task { () -> AgentError? in
+            do {
+                for try await event in await session.send("Two") {
+                    if case .textDelta(let text) = event { await received.add(text) }
+                }
+                return nil
+            } catch {
+                return error as? AgentError
+            }
+        }
+        try await waitUntil { await received.texts == ["abc"] }
+        await session.reset()
+        try await waitUntil { transport.cancelledBodies == 1 }
+        let watchdog = Task {
+            try await Task.sleep(nanoseconds: 3_000_000_000)
+            task.cancel()
+        }
+        _ = await task.value
+        watchdog.cancel()
+
+        #expect(await session.history.isEmpty)
+        #expect(await session.usage == TokenUsage())
+    }
+
     @Test func consumerCancellationAlsoStopsTheRequest() async throws {
         let env = try await env()
         let transport = MockTransport([.hang(chunks: Array(Stream.text(["abc"]).prefix(4)))])
