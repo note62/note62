@@ -1,45 +1,52 @@
 import SharedUI
 import SwiftUI
 
-/// The saved views (docs/18) in the left panel under the views of tasks, with a menu for a new one. Looks like the
-/// rows of the tree: the open view is a soft accent tile.
+/// The "Views" section of the ribbon: the saved views (docs/18) as compact rows like the tree; the open view is a
+/// soft accent tile. The menu for a new view is in the header of the sidebar (`NewViewMenu`).
 struct SavedViewsSection: View {
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Saved Views")
-                    .chromeFont(11, .semibold)
-                    .tracking(0.66)
-                    .textCase(.uppercase)
-                    .foregroundStyle(chrome.muted)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                Menu {
-                    ForEach(NewViewKind.allCases, id: \.self) { kind in
-                        Button {
-                            session.openNewView(kind)
-                        } label: {
-                            Label(ViewText.title(of: kind), systemImage: ViewText.symbol(of: kind))
-                        }
+        if session.savedViews.isEmpty {
+            SidebarEmptyText(
+                symbol: "rectangle.split.3x1", title: "No saved views",
+                text: "A view shows notes or tasks as a table, a board or a calendar. Create one with +.")
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(session.savedViews) { item in
+                        SavedViewRow(session: session, item: item)
                     }
-                } label: {
-                    Image(systemName: "plus").chromeFont(12, .medium).foregroundStyle(chrome.muted)
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("New View")
-                .accessibilityLabel(Text("New View"))
-            }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 6)
-            ForEach(session.savedViews) { item in
-                SavedViewRow(session: session, item: item)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 8)
             }
         }
+    }
+}
+
+/// The "+" of the header in the views section: a menu of the kinds of a new view.
+struct NewViewMenu: View {
+    let session: VaultSession
+
+    var body: some View {
+        Menu {
+            ForEach(NewViewKind.allCases, id: \.self) { kind in
+                Button {
+                    session.openNewView(kind)
+                } label: {
+                    Label(ViewText.title(of: kind), systemImage: ViewText.symbol(of: kind))
+                }
+            }
+        } label: {
+            HeaderIcon(symbol: "plus")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("New View")
+        .accessibilityLabel(Text("New View"))
     }
 }
 
@@ -54,17 +61,17 @@ private struct SavedViewRow: View {
         let isOpen = session.openView?.name == item.name
         HStack(spacing: 8) {
             Image(systemName: item.isReadable ? "rectangle.stack" : "exclamationmark.triangle")
-                .chromeFont(11)
-                .foregroundStyle(item.isReadable ? chrome.faint : chrome.dangerText)
-                .frame(width: 12)
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(item.isReadable ? chrome.muted : chrome.dangerText)
+                .frame(width: 15)
             Text(item.name).lineLimit(1).truncationMode(.tail)
         }
-        .chromeFont(13, isOpen ? .semibold : .regular)
+        .chromeFont(12.5, isOpen ? .semibold : .regular)
         .foregroundStyle(isOpen ? chrome.accentText : chrome.text)
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 7).fill(isOpen ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
+            RoundedRectangle(cornerRadius: 6).fill(isOpen ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
         )
         .contentShape(Rectangle())
         .onTapGesture { if item.isReadable { session.openSavedView(item.name) } }

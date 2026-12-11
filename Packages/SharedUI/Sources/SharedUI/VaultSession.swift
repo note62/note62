@@ -122,6 +122,10 @@ public final class VaultSession {
     public let sync: SyncService?
     /// This session uses ``sync`` (several windows of a vault share it; it stops with the last one).
     @ObservationIgnored private var syncAttached = false
+    /// How the tree is ordered: folders always first, then by name (docs/09).
+    public var sortOrder = TreeSortOrder.nameAscending {
+        didSet { if sortOrder != oldValue { rebuildRows() } }
+    }
     /// The `attachments` folders are hidden in the tree unless this is on (docs/05).
     public var showsAttachmentFolders = false {
         didSet { if showsAttachmentFolders != oldValue { rebuildRows() } }
@@ -345,10 +349,10 @@ public final class VaultSession {
                 let isExpanded = item.isFolder && expanded.contains(item.id)
                 let expandable = item.isFolder && item.children.contains { !hidden($0) }
                 result.append(TreeRow(item: item, depth: depth, isExpanded: isExpanded, isExpandable: expandable))
-                if isExpanded { append(item.children, depth: depth + 1) }
+                if isExpanded { append(sortOrder.apply(to: item.children), depth: depth + 1) }
             }
         }
-        append(root.children, depth: 0)
+        append(sortOrder.apply(to: root.children), depth: 0)
         rows = result
     }
 
@@ -357,6 +361,14 @@ public final class VaultSession {
     public func setExpanded(_ path: String, _ value: Bool) {
         guard let item = root.item(at: path), item.isFolder, !path.isEmpty else { return }
         if value { expanded.insert(path) } else { expanded.remove(path) }
+        rebuildRows()
+        persistWorkspace()
+    }
+
+    /// Collapses every folder of the tree.
+    public func collapseAll() {
+        guard !expanded.isEmpty else { return }
+        expanded = []
         rebuildRows()
         persistWorkspace()
     }

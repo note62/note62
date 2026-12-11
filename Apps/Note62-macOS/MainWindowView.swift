@@ -24,6 +24,7 @@ struct MainWindowView: View {
     @State private var refactor: RefactorModel?
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage("sidebarVisible") private var sidebarVisible = true
+    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
@@ -53,28 +54,31 @@ struct MainWindowView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            TopBarView(
-                session: session, sidebarVisible: $sidebarVisible, viewMode: $viewMode,
-                agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, overlay: $overlay,
-                isFullScreen: $isFullScreen)
-            HStack(spacing: 0) {
-                if sidebarVisible {
-                    SidebarView(
-                        session: session, model: model, width: clampedSidebarWidth, lockFlow: $lockFlow,
-                        refactor: $refactor)
-                    PanelDivider(
-                        width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
-                        defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
-                }
-                NoteDetailView(session: session, mode: viewMode, host: host, contextMenu: { editorContextMenu() })
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if agentPanelVisible {
-                    PanelDivider(
-                        width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
-                        defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
-                    InspectorPanel(session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host)
-                        .frame(width: clampedAgentWidth)
+        HStack(spacing: 0) {
+            RibbonView(session: session, section: $sidebarSection, sidebarVisible: $sidebarVisible, overlay: $overlay)
+            if sidebarVisible {
+                SidebarView(
+                    session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
+                    lockFlow: $lockFlow, refactor: $refactor)
+                PanelDivider(
+                    width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
+                    defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
+            }
+            VStack(spacing: 0) {
+                TopBarView(
+                    session: session, sidebarVisible: $sidebarVisible, viewMode: $viewMode,
+                    agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, overlay: $overlay,
+                    isFullScreen: $isFullScreen)
+                HStack(spacing: 0) {
+                    NoteDetailView(session: session, mode: viewMode, host: host, contextMenu: { editorContextMenu() })
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if agentPanelVisible {
+                        PanelDivider(
+                            width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
+                            defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
+                        InspectorPanel(session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host)
+                            .frame(width: clampedAgentWidth)
+                    }
                 }
             }
         }

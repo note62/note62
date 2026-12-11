@@ -1,7 +1,7 @@
 import SharedUI
 import SwiftUI
 
-/// The top bar of the window (docs/09), 52 pt: logo, sidebar toggle, back and forward, the path of the note,
+/// The top bar of the window (docs/09), 44 pt, right of the ribbon and the sidebar: sidebar toggle, back and forward, the path of the note,
 /// search, the view mode, the state of synchronization (`SyncPill`) and the agent button.
 struct TopBarView: View {
     let session: VaultSession
@@ -15,8 +15,6 @@ struct TopBarView: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Wordmark()
-                .padding(.leading, isFullScreen ? 0 : 64)
             BarButton(
                 symbol: "sidebar.left", label: sidebarVisible ? "Hide Sidebar" : "Show Sidebar",
                 help: "Show or hide the sidebar (⌃⌘S)"
@@ -42,7 +40,8 @@ struct TopBarView: View {
                 InspectorTab.agent.toggle(visible: $agentPanelVisible, current: $inspectorTab)
             }
         }
-        .padding(.leading, 18)
+        // The traffic lights reach over the ribbon into the bar while the sidebar is hidden.
+        .padding(.leading, sidebarVisible || isFullScreen ? 12 : 48)
         .padding(.trailing, 14)
         .frame(height: WindowChrome.barHeight)
         .background { WindowChrome(isFullScreen: $isFullScreen) }

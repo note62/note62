@@ -198,6 +198,27 @@ extension VaultSession {
         return path
     }
 
+    /// Creates a folder called `name` (a number is added when the name is taken) in `folder`, expands the folders
+    /// above it and selects it. Returns its path, or `nil` when it could not be created.
+    @discardableResult
+    public func createFolder(named name: String, in folder: String = "") async -> String? {
+        let vault = vault
+        let path = await OffMain.job { () -> String? in
+            let base = Self.fileName(forTitle: name)
+            guard !base.isEmpty else { return nil }
+            for number in 1..<1000 {
+                let path = VaultPath.join(folder, number == 1 ? base : "\(base) \(number)")
+                if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { continue }
+                return (try? vault.createDirectory(at: path)) == nil ? nil : path
+            }
+            return nil
+        }.value
+        guard let path else { return nil }
+        await reload()
+        reveal(path)
+        return path
+    }
+
     /// The file name of a note called `name`: characters that do not work in links or on other systems are dropped.
     nonisolated static func fileName(forTitle name: String) -> String {
         let forbidden = CharacterSet(charactersIn: "[]#^|\\/:*?\"<>").union(.controlCharacters)
