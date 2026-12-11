@@ -33,7 +33,7 @@ Note62/
     └── SharedUI/              # společné view modely (okno, strom vaultu, otevřená poznámka), SwiftUI komponenty, barvy, písma
 ```
 
-Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit`, `MCPKit` → `VaultKit` + `IndexKit` + `TasksKit` (`AgentKit` a `note62d` ho jen spouštějí, neimplementuje se v něm). Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
+Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `ViewsKit` → `IndexKit` + `TasksKit` + `VaultKit` + `MarkdownKit`, `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit`, `MCPKit` → `VaultKit` + `IndexKit` + `TasksKit` (`AgentKit` a `note62d` ho jen spouštějí, neimplementuje se v něm). Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
 
 ## Vault
 
