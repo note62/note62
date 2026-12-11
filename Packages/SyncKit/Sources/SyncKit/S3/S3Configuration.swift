@@ -4,7 +4,7 @@ import Foundation
 public struct S3Configuration: Sendable, Equatable, Codable {
     /// How the bucket is put into the URL.
     public enum Addressing: String, Sendable, Codable {
-        /// `https://endpoint/bucket/key`: Garage, MinIO, Ceph, most self-hosted services.
+        /// `https://endpoint/bucket/key`: Garage, Ceph, most self-hosted services.
         case pathStyle
         /// `https://bucket.endpoint/key`: AWS S3 (bucket names with dots do not match its TLS certificate).
         case virtualHost
