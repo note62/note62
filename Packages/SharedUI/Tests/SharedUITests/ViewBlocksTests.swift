@@ -109,13 +109,17 @@ import ViewsKit
         #expect(quoted.savedName == "Projekty")
     }
 
-    @Test func aChangeOfASavedViewBumpsTheRevisionEvenWithTheSameNameAndReadability() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func aChangeOfASavedViewBumpsTheRevisionEvenWithTheSameNameAndReadability() async throws {
         let (session, folder) = try await session()
         defer { session.stop(); withExtendedLifetime(folder) {} }
         session.openNewView(definition: "type: table\nsource: folder:P\ncolumns: [title]")
         try session.saveOpenView(as: "Projekty")
         session.startSavedViewsWatch(interval: .milliseconds(50))
-        try await Task.sleep(for: .milliseconds(300))
+        // Reads started earlier (by `start()`, by the save) end with revisions of their own; the edit below has to
+        // be told apart from them, so the test waits for the list that already holds the saved view (not for a
+        // guessed time, which a busy machine overruns). Only the newest read sets the list, so none is left behind.
+        await waitUntil(watching: { _ = session.savedViews }, until: { session.savedViews.map(\.name) == ["Projekty"] })
         let revision = session.savedViewsRevision
         let names = session.savedViews
 
@@ -126,7 +130,7 @@ import ViewsKit
         else { Issue.record("wrong definition"); return }
         let edited = SavedView(name: "Projekty", definition: definition)
         try SavedViewStore(vault: session.vault).save(edited)
-        for _ in 0..<200 where session.savedViewsRevision == revision { try await Task.sleep(for: .milliseconds(50)) }
+        await waitUntil(watching: { _ = session.savedViewsRevision }, until: { session.savedViewsRevision > revision })
         #expect(session.savedViewsRevision > revision)
         #expect(session.savedViews == names)
     }
@@ -150,7 +154,8 @@ import ViewsKit
         #expect(!days.days.flatMap(\.entries).contains { $0.text.contains("Tajný") })
     }
 
-    @Test func aChangeOfTheIndexChangesTheResult() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func aChangeOfTheIndexChangesTheResult() async throws {
         let (session, folder) = try await session()
         defer { session.stop(); withExtendedLifetime(folder) {} }
         let body = "type: table\nsource: folder:P\ncolumns: [title]"
@@ -160,7 +165,7 @@ import ViewsKit
 
         let revision = session.indexRevision
         try folder.write("P/Nová.md", "---\nstatus: idea\n---\n# Nová\n")
-        for _ in 0..<200 where session.indexRevision == revision { try await Task.sleep(for: .milliseconds(50)) }
+        await waitUntil(watching: { _ = session.indexRevision }, until: { session.indexRevision != revision })
         #expect(session.indexRevision != revision)
 
         let after = try await result(session, body)

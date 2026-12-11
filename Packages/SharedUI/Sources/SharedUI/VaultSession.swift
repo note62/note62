@@ -184,6 +184,9 @@ public final class VaultSession {
     @ObservationIgnored private var stopped = false
     /// Observers that refresh the task counts when the day changes.
     @ObservationIgnored var dayObservers: [any NSObjectProtocol] = []
+    /// Where the day-change notifications arrive (the system's center; a test gives each session its own, so a
+    /// notification posted by one test does not reach the sessions of the others that run in parallel).
+    @ObservationIgnored let dayNotifications: NotificationCenter
     @ObservationIgnored var indexTask: Task<Void, Never>?
     @ObservationIgnored var indexFollowTask: Task<Void, Never>?
     /// Watcher batches for the indexer, processed one after another.
@@ -222,9 +225,11 @@ public final class VaultSession {
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
         recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
-        lockServices: LockServices = LockServices(), sync: SyncServices? = nil
+        lockServices: LockServices = LockServices(), sync: SyncServices? = nil,
+        dayNotifications: NotificationCenter = .default
     ) {
         self.vault = vault
+        self.dayNotifications = dayNotifications
         self.sync = sync.map { SyncService.shared(vault: vault, services: $0) }
         self.locks = VaultLockModel(vaultRoot: vault.rootURL, services: lockServices)
         self.workspaceStore = workspaceStore
