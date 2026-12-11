@@ -68,7 +68,17 @@ Rozhodnuto: `note62d` **přibalí vlastní SQLite** (GRDB sestavený s vlastní 
 
 ## CI/CD
 
-- GitHub Actions na macOS runneru: build všech targetů, `swift test` pro balíčky, testy JS bundlu, lint.
+- GitHub Actions: macOS runner (lint, `swift test` balíčků, build aplikací macOS a iOS, testy JS bundlu), Linux (jádro a nástroje), integrační testy WebDAV a S3.
+- **Co se spouští, rozhoduje skript `scripts/packages.py`** (job `Changes`). Na push do `main` běží všechno. Na PR jen to, čeho se změna týká:
+  - Balíčky se hledají automaticky (`Packages/*`, `Tools/*` s `Package.swift`), závislosti se čtou z `.package(path:)`. Testují se změněné balíčky a všechny, které na nich závisí. Nový balíček se přidá bez úpravy `ci.yml`.
+  - Linux staví a testuje všechny balíčky a nástroje, které nemají v `Package.swift` řádek `// ci: apple-only` (teď PreviewKit, SharedUI, ThemeKit). Seznam se nevede ve skriptu, značku nese sám balíček. Balíček závislý na AppKit/UIKit/WebKit/SwiftUI bez `#if canImport` značku dostane, jinak selže Linux build. Opačná chyba (zapomenutá značka u Linux-ready balíčku) nevzniká: bez značky se balíček na Linuxu testuje.
+  - Aplikace macOS a iOS se staví při změně jejich zdrojů (`Apps/…`), `project.yml`, `Config/`, `Brand/` nebo balíčku, na kterém závisí (čte se z `project.yml`).
+  - Lint při změně `.swift`, testy JS bundlu při změně `Web/` nebo `PreviewKit`, integrační sync při změně SyncKit (a balíčků pod ním) nebo `Prototypes/WebDAV/`.
+  - Změna `ci.yml`, `scripts/`, `Makefile`, `Fixtures/`, `.swiftlint.yml`, `.swift-format` nebo neznámého souboru spustí všechno. Nejde-li změnu porovnat s base větví, spustí se také všechno. Změna jen v `docs/` nespustí nic.
+  - Přeskočený job (`if` na úrovni jobu) se v ochraně větve počítá jako splněný, názvy jobů se proto nemění. Selže-li samotné plánování, joby neskončí přeskočením (to by prošlo), ale selháním.
+- Balíčky se testují postupně v jedné sdílené build složce (`.build/spm`, `scripts/test-packages.sh`), závislosti první, SharedUI (časově citlivé testy) poslední a samostatně. Lokálně totéž dělá `make test`, jde zúžit: `make test TEST_PACKAGES="Packages/VaultKit"`.
+- Nový push do PR zruší předchozí běh (`concurrency`). Každý běh na `main` má vlastní skupinu (podle commitu), takže se nezruší ani nenahradí ve frontě.
+- Cache (stažené závislosti a build složky) čtou PR, zapisuje ji jen push do `main` při změně `Package.swift`, `project.yml` nebo verze Xcode.
 - TestFlight: Xcode Cloud nebo fastlane z GitHub Actions (návrh: Xcode Cloud – jednodušší podpisy).
 - Přímá verze: GitHub Actions → podpis Developer ID → notarizace (`notarytool`) → DMG → appcast → nahrání na note62.com.
 

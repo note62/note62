@@ -1,4 +1,5 @@
 // swift-tools-version: 6.0
+// ci: apple-only (AppKit/UIKit/WebKit/SwiftUI; not built on Linux, see scripts/packages.py)
 import PackageDescription
 
 let package = Package(
@@ -12,6 +13,7 @@ let package = Package(
         .package(path: "../EditorKit"),
         .package(path: "../IndexKit"),
         .package(path: "../MarkdownKit"),
+        .package(path: "../PreviewKit"),
         .package(path: "../TasksKit"),
         .package(path: "../LockKit"),
         .package(path: "../ThemeKit"),
@@ -25,6 +27,7 @@ let package = Package(
                 .product(name: "EditorKit", package: "EditorKit"),
                 .product(name: "IndexKit", package: "IndexKit"),
                 .product(name: "MarkdownKit", package: "MarkdownKit"),
+                .product(name: "PreviewKit", package: "PreviewKit"),
                 .product(name: "TasksKit", package: "TasksKit"),
                 .product(name: "LockKit", package: "LockKit"),
                 .product(name: "ThemeKit", package: "ThemeKit"),

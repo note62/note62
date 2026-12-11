@@ -149,6 +149,13 @@ Panel agenta (záložka Agent): hlavička s modelem a tlačítkem nové konverza
 - Swipe akce v seznamech: připnout, přesunout, smazat. U úkolů: hotovo, zítra.
 - Rychlé zachycení: tlačítko „+“ v Poznámkách nabídne Nová poznámka / Do Inboxu / Úkol / Foto / Sken.
 
+### Stav první verze (F5-1)
+
+- Jeden `NavigationSplitView` se třemi sloupci (složky, poznámky složky, poznámka): na iPadu tři sloupce, na iPhonu se sám složí do zásobníku Složky → Poznámky → Poznámka.
+- Vault se vybírá systémovým výběrem složky (security-scoped bookmark, `AppModel` ze `SharedUI`), menu vaultů je v nabídce u názvu v prvním sloupci.
+- Poznámka: přepínač Editor / Náhled (na iPadu i Vedle sebe), ukládání přes `OpenNote`, hledání přes index v prvním sloupci.
+- Zatím chybí tab bar, lišta nad klávesnicí, rychlé zachycení, swipe akce, přílohy, zamčené poznámky a motivy z vaultu (viz issue F5).
+
 ## Prázdné stavy a onboarding
 
 - První spuštění: „Otevřít existující složku“ / „Vytvořit nový vault“.
