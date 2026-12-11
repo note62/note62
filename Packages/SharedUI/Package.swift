@@ -13,6 +13,7 @@ let package = Package(
         .package(path: "../IndexKit"),
         .package(path: "../MarkdownKit"),
         .package(path: "../LockKit"),
+        .package(path: "../ThemeKit"),
     ],
     targets: [
         .target(
@@ -23,6 +24,7 @@ let package = Package(
                 .product(name: "IndexKit", package: "IndexKit"),
                 .product(name: "MarkdownKit", package: "MarkdownKit"),
                 .product(name: "LockKit", package: "LockKit"),
+                .product(name: "ThemeKit", package: "ThemeKit"),
             ]),
         .testTarget(name: "SharedUITests", dependencies: ["SharedUI"]),
     ]
