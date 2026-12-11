@@ -7,8 +7,16 @@ let package = Package(
     products: [
         .library(name: "ViewsKit", targets: ["ViewsKit"])
     ],
+    dependencies: [
+        .package(path: "../VaultKit"),
+        .package(path: "../MarkdownKit"),
+        .package(path: "../IndexKit"),
+        .package(path: "../TasksKit"),
+    ],
     targets: [
-        .target(name: "ViewsKit"),
-        .testTarget(name: "ViewsKitTests", dependencies: ["ViewsKit"]),
+        .target(name: "ViewsKit", dependencies: ["VaultKit", "MarkdownKit", "IndexKit", "TasksKit"]),
+        .testTarget(
+            name: "ViewsKitTests", dependencies: ["ViewsKit", "VaultKit", "MarkdownKit", "IndexKit", "TasksKit"],
+            exclude: ["Golden"]),
     ]
 )
