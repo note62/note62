@@ -1,0 +1,495 @@
+import AgentKit
+import SharedUI
+import SwiftUI
+
+/// The Agent tab of the right panel (docs/09): the conversation, the proposals with their diffs and the composer.
+/// The logic is in `AgentPanelModel`; this file only draws it.
+struct AgentPanelView: View {
+    let model: AgentPanelModel
+    let session: VaultSession
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AgentHeader(model: model)
+            chrome.hairline.frame(height: 1)
+            if model.entries.isEmpty {
+                AgentEmptyState(model: model) { openSettings() }
+            } else {
+                AgentTranscript(model: model, session: session) { openSettings() }
+            }
+            AgentComposer(model: model)
+        }
+        .task(id: ObjectIdentifier(model)) {
+            // A new vault in the window brings a new model, so the loop starts again for it.
+            // The editor does not report a changed selection, so the chips read it a few times a second.
+            while !Task.isCancelled {
+                model.refreshContext()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+}
+
+// MARK: - Header
+
+private struct AgentHeader: View {
+    let model: AgentPanelModel
+    @Environment(AgentSettingsModel.self) private var settings
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                Circle().fill(chrome.accent).frame(width: 8, height: 8).accessibilityHidden(true)
+                Text(AgentSettingsModel.displayName(ofModel: settings.settings.model))
+                    .chromeFont(13, .semibold)
+                    .foregroundStyle(chrome.text)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(chrome.background, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text("Model \(AgentSettingsModel.displayName(ofModel: settings.settings.model))"))
+            Text("API").chromeFont(12).foregroundStyle(chrome.muted)
+            Spacer(minLength: 0)
+            Button {
+                model.newConversation()
+            } label: {
+                Image(systemName: "plus").font(.system(size: 14, weight: .medium))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(chrome.muted)
+            .disabled(model.entries.isEmpty && !model.isRunning)
+            .help("New Conversation")
+            .accessibilityLabel(Text("New Conversation"))
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 44)
+    }
+}
+
+// MARK: - Empty state
+
+private struct AgentEmptyState: View {
+    let model: AgentPanelModel
+    let openSettings: () -> Void
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Spacer()
+            Image(systemName: "sparkles").font(.system(size: 26)).foregroundStyle(chrome.accent)
+                .accessibilityHidden(true)
+            switch model.availability {
+            case .needsAPIKey:
+                Text("Add an API key").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text(
+                    "The agent talks to Claude through the Anthropic API. Your key is kept in the Keychain and is never written to a file."
+                )
+                .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                Button("Open Settings…", action: openSettings).controlSize(.regular)
+            case .needsIndex:
+                Text("Indexing the vault…").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text("The agent can search the notes as soon as the index is ready.")
+                    .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                ProgressView().controlSize(.small)
+            case .ready:
+                Text("Ask about your notes").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text(
+                    "The agent reads and searches the vault. It never changes a note on its own: every change is a proposal you approve."
+                )
+                .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Transcript
+
+/// A user message, or the run of entries the agent produced in answer to it (one avatar for the whole run).
+private enum Block: Identifiable {
+    case user(AgentChatEntry)
+    case agent(id: Int, [AgentChatEntry])
+
+    var id: Int {
+        switch self {
+        case .user(let entry): entry.id
+        case .agent(let id, _): id
+        }
+    }
+
+    static func blocks(_ entries: [AgentChatEntry]) -> [Block] {
+        var blocks: [Block] = []
+        var run: [AgentChatEntry] = []
+        func flush() {
+            if let first = run.first { blocks.append(.agent(id: first.id, run)) }
+            run = []
+        }
+        for entry in entries {
+            if case .user = entry.kind {
+                flush()
+                blocks.append(.user(entry))
+            } else {
+                run.append(entry)
+            }
+        }
+        flush()
+        return blocks
+    }
+}
+
+private struct AgentTranscript: View {
+    let model: AgentPanelModel
+    let session: VaultSession
+    let openSettings: () -> Void
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(Block.blocks(model.entries)) { block in
+                        switch block {
+                        case .user(let entry):
+                            UserMessage(entry: entry)
+                        case .agent(_, let entries):
+                            AgentRun(entries: entries, model: model, session: session, openSettings: openSettings)
+                        }
+                    }
+                    if model.isRunning {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Working…").chromeFont(12).foregroundStyle(chrome.muted)
+                        }
+                        .padding(.leading, 34)
+                        .accessibilityElement(children: .combine)
+                    }
+                    Color.clear.frame(height: 1).id("bottom")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 18)
+            }
+            .onChange(of: model.entries) { proxy.scrollTo("bottom") }
+            .onChange(of: model.isRunning) { proxy.scrollTo("bottom") }
+            .defaultScrollAnchor(.bottom)
+        }
+    }
+}
+
+private struct UserMessage: View {
+    let entry: AgentChatEntry
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        if case .user(let text, let note, let selection) = entry.kind {
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(text)
+                    .chromeFont(13.5)
+                    .foregroundStyle(chrome.background)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
+                    .background(
+                        chrome.text,
+                        in: UnevenRoundedRectangle(
+                            topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 4,
+                            topTrailingRadius: 14)
+                    )
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.leading, 40)
+                if let note {
+                    Text(Self.context(note: note, selection: selection))
+                        .chromeFont(11).foregroundStyle(chrome.muted).lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private static func context(note: String, selection: Int?) -> String {
+        let name = AgentNames.title(of: note)
+        guard let selection else { return String(localized: "Context: \(name)") }
+        return String(localized: "Context: \(name), selection of \(selection) characters")
+    }
+}
+
+private struct AgentRun: View {
+    let entries: [AgentChatEntry]
+    let model: AgentPanelModel
+    let session: VaultSession
+    let openSettings: () -> Void
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Circle().fill(chrome.accentSoft).frame(width: 24, height: 24)
+                .overlay(Circle().fill(chrome.accent).frame(width: 10, height: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Self.groups(entries)) { group in
+                    switch group {
+                    case .tools(_, let tools):
+                        ToolLine(tools: tools)
+                    case .entry(let entry):
+                        EntryView(entry: entry, model: model, session: session, openSettings: openSettings)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private enum Group: Identifiable {
+        case tools(id: Int, [AgentChatEntry])
+        case entry(AgentChatEntry)
+
+        var id: Int {
+            switch self {
+            case .tools(let id, _): id
+            case .entry(let entry): entry.id
+            }
+        }
+    }
+
+    /// Consecutive tool calls make one line ("Read a note, searched the notes").
+    private static func groups(_ entries: [AgentChatEntry]) -> [Group] {
+        var groups: [Group] = []
+        var tools: [AgentChatEntry] = []
+        func flush() {
+            if let first = tools.first { groups.append(.tools(id: first.id, tools)) }
+            tools = []
+        }
+        for entry in entries {
+            if case .tool = entry.kind {
+                tools.append(entry)
+            } else {
+                flush()
+                groups.append(.entry(entry))
+            }
+        }
+        flush()
+        return groups
+    }
+}
+
+private struct ToolLine: View {
+    let tools: [AgentChatEntry]
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        Text(summary).chromeFont(12).foregroundStyle(chrome.muted)
+            .accessibilityLabel(Text(summary))
+    }
+
+    private var summary: String {
+        var names: [String] = []
+        var failed = false
+        for tool in tools {
+            guard case .tool(let name, _, let isError) = tool.kind else { continue }
+            let label = Self.label(name)
+            if !names.contains(label) { names.append(label) }
+            failed = failed || isError
+        }
+        let line = names.joined(separator: " · ")
+        return failed ? String(localized: "\(line) (with an error)") : line
+    }
+
+    private static func label(_ tool: String) -> String {
+        switch tool {
+        case "read_note": String(localized: "Read a note")
+        case "search_notes": String(localized: "Searched the notes")
+        case "list_tasks": String(localized: "Listed tasks")
+        case "propose_edit": String(localized: "Prepared a change")
+        case "create_note": String(localized: "Prepared a new note")
+        default: tool
+        }
+    }
+}
+
+private struct EntryView: View {
+    let entry: AgentChatEntry
+    let model: AgentPanelModel
+    let session: VaultSession
+    let openSettings: () -> Void
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        switch entry.kind {
+        case .user, .tool:
+            EmptyView()
+        case .assistant(let text):
+            Text(Self.markdown(text))
+                .chromeFont(13.5)
+                .foregroundStyle(chrome.text)
+                .lineSpacing(3)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        case .proposal(let proposal, let problem, let isBusy):
+            ProposalCard(proposal: proposal, problem: problem, isBusy: isBusy, model: model, session: session)
+        case .skipped(let path):
+            Text("“\(AgentNames.title(of: path))” was left out: it is locked, excluded or missing.")
+                .chromeFont(12).foregroundStyle(chrome.muted)
+        case .failure(let failure):
+            FailureView(failure: failure, openSettings: openSettings)
+        case .notice(let notice):
+            Text(Self.text(of: notice)).chromeFont(12).foregroundStyle(chrome.muted)
+        }
+    }
+
+    /// Inline Markdown (bold, code, links) with the line breaks of the answer.
+    private static func markdown(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
+    private static func text(of notice: AgentNotice) -> String {
+        switch notice {
+        case .cancelled: String(localized: "Cancelled.")
+        case .outputLimit: String(localized: "The answer was cut at the length limit.")
+        case .refusal: String(localized: "The model did not answer this request.")
+        case .foldersChanged:
+            String(localized: "The excluded folders changed, so a new conversation started.")
+        case .noteNotSaved:
+            String(localized: "The open note could not be saved, so the message was not sent.")
+        }
+    }
+}
+
+private struct FailureView: View {
+    let failure: AgentFailure
+    let openSettings: () -> Void
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label {
+                Text(message).chromeFont(12.5).foregroundStyle(chrome.dangerText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(chrome.danger)
+            }
+            if failure == .missingAPIKey {
+                Button("Open Settings…", action: openSettings).controlSize(.small)
+            }
+        }
+        .padding(10)
+        .background(chrome.removedBackground, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var message: String {
+        switch failure {
+        case .missingAPIKey: String(localized: "There is no API key. Add one in the settings.")
+        case .network(let detail): String(localized: "The connection failed: \(detail)")
+        case .api(let status, let detail): String(localized: "The API answered with an error (\(status)): \(detail)")
+        case .contextTooLarge:
+            String(localized: "The conversation is too long. Start a new one or attach less.")
+        case .toolRoundLimit(let rounds):
+            String(localized: "The agent used more than \(rounds) rounds of tools and was stopped.")
+        case .other(let detail): detail
+        }
+    }
+}
+
+// MARK: - Composer
+
+private struct AgentComposer: View {
+    @Bindable var model: AgentPanelModel
+    @Environment(\.chrome) private var chrome
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let attached = model.attachedContext
+        VStack(alignment: .leading, spacing: 8) {
+            if attached.currentNote != nil || attached.selection != nil {
+                HStack(spacing: 6) {
+                    if let note = attached.currentNote {
+                        ContextChip(title: AgentNames.title(of: note), removeLabel: "Detach the note") {
+                            model.dismissNoteChip()
+                        }
+                    }
+                    if let selection = attached.selection {
+                        ContextChip(
+                            title: String(localized: "Selection · \(selection.text.count) characters"),
+                            removeLabel: "Detach the selection"
+                        ) { model.dismissSelectionChip() }
+                    }
+                }
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Ask the agent…", text: $model.draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .chromeFont(13.5)
+                    .lineLimit(2...6)
+                    .focused($focused)
+                    .onSubmit { model.send() }
+                    .accessibilityLabel(Text("Message to the agent"))
+                Button {
+                    if model.isRunning { model.cancel() } else { model.send() }
+                } label: {
+                    Image(systemName: model.isRunning ? "stop.fill" : "arrow.up")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(chrome.accent.opacity(model.isRunning || model.canSend ? 1 : 0.4), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.isRunning && !model.canSend)
+                .help(model.isRunning ? Text("Stop") : Text("Send"))
+                .accessibilityLabel(model.isRunning ? Text("Stop") : Text("Send"))
+            }
+            if model.usage.totalTokens > 0 {
+                Text("\(model.usage.totalTokens) tokens in this conversation")
+                    .chromeFont(11).foregroundStyle(chrome.muted)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(chrome.background, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(chrome.border))
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 16)
+    }
+}
+
+private struct ContextChip: View {
+    let title: String
+    let removeLabel: LocalizedStringKey
+    let remove: () -> Void
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(chrome.accent).frame(width: 6, height: 6).accessibilityHidden(true)
+            Text(title).chromeFont(11.5, .semibold).lineLimit(1)
+            Button(action: remove) {
+                Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .help(Text(removeLabel))
+            .accessibilityLabel(Text(removeLabel))
+        }
+        .foregroundStyle(chrome.accentText)
+        .padding(.horizontal, 8)
+        .frame(height: 22)
+        .background(chrome.accentSoft, in: Capsule())
+    }
+}
+
+enum AgentNames {
+    /// The name of a note without folders and `.md`.
+    static func title(of path: String) -> String {
+        let name = (path as NSString).lastPathComponent
+        return name.lowercased().hasSuffix(".md") ? String(name.dropLast(3)) : name
+    }
+}
