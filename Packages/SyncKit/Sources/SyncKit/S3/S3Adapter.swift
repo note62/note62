@@ -13,7 +13,8 @@ import Foundation
 /// - Move: `CopyObject` then `DeleteObject` (S3 has no rename); never overwrites.
 /// - Names are NFC. A key that is not in NFC is not listed (and so not touched), see ``listingIssues()``.
 ///
-/// The adapter is an actor: requests of one adapter run one after another.
+/// The adapter is an actor, but an actor is reentrant at every request: the engine uses one adapter for one run at a
+/// time, concurrent `list` calls would share `listingIssues()`.
 public actor S3Adapter: SyncAdapter {
     public nonisolated let identifier: String
     public nonisolated let capabilities: SyncCapabilities
@@ -137,6 +138,10 @@ public actor S3Adapter: SyncAdapter {
         guard let current = try await stat(path) else {
             throw SyncAdapterError.server("PutObject: object missing afterwards")
         }
+        // Separate request: another client may have replaced the object meanwhile (see the WebDAV adapter).
+        if current.size != Int64(data.count) || (current.contentHash.map { $0 != hash } ?? false) {
+            throw SyncAdapterError.preconditionFailed(path)
+        }
         return current
     }
 
@@ -144,25 +149,37 @@ public actor S3Adapter: SyncAdapter {
         if !profile.conditionalCopy, try await stat(destination) != nil {
             throw SyncAdapterError.alreadyExists(destination)
         }
+        // The copy and the deletion are conditioned on the version of the source seen here, so a newer source
+        // (another device edited it meanwhile) is never deleted: it stays for the next decision.
+        guard let sourceInfo = try await stat(source) else { throw SyncAdapterError.notFound(source) }
         var headers = [
             "x-amz-copy-source": "/" + S3Encoding.encode(session.configuration.bucket) + "/"
-                + S3Encoding.encode(session.key(source), keepSlash: true)
+                + S3Encoding.encode(session.key(source), keepSlash: true),
+            "x-amz-copy-source-if-match": Self.strong(sourceInfo.version),
         ]
         if profile.conditionalCopy { headers["If-None-Match"] = "*" }
         let response = try await session.send("PUT", key: session.key(destination), headers: headers)
         guard (200..<300).contains(response.status) else {
-            if response.status == 412 { throw SyncAdapterError.alreadyExists(destination) }
+            if response.status == 412 { throw try await copyConditionFailed(source: source, destination: destination) }
             throw S3Session.failure(response, "CopyObject", path: source)
         }
         // S3 may answer 200 and put an error into the body.
         if let code = S3XML.errorCode(response.body) {
             if code == "NoSuchKey" { throw SyncAdapterError.notFound(source) }
-            if code == "PreconditionFailed" { throw SyncAdapterError.alreadyExists(destination) }
+            if code == "PreconditionFailed" {
+                throw try await copyConditionFailed(source: source, destination: destination)
+            }
             throw SyncAdapterError.server("CopyObject: \(code)")
         }
-        try await delete(source, ifVersion: nil)
+        try await delete(source, ifVersion: sourceInfo.version)
         guard let current = try await stat(destination) else { throw SyncAdapterError.notFound(destination) }
         return current
+    }
+
+    /// 412 of a copy: the destination exists, or the source is no longer the version that was seen.
+    private func copyConditionFailed(source: String, destination: String) async throws -> SyncAdapterError {
+        if try await stat(destination) != nil { return .alreadyExists(destination) }
+        return .preconditionFailed(source)
     }
 
     public func delete(_ path: String, ifVersion version: String?) async throws {

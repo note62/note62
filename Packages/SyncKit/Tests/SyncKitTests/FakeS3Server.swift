@@ -260,6 +260,9 @@ final class FakeS3Server: WebDAVTransport, @unchecked Sendable {
         if quirks.honorsCopyCondition, request.headers["If-None-Match"] == "*", objects[key] != nil {
             return error(412, "PreconditionFailed")
         }
+        if quirks.honorsCopyCondition, let match = request.headers["x-amz-copy-source-if-match"], object.etag != match {
+            return error(412, "PreconditionFailed")
+        }
         objects[key] = object
         let etag = object.etag.replacingOccurrences(of: "\"", with: "&quot;")
         let xml = "<?xml version=\"1.0\"?><CopyObjectResult><ETag>\(etag)</ETag></CopyObjectResult>"

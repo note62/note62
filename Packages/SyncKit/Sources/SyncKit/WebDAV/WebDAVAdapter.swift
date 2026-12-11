@@ -10,7 +10,8 @@ import Foundation
 /// - Names are NFC. Two remote names that are the same after normalization are not listed (the first wins) and
 ///   reported by ``listingIssues()``, so neither is overwritten.
 ///
-/// The adapter is an actor: requests of one adapter run one after another.
+/// The adapter is an actor, but an actor is reentrant at every request: the engine uses one adapter for one run at a
+/// time, concurrent `list` calls would share `listingIssues()`.
 public actor WebDAVAdapter: SyncAdapter {
     public nonisolated let identifier: String
     public nonisolated let capabilities: SyncCapabilities
@@ -143,7 +144,11 @@ public actor WebDAVAdapter: SyncAdapter {
                 path: path, version: etag, size: Int64(data.count), isRacy: profile.unreliableETags)
         }
         guard var current = try await stat(path) else { throw SyncAdapterError.server("PUT: file missing afterwards") }
-        current.isRacy = current.isRacy || profile.unreliableETags  // just written
+        // The `stat` is a separate request: another client may have replaced the file since the PUT. A different
+        // size proves it; the same size cannot be told apart, so the version is marked racy and the next run
+        // reads the content before it trusts it.
+        guard current.size == Int64(data.count) else { throw SyncAdapterError.preconditionFailed(path) }
+        current.isRacy = true
         return current
     }
 

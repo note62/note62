@@ -7,6 +7,7 @@ import Testing
 private final class RewritingTransport: WebDAVTransport, @unchecked Sendable {
     let server: FakeWebDAVServer
     var afterGET: (@Sendable () async throws -> Void)?
+    var afterPUT: (@Sendable () async throws -> Void)?
     init(_ server: FakeWebDAVServer) { self.server = server }
 
     func send(_ request: WebDAVRequest) async throws -> WebDAVResponse {
@@ -15,7 +16,29 @@ private final class RewritingTransport: WebDAVTransport, @unchecked Sendable {
             afterGET = nil
             try await hook()
         }
+        if request.method == "PUT", let hook = afterPUT {
+            afterPUT = nil
+            try await hook()
+        }
         return response
+    }
+}
+
+/// Answers every `PROPFIND` of one folder with a `207` whose `response` carries a failure status.
+private final class RefusingTransport: WebDAVTransport, @unchecked Sendable {
+    let server: FakeWebDAVServer
+    init(_ server: FakeWebDAVServer) { self.server = server }
+
+    func send(_ request: WebDAVRequest) async throws -> WebDAVResponse {
+        guard request.method == "PROPFIND", request.url.absoluteString.hasSuffix("/Locked/") else {
+            return try await server.send(request)
+        }
+        let xml = """
+            <?xml version="1.0"?><d:multistatus xmlns:d="DAV:">
+              <d:response><d:href>/dav/vault/Locked/</d:href><d:status>HTTP/1.1 403 Forbidden</d:status></d:response>
+            </d:multistatus>
+            """
+        return WebDAVResponse(status: 207, body: Data(xml.utf8))
     }
 }
 
@@ -79,5 +102,51 @@ private final class RedirectingTransport: WebDAVTransport, @unchecked Sendable {
         _ = try await setup.write("b.md", data: Data("b".utf8), condition: .createOnly)
         let redirecting = try await adapter(RedirectingTransport(server, redirecting: "/Folder/"))
         await #expect(throws: SyncAdapterError.self) { _ = try await redirecting.list(since: nil) }
+    }
+
+    @Test func putWithoutETagDoesNotAdoptAnotherClientsRewrite() async throws {
+        let server = FakeWebDAVServer(quirks: .init(putReturnsETag: false))
+        let transport = RewritingTransport(server)
+        let adapter = try await adapter(transport)
+        transport.afterPUT = {
+            let url = Self.baseURL.appendingPathComponent("a.md")
+            let rewrite = WebDAVRequest(
+                method: "PUT", url: url, headers: [:], body: Data("another client wrote more".utf8))
+            _ = try await server.send(rewrite)
+        }
+        await #expect(throws: SyncAdapterError.preconditionFailed("a.md")) {
+            _ = try await adapter.write("a.md", data: Data("mine".utf8), condition: .createOnly)
+        }
+    }
+
+    @Test func putWithoutETagMarksAVersionItCannotVerifyAsRacy() async throws {
+        let server = FakeWebDAVServer(quirks: .init(putReturnsETag: false))
+        let adapter = try await adapter(server)
+        let info = try await adapter.write("a.md", data: Data("mine".utf8), condition: .createOnly)
+        #expect(info.isRacy)  // the next run reads the content before trusting the version
+    }
+
+    @Test func aRefusedResourceInAMultistatusFailsTheListing() async throws {
+        let server = FakeWebDAVServer()
+        let setup = try await adapter(server)
+        _ = try await setup.write("Locked/a.md", data: Data("a".utf8), condition: .createOnly)
+        let refusing = try await adapter(RefusingTransport(server))
+        await #expect(throws: SyncAdapterError.self) { _ = try await refusing.list(since: nil) }
+    }
+
+    @Test func multistatusKeepsFailureStatusesApart() throws {
+        let xml = """
+            <?xml version="1.0"?><d:multistatus xmlns:d="DAV:">
+              <d:response><d:href>/a/</d:href><d:status>HTTP/1.1 403 Forbidden</d:status></d:response>
+              <d:response><d:href>/b</d:href>
+                <d:propstat><d:prop><d:getetag/></d:prop><d:status>HTTP/1.1 403 Forbidden</d:status></d:propstat></d:response>
+              <d:response><d:href>/c</d:href>
+                <d:propstat><d:prop><d:getetag>"x"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+                <d:propstat><d:prop><d:getlastmodified/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>
+              </d:response>
+            </d:multistatus>
+            """
+        let resources = try WebDAVMultistatus.parse(Data(xml.utf8))
+        #expect(resources.map(\.failureStatus) == [403, 403, nil])
     }
 }

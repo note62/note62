@@ -130,6 +130,11 @@ public actor StoredVersionHistory: VersionHistory {
     private let calendar: Calendar
     private var index: HistoryIndex?
     private var lastPrune: Date?
+    /// Actor isolation does not hold across `await`: two mutations would each read the index, suspend in the
+    /// storage and the later `saveIndex` would drop the version of the earlier one. Every mutation therefore runs
+    /// inside ``exclusively(_:)``, one at a time in the order of arrival.
+    private var isLocked = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
 
     public init(
         storage: any VersionHistoryStorage, deviceName: String, retention: HistoryRetention = .standard,
@@ -145,19 +150,23 @@ public actor StoredVersionHistory: VersionHistory {
     }
 
     public func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws {
-        _ = try await add(path: path, data: data, reason: reason, skipIfSameAsLatest: true)
-        try await pruneIfDue()
+        try await exclusively {
+            _ = try await add(path: path, data: data, reason: reason, skipIfSameAsLatest: true)
+            try await pruneIfDue()
+        }
     }
 
     @discardableResult
     public func recordSave(path: String, data: Data) async throws -> HistoryVersion? {
-        let current = try await loadedIndex()
-        let now = clock()
-        let lastSave = current.versions.filter { $0.path == path && $0.reason == .saved }.map(\.date).max()
-        if let lastSave, now.timeIntervalSince1970 - lastSave < saveInterval { return nil }
-        let version = try await add(path: path, data: data, reason: .saved, skipIfSameAsLatest: true)
-        try await pruneIfDue()
-        return version
+        try await exclusively {
+            let current = try await loadedIndex()
+            let now = clock()
+            let lastSave = current.versions.filter { $0.path == path && $0.reason == .saved }.map(\.date).max()
+            if let lastSave, now.timeIntervalSince1970 - lastSave < saveInterval { return nil }
+            let version = try await add(path: path, data: data, reason: .saved, skipIfSameAsLatest: true)
+            try await pruneIfDue()
+            return version
+        }
     }
 
     public func versions(of path: String) async throws -> [HistoryVersion] {
@@ -180,6 +189,10 @@ public actor StoredVersionHistory: VersionHistory {
 
     @discardableResult
     public func prune() async throws -> Int {
+        try await exclusively { try await pruneNow() }
+    }
+
+    private func pruneNow() async throws -> Int {
         var current = try await loadedIndex()
         let now = clock()
         let kept = retention.kept(current.versions, now: now, calendar: calendar)
@@ -199,15 +212,34 @@ public actor StoredVersionHistory: VersionHistory {
     }
 
     public func deleteAll() async throws {
-        try await storage.deleteEverything()
-        index = HistoryIndex()
+        try await exclusively {
+            try await storage.deleteEverything()
+            index = HistoryIndex()
+        }
     }
 
     // MARK: Internals
 
+    private func exclusively<T>(_ body: () async throws -> T) async rethrows -> T {
+        if isLocked {
+            await withCheckedContinuation { waiters.append($0) }  // the lock is handed over, `isLocked` stays set
+        } else {
+            isLocked = true
+        }
+        defer {
+            if waiters.isEmpty {
+                isLocked = false
+            } else {
+                waiters.removeFirst().resume()
+            }
+        }
+        return try await body()
+    }
+
     private func loadedIndex() async throws -> HistoryIndex {
         if let index { return index }
         let loaded = try await storage.loadIndex() ?? HistoryIndex()
+        if let index { return index }  // loaded or changed by someone else while this one was suspended
         guard loaded.formatVersion <= HistoryIndex.currentFormatVersion else {
             throw HistoryIndexError.unsupportedFormatVersion(loaded.formatVersion)
         }
@@ -221,7 +253,11 @@ public actor StoredVersionHistory: VersionHistory {
         var current = try await loadedIndex()
         let hash = ContentHash.sha256Hex(data)
         let latest = current.versions.filter { $0.path == path }.max { $0.date < $1.date }
-        if skipIfSameAsLatest && latest?.hash == hash { return nil }  // the newest version is this content already
+        // The newest version is this content already. Not when the retention is about to remove it: the content
+        // that is being replaced must stay recoverable, so a fresh version is made (and the old one pruned).
+        let latestIsSame = latest.map { $0.hash == hash } ?? false
+        let latestStays = latest.map { !retention.kept([$0], now: clock(), calendar: calendar).isEmpty } ?? false
+        if skipIfSameAsLatest && latestIsSame && latestStays { return nil }
         try await storage.saveBlob(data, hash: hash)  // the content first, so an index entry never points nowhere
         let version = HistoryVersion(
             id: UUID().uuidString.lowercased(), path: path, hash: hash, size: Int64(data.count),
@@ -235,6 +271,6 @@ public actor StoredVersionHistory: VersionHistory {
     private func pruneIfDue() async throws {
         let now = clock()
         if let lastPrune, now.timeIntervalSince(lastPrune) < 3600 { return }
-        try await prune()
+        _ = try await pruneNow()
     }
 }

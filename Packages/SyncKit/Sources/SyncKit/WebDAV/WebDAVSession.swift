@@ -120,11 +120,19 @@ struct WebDAVSession: Sendable {
         switch response.status {
         case 207:
             let observed = response.headers["date"].flatMap(Self.parseHTTPDate)
-            return try WebDAVMultistatus.parse(response.body).map {
-                var resource = $0
+            var resources: [DAVResource] = []
+            for var resource in try WebDAVMultistatus.parse(response.body) {
+                if let status = resource.failureStatus {
+                    // A refused resource (403, 5xx ...) is not an empty file and not an absent one: stop, so no
+                    // listing claims to be complete without it. A resource that is gone (404) is just not there.
+                    if status == 404 { continue }
+                    if status == 401 { throw SyncAdapterError.unauthorized }
+                    throw SyncAdapterError.server("PROPFIND: HTTP \(status) for \(resource.href)")
+                }
                 resource.observed = observed
-                return resource
+                resources.append(resource)
             }
+            return resources
         case 404: return nil
         case 301, 302, 307, 308:
             // The transport never follows redirects. A file path that answers with one is a folder asked for
