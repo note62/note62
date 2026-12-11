@@ -53,7 +53,7 @@ extension VaultSession {
         let vault = vault
         let settings = settings
         let moment = now()
-        let result = await Task.detached(priority: .userInitiated) { () -> (path: String, line: Int?)? in
+        let result = await OffMain.job { () -> (path: String, line: Int?)? in
             guard let source = try? vault.readNote(at: template) else { return nil }
             let rendered = NoteTemplate.render(source, title: name, date: moment, now: moment, settings: settings)
             guard
@@ -91,7 +91,7 @@ extension VaultSession {
         let vault = vault
         let settings = settings
         let template = settings.dailyTemplate.flatMap { resolveTemplate($0)?.path }
-        let outcome = await Task.detached(priority: .userInitiated) { () -> DailyOutcome in
+        let outcome = await OffMain.job { () -> DailyOutcome in
             let title = DailyNote.title(for: day, settings: settings)
             var text = "# \(title)\n"
             var line: Int?
