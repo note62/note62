@@ -91,259 +91,272 @@ private final class Harness {
 @MainActor
 @Suite struct TaskNotificationServiceTests {
     @Test func withoutTasksNothingIsScheduledAndNobodyIsAsked() async throws {
-        let h = try await Harness(["A.md": "# Note\n- [ ] no date\n"])
-        defer { h.stop() }
-        await h.plan()
-        #expect(h.center.asked == 0)
-        #expect(h.center.pending.isEmpty)
+        let harness = try await Harness(["A.md": "# Note\n- [ ] no date\n"])
+        defer { harness.stop() }
+        await harness.plan()
+        #expect(harness.center.asked == 0)
+        #expect(harness.center.pending.isEmpty)
         // The old notifications of an earlier run are cleared, though.
-        #expect(h.center.replaced.count == 1)
+        #expect(harness.center.replaced.count == 1)
     }
 
     @Test func permissionIsAskedForWhenThereIsSomethingToPlan() async throws {
-        let h = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n- [ ] pay @2026-12-12\n"])
-        defer { h.stop() }
-        await h.plan()
-        #expect(h.center.asked == 1)
-        #expect(h.center.pending.map(\.reminder.text) == ["call", "pay"])
-        #expect(h.center.pending.map(\.reminder.fireDate) == [moment("2026-12-11 14:30"), moment("2026-12-12 08:00")])
-        #expect(h.center.pending[0].noteName == "A")
-        #expect(h.center.pending[0].vaultID == h.session.vault.id)
-        #expect(h.service.authorization == .authorized)
-        await h.service.replan()
-        #expect(h.center.asked == 1)
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n- [ ] pay @2026-12-12\n"])
+        defer { harness.stop() }
+        await harness.plan()
+        #expect(harness.center.asked == 1)
+        #expect(harness.center.pending.map(\.reminder.text) == ["call", "pay"])
+        #expect(
+            harness.center.pending.map(\.reminder.fireDate) == [moment("2026-12-11 14:30"), moment("2026-12-12 08:00")])
+        #expect(harness.center.pending[0].noteName == "A")
+        #expect(harness.center.pending[0].vaultID == harness.session.vault.id)
+        #expect(harness.service.authorization == .authorized)
+        await harness.service.replan()
+        #expect(harness.center.asked == 1)
     }
 
     @Test func aRefusedPermissionSchedulesNothing() async throws {
-        let h = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
-        defer { h.stop() }
-        h.center.allowsWhenAsked = false
-        await h.plan()
-        #expect(h.center.asked == 1)
-        #expect(h.center.replaced.isEmpty)
-        #expect(h.service.authorization == .denied)
-        await h.service.replan()
-        #expect(h.center.asked == 1)
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        harness.center.allowsWhenAsked = false
+        await harness.plan()
+        #expect(harness.center.asked == 1)
+        #expect(harness.center.replaced.isEmpty)
+        #expect(harness.service.authorization == .denied)
+        await harness.service.replan()
+        #expect(harness.center.asked == 1)
     }
 
     @Test func samePlanIsNotHandedOverTwice() async throws {
-        let h = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
-        defer { h.stop() }
-        await h.plan()
-        await h.service.replan()
-        #expect(h.center.replaced.count == 1)
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        await harness.plan()
+        await harness.service.replan()
+        #expect(harness.center.replaced.count == 1)
     }
 
     @Test func turningNotificationsOffClearsThePlan() async throws {
-        let h = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
-        defer { h.stop() }
-        await h.plan()
-        h.service.preferences.enabled = false
-        await h.service.replan()
-        #expect(h.center.pending.isEmpty)
-        #expect(h.center.replaced.count == 2)
-        #expect(TaskNotificationPreferences.load(from: h.defaults).enabled == false)
-        h.service.preferences.enabled = true
-        await h.service.replan()
-        #expect(h.center.pending.count == 1)
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        await harness.plan()
+        harness.service.preferences.enabled = false
+        await harness.service.replan()
+        #expect(harness.center.pending.isEmpty)
+        #expect(harness.center.replaced.count == 2)
+        #expect(TaskNotificationPreferences.load(from: harness.defaults).enabled == false)
+        harness.service.preferences.enabled = true
+        await harness.service.replan()
+        #expect(harness.center.pending.count == 1)
     }
 
     @Test func theDefaultTimeAndTheSwitchForTasksWithoutTimeAreUsed() async throws {
-        let h = try await Harness(["A.md": "- [ ] pay @2026-12-12\n- [ ] call @2026-12-12 10:00\n"])
-        defer { h.stop() }
-        h.service.preferences.defaultTime = TaskTime(hour: 7, minute: 30)!
-        await h.plan()
-        #expect(h.center.pending.map(\.reminder.fireDate) == [moment("2026-12-12 07:30"), moment("2026-12-12 10:00")])
-        h.service.preferences.notifyWithoutTime = false
-        await h.service.replan()
-        #expect(h.center.pending.map(\.reminder.text) == ["call"])
+        let harness = try await Harness(["A.md": "- [ ] pay @2026-12-12\n- [ ] call @2026-12-12 10:00\n"])
+        defer { harness.stop() }
+        harness.service.preferences.defaultTime = TaskTime(hour: 7, minute: 30)!
+        await harness.plan()
+        #expect(
+            harness.center.pending.map(\.reminder.fireDate) == [moment("2026-12-12 07:30"), moment("2026-12-12 10:00")])
+        harness.service.preferences.notifyWithoutTime = false
+        await harness.service.replan()
+        #expect(harness.center.pending.map(\.reminder.text) == ["call"])
     }
 
     @Test func aChangeOfTheTimeZoneIsPlannedAgain() async throws {
-        let h = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
-        defer { h.stop() }
-        await h.plan()
-        #expect(h.center.pending[0].reminder.fireDate == moment("2026-12-11 14:30", in: prague))
-        h.clock.zone = newYork
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        await harness.plan()
+        #expect(harness.center.pending[0].reminder.fireDate == moment("2026-12-11 14:30", in: prague))
+        harness.clock.zone = newYork
         // The system announces the change; the plan itself is made after the debounce, here at once.
-        h.notifications.post(name: .NSSystemTimeZoneDidChange, object: nil)
-        await h.service.replan()
-        #expect(h.center.replaced.count == 2)
-        #expect(h.center.pending[0].reminder.fireDate == moment("2026-12-11 14:30", in: newYork))
-        #expect(h.center.pending[0].reminder.time.description == "14:30")
+        harness.notifications.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        await harness.service.replan()
+        #expect(harness.center.replaced.count == 2)
+        #expect(harness.center.pending[0].reminder.fireDate == moment("2026-12-11 14:30", in: newYork))
+        #expect(harness.center.pending[0].reminder.time.description == "14:30")
     }
 
     @Test func aTimeThatPassedIsNotPlannedAndARecurringTaskGoesOn() async throws {
-        let h = try await Harness(
-            ["A.md": "- [ ] once @2026-12-11 08:00\n- [ ] water @2026-12-01 08:00 every day\n"], now: "2026-12-11 09:00")
-        defer { h.stop() }
-        await h.plan()
-        #expect(h.center.pending.map(\.reminder.text) == ["water"])
-        #expect(h.center.pending[0].reminder.fireDate == moment("2026-12-12 08:00"))
+        let harness = try await Harness(
+            ["A.md": "- [ ] once @2026-12-11 08:00\n- [ ] water @2026-12-01 08:00 every day\n"], now: "2026-12-11 09:00"
+        )
+        defer { harness.stop() }
+        await harness.plan()
+        #expect(harness.center.pending.map(\.reminder.text) == ["water"])
+        #expect(harness.center.pending[0].reminder.fireDate == moment("2026-12-12 08:00"))
         // The clock moves on (after waking up): today's occurrence is over, tomorrow's is still ahead.
-        h.clock.now = moment("2026-12-11 23:00")
-        await h.service.replan()
-        #expect(h.center.pending[0].reminder.fireDate == moment("2026-12-12 08:00"))
+        harness.clock.now = moment("2026-12-11 23:00")
+        await harness.service.replan()
+        #expect(harness.center.pending[0].reminder.fireDate == moment("2026-12-12 08:00"))
     }
 
     @Test func thereAreAtMostSixtyReminders() async throws {
         var text = ""
-        for day in 0..<80 { text += "- [ ] t\(day) @2027-\(String(format: "%02d", 1 + day / 28))-\(String(format: "%02d", 1 + day % 28)) 09:00\n" }
-        let h = try await Harness(["A.md": text])
-        defer { h.stop() }
-        await h.plan()
-        #expect(h.center.pending.count == 60)
-        #expect(h.center.pending.first?.reminder.text == "t0")
+        for day in 0..<80 {
+            text +=
+                "- [ ] t\(day) @2027-\(String(format: "%02d", 1 + day / 28))-\(String(format: "%02d", 1 + day % 28)) 09:00\n"
+        }
+        let harness = try await Harness(["A.md": text])
+        defer { harness.stop() }
+        await harness.plan()
+        #expect(harness.center.pending.count == 60)
+        #expect(harness.center.pending.first?.reminder.text == "t0")
     }
 
     @Test func tasksOfLockedNotesAreNeverScheduled() async throws {
-        let h = try await Harness([
+        let harness = try await Harness([
             "Plain.md": "- [ ] open @2026-12-12 10:00\n",
             "Diary.md.n62lock": "- [ ] secret @2026-12-12 11:00\n",
         ])
-        defer { h.stop() }
-        await h.plan()
-        #expect(h.center.pending.map(\.reminder.text) == ["open"])
-        #expect(!h.center.pending.contains { $0.noteName.contains("Diary") || $0.reminder.text.contains("secret") })
+        defer { harness.stop() }
+        await harness.plan()
+        #expect(harness.center.pending.map(\.reminder.text) == ["open"])
+        #expect(
+            !harness.center.pending.contains { $0.noteName.contains("Diary") || $0.reminder.text.contains("secret") })
     }
 
     @Test func aDeliveredNotificationOfAFinishedTaskIsRemoved() async throws {
-        let h = try await Harness([
-            "A.md": "- [x] finished @2026-12-11 08:00 done:2026-12-11\n- [ ] open @2026-12-11 08:30\n- [ ] later @2026-12-12 08:00\n"
+        let harness = try await Harness([
+            "A.md":
+                "- [x] finished @2026-12-11 08:00 done:2026-12-11\n- [ ] open @2026-12-11 08:30\n- [ ] later @2026-12-12 08:00\n"
         ])
-        defer { h.stop() }
-        let notes = try #require(await h.session.index?.notes())
-        let tasks = try await h.session.index?.tasks(inNote: try #require(notes.first { $0.path == "A.md" }).id) ?? []
+        defer { harness.stop() }
+        let notes = try #require(await harness.session.index?.notes())
+        let tasks =
+            try await harness.session.index?.tasks(inNote: try #require(notes.first { $0.path == "A.md" }).id) ?? []
         let finished = try #require(tasks.first { $0.task.text == "finished" })
         let open = try #require(tasks.first { $0.task.text == "open" })
-        let vault = h.session.vault.id
-        h.center.delivered = [
+        let vault = harness.session.vault.id
+        harness.center.delivered = [
             DeliveredReminder(vaultID: vault, taskID: finished.id), DeliveredReminder(vaultID: vault, taskID: open.id),
             DeliveredReminder(vaultID: UUID(), taskID: "other vault"),
         ]
-        await h.plan()
-        #expect(h.center.removed == [DeliveredReminder(vaultID: vault, taskID: finished.id)])
+        await harness.plan()
+        #expect(harness.center.removed == [DeliveredReminder(vaultID: vault, taskID: finished.id)])
     }
 
     @Test func theButtonsAreTitled() async throws {
-        let h = try await Harness([:])
-        defer { h.stop() }
-        #expect(h.center.strings?.done == "Done")
+        let harness = try await Harness([:])
+        defer { harness.stop() }
+        #expect(harness.center.strings?.done == "Done")
     }
 }
 
 @MainActor
 @Suite struct TaskNotificationActionTests {
-    private func response(_ h: Harness, _ action: TaskNotificationResponse.Kind, text: String, path: String = "A.md") async throws
-        -> TaskNotificationResponse
-    {
-        let notes = try #require(await h.session.index?.notes())
-        let tasks = try await h.session.index?.tasks(inNote: try #require(notes.first { $0.path == path }).id) ?? []
+    private func response(
+        _ harness: Harness, _ action: TaskNotificationResponse.Kind, text: String, path: String = "A.md"
+    ) async throws -> TaskNotificationResponse {
+        let notes = try #require(await harness.session.index?.notes())
+        let tasks =
+            try await harness.session.index?.tasks(inNote: try #require(notes.first { $0.path == path }).id) ?? []
         let task = try #require(tasks.first { $0.task.text == text })
         return TaskNotificationResponse(
-            kind: action, vaultID: h.session.vault.id, taskID: task.id, notePath: path, line: task.line,
+            kind: action, vaultID: harness.session.vault.id, taskID: task.id, notePath: path, line: task.line,
             source: task.task.source)
     }
 
     @Test func doneMarksTheTaskInTheFile() async throws {
-        let h = try await Harness(["A.md": "# Note\n- [ ] call @2026-12-11 14:30\n- [ ] other\n"])
-        defer { h.stop() }
-        h.service.attach(h.session)
-        let r = try await response(h, .action(.done), text: "call")
-        await h.service.perform(r, in: h.session)
-        #expect(try h.read("A.md") == "# Note\n- [x] call @2026-12-11 14:30 done:2026-12-11\n- [ ] other\n")
-        #expect(h.service.lastActionFailure == nil)
+        let harness = try await Harness(["A.md": "# Note\n- [ ] call @2026-12-11 14:30\n- [ ] other\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .action(.done), text: "call")
+        await harness.service.perform(reply, in: harness.session)
+        #expect(try harness.read("A.md") == "# Note\n- [x] call @2026-12-11 14:30 done:2026-12-11\n- [ ] other\n")
+        #expect(harness.service.lastActionFailure == nil)
     }
 
     @Test func doneOnARecurringTaskStartsTheNextOccurrence() async throws {
-        let h = try await Harness(["A.md": "- [ ] water @2026-12-11 08:00 every week\n"])
-        defer { h.stop() }
-        h.service.attach(h.session)
-        let r = try await response(h, .action(.done), text: "water")
-        await h.service.perform(r, in: h.session)
+        let harness = try await Harness(["A.md": "- [ ] water @2026-12-11 08:00 every week\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .action(.done), text: "water")
+        await harness.service.perform(reply, in: harness.session)
         #expect(
-            try h.read("A.md")
-                == "- [ ] water @2026-12-18 08:00 every week\n- [x] water @2026-12-11 08:00 every week done:2026-12-11\n")
+            try harness.read("A.md")
+                == "- [ ] water @2026-12-18 08:00 every week\n- [x] water @2026-12-11 08:00 every week done:2026-12-11\n"
+        )
     }
 
     @Test func snoozeMovesTheTimeByTheConfiguredLength() async throws {
-        let h = try await Harness(["A.md": "- [ ] call @2026-12-11 08:30\n"])
-        defer { h.stop() }
-        h.service.attach(h.session)
-        let r = try await response(h, .action(.snooze), text: "call")
-        await h.service.perform(r, in: h.session)
-        #expect(try h.read("A.md") == "- [ ] call @2026-12-11 10:00\n")
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 08:30\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .action(.snooze), text: "call")
+        await harness.service.perform(reply, in: harness.session)
+        #expect(try harness.read("A.md") == "- [ ] call @2026-12-11 10:00\n")
     }
 
     @Test func snoozeUsesTheLengthFromTheSettings() async throws {
-        let h = try await Harness(["A.md": "- [ ] call @2026-12-11 08:30\n"])
-        defer { h.stop() }
-        h.service.attach(h.session)
-        h.service.preferences.snoozeMinutes = 15
-        let r = try await response(h, .action(.snooze), text: "call")
-        await h.service.perform(r, in: h.session)
-        #expect(try h.read("A.md") == "- [ ] call @2026-12-11 09:15\n")
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 08:30\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        harness.service.preferences.snoozeMinutes = 15
+        let reply = try await response(harness, .action(.snooze), text: "call")
+        await harness.service.perform(reply, in: harness.session)
+        #expect(try harness.read("A.md") == "- [ ] call @2026-12-11 09:15\n")
     }
 
     @Test func tomorrowMovesTheDate() async throws {
-        let h = try await Harness(["A.md": "- [ ] pay @2026-12-11\n"])
-        defer { h.stop() }
-        h.service.attach(h.session)
-        let r = try await response(h, .action(.tomorrow), text: "pay")
-        await h.service.perform(r, in: h.session)
-        #expect(try h.read("A.md") == "- [ ] pay @2026-12-12\n")
+        let harness = try await Harness(["A.md": "- [ ] pay @2026-12-11\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .action(.tomorrow), text: "pay")
+        await harness.service.perform(reply, in: harness.session)
+        #expect(try harness.read("A.md") == "- [ ] pay @2026-12-12\n")
     }
 
     @Test func anActionFindsTheTaskAfterTheNoteWasEdited() async throws {
-        let h = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
-        defer { h.stop() }
-        h.service.attach(h.session)
-        let r = try await response(h, .action(.done), text: "call")
-        try h.folder.write("A.md", "A new first line\n- [ ] call @2026-12-11 14:30\n")
-        await h.service.perform(r, in: h.session)
-        #expect(try h.read("A.md") == "A new first line\n- [x] call @2026-12-11 14:30 done:2026-12-11\n")
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .action(.done), text: "call")
+        try harness.folder.write("A.md", "A new first line\n- [ ] call @2026-12-11 14:30\n")
+        await harness.service.perform(reply, in: harness.session)
+        #expect(try harness.read("A.md") == "A new first line\n- [x] call @2026-12-11 14:30 done:2026-12-11\n")
     }
 
     @Test func anActionChangesNothingWhenTheTaskIsGone() async throws {
-        let h = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
-        defer { h.stop() }
-        h.service.attach(h.session)
-        let r = try await response(h, .action(.done), text: "call")
-        try h.folder.write("A.md", "- [ ] something else\n")
-        await h.service.perform(r, in: h.session)
-        #expect(try h.read("A.md") == "- [ ] something else\n")
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .action(.done), text: "call")
+        try harness.folder.write("A.md", "- [ ] something else\n")
+        await harness.service.perform(reply, in: harness.session)
+        #expect(try harness.read("A.md") == "- [ ] something else\n")
     }
 
     @Test func aClickOpensTheNoteAtTheTask() async throws {
-        let h = try await Harness(["A.md": "# Note\n\n- [ ] call @2026-12-11 14:30\n", "B.md": "b\n"])
-        defer { h.stop() }
-        h.service.attach(h.session)
-        let r = try await response(h, .open, text: "call")
-        h.center.onResponse?(r)
-        for _ in 0..<100 where h.session.selection != "A.md" { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(h.session.selection == "A.md")
+        let harness = try await Harness(["A.md": "# Note\n\n- [ ] call @2026-12-11 14:30\n", "B.md": "b\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .open, text: "call")
+        harness.center.onResponse?(reply)
+        for _ in 0..<100 where harness.session.selection != "A.md" { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(harness.session.selection == "A.md")
     }
 
     @Test func aResponseBeforeTheVaultIsOpenWaitsForIt() async throws {
-        let h = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
-        defer { h.stop() }
-        let r = try await response(h, .action(.done), text: "call")
-        h.center.onResponse?(r)
-        #expect(try h.read("A.md") == "- [ ] call @2026-12-11 14:30\n")
-        h.service.attach(h.session)
-        for _ in 0..<100 where try h.read("A.md").contains("[ ]") { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(try h.read("A.md") == "- [x] call @2026-12-11 14:30 done:2026-12-11\n")
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        let reply = try await response(harness, .action(.done), text: "call")
+        harness.center.onResponse?(reply)
+        #expect(try harness.read("A.md") == "- [ ] call @2026-12-11 14:30\n")
+        harness.service.attach(harness.session)
+        for _ in 0..<100 where try harness.read("A.md").contains("[ ]") { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(try harness.read("A.md") == "- [x] call @2026-12-11 14:30 done:2026-12-11\n")
     }
 
     @Test func aTaskInALockedNoteIsNotChangedByAButton() async throws {
-        let h = try await Harness(["A.md": "x\n", "Diary.md.n62lock": "- [ ] secret @2026-12-11 14:30\n"])
-        defer { h.stop() }
-        h.service.attach(h.session)
-        let r = TaskNotificationResponse(
-            kind: .action(.done), vaultID: h.session.vault.id, taskID: "x", notePath: "Diary.md.n62lock", line: 0,
+        let harness = try await Harness(["A.md": "x\n", "Diary.md.n62lock": "- [ ] secret @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = TaskNotificationResponse(
+            kind: .action(.done), vaultID: harness.session.vault.id, taskID: "x", notePath: "Diary.md.n62lock", line: 0,
             source: "- [ ] secret @2026-12-11 14:30")
-        await h.service.perform(r, in: h.session)
-        #expect(try String(contentsOf: h.folder.url.appendingPathComponent("Diary.md.n62lock"), encoding: .utf8) == "- [ ] secret @2026-12-11 14:30\n")
+        await harness.service.perform(reply, in: harness.session)
+        #expect(
+            try String(contentsOf: harness.folder.url.appendingPathComponent("Diary.md.n62lock"), encoding: .utf8)
+                == "- [ ] secret @2026-12-11 14:30\n")
     }
 }
 

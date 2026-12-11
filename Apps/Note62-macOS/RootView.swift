@@ -38,6 +38,7 @@ struct RootView: View {
         .task(id: model.session?.vault.rootURL) {
             appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
         }
+        .taskNotifications(for: model)
         .focusedSceneValue(\.appModel, model)
         .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
         .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)

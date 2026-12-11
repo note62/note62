@@ -124,7 +124,7 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | Vault | denní poznámky, šablony, přílohy (umístění, HEIC, EXIF), vyloučené složky |
 | Zamčené poznámky | heslo, Face ID / Touch ID, automatické zamknutí, klíč pro obnovení |
 | Hledání a AI | sémantické hledání, OCR, přepis hlasových poznámek, AI v zařízení |
-| Úkoly | výchozí čas notifikací, notifikace bez času, Připomínky a Kalendář |
+| Úkoly | přepínač notifikací, výchozí čas notifikací, notifikace bez času, délka odložení, Připomínky a Kalendář (Mac: pane Úkoly, zatím bez Připomínek a Kalendáře) |
 | Synchronizace | služba, účet, šifrování, vyloučené soubory, historie verzí |
 | Agent | ACP agenti (cesty, vzdálené), API klíče, výchozí model, vyloučené složky |
 | Diagnostika | logy, přestavění indexu, reset synchronizace |

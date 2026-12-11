@@ -16,17 +16,20 @@ import ViewsKit
 @main
 struct Note62App: App {
     @State private var appearance = AppearanceSetup.makeModel()
+    @State private var taskNotifications = TaskNotificationSetup.makeService()
 
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
             RootView()
                 .environment(appearance)
+                .environment(taskNotifications)
         }
         .defaultSize(width: 1100, height: 700)
         .commands { Note62Commands(appearance: appearance) }
         Settings {
             SettingsView()
                 .environment(appearance)
+                .environment(taskNotifications)
         }
     }
 }

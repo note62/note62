@@ -51,7 +51,8 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
         if !stale.isEmpty { center.removePendingNotificationRequests(withIdentifiers: stale) }
         for (identifier, scheduled) in wanted {
             // Adding a request with an identifier that exists replaces it.
-            try? await center.add(UNNotificationRequest(identifier: identifier, content: content(scheduled), trigger: trigger(scheduled)))
+            try? await center.add(
+                UNNotificationRequest(identifier: identifier, content: content(scheduled), trigger: trigger(scheduled)))
         }
     }
 
@@ -130,7 +131,8 @@ extension UserNotificationsCenter: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let parsed = Self.response(in: response.notification.request.content.userInfo, action: response.actionIdentifier)
+        let parsed = Self.response(
+            in: response.notification.request.content.userInfo, action: response.actionIdentifier)
         nonisolated(unsafe) let finish = completionHandler
         Task { @MainActor in
             if let parsed { self.onResponse?(parsed) }

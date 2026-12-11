@@ -45,7 +45,9 @@ private func plan(
         let result = plan(["- [ ] pay @2026-12-12"], now: "2026-12-11 09:00")
         #expect(result.first?.fireDate == moment("2026-12-12 08:00"))
         let custom = ReminderSettings(defaultTime: TaskTime(hour: 7, minute: 15))
-        #expect(plan(["- [ ] pay @2026-12-12"], now: "2026-12-11 09:00", settings: custom).first?.time.description == "07:15")
+        #expect(
+            plan(["- [ ] pay @2026-12-12"], now: "2026-12-11 09:00", settings: custom).first?.time.description
+                == "07:15")
     }
 
     @Test func withoutADefaultTimeADateAloneRemindsOfNothing() {
@@ -137,7 +139,9 @@ private func plan(
         // 08:00 has passed at 12:00 in Prague, but it is still ahead for a traveller in New York, where it is 06:00.
         let line = ["- [ ] call @2026-12-11 08:00"]
         let now = moment("2026-12-11 12:00", in: prague)  // 06:00 in New York
-        #expect(TaskReminderPlanner.plan(line.enumerated().map { candidate($1, number: $0) }, now: now, timeZone: prague).isEmpty)
+        #expect(
+            TaskReminderPlanner.plan(line.enumerated().map { candidate($1, number: $0) }, now: now, timeZone: prague)
+                .isEmpty)
         #expect(
             TaskReminderPlanner.plan(line.enumerated().map { candidate($1, number: $0) }, now: now, timeZone: newYork)
                 .count == 1)
@@ -180,7 +184,9 @@ private func plan(
     }
 
     @Test func oneTaskGivesOneReminder() {
-        let twice = [candidate("- [ ] a @2026-12-12 10:00", id: "same"), candidate("- [ ] a @2026-12-12 10:00", id: "same")]
+        let twice = [
+            candidate("- [ ] a @2026-12-12 10:00", id: "same"), candidate("- [ ] a @2026-12-12 10:00", id: "same"),
+        ]
         #expect(TaskReminderPlanner.plan(twice, now: moment("2026-12-11 09:00"), timeZone: prague).count == 1)
     }
 }
@@ -205,7 +211,10 @@ private func plan(
     @Test func doneOnARecurringTaskInsertsTheNextOccurrence() {
         let note = "- [ ] water @2026-12-11 09:00 every week ^w1\n"
         let result = apply(.done, note, line: 0)
-        #expect(result == "- [ ] water @2026-12-18 09:00 every week\n- [x] water @2026-12-11 09:00 every week done:2026-12-11 ^w1\n")
+        #expect(
+            result
+                == "- [ ] water @2026-12-18 09:00 every week\n- [x] water @2026-12-11 09:00 every week done:2026-12-11 ^w1\n"
+        )
     }
 
     @Test func doneOnARecurringTaskAtTheEndOfTheMonthKeepsTheDay() {
@@ -223,17 +232,23 @@ private func plan(
 
     @Test func snoozeAfterMidnightMovesTheDate() {
         let late = ReminderActionContext(now: moment("2026-12-11 23:45"), timeZone: prague)
-        #expect(apply(.snooze, "- [ ] call @2026-12-11 23:30\n", line: 0, context: late) == "- [ ] call @2026-12-12 00:45\n")
+        #expect(
+            apply(.snooze, "- [ ] call @2026-12-11 23:30\n", line: 0, context: late) == "- [ ] call @2026-12-12 00:45\n"
+        )
     }
 
     @Test func snoozeUsesTheConfiguredLength() {
         let short = ReminderActionContext(now: moment("2026-12-11 14:30"), timeZone: prague, snooze: 600)
-        #expect(apply(.snooze, "- [ ] call @2026-12-11 14:30\n", line: 0, context: short) == "- [ ] call @2026-12-11 14:40\n")
+        #expect(
+            apply(.snooze, "- [ ] call @2026-12-11 14:30\n", line: 0, context: short)
+                == "- [ ] call @2026-12-11 14:40\n")
     }
 
     @Test func snoozeFollowsTheTimeZoneOfTheContext() {
         let away = ReminderActionContext(now: moment("2026-12-11 14:30"), timeZone: newYork)
-        #expect(apply(.snooze, "- [ ] call @2026-12-11 14:30\n", line: 0, context: away) == "- [ ] call @2026-12-11 09:30\n")
+        #expect(
+            apply(.snooze, "- [ ] call @2026-12-11 14:30\n", line: 0, context: away) == "- [ ] call @2026-12-11 09:30\n"
+        )
     }
 
     @Test func tomorrowMovesTheDateAndKeepsTheTime() {
@@ -254,14 +269,22 @@ private func plan(
 
     @Test func nothingChangesWhenTheTaskIsGoneChangedOrAmbiguous() {
         let source = "- [ ] call @2026-12-11 14:30"
-        #expect(TaskReminderAction.done.apply(to: "- [ ] call @2026-12-12\n", line: 0, expectedSource: source, context: context) == nil)
-        #expect(TaskReminderAction.done.apply(to: "- [x] call @2026-12-11 14:30\n", line: 0, expectedSource: source, context: context) == nil)
-        #expect(TaskReminderAction.done.apply(to: "\(source)\n\(source)\n", line: 5, expectedSource: source, context: context) == nil)
+        #expect(
+            TaskReminderAction.done.apply(
+                to: "- [ ] call @2026-12-12\n", line: 0, expectedSource: source, context: context) == nil)
+        #expect(
+            TaskReminderAction.done.apply(
+                to: "- [x] call @2026-12-11 14:30\n", line: 0, expectedSource: source, context: context) == nil)
+        #expect(
+            TaskReminderAction.done.apply(
+                to: "\(source)\n\(source)\n", line: 5, expectedSource: source, context: context) == nil)
         #expect(TaskReminderAction.snooze.apply(to: "", line: 0, expectedSource: source, context: context) == nil)
     }
 
     @Test func aTaskInACodeBlockIsNotTouched() {
         let note = "```\n- [ ] call @2026-12-11 14:30\n```\n"
-        #expect(TaskReminderAction.done.apply(to: note, line: 1, expectedSource: "- [ ] call @2026-12-11 14:30", context: context) == nil)
+        #expect(
+            TaskReminderAction.done.apply(
+                to: note, line: 1, expectedSource: "- [ ] call @2026-12-11 14:30", context: context) == nil)
     }
 }

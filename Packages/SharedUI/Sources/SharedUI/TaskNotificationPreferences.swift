@@ -32,10 +32,8 @@ public struct TaskNotificationPreferences: Sendable, Equatable {
         if defaults.object(forKey: Key.withoutTime) != nil {
             result.notifyWithoutTime = defaults.bool(forKey: Key.withoutTime)
         }
-        if let minutes = defaults.object(forKey: Key.time) as? Int, minutes >= 0, minutes < 24 * 60,
-            let time = TaskTime(hour: minutes / 60, minute: minutes % 60)
-        {
-            result.defaultTime = time
+        if let minutes = defaults.object(forKey: Key.time) as? Int, (0..<(24 * 60)).contains(minutes) {
+            result.defaultTime = TaskTime(hour: minutes / 60, minute: minutes % 60) ?? result.defaultTime
         }
         if let minutes = defaults.object(forKey: Key.snooze) as? Int, minutes >= 1, minutes <= 24 * 60 {
             result.snoozeMinutes = minutes
