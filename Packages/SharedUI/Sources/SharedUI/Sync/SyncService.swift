@@ -89,6 +89,10 @@ public final class SyncService {
     /// Grows whenever the service stops or the account changes; a run of an older generation drops its result.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var started = false
+    /// The latest run of each vault, also of a service that was stopped: a cancelled run ends only when the
+    /// engine notices it, and a new run of the same vault (a restart, a changed account, the vault opened again)
+    /// must not work on the same state and the same files at the same time.
+    private static var lastRuns: [UUID: Task<Void, Never>] = [:]
 
     public init(
         vault: Vault, accounts: any SyncAccountStore, credentials: any SyncCredentialStore,
@@ -214,9 +218,15 @@ public final class SyncService {
         firstPendingChange = nil
         runCount += 1
         let current = generation
-        runTask = Task { [weak self] in
+        let previous = Self.lastRuns[vault.id]
+        let task = Task { [weak self] in
+            // A run that was cancelled may still be going: wait until it has let go of the state.
+            await previous?.value
+            guard !Task.isCancelled else { return }
             await self?.perform(generation: current, allowMassDeletion: allowMassDeletion)
         }
+        Self.lastRuns[vault.id] = task
+        runTask = task
     }
 
     private func perform(generation current: Int, allowMassDeletion: Bool) async {

@@ -34,11 +34,17 @@ public struct KeychainSyncCredentialStore: SyncCredentialStore {
     }
 
     public func setSecret(_ secret: SyncSecret, for vault: UUID) async throws {
-        try await removeSecret(for: vault)
+        let data = try JSONEncoder().encode(secret)
+        let accessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         var item = query(vault)
-        item[kSecValueData as String] = try JSONEncoder().encode(secret)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(item as CFDictionary, nil)
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = accessible
+        var status = SecItemAdd(item as CFDictionary, nil)
+        // Update in place: deleting first would lose the working secret when the Keychain then refuses the new one.
+        if status == errSecDuplicateItem {
+            let changes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: accessible]
+            status = SecItemUpdate(query(vault) as CFDictionary, changes as CFDictionary)
+        }
         guard status == errSecSuccess else { throw Self.error(status) }
     }
 

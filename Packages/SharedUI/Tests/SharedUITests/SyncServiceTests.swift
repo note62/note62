@@ -230,6 +230,28 @@ private struct Rig {
         #expect(service.nextRun == nil)
     }
 
+    @Test func aNewRunWaitsUntilTheCancelledOneHasLetGo() async throws {
+        let rig = try await Rig()
+        let probe = ListProbe()
+        rig.backend.adapterHooks.setInterleave { operation, _ in
+            if operation == "list" { await probe.enter() }
+        }
+        let service = rig.service()
+        service.start()
+        #expect(await eventually { probe.calls == 1 })
+        // The first run hangs in the engine and does not notice the cancellation yet; the vault is closed and
+        // opened again (a new service) or the account is saved: no second engine may touch the same state.
+        service.stop()
+        let reopened = rig.service()
+        reopened.start()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(probe.calls == 1)
+        probe.release()
+        #expect(await eventually { probe.calls == 2 && reopened.indicator == .synced })
+        #expect(probe.maxInFlight == 1)
+        reopened.stop()
+    }
+
     @Test func conflictsAreCountedForThePill() async throws {
         let rig = try await Rig(files: ["A.md": "one\n"])
         let service = rig.service()
@@ -332,5 +354,48 @@ private struct Rig {
         let text = "\(testSecret) \(String(reflecting: testSecret))"
         #expect(!text.contains("correct-horse-battery"))
         #expect(!text.contains("tester"))
+    }
+}
+
+/// Holds the first `list` of the engine until released (and ignores the cancellation, like a request that is
+/// already on the wire), and counts how many are inside at once.
+private final class ListProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: [CheckedContinuation<Void, Never>] = []
+    private var released = false
+    private var total = 0
+    private var inFlight = 0
+    private var peak = 0
+
+    var calls: Int { lock.withLock { total } }
+    var maxInFlight: Int { lock.withLock { peak } }
+
+    func enter() async {
+        let first = lock.withLock { () -> Bool in
+            total += 1
+            inFlight += 1
+            peak = max(peak, inFlight)
+            return total == 1
+        }
+        if first {
+            await withCheckedContinuation { continuation in
+                let resume = lock.withLock { () -> Bool in
+                    if released { return true }
+                    held.append(continuation)
+                    return false
+                }
+                if resume { continuation.resume() }
+            }
+        }
+        lock.withLock { inFlight -= 1 }
+    }
+
+    func release() {
+        let waiting = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            released = true
+            defer { held = [] }
+            return held
+        }
+        for continuation in waiting { continuation.resume() }
     }
 }

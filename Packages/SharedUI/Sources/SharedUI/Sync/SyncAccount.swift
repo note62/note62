@@ -91,7 +91,9 @@ public struct SyncAccount: Codable, Equatable, Sendable {
     private static func httpURL(_ text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
-            scheme == "http" || scheme == "https", url.host?.isEmpty == false
+            scheme == "http" || scheme == "https", url.host?.isEmpty == false,
+            // `https://user:password@host/` would put the password into account.json and into the requests.
+            url.user == nil, url.password == nil
         else { return nil }
         return url
     }

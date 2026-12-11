@@ -103,6 +103,25 @@ private struct Setup {
         setup.service.stop()
     }
 
+    @Test func anAddressWithAPasswordInItIsRefusedAndNeverStored() async throws {
+        let setup = try Setup()
+        let model = SyncSettingsModel(service: setup.service)
+        await model.load()
+        model.webDAVURL = "https://jana:tajne-heslo-v-adrese@example.test/dav/"
+        model.user = "jana"
+        model.password = "x"
+        #expect(!model.canTest)
+        await model.setEnabled(true)
+        #expect(!setup.service.isEnabled)
+        let file = FileSyncAccountStore(applicationSupport: setup.support.url).load(vault: setup.vault.id)
+        #expect(file == nil || file?.isTested == false)
+        let enumerator = FileManager.default.enumerator(at: setup.support.url, includingPropertiesForKeys: nil)
+        for url in (enumerator?.allObjects as? [URL] ?? []) where !url.hasDirectoryPath {
+            #expect(!(try String(contentsOf: url, encoding: .utf8)).contains("tajne-heslo-v-adrese"))
+        }
+        setup.service.stop()
+    }
+
     @Test func s3NeedsTheEndpointBucketAndRegion() async throws {
         let setup = try Setup()
         let model = SyncSettingsModel(service: setup.service)
