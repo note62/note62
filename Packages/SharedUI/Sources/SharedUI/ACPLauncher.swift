@@ -28,14 +28,21 @@ public typealias ACPAgentLauncher =
 public enum ACPLauncher {
     /// The real launcher: a process on a Mac (`ACPAgentProcess`, PATH from the login shell); it fails in the App
     /// Sandbox and everywhere but macOS (docs/08).
-    public static let system: ACPAgentLauncher = { command, directory in
-        #if os(macOS)
-        let process = try await ACPAgentProcess.launch(command, workingDirectory: directory)
-        return ACPLaunchedAgent(
-            transport: process.transport, errorTail: { process.errorOutputTail },
-            terminate: { await process.terminate() })
-        #else
-        throw ACPError.launchFailed("Local agents run only on a Mac.")
-        #endif
+    public static let system: ACPAgentLauncher = system(isDirectBuild: false)
+
+    /// The real launcher of a build; the direct version (`NOTE62_DIRECT`) ignores the sandbox variable, the same
+    /// as `ACPSupport.isSandboxed(isDirectBuild:)`.
+    public static func system(isDirectBuild: Bool) -> ACPAgentLauncher {
+        { command, directory in
+            #if os(macOS)
+            let process = try await ACPAgentProcess.launch(
+                command, workingDirectory: directory, isDirectBuild: isDirectBuild)
+            return ACPLaunchedAgent(
+                transport: process.transport, errorTail: { process.errorOutputTail },
+                terminate: { await process.terminate() })
+            #else
+            throw ACPError.launchFailed("Local agents run only on a Mac.")
+            #endif
+        }
     }
 }

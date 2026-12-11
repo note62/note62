@@ -36,7 +36,7 @@ struct AgentACPSettingsSections: View {
 
     private var agentsSection: some View {
         Section {
-            if ACPSupport.isSandboxed {
+            if BuildFlavor.isSandboxed {
                 Label {
                     Text(
                         """
