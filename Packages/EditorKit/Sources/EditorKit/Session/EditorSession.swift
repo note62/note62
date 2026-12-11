@@ -120,6 +120,16 @@ public final class EditorSession {
     /// The tags of the vault with their counts, for the suggestions after `#` (docs/03). Without it the list
     /// has no tags.
     public var tagProvider: (() -> [EditorTag])?
+    private var tagCache: (tags: [EditorTag], index: TagIndex)?
+
+    /// The prepared tags; rebuilt only when the provider returns other tags than the last time.
+    private func tagIndex() -> TagIndex {
+        let tags = tagProvider?() ?? []
+        if let cache = tagCache, cache.tags == tags { return cache.index }
+        let index = TagIndex(tags)
+        tagCache = (tags, index)
+        return index
+    }
     /// Called after a suggestion was put into the text (to create the note of a "create" suggestion).
     public var suggestionAccepted: ((LinkSuggestion) -> Void)?
 
@@ -295,7 +305,7 @@ public final class EditorSession {
         case .recurrence:
             found = TokenCompletion.recurrenceSuggestions(query: context.query)
         case .tag:
-            found = TokenCompletion.tagSuggestions(query: context.query, tags: tagProvider?() ?? [])
+            found = tagIndex().suggestions(query: context.query)
         case .note, .heading, .block:
             guard let provider = suggestionProvider else { return nil }
             found = provider(context)

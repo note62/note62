@@ -65,6 +65,7 @@ public enum TokenCompletion {
             let query = captured(#"(?:^|\s)every ((?:\d{1,4} )?[A-Za-z]*(?:,[A-Za-z]*)*)$"#, in: before)
         else { return nil }
         let queryLength = (query as NSString).length
+        guard !DatePicking.isLiteral(in: text, at: caret - queryLength - 1) else { return nil }
         let after = extent(of: text, from: caret) { isRecurrenceCharacter($0) }
         return LinkCompletionContext(
             stage: .recurrence, isEmbed: false, query: query,
@@ -76,6 +77,7 @@ public enum TokenCompletion {
     ) -> LinkCompletionContext? {
         guard let query = captured(#"(?:^|\s)#([^\s#\[\]]*)$"#, in: before) else { return nil }
         let units = Array(query.utf16)
+        guard !DatePicking.isLiteral(in: text, at: caret - units.count - 1) else { return nil }
         guard units.allSatisfy(isTagCharacter) else { return nil }
         // A tag starts with a letter (`#1` is a number); an empty `#` at the start of a line begins a heading.
         if let first = query.unicodeScalars.first, !first.properties.isAlphabetic { return nil }
@@ -121,39 +123,67 @@ public enum TokenCompletion {
         }
     }
 
-    /// The tags that match what was typed after `#`, the most used first. A tag `a/b/c` also stands for its
-    /// parents `a` and `a/b` (their count is the sum of what lies under them), so a nested tag can be typed
-    /// level by level. A word matches at the start of the tag or of one of its levels; with a `/` typed the
-    /// path has to start with it.
+    /// The tags that match what was typed after `#` (see `TagIndex`). Builds the index of `tags` on every call;
+    /// a caller that asks on every keystroke keeps a `TagIndex` and uses `suggestions(query:)`.
     public static func tagSuggestions(query: String, tags: [EditorTag]) -> [LinkSuggestion] {
+        TagIndex(tags).suggestions(query: query)
+    }
+}
+
+/// The tags of the vault prepared for the suggestions after `#`: the tags and their parents folded and ordered
+/// once, so a keystroke only walks the list until it has enough matches (a vault has thousands of tags).
+///
+/// A tag `a/b/c` also stands for its parents `a` and `a/b` (their count is the sum of what lies under them), so a
+/// nested tag can be typed level by level. Tags differ by case and diacritics (`Kolo` is not `kolo`), only the
+/// matching of the typed word ignores both. A word matches at the start of the tag or of one of its levels;
+/// with a `/` typed the path has to start with it. The most used come first.
+public struct TagIndex: Equatable, Sendable {
+    private struct Entry: Equatable, Sendable {
+        var name: String
+        var count: Int
+        var folded: String
+        var deeperLevels: [String]
+    }
+
+    private let entries: [Entry]
+
+    public init(_ tags: [EditorTag]) {
         var known: [String: EditorTag] = [:]
         for tag in tags {
-            let levels = tag.name.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            let name = tag.name.precomposedStringWithCanonicalMapping
+            let levels = name.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
             guard !levels.contains(where: \.isEmpty) else { continue }
             for depth in 1...levels.count {
-                let name = levels[0..<depth].joined(separator: "/")
-                let key = DatePicking.fold(name)
-                var entry = known[key] ?? EditorTag(name: name, count: 0)
+                let path = levels[0..<depth].joined(separator: "/")
+                var entry = known[path] ?? EditorTag(name: path, count: 0)
                 entry.count += tag.count
-                known[key] = entry
+                known[path] = entry
             }
         }
+        let ordered = known.values.sorted { left, right in
+            if left.count != right.count { return left.count > right.count }
+            return left.name.localizedStandardCompare(right.name) == .orderedAscending
+        }
+        entries = ordered.map { tag in
+            let folded = DatePicking.fold(tag.name)
+            return Entry(
+                name: tag.name, count: tag.count, folded: folded,
+                deeperLevels: folded.split(separator: "/").dropFirst().map(String.init))
+        }
+    }
+
+    public func suggestions(query: String) -> [LinkSuggestion] {
         let typed = DatePicking.fold(query)
-        func rank(_ tag: EditorTag) -> Int? {
-            let name = DatePicking.fold(tag.name)
-            if typed.isEmpty { return 0 }
-            if name.hasPrefix(typed) { return 0 }
-            if typed.contains("/") { return nil }
-            return name.split(separator: "/").dropFirst().contains { $0.hasPrefix(typed) } ? 1 : nil
+        var found = Array(
+            entries.lazy.filter { typed.isEmpty || $0.folded.hasPrefix(typed) }.prefix(TokenCompletion.limit))
+        if found.count < TokenCompletion.limit, !typed.contains("/") {
+            let more = entries.lazy.filter { entry in
+                !entry.folded.hasPrefix(typed) && entry.deeperLevels.contains { $0.hasPrefix(typed) }
+            }.prefix(TokenCompletion.limit - found.count)
+            found.append(contentsOf: more)
         }
-        let ranked = known.values.compactMap { tag in rank(tag).map { (tag, $0) } }
-        let sorted = ranked.sorted { left, right in
-            if left.1 != right.1 { return left.1 < right.1 }
-            if left.0.count != right.0.count { return left.0.count > right.0.count }
-            return left.0.name.localizedStandardCompare(right.0.name) == .orderedAscending
-        }
-        return sorted.prefix(limit).map { tag, _ in
-            LinkSuggestion(kind: .tag, title: "#" + tag.name, detail: String(tag.count), insertText: tag.name)
+        return found.map {
+            LinkSuggestion(kind: .tag, title: "#" + $0.name, detail: String($0.count), insertText: $0.name)
         }
     }
 }

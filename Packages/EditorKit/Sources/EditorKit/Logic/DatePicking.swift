@@ -151,6 +151,23 @@ public enum DatePicking {
         return CharacterSet.letters.contains(scalar) || CharacterSet.decimalDigits.contains(scalar) || scalar == "-"
     }
 
+    /// Whether `index` lies in inline code, a link, a wikilink, an embed, a URL or math of its line. There a `@`,
+    /// `#` or `every` is literal text, so nothing is suggested.
+    static func isLiteral(in text: NSString, at index: Int) -> Bool {
+        let parts = text.lineParts(at: index)
+        guard index >= parts.content.location, index < NSMaxRange(parts.content) else { return false }
+        let line = text.substring(with: parts.content)
+        let skip = ListLine.parse(line)?.markerStart ?? line.prefix { $0 == " " || $0 == "\t" }.utf16.count
+        let local = index - parts.content.location - skip
+        guard local >= 0 else { return false }
+        return MarkdownTokenizer((line as NSString).substring(from: skip)).tokens.contains { token in
+            switch token.kind {
+            case .inlineCode, .wikilink, .embed, .link, .image, .url, .math: token.range.contains(local)
+            default: false
+            }
+        }
+    }
+
     /// The popover to show after an edit: the `@` the caret is right behind, with a word typed after it that
     /// can still become a date. Nothing for text that is not a date (`@petrovi`, an e-mail address).
     public static func typingContext(in text: NSString, caret: Int) -> DatePickContext? {
@@ -161,6 +178,7 @@ public enum DatePicking {
         while start > parts.content.location, isQueryCharacter(text.character(at: start - 1)) { start -= 1 }
         guard start > parts.content.location, text.character(at: start - 1) == 0x40 else { return nil }  // "@"
         let at = start - 1
+        guard !isLiteral(in: text, at: at) else { return nil }
         if at > parts.content.location {
             let before = text.character(at: at - 1)
             guard before == 0x20 || before == 0x09 || before == 0x28 else { return nil }  // space, tab, "("
