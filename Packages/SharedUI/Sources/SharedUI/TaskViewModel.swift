@@ -41,10 +41,10 @@ public struct TaskViewRow: Identifiable, Hashable, Sendable {
     public var task: TaskItem
     public var subtaskCount: Int
     public var completedSubtaskCount: Int
-    /// Not done or cancelled and due before today.
+    /// Not done or cancelled and overdue: due before today, or today at a time that has come.
     public var isOverdue: Bool
 
-    init(_ indexed: IndexedTask, today: TaskDate) {
+    init(_ indexed: IndexedTask, context: TaskViewContext) {
         id = indexed.id
         notePath = indexed.notePath
         let name = VaultPath.name(of: indexed.notePath)
@@ -54,7 +54,7 @@ public struct TaskViewRow: Identifiable, Hashable, Sendable {
         subtaskCount = indexed.subtaskCount
         completedSubtaskCount = indexed.completedSubtaskCount
         let open = indexed.task.state == .open || indexed.task.state == .inProgress
-        isOverdue = open && (indexed.task.due.map { $0.date < today } ?? false)
+        isOverdue = open && (indexed.task.due.map { context.isOverdue($0) } ?? false)
     }
 }
 
@@ -123,7 +123,7 @@ public final class TaskViewModel {
     /// The group of every task of ``loaded`` and the order of the groups.
     @ObservationIgnored private var kinds: [String: TaskGroupKind] = [:]
     @ObservationIgnored private var order: [TaskGroupKind] = []
-    @ObservationIgnored private var today: TaskDate?
+    @ObservationIgnored private var context: TaskViewContext?
     /// "Now", for tests.
     @ObservationIgnored var clock: () -> Date = { Date() }
     /// Starts the timer of a task that was just completed (see ``toggle(_:)``); tests replace it by one they drive.
@@ -179,7 +179,7 @@ public final class TaskViewModel {
         needsReload = false
         let requested = kind
         guard let groups = try? await index.tasks(query, context: context), requested == kind else { return }
-        today = context.today
+        self.context = context
         // A locked note shows nothing of itself, its tasks included (docs/16).
         let tasks = groups.flatMap(\.tasks).filter { !session.isLockedPath($0.notePath) }
         let groupOf = Dictionary(
@@ -210,14 +210,14 @@ public final class TaskViewModel {
         folders = folderSet.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         tags = tagSet.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
 
-        guard let today else {
+        guard let context else {
             sections = []
             return
         }
         let shown = Self.filter(loaded, folder: folder, tag: tagFilter, priority: priority)
             .filter { !departed.contains($0.id) }
         let built = order.compactMap { groupKind in
-            let rows = shown.filter { kinds[$0.id] == groupKind }.map { TaskViewRow($0, today: today) }
+            let rows = shown.filter { kinds[$0.id] == groupKind }.map { TaskViewRow($0, context: context) }
             return rows.isEmpty ? nil : TaskViewSection(kind: groupKind, rows: rows)
         }
         sections = mergingLingering(into: built)

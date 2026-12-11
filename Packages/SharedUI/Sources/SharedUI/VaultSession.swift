@@ -188,6 +188,8 @@ public final class VaultSession {
     @ObservationIgnored private var stopped = false
     /// Observers that refresh the task counts when the day changes.
     @ObservationIgnored var dayObservers: [any NSObjectProtocol] = []
+    /// Wakes the session at the next moment a task due today with a time becomes overdue.
+    @ObservationIgnored var overdueTimer: Task<Void, Never>?
     /// Where the day-change notifications arrive (the system's center; a test gives each session its own, so a
     /// notification posted by one test does not reach the sessions of the others that run in parallel).
     @ObservationIgnored let dayNotifications: NotificationCenter

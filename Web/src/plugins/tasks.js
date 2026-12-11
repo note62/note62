@@ -34,7 +34,8 @@ export function decorateTaskText(text, state = { dateSeen: false }) {
     if (kind === "date") {
       state.dateSeen = true;
       const time = m[2] ? " " + (m[2].length === 4 ? "0" + m[2] : m[2]) : "";
-      pieces.push({ html: `<span class="chip chip-date" data-date="${m[1]}">${m[1]}${time}</span>` });
+      const clock = time ? ` data-time="${time.trim()}"` : "";
+      pieces.push({ html: `<span class="chip chip-date" data-date="${m[1]}"${clock}>${m[1]}${time}</span>` });
     } else if (kind === "priority") {
       pieces.push({ html: `<span class="chip chip-priority p${m[1].length}">${m[1]}</span>` });
     } else if (kind === "repeat") {
@@ -142,9 +143,10 @@ function renderTaskItem(it, labels, refKey, index) {
   html += `<button type="button" class="task-circle" data-state="${state}" aria-label="${esc(it.label || own(labels, "task." + state) || state)}"></button>`;
   html += `<span class="task-text">${esc(it.text)}</span>`;
   if (it.due) {
-    // `data-date` (date only) is what hydration recomputes the overdue mark from; without it the mark would vanish.
+    // `data-date` and `data-time` are what hydration recomputes the overdue mark from; without it the mark would vanish.
     const day = /^\d{4}-\d{2}-\d{2}/.exec(String(it.due));
-    const attr = day ? ` data-date="${day[0]}"` : "";
+    const clock = /^\d{4}-\d{2}-\d{2} (\d{2}:\d{2})/.exec(String(it.due));
+    const attr = (day ? ` data-date="${day[0]}"` : "") + (clock ? ` data-time="${clock[1]}"` : "");
     html += ` <span class="chip chip-date${it.overdue ? " overdue" : ""}"${attr}>${esc(it.due)}</span>`;
   }
   if (Number.isInteger(it.priority) && it.priority >= 1 && it.priority <= 3) {
