@@ -54,6 +54,46 @@ extension VaultSession {
         }
     }
 
+    /// Reads the list, and again whenever the files of `.note62/views` change on disk (another window, a
+    /// synchronized device). The vault watcher never reports `.note62/`, so the folder is compared at an interval;
+    /// it holds a few small files. Starting it again replaces the running watch.
+    func startSavedViewsWatch(interval: Duration = .seconds(2)) {
+        savedViewsTask?.cancel()
+        refreshSavedViews()
+        let vault = vault
+        // The first state is read here, so a change made right after the call is seen.
+        var last = Self.savedViewsSignature(vault)
+        savedViewsTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled, let self else { return }
+                let current = await Task.detached(priority: .utility) { Self.savedViewsSignature(vault) }.value
+                if current != last {
+                    last = current
+                    self.refreshSavedViews()
+                }
+            }
+        }
+    }
+
+    func stopSavedViewsWatch() {
+        savedViewsTask?.cancel()
+        savedViewsTask = nil
+    }
+
+    /// Names, sizes and times of the files of `.note62/views`: it differs when a view was added, removed or changed.
+    nonisolated static func savedViewsSignature(_ vault: Vault) -> [String] {
+        let folder = vault.rootURL.appendingPathComponent(Vault.metadataFolderName, isDirectory: true)
+            .appendingPathComponent(SavedViewStore.folderName, isDirectory: true)
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)) ?? []
+        return files.filter { $0.pathExtension == "json" }.map { file in
+            let values = try? file.resourceValues(forKeys: Set(keys))
+            let time = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+            return "\(file.lastPathComponent)|\(values?.fileSize ?? 0)|\(time)"
+        }.sorted()
+    }
+
     // MARK: Opening
 
     /// Shows the saved view `name` in the middle column. Does nothing when it cannot be read.

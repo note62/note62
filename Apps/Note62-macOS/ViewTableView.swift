@@ -135,6 +135,9 @@ private struct ViewTableCell: View {
     /// The text that was written last and the index has not shown yet: Return and the loss of the focus must not
     /// write it twice (the second write would be refused, the file no longer has the value the row shows).
     @State private var written: String?
+    /// The row and value the edit started from; the write is checked against them, not against what the index
+    /// shows when it is committed (the note may have changed on disk meanwhile, and the edit must not replace that).
+    @State private var baseline = CellEditBaseline()
     @FocusState private var focused: Bool
 
     private var isValid: Bool { model.accepts(text, inColumn: column) }
@@ -160,21 +163,34 @@ private struct ViewTableCell: View {
                 if !focused { text = value.displayText }
             }
             .onSubmit(commit)
-            .onChange(of: focused) { if !focused { commit() } }
+            .onChange(of: focused) {
+                if focused {
+                    baseline.begin(row: row, value: value)
+                } else {
+                    commit()
+                    baseline.end()
+                }
+            }
+            .onChange(of: text) {
+                if focused, text != value.displayText { baseline.begin(row: row, value: value) }
+            }
             .accessibilityLabel(Text(column))
     }
 
     private func commit() {
-        guard text != value.displayText, text != written else { return }
+        let start = baseline.expectation(currentRow: row, currentValue: value)
+        guard text != start.value.displayText, text != written else { return }
         guard isValid else {
             text = value.displayText
+            baseline.end()
             return
         }
         let typed = text
         written = typed
+        baseline.end()
         Task {
             // A refused or failed write leaves the old value in the file: the cell shows it again.
-            if await !model.setCell(row: row, column: column, text: typed) {
+            if await !model.setCell(row: start.row, column: column, text: typed) {
                 written = nil
                 text = value.displayText
             }

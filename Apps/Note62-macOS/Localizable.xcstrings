@@ -5444,6 +5444,38 @@
           }
         }
       }
+    },
+    "Show all tasks of the day": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit všechny úkoly dne"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all tasks of the day"
+          }
+        }
+      }
+    },
+    "Show all %lld tasks of the day": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit všech %lld úkolů dne"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all %lld tasks of the day"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

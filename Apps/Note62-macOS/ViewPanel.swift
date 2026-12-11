@@ -8,6 +8,8 @@ import ViewsKit
 /// What is dragged in a view: a card of a board or a task of the calendar (its identity, docs/07).
 struct ViewDragItem: Codable, Transferable {
     let id: String
+    /// The vault the item comes from: ids are paths, so a view of another vault must not accept it.
+    let vault: UUID
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .json)

@@ -18,6 +18,11 @@ private func viewsSession() async throws -> (VaultSession, TempFolder) {
     return (session, folder)
 }
 
+private func parsedDefinition(_ text: String) -> ViewDefinition? {
+    if case .success(let definition) = ViewDefinition.parse(block: text) { return definition }
+    return nil
+}
+
 @MainActor
 private func openView(_ session: VaultSession, _ text: String) async throws -> ViewPanelModel {
     guard case .success(let definition) = ViewDefinition.parse(block: text) else { throw ViewEditError.unknownLane("") }
@@ -71,7 +76,7 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
             session, "type: kanban\nitems: notes\nsource: folder:P\nby: status\nlanes: [idea, active, done]")
         guard case .kanban(let board)? = model.result else { Issue.record("no board"); return }
         #expect(board.lanes.map(\.id) == ["idea", "active", "done"])
-        await model.moveCard("P/Kolo.md", toLane: "done")
+        await model.moveCard("P/Kolo.md", fromVault: model.vaultIdentity, toLane: "done")
         let text = try String(contentsOf: folder.url.appendingPathComponent("P/Kolo.md"), encoding: .utf8)
         #expect(text.contains("status: done"))
     }
@@ -82,7 +87,7 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         guard case .calendar(let calendar)? = model.result else { Issue.record("no calendar"); return }
         #expect(calendar.range.lowerBound <= TaskDateFixture.first && calendar.range.upperBound >= TaskDateFixture.last)
         let entry = try #require(calendar.days.flatMap(\.entries).first { $0.text.contains("hnojivo") })
-        await model.moveEntry(entry.id, toDay: TaskDateFixture.moved)
+        await model.moveEntry(entry.id, fromVault: model.vaultIdentity, toDay: TaskDateFixture.moved)
         let text = try String(contentsOf: folder.url.appendingPathComponent("T/Plan.md"), encoding: .utf8)
         #expect(text.contains("Koupit hnojivo @2026-12-15"))
 
@@ -91,7 +96,7 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
             Issue.record("no undated task")
             return
         }
-        await model.moveEntry(undated.id, toDay: TaskDateFixture.moved)
+        await model.moveEntry(undated.id, fromVault: model.vaultIdentity, toDay: TaskDateFixture.moved)
         let after = try String(contentsOf: folder.url.appendingPathComponent("T/Plan.md"), encoding: .utf8)
         #expect(after.contains("Bez termínu @2026-12-15"))
     }
@@ -128,6 +133,69 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
 
         try session.deleteSavedView("Projekty")
         #expect(await eventually { session.savedViews.isEmpty })
+    }
+
+    @Test func aViewSavedByAnotherWindowAppearsInTheList() async throws {
+        let (session, folder) = try await viewsSession()
+        defer { session.stop() }
+        session.startSavedViewsWatch(interval: .milliseconds(50))
+        #expect(session.savedViews.isEmpty)
+        // Another window (or a synchronized device) writes the file; this session did nothing.
+        let views = folder.url.appendingPathComponent(".note62/views", isDirectory: true)
+        try FileManager.default.createDirectory(at: views, withIntermediateDirectories: true)
+        let saved = SavedView(name: "Cizi", definition: try #require(parsedDefinition("type: table")))
+        try SavedViewStore(vault: session.vault).save(saved)
+        #expect(await eventually { session.savedViews.map(\.name) == ["Cizi"] })
+        try FileManager.default.removeItem(at: views.appendingPathComponent("Cizi.json"))
+        #expect(await eventually { session.savedViews.isEmpty })
+    }
+
+    @Test func overlappingEditsOfOneNoteDoNotLoseEachOther() async throws {
+        let folder = try TempFolder()
+        let keys = (0..<10).map { "k\($0)" }
+        try folder.write("N.md", "---\n" + keys.map { "\($0): a\n" }.joined() + "---\n# N\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = try await openView(session, "type: table\ncolumns: [title, " + keys.joined(separator: ", ") + "]")
+        guard case .table(let table)? = model.result, let row = table.rows.first else {
+            Issue.record("no table")
+            return
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for key in keys { group.addTask { await model.setCell(row: row, column: key, text: "b") } }
+        }
+        let text = try String(contentsOf: folder.url.appendingPathComponent("N.md"), encoding: .utf8)
+        #expect(keys.allSatisfy { text.contains("\($0): b") })
+    }
+
+    @Test func aDropFromAnotherVaultIsRefused() async throws {
+        let (session, folder) = try await viewsSession()
+        let model = try await openView(
+            session, "type: kanban\nitems: notes\nsource: folder:P\nby: status\nlanes: [idea, active, done]")
+        await model.moveCard("P/Kolo.md", fromVault: UUID(), toLane: "done")
+        let text = try String(contentsOf: folder.url.appendingPathComponent("P/Kolo.md"), encoding: .utf8)
+        #expect(text.contains("status: idea"))
+    }
+
+    @Test func aCellEditIsCheckedAgainstTheValueWhereItStarted() async throws {
+        let (session, _) = try await viewsSession()
+        let model = try await openView(session, "type: table\nsource: folder:P\ncolumns: [title, status]")
+        guard case .table(let table)? = model.result, var old = table.rows.first else {
+            Issue.record("no table")
+            return
+        }
+        old.cells[1] = ViewValue.infer("old")
+        var new = old
+        new.cells[1] = ViewValue.infer("disk")
+        var baseline = CellEditBaseline()
+        #expect(baseline.expectation(currentRow: old, currentValue: ViewValue.infer("old")).row == old)
+        baseline.begin(row: old, value: ViewValue.infer("old"))
+        // The note changed on disk while the cell was being typed in: the expectation stays the first one.
+        baseline.begin(row: new, value: ViewValue.infer("disk"))
+        let expected = baseline.expectation(currentRow: new, currentValue: ViewValue.infer("disk"))
+        #expect(expected.row == old && expected.value == ViewValue.infer("old"))
+        baseline.end()
+        #expect(baseline.expectation(currentRow: new, currentValue: ViewValue.infer("disk")).row == new)
     }
 
     @Test func aRefusedCellEditReportsThatNothingWasWritten() async throws {

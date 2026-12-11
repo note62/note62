@@ -60,7 +60,7 @@ private struct LaneView: View {
                     ForEach(lane.cards, id: \.id) { card in
                         CardView(card: card)
                             .onTapGesture { session.open(card.notePath, line: card.line) }
-                            .draggable(ViewDragItem(id: card.id))
+                            .draggable(ViewDragItem(id: card.id, vault: model.vaultIdentity))
                     }
                 }
             }
@@ -79,7 +79,7 @@ private struct LaneView: View {
         )
         .dropDestination(for: ViewDragItem.self) { items, _ in
             guard let item = items.first else { return false }
-            Task { await model.moveCard(item.id, toLane: lane.id) }
+            Task { await model.moveCard(item.id, fromVault: item.vault, toLane: lane.id) }
             return true
         } isTargeted: {
             isTargeted = $0

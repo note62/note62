@@ -36,7 +36,7 @@ struct ViewCalendarView: View {
                 }
             }
             Hairline(vertical: true)
-            UndatedList(session: session, entries: calendar.undated)
+            UndatedList(session: session, model: model, entries: calendar.undated)
         }
         .background(chrome.background)
     }
@@ -91,6 +91,7 @@ private struct DayCell: View {
     let inMonth: Bool
 
     @State private var isTargeted = false
+    @State private var showsAll = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -113,10 +114,31 @@ private struct DayCell: View {
                 Spacer(minLength: 0)
             }
             ForEach(day.entries.prefix(4), id: \.id) { entry in
-                EntryChip(session: session, entry: entry)
+                EntryChip(session: session, model: model, entry: entry)
             }
             if day.entries.count > 4 {
-                Text("+\(day.entries.count - 4)").chromeFont(10).foregroundStyle(chrome.muted)
+                Button {
+                    showsAll = true
+                } label: {
+                    Text("+\(day.entries.count - 4)").chromeFont(10).foregroundStyle(chrome.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Show all tasks of the day")
+                .accessibilityLabel(Text("Show all \(day.entries.count) tasks of the day"))
+                .popover(isPresented: $showsAll, arrowEdge: .bottom) {
+                    ScrollView {
+                        VStack(spacing: 4) {
+                            ForEach(day.entries, id: \.id) { entry in
+                                EntryChip(session: session, model: model, entry: entry)
+                            }
+                        }
+                        .padding(10)
+                    }
+                    .frame(width: 260)
+                    .frame(maxHeight: 320)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -126,7 +148,7 @@ private struct DayCell: View {
         .overlay(Rectangle().strokeBorder(chrome.border, lineWidth: 0.5))
         .dropDestination(for: ViewDragItem.self) { items, _ in
             guard let item = items.first else { return false }
-            Task { await model.moveEntry(item.id, toDay: day.date) }
+            Task { await model.moveEntry(item.id, fromVault: item.vault, toDay: day.date) }
             return true
         } isTargeted: {
             isTargeted = $0
@@ -137,6 +159,7 @@ private struct DayCell: View {
 private struct EntryChip: View {
     @Environment(\.chrome) private var chrome
     let session: VaultSession
+    let model: ViewPanelModel
     let entry: CalendarEntry
 
     var body: some View {
@@ -159,7 +182,7 @@ private struct EntryChip: View {
         if entry.isPreview {
             chip
         } else {
-            chip.draggable(ViewDragItem(id: entry.id))
+            chip.draggable(ViewDragItem(id: entry.id, vault: model.vaultIdentity))
         }
     }
 }
@@ -168,6 +191,7 @@ private struct EntryChip: View {
 private struct UndatedList: View {
     @Environment(\.chrome) private var chrome
     let session: VaultSession
+    let model: ViewPanelModel
     let entries: [CalendarEntry]
 
     var body: some View {
@@ -180,7 +204,7 @@ private struct UndatedList: View {
             ScrollView {
                 LazyVStack(spacing: 6) {
                     ForEach(entries, id: \.id) { entry in
-                        EntryChip(session: session, entry: entry)
+                        EntryChip(session: session, model: model, entry: entry)
                     }
                 }
             }

@@ -179,8 +179,12 @@ public final class ViewPanelModel: Identifiable {
                 expected: .value(row.cells[position])))
     }
 
-    public func moveCard(_ cardID: String, toLane lane: String?) async {
-        guard case .kanban(let board)? = result else { return }
+    /// The identity of the vault of the view. What is dragged carries it, so a card or a task dropped on a view of
+    /// another vault is refused (the ids of cards are paths, which two vaults can share).
+    public var vaultIdentity: UUID { vault.id }
+
+    public func moveCard(_ cardID: String, fromVault source: UUID, toLane lane: String?) async {
+        guard source == vaultIdentity, case .kanban(let board)? = result else { return }
         do {
             await perform(try board.edit(movingCard: cardID, toLane: lane))
         } catch {
@@ -188,8 +192,8 @@ public final class ViewPanelModel: Identifiable {
         }
     }
 
-    public func moveEntry(_ entryID: String, toDay day: TaskDate) async {
-        guard case .calendar(let calendar)? = result else { return }
+    public func moveEntry(_ entryID: String, fromVault source: UUID, toDay day: TaskDate) async {
+        guard source == vaultIdentity, case .calendar(let calendar)? = result else { return }
         do {
             await perform(try calendar.edit(movingEntry: entryID, toDay: day))
         } catch {
@@ -213,7 +217,7 @@ public final class ViewPanelModel: Identifiable {
         var done = true
         do {
             _ = try await Task.detached(priority: .userInitiated) {
-                try ViewEditor(vault: vault).apply(edit)
+                try ViewEditGate.perform { try ViewEditor(vault: vault).apply(edit) }
             }.value
             actionFailure = nil
         } catch {

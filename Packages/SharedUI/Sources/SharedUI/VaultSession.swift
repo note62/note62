@@ -162,6 +162,7 @@ public final class VaultSession {
     let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
+    @ObservationIgnored var savedViewsTask: Task<Void, Never>?
     @ObservationIgnored var noteTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
     /// Observers that refresh the task counts when the day changes.
@@ -232,7 +233,7 @@ public final class VaultSession {
         if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
-        refreshSavedViews()
+        startSavedViewsWatch()
         if let stream {
             watchTask = Task { [weak self] in
                 for await batch in stream {
@@ -264,7 +265,7 @@ public final class VaultSession {
         indexFollowTask = nil
         indexEvents?.finish()
         indexEvents = nil
-        stopDayWatch()
+        stopPeriodicWatches()
     }
 
     /// Rescans the whole vault.

@@ -60,6 +60,12 @@ extension VaultSession {
         }
     }
 
+    /// Ends what the session does on a timer or a notification.
+    func stopPeriodicWatches() {
+        stopDayWatch()
+        stopSavedViewsWatch()
+    }
+
     func stopDayWatch() {
         dayObservers.forEach(NotificationCenter.default.removeObserver)
         dayObservers = []
