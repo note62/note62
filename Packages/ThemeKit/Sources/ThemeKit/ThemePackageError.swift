@@ -38,8 +38,8 @@ public enum ThemePackageError: Error, Sendable, Equatable, CustomStringConvertib
 
     public var description: String { localizedDescription(languages: ["en"]) }
 
+    // swiftlint:disable cyclomatic_complexity
     /// The message in the first of `languages` the package is translated into, otherwise English.
-    // swiftlint:disable:next cyclomatic_complexity
     public func localizedDescription(languages: [String] = Locale.preferredLanguages) -> String {
         func text(_ key: String, _ arguments: [String] = []) -> String {
             let format = ThemeText.lookup("package.error." + key, languages: languages)
@@ -64,6 +64,7 @@ public enum ThemePackageError: Error, Sendable, Equatable, CustomStringConvertib
         case .fileSystem(let detail): return text("fileSystem") + " " + detail
         }
     }
+    // swiftlint:enable cyclomatic_complexity
 }
 
 extension ThemePackageError: LocalizedError {
