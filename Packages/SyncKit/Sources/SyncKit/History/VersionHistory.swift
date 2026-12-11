@@ -220,7 +220,7 @@ public actor StoredVersionHistory: VersionHistory {
 
     // MARK: Internals
 
-    private func exclusively<T>(_ body: () async throws -> T) async rethrows -> T {
+    private func exclusively<T: Sendable>(_ body: () async throws -> T) async rethrows -> T {
         if isLocked {
             await withCheckedContinuation { waiters.append($0) }  // the lock is handed over, `isLocked` stays set
         } else {

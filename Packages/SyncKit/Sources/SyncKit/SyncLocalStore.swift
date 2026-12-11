@@ -52,11 +52,16 @@ public struct VaultLocalStore: SyncLocalStore {
         let tree = try vault.scan()
         // A folder or file the walk could not read is missing from the result, not deleted: a scan that is not
         // complete must not reach the engine, or it would delete the unreadable files on the server.
-        let unreadable = tree.issues.filter { $0.kind == .unreadable }.map(\.path)
-        if !unreadable.isEmpty { throw LocalScanError.incomplete(unreadable: unreadable.sorted()) }
-        return tree.files.map {
+        let files = tree.files.map {
             LocalFileInfo(path: $0.path, size: $0.size, modified: $0.modified?.timeIntervalSince1970 ?? 0)
         }
+        return try Self.requireComplete(files, unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path))
+    }
+
+    /// The files of a scan, or ``LocalScanError/incomplete(unreadable:)`` when the scan could not read everything.
+    static func requireComplete(_ files: [LocalFileInfo], unreadable: [String]) throws -> [LocalFileInfo] {
+        if !unreadable.isEmpty { throw LocalScanError.incomplete(unreadable: unreadable.sorted()) }
+        return files
     }
 
     public func stat(_ path: String) async throws -> LocalFileInfo? {

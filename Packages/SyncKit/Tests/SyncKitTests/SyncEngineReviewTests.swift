@@ -179,7 +179,43 @@ private actor ScalarStrictLocalStore: SyncLocalStore {
 
     // MARK: Incomplete scans and edits during preservation
 
-    @Test func unreadableFolderIsAnErrorNotAMassDeletion() async throws {
+    /// A store whose scan fails the way `VaultLocalStore` does for a folder it cannot read.
+    private actor UnreadableSubfolderStore: SyncLocalStore {
+        let inner: InMemoryLocalStore
+        var unreadable = false
+        init(_ inner: InMemoryLocalStore) { self.inner = inner }
+        func makeUnreadable() { unreadable = true }
+        func scan() async throws -> [LocalFileInfo] {
+            try VaultLocalStore.requireComplete(try await inner.scan(), unreadable: unreadable ? ["Sub"] : [])
+        }
+        func stat(_ path: String) async throws -> LocalFileInfo? { try await inner.stat(path) }
+        func read(_ path: String) async throws -> Data { try await inner.read(path) }
+        func write(_ data: Data, to path: String, expectedHash: String?) async throws -> Bool {
+            try await inner.write(data, to: path, expectedHash: expectedHash)
+        }
+        func move(from source: String, to destination: String) async throws {
+            try await inner.move(from: source, to: destination)
+        }
+        func trash(_ path: String) async throws { try await inner.trash(path) }
+    }
+
+    @Test func incompleteScanIsAnErrorNotAMassDeletion() async throws {
+        let files = InMemoryLocalStore(clock: clock)
+        await files.put("Sub/a.md", "a\n")
+        let store = UnreadableSubfolderStore(files)
+        let engine = SyncEngine(
+            local: store, adapter: InMemorySyncAdapter(server: server), storage: InMemoryStateStorage(),
+            options: SyncOptions(deviceName: "Mac"), clock: { [clock] in clock.now })
+        try await engine.sync()
+        #expect(await server.text("Sub/a.md") == "a\n")
+        await store.makeUnreadable()
+        await #expect(throws: LocalScanError.incomplete(unreadable: ["Sub"])) { try await engine.sync() }
+        #expect(await server.text("Sub/a.md") == "a\n")
+    }
+
+    /// With the real file system; root (as in the Linux CI container) ignores permissions, so not there.
+    @Test(.enabled(if: geteuid() != 0))
+    func unreadableFolderIsAnErrorNotAMassDeletion() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("scan-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let sub = directory.appendingPathComponent("Sub")
