@@ -11,7 +11,23 @@
 - Jeden Xcode projekt, dva macOS targety, které se liší jen entitlements a příznakem `NOTE62_DIRECT` v kódu.
 - Přímá verze se aktualizuje přes Sparkle 2 (EdDSA podpis, appcast na note62.com).
 - CloudKit funguje v obou Mac verzích (stejný kontejner `iCloud.com.note62.app`, Developer ID aplikace může CloudKit používat s provisioning profilem – ověřit).
-- Licence přímé verze vs. App Store: viz otevřené otázky (cenový model).
+- Licence přímé verze vs. App Store: viz Cenový model níže a otevřené otázky.
+
+## Cenový model (směr, podrobnosti otevřené)
+
+Směr od vlastníka:
+
+- **Základní verze zdarma:** ke stažení z webu i z Mac App Store. Nemá agentní okno ani synchronizaci.
+- **Pro verze:** ke stažení z webu s předplatným. Má agentní okno a synchronizaci.
+
+Otevřené:
+
+- iOS: prodávat tam jde jen přes App Store (In-App Purchase).
+- Licencování mimo App Store: prodejce a ověření licence.
+- Pravidla App Store pro odkazy z bezplatné verze na placenou mimo store.
+- Co patří pod „synchronizaci“: iCloud/CloudKit, nebo jen vlastní WebDAV / `note62d`.
+
+Navazuje otázka 1 v [12](12-otevrene-otazky.md).
 
 ## Identifikátory (návrh)
 
@@ -24,7 +40,26 @@
 - GitHub `note62/note62`, workflow: větev → PR → review Codexu → squash-merge.
 - Struktura: `Apps/`, `Packages/` (viz [01](01-architektura.md)), `Web/` (JS bundle náhledu, npm + esbuild), `Tools/` (CLI `n62`, `note62-bridge`), `docs/`.
 - Swift 6, SwiftLint + swift-format v CI.
-- Závislosti (návrh, malý počet): GRDB, Yams (YAML frontmatter v MarkdownKit, MIT), swift-crypto (LockKit na Linuxu a `_CryptoExtras`, Apache 2.0; na Apple platformách CryptoKit), Sparkle (jen přímá verze). Markdown parsuje vlastní MarkdownKit, swift-markdown ani tree-sitter se nepoužívají. Seznam slov BIP-39 pro klíč obnovení (MIT) je součástí LockKit. JS: markdown-it + pluginy, mermaid, KaTeX, DOMPurify, morphdom, Readability, Turndown, @plantuml/core.
+- Závislosti (návrh, malý počet): GRDB, Yams (YAML frontmatter v MarkdownKit, MIT), swift-crypto (LockKit na Linuxu a `_CryptoExtras`, Apache 2.0; na Apple platformách CryptoKit), Sparkle (jen přímá verze), ZIPFoundation (zip pro `.note62theme` v ThemeKit, viz níže), vlastní SQLite pro `note62d` (viz níže). Markdown parsuje vlastní MarkdownKit, swift-markdown ani tree-sitter se nepoužívají. Seznam slov BIP-39 pro klíč obnovení (MIT) je součástí LockKit. JS: markdown-it + pluginy, mermaid, KaTeX, DOMPurify, morphdom, Readability, Turndown, @plantuml/core.
+
+### Zip knihovna: ZIPFoundation
+
+Import a export `.note62theme` ([14](14-temata.md)) je zip složky tématu. Rozhodnuto: závislost **ZIPFoundation** (`weichsel/ZIPFoundation`, licence MIT, aktuální verze 0.9.21).
+
+- Funguje na macOS, iOS i Linuxu (na Apple platformách přes `Compression`, na Linuxu přes systémový zlib), takže ji může použít i `note62d`. Má manifest pro Swift 6.4.
+- Čte i zapisuje archivy a vystačí si bez dalších závislostí; psát vlastní čtečku zipu by bylo víc kódu a rizik (cesty mimo složku, zip bomby), které stejně musíme ošetřit.
+- Do kódu přibude až v samostatném issue (ThemeKit: import a export `.note62theme`).
+
+### SQLite v `note62d`
+
+Rozhodnuto: `note62d` **přibalí vlastní SQLite** (GRDB sestavený s vlastní SQLite místo systémové), aby FTS5 a chování indexu byly na všech platformách stejné. Systémová SQLite na Linuxu se liší podle distribuce a s GRDB dělá potíže ([ADR 0005](adr/0005-linux.md)). Aplikace pro Mac a iOS zůstávají na systémové SQLite. Při startu se i tak ověří schopnosti SQLite (FTS5, `remove_diacritics 2`). Konkrétní způsob sestavení (GRDB s vlastní SQLite, verze, příznaky) určí issue pro `note62d`.
+
+## Sestavení a podepisování
+
+- Repo je veřejné, proto v něm **nesmí být Team ID** ani jiné podpisové údaje.
+- `project.yml` načítá `Config/Shared.xcconfig`, ten volitelně (`#include?`) vloží necommitovaný soubor `Config/Local.xcconfig`. Ten je v `.gitignore`.
+- Vývojář s účtem Apple Developer: `cp Config/Local.xcconfig.example Config/Local.xcconfig`, doplní vlastní `DEVELOPMENT_TEAM`, spustí `make generate` a sestaví s `SIGNING=` (prázdné), např. `make build-macos SIGNING=`.
+- Bez `Local.xcconfig` (CI, noví přispěvatelé) se sestavuje jako dosud bez podpisu: `Makefile` předává `CODE_SIGNING_ALLOWED=NO`. Přímá verze a TestFlight se podepisují v CI z tajemství repa (viz CI/CD), ne z tohoto souboru.
 
 ## CI/CD
 

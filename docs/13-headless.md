@@ -12,6 +12,7 @@ Server bez GUI, který běží trvale např. na Raspberry Pi nebo jiném počít
 - Swift: sdílí balíčky `VaultKit`, `MarkdownKit`, `IndexKit`, `TasksKit` a `SyncKit` s aplikací (na Linuxu bez CloudKitu). Nic z AppKit/UIKit, WebKit ani EventKit.
 - Platformní rozdíly za protokoly: sledování souborů přes inotify místo FSEvents, žádný `NSFileCoordinator` (zápis přes dočasný soubor + `rename`), Keychain nahrazený souborem s tajemstvími (práva 600) nebo proměnnými prostředí.
 - HTTP server: Hummingbird nebo Vapor (návrh: Hummingbird, je menší).
+- **SQLite:** `note62d` přibalí vlastní SQLite (GRDB s vlastní SQLite), nespoléhá na systémovou. FTS5 a chování indexu jsou tak všude stejné a nezáleží na distribuci ([11](11-distribuce.md), [ADR 0005](adr/0005-linux.md)).
 - Distribuce: Docker image (`ghcr.io/note62/note62d`, multi-arch) a samostatný binár. Konfigurace jedním souborem `note62d.toml` + proměnné prostředí.
 - Nároky: vault s tisíci poznámkami by se měl vejít do 100 MB RAM (neověřeno, ověřit na Pi).
 
@@ -41,7 +42,8 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 ## MCP server
 
 - Transport **Streamable HTTP** (`/mcp`) pro vzdálené klienty, volitelně stdio (`note62d mcp`) pro lokální agenty na stejném stroji.
-- Autentizace: bearer token (tokeny v konfiguraci, každý s názvem a oprávněním `read` / `write`). OAuth 2.1 podle specifikace MCP pro připojení jako vlastní konektor v claude.ai – návrh pro pozdější verzi.
+- Autentizace: bearer token (tokeny v konfiguraci, každý s názvem a oprávněním `read` / `write`).
+- Rozhodnuto: **jen lokální MCP server** (v aplikaci a v `note62d`), běží u uživatele. Žádný cloudový ani vzdálený prostředník (např. konektor, který by připojoval vault přes cizí službu); vzdálený klient se připojuje přímo na `note62d` uživatele.
 - Stejné nástroje jako MCP server v aplikaci (08) + navíc:
 
 | Nástroj | Oprávnění | Popis |

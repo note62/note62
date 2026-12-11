@@ -39,6 +39,8 @@ extension VaultWatcher {
     public func startStream() throws -> AsyncStream<[VaultChange]> {
         let (stream, continuation) = AsyncStream<[VaultChange]>.makeStream(bufferingPolicy: .unbounded)
         try start { continuation.yield($0) }
+        // Stopping (or releasing) the watcher ends the stream, so `for await` loops terminate.
+        (self as? WatcherHandle)?.onStop { continuation.finish() }
         // Weak: the stream must not keep the watcher alive (see ``WatcherHandle``). Keep the watcher referenced
         // for as long as you iterate; releasing it ends the stream.
         continuation.onTermination = { [weak self] _ in self?.stop() }
@@ -83,9 +85,31 @@ final class WatcherHandle: VaultWatcher, @unchecked Sendable {
 
     func stop() {
         engine.stop()
+        notifyStopped()
     }
 
-    deinit { engine.stop() }
+    deinit {
+        engine.stop()
+        notifyStopped()
+    }
+
+    private let observerLock = NSLock()
+    private var stopObservers: [@Sendable () -> Void] = []
+
+    /// Calls `observer` once when the watcher is stopped or released (used to finish `startStream()`).
+    func onStop(_ observer: @escaping @Sendable () -> Void) {
+        observerLock.lock()
+        stopObservers.append(observer)
+        observerLock.unlock()
+    }
+
+    private func notifyStopped() {
+        observerLock.lock()
+        let observers = stopObservers
+        stopObservers = []
+        observerLock.unlock()
+        for observer in observers { observer() }
+    }
 }
 
 /// Native watcher when available, otherwise (or when it cannot start) polling.

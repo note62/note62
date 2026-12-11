@@ -45,7 +45,8 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     private var fallback: PollingWatcher?
     private let fallbackInterval: TimeInterval
     /// Test hook: makes arming of the given relative path fail as if the watch limit (`ENOSPC`) was reached.
-    var armFailureForTesting: (@Sendable (String) -> Bool)?
+    /// Returns the errno to fail with, or `nil`.
+    var armFailureForTesting: (@Sendable (String) -> Int32?)?
 
     init(vault: Vault, fallbackInterval: TimeInterval = 2) {
         self.vault = vault
@@ -138,26 +139,46 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     /// example the system's watch limit) is reported to the caller as an error so `start` can fall back.
     private func arm(_ relative: String, visited: inout Set<String>) throws {
         var info = stat()
-        guard lstat(absolute(relative), &info) == 0, (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else {
-            // A subfolder that vanished (or turned into a file or link) while we walked is fine, the parent's
-            // events cover it. A missing or unwatchable *root* is not: `start` must fail so that the caller can
-            // fall back to polling.
+        guard lstat(absolute(relative), &info) == 0 else {
+            let code = errno
+            // A missing or unwatchable *root* must fail `start`, so that the caller falls back to polling.
             if relative.isEmpty { throw VaultError.notFound(rootPath) }
-            return
+            // A subfolder that vanished while we walked is fine, the parent's events cover it. Anything else
+            // (EACCES, ELOOP, EIO...) means part of the vault cannot be seen: that is an error, not silence.
+            if code == ENOENT || code == ENOTDIR { return }
+            throw VaultError.io(path: absolute(relative), message: "lstat failed: \(String(cString: strerror(code)))")
+        }
+        guard (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else {
+            if relative.isEmpty { throw VaultError.notFound(rootPath) }
+            return  // turned into a file or a link meanwhile: not part of the vault
         }
         guard visited.insert("\(info.st_dev):\(info.st_ino)").inserted else { return }
-        if armFailureForTesting?(relative) == true {
-            throw VaultError.io(path: absolute(relative), message: "inotify_add_watch failed: \(ENOSPC)")
+        if let injected = armFailureForTesting?(relative) {
+            if injected == ENOENT || injected == ENOTDIR { return }
+            throw VaultError.io(
+                path: absolute(relative), message: "inotify_add_watch failed: \(String(cString: strerror(injected)))")
         }
         let wd = inotify_add_watch(fd, absolute(relative), Self.watchMask)
         guard wd >= 0 else {
-            throw VaultError.io(path: absolute(relative), message: "inotify_add_watch failed: \(errno)")
+            let code = errno
+            if code == ENOENT || code == ENOTDIR { return }  // vanished meanwhile
+            // EACCES, ENOSPC (watch limit), ENOMEM...: the folder cannot be watched. Never silently.
+            throw VaultError.io(
+                path: absolute(relative), message: "inotify_add_watch failed: \(String(cString: strerror(code)))")
         }
         // The same inode always gets the same wd. The path of the *latest* walk wins: after a rename or a
         // `RENAME_EXCHANGE` the old mapping is stale. (Within one walk `visited` already prevents a folder
         // reachable by two paths, e.g. a bind mount, from being armed twice.)
         watches[wd] = relative
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: absolute(relative))) ?? []
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: absolute(relative))
+        } catch {
+            // Vanished meanwhile: fine. Unreadable (EACCES...): the children cannot be watched, which must not
+            // pass silently.
+            if (try? FileKind.inspect(path: absolute(relative))) == .missing { return }
+            throw VaultError.io(absolute(relative), error)
+        }
         for name in names {
             let child = VaultPath.join(relative, name)
             if vault.isExcluded(child, isDirectory: true) { continue }
@@ -179,16 +200,27 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
     private func readLoop(_ descriptor: Int32, wakeRead: Int32, wakeWrite wakeEnd: Int32, generation: Int) {
         var buffer = [UInt8](repeating: 0, count: 256 * 1024)
         let headerSize = MemoryLayout<inotify_event>.size
+        var failed = false
         while isCurrent(generation) {
             var pollDescriptors = [
                 pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0),
                 pollfd(fd: wakeRead, events: Int16(POLLIN), revents: 0),
             ]
             let ready = poll(&pollDescriptors, 2, 1000)
-            if ready <= 0 || pollDescriptors[0].revents == 0 { continue }  // timeout, or only the wake pipe
+            if ready < 0 {
+                if errno == EINTR { continue }
+                failed = true
+                break
+            }
+            if ready == 0 || pollDescriptors[0].revents == 0 { continue }  // timeout, or only the wake pipe
+            if pollDescriptors[0].revents & Int16(POLLERR | POLLHUP | POLLNVAL) != 0 {
+                failed = true
+                break
+            }
             let count = read(descriptor, &buffer, buffer.count)
             if count <= 0 {
-                if errno == EINTR || errno == EAGAIN { continue }
+                if count < 0 && (errno == EINTR || errno == EAGAIN) { continue }
+                failed = true
                 break
             }
             var events: [RawEvent] = []
@@ -224,6 +256,23 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         close(wakeRead)
         close(wakeEnd)
         lock.unlock()
+        // The inotify descriptor broke while the watcher is still wanted: never go quiet, poll instead.
+        if failed { readerFailed(generation: generation) }
+    }
+
+    /// The reader could not go on (read/poll error): poll the whole vault and tell the consumer to rescan.
+    private func readerFailed(generation: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard running, self.generation == generation, let sink else { return }
+        degradeToPolling()
+        sink.deliver([.rescan])
+    }
+
+    /// Test hook: behaves as if reading the inotify descriptor had failed.
+    func simulateReaderFailureForTesting() {
+        let current = withLock { generation }
+        readerFailed(generation: current)
     }
 
     private func isCurrent(_ generation: Int) -> Bool {
@@ -283,7 +332,14 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
             return
         }
         if event.mask & UInt32(IN_MOVE_SELF | IN_DELETE_SELF | IN_UNMOUNT) != 0 {
-            // Only the root matters here; subfolders are reported by their parent (MOVED_FROM / DELETE).
+            // Moves and deletions of subfolders are reported by their parent (MOVED_FROM / DELETE). An unmount
+            // is not: the kernel silently drops the watch of a folder on the unmounted file system, so the
+            // folder is rescanned and armed again (it is now the plain mount point).
+            if event.mask & UInt32(IN_UNMOUNT) != 0, let directory = watches[event.wd], !directory.isEmpty {
+                changes.append(.subtreeChanged(directory))
+                foldersToArm.append(directory)
+                return
+            }
             if watches[event.wd] == "" {
                 // The vault folder was renamed, deleted or replaced: re-arm whatever is at the path now, keep
                 // polling in case nothing is (the poller reports `rescan` when the folder reappears).
@@ -342,6 +398,15 @@ final class InotifyWatcher: VaultWatcher, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return body()
+    }
+
+    /// Test hook: behaves as if the kernel reported `IN_UNMOUNT` for the watched folder `relative`.
+    func simulateUnmountForTesting(of relative: String) {
+        worker.async { [self] in
+            let (current, wd) = withLock { (generation, watches.first { $0.value == relative }?.key) }
+            guard let wd else { return }
+            handle([RawEvent(wd: wd, mask: UInt32(IN_UNMOUNT), name: "")], generation: current)
+        }
     }
 
     /// Test hook: behaves as if the kernel reported a queue overflow.
