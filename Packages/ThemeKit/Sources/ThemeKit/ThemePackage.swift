@@ -19,7 +19,7 @@ public enum ThemePackage {
     public static let maxUnpackedSize = ThemeParser.maxSize + ThemeLoader.maxPreviewCSSSize
     /// Entries larger than `compressionRatioThreshold` bytes may not be compressed better than this ratio.
     public static let maxCompressionRatio = 200
-    public static let compressionRatioThreshold = 64 * 1024
+    public static let compressionRatioThreshold = 256 * 1024
 
     /// 2000-01-01, so that an export is reproducible.
     private static let fixedDate = Date(timeIntervalSince1970: 946_684_800)
@@ -52,7 +52,11 @@ public enum ThemePackage {
                     provider: { position, size in file.data.subdata(in: Int(position)..<(Int(position) + size)) })
             }
             guard let data = archive.data else { throw ThemePackageError.unreadableArchive }
+            // The result must pass the same checks as an import, so no export is an archive that cannot be imported.
+            _ = try unpack(data)
             return data
+        } catch let error as ThemePackageError {
+            throw error
         } catch {
             throw .fileSystem("\(error)")
         }
@@ -116,7 +120,16 @@ public enum ThemePackage {
         do { loaded = try ThemeLoader.load(directory: prepared) } catch { throw .invalidTheme(error) }
         do {
             if exists {
-                _ = try fileManager.replaceItemAt(destination, withItemAt: prepared)
+                // Portable replacement (replaceItemAt fails on Linux for a non-empty folder): move the old one
+                // aside, move the new one in, delete the old one; on failure put the old one back.
+                let aside = staging.appendingPathComponent("previous")
+                try fileManager.moveItem(at: destination, to: aside)
+                do {
+                    try fileManager.moveItem(at: prepared, to: destination)
+                } catch {
+                    try? fileManager.moveItem(at: aside, to: destination)
+                    throw error
+                }
             } else {
                 try fileManager.moveItem(at: prepared, to: destination)
             }

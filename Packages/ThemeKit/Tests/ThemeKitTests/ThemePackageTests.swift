@@ -90,6 +90,28 @@ private func expectError(
     #expect(loaded.previewCSS == nil)
 }
 
+@Test func repetitiveCSSRoundTrips() throws {
+    let source = try makeDirectory()
+    let target = try makeDirectory()
+    defer {
+        try? FileManager.default.removeItem(at: source)
+        try? FileManager.default.removeItem(at: target)
+    }
+    let folder = source.appendingPathComponent("mine")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try themeJSON(id: "mine").write(to: folder.appendingPathComponent("theme.json"))
+    let css = String(repeating: "a", count: 100 * 1024)
+    try Data(css.utf8).write(to: folder.appendingPathComponent("preview.css"))
+    let loaded = try ThemePackage.import(data: try ThemePackage.export(themeFolder: folder), into: target)
+    #expect(loaded.previewCSS == css)
+
+    // A file that would not be importable is not exported either.
+    try Data(String(repeating: "a", count: 500 * 1024).utf8).write(to: folder.appendingPathComponent("preview.css"))
+    #expect(throws: ThemePackageError.suspiciousCompression("mine/preview.css")) {
+        try ThemePackage.export(themeFolder: folder)
+    }
+}
+
 @Test func exportRejectsAnInvalidTheme() throws {
     let source = try makeDirectory()
     defer { try? FileManager.default.removeItem(at: source) }
