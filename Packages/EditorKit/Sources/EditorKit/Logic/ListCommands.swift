@@ -84,18 +84,22 @@ extension EditorCommands {
             return nil
         }
         let texts = lines.map { text.substring(with: $0.content) }
+        let shapes = texts.map { lineShape(of: $0) }
         var block = Block(first: firstIndex, last: firstIndex + selected.count - 1)
         guard block.last < lines.count, lines[block.first].full.length > 0 else { return nil }
         let isItem = ListLine.parse(texts[block.first]) != nil
-        let base = leadingWidth(of: texts[block.first])
+        let base = shapes[block.first]
+        /// The line is in the same quote as `shape` and indented deeper (a sub-item or its text).
+        func isChild(_ index: Int, of shape: LineShape) -> Bool {
+            guard index < lines.count else { return false }
+            return !shapes[index].isBlank && shapes[index].quoteDepth == shape.quoteDepth
+                && shapes[index].indent > shape.indent
+        }
         func extendChildren(_ block: Block) -> Block {
             guard ListLine.parse(texts[block.last]) != nil else { return block }
             var result = block
-            let width = leadingWidth(of: texts[block.last])
-            func isChild(_ index: Int) -> Bool {
-                index < lines.count && !isBlank(texts[index]) && leadingWidth(of: texts[index]) > width
-            }
-            while isChild(result.last + 1) { result.last += 1 }
+            let shape = shapes[block.last]
+            while isChild(result.last + 1, of: shape) { result.last += 1 }
             return result
         }
         block = extendChildren(block)
@@ -105,7 +109,10 @@ extension EditorCommands {
             let next = block.last + 1
             guard next < lines.count, lines[next].full.length > 0 else { return nil }
             if isItem {
-                guard leadingWidth(of: texts[next]) == base, !isBlank(texts[next]) else { return nil }
+                let sibling = shapes[next]
+                guard !sibling.isBlank, sibling.quoteDepth == base.quoteDepth, sibling.indent == base.indent else {
+                    return nil
+                }
                 other = extendChildren(Block(first: next, last: next))
             } else {
                 other = Block(first: next, last: next)
@@ -114,10 +121,11 @@ extension EditorCommands {
             var previous = block.first - 1
             guard previous >= 0 else { return nil }
             if isItem {
-                while previous > 0, !isBlank(texts[previous]), leadingWidth(of: texts[previous]) > base {
-                    previous -= 1
+                while previous > 0, isChild(previous, of: base) { previous -= 1 }
+                let sibling = shapes[previous]
+                guard !sibling.isBlank, sibling.quoteDepth == base.quoteDepth, sibling.indent == base.indent else {
+                    return nil
                 }
-                guard !isBlank(texts[previous]), leadingWidth(of: texts[previous]) == base else { return nil }
             }
             other = Block(first: previous, last: block.first - 1)
         }

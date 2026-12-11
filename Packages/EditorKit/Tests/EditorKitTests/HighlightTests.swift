@@ -172,6 +172,12 @@ private func style(of piece: String, in text: String) -> TextStyle? {
 }
 
 @Suite struct DateChipTests {
+    @Test func theDefaultCalendarIsGregorian() {
+        #expect(DateChip.parse("@2026-12-11") != nil)
+        let parsed = DateChip.parse("@2026-12-11")
+        #expect(parsed.map { Calendar.gregorianLocal.component(.year, from: $0) } == 2026)
+    }
+
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? .current

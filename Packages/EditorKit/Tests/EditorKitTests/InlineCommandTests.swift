@@ -40,6 +40,35 @@ import Testing
         #expect(run(.toggleTask, "- [ ] a b‸") == "- [x] a b done:2026-12-11‸")
     }
 
+    @Test func onlyTheFirstDoneTokenIsMetadata() {
+        // Reopening removes the first token; a second one is plain text (docs/07).
+        #expect(run(.toggleTask, "- [x] task done:2026-12-01 done:2026-12-02|") == "- [ ] task done:2026-12-02|")
+    }
+
+    @Test func aDoneInCodeOrALinkIsText() {
+        #expect(
+            run(.toggleTask, "- [x] show `done:2026-01-01` example done:2026-12-01|")
+                == "- [ ] show `done:2026-01-01` example|")
+        #expect(run(.toggleTask, "- [x] see [[a done:2026-01-01]] text|") == "- [ ] see [[a done:2026-01-01]] text|")
+        #expect(run(.toggleTask, "- [x] has done:2026-13-45 only|") == "- [ ] has done:2026-13-45 only|")
+        #expect(run(.toggleTask, "- [x] xdone:2026-01-01 text|") == "- [ ] xdone:2026-01-01 text|")
+    }
+
+    @Test func aDoneInCodeIsNotReplacedWhenCompleting() {
+        #expect(
+            run(.toggleTask, "- [@] show `done:2026-01-01` text|")
+                == "- [x] show `done:2026-01-01` text done:2026-12-11|")
+    }
+
+    @Test func datesAreGregorian() throws {
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let moment = Date(timeIntervalSince1970: 1_797_000_000)
+        #expect(buddhist.component(.year, from: moment) == 2569)
+        #expect(EditorContext.todayText(moment, calendar: .gregorianLocal).hasPrefix("2026-"))
+        #expect(Calendar.gregorianLocal.identifier == .gregorian)
+    }
+
     @Test(arguments: [
         (TaskMarkerState.inProgress, "- [ ] a|", "- [@] a|"),
         (.inProgress, "- [@] a|", "- [ ] a|"),

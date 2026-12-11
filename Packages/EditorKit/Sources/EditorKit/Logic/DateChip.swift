@@ -9,7 +9,7 @@ public enum DateChip {
     }
 
     /// The date of the text, or `nil` when it is not a valid date. Without a time the day counts from its start.
-    public static func parse(_ text: String, calendar: Calendar = .current) -> Date? {
+    public static func parse(_ text: String, calendar: Calendar = .gregorianLocal) -> Date? {
         var body = Substring(text)
         if body.hasPrefix("@") { body = body.dropFirst() }
         let parts = body.split(separator: " ", omittingEmptySubsequences: true)
@@ -32,7 +32,7 @@ public enum DateChip {
         return date
     }
 
-    public static func urgency(of date: Date, now: Date = Date(), calendar: Calendar = .current) -> Urgency {
+    public static func urgency(of date: Date, now: Date = Date(), calendar: Calendar = .gregorianLocal) -> Urgency {
         if calendar.isDate(date, inSameDayAs: now) { return .today }
         return date < now ? .overdue : .later
     }

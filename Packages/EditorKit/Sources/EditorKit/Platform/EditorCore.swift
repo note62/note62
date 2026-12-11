@@ -89,17 +89,24 @@ final class EditorCore {
 
     func edit(for command: EditorCommand, selection: NSRange) -> TextEdit? {
         let text = highlight.storage.string as NSString
+        if command == .toggleTask, let custom = customToggle(text, at: selection.location) { return custom }
         let context = EditorContext(
             lineKind: highlight.lineKind(at: selection.location),
             clipboardURL: command == .link ? clipboardURL() : nil)
         return EditorCommands.edit(command, in: text, selection: selection, context: context)
     }
 
-    /// The edit for the checkbox at `boxStart` (a click on its circle).
+    /// The app may do the toggle of a task itself (a recurring task needs its next occurrence).
+    private func customToggle(_ text: NSString, at location: Int) -> TextEdit? {
+        guard let toggle = configuration.taskToggle,
+            let box = EditorCommands.checkboxStart(in: text, at: location)
+        else { return nil }
+        return toggle(text, box)
+    }
+
+    /// The edit for the checkbox at `boxStart` (a click on its circle): the same as ⌘Enter on its line.
     func taskToggleEdit(boxStart: Int) -> TextEdit? {
-        let text = highlight.storage.string as NSString
-        if let custom = configuration.taskToggle?(text, boxStart) { return custom }
-        return edit(for: .toggleTask, selection: NSRange(location: boxStart, length: 0))
+        edit(for: .toggleTask, selection: NSRange(location: boxStart, length: 0))
     }
 
     /// The offset of the `[` of the checkbox that a click at `index` (an insertion point) hits.

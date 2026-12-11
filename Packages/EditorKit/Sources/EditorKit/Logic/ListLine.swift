@@ -87,6 +87,34 @@ func leadingWidth(of line: String) -> Int {
     return width
 }
 
+/// How a line sits in the block structure: in how many quotes, how far indented after them.
+struct LineShape: Equatable {
+    var quoteDepth: Int
+    /// The width of the whitespace after the quote markers in columns (a tab counts as four).
+    var indent: Int
+    /// Nothing but quote markers and whitespace.
+    var isBlank: Bool
+}
+
+func lineShape(of line: String) -> LineShape {
+    let units = Array(line.utf16)
+    var index = 0
+    var depth = 0
+    var width = 0
+    while true {
+        width = 0
+        while index < units.count, units[index] == 0x20 || units[index] == 0x09 {
+            width += units[index] == 0x09 ? 4 : 1
+            index += 1
+        }
+        guard index < units.count, units[index] == 0x3E else { break }
+        depth += 1
+        index += 1
+        if index < units.count, units[index] == 0x20 { index += 1 }
+    }
+    return LineShape(quoteDepth: depth, indent: width, isBlank: index >= units.count)
+}
+
 func isBlank(_ line: String) -> Bool {
     line.utf16.allSatisfy { $0 == 0x20 || $0 == 0x09 }
 }

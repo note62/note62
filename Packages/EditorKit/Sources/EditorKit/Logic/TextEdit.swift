@@ -55,14 +55,24 @@ public struct EditorContext: Sendable, Equatable {
         self.clipboardURL = clipboardURL
     }
 
-    /// `YYYY-MM-DD` in the current calendar.
-    public static func todayText(_ date: Date = Date(), calendar: Calendar = .current) -> String {
+    /// `YYYY-MM-DD`. The dates in the file are Gregorian (as in `TasksKit`) in the time zone of the user, whatever
+    /// calendar the user shows dates in.
+    public static func todayText(_ date: Date = Date(), calendar: Calendar = .gregorianLocal) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         func pad(_ value: Int, _ width: Int) -> String {
             let digits = String(value)
             return String(repeating: "0", count: max(0, width - digits.count)) + digits
         }
         return "\(pad(parts.year ?? 1970, 4))-\(pad(parts.month ?? 1, 2))-\(pad(parts.day ?? 1, 2))"
+    }
+}
+
+extension Calendar {
+    /// The Gregorian calendar in the current time zone: what dates in the files are written and read with.
+    public static var gregorianLocal: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
     }
 }
 

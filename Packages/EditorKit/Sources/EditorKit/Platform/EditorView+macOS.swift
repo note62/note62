@@ -261,6 +261,10 @@ public struct EditorView: NSViewRepresentable {
             configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
     }
 
+    public static func dismantleNSView(_ view: NSScrollView, coordinator: Coordinator) {
+        coordinator.controller?.core.session.detach()
+    }
+
     @MainActor
     public final class Coordinator {
         var controller: EditorController?

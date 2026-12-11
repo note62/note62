@@ -28,6 +28,52 @@ extension EditorCommands {
         return state(of: Array(line.utf16)[box.lowerBound + 1])
     }
 
+    /// The offset of the `[` of the checkbox in the line at `location`, or `nil` when it is not a task.
+    static func checkboxStart(in text: NSString, at location: Int) -> Int? {
+        let parts = text.lineParts(at: location)
+        guard let box = ListLine.parse(text.substring(with: parts.content))?.checkbox else { return nil }
+        return parts.content.location + box.lowerBound
+    }
+
+    /// The range of the `done:YYYY-MM-DD` token of a task line with the space before it, or `nil`. Like in
+    /// `TasksKit`, the first one counts and a `done:` in inline code, a link, a URL or a comment is plain text.
+    static func doneToken(in line: String) -> NSRange? {
+        let units = Array(line.utf16)
+        let protected = MarkdownTokenizer(line).tokens.filter {
+            switch $0.kind {
+            case .inlineCode, .link, .image, .wikilink, .embed, .url, .comment, .math: true
+            default: false
+            }
+        }
+        let key = Array("done:".utf16)
+        var index = 0
+        while index + 15 <= units.count {
+            defer { index += 1 }
+            guard units[index..<(index + 5)].elementsEqual(key),
+                index == 0 || units[index - 1] == 0x20 || units[index - 1] == 0x09
+            else { continue }
+            guard isTaskDate(units, at: index + 5) else { continue }
+            let end = index + 15
+            let boundary = end >= units.count || [0x20, 0x09, 0x2C, 0x3B, 0x2E, 0x29].contains(units[end])
+            guard boundary, !protected.contains(where: { $0.range.contains(index) }) else { continue }
+            // The space before the token goes with it.
+            let start = index > 0 ? index - 1 : index
+            return NSRange(location: start, length: end - start)
+        }
+        return nil
+    }
+
+    /// Whether `units[at...]` starts with a valid `YYYY-MM-DD`.
+    private static func isTaskDate(_ units: [UInt16], at start: Int) -> Bool {
+        guard start + 10 <= units.count else { return false }
+        func number(_ range: Range<Int>) -> Int? { Int(String(decoding: units[range], as: UTF16.self)) }
+        guard units[start + 4] == 0x2D, units[start + 7] == 0x2D, let month = number((start + 5)..<(start + 7)),
+            let day = number((start + 8)..<(start + 10)), number(start..<(start + 4)) != nil,
+            (1...12).contains(month), (1...31).contains(day)
+        else { return false }
+        return true
+    }
+
     /// The line of a task and where its checkbox is.
     private struct TaskLine {
         var text: String
@@ -71,9 +117,9 @@ extension EditorCommands {
         var units = Array(task.text.utf16)
         units[task.box.lowerBound + 1] = character(of: target).utf16.first ?? 0x20
         var updated = String(decoding: units, as: UTF16.self)
-        // An old `done:` goes away; a completed task gets today's.
-        while let found = updated.range(of: #" done:\d{4}-\d{2}-\d{2}(?=\s|$)"#, options: .regularExpression) {
-            updated.removeSubrange(found)
+        // The old `done:` goes away (the first one that is a token, see `doneToken`); a completed task gets today's.
+        if let old = doneToken(in: updated) {
+            updated = (updated as NSString).replacingCharacters(in: old, with: "")
         }
         if target == .done {
             let token = " done:" + context.today

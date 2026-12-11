@@ -24,6 +24,9 @@ public struct SaveRequest: Sendable, Equatable {
     public let text: String
     /// Counts the edits; a request is up to date while it equals `EditorSession.revision`.
     public let revision: Int
+    /// Counts the notes opened in the session (`EditorSession.open(text:)`); the result of a write for an
+    /// earlier note is ignored.
+    public let generation: Int
     public let reason: Reason
 }
 
@@ -71,7 +74,7 @@ public final class EditorSession {
     /// Called for every event. Set it before the editor shows.
     public var onEvent: ((EditorEvent) -> Void)?
 
-    /// The text the editor is opened with; the buffer gets it when it is attached.
+    /// The text the editor is opened with; the buffer gets it when it is attached for the first time.
     public private(set) var initialText: String
     /// The text of the file as far as the editor knows: the text it was opened or last saved with, or the
     /// last text merged from disk.
@@ -85,6 +88,9 @@ public final class EditorSession {
     public internal(set) var selection = NSRange(location: 0, length: 0)
 
     private weak var buffer: (any EditorBuffer)?
+    /// The text of the buffer that was taken away (`detach()`), for the next one.
+    private var detachedText: String?
+    private var generation = 0
     private let autosaveDelay: Duration
     private let maxDelay: Duration
     private let clock: any Clock<Duration>
@@ -107,16 +113,28 @@ public final class EditorSession {
         self.clock = clock
     }
 
-    /// Connects the text view; it shows `initialText`.
+    /// Connects the text view. A first one shows `initialText`; one that replaces another shows what the other
+    /// has (the edits are not lost when the view is created again).
     public func attach(_ buffer: any EditorBuffer) {
+        let text = self.buffer?.text ?? detachedText ?? initialText
         self.buffer = buffer
-        buffer.load(initialText)
+        detachedText = nil
+        buffer.load(text)
+    }
+
+    /// The text view goes away: the session keeps its text for the next one.
+    public func detach() {
+        guard let buffer else { return }
+        detachedText = buffer.text
+        self.buffer = nil
     }
 
     /// Opens other content in the same editor (the file was replaced, or another note is shown).
     public func open(text: String) {
         cancelTimers()
+        generation += 1
         initialText = text
+        detachedText = nil
         baseline = text
         inFlight = nil
         conflict = nil
@@ -130,11 +148,10 @@ public final class EditorSession {
     /// The platform calls this after every edit of the user.
     public func userDidEdit() {
         revision += 1
-        if !isDirty {
-            setDirty(true)
-            startMaxWait()
-        }
-        if conflict == nil { scheduleAutosave() }
+        setDirty(true)
+        guard conflict == nil else { return }
+        if maxWaitTask == nil { startMaxWait() }
+        scheduleAutosave()
     }
 
     /// Saves now when there are unsaved changes (the window loses focus, the note closes, ⌘S).
@@ -144,13 +161,16 @@ public final class EditorSession {
 
     /// The app wrote `request` to disk.
     public func didSave(_ request: SaveRequest) {
+        guard request.generation == generation else { return }
         baseline = request.text
         if inFlight == request { inFlight = nil }
         if request.revision == revision {
             cancelTimers()
             setDirty(false)
         } else if isDirty, conflict == nil {
+            // Edits made during the write: the waiting starts again.
             scheduleAutosave()
+            if maxWaitTask == nil { startMaxWait() }
         }
         if flushAfterSave {
             flushAfterSave = false
@@ -160,9 +180,13 @@ public final class EditorSession {
 
     /// The app could not write `request`. The changes stay unsaved and the save is tried again.
     public func saveFailed(_ request: SaveRequest) {
+        guard request.generation == generation else { return }
         if inFlight == request { inFlight = nil }
         flushAfterSave = false
-        if isDirty, conflict == nil { scheduleAutosave() }
+        if isDirty, conflict == nil {
+            scheduleAutosave()
+            if maxWaitTask == nil { startMaxWait() }
+        }
     }
 
     private func requestSave(_ reason: SaveRequest.Reason) {
@@ -172,9 +196,8 @@ public final class EditorSession {
             if reason == .flush { flushAfterSave = true }
             return
         }
-        debounceTask?.cancel()
-        maxWaitTask?.cancel()
-        let request = SaveRequest(text: buffer.text, revision: revision, reason: reason)
+        cancelTimers()
+        let request = SaveRequest(text: buffer.text, revision: revision, generation: generation, reason: reason)
         inFlight = request
         onEvent?(.saveRequested(request))
     }
@@ -195,6 +218,8 @@ public final class EditorSession {
         let clock = clock
         maxWaitTask = Task { [weak self] in
             guard (try? await clock.sleep(for: delay)) != nil, !Task.isCancelled else { return }
+            // It has run out; the next edit starts a new one.
+            self?.maxWaitTask = nil
             self?.requestSave(.autosave)
         }
     }
@@ -218,13 +243,25 @@ public final class EditorSession {
     /// buffer (as the smallest replacement, so the caret stays), with them it is a conflict.
     @discardableResult
     public func externalChange(_ disk: String) -> ExternalChangeResult {
-        // The echo of our own write, or nothing new.
-        if disk == baseline || disk == inFlight?.text { return .unchanged }
         let local = buffer?.text ?? baseline
         if disk == local {
+            // The disk has what the editor has: nothing is unsaved, and an open conflict is gone.
             baseline = disk
+            conflict = nil
             if inFlight == nil { cancelTimers() }
             setDirty(false)
+            return .unchanged
+        }
+        // The echo of our own write, or nothing new.
+        if disk == baseline || disk == inFlight?.text {
+            if conflict != nil, disk == baseline {
+                // The disk went back to the text the editor started from: no conflict, saving continues.
+                conflict = nil
+                if isDirty {
+                    scheduleAutosave()
+                    if maxWaitTask == nil { startMaxWait() }
+                }
+            }
             return .unchanged
         }
         if !isDirty {

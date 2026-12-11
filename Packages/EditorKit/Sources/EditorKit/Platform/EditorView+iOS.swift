@@ -277,6 +277,10 @@ public struct EditorView: UIViewRepresentable {
             configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
     }
 
+    public static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {
+        coordinator.controller?.core.session.detach()
+    }
+
     @MainActor
     public final class Coordinator {
         var controller: EditorController?

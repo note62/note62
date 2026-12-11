@@ -101,6 +101,34 @@ private func makeController(
         #expect(session.isDirty)
     }
 
+    @Test func commandEnterUsesTheCustomTaskToggleToo() {
+        var configuration = EditorConfiguration()
+        var calls: [Int] = []
+        configuration.taskToggle = { _, box in
+            calls.append(box)
+            return TextEdit(
+                range: NSRange(location: box + 1, length: 1), replacement: "@",
+                selection: NSRange(location: 0, length: 0))
+        }
+        let (controller, _, _, _) = makeController(
+            "a\n- [ ] b", selection: NSRange(location: 8, length: 0), configuration: configuration)
+        #expect(controller.textView.shortcutHandler?(KeyChord("return", .command)) == true)
+        #expect(controller.textView.string == "a\n- [@] b")
+        #expect(calls == [4])
+        // A line that is not a task goes the ordinary way.
+        controller.textView.setSelectedRange(NSRange(location: 1, length: 0))
+        #expect(controller.textView.shortcutHandler?(KeyChord("return", .command)) == false)
+        #expect(calls == [4])
+    }
+
+    @Test func aNewViewGetsTheEditsOfTheOldOne() {
+        let (controller, session, _, _) = makeController("a")
+        controller.textView.insertText("b", replacementRange: NSRange(location: 1, length: 0))
+        let second = EditorController(session: session, configuration: EditorConfiguration(), appearance: .light)
+        #expect(second.textView.string == "ab")
+        _ = controller
+    }
+
     @Test func anUnknownShortcutIsNotHandled() {
         let (controller, _, _, _) = makeController("word")
         #expect(controller.textView.shortcutHandler?(KeyChord("q", .command)) == false)

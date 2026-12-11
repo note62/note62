@@ -183,6 +183,64 @@ private func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: Str
         #expect(recorder.saves.count == 2)
     }
 
+    @Test func theMaximumWaitStartsAgainForEditsMadeDuringAWrite() async {
+        let (session, buffer, recorder, clock) = makeSession(maxDelay: .seconds(5))
+        type(session, buffer, "a")
+        session.flush()
+        guard let first = recorder.saves.first else {
+            Issue.record("no save")
+            return
+        }
+        type(session, buffer, "b")
+        session.didSave(first)
+        // Typing goes on without a pause of the length of the debounce.
+        for _ in 0..<8 {
+            await settle()
+            clock.advance(by: .milliseconds(800))
+            type(session, buffer, "x")
+        }
+        await settle()
+        #expect(recorder.saves.count == 2)
+    }
+
+    @Test func aWriteForAnEarlierNoteIsIgnored() async {
+        let (session, buffer, recorder, _) = makeSession("A")
+        type(session, buffer, "!")
+        session.flush()
+        guard let request = recorder.saves.first else {
+            Issue.record("no save")
+            return
+        }
+        session.open(text: "B")
+        type(session, buffer, "?")
+        session.didSave(request)
+        #expect(session.baseline == "B")
+        #expect(session.isDirty)
+        session.saveFailed(request)
+        #expect(session.baseline == "B")
+        // B has no unsaved-write state of A: its own save goes out.
+        session.flush()
+        #expect(recorder.saves.map(\.text) == ["A!", "B?"])
+    }
+
+    @Test func aNewBufferGetsTheCurrentText() {
+        let (session, buffer, _, _) = makeSession("start")
+        type(session, buffer, " more")
+        let replacement = StringBuffer()
+        session.attach(replacement)
+        #expect(replacement.text == "start more")
+    }
+
+    @Test func aDetachedBufferLeavesItsTextToTheNextOne() {
+        let (session, buffer, _, _) = makeSession("start")
+        type(session, buffer, " more")
+        session.detach()
+        let replacement = StringBuffer()
+        session.attach(replacement)
+        #expect(replacement.text == "start more")
+        #expect(session.isDirty)
+    }
+
     @Test func openingOtherTextResetsEverything() async {
         let (session, buffer, recorder, clock) = makeSession()
         type(session, buffer, "!")
@@ -270,6 +328,41 @@ private func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: Str
         #expect(session.externalChange("base same") == .unchanged)
         #expect(!session.isDirty)
         #expect(session.conflict == nil)
+    }
+
+    @Test func aConflictEndsWhenTheDiskGetsTheLocalText() async {
+        let (session, buffer, recorder, _) = makeSession("base")
+        type(session, buffer, " local")
+        session.externalChange("base disk")
+        #expect(session.conflict != nil)
+        #expect(session.externalChange("base local") == .unchanged)
+        #expect(session.conflict == nil)
+        #expect(!session.isDirty)
+        type(session, buffer, "!")
+        session.flush()
+        #expect(recorder.saves.map(\.text) == ["base local!"])
+    }
+
+    @Test func aConflictEndsWhenTheDiskGoesBackToTheBase() async {
+        let (session, buffer, recorder, clock) = makeSession("base")
+        type(session, buffer, " local")
+        session.externalChange("base disk")
+        #expect(session.externalChange("base") == .unchanged)
+        #expect(session.conflict == nil)
+        await waitForSleepers(clock, count: 1)
+        clock.advance(by: .seconds(1))
+        await settle()
+        #expect(recorder.saves.map(\.text) == ["base local"])
+    }
+
+    @Test func aNewerDiskTextReplacesTheOneInTheConflict() {
+        let (session, buffer, _, _) = makeSession("base")
+        type(session, buffer, " local")
+        session.externalChange("base one")
+        let result = session.externalChange("base two")
+        #expect(result == .conflict(ExternalConflict(base: "base", local: "base local", disk: "base two")))
+        session.resolveConflict(.useDisk)
+        #expect(buffer.text == "base two")
     }
 
     @Test func keepingTheLocalTextSavesItOverTheDisk() async {

@@ -184,6 +184,20 @@ import Testing
                 == "- a\n    - y|\n    - x\n        - x1\n- b")
     }
 
+    @Test func nestedItemsInAQuoteMoveWithTheirSubItems() {
+        #expect(
+            run(.moveDown, "> - parent|\n>     - child\n> - sibling")
+                == "> - sibling\n> - parent|\n>     - child")
+        #expect(
+            run(.moveUp, "> - parent\n>     - child\n> - sibling|")
+                == "> - sibling|\n> - parent\n>     - child")
+        #expect(run(.moveUp, "> - parent\n>     - child|\n> - sibling") == nil)
+    }
+
+    @Test func aListInAQuoteDoesNotSwapWithTheLineOutsideIt() {
+        #expect(run(.moveDown, "> - a|\n- b") == nil)
+    }
+
     @Test func lastEmptyLineIsNotMoved() {
         #expect(run(.moveUp, "a\n|") == nil)
         #expect(run(.moveDown, "a|\n") == nil)
