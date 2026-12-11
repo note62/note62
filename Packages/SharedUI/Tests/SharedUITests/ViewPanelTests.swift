@@ -217,6 +217,25 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         #expect(model.actionFailure != nil)
     }
 
+    @Test func aDropOnABoardGroupedByAnotherPropertyIsRefused() async throws {
+        let (session, folder) = try await viewsSession()
+        let source = try await openView(
+            session, "type: kanban\nitems: notes\nsource: folder:P\nby: status\nlanes: [idea, active, done]")
+        let destination = try await openView(
+            session, "type: kanban\nitems: notes\nsource: folder:P\nby: price\nlanes: [5, 10, done]")
+        await destination.moveCard(
+            "P/Kolo.md", fromVault: destination.vaultIdentity, snapshot: source.dragSnapshot(), toLane: "done")
+        let text = try String(contentsOf: folder.url.appendingPathComponent("P/Kolo.md"), encoding: .utf8)
+        #expect(text.contains("status: idea") && text.contains("price: 5"))
+        // The same grouping is accepted.
+        let same = try await openView(
+            session, "type: kanban\nitems: notes\nsource: folder:P\nby: status\nlanes: [idea, active, done]")
+        await same.moveCard(
+            "P/Kolo.md", fromVault: same.vaultIdentity, snapshot: source.dragSnapshot(), toLane: "done")
+        let moved = try String(contentsOf: folder.url.appendingPathComponent("P/Kolo.md"), encoding: .utf8)
+        #expect(moved.contains("status: done"))
+    }
+
     @Test func aCalendarDropIsCheckedAgainstWhatTheDragStartedFrom() async throws {
         let (session, folder) = try await viewsSession()
         let model = try await openView(session, "type: calendar")

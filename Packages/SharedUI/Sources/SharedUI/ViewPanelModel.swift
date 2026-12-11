@@ -190,10 +190,21 @@ public final class ViewPanelModel: Identifiable {
         ViewDragSnapshots.shared.register(result)
     }
 
-    public func moveCard(_ cardID: String, fromVault source: UUID, snapshot: UUID, toLane lane: String?) async {
-        guard source == vaultIdentity, case .kanban(let board)? = ViewDragSnapshots.shared.result(snapshot) else {
-            return
+    /// Whether a card of a board with `layout` can be dropped here: the same kind of cards, grouped the same way.
+    /// The edit is built from the source board, so a board grouped by another property (or by other lane tags)
+    /// would have the lane written to the wrong place.
+    private func acceptsDrop(of layout: KanbanLayout) -> Bool {
+        guard case .kanban(let mine) = definition.layout, mine.items == layout.items, mine.by == layout.by else {
+            return false
         }
+        if case .tag = mine.by { return mine.lanes == layout.lanes }
+        return true
+    }
+
+    public func moveCard(_ cardID: String, fromVault source: UUID, snapshot: UUID, toLane lane: String?) async {
+        guard source == vaultIdentity, case .kanban(let board)? = ViewDragSnapshots.shared.result(snapshot),
+            acceptsDrop(of: board.layout)
+        else { return }
         do {
             await perform(try board.edit(movingCard: cardID, toLane: lane))
         } catch {
