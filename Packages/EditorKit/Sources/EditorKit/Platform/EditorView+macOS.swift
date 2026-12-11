@@ -132,6 +132,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     /// The next edit is the one that put a suggestion or a date into the text: no list is shown for it.
     var suppressCompletion = false
     var decorationTask: Task<Void, Never>?
+    /// Redraws the date chips every minute (a time that has come turns the chip overdue).
+    private var chipClock: MinuteTicker?
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
         textView = EditorTextView(usingTextLayoutManager: true)
@@ -161,6 +163,11 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.delegate = self
         textView.textLayoutManager?.delegate = core.fragmentFactory
+        chipClock = MinuteTicker { [weak self] in
+            guard let self else { return false }
+            textView.needsDisplay = true
+            return true
+        }
         textView.setAccessibilityLabel(String(localized: "editor.accessibility.label", bundle: .module))
         textView.shortcutHandler = { [weak self] chord in self?.handle(chord) ?? false }
         textView.horizontalInsetProvider = { [weak self] width in

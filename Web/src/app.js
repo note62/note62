@@ -115,13 +115,13 @@ const deps = { sanitize: (html) => sanitize(DOMPurify, html, { RETURN_DOM_FRAGME
 const doc = new PreviewDocument(content, deps);
 
 /** What Swift handed over last: the text, and the environment (links, notes, labels ...) of the render. */
-let current = { text: "", note: null, env: null, today: null };
+let current = { text: "", note: null, env: null, today: null, time: "" };
 
 /** Static post-processing of nodes that were just rendered (`nodes` null: the whole page). */
-function hydrateStatic(nodes, today) {
+function hydrateStatic(nodes, today, time) {
   const roots = nodes === null ? [content] : nodes.filter((n) => n.nodeType === 1);
-  if (nodes === null) markOverdue(content, today);
-  else markOverdueIn(roots, today);
+  if (nodes === null) markOverdue(content, today, time);
+  else markOverdueIn(roots, today, time);
   for (const root of roots) {
     const placeholders = root.matches(".embed-pdf:not([data-ready])") ? [root] : [];
     for (const el of root.querySelectorAll(".embed-pdf:not([data-ready])")) placeholders.push(el);
@@ -164,7 +164,9 @@ async function update(payload) {
   shown = { rev: Number.isInteger(payload.rev) ? payload.rev : null, note };
   // "today" comes from Swift (the local calendar of the task editor), so both sides agree
   const today = /^\d{4}-\d{2}-\d{2}$/.test(payload.today || "") ? payload.today : localISODate();
-  const todayChanged = today !== current.today;
+  // the minute now (HH:MM) from Swift as well: a due time that has come makes the date overdue
+  const time = /^\d{2}:\d{2}$/.test(payload.time || "") ? payload.time : "";
+  const todayChanged = today !== current.today || time !== current.time;
   const theme = payload.theme || document.documentElement.dataset.theme || systemTheme();
   setDiagramTheme(theme, labels);
 
@@ -175,10 +177,10 @@ async function update(payload) {
     around: (fn, hint) => withScrollAnchor(fn, hint),
   });
   const t2 = performance.now();
-  current = { ...current, text, note, today };
+  current = { ...current, text, note, today, time };
 
   const scope = result.changed;
-  hydrateStatic(scope === null || todayChanged ? null : scope, today);
+  hydrateStatic(scope === null || todayChanged ? null : scope, today, time);
   lineIndex.invalidate();
   // diagrams: cache hits are applied synchronously, new ones render in the background
   const diagrams = hydrateDiagrams(content, (apply) => withScrollAnchor(apply), scope);

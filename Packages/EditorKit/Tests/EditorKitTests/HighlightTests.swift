@@ -227,4 +227,22 @@ private func style(of piece: String, in text: String) -> TextStyle? {
         #expect(DateChip.urgency(of: today, now: now, calendar: calendar) == .today)
         #expect(DateChip.urgency(of: tomorrow, now: now, calendar: calendar) == .later)
     }
+
+    @Test func aTimeThatHasComeIsOverdueToday() throws {
+        let evening = "@2026-12-11 20:00"
+        let at = { (text: String) in try #require(DateChip.parse(text, calendar: calendar)) }
+        // before the time: today; from the minute on: overdue, like in the task views
+        #expect(DateChip.urgency(ofText: evening, now: try at("@2026-12-11 19:59"), calendar: calendar) == .today)
+        #expect(DateChip.urgency(ofText: evening, now: try at("@2026-12-11 20:00"), calendar: calendar) == .overdue)
+        #expect(DateChip.urgency(ofText: evening, now: try at("@2026-12-11 21:00"), calendar: calendar) == .overdue)
+        // a date alone is today the whole day
+        #expect(DateChip.urgency(ofText: "@2026-12-11", now: try at("@2026-12-11 23:59"), calendar: calendar) == .today)
+        #expect(
+            DateChip.urgency(ofText: "@2026-12-12 08:00", now: try at("@2026-12-11 23:59"), calendar: calendar)
+                == .later)
+        #expect(
+            DateChip.urgency(ofText: "@2026-12-10 23:59", now: try at("@2026-12-11 00:00"), calendar: calendar)
+                == .overdue)
+        #expect(DateChip.urgency(ofText: "@nonsense", calendar: calendar) == nil)
+    }
 }

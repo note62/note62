@@ -31,3 +31,26 @@ describe("overdue marking", () => {
     expect(html("2026-12-10")).toEqual([false, true, false, false]);
   });
 });
+
+describe("overdue marking with a time", () => {
+  const chip = (due) => {
+    const root = document.createElement("div");
+    root.innerHTML = `<ul><li class="task task-open"><span class="chip chip-date" data-date="${due.slice(0, 10)}"${due.length > 10 ? ` data-time="${due.slice(11)}"` : ""}>${due}</span></li></ul>`;
+    return (today, time) => {
+      markOverdue(root, today, time);
+      return root.querySelector(".chip-date").classList.contains("overdue");
+    };
+  };
+  it("a due time that has come is overdue today, not before", () => {
+    const evening = chip("2026-12-11 20:00");
+    expect(evening("2026-12-11", "19:59")).toBe(false);
+    expect(evening("2026-12-11", "20:00")).toBe(true);
+    expect(evening("2026-12-11", "21:00")).toBe(true);
+    expect(evening("2026-12-10", "21:00")).toBe(false);
+  });
+  it("a date alone is today the whole day, and without a known time nothing changes", () => {
+    expect(chip("2026-12-11")("2026-12-11", "23:59")).toBe(false);
+    expect(chip("2026-12-11")("2026-12-12", "00:00")).toBe(true);
+    expect(chip("2026-12-11 08:00")("2026-12-11", "")).toBe(false);
+  });
+});

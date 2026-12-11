@@ -184,6 +184,8 @@ public final class VaultSession {
     @ObservationIgnored private var stopped = false
     /// Observers that refresh the task counts when the day changes.
     @ObservationIgnored var dayObservers: [any NSObjectProtocol] = []
+    /// Wakes the session at the next moment a task due today with a time becomes overdue.
+    @ObservationIgnored var overdueTimer: Task<Void, Never>?
     @ObservationIgnored var indexTask: Task<Void, Never>?
     @ObservationIgnored var indexFollowTask: Task<Void, Never>?
     /// Watcher batches for the indexer, processed one after another.

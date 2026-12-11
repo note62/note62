@@ -116,6 +116,8 @@ public final class PreviewController {
 
     /// Source of today's date for overdue marks (`yyyy-MM-dd`, local calendar). Replaceable for tests.
     public var todayProvider: @MainActor () -> String = { PreviewController.todayString() }
+    /// Source of the minute now for overdue marks (`HH:mm`): a due time that has come makes the date overdue.
+    public var timeProvider: @MainActor () -> String = { PreviewController.timeString() }
 
     /// Revision of the text of the note: every `setDocument` bumps it. A click in a preview that was rendered from
     /// an older revision (or from another note) refers to stale line numbers and is dropped.
@@ -285,7 +287,9 @@ public final class PreviewController {
 
     private func send(_ update: Update, allowPatch: Bool) async throws -> PreviewRenderReport {
         let started = Date()
-        var payload: [String: Any] = ["rev": update.revision, "notePath": update.notePath, "today": todayProvider()]
+        var payload: [String: Any] = [
+            "rev": update.revision, "notePath": update.notePath, "today": todayProvider(), "time": timeProvider(),
+        ]
         let version = environmentVersion
         if version != sentEnvironmentVersion { payload["environment"] = environment.json }
         var transport = PreviewRenderReport.Transport.text
@@ -497,6 +501,14 @@ public final class PreviewController {
         // first load (no current page yet) or a fragment of the current page; a reload of the same page is fine too
         guard let current else { return true }
         return bare(current) == bare(url)
+    }
+
+    /// The minute of `now` as `HH:mm` in the given time zone.
+    public nonisolated static func timeString(now: Date = Date(), timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.hour, .minute], from: now)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
     /// Today as `yyyy-MM-dd` in the local calendar.

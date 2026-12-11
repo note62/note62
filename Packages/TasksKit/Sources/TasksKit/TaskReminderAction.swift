@@ -65,8 +65,16 @@ extension TaskReminderAction {
     private static func snoozed(_ context: ReminderActionContext) -> TaskDue? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = context.timeZone
-        let later = context.now.addingTimeInterval(context.snooze)
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: later)
+        var later = context.now.addingTimeInterval(context.snooze)
+        // The hour that the clocks repeat (autumn) is there twice, and a wall-clock time cannot say which one: it
+        // reads as the first, which may be before `now`, and the reminder would never come. Then the due time
+        // goes past the repeated hour (one hour later in real time than asked, but not lost).
+        let unit: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute]
+        let read = calendar.date(from: calendar.dateComponents(unit, from: later))
+        if let read, read.addingTimeInterval(60) <= later {
+            later = later.addingTimeInterval(later.timeIntervalSince(read))
+        }
+        let parts = calendar.dateComponents(unit, from: later)
         guard let year = parts.year, let month = parts.month, let day = parts.day, let hour = parts.hour,
             let minute = parts.minute, let date = TaskDate(year: year, month: month, day: day),
             let time = TaskTime(hour: hour, minute: minute)

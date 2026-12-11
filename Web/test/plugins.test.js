@@ -135,7 +135,7 @@ describe("tasks", () => {
   });
   it("tokens in any order, first date only, chips", () => {
     const h = render("- [ ] Obráceně #kolo every week !!! @2026-12-11 09:30\n");
-    expect(h).toContain('data-date="2026-12-11">2026-12-11 09:30');
+    expect(h).toContain('data-date="2026-12-11" data-time="09:30">2026-12-11 09:30');
     expect(h).toContain("chip-priority p3");
     expect(h).toContain("chip-repeat");
     expect(h).toContain('data-tag="kolo"');
@@ -185,7 +185,7 @@ describe("tasks", () => {
     expect(h).toContain("Zavolat &lt;b&gt;");
     expect(h).toContain("chip-date overdue");
     // hydration recomputes the overdue mark from the date-only attribute, so it must be there
-    expect(h).toContain('class="chip chip-date overdue" data-date="2026-12-11">2026-12-11 09:30');
+    expect(h).toContain('class="chip chip-date overdue" data-date="2026-12-11" data-time="09:30">2026-12-11 09:30');
     expect(h).toContain("chip-priority p2");
     expect(h).toContain("chip-repeat");
     expect(h).toMatch(/<button type="button" class="task-circle" data-state="progress"/);

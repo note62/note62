@@ -110,8 +110,8 @@ Pevné pohledy místo dotazovacího jazyka:
 
 | Pohled | Obsah |
 | --- | --- |
-| **Dnes** | otevřené a rozpracované s termínem dnes nebo dříve; seskupené Po termínu / Dnes |
-| **Po termínu** | termín v minulosti |
+| **Dnes** | otevřené a rozpracované s termínem dnes nebo dříve; seskupené Po termínu / Dnes (úkol s dnešním časem, který už nastal, je v Po termínu) |
+| **Po termínu** | termín v minulosti, nebo dnes s časem, který už nastal (úkol s termínem jen s datem je „dnes“ celý den; od času platí `čas ≤ teď` na minuty v pásmu zařízení) |
 | **Nadcházející** | termín v příštích 14 dnech, seskupené po dnech |
 | **Rozpracované** | stav `[@]` |
 | **Bez termínu** | otevřené bez termínu (volitelně skryté) |
@@ -176,3 +176,5 @@ Synchronizace je **jednosměrná z Note62** a zdrojem pravdy zůstává Markdown
 - Odškrtnutí v Připomínkách se **zpětně propíše** do Markdownu (EventKit oznámí změnu, aplikace najde úkol podle uloženého ID). Je to jediný zpětný směr, ostatní změny v Připomínkách se při další synchronizaci přepíšou (návrh, otevřená otázka).
 - Mapování úkol ↔ připomínka přes identitu úkolu (viz níže). Při velkých úpravách poznámky může identita selhat – proto jen jednosměrně.
 - Export běží jen na jednom zařízení, které si uživatel zvolí (jinak by Mac i iPhone vytvářely duplicitní připomínky, protože se Připomínky synchronizují přes iCloud samy).
+
+**Po termínu a čas.** Jedna funkce `TaskViewContext.isOverdue` rozhoduje v pohledech, počtech v postranním panelu, blocích `tasks` v náhledu (chip má `data-date` a `data-time`, stránka dostává od Swiftu den i minutu) i v chipu `@datum` v editoru. Sezení se probudí v nejbližší minutě, kdy nějaký dnešní úkol s časem přejde po termínu (a o půlnoci), a pohledy a počty vyhodnotí znovu; editor překresluje chipy každou minutu. Odložení při opakované hodině při změně na zimní čas (02:30 dvakrát) posune termín za ni, aby upozornění nezaniklo.

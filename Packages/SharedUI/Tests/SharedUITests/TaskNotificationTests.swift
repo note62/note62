@@ -46,7 +46,7 @@ private func moment(_ text: String, in zone: TimeZone = prague) -> Date {
 
 /// Everything a test of the service needs: a vault with an index, a fake center, a clock and a time zone.
 @MainActor
-private final class Harness {
+final class Harness {
     let folder: TempFolder
     let session: VaultSession
     let center = FakeNotificationCenter()
