@@ -314,4 +314,17 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(buffer.text == "one\nxy")
         #expect(note.isDirty)
     }
+
+    @Test func theDiskWithExactlyTheTextOfTheEditorMakesItClean() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("x\n", in: note)
+        #expect(note.isDirty)
+        note.diskDidChange("one\nx\n")  // another app wrote exactly what the editor has
+        #expect(!note.isDirty)
+        note.diskDidChange("one\nx\nmore\n")  // a later change from outside merges into the clean editor
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nx\nmore\n")
+    }
 }
