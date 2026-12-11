@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import IntelligenceKit
 import VaultKit
 
 /// Why a turn failed, for the panel to word in the language of the app. The details come from `AgentError`, whose
@@ -18,9 +19,27 @@ public enum AgentFailure: Equatable, Sendable {
     case acpLaunch(String)
     /// The agent exited or the connection broke; the text is the end of its error output when it had one.
     case acpDisconnected(String)
+    /// A quick action could not make a proposal (nothing selected in the note, no change, text too long).
+    case quickAction(QuickActionError)
+    /// The model of the device failed or cannot be used.
+    case onDevice(OnDeviceError)
+    /// The note is locked, excluded from the agent or cannot be read.
+    case noteNotAvailable
     case other(String)
 
     init(_ error: any Error) {
+        if let error = error as? QuickActionError {
+            self = .quickAction(error)
+            return
+        }
+        if let error = error as? OnDeviceError {
+            self = .onDevice(error)
+            return
+        }
+        if case .notAllowed? = error as? ProposalError {
+            self = .noteNotAvailable
+            return
+        }
         switch error as? AgentError {
         case .missingAPIKey?: self = .missingAPIKey
         case .network(let message)?: self = .network(message)
@@ -48,6 +67,8 @@ public enum AgentNotice: Equatable, Sendable {
     case noteNotSaved
     /// The agent stopped because it reached its limit of requests in one turn.
     case turnLimit
+    /// A quick action did not run on the device; the provider of the settings did (docs/17).
+    case onDeviceFallback(QuickActionFallback)
 }
 
 /// What goes wrong when a proposal is approved, apart from a conflict (that is the status of the proposal).
@@ -111,4 +132,6 @@ public enum AgentAvailability: Equatable, Sendable {
     case needsAPIKey
     /// The search index of the vault is not ready (the tools need it).
     case needsIndex
+    /// The model of the device is chosen but cannot be used (docs/17); the panel says why.
+    case onDeviceUnavailable(OnDeviceUnavailableReason)
 }

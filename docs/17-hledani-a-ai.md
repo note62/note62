@@ -19,6 +19,8 @@ Všechno v této části běží **přímo v zařízení**, zdarma a bez odesíl
 
 - Model je malý a má omezený kontext (neověřeno, kolik přesně; řádově tisíce tokenů). Na práci s celým vaultem nestačí – na to je sémantické hledání + výběr relevantních úryvků, případně API.
 - **Neověřeno:** kvalita a podpora češtiny v modelu Apple Intelligence. Ověřit prototypem; pokud čeština nebude podporovaná, funkce se pro český text nenabídne.
+- **Stav (Mac, macOS 27.2, Xcode SDK 27.2):** `SystemLanguageModel.default.supportsLocale(cs)` vrací `false`, `en` `true`; na testovacím Macu byl model „ještě se stahuje“ (`modelNotReady`), takže skutečná odpověď ověřená nebyla. Čeští uživatelé tedy dostanou záložního poskytovatele, dokud systém češtinu nepřidá (kontrola je za běhu, nic se nevypíná natvrdo).
+- **Implementace (Mac):** rychlé akce shrnout, přeložit, opravit pravopis, převést na úkoly a vysvětlit nad výběrem a nad poznámkou, viz [08](08-agent.md#ai-v-zařízení). Převod na úkoly zatím nepoužívá guided generation do typů `TasksKit`: odpověď je text a řádky se upraví do tvaru `- [ ] …` (guided generation je na později). Návrh tagů a názvu, čištění přepisu a iOS zatím nejsou.
 
 ## Sémantické hledání
 

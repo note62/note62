@@ -85,7 +85,7 @@ extension AgentPanelModel {
 
     /// The agents the header offers: the API and the ACP agents of the settings.
     public var choices: [AgentBackend] {
-        [.api] + settings.settings.acpAgents.map { .acp($0.id) }
+        [.api, .onDevice] + settings.settings.acpAgents.map { .acp($0.id) }
     }
 
     /// Switches to another agent. The conversation ends (the agents do not share it) and the next message starts a
