@@ -68,4 +68,98 @@ struct ReviewFixTests {
         }
         #expect(found)
     }
+
+    @Test func commentsAndFrontmatterHideHeadingsFromSections() async throws {
+        let env = try await Env()
+        try env.write(
+            "comment.md",
+            """
+            ---
+            # yaml comment
+            title: x
+            ---
+            # Intro
+            before
+            %% start
+            # Hidden
+            %%
+            inline %% closed %% here
+            ```
+            %% only text in a fence
+            # Fenced
+            ```
+            middle
+            # Next
+            """)
+        let result = await env.call("read_note", ["path": "comment.md", "heading": "Intro"])
+        let text = result.data?["text"]?.stringValue ?? ""
+        #expect(
+            text.contains("# Hidden") && text.contains("# Fenced") && text.contains("middle")
+                && !text.contains("# Next"))
+        #expect(await env.call("read_note", ["path": "comment.md", "heading": "yaml comment"]).isError)
+        #expect(await env.call("read_note", ["path": "comment.md", "heading": "Hidden"]).isError)
+    }
+
+    @Test func searchPagesPastAThousandHitsAndExclusions() async throws {
+        let env = try await Env(excluded: ["Many"])
+        for number in 0..<1_100 {
+            try env.write("Many/n\(number).md", "# n\(number)\nzzquux\n")
+        }
+        for number in 0..<30 {
+            try env.write("Few/f\(number).md", "# f\(number)\nzzquux zzquux zzquux\n")
+        }
+        try env.write("Late.md", "# Late\nzzquux\n")
+        try await env.sync()
+        var seen: [String] = []
+        var cursor: JSONValue?
+        repeat {
+            var arguments: [String: JSONValue] = ["query": "zzquux", "limit": 7]
+            if let cursor { arguments["cursor"] = cursor }
+            let page = await env.call("search_notes", arguments)
+            #expect(!page.isError)
+            seen += page.paths
+            cursor = page.data?["nextCursor"]
+        } while cursor != nil
+        #expect(seen.count == 31)
+        #expect(!seen.contains { $0.hasPrefix("Many/") })
+
+        // Without the exclusion, the hits past the thousandth are reachable too.
+        var configuration = env.configuration
+        configuration.excludedFolders = []
+        let open = MCPServer(info: MCPServerInfo(name: "t", version: "0"), tools: readOnlyNoteTools(configuration))
+        var total = 0
+        var next: JSONValue?
+        repeat {
+            var arguments: [String: JSONValue] = ["query": "zzquux", "limit": 100]
+            if let next { arguments["cursor"] = next }
+            let response = await open.handle(
+                line: line([
+                    "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": ["name": "search_notes", "arguments": .object(arguments), "_meta": Env.modernMeta],
+                ]))
+            let data = parse(response)?["result"]?["structuredContent"]
+            total += data?["items"]?.arrayValue?.count ?? 0
+            next = data?["nextCursor"]
+        } while next != nil
+        #expect(total == 1_131)
+    }
+
+    @Test func manyDeferredRequestsAreAllAnswered() async throws {
+        let input = Pipe()
+        let output = Pipe()
+        let server = stubServer()
+        let transport = StdioTransport(input: input.fileHandleForReading, output: output.fileHandleForWriting)
+        let run = Task { await transport.run(server: server) }
+        let request: JSONValue = [
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": ["name": "stub", "arguments": [:], "_meta": Env.modernMeta],
+        ]
+        let one = request.serialized() + Data([0x0A])
+        for _ in 0..<500 { input.fileHandleForWriting.write(one) }
+        try input.fileHandleForWriting.close()
+        await run.value
+        try output.fileHandleForWriting.close()
+        let answers = output.fileHandleForReading.readDataToEndOfFile().split(separator: 0x0A)
+        #expect(answers.count == 500)
+    }
 }

@@ -56,19 +56,32 @@ private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: 
         let paging = try Paging(arguments, configuration: configuration)
         if !folder.isEmpty && access.isHidden(folder, isDirectory: true) { return pageResult([], next: nil) }
 
-        // Hidden notes are removed after the query, so fetch more until the page is full.
-        let wanted = paging.offset + paging.limit + 1
-        let ceiling = 1000
-        var fetch = min(ceiling, wanted)
-        var visible: [SearchHit] = []
-        while true {
+        // Hidden notes are removed after the query, so read the ranked hits in batches until the page (and one
+        // more hit, which tells whether a next page exists) is full or the hits are used up. There is no ceiling:
+        // the cursor stays valid however deep the page lies.
+        let batch = 200
+        var skipped = 0
+        var page: [SearchHit] = []
+        var hasMore = false
+        var position = 0
+        scan: while true {
             try Task.checkCancellation()
-            let hits = try await configuration.index.search(query, limit: fetch, folder: folder.isEmpty ? nil : folder)
-            visible = hits.filter { access.canList($0.note.path) }
-            if visible.count >= wanted || hits.count < fetch || fetch >= ceiling { break }
-            fetch = min(ceiling, fetch * 2)
+            let hits = try await configuration.index.search(
+                query, limit: batch, offset: position, folder: folder.isEmpty ? nil : folder)
+            for hit in hits where access.canList(hit.note.path) {
+                if skipped < paging.offset {
+                    skipped += 1
+                } else if page.count < paging.limit {
+                    page.append(hit)
+                } else {
+                    hasMore = true
+                    break scan
+                }
+            }
+            if hits.count < batch { break }
+            position += hits.count
         }
-        let (page, next) = paging.slice(visible)
+        let next = hasMore ? "o\(paging.offset + paging.limit)" : nil
         let items = page.map { hit -> JSONValue in
             [
                 "path": .string(hit.note.path), "title": .string(hit.note.title),

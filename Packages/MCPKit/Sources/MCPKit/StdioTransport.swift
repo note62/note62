@@ -31,7 +31,8 @@ public final class StdioTransport: Sendable {
     public func run(server: MCPServer) async {
         let events = readEvents()
         let writer = LineWriter(output: output)
-        await withTaskGroup(of: Void.self) { group in
+        // A discarding group frees every finished request at once; a plain group would keep them until the input ends.
+        await withDiscardingTaskGroup { group in
             for await event in events {
                 let pending: MCPServer.Pending
                 switch event {

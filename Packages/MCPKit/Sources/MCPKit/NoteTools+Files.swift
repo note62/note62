@@ -182,8 +182,17 @@ private func section(of lines: [Substring], heading: String) -> Section? {
             || key("\(String(repeating: "#", count: atx.level)) \(atx.title)") == key(heading)
     }
     var fence: (marker: Character, length: Int)?
+    var inComment = false
     var found: (section: Section, level: Int)?
+    let frontmatterEnd = frontmatterEnd(of: lines)
     for (number, line) in lines.enumerated() {
+        if number < frontmatterEnd { continue }
+        // Like the Markdown scanner: inside a `%% ... %%` comment nothing is parsed, and a comment marker inside
+        // a fenced block is only text.
+        if inComment {
+            inComment = !closesComment(line)
+            continue
+        }
         let trimmed = line.drop(while: { $0 == " " })
         if line.count - trimmed.count <= 3, let marker = trimmed.first, marker == "`" || marker == "~" {
             let length = trimmed.prefix(while: { $0 == marker }).count
@@ -200,6 +209,7 @@ private func section(of lines: [Substring], heading: String) -> Section? {
                 continue
             }
         }
+        if fence == nil { inComment = opensComment(line) }
         guard fence == nil, line.count - trimmed.count <= 3, let atx = atxHeading(trimmed) else { continue }
         if let open = found {
             if atx.level <= open.level {
@@ -211,6 +221,32 @@ private func section(of lines: [Substring], heading: String) -> Section? {
     }
     return found?.section
 }
+
+/// The number of lines the frontmatter takes at the start of the note (0 when there is none).
+private func frontmatterEnd(of lines: [Substring]) -> Int {
+    func boundary(_ line: Substring, dots: Bool) -> Bool {
+        let text = line.drop(while: { $0 == "\u{FEFF}" })
+        let marker = text.prefix(3)
+        guard marker == "---" || (dots && marker == "...") else { return false }
+        return text.dropFirst(3).allSatisfy { $0 == " " || $0 == "\t" }
+    }
+    guard let first = lines.first, boundary(first, dots: false) else { return 0 }
+    for number in 1..<max(lines.count, 1) where boundary(lines[number], dots: true) { return number + 1 }
+    return 0
+}
+
+/// The `%%` markers of a line, not counting those inside inline code.
+private func commentMarkerCount(_ line: Substring) -> Int {
+    var text = String(line)
+    if let code = try? Regex("`+[^`]*`+") { text = text.replacing(code, with: "") }
+    return text.components(separatedBy: "%%").count - 1
+}
+
+/// True when a line that starts outside a comment ends inside one (an odd number of markers).
+private func opensComment(_ line: Substring) -> Bool { commentMarkerCount(line) % 2 == 1 }
+
+/// True when a line that starts inside a comment closes it (an odd number of markers).
+private func closesComment(_ line: Substring) -> Bool { commentMarkerCount(line) % 2 == 1 }
 
 private func atxHeading(_ line: Substring) -> (level: Int, title: String)? {
     let level = line.prefix(while: { $0 == "#" }).count

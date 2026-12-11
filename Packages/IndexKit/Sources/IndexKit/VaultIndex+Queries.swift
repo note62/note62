@@ -79,24 +79,26 @@ extension VaultIndex {
     /// must be in the note, `"quoted words"` are a phrase. With `prefixLast` the last word may be unfinished
     /// (search as you type).
     ///
-    /// - Parameter folder: only notes in this folder and below.
+    /// - Parameters:
+    ///   - folder: only notes in this folder and below.
+    ///   - offset: the number of best hits to skip, to read further results in batches.
     public func search(
-        _ query: String, limit: Int = 50, folder: String? = nil, prefixLast: Bool = true
+        _ query: String, limit: Int = 50, offset: Int = 0, folder: String? = nil, prefixLast: Bool = true
     ) async throws -> [SearchHit] {
-        guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0 else { return [] }
+        guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0, offset >= 0 else { return [] }
         let region = Region(path: folder ?? "", subtree: true)
         return try await read { db in
             let (condition, arguments) = region.sqlCondition(column: "n.path_key")
             var all: StatementArguments = [match]
             all += arguments
-            all += [limit]
+            all += [limit, offset]
             let rows = try Row.fetchAll(
                 db,
                 sql: """
                     SELECT \(noteColumns), bm25(notes_fts, 5.0, 1.0) AS rank,
                       snippet(notes_fts, -1, char(2), char(3), '…', 16) AS snippet
                     FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
-                    WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key LIMIT ?
+                    WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key LIMIT ? OFFSET ?
                     """, arguments: all)
             return rows.map {
                 SearchHit(note: makeNote($0), snippet: FTSQuery.snippet($0["snippet"] ?? ""), rank: $0["rank"])
