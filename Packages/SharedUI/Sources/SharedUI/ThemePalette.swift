@@ -31,8 +31,8 @@ public struct ThemePalette: Equatable, Sendable {
         muted = tokens[.textMuted].color
         faint = tokens[.syntaxMarker].color
         accent = tokens[.accent].color
-        accentSoft = tokens[.dateBG].color
-        accentText = tokens[.dateFG].color
+        accentSoft = tokens[.accent].color.opacity(0.12)
+        accentText = tokens[.accent].color
     }
 
     private static var fallbackTokens: ResolvedTokens {

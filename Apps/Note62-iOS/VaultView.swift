@@ -10,6 +10,7 @@ struct VaultView: View {
     /// The folder whose notes the middle column lists (`""` is the top level of the vault).
     @State private var folder = ""
     @State private var column = NavigationSplitViewColumn.sidebar
+    @State private var visibility = NavigationSplitViewVisibility.automatic
     @AppStorage("viewMode") private var mode = ViewMode.editor
     @State private var host = PreviewHost()
     @State private var search: VaultSearchModel
@@ -21,7 +22,7 @@ struct VaultView: View {
     }
 
     var body: some View {
-        NavigationSplitView(preferredCompactColumn: $column) {
+        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
             FolderColumn(session: session, model: model, search: search, folder: $folder, column: $column)
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
         } content: {
@@ -35,6 +36,14 @@ struct VaultView: View {
             // Opening an attachment (a link in a note) comes with the attachments of F5.
             session.attachmentOpener = { _ in }
             if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
+            #if DEBUG
+            // Screenshots: `-N62Column content|detail` starts on that column of the phone stack, `-N62Columns all`
+            // shows all three columns of the tablet.
+            if UserDefaults.standard.string(forKey: "N62Columns") == "all" { visibility = .all }
+            if let name = UserDefaults.standard.string(forKey: "N62Column") {
+                column = name == "detail" ? .detail : .content
+            }
+            #endif
         }
         // The list of notes follows the note that was opened from a link or from the search.
         .onChange(of: session.openNotePath) {
