@@ -5289,6 +5289,22 @@
         }
       }
     },
+    "Pick a note in the sidebar or press ⌘N to create a new one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte poznámku v levém panelu, nebo vytvořte novou pomocí ⌘N."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a note in the sidebar or press ⌘N to create a new one."
+          }
+        }
+      }
+    },
     "Pick a note in the sidebar.": {
       "localizations": {
         "cs": {
