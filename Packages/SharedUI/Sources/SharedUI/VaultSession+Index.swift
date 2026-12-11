@@ -177,7 +177,7 @@ extension VaultSession {
         return String(result.prefix(120)).trimmingCharacters(in: .whitespaces)
     }
 
-    private nonisolated static func writeNewNote(vault: Vault, name: String, folder: String, text: String) -> String? {
+    nonisolated static func writeNewNote(vault: Vault, name: String, folder: String, text: String) -> String? {
         let base = fileName(forTitle: name)
         guard !base.isEmpty else { return nil }
         for number in 1..<1000 {

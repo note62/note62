@@ -1,0 +1,146 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// 2026-12-11 12:00 in the time zone of the test machine.
+private let today: Date = {
+    let parts = DateComponents(year: 2026, month: 12, day: 11, hour: 12, minute: 0)
+    return NoteDates.calendar.date(from: parts) ?? Date()
+}()
+
+@MainActor
+private func dailySession(_ folder: TempFolder) async throws -> VaultSession {
+    let session = try await makeSession(folder)
+    session.now = { today }
+    return session
+}
+
+private func content(_ folder: TempFolder, _ path: String) throws -> String {
+    try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
+}
+
+@Suite @MainActor struct DailyNoteSessionTests {
+    @Test func createsTodayWithTheDateAsHeadingAndOpensIt() async throws {
+        let folder = try TempFolder()
+        let session = try await dailySession(folder)
+        let path = await session.openDailyNote()
+        #expect(path == "Journal/2026-12-11.md")
+        #expect(try content(folder, "Journal/2026-12-11.md") == "# 2026-12-11\n")
+        #expect(await eventually { session.openNotePath == "Journal/2026-12-11.md" })
+        session.stop()
+    }
+
+    @Test func existingDailyNoteIsOpenedNotOverwritten() async throws {
+        let folder = try TempFolder()
+        try folder.write("Journal/2026-12-11.md", "my text\n")
+        let session = try await dailySession(folder)
+        #expect(await session.openDailyNote() == "Journal/2026-12-11.md")
+        #expect(try content(folder, "Journal/2026-12-11.md") == "my text\n")
+        #expect(await eventually { session.openNotePath == "Journal/2026-12-11.md" })
+        session.stop()
+    }
+
+    @Test func existingFileTheTreeDoesNotKnowYetIsKept() async throws {
+        let folder = try TempFolder()
+        let session = try await dailySession(folder)
+        try folder.write("Journal/2026-12-11.md", "written meanwhile\n")
+        #expect(await session.openDailyNote() == "Journal/2026-12-11.md")
+        #expect(try content(folder, "Journal/2026-12-11.md") == "written meanwhile\n")
+        session.stop()
+    }
+
+    @Test func newDailyNoteComesFromTheTemplateOfTheSettings() async throws {
+        let folder = try TempFolder()
+        try folder.write(
+            ".note62/settings.json",
+            #"{"dailyFolder": "Diary", "dailyFormat": "YYYY/YYYY-MM-DD", "dailyTemplate": "Daily"}"#)
+        try folder.write("Templates/Daily.md", "# {{title}}\n[[{{yesterday}}]] [[{{tomorrow}}]]\n{{cursor}}\n")
+        let session = try await dailySession(folder)
+        let created = await session.openDailyNote()
+        #expect(created == "Diary/2026/2026-12-11.md")
+        #expect(
+            try content(folder, "Diary/2026/2026-12-11.md")
+                == "# 2026-12-11\n[[2026/2026-12-10]] [[2026/2026-12-12]]\n")
+        session.stop()
+    }
+
+    @Test func missingTemplateFallsBackToTheHeading() async throws {
+        let folder = try TempFolder()
+        try folder.write(".note62/settings.json", #"{"dailyTemplate": "Nowhere"}"#)
+        let session = try await dailySession(folder)
+        #expect(await session.openDailyNote() == "Journal/2026-12-11.md")
+        #expect(try content(folder, "Journal/2026-12-11.md") == "# 2026-12-11\n")
+        session.stop()
+    }
+
+    @Test func previousAndNextDayFollowTheOpenDailyNote() async throws {
+        let folder = try TempFolder()
+        try folder.write("Journal/2026-12-10.md", "d10\n")
+        let session = try await dailySession(folder)
+        // no daily note is open: the step goes from today
+        #expect(await session.openAdjacentDailyNote(-1) == "Journal/2026-12-10.md")
+        #expect(await eventually { session.openNotePath == "Journal/2026-12-10.md" })
+        #expect(await session.openAdjacentDailyNote(-1) == "Journal/2026-12-09.md")
+        #expect(await eventually { session.openNotePath == "Journal/2026-12-09.md" })
+        #expect(await session.openAdjacentDailyNote(2) == "Journal/2026-12-11.md")
+        #expect(folder.exists("Journal/2026-12-09.md"))
+        session.stop()
+    }
+
+    @Test func settingsAreReadWhenTheSessionStarts() async throws {
+        let folder = try TempFolder()
+        try folder.write(".note62/settings.json", #"{"templatesFolder": "Shablony"}"#)
+        let session = try await dailySession(folder)
+        #expect(session.settings.templatesFolder == "Shablony")
+        session.stop()
+    }
+}
+
+@Suite @MainActor struct TemplateSessionTests {
+    @Test func listsTemplatesByName() async throws {
+        let folder = try TempFolder()
+        try folder.write("Templates/Meeting.md")
+        try folder.write("Templates/Sub/Project.md")
+        try folder.write("Templates/readme.txt")
+        try folder.write("Other/Not a template.md")
+        let session = try await dailySession(folder)
+        #expect(session.templates.map(\.name) == ["Meeting", "Project"])
+        #expect(session.templates.map(\.path) == ["Templates/Meeting.md", "Templates/Sub/Project.md"])
+        #expect(session.resolveTemplate("meeting")?.path == "Templates/Meeting.md")
+        #expect(session.resolveTemplate("Templates/Sub/Project")?.name == "Project")
+        #expect(session.resolveTemplate("Nope") == nil)
+        session.stop()
+    }
+
+    @Test func newNoteFillsVariablesAndGetsANumberOnCollision() async throws {
+        let folder = try TempFolder()
+        try folder.write("Templates/Meeting.md", "# {{title}}\nDate: {{date}}\n")
+        let session = try await dailySession(folder)
+        let first = await session.createNote(fromTemplate: "Templates/Meeting.md", named: "Sync")
+        let second = await session.createNote(fromTemplate: "Templates/Meeting.md", named: "Sync")
+        #expect(first == "Sync.md")
+        #expect(second == "Sync 2.md")
+        #expect(try content(folder, "Sync 2.md") == "# Sync\nDate: 2026-12-11\n")
+        session.stop()
+    }
+
+    @Test func folderOfTheTemplateWinsAndIsNotCopiedToTheNote() async throws {
+        let folder = try TempFolder()
+        try folder.write("Templates/Project.md", "---\nfolder: Projects\ntags: [project]\n---\n# {{title}}\n")
+        let session = try await dailySession(folder)
+        let path = await session.createNote(fromTemplate: "Templates/Project.md", named: "Apollo", in: "Elsewhere")
+        #expect(path == "Projects/Apollo.md")
+        #expect(try content(folder, "Projects/Apollo.md") == "---\ntags: [project]\n---\n# Apollo\n")
+        session.stop()
+    }
+
+    @Test func templateThatCannotBeReadCreatesNothing() async throws {
+        let folder = try TempFolder()
+        let session = try await dailySession(folder)
+        #expect(await session.createNote(fromTemplate: "Templates/Gone.md", named: "X") == nil)
+        #expect(!folder.exists("X.md"))
+        session.stop()
+    }
+}

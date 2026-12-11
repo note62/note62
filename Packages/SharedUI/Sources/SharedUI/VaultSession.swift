@@ -99,6 +99,8 @@ public final class VaultSession {
     public var attachmentFailure: AttachmentFailure?
     /// How links to new attachments are written (a setting of the vault).
     public var attachmentLinkStyle: AttachmentLinkStyle = .wikilink
+    /// The settings of the vault (`.note62/settings.json`): daily notes and templates.
+    public internal(set) var settings = VaultSettings()
     /// The `attachments` folders are hidden in the tree unless this is on (docs/05).
     public var showsAttachmentFolders = false {
         didSet { if showsAttachmentFolders != oldValue { rebuildRows() } }
@@ -168,6 +170,7 @@ public final class VaultSession {
     public func start() async {
         guard !started else { return }
         started = true
+        settings = VaultSettings.load(from: vault)
         var stream: AsyncStream<[VaultChange]>?
         let watcher = vault.makeWatcher(backend: backend)
         do {

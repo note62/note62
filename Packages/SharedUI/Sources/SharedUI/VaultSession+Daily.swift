@@ -1,0 +1,136 @@
+import Foundation
+import VaultKit
+
+/// A template of the vault: a note in the templates folder.
+public struct TemplateItem: Identifiable, Hashable, Sendable {
+    /// Vault path of the template note.
+    public let path: String
+    /// The name shown in menus (the file name without the extension).
+    public let name: String
+
+    public var id: String { path }
+}
+
+/// Daily notes and notes from templates (docs/03).
+extension VaultSession {
+    // MARK: Templates
+
+    /// The templates of the vault, by name: the notes in the templates folder (subfolders included).
+    public var templates: [TemplateItem] {
+        guard let folder = root.item(at: settings.templatesFolder), folder.isFolder else { return [] }
+        var found: [TemplateItem] = []
+        func collect(_ item: TreeItem) {
+            for child in item.children {
+                if child.isFolder {
+                    collect(child)
+                } else if child.kind == .note {
+                    found.append(TemplateItem(path: child.id, name: child.displayName))
+                }
+            }
+        }
+        collect(folder)
+        return found.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
+    /// The template a setting names: a vault path, or the name of a template (letter case is ignored).
+    func resolveTemplate(_ reference: String) -> TemplateItem? {
+        let all = templates
+        let key = VaultPath.folded(reference)
+        return all.first { VaultPath.folded($0.path) == key }
+            ?? all.first { VaultPath.folded($0.name) == key }
+            ?? all.first { VaultPath.folded($0.path) == VaultPath.folded(reference + ".md") }
+    }
+
+    /// Creates a note called `name` from the template at `template` and opens it, with the caret where the
+    /// template puts `{{cursor}}`. The note goes to the `folder:` of the template, else to `folder`; a number
+    /// is added to the name when it is taken. Returns its path, or `nil` when the template cannot be read or the
+    /// note cannot be written.
+    @discardableResult
+    public func createNote(fromTemplate template: String, named name: String, in folder: String = "") async -> String? {
+        let vault = vault
+        let settings = settings
+        let moment = now()
+        let result = await Task.detached(priority: .userInitiated) { () -> (path: String, line: Int?)? in
+            guard let source = try? vault.readNote(at: template) else { return nil }
+            let rendered = NoteTemplate.render(source, title: name, date: moment, now: moment, settings: settings)
+            guard
+                let path = Self.writeNewNote(
+                    vault: vault, name: name, folder: rendered.folder ?? folder, text: rendered.text)
+            else { return nil }
+            return (path, rendered.cursorLine)
+        }.value
+        guard let result else { return nil }
+        await handle([.changed(result.path)])
+        open(result.path, line: result.line)
+        return result.path
+    }
+
+    // MARK: Daily notes
+
+    /// Opens the daily note of `date` (today by default) and creates it when it does not exist yet: from the
+    /// template of the daily notes (`dailyTemplate` in the settings), else with the date as a heading. Returns
+    /// the path of the note, or `nil` when it cannot be created.
+    @discardableResult
+    public func openDailyNote(for date: Date? = nil) async -> String? {
+        let moment = now()
+        let day = date ?? moment
+        let path = DailyNote.path(for: day, settings: settings)
+        if root.item(at: path)?.kind == .note {
+            open(path)
+            return path
+        }
+        let vault = vault
+        let settings = settings
+        let template = settings.dailyTemplate.flatMap { resolveTemplate($0)?.path }
+        let outcome = await Task.detached(priority: .userInitiated) { () -> DailyOutcome in
+            let title = DailyNote.title(for: day, settings: settings)
+            var text = "# \(title)\n"
+            var line: Int?
+            if let template, let source = try? vault.readNote(at: template) {
+                let rendered = NoteTemplate.render(source, title: title, date: day, now: moment, settings: settings)
+                text = rendered.text
+                line = rendered.cursorLine
+            }
+            do {
+                try vault.createFile(Data(NoteText.normalized(text).utf8), at: path)
+                return .created(line)
+            } catch VaultError.alreadyExists {
+                return .existed
+            } catch {
+                return .failed
+            }
+        }.value
+        switch outcome {
+        case .created(let line):
+            await handle([.changed(path)])
+            open(path, line: line)
+        case .existed:
+            await handle([.changed(path)])
+            open(path)
+        case .failed:
+            return nil
+        }
+        return path
+    }
+
+    /// The day a step away from the day of the open note goes from: the day of the open daily note, otherwise today.
+    public var dailyBaseDate: Date {
+        if let path = openNotePath, let date = DailyNote.date(forPath: path, settings: settings) { return date }
+        return now()
+    }
+
+    /// Opens the daily note `days` days after (negative: before) the open daily note, or after today when
+    /// another note is open.
+    @discardableResult
+    public func openAdjacentDailyNote(_ days: Int) async -> String? {
+        await openDailyNote(for: DailyNote.day(days, from: dailyBaseDate))
+    }
+}
+
+private enum DailyOutcome: Sendable {
+    case created(Int?)
+    case existed
+    case failed
+}
