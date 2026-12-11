@@ -19,16 +19,22 @@ struct MainWindowView: View {
     @Binding var overlay: WindowOverlay?
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
+    @State private var refactor: RefactorModel?
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         NavigationSplitView {
-            SidebarView(session: session, model: model, lockFlow: $lockFlow)
+            SidebarView(session: session, model: model, lockFlow: $lockFlow, refactor: $refactor)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 400)
         } detail: {
             NoteDetailView(session: session, mode: viewMode, host: host)
-                .onAppear { host.showEditor = { viewMode = .editor } }
+                .onAppear {
+                    host.showEditor = { viewMode = .editor }
+                    connectLinks()
+                }
+                .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
+                .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
                 .inspector(isPresented: $agentPanelVisible) {
                     InspectorPanel(session: session, tab: $inspectorTab, mode: viewMode, host: host)
                         .inspectorColumnWidth(min: 280, ideal: 340, max: 480)
@@ -101,10 +107,21 @@ struct MainWindowView: View {
         .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, colorScheme: colorScheme))
         .focusedSceneValue(\.lockFlow, $lockFlow)
         .lockDialogs(session: session, flow: $lockFlow)
+        .sheet(item: $refactor) { item in
+            RefactorSheet(session: session, model: item) { refactor = nil }
+        }
         .lockLifecycle(session: session)
         #if DEBUG
         .task { await debugLock() }
+        .task { await debugRefactor() }
         #endif
+    }
+
+    /// What the links in the editor need from the app: the way to open an attachment and the text of the
+    /// suggestion that creates a note.
+    private func connectLinks() {
+        session.attachmentOpener = { path in AttachmentOpener.open(path, in: session) }
+        session.createNoteSuggestionTitle = { String(localized: "Create note “\($0)”") }
     }
 
     @ViewBuilder private var overlayPanel: some View {
@@ -169,6 +186,34 @@ struct MainWindowView: View {
         }
     }
 
+    /// `-N62Rename "<path>|<new name>"` opens the rename dialog of that item with the new name (Debug builds,
+    /// screenshots); `-N62RenameApply YES` confirms it a few seconds later, `-N62MoveTo "<path>|<folder>"` does the
+    /// same for a move.
+    private func debugRefactor() async {
+        let defaults = UserDefaults.standard
+        let rename = defaults.string(forKey: "N62Rename")
+        let move = defaults.string(forKey: "N62MoveTo")
+        guard let spec = rename ?? move else { return }
+        let parts = spec.components(separatedBy: "|")
+        guard parts.count == 2 else { return }
+        await session.waitForIndex()
+        try? await Task.sleep(for: .seconds(1))
+        let model: RefactorModel?
+        if rename != nil {
+            model = session.renameModel(for: parts[0])
+            model?.name = parts[1]
+        } else {
+            model = session.moveModel(for: parts[0], into: parts[1])
+        }
+        guard let model else { return }
+        refactor = model
+        await model.submit()
+        if defaults.bool(forKey: "N62RenameApply") {
+            try? await Task.sleep(for: .seconds(3))
+            await model.confirm()
+        }
+    }
+
     /// `-N62Query <text>` fills the field of the panel that `-N62Overlay` opens (Debug builds, screenshots).
     private static var debugQuery: String {
         #if DEBUG
@@ -226,6 +271,17 @@ struct MainWindowView: View {
                 id: "outline", title: String(localized: "Show Outline"), shortcut: "⌥⌘O", isEnabled: hasNote
             ) {
                 InspectorTab.outline.toggle(visible: $agentPanelVisible, current: $inspectorTab)
+            },
+            PaletteCommand(
+                id: "backlinks", title: String(localized: "Show Backlinks"), shortcut: "⌥⌘B", isEnabled: hasNote
+            ) {
+                InspectorTab.backlinks.toggle(visible: $agentPanelVisible, current: $inspectorTab)
+            },
+            PaletteCommand(
+                id: "undoRefactor", title: String(localized: "Undo Rename or Move"),
+                isEnabled: session.lastRefactor != nil
+            ) {
+                Task { try? await session.undoLastRefactor() }
             },
             PaletteCommand(id: "newVault", title: String(localized: "New Vault…")) {
                 VaultActions.createNewVault(in: model)

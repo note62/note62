@@ -1,9 +1,10 @@
 import SharedUI
 import SwiftUI
 
-/// The tabs of the right panel (docs/09). Backlinks and properties come with their own tasks.
+/// The tabs of the right panel (docs/09). Properties come with their own task.
 enum InspectorTab: String, CaseIterable, Identifiable {
     case agent
+    case backlinks
     case outline
 
     var id: String { rawValue }
@@ -11,6 +12,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
     var title: LocalizedStringKey {
         switch self {
         case .agent: "Agent"
+        case .backlinks: "Backlinks"
         case .outline: "Outline"
         }
     }
@@ -53,6 +55,8 @@ struct InspectorPanel: View {
             switch tab {
             case .agent:
                 AgentPanelPlaceholder()
+            case .backlinks:
+                BacklinksPanel(session: session)
             case .outline:
                 OutlinePanel(session: session, mode: mode, host: host)
             }

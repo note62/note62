@@ -155,6 +155,16 @@ struct Note62Commands: Commands {
             .keyboardShortcut("a", modifiers: [.command, .shift])
             .disabled(agentPanelVisible == nil || inspectorTab == nil)
             Button(
+                agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .backlinks
+                    ? "Hide Backlinks" : "Show Backlinks"
+            ) {
+                if let agentPanelVisible, let inspectorTab {
+                    InspectorTab.backlinks.toggle(visible: agentPanelVisible, current: inspectorTab)
+                }
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option])
+            .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
+            Button(
                 agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .outline
                     ? "Hide Outline" : "Show Outline"
             ) {

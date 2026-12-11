@@ -77,6 +77,8 @@ Jedno společné rozhraní (popover u kurzoru na Macu, lišta nad klávesnicí n
 
 Fuzzy hledání pracuje bez diakritiky a podle začátků slov (`appn` najde „app Note62“).
 
+**Implementace (EditorKit):** kontext `[[` (`LinkCompletion.context`: fáze poznámka / nadpis `#` / blok `#^`, rozsah, který návrh nahradí, a zda už následuje `]]` nebo `|`) a přijetí návrhu (`LinkCompletion.edit`, doplní `]]` a kurzor dá za odkaz) jsou čisté funkce. Obsah návrhů, stav odkazů a otevření odkazu dodává aplikace přes `EditorSession` (`suggestionProvider`, `suggestionAccepted`, `linkStateProvider`, `linkOpener`); Mac nad tím kreslí seznam pod kurzorem (podview textového pohledu, ↑ ↓ Enter Tab Esc) a podtržení nevyřešených odkazů. Seznam se nabídne jen v běžném textu (ne v kódu a frontmatteru) a až po úpravě, ne při pouhém pohybu kurzoru přes odkaz. Hák je i pro iOS, seznam nad klávesnicí na něm zatím chybí.
+
 ## Vkládání a přetahování
 
 - Vložení obrázku ze schránky nebo přetažení souboru uloží přílohu podle pravidel v [05](05-prilohy.md) a vloží `![[název.png]]`.

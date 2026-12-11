@@ -94,13 +94,26 @@ enum DebugScreenshot {
                 snapshots.append((image, frameView.convert(web.bounds, from: web)))
             }
         }
-        let result = NSImage(size: frameView.bounds.size)
-        result.lockFocus()
+        // Composed in a bitmap of its own: `lockFocus` of an image needs a display, which a locked screen lacks.
+        let scale = 2
+        guard
+            let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(frameView.bounds.width) * scale,
+                pixelsHigh: Int(frameView.bounds.height) * scale, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+            let context = NSGraphicsContext(bitmapImageRep: rep)
+        else { return }
+        rep.size = frameView.bounds.size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        context.cgContext.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
         base.draw(in: frameView.bounds)
         for table in tables(in: frameView) {
             let visible = table.rows(in: table.visibleRect)
+            // A list without rows (an empty panel) has nothing to draw: asking for row -1 would raise.
+            guard visible.length > 0 else { continue }
             let lastRow = table.rowView(atRow: visible.location + visible.length - 1, makeIfNecessary: true)
-            if let last = lastRow, visible.length > 0 {
+            if let last = lastRow {
                 // Below the last row the sidebar column would stay black.
                 let lastFrame = frameView.convert(last.bounds, from: last)
                 NSColor(white: 0.95, alpha: 1).setFill()
@@ -119,8 +132,14 @@ enum DebugScreenshot {
             }
         }
         for (image, frame) in snapshots { image.draw(in: frame) }
-        result.unlockFocus()
-        guard let tiff = result.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return }
+        // A sheet is a window of its own: it is drawn over the top of the window, where the system puts it.
+        let sheetView = window.attachedSheet?.contentView?.superview
+        if let sheetView, let image = snapshot(sheetView, background: .windowBackgroundColor) {
+            let size = sheetView.bounds.size
+            let origin = NSPoint(x: (frameView.bounds.width - size.width) / 2, y: frameView.bounds.height - size.height)
+            image.draw(in: NSRect(origin: origin, size: size))
+        }
+        NSGraphicsContext.restoreGraphicsState()
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }

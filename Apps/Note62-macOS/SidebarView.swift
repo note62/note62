@@ -8,6 +8,7 @@ struct SidebarView: View {
     let session: VaultSession
     let model: AppModel
     @Binding var lockFlow: LockFlow?
+    @Binding var refactor: RefactorModel?
 
     var body: some View {
         List(session.rows, selection: Binding(get: { session.selection }, set: { choose($0) })) { row in
@@ -17,6 +18,8 @@ struct SidebarView: View {
                     case .note:
                         Button("Open") { session.open(row.id) }
                         Button("Open in New Tab") { session.open(row.id, inNewTab: true) }
+                        Divider()
+                        renameAndMove(row)
                         Divider()
                         if row.item.isLocked {
                             Button("Unlock Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: false) }
@@ -28,17 +31,34 @@ struct SidebarView: View {
                         Button("Open") { AttachmentOpener.open(row.id, in: session) }
                         Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
                         Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
+                        Divider()
+                        renameAndMove(row)
                     case .folder:
+                        renameAndMove(row)
+                        Divider()
                         Button("Lock Folder…") { lockFlow = .lock(path: row.id, isFolder: true) }
                         Button("Unlock Folder Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: true) }
                             .disabled(session.locks.state != .unlocked)
                     }
                 }
+                .draggable(DraggedItem(path: row.id))
+                .dropDestination(for: DraggedItem.self) { items, _ in
+                    move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
+                }
                 .dropDestination(for: URL.self) { urls, _ in
                     drop(urls, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
                 }
         }
+        .dropDestination(for: DraggedItem.self) { items, _ in move(items, into: "") }
         .dropDestination(for: URL.self) { urls, _ in drop(urls, into: "") }
+        .onKeyPress(characters: ["z"], phases: .down) { press in
+            // ⌘Z in the tree takes back the last rename or move.
+            guard press.modifiers == .command, session.lastRefactor != nil, session.openNote?.isDirty != true else {
+                return .ignored
+            }
+            Task { try? await session.undoLastRefactor() }
+            return .handled
+        }
         .listStyle(.sidebar)
         .onKeyPress(.rightArrow) {
             session.expandSelection()
@@ -60,6 +80,18 @@ struct SidebarView: View {
                     description: Text("Add Markdown files to this folder and they will show up here."))
             }
         }
+    }
+
+    @ViewBuilder private func renameAndMove(_ row: TreeRow) -> some View {
+        Button("Rename…") { refactor = session.renameModel(for: row.id) }
+        Button("Move…") { refactor = session.moveChooser(for: row.id) }
+    }
+
+    /// An item of the tree dropped on a folder (or on the vault): the dialog shows what changes.
+    private func move(_ items: [DraggedItem], into folder: String) -> Bool {
+        guard let item = items.first, let model = session.moveModel(for: item.path, into: folder) else { return false }
+        refactor = model
+        return true
     }
 
     /// Files dragged from Finder are copied into the folder (docs/05). The originals stay where they are.
