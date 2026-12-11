@@ -44,7 +44,7 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 | ⌘Enter | přepne úkol otevřený ↔ hotový (doplní `done:`) |
 | ⌘⇧. / ⌘⇧- | úkol rozpracovaný / zrušený (návrh) |
 | ⌘B, ⌘I, ⌘⇧X, ⌘⇧H | tučně, kurzíva, přeškrtnutí, zvýraznění – obalí výběr |
-| ⌘K | vloží odkaz; nad výběrem s URL ze schránky rovnou `[výběr](url)` |
+| ⇧⌘K | vloží odkaz (⌘K je hledání ve vaultu, viz [09](09-gui.md)); nad výběrem s URL ze schránky rovnou `[výběr](url)` |
 | ⌘1–⌘6 | nastaví úroveň nadpisu |
 | ⌘/ | přepne komentář `%% %%` |
 | Párování | `(`, `[`, `` ` ``, `"`, `*`, `_`, `=` obalí výběr; bez výběru doplní párový znak jen u závorek a `` ` `` |
@@ -89,7 +89,7 @@ Fuzzy hledání pracuje bez diakritiky a podle začátků slov (`appn` najde „
 
 `EditorSession` (v `EditorKit`) je model jedné otevřené poznámky. **Nezapisuje soubory**, zápis dělá aplikace přes `VaultKit`; session jen říká kdy a co, událostmi (`EditorEvent`).
 
-- **Automatické ukládání** s debounce: po poslední úpravě uplyne 1 s (nastavitelné) a session vyšle `saveRequested(SaveRequest)` s textem a číslem revize. Při souvislém psaní bez pauzy se uloží nejpozději po 10 s. `flush()` uloží ihned (ztráta fokusu, zavření okna, ⌘S). Aplikace po zápisu zavolá `didSave(_:)` (nebo `saveFailed(_:)`, uložení se pak zkusí znovu). Úprava během zápisu nechá poznámku neuloženou a uloží se znovu (čekání se počítá od začátku); dva zápisy se nepřekrývají. Výsledek zápisu poznámky, která se mezitím zavřela (`open(text:)`), se ignoruje. Když se text view vytvoří znovu pro stejnou relaci, dostane aktuální text, ne ten z otevření.
+- **Automatické ukládání** s debounce: po poslední úpravě uplyne 1 s (nastavitelné) a session vyšle `saveRequested(SaveRequest)` s textem a číslem revize. Při souvislém psaní bez pauzy se uloží nejpozději po 10 s. `flush()` uloží ihned (ztráta fokusu, zavření okna, ⌘S). Aplikace po zápisu zavolá `didSave(_:)` (nebo `saveFailed(_:)`, uložení se pak zkusí znovu). Úprava během zápisu nechá poznámku neuloženou a uloží se znovu (čekání se počítá od začátku); dva zápisy se nepřekrývají. Každý `SaveRequest` nese `token`; `didSave` a `saveFailed` přijmou jen výsledek aktuálního zápisu. Zápis, který předběhl konflikt nebo změna z disku (`externalChange`, `resolveConflict`), se po dokončení nebere jako stav souboru; co zůstalo neuložené, se zapíše znovu (ne během konfliktu). Výsledek zápisu poznámky, která se mezitím zavřela (`open(text:)`), se ignoruje. Když se text view vytvoří znovu pro stejnou relaci, dostane aktuální text, ne ten z otevření.
 - **Změna souboru mimo editor** (`externalChange(_:)`, aplikace ji zjistí z `VaultKit` a předá nový text):
   - text je stejný jako poslední uložený, nebo jako v editoru (ozvěna vlastního zápisu) → nic se neděje;
   - editor nemá neuložené změny → nový text se sloučí do bufferu **nejmenší náhradou** (společný začátek a konec zůstanou), takže kurzor a posun zůstanou, a vyšle se `externalChangeMerged`; změna se nepočítá za úpravu uživatele, nespustí ukládání a nejde vrátit zpět (historie zpět se vymaže);

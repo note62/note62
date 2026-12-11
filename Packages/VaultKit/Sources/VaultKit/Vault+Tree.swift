@@ -164,7 +164,7 @@ private struct TreeWalker {
 
     private mutating func verify(_ node: VaultNode) {
         do {
-            let data = try Data(contentsOf: URL(fileURLWithPath: absolute(node.path)))
+            let data = try vault.readFileData(components: VaultPath.components(node.path), path: node.path)
             if NoteText.decode(data) == nil {
                 issues.append(VaultIssue(path: node.path, kind: .notUTF8, message: "invalid UTF-8"))
             }

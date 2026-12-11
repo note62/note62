@@ -48,7 +48,7 @@ private final class WatcherBox: @unchecked Sendable {
             for round in 0..<20 {
                 let box = WatcherBox()
                 let watcher = InotifyWatcher(vault: vault, fallbackInterval: 0.01)
-                watcher.armFailureForTesting = { $0 == "Limited\(round)" }
+                watcher.armFailureForTesting = { $0 == "Limited\(round)" ? ENOSPC : nil }
                 box.watcher = watcher
                 let started = DispatchSemaphore(value: 0)
                 let finished = DispatchSemaphore(value: 0)

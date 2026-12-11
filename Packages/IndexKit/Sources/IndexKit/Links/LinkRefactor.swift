@@ -260,6 +260,13 @@ public struct LinkRefactor: Sendable {
             guard others.isEmpty else { continue }
             if Keys.path(VaultPath.parent(of: path)) == Keys.path(folder) { continue }
             let target = VaultPath.join(folder, VaultPath.name(of: path))
+            if vault.isExcluded(target, isDirectory: false) {
+                warnings.append(
+                    LinkWarning(
+                        kind: .attachmentNotMoved, path: path,
+                        message: "\(target) is in an ignored place; the attachment stays where it is."))
+                continue
+            }
             let occupied =
                 snapshot.containsFile(at: target) || snapshot.containsNote(at: target)
                 || !taken.insert(Keys.path(target)).inserted
