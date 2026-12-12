@@ -18,14 +18,6 @@ extension InlineScanner {
     /// `[text][label]`, `[label][]` or `[label]` (and the image forms with `!`) whose label is defined, with the
     /// `[` at `open` and its `]` at `close`; a footnote `[^name]` whose note is defined. Returns the index after it.
     mutating func referenceLink(open: Int, close: Int, bang: Int?, _ hi: Int) -> Int? {
-        if bang == nil, let note = LinkReferences.footnoteEnd(s, open, hi), note == close {
-            let key = LinkReferences.footnoteKey(s[(open + 2)..<close])
-            memo.queried.append(key)
-            guard references.contains(key) else { return nil }
-            add(.footnoteReference, open, close + 1)
-            protect(open, close + 1)
-            return close + 1
-        }
         guard let target = referenceTarget(open: open, close: close, hi) else { return nil }
         // Links cannot contain links: when the text holds one, the outer brackets are plain text.
         guard references.contains(target.key), bang != nil || !containsLink(open + 1, close) else { return nil }
@@ -38,6 +30,18 @@ extension InlineScanner {
         if let label = target.label { add(.linkTarget, label.lowerBound, label.upperBound) }
         protect(start, target.end)
         return target.end
+    }
+
+    /// A footnote reference `[^name]` at `open` whose note is defined. The name is read as the preview does (up to
+    /// the first `]`, even when it has a bracket or a backslash in it). Returns the index after it.
+    mutating func footnoteReference(at open: Int, _ hi: Int) -> Int? {
+        guard open + 1 < hi, s[open + 1] == "^", let close = LinkReferences.footnoteEnd(s, open, hi) else { return nil }
+        let key = LinkReferences.footnoteKey(s[(open + 2)..<close])
+        memo.queried.append(key)
+        guard references.contains(key) else { return nil }
+        add(.footnoteReference, open, close + 1)
+        protect(open, close + 1)
+        return close + 1
     }
 
     /// The key of the label a reference at `open`...`close` points to, where the reference ends and the range of

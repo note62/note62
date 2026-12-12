@@ -9,8 +9,9 @@ import Foundation
 /// when the set of labels changes (see `MarkdownTokenizer`). Footnote labels are kept in the same set with a `^`
 /// in front.
 enum LinkReferences {
-    /// The key of a link label: case folded, runs of white space turned into one space, trimmed. Backslash escapes
-    /// are not interpreted (`[a\]]` matches `[A\]]`).
+    /// The key of a link label: case folded, runs of white space turned into one space, trimmed (as the preview does
+    /// it), with no Unicode normalization (`é` and `e` + U+0301 are two labels there). Backslash escapes are not
+    /// interpreted (`[a\]]` matches `[A\]]`).
     static func key(_ label: ArraySlice<Unicode.Scalar>) -> String {
         var scalars = String.UnicodeScalarView()
         var pendingSpace = false
@@ -25,10 +26,21 @@ enum LinkReferences {
         }
         let text = String(scalars)
         // Case folding: `ẞ` and `SS` are the same label.
-        return text.uppercased().lowercased().replacingOccurrences(of: "ß", with: "ss")
+        return opaque(text.uppercased().lowercased().replacingOccurrences(of: "ß", with: "ss"))
     }
 
-    static func footnoteKey(_ name: ArraySlice<Unicode.Scalar>) -> String { "^" + key(name) }
+    /// The UTF-8 bytes of `text` as scalars of U+0000...U+00FF. Swift compares strings by canonical equivalence
+    /// (`é` equals `e` + U+0301); the preview compares labels by their code points only, and bytes as Latin-1
+    /// letters have no canonical equivalents, so the keys of two labels are equal exactly when the code points are.
+    static func opaque(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.utf8.map { Unicode.Scalar($0) }))
+    }
+
+    /// The key of a footnote: the name as written (the preview, `markdown-it-footnote`, is case sensitive and does
+    /// not touch the name), with a `^` in front so it cannot meet the key of a link label.
+    static func footnoteKey(_ name: ArraySlice<Unicode.Scalar>) -> String {
+        "^" + opaque(String(String.UnicodeScalarView(name)))
+    }
 
     /// The `]` that closes the link label that starts with the `[` at `open`: at most 999 characters, no unescaped
     /// brackets inside, not only white space. Nil when it is not a label.
@@ -94,13 +106,14 @@ enum LinkReferences {
         return (close + 2, footnoteKey(s[(from + 2)..<close]))
     }
 
-    /// The `]` of a footnote reference `[^name]` at `open`: the name has no white space and no brackets.
+    /// The `]` of a footnote reference `[^name]` at `open`: as in the preview the name is anything up to the first
+    /// `]` that has no space (U+0020) in it.
     static func footnoteEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
         guard open + 2 < hi, s[open] == "[", s[open + 1] == "^" else { return nil }
         var i = open + 2
         while i < hi {
             if s[i] == "]" { return i > open + 2 ? i : nil }
-            if isUnicodeWhitespace(s[i]) || s[i] == "[" || s[i] == "\\" { return nil }
+            if s[i] == " " { return nil }
             i += 1
         }
         return nil
@@ -142,7 +155,9 @@ private func declarationEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMe
         if hi == s.count { memo?.cdataFrom = open }
         return nil
     }
-    guard s[open + 2].value >= 65, s[open + 2].value <= 90, open < (memo?.declarationFrom ?? Int.max) else { return nil }
+    guard s[open + 2].value >= 65, s[open + 2].value <= 90, open < (memo?.declarationFrom ?? Int.max) else {
+        return nil
+    }
     var j = open + 3
     while j < hi, s[j] != ">" { j += 1 }
     if j < hi { return j + 1 }

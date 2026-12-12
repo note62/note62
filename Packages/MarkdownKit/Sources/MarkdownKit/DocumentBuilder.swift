@@ -28,6 +28,8 @@ struct DocumentBuilder {
     /// UTF-16 offset of the code of a line of a fenced block (after the markers of its containers), or -1.
     private var codeStart: [Int]
     private var firstQuote: [Int]
+    /// UTF-16 offset after the last quote or list marker of each line, or -1.
+    private var markerEnd: [Int]
 
     init(tokenizer: MarkdownTokenizer) {
         tokens = tokenizer.tokens
@@ -41,6 +43,7 @@ struct DocumentBuilder {
         index = lineIndex
         codeStart = [Int](repeating: -1, count: infos.count)
         firstQuote = [Int](repeating: -1, count: infos.count)
+        markerEnd = [Int](repeating: -1, count: infos.count)
     }
 
     private var delimiters: [Int] = []
@@ -81,6 +84,9 @@ struct DocumentBuilder {
         case .codeLanguage: languages[line] = token.range
         case .quoteMarker:
             if firstQuote[line] < 0 { firstQuote[line] = token.range.lowerBound }
+            markerEnd[line] = max(markerEnd[line], token.range.upperBound)
+        case .listMarker:
+            markerEnd[line] = max(markerEnd[line], token.range.upperBound)
         case .calloutMarker: calloutMarkers.append(LineToken(line: line, token: token))
         case .blockID: blockIDTokens.append(LineToken(line: line, token: token))
         case .comment: commentTokens.append(LineToken(line: line, token: token))
@@ -114,10 +120,15 @@ struct DocumentBuilder {
         var lower = token.range.lowerBound
         let end = index.contentEnds[line]
         if infos[line].kind == .setextHeading {
-            // The text of a setext heading is the whole line (its underline is on the next one).
-            let text = trimmed(lower..<end)
+            // The text of a setext heading is the whole paragraph above the underline (its lines joined by a space,
+            // as the preview shows it); the heading starts on the first line of the paragraph.
+            let first = blockStart(of: line)
+            let pieces = (first...line).map { trimmed(max(markerEnd[$0], index.starts[$0])..<index.contentEnds[$0]) }
+            let text = pieces[0].lowerBound..<(pieces.last?.upperBound ?? end)
             headings.append(
-                Heading(level: level, text: string(text), location: index.location(lineContent(line)), textRange: text))
+                Heading(
+                    level: level, text: pieces.map { string($0) }.joined(separator: " "),
+                    location: index.location(index.starts[first]..<end), textRange: text))
             return
         }
         while lower < end, units[lower] == 0x20 || units[lower] == 0x09 { lower += 1 }

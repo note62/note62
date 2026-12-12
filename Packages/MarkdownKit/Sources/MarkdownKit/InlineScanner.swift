@@ -156,6 +156,7 @@ struct InlineScanner {
     /// A link, badge or wikilink starting with the `[` at `i`.
     private mutating func bracket(at i: Int, _ hi: Int) -> Int? {
         if i + 1 < hi, s[i + 1] == "[", let end = wikilink(at: i, bang: nil, hi) { return end }
+        if let end = footnoteReference(at: i, hi) { return end }
         guard let close = labelEnd(s, i, hi, spans, memo) else { return nil }
         if close + 1 < hi, s[close + 1] == "{", let end = badgeEnd(close + 1, hi) {
             add(.badge, i, end)
@@ -254,7 +255,9 @@ struct InlineScanner {
             while j < hi, isASCIILetter(s[j]) || isASCIIDigit(s[j]) || s[j] == "+" || s[j] == "." || s[j] == "-" {
                 j += 1
             }
-            guard j + 3 < hi, s[j] == ":", s[j + 1] == "/", s[j + 2] == "/" else { return nil }
+            guard j + 3 < hi, s[j] == ":", s[j + 1] == "/", s[j + 2] == "/", isLinkedScheme(s[i..<j]) else {
+                return nil
+            }
             j += 3
         }
         var end = j
@@ -263,6 +266,12 @@ struct InlineScanner {
         // A closing parenthesis belongs to the URL only when it has an opening one.
         while end > j, s[end - 1] == ")", hasUnmatchedClosingParen(j..<end) { end -= 1 }
         return end > j ? end : nil
+    }
+
+    /// The schemes that the preview (linkify) makes a link of: `http`, `https` and `ftp`, in any case.
+    private func isLinkedScheme(_ scheme: ArraySlice<Unicode.Scalar>) -> Bool {
+        let name = String(String.UnicodeScalarView(scheme.map(lowerASCII)))
+        return name == "http" || name == "https" || name == "ftp"
     }
 
     private func hasWWWPrefix(at i: Int, _ hi: Int) -> Bool {
@@ -494,7 +503,9 @@ func mathEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = nil) -> I
         if hi == s.count { memo?.displayMathFrom = open }
         return nil
     }
-    guard open + 1 < hi, !isSpace(s[open + 1]), s[open + 1] != "$", open < (memo?.mathFrom ?? Int.max) else { return nil }
+    guard open + 1 < hi, !isSpace(s[open + 1]), s[open + 1] != "$", open < (memo?.mathFrom ?? Int.max) else {
+        return nil
+    }
     var j = open + 2
     while j < hi {
         if s[j] == "\\" {

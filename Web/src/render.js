@@ -94,7 +94,7 @@ function create({ nested }) {
     });
   }
   if (!nested) {
-    md.use(interop(anchor), { slugify, tabIndex: false });
+    md.use(interop(anchor), { slugify, tabIndex: false, getTokensText: (children) => headingText({ children }) });
     md.use(interop(tocDoneRight), { placeholder: "\\$\\{toc\\}", slugify, level: 2, listType: "ul" });
     restrictTocToOwnLine(md);
   }
@@ -118,9 +118,10 @@ function create({ nested }) {
 
 /** Text of a heading as the anchor plugin sees it (markdown-it-anchor / toc use text and code_inline children). */
 function headingText(inline) {
+  // A line break inside a heading (a setext heading of several lines) is a space, as in the outline of the editor.
   return (inline.children || [])
-    .filter((t) => t.type === "text" || t.type === "code_inline")
-    .map((t) => t.content)
+    .filter((t) => t.type === "text" || t.type === "code_inline" || t.type === "softbreak" || t.type === "hardbreak")
+    .map((t) => (t.type === "softbreak" || t.type === "hardbreak" ? " " : t.content))
     .join("");
 }
 

@@ -341,3 +341,23 @@ describe("bare addresses (docs/02, GFM extended autolinks)", () => {
     expect(html).toContain("<code>https://e.com</code>");
   });
 });
+
+describe("what the editor (MarkdownKit) must read the same way", () => {
+  it("links only http, https and ftp schemes", () => {
+    const html = render("ftp://a.b/c FTP://d.e gopher://g.h ws://w.x file:///y");
+    expect(count(html, /<a /g)).toBe(2);
+  });
+  it("footnote names are literal and case sensitive", () => {
+    expect(render("a[^A]\n\n[^a]: n\n")).not.toContain("footnote-ref");
+    expect(render("a[^a\\b] [^a[b]\n\n[^a\\b]: n\n[^a[b]: m\n")).toMatch(/footnote-ref[\s\S]*footnote-ref/);
+    expect(render("a[^a b]\n\n[^a b]: n\n")).not.toContain("footnote-ref");
+  });
+  it("link labels fold case and white space but are not Unicode normalized", () => {
+    expect(render("[é]\n\n[É]: /u\n")).toContain("<a ");
+    expect(render("[a  b]\n\n[A B]: /u\n")).toContain("<a ");
+    expect(render("[é]\n\n[é]: /u\n")).not.toContain("<a ");
+  });
+  it("makes the heading of a setext heading from every line of the paragraph", () => {
+    expect(render("a\nb\n---\n")).toMatch(/<h2 id="a-b"[^>]*>a\s+b<\/h2>/);
+  });
+});
