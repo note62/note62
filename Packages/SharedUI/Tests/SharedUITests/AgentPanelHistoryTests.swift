@@ -206,6 +206,22 @@ private struct FixedAnswerModel: OnDeviceModel {
         #expect(!filesContaining("the last words", below: setup.history).isEmpty)
     }
 
+    /// A tool of the direct API that finishes is a change of the conversation: it is not restored as interrupted.
+    @Test func aToolThatFinishesIsSavedAsFinished() async throws {
+        let setup = try await setup([[.text("Hi.")]])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Hello"))
+        setup.panel.handle(.toolCallStarted(name: "list_notes"))
+        setup.panel.saveHistoryNow()
+        setup.panel.handle(.toolCallFinished(name: "list_notes", isError: false))
+        setup.panel.saveHistoryNow()
+        let record = try store(setup).readPlain(try firstHeader(setup).id)
+        let finished = record.entries.compactMap(\.value).contains {
+            if case .tool(_, let isFinished, _, _, _, _) = $0 { isFinished } else { false }
+        }
+        #expect(finished)
+    }
+
     @Test func aConversationCanBeDeletedOneByOneAndAllAtOnce() async throws {
         let setup = try await setup([[.text("A.")], [.text("B.")], [.text("C.")]])
         defer { finish(setup) }

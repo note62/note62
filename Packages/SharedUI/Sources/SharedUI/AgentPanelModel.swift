@@ -20,7 +20,12 @@ public final class AgentPanelModel {
     public typealias ProviderBuilder =
         @Sendable (_ selection: ProviderSelection, _ secrets: any SecretStore) -> (any AgentProvider)?
 
-    public internal(set) var entries: [AgentChatEntry] = []
+    public internal(set) var entries: [AgentChatEntry] = [] {
+        // Any change of the transcript is a change of the conversation (a finished tool, a plan, a card), whichever code
+        // made it; only what a restore adds to a conversation that was opened is not.
+        didSet { if !isRestoringHistory { scheduleHistorySave() } }
+    }
+    @ObservationIgnored var isRestoringHistory = false
     /// What is typed in the composer.
     public var draft = ""
     public internal(set) var isRunning = false
@@ -446,7 +451,7 @@ public final class AgentPanelModel {
         append(.failure(failure))
     }
 
-    private func handle(_ event: AgentEvent) {
+    func handle(_ event: AgentEvent) {
         if case .textDelta(let delta) = event {
             enqueueText(delta)
             return

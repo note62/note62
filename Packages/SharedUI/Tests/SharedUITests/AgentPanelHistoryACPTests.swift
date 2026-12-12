@@ -266,19 +266,44 @@ import VaultKit
         #expect(!sent.contains(secret))
     }
 
-    @Test func aPathThroughASymbolicLinkOrWithOtherCaseIsStillANoteOfTheVault() throws {
-        let folder = try TempFolder()
-        try folder.write("Garden.md", "# Garden\n")
-        let link = folder.url.deletingLastPathComponent().appendingPathComponent("link-" + UUID().uuidString)
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.url)
-        defer { try? FileManager.default.removeItem(at: link) }
-        let root = folder.url
-        #expect(
-            AgentPanelModel.vaultPath(ofAbsolute: link.appendingPathComponent("Garden.md").path, root: root)
-                == "Garden.md")
-        let upper = root.path.uppercased() + "/Garden.md"
-        #expect(AgentPanelModel.vaultPath(ofAbsolute: upper, root: root) == "Garden.md")
-        #expect(AgentPanelModel.vaultPath(ofAbsolute: "/etc/hosts", root: root) == nil)
+    private func evidence(
+        _ panel: AgentPanelModel, locations: [String], input: JSONValue? = nil
+    ) -> (named: [String], unknown: Bool) {
+        var card = AgentToolCard(id: "t", title: "Read", kind: .read, status: .completed, detail: nil, paths: [])
+        card.locations = locations
+        let step = panel.refreshedStep(of: card, known: nil, wasUnsafe: false, visibility: panel.stepVisibility())
+        return panel.evidence(of: card, input: input, step: step)
+    }
+
+    @Test func aPathThroughASymbolicLinkOrWithOtherCaseIsStillANoteOfTheVault() async throws {
+        let setup = try await setup()
+        let link = setup.folder.url.deletingLastPathComponent().appendingPathComponent("link-" + UUID().uuidString)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: setup.folder.url)
+        let panel = panel(setup, ScriptedACPAgent([]))
+        defer {
+            try? FileManager.default.removeItem(at: link)
+            finish(setup, panel)
+        }
+        #expect(evidence(panel, locations: [link.appendingPathComponent("Garden.md").path]).named == ["Garden.md"])
+        #expect(evidence(panel, locations: [setup.folder.url.path.uppercased() + "/Garden.md"]).named == ["Garden.md"])
+    }
+
+    /// A location relative to the vault (what many agents send) is evidence like an absolute one.
+    @Test func aRelativeLocationIsEvidenceAndAnUnplaceableOneMakesItOpenEnded() async throws {
+        let setup = try await setup()
+        let panel = panel(setup, ScriptedACPAgent([]))
+        defer { finish(setup, panel) }
+        let relative = evidence(panel, locations: ["Garden.md"])
+        #expect(relative.named == ["Garden.md"])
+        #expect(!relative.unknown)
+        #expect(evidence(panel, locations: ["./Garden.md"]).named == ["Garden.md"])
+        // A relative path that leaves the vault, or the vault itself, cannot be placed: any note may have been read.
+        #expect(evidence(panel, locations: ["../elsewhere.md"]).unknown)
+        #expect(evidence(panel, locations: ["."]).unknown)
+        // An absolute path clearly outside the vault holds no note of it.
+        let outside = evidence(panel, locations: ["/etc/hosts"])
+        #expect(outside.named.isEmpty)
+        #expect(!outside.unknown)
     }
 
     /// A card that finishes is a change of the conversation even when it names no note: it is saved as finished.
@@ -302,6 +327,31 @@ import VaultKit
             }.last
         }
         #expect(await eventually { status() == .running })
+        panel.saveHistoryNow()
+        #expect(await eventually { status() == .completed })
+        panel.saveHistoryNow()
+        #expect(!filesContaining("\"completed\"", below: setup.history).isEmpty)
+    }
+
+    /// A plan whose items change is saved with the change.
+    @Test func aPlanThatChangesIsSaved() async throws {
+        let setup = try await setup()
+        let agent = ScriptedACPAgent([
+            [
+                .plan([.init("Water the plants", "pending")]), .pause(.seconds(1)),
+                .plan([.init("Water the plants", "completed")]), .pause(.seconds(5)),
+            ]
+        ])
+        let panel = panel(setup, agent)
+        defer { finish(setup, panel) }
+        panel.draft = "Plan it"
+        panel.send()
+        func status() -> AgentPlanItem.Status? {
+            panel.entries.compactMap { entry -> AgentPlanItem.Status? in
+                if case .plan(let items) = entry.kind { items.first?.status } else { nil }
+            }.last
+        }
+        #expect(await eventually { status() == .pending })
         panel.saveHistoryNow()
         #expect(await eventually { status() == .completed })
         panel.saveHistoryNow()

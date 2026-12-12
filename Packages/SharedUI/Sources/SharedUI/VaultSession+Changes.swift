@@ -30,15 +30,21 @@ extension VaultSession {
     /// removes the observer.
     public func observeProtection(_ handler: @escaping @MainActor ([String]) -> Void) -> () -> Void {
         let id = UUID()
-        protectionObservers[id] = handler
-        return { [weak self] in self?.protectionObservers[id] = nil }
+        observers.protection[id] = handler
+        return { [weak self] in self?.observers.protection[id] = nil }
     }
 
     /// Runs `handler` when notes or folders were moved or renamed in the app, with the old and the new paths. Returns
     /// the function that removes the observer.
     public func observeMoves(_ handler: @escaping @MainActor ([(from: String, to: String)]) -> Void) -> () -> Void {
         let id = UUID()
-        moveObservers[id] = handler
-        return { [weak self] in self?.moveObservers[id] = nil }
+        observers.moves[id] = handler
+        return { [weak self] in self?.observers.moves[id] = nil }
     }
+}
+
+/// Observers of the encryption of notes and of moves in the app (`observeProtection`, `observeMoves`).
+final class ProtectionObservers {
+    var protection: [UUID: @MainActor ([String]) -> Void] = [:]
+    var moves: [UUID: @MainActor ([(from: String, to: String)]) -> Void] = [:]
 }

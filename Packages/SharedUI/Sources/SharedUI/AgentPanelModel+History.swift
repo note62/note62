@@ -307,6 +307,8 @@ extension AgentPanelModel {
 
     private func appendRestoredNotice(_ notice: AgentNotice) {
         nextID += 1
+        isRestoringHistory = true
+        defer { isRestoringHistory = false }
         entries.append(AgentChatEntry(id: nextID, kind: .notice(notice)))
     }
 

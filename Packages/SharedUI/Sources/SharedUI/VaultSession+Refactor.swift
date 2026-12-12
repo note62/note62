@@ -246,7 +246,7 @@ extension VaultSession {
     /// from its new place (its text was saved before the move, so nothing is lost).
     func remapPaths(_ moves: [(from: String, to: String)]) {
         let map = { (path: String) in Self.moved(path, by: moves) }
-        for observer in moveObservers.values { observer(moves) }
+        for observer in observers.moves.values { observer(moves) }
         for index in tabs.indices { tabs[index].history.remapPaths(map) }
         mergeDuplicateTabs()
         recentPaths = recentPaths.map(map)

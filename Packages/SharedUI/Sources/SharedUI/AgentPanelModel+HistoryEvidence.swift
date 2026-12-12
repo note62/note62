@@ -57,18 +57,27 @@ extension AgentPanelModel {
         return (result.named, result.unknown || hasFolder)
     }
 
-    /// The path in the vault for an absolute path of the agent, also when it goes through a symbolic link or differs in
-    /// the case of the letters (the same file on a volume that does not tell them apart). A path that is outside the vault
-    /// in both readings is `nil`: it holds no note, so it is no evidence (nothing is sealed for it).
-    static func vaultPath(ofAbsolute path: String, root: URL) -> String? {
-        if let direct = relativePath(path, root: root) { return direct }
-        guard path.hasPrefix("/") else { return nil }
-        let base = VaultPath.components(root.resolvingSymlinksInPath().path)
-        let parts = VaultPath.components(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
-        guard parts.count > base.count,
-            zip(parts, base).allSatisfy({ $0.caseInsensitiveCompare($1) == .orderedSame })
-        else { return nil }
-        return parts.dropFirst(base.count).joined(separator: "/")
+    /// The note a path of the agent (absolute, relative to the vault, with `~` or `file://`) names, read as the steps
+    /// read it (symbolic links, the case of the letters). `unrecognized` is a path that cannot be placed: a relative one
+    /// that leaves the vault, or the vault itself. An absolute path that is clearly outside the vault holds no note of
+    /// it, so it is no evidence (nothing is sealed for it); a path the agent may not see reads nothing.
+    static func evidencePath(_ raw: String, visibility: AgentStepVisibility) -> (path: String?, unrecognized: Bool) {
+        var target = AgentStepDescriber.target(path: raw, folder: false, visibility)
+        if target == .outsideVault, raw.hasPrefix("/") {
+            // The path may reach the vault through a symbolic link of its own (the steps do not follow that).
+            let real = URL(fileURLWithPath: raw).resolvingSymlinksInPath().path
+            if real != raw { target = AgentStepDescriber.target(path: real, folder: false, visibility) }
+        }
+        switch target {
+        case .note(let path): return (path + ".md", false)
+        case .file(let path): return (path, false)
+        case .folder(let path): return path.isEmpty ? (nil, true) : (path, false)
+        case .outsideVault:
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isAbsolute = trimmed.hasPrefix("/") || trimmed.hasPrefix("~") || trimmed.hasPrefix("file://")
+            return (nil, !isAbsolute)
+        default: return (nil, false)
+        }
     }
 
     /// What a call of an ACP agent put into the conversation: the notes it names, and whether it may have read others.
@@ -77,22 +86,27 @@ extension AgentPanelModel {
         named: [String], unknown: Bool
     ) {
         if step.isProtected { return ([], false) }
-        var named = card.locations.compactMap { Self.vaultPath(ofAbsolute: $0, root: vault.rootURL) }
+        let visibility = stepVisibility()
+        var named: [String] = []
+        var unrecognized = false
+        func add(_ raw: String) {
+            let resolved = Self.evidencePath(raw, visibility: visibility)
+            if let path = resolved.path { named.append(path) }
+            if resolved.unrecognized { unrecognized = true }
+        }
+        card.locations.forEach(add)
         // The path the agent named in the arguments, when the update has no locations.
         var givenPaths = card.locations
         for key in ["path", "file_path", "filePath", "notebook_path"] {
             guard let value = input?[key]?.stringValue, !value.isEmpty else { continue }
             givenPaths.append(value)
-            if card.locations.isEmpty {
-                named.append(
-                    value.hasPrefix("/") ? Self.vaultPath(ofAbsolute: value, root: vault.rootURL) ?? "" : value)
-            }
+            if card.locations.isEmpty { add(value) }
         }
         named.removeAll { $0.isEmpty }
         if let tool = AgentStepDescriber.note62Tool([card.name, card.title]) {
             switch tool {
             case "read_note", "propose_edit", "get_backlinks":
-                return (named, named.isEmpty)
+                return (named, named.isEmpty || unrecognized)
             case "list_notes", "list_tags":
                 // Names only.
                 return (named, false)
@@ -105,9 +119,9 @@ extension AgentPanelModel {
         }
         switch card.kind {
         case .fetch, .think: return ([], false)
-        case .delete, .move: return (named, false)
+        case .delete, .move: return (named, unrecognized)
         case .search, .execute: return (named, true)
-        case .read, .edit, .other: return (named, givenPaths.isEmpty)
+        case .read, .edit, .other: return (named, givenPaths.isEmpty || unrecognized)
         }
     }
 

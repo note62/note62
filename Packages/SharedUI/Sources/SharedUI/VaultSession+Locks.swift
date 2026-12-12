@@ -261,7 +261,7 @@ extension VaultSession {
         let key: LockPublicKey
         do { key = try locks.publicKey() } catch { throw NoteLockFailure.failed("the lock keys cannot be read") }
         // What other places keep of these notes (the agent history) is protected before the first file changes.
-        for observer in protectionObservers.values { observer(paths) }
+        for observer in observers.protection.values { observer(paths) }
         let reopened = try closeOpenNote(in: paths)
         try settleClosedNotes(in: paths)
         // Until the plain files are gone nothing may open or write them (a late autosave would bring one back).
