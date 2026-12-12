@@ -42,11 +42,43 @@ extension AgentPanelModel {
         }
     }
 
+    /// The calls that did not report back when the turn ended (cancelled, failed, ended) are interrupted: no spinner, and
+    /// they are not paired with a call of a later round.
+    func interruptUnfinishedSteps() {
+        for index in entries.indices {
+            switch entries[index].kind {
+            case .tool(_, false, _) where !entries[index].isInterrupted:
+                entries[index].isInterrupted = true
+            case .toolCall(var card) where card.status == .pending || card.status == .running:
+                card.status = .interrupted
+                entries[index].kind = .toolCall(card)
+            default:
+                break
+            }
+        }
+    }
+
+    /// The item of a line for an entry, kept while the entry does not change (the panel draws the lines again with
+    /// every piece of the answer that streams in).
+    func stepItem(for entry: AgentChatEntry) -> AgentStepItem? {
+        if let cached = stepItemCache[entry.id], cached.entry == entry { return cached.item }
+        let item = AgentSteps.stepItem(entry)
+        stepItemCache[entry.id] = (entry, item)
+        return item
+    }
+
+    /// The lines of the conversation (or of a part of it) as the panel draws them.
+    public func stepLines(_ entries: [AgentChatEntry]) -> [AgentStepLine] {
+        AgentSteps.lines(entries) { stepItem(for: $0) }
+    }
+
     /// The oldest call of this turn that has not finished (a cancelled turn leaves its calls unfinished).
     func firstUnfinishedTool(_ name: String, withoutStep: Bool) -> Int? {
         let start = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? 0
         return entries.indices.dropFirst(start).first { index in
-            guard case .tool(let toolName, false, _) = entries[index].kind, toolName == name else { return false }
+            guard case .tool(let toolName, false, _) = entries[index].kind, toolName == name,
+                !entries[index].isInterrupted
+            else { return false }
             return !withoutStep || entries[index].step == nil
         }
     }
@@ -65,5 +97,14 @@ extension AgentPanelModel {
             }
         }
         return nil
+    }
+
+    /// The arguments of a call of the direct API arrived: the line says what the call does. The calls of a round run
+    /// one after the other, so the first one without arguments is this one.
+    func noteToolInput(name: String, input: JSONValue) {
+        guard let index = firstUnfinishedTool(name, withoutStep: true) else { return }
+        let step = AgentStepDescriber.describe(note62: name, input: input, visibility: stepVisibility())
+        entries[index].step = step
+        entries[index].stepInput = step.showsInput ? AgentSteps.inputText(tool: name, input: input) : nil
     }
 }

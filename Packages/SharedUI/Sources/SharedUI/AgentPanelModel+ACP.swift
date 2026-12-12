@@ -197,6 +197,7 @@ extension AgentPanelModel {
                 // Stopped while the agent was starting: nothing was sent.
                 append(.notice(.cancelled))
                 await syncProposals()
+                interruptUnfinishedSteps()
                 isRunning = false
                 runTask = nil
                 return
@@ -223,6 +224,7 @@ extension AgentPanelModel {
         guard turn == generation else { return }
         await syncProposals()
         if turn == generation {
+            interruptUnfinishedSteps()
             isRunning = false
             runTask = nil
         }
@@ -436,21 +438,25 @@ extension AgentPanelModel {
             card.paths = locations.compactMap { Self.relativePath($0.path, root: vault.rootURL) }
             card.locations = locations.map(\.path)
         }
-        if let input = call.rawInput { card.rawInput = input }
-        // What the step is in words. A step the agent may not see keeps no detail: the line only says so.
+        let visibility = stepVisibility()
+        if let input = call.rawInput {
+            // What the arguments hold beyond what the line needs (the text of a note that is written) is not kept.
+            card.rawUnsafe = card.rawUnsafe || !AgentStepDescriber.isSafeInput(input, visibility: visibility)
+            card.rawInput = AgentStepDescriber.trimmed(input)
+        }
+        // What the step is in words, and what its detail may show. A step that touches what the agent may not see
+        // keeps no detail: the line only says so.
         let step = AgentStepDescriber.describe(
             AgentStepCall(
-                kind: card.kind, name: card.name, title: card.title, paths: card.locations, input: card.rawInput),
-            visibility: stepVisibility())
+                kind: card.kind, name: card.name, title: card.title, paths: card.locations, input: card.rawInput,
+                unsafeInput: card.rawUnsafe),
+            visibility: visibility)
         card.step = step
-        if step.isProtected {
-            card.input = nil
+        card.input = step.showsInput ? Self.inputDetail(of: card, root: vault.rootURL) : nil
+        if !step.showsOutput {
             card.detail = nil
-        } else {
-            card.input = Self.inputDetail(of: card, root: vault.rootURL)
-            if let content = call.content, let detail = Self.detail(of: content, root: vault.rootURL) {
-                card.detail = detail
-            }
+        } else if let content = call.content, let detail = Self.detail(of: content, root: vault.rootURL) {
+            card.detail = detail
         }
         if let existing {
             entries[existing].kind = .toolCall(card)

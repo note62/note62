@@ -299,7 +299,7 @@ private struct AgentRun: View {
                 .overlay(Circle().fill(chrome.accent).frame(width: 10, height: 10))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(AgentSteps.lines(entries)) { item in
+                ForEach(model.stepLines(entries)) { item in
                     switch item {
                     case .steps(let row):
                         AgentStepRowView(row: row)

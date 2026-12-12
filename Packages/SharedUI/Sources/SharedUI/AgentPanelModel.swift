@@ -51,6 +51,8 @@ public final class AgentPanelModel {
     @ObservationIgnored let isSandboxed: Bool
     @ObservationIgnored let acpMCPServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
     @ObservationIgnored var acp = ACPState()
+    /// The lines of the steps by entry (see `stepItem(for:)`).
+    @ObservationIgnored var stepItemCache: [Int: (entry: AgentChatEntry, item: AgentStepItem?)] = [:]
     @ObservationIgnored var changesTask: Task<Void, Never>?
     @ObservationIgnored let makeProvider: ProviderBuilder
     @ObservationIgnored let selectionBox: SelectionBox
@@ -326,6 +328,7 @@ public final class AgentPanelModel {
         endACPConversation()
         runTask?.cancel()
         runTask = nil
+        interruptUnfinishedSteps()
         isRunning = false
         cancelRequested = false
         if let old = built {
@@ -350,6 +353,7 @@ public final class AgentPanelModel {
         dismissedNote = nil
         dismissedSelection = nil
         entries = []
+        stepItemCache = [:]
         usage = TokenUsage()
         if let notice { append(.notice(notice)) }
     }
@@ -373,6 +377,7 @@ public final class AgentPanelModel {
         // tool may still wait for the index): another message is refused until then.
         await session.waitUntilIdle()
         if turn == generation {
+            interruptUnfinishedSteps()
             isRunning = false
             runTask = nil
         }
@@ -399,12 +404,7 @@ public final class AgentPanelModel {
         case .toolCallStarted(let name):
             append(.tool(name: name, isFinished: false, isError: false))
         case .toolCallInput(let name, let input):
-            // The calls of a round run one after the other, so the first one without arguments is this one.
-            if let index = firstUnfinishedTool(name, withoutStep: true) {
-                let step = AgentStepDescriber.describe(note62: name, input: input, visibility: stepVisibility())
-                entries[index].step = step
-                entries[index].stepInput = step.isProtected ? nil : AgentSteps.inputText(tool: name, input: input)
-            }
+            noteToolInput(name: name, input: input)
         case .toolCallFinished(let name, let isError):
             if let index = firstUnfinishedTool(name, withoutStep: false) {
                 entries[index].kind = .tool(name: name, isFinished: true, isError: isError)

@@ -151,15 +151,27 @@ struct AgentStepRowView: View {
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9.5))
                 .foregroundStyle(chrome.danger).accessibilityHidden(true)
+        case .interrupted:
+            Image(systemName: "minus.circle").font(.system(size: 9.5))
+                .foregroundStyle(chrome.muted).accessibilityHidden(true)
         }
     }
 
+    /// The state for VoiceOver: the state of the line, how many calls of a merged line did not succeed, and whether
+    /// the detail is open.
     private var spoken: String {
+        var parts: [String] = []
         switch row.state {
-        case .running: String(localized: "In progress")
-        case .done: String(localized: "Done")
-        case .failed: String(localized: "Failed")
+        case .running: parts.append(String(localized: "In progress"))
+        case .done: parts.append(String(localized: "Done"))
+        case .failed: parts.append(String(localized: "Failed"))
+        case .interrupted: parts.append(String(localized: "Interrupted"))
         }
+        if row.items.count > 1, row.failedCount > 0 {
+            parts.append(String(localized: "\(row.failedCount) did not succeed"))
+        }
+        if row.hasDetail { parts.append(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed")) }
+        return parts.joined(separator: ", ")
     }
 
     private var detail: some View {

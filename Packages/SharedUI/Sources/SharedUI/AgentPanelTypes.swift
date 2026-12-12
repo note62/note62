@@ -118,6 +118,8 @@ public struct AgentChatEntry: Identifiable, Equatable, Sendable {
     public var step: AgentStep?
     /// The arguments of the call for the detail of the line (never the text of a note).
     public var stepInput: String?
+    /// The turn ended before the call finished.
+    public var isInterrupted = false
 }
 
 /// What the composer attaches: the open note and what is selected in it.

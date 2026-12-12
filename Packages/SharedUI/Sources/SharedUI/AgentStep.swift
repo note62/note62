@@ -40,6 +40,16 @@ public struct AgentStep: Equatable, Sendable {
 
     public var action: Action
     public var targets: [Target]
+    /// The command or the arguments may be shown in the detail: nothing in them is protected or outside the vault.
+    /// Closed by default.
+    public var showsInput = false
+    /// The result may be shown in the detail. Closed by default.
+    public var showsOutput = false
+
+    /// Two steps are the same when they say the same; what the detail may show is not part of it.
+    public static func == (lhs: AgentStep, rhs: AgentStep) -> Bool {
+        lhs.action == rhs.action && lhs.targets == rhs.targets
+    }
 
     public init(_ action: Action, _ targets: [Target] = []) {
         self.action = action
@@ -51,8 +61,18 @@ public struct AgentStep: Equatable, Sendable {
         action == .readNote || action == .listFolder ? max(1, targets.count) : 1
     }
 
-    /// The step touches something the agent may not see: nothing about it is kept for the detail.
+    /// The step touches something the agent may not see.
     var isProtected: Bool { targets.contains(.protected) }
+
+    /// A merged line can say "notes" or "folders" only when all of it is that (not a file outside the vault or a
+    /// protected item).
+    var isAllOfOneKind: Bool {
+        switch action {
+        case .readNote: targets.allSatisfy { if case .note = $0 { true } else { false } }
+        case .listFolder: targets.allSatisfy { if case .folder = $0 { true } else { false } }
+        default: true
+        }
+    }
 }
 
 /// What decides whether the agent may see a path: the root of the vault and the answer for a vault-relative path
@@ -77,6 +97,8 @@ struct AgentStepCall {
     /// The paths of the call (`locations`), absolute or relative to the vault.
     var paths: [String]
     var input: JSONValue?
+    /// Some text of the arguments named something the agent may not see (the step keeps no detail then).
+    var unsafeInput = false
 }
 
 enum AgentStepDescriber {
@@ -105,28 +127,111 @@ enum AgentStepDescriber {
             guard let value = input?[key]?.stringValue, !value.isEmpty else { return [] }
             return [target(path: value, folder: false, visibility)]
         }
+        let step: AgentStep
         switch tool {
-        case "read_note": return AgentStep(.readNote, path())
-        case "search_notes": return AgentStep(.searchNotes, query(input?["query"]?.stringValue))
+        case "read_note": step = AgentStep(.readNote, path())
+        case "search_notes": step = AgentStep(.searchNotes, query(input?["query"]?.stringValue))
         case "list_notes":
-            if let tag = input?["tag"]?.stringValue, !tag.isEmpty { return AgentStep(.searchNotes, query("#" + tag)) }
-            let folder = input?["folder"]?.stringValue ?? ""
-            return AgentStep(.listFolder, [target(path: folder, folder: true, visibility)])
-        case "get_backlinks": return AgentStep(.backlinks, path())
-        case "list_tasks": return AgentStep(.listTasks)
-        case "list_tags": return AgentStep(.listTags)
-        case "propose_edit", "update_task": return AgentStep(tool == "update_task" ? .other : .proposeEdit, path())
-        case "create_note": return AgentStep(.createNote, path())
-        default: return AgentStep(.other)
+            if let tag = input?["tag"]?.stringValue, !tag.isEmpty {
+                step = AgentStep(.searchNotes, query("#" + tag))
+            } else {
+                let folder = input?["folder"]?.stringValue ?? ""
+                step = AgentStep(.listFolder, [target(path: folder, folder: true, visibility)])
+            }
+        case "get_backlinks": step = AgentStep(.backlinks, path())
+        case "list_tasks": step = AgentStep(.listTasks)
+        case "list_tags": step = AgentStep(.listTags)
+        case "propose_edit": step = AgentStep(.proposeEdit, path())
+        case "create_note": step = AgentStep(.createNote, path())
+        default: step = AgentStep(.other)
         }
+        return finalize(step, inputSafe: true)
+    }
+
+    // MARK: What the detail may show
+
+    /// Sets what the detail of a step may show. Everything is closed by default: the command or the arguments only when
+    /// no path in them is protected or outside the vault, and the result only for a read or a change of notes that are
+    /// all inside the vault and visible. A search, a listing or a command never shows its result: it lists names and
+    /// lines of files the agent may not see.
+    static func finalize(_ step: AgentStep, inputSafe: Bool) -> AgentStep {
+        var result = step
+        let visible = !step.targets.contains { $0 == .protected || $0 == .outsideVault }
+        result.showsInput = inputSafe && visible
+        switch step.action {
+        case .readNote, .editNote, .createNote, .deleteNote, .moveNote, .proposeEdit:
+            result.showsOutput = inputSafe && visible && !step.targets.isEmpty
+        default:
+            result.showsOutput = false
+        }
+        return result
+    }
+
+    /// Whether a text of the agent (a command, a title, an argument) names nothing the agent may not see: every word
+    /// that can be a path is checked, also inside quotes and scripts.
+    static func isSafeText(_ text: String, visibility: AgentStepVisibility) -> Bool {
+        var separators = CharacterSet.whitespacesAndNewlines
+        separators.insert(charactersIn: "'\"`()[]{}<>=,;|&:")
+        var checked = 0
+        for token in text.prefix(4000).components(separatedBy: separators) where !token.isEmpty {
+            var word = Substring(token)
+            while word.hasPrefix("-") { word = word.dropFirst() }
+            if word.isEmpty || word == "/dev/null" { continue }
+            checked += 1
+            if checked > 300 { return false }
+            switch target(path: String(word), folder: false, visibility) {
+            case .protected, .outsideVault: return false
+            default: continue
+            }
+        }
+        return true
+    }
+
+    /// Whether every text in the arguments of a call is safe (`isSafeText`).
+    static func isSafeInput(_ input: JSONValue?, visibility: AgentStepVisibility) -> Bool {
+        func safe(_ value: JSONValue, depth: Int) -> Bool {
+            if depth > 4 { return false }
+            switch value {
+            case .string(let text): return isSafeText(text, visibility: visibility)
+            case .array(let items): return items.allSatisfy { safe($0, depth: depth + 1) }
+            case .object(let fields): return fields.values.allSatisfy { safe($0, depth: depth + 1) }
+            default: return true
+            }
+        }
+        return input.map { safe($0, depth: 0) } ?? true
+    }
+
+    /// The arguments a step is described from, shortened: the rest of the input (the text of a note that is written)
+    /// is not kept.
+    static func trimmed(_ input: JSONValue?) -> JSONValue? {
+        let keys: Set<String> = [
+            "command", "cmd", "file_path", "filePath", "path", "notebook_path", "source", "from", "pattern", "query",
+            "q", "folder", "tag", "heading", "view", "directory", "dir",
+        ]
+        func cut(_ value: JSONValue) -> JSONValue? {
+            switch value {
+            case .string(let text): .string(String(text.prefix(2000)))
+            case .array(let items): .array(items.prefix(40).compactMap(cut))
+            default: nil
+            }
+        }
+        guard let fields = input?.objectValue else { return nil }
+        var kept: [String: JSONValue] = [:]
+        for (key, value) in fields where keys.contains(key) {
+            if let short = cut(value) { kept[key] = short }
+        }
+        return kept.isEmpty ? nil : .object(kept)
     }
 
     // MARK: Tools of ACP agents
 
     static func describe(_ call: AgentStepCall, visibility: AgentStepVisibility) -> AgentStep {
         if let tool = note62Tool([call.name, call.title]) {
-            return describe(note62: tool, input: call.input, visibility: visibility)
+            var step = describe(note62: tool, input: call.input, visibility: visibility)
+            if call.unsafeInput { step = finalize(step, inputSafe: false) }
+            return step
         }
+        let safe = !call.unsafeInput
         func files() -> [AgentStep.Target] {
             var paths = call.paths
             if paths.isEmpty {
@@ -140,27 +245,40 @@ enum AgentStepDescriber {
             return paths.map { target(path: $0, folder: false, visibility) }
         }
         switch call.kind {
-        case .read: return AgentStep(.readNote, files())
-        case .edit:
-            return AgentStep(.editNote, files())
-        case .delete: return AgentStep(.deleteNote, files())
-        case .move: return AgentStep(.moveNote, files())
+        case .read: return finalize(AgentStep(.readNote, files()), inputSafe: safe)
+        case .edit: return finalize(AgentStep(.editNote, files()), inputSafe: safe)
+        case .delete: return finalize(AgentStep(.deleteNote, files()), inputSafe: safe)
+        case .move: return finalize(AgentStep(.moveNote, files()), inputSafe: safe)
         case .search:
+            var targets: [AgentStep.Target] = []
             for key in ["pattern", "query", "q"] {
-                if let value = call.input?[key]?.stringValue { return AgentStep(.searchNotes, query(value)) }
+                if let value = call.input?[key]?.stringValue {
+                    targets = query(value)
+                    break
+                }
             }
-            return AgentStep(.searchNotes)
+            for key in ["path", "directory", "dir", "folder"] {
+                if let value = call.input?[key]?.stringValue, !value.isEmpty {
+                    targets.append(target(path: value, folder: true, visibility))
+                }
+            }
+            targets += call.paths.map { target(path: $0, folder: true, visibility) }
+            let titleSafe = isSafeText(call.title ?? "", visibility: visibility)
+            return finalize(AgentStep(.searchNotes, targets), inputSafe: safe && titleSafe)
         case .execute:
             if let command = commandString(call.input) {
-                return describe(command: command, visibility: visibility)
+                return describe(command: command, visibility: visibility, safe: safe)
             }
             // Without the arguments, only a title that is itself a plain read of the vault tells more.
             let title = call.title?.trimmingCharacters(in: CharacterSet(charactersIn: "` \n")) ?? ""
-            if let step = recognized(command: title, visibility: visibility) { return step }
+            if let step = recognized(command: title, visibility: visibility) {
+                return finalize(step, inputSafe: safe && isSafeText(title, visibility: visibility))
+            }
             return AgentStep(.runCommand)
-        case .fetch: return AgentStep(.fetch)
-        case .think: return AgentStep(.think)
-        case .other: return AgentStep(.other)
+        case .fetch, .think, .other:
+            let action: AgentStep.Action = call.kind == .fetch ? .fetch : call.kind == .think ? .think : .other
+            let titleSafe = isSafeText(call.title ?? "", visibility: visibility)
+            return finalize(AgentStep(action), inputSafe: safe && titleSafe)
         }
     }
 
@@ -175,7 +293,7 @@ enum AgentStepDescriber {
             guard let value = input?[key] else { continue }
             if let text = value.stringValue { return text }
             if let words = value.arrayValue?.compactMap(\.stringValue), !words.isEmpty {
-                if words.count >= 3, shells.contains(basename(words[0])), words[1].hasSuffix("c") {
+                if words.count >= 3, shells.contains(basename(words[0])), isShellFlag(words[1]) {
                     return words[2]
                 }
                 return words.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " ")
@@ -186,18 +304,24 @@ enum AgentStepDescriber {
 
     // MARK: Paths
 
-    /// A path of the agent (absolute, relative to the vault, with `~` or `file://`) as a target.
+    /// A path of the agent (absolute, relative to the vault, with `~` or `file://`) as a target. A path that leads out
+    /// of the vault (also through a symbolic link) is `outsideVault`; one the agent may not see is `protected`.
     static func target(path raw: String, folder: Bool, _ visibility: AgentStepVisibility) -> AgentStep.Target {
         var path = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if path.hasPrefix("file://") { path = URL(string: path)?.path ?? String(path.dropFirst(7)) }
+        if path.hasPrefix("~"), path != "~", !path.hasPrefix("~/") { return .outsideVault }
         if path == "~" || path.hasPrefix("~/") { path = NSHomeDirectory() + path.dropFirst() }
-        let rootPath = visibility.root.standardizedFileURL.path
+        let root = visibility.root.standardizedFileURL
+        let rootResolved = root.resolvingSymlinksInPath()
         var parts: [String]
         if path.hasPrefix("/") {
             let given = VaultPath.components(path)
-            let base = VaultPath.components(rootPath)
-            guard given.count >= base.count, Array(given.prefix(base.count)) == base else { return .outsideVault }
-            parts = Array(given.dropFirst(base.count))
+            let foldedGiven = given.map(VaultPath.folded)
+            let match = [root, rootResolved].map { VaultPath.components($0.path) }.first { base in
+                foldedGiven.count >= base.count && zip(foldedGiven, base.map(VaultPath.folded)).allSatisfy { $0 == $1 }
+            }
+            guard let match else { return .outsideVault }
+            parts = Array(given.dropFirst(match.count))
         } else {
             parts = VaultPath.components(path)
         }
@@ -212,319 +336,19 @@ enum AgentStepDescriber {
         }
         let relative = resolved.joined(separator: "/")
         if relative.isEmpty { return .folder("") }
-        let isInternal = resolved.contains { VaultPath.folded($0) == ".note62" }
-        if isInternal || AgentNoteAccess.isLocked(relative) || visibility.isHidden(relative) { return .protected }
+        // A symbolic link inside the vault may lead outside it or into a folder the agent may not see.
+        let real = VaultPath.components(root.appendingPathComponent(relative).resolvingSymlinksInPath().path)
+        let base = VaultPath.components(rootResolved.path)
+        let foldedReal = real.map(VaultPath.folded)
+        guard foldedReal.count >= base.count, zip(foldedReal, base.map(VaultPath.folded)).allSatisfy({ $0 == $1 })
+        else { return .outsideVault }
+        let realRelative = real.dropFirst(base.count).joined(separator: "/")
+        for candidate in [relative, realRelative] where !candidate.isEmpty {
+            let isInternal = VaultPath.components(candidate).contains { VaultPath.folded($0) == ".note62" }
+            if isInternal || AgentNoteAccess.isLocked(candidate) || visibility.isHidden(candidate) { return .protected }
+        }
         if folder { return .folder(relative) }
         if relative.lowercased().hasSuffix(".md") { return .note(String(relative.dropLast(3))) }
         return .file(relative)
-    }
-
-    // MARK: Shell commands
-
-    private static let shells: Set<String> = ["sh", "bash", "zsh", "dash", "ksh"]
-    private static let readers: Set<String> = ["cat", "bat", "batcat", "less", "more", "head", "tail", "tac", "nl"]
-    private static let lister: Set<String> = ["ls", "tree", "dir", "exa", "eza", "lsd"]
-    private static let searchers: Set<String> = ["rg", "grep", "egrep", "fgrep", "ag", "ack"]
-    /// Programs that may follow a pipe without changing what the command does to the vault.
-    private static let filters: Set<String> = [
-        "head", "tail", "wc", "sort", "uniq", "cut", "tr", "nl", "grep", "egrep", "fgrep", "rg", "column", "tac",
-    ]
-    /// Options of a search that take the next word as their value.
-    private static let valueFlags: Set<String> = [
-        "-A", "-B", "-C", "-m", "-g", "-t", "-T", "-d", "-j", "-M", "--glob", "--type", "--type-not", "--include",
-        "--exclude", "--exclude-dir", "--max-count", "--context", "--after-context", "--before-context",
-        "--directories", "--threads", "--max-depth", "--max-columns", "--iglob",
-    ]
-
-    static func basename(_ program: String) -> String {
-        (program as NSString).lastPathComponent
-    }
-
-    /// A shell command as a step: a plain read, listing or search of the vault is described as that, anything else is
-    /// "running a command" with the name of the program.
-    static func describe(command: String, visibility: AgentStepVisibility) -> AgentStep {
-        if let step = recognized(command: command, visibility: visibility) { return step }
-        let program = ShellCommand.parse(command)?.commands.first(where: { !$0.isChangeDirectory })?.program
-        return AgentStep(.runCommand, program.map { [.program($0)] } ?? [])
-    }
-
-    static func recognized(command: String, visibility: AgentStepVisibility, depth: Int = 0) -> AgentStep? {
-        guard let parsed = ShellCommand.parse(command), !parsed.isUnsafe else { return nil }
-        var base = ""
-        var steps: [AgentStep] = []
-        for item in parsed.commands {
-            if item.isPiped {
-                // What follows a pipe only reshapes the output of the command before it.
-                guard let program = item.program, filters.contains(program) else { return nil }
-                continue
-            }
-            if item.isChangeDirectory {
-                guard item.words.count == 2 else { return nil }
-                base =
-                    item.words[1].hasPrefix("/") || item.words[1].hasPrefix("~")
-                    ? item.words[1] : join(base, item.words[1])
-                continue
-            }
-            guard let program = item.program else { return nil }
-            if shells.contains(program), depth < 2 {
-                // `bash -lc "cat x"`
-                guard let flag = item.words.dropFirst().first(where: { $0.hasPrefix("-") }), flag.hasSuffix("c"),
-                    let script = item.words.drop(while: { !$0.hasPrefix("-") || !$0.hasSuffix("c") }).dropFirst().first,
-                    let step = recognized(command: script, visibility: visibility, depth: depth + 1)
-                else { return nil }
-                steps.append(step)
-                continue
-            }
-            guard let step = recognize(item, program: program, base: base, visibility: visibility) else { return nil }
-            steps.append(step)
-        }
-        guard let first = steps.first else { return nil }
-        guard steps.allSatisfy({ $0.action == first.action }) else { return nil }
-        // Two searches in one command are not one search.
-        if first.action == .searchNotes, steps.count > 1 { return nil }
-        return AgentStep(first.action, steps.flatMap(\.targets))
-    }
-
-    private static func join(_ base: String, _ path: String) -> String {
-        base.isEmpty ? path : base + "/" + path
-    }
-
-    /// The paths in the words of a command (the options and the values of options are not paths).
-    private static func operands(_ words: ArraySlice<String>, valueOptions: Set<String> = []) -> [String] {
-        var result: [String] = []
-        var skipNext = false
-        var onlyOperands = false
-        for word in words {
-            if skipNext {
-                skipNext = false
-                continue
-            }
-            if !onlyOperands, word == "--" {
-                onlyOperands = true
-            } else if !onlyOperands, word.hasPrefix("-"), word.count > 1 {
-                if valueOptions.contains(word) { skipNext = true }
-            } else {
-                result.append(word)
-            }
-        }
-        return result
-    }
-
-    private static func hasPattern(_ word: String) -> Bool {
-        word.contains { "*?[]{}$".contains($0) }
-    }
-
-    // swiftlint:disable:next cyclomatic_complexity
-    private static func recognize(
-        _ item: ShellCommand.Command, program: String, base: String, visibility: AgentStepVisibility
-    ) -> AgentStep? {
-        let words = item.words.dropFirst()
-        func targets(_ paths: [String], folder: Bool) -> [AgentStep.Target]? {
-            guard !paths.contains(where: hasPattern) else { return nil }
-            return paths.map {
-                target(path: $0.hasPrefix("/") || $0.hasPrefix("~") ? $0 : join(base, $0), folder: folder, visibility)
-            }
-        }
-        if readers.contains(program) {
-            let paths = operands(words, valueOptions: ["-n", "-c", "-s", "-w"])
-            guard !paths.isEmpty, let found = targets(paths, folder: false) else { return nil }
-            return AgentStep(.readNote, found)
-        }
-        if program == "sed" {
-            // `sed -n '1,20p' file` reads; anything that edits does not.
-            let flags = words.filter { $0.hasPrefix("-") }
-            guard flags.contains("-n"), !flags.contains(where: { $0.hasPrefix("-i") || $0.hasPrefix("--in-place") }),
-                !flags.contains(where: { $0 == "-e" || $0 == "-f" })
-            else { return nil }
-            let paths = Array(operands(words).dropFirst())
-            guard !paths.isEmpty, let found = targets(paths, folder: false) else { return nil }
-            return AgentStep(.readNote, found)
-        }
-        if lister.contains(program) {
-            let paths = operands(words)
-            guard let found = targets(paths.isEmpty ? [""] : paths, folder: true) else { return nil }
-            return AgentStep(.listFolder, found)
-        }
-        if program == "find" {
-            var paths: [String] = []
-            var rest = words[...]
-            while let word = rest.first, !word.hasPrefix("-"), word != "(", word != "!" {
-                paths.append(word)
-                rest = rest.dropFirst()
-            }
-            let expression = Array(rest)
-            guard
-                !expression.contains(where: {
-                    ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fls"].contains($0)
-                })
-            else { return nil }
-            let nameFlags: Set<String> = ["-name", "-iname", "-path", "-ipath", "-regex"]
-            if let index = expression.firstIndex(where: { nameFlags.contains($0) }), index + 1 < expression.count {
-                return AgentStep(.searchNotes, query(expression[index + 1]))
-            }
-            guard let found = targets(paths.isEmpty ? [""] : paths, folder: true) else { return nil }
-            return AgentStep(.listFolder, found)
-        }
-        if searchers.contains(program) {
-            var pattern: String?
-            var skipNext = false
-            var expectPattern = false
-            var onlyOperands = false
-            for word in words {
-                if skipNext {
-                    skipNext = false
-                    continue
-                }
-                if expectPattern {
-                    pattern = word
-                    expectPattern = false
-                } else if !onlyOperands, word == "--" {
-                    onlyOperands = true
-                } else if !onlyOperands, word == "-e" || word == "--regexp" {
-                    expectPattern = true
-                } else if !onlyOperands, word.hasPrefix("-"), word.count > 1 {
-                    if valueFlags.contains(word) { skipNext = true }
-                } else if pattern == nil {
-                    pattern = word
-                }
-            }
-            guard let pattern, !pattern.isEmpty else { return nil }
-            return AgentStep(.searchNotes, [.query(pattern)])
-        }
-        return nil
-    }
-}
-
-/// A very small reader of shell command lines: words, quotes, the operators that join commands, and whether the line
-/// does something this reader does not follow (substitution, redirection into a file, a background job).
-struct ShellCommand {
-    struct Command {
-        var words: [String]
-        /// The command follows a `|`.
-        var isPiped: Bool
-
-        /// The program, without the folder and without the assignments of environment variables before it.
-        var program: String? {
-            guard let word = words.first(where: { !Self.isAssignment($0) }) else { return nil }
-            let name = AgentStepDescriber.basename(word)
-            guard let first = name.unicodeScalars.first, CharacterSet.alphanumerics.contains(first) else { return nil }
-            return String(name.prefix(40))
-        }
-
-        var isChangeDirectory: Bool { words.first == "cd" }
-
-        private static func isAssignment(_ word: String) -> Bool {
-            guard let equals = word.firstIndex(of: "="), equals != word.startIndex else { return false }
-            return word[..<equals].allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
-        }
-    }
-
-    var commands: [Command]
-    var isUnsafe: Bool
-
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
-    static func parse(_ line: String) -> ShellCommand? {
-        var commands: [Command] = []
-        var words: [String] = []
-        var word = ""
-        var hasWord = false
-        var piped = false
-        var unsafe = false
-        var quote: Character?
-        var characters = Array(line)
-        characters.append("\n")
-        var index = 0
-
-        func endWord() {
-            if hasWord { words.append(word) }
-            word = ""
-            hasWord = false
-        }
-        func endCommand(nextPiped: Bool) {
-            endWord()
-            if !words.isEmpty { commands.append(Command(words: words, isPiped: piped)) }
-            words = []
-            piped = nextPiped
-        }
-
-        while index < characters.count {
-            let character = characters[index]
-            let next = index + 1 < characters.count ? characters[index + 1] : nil
-            if let open = quote {
-                if character == open {
-                    quote = nil
-                } else if open == "\"", character == "\\", let next, "\"\\$`".contains(next) {
-                    word.append(next)
-                    index += 1
-                } else {
-                    if open == "\"", character == "`" || (character == "$" && next == "(") { unsafe = true }
-                    word.append(character)
-                }
-                index += 1
-                continue
-            }
-            switch character {
-            case "'", "\"":
-                quote = character
-                hasWord = true
-            case "\\":
-                if let next, next != "\n" {
-                    word.append(next)
-                    hasWord = true
-                }
-                index += 1
-            case " ", "\t":
-                endWord()
-            case "\n", ";":
-                endCommand(nextPiped: false)
-            case "|":
-                if next == "|" { index += 1 }
-                endCommand(nextPiped: next != "|")
-            case "&":
-                if next == "&" {
-                    index += 1
-                    endCommand(nextPiped: false)
-                } else {
-                    unsafe = true
-                    endWord()
-                }
-            case ">", "<":
-                // `2>/dev/null`, `2>&1`: a redirection of the error output is harmless, a file is written.
-                if hasWord, word.allSatisfy(\.isNumber) {
-                    word = ""
-                    hasWord = false
-                } else {
-                    endWord()
-                }
-                var target = ""
-                var cursor = index + 1
-                if character == ">", cursor < characters.count, characters[cursor] == ">" { cursor += 1 }
-                if cursor < characters.count, characters[cursor] == "&" { cursor += 1 }
-                while cursor < characters.count, characters[cursor] == " " { cursor += 1 }
-                while cursor < characters.count, !" \t\n;|&<>".contains(characters[cursor]) {
-                    target.append(characters[cursor])
-                    cursor += 1
-                }
-                let harmless = character == ">" && (target == "/dev/null" || target == "1" || target == "2")
-                if !harmless { unsafe = true }
-                index = cursor - 1
-            case "`", "(", ")", "{", "}":
-                unsafe = true
-                word.append(character)
-                hasWord = true
-            case "$":
-                if next == "(" { unsafe = true }
-                word.append(character)
-                hasWord = true
-            default:
-                word.append(character)
-                hasWord = true
-            }
-            index += 1
-        }
-        if quote != nil { return nil }
-        endCommand(nextPiped: false)
-        guard !commands.isEmpty else { return nil }
-        return ShellCommand(commands: commands, isUnsafe: unsafe)
     }
 }

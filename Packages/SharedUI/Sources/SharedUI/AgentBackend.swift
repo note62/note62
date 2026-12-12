@@ -30,7 +30,8 @@ public struct AgentPlanItem: Equatable, Sendable {
 /// A tool call of an ACP agent as the panel shows it.
 public struct AgentToolCard: Equatable, Sendable, Identifiable {
     public enum Kind: Equatable, Sendable { case read, edit, delete, move, search, execute, think, fetch, other }
-    public enum Status: Equatable, Sendable { case pending, running, completed, failed }
+    /// `interrupted`: the turn ended before the agent reported the end of the call.
+    public enum Status: Equatable, Sendable { case pending, running, completed, failed, interrupted }
 
     /// The ID the agent gave the call.
     public let id: String
@@ -46,6 +47,8 @@ public struct AgentToolCard: Equatable, Sendable, Identifiable {
     /// not show them.
     var name: String?
     var rawInput: JSONValue?
+    /// Some text of the arguments named something the agent may not see (it stays so for the later updates).
+    var rawUnsafe = false
     /// The paths of the call as the agent gave them (absolute, or relative to the vault).
     var locations: [String] = []
     /// What the call does in words, resolved when the update arrived (a path the agent may not see is not named).

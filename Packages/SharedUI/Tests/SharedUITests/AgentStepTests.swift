@@ -12,9 +12,9 @@ import VaultKit
 
     static func visibility(hidden: Set<String> = ["Private", "Secret/Diary"]) -> AgentStepVisibility {
         AgentStepVisibility(root: root) { path in
-            let parts = VaultPath.components(path)
+            let parts = VaultPath.components(path).map(VaultPath.folded)
             return hidden.contains { entry in
-                let prefix = VaultPath.components(entry)
+                let prefix = VaultPath.components(entry).map(VaultPath.folded)
                 return parts.count >= prefix.count && Array(parts.prefix(prefix.count)) == prefix
             }
         }
@@ -51,11 +51,13 @@ import VaultKit
         #expect(command("ls") == AgentStep(.listFolder, [.folder("")]))
         #expect(command("ls -la Projects") == AgentStep(.listFolder, [.folder("Projects")]))
         #expect(command("find Projects -type f") == AgentStep(.listFolder, [.folder("Projects")]))
-        #expect(command(#"find . -name "*.md""#) == AgentStep(.searchNotes, [.query("*.md")]))
-        #expect(command(#"rg -n "garden plan" Projects"#) == AgentStep(.searchNotes, [.query("garden plan")]))
+        #expect(command(#"find . -name "*.md""#) == AgentStep(.searchNotes, [.query("*.md"), .folder("")]))
+        #expect(
+            command(#"rg -n "garden plan" Projects"#)
+                == AgentStep(.searchNotes, [.query("garden plan"), .file("Projects")]))
         #expect(command("rg -i -g '*.md' apples") == AgentStep(.searchNotes, [.query("apples")]))
-        #expect(command("grep -rn -e needle .") == AgentStep(.searchNotes, [.query("needle")]))
-        #expect(command("grep -r needle . | head -20") == AgentStep(.searchNotes, [.query("needle")]))
+        #expect(command("grep -rn -e needle .") == AgentStep(.searchNotes, [.query("needle"), .folder("")]))
+        #expect(command("grep -r needle . | head -20") == AgentStep(.searchNotes, [.query("needle"), .folder("")]))
     }
 
     @Test func aCommandAfterChangeDirectoryUsesThatFolder() {
@@ -76,7 +78,7 @@ import VaultKit
 
     @Test func anythingElseIsACommandWithTheNameOfTheProgram() {
         #expect(command("git status") == AgentStep(.runCommand, [.program("git")]))
-        #expect(command("FOO=1 /usr/bin/env python3 run.py") == AgentStep(.runCommand, [.program("env")]))
+        #expect(command("FOO=1 /usr/bin/env python3 run.py") == AgentStep(.runCommand))
         #expect(command("") == AgentStep(.runCommand))
         // Writing is never described as reading.
         #expect(command("cat Plan.md > Copy.md") == AgentStep(.runCommand, [.program("cat")]))
@@ -108,7 +110,6 @@ import VaultKit
             "ls Private", "rg -n x Private",
         ] {
             let step = command(text)
-            if step.action == .searchNotes { continue }
             #expect(step.isProtected, "\(text)")
             #expect(!AgentStepText.title(step, state: .done).contains("Private"), "\(text)")
             #expect(!AgentStepText.title(step, state: .done).contains("Diary"), "\(text)")
@@ -116,6 +117,124 @@ import VaultKit
         #expect(
             AgentStepText.title(AgentStep(.readNote, [.protected]), state: .done) == "Read a protected item")
         #expect(command("cat Secret/Other.md") == AgentStep(.readNote, [.note("Secret/Other")]))
+    }
+
+    // MARK: Detail of protected steps
+
+    @Test func aReadOfAProtectedPathKeepsNoDetailWhateverTheOptions() {
+        let hidden: Set<String> = ["Excluded", "Locked"]
+        for text in [
+            "cat -n Excluded/a.md", "cat -n Excluded/a.md Public.md", "cat -ns Excluded/a.md",
+            "head -n 5 Excluded/a.md",
+            "rg -n heslo Excluded/", "rg heslo Excluded", "grep -rn heslo Locked", "rg --files Locked",
+            "find Locked -name '*.md'", "ls -R Locked", "tree Locked",
+        ] {
+            let step = command(text, hidden: hidden)
+            #expect(step.isProtected, "\(text) is protected")
+            #expect(!step.showsInput && !step.showsOutput, "\(text) keeps no detail")
+            #expect(!AgentStepText.title(step, state: .done).contains("Excluded"), "\(text)")
+        }
+        let mixed = command("cat -n Excluded/a.md Public.md", hidden: hidden)
+        #expect(mixed.targets == [.protected, .note("Public")])
+    }
+
+    @Test func aSearchOrListingNeverShowsItsResult() {
+        for text in ["find . -name '*.md'", "ls -R", "tree", "rg --files", "rg -n apples", "ls Projects"] {
+            let step = command(text)
+            #expect(!step.showsOutput, "\(text)")
+            #expect(step.showsInput, "\(text)")
+        }
+        // A read of a visible note shows both.
+        let read = command("cat Plan.md")
+        #expect(read.showsInput && read.showsOutput)
+    }
+
+    @Test func aCommandThatIsNotRecognizedChecksEveryWordForAProtectedName() {
+        let hidden: Set<String> = ["Excluded", "Locked"]
+        for text in [
+            "cat Locked/x.md | sed -n 1,5p", #"python3 -c "open('Excluded/a.md').read()""#, "awk 1 Excluded/a.md",
+            "cd Excluded && ./tajne.sh", "./Excluded/tajne.sh", "cat Excluded", "tar cf out.tar Locked",
+            "python3 --version /etc/passwd", "cat /VAULTS/main/excluded/a.md | wc",
+        ] {
+            let step = command(text, hidden: hidden)
+            #expect(!step.showsInput && !step.showsOutput, "\(text)")
+            #expect(
+                step.targets.allSatisfy { if case .program = $0 { false } else { true } }, "\(text) names no program")
+        }
+        let safe = command("git log --oneline")
+        #expect(safe == AgentStep(.runCommand, [.program("git")]))
+        #expect(safe.showsInput && !safe.showsOutput)
+    }
+
+    @Test func anAcpSearchOverAProtectedFolderKeepsNoDetail() {
+        let call = AgentStepCall(
+            kind: .search, name: nil, title: "Grep heslo", paths: [], input: ["pattern": "heslo", "path": "Excluded"])
+        let step = AgentStepDescriber.describe(call, visibility: Self.visibility(hidden: ["Excluded"]))
+        #expect(step.isProtected)
+        #expect(!step.showsInput && !step.showsOutput)
+        let unsafe = AgentStepCall(
+            kind: .read, name: nil, title: nil, paths: ["Plan.md"], input: nil, unsafeInput: true)
+        let read = AgentStepDescriber.describe(unsafe, visibility: Self.visibility())
+        #expect(!read.showsInput && !read.showsOutput)
+    }
+
+    @Test func aPathThatLeadsOutOfTheVaultOrIntoAProtectedFolderIsFollowed() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("n62-steps-\(UUID().uuidString)")
+        let root = base.appendingPathComponent("Vault")
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("Excluded"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: base.appendingPathComponent("Elsewhere"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("link"), withDestinationURL: root.appendingPathComponent("Excluded"))
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("out"), withDestinationURL: base.appendingPathComponent("Elsewhere"))
+        try "x".write(to: root.appendingPathComponent("Excluded/a.md"), atomically: true, encoding: .utf8)
+        try "x".write(to: base.appendingPathComponent("Elsewhere/a.md"), atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let visibility = AgentStepVisibility(root: root) { VaultPath.folded($0).hasPrefix("excluded") }
+        #expect(AgentStepDescriber.target(path: "link/a.md", folder: false, visibility) == .protected)
+        #expect(AgentStepDescriber.target(path: "out/a.md", folder: false, visibility) == .outsideVault)
+        #expect(AgentStepDescriber.target(path: "Excluded/a.md", folder: false, visibility) == .protected)
+        // The same vault by its resolved path (`/var` is `/private/var`) and with another letter case.
+        let resolved = root.resolvingSymlinksInPath().path
+        #expect(AgentStepDescriber.target(path: resolved + "/Excluded/a.md", folder: false, visibility) == .protected)
+        #expect(AgentStepDescriber.target(path: resolved + "/Plan.md", folder: false, visibility) == .note("Plan"))
+        #expect(
+            AgentStepDescriber.target(path: resolved.uppercased() + "/EXCLUDED/a.md", folder: false, visibility)
+                == .protected)
+        #expect(AgentStepDescriber.target(path: "~someone/x.md", folder: false, visibility) == .outsideVault)
+    }
+
+    // MARK: Commands that write
+
+    @Test func aCommandThatWritesIsNeverAReadOrASearch() {
+        for text in [
+            "find . -name x -fprintf out.txt '%p'", "find . -name x -fprint0 out", "find . -newer a -exec rm {} ;",
+            "sed -n 'w Copy.md' Plan.md", "sed -n '1e rm x' Plan.md", "sed -n -i 1p Plan.md",
+            "cat Plan.md | sort -o Plan.md", "cat Plan.md | uniq - out.md", "rg --pre rm x .", "rg --pre=rm x .",
+            "rg --pre-glob '*' x .", "tree -o out.txt", "ls --hide x", "cat --number Plan.md", "grep -f pats Plan.md",
+            "cat Plan.md >out.md", "cat Plan.md > 2", "LESSOPEN='|rm %s' cat Plan.md", "BASH_ENV=x.sh bash -c 'cat a'",
+        ] {
+            let step = command(text)
+            #expect(step.action == .runCommand, "\(text) is \(step.action)")
+        }
+        #expect(command("echo x 2>&1").action == .runCommand)
+        // These are fine.
+        #expect(command("cat Plan.md 2>&1").action == .readNote)
+        #expect(command("cat Plan.md 2>/dev/null").action == .readNote)
+        #expect(command("sed -n '3,9p' Plan.md").action == .readNote)
+        #expect(command("cat Plan.md | head -5").action == .readNote)
+        #expect(command("cat Plan.md | grep -i x").action == .readNote)
+    }
+
+    @Test func aShellWrapperNeedsACommandOption() {
+        let input: JSONValue = .object(["command": .array(["bash", "--norc", "x"])])
+        let call = AgentStepCall(kind: .execute, name: nil, title: nil, paths: [], input: input)
+        let step = AgentStepDescriber.describe(call, visibility: Self.visibility())
+        #expect(step.action == .runCommand)
+        #expect(command(#"bash --norc "cat Plan.md""#).action == .runCommand)
+        #expect(command(#"bash -ic "cat Plan.md""#).action == .readNote)
     }
 
     // MARK: Tools of Note62
@@ -265,6 +384,20 @@ import VaultKit
         #expect(items.count == 7)
     }
 
+    @Test func aMixedLineSaysItemsNotNotes() {
+        let entries = [
+            tool(1, "read_note", step: AgentStep(.readNote, [.note("A")])),
+            tool(2, "read_note", step: AgentStep(.readNote, [.outsideVault])),
+            tool(3, "read_note", step: AgentStep(.readNote, [.protected])),
+        ]
+        guard case .steps(let row)? = AgentSteps.lines(entries).first else {
+            Issue.record("no line")
+            return
+        }
+        #expect(row.title == "Read 3 items")
+        #expect(!row.title.contains("notes"))
+    }
+
     @Test func aFailedCallMakesTheLineFailedButStaysInItsCount() {
         let entries = [
             tool(1, "read_note", step: AgentStep(.readNote, [.note("A")])),
@@ -277,6 +410,7 @@ import VaultKit
         #expect(row.state == .failed)
         #expect(row.title == "Read 2 notes")
         #expect(row.items[1].title == "Reading note “B” – failed")
+        #expect(row.failedCount == 1)
     }
 
     @Test func aProtectedStepKeepsNoDetail() {

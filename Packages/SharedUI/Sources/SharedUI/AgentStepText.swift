@@ -4,21 +4,36 @@ import Foundation
 // The words and the rows of the steps of the agent (docs/08, docs/09). The texts are looked up in the string catalog
 // of the app (`String(localized:)`), with plural forms for "Read 4 notes".
 
-public enum AgentStepState: Equatable, Sendable { case running, done, failed }
+/// `interrupted`: the turn ended (cancelled, failed) before the call reported back.
+public enum AgentStepState: Equatable, Sendable { case running, done, failed, interrupted }
 
 public enum AgentStepText {
     /// The line of a step: "Reading note “Journal/2026-12-12”", "Read note …", "Reading note … – failed". `count` is
     /// the number of things merged into the line (more than one gives "Read 4 notes").
-    public static func title(_ step: AgentStep, state: AgentStepState, count: Int? = nil) -> String {
-        // A step that failed is worded as the attempt ("Reading … – failed").
+    public static func title(
+        _ step: AgentStep, state: AgentStepState, count: Int? = nil, generic: Bool? = nil
+    ) -> String {
+        // A step that failed or was interrupted is worded as the attempt ("Reading … – failed").
         let running = state != .done
         let total = count ?? step.count
-        let line = total > 1 ? merged(step.action, count: total, running: running) : single(step, running: running)
-        return state == .failed && total <= 1 ? String(localized: "\(line) – failed") : line
+        let line =
+            total > 1
+            ? merged(step.action, count: total, running: running, generic: generic ?? !step.isAllOfOneKind)
+            : single(step, running: running)
+        guard total <= 1 else { return line }
+        switch state {
+        case .failed: return String(localized: "\(line) – failed")
+        case .interrupted: return String(localized: "\(line) – interrupted")
+        case .running, .done: return line
+        }
     }
 
-    private static func merged(_ action: AgentStep.Action, count: Int, running: Bool) -> String {
+    private static func merged(_ action: AgentStep.Action, count: Int, running: Bool, generic: Bool) -> String {
         switch (action, running) {
+        case (.readNote, true) where generic: String(localized: "Reading \(count) items")
+        case (.readNote, false) where generic: String(localized: "Read \(count) items")
+        case (.listFolder, true) where generic: String(localized: "Browsing \(count) items")
+        case (.listFolder, false) where generic: String(localized: "Browsed \(count) items")
         case (.readNote, true): String(localized: "Reading \(count) notes")
         case (.readNote, false): String(localized: "Read \(count) notes")
         case (.listFolder, true): String(localized: "Browsing \(count) folders")
@@ -132,7 +147,16 @@ public struct AgentStepItem: Identifiable, Equatable, Sendable {
     /// The start of the result, shortened (the detail of the line).
     public var output: String?
 
-    public var title: String { AgentStepText.title(step, state: state) }
+    public let title: String
+
+    public init(id: Int, step: AgentStep, state: AgentStepState, input: String?, output: String?) {
+        self.id = id
+        self.step = step
+        self.state = state
+        self.input = input
+        self.output = output
+        title = AgentStepText.title(step, state: state)
+    }
 
     /// What the call touched, one text per thing (shown when the call touched more than one).
     public var objects: [String] {
@@ -143,23 +167,41 @@ public struct AgentStepItem: Identifiable, Equatable, Sendable {
 /// A line of the panel: one tool call, or consecutive calls of the same kind ("Read 4 notes").
 public struct AgentStepRow: Identifiable, Equatable, Sendable {
     public let id: Int
-    public var items: [AgentStepItem]
+    public private(set) var items: [AgentStepItem]
+    public private(set) var title = ""
+
+    public init(id: Int, items: [AgentStepItem]) {
+        self.id = id
+        self.items = items
+        title = makeTitle()
+    }
+
+    mutating func append(_ item: AgentStepItem) {
+        items.append(item)
+        title = makeTitle()
+    }
 
     public var action: AgentStep.Action { items[0].step.action }
 
     public var state: AgentStepState {
         if items.contains(where: { $0.state == .running }) { return .running }
-        return items.contains(where: { $0.state == .failed }) ? .failed : .done
+        if items.contains(where: { $0.state == .failed }) { return .failed }
+        return items.contains(where: { $0.state == .interrupted }) ? .interrupted : .done
     }
+
+    /// How many calls of the line failed or were interrupted.
+    public var failedCount: Int { items.filter { $0.state == .failed || $0.state == .interrupted }.count }
 
     /// How many things the line stands for.
     public var count: Int { items.reduce(0) { $0 + $1.step.count } }
 
-    public var title: String {
+    private func makeTitle() -> String {
         if items.count == 1 { return items[0].title }
-        // A merged line says "Read 4 notes"; the failed ones are told apart in the detail.
+        // A merged line says "Read 4 notes" (or "items" when some are not notes); the failed ones are told apart in
+        // the detail.
         let state: AgentStepState = self.state == .running ? .running : .done
-        return AgentStepText.title(items[0].step, state: state, count: count)
+        let generic = !items.allSatisfy { $0.step.isAllOfOneKind }
+        return AgentStepText.title(items[0].step, state: state, count: count, generic: generic)
     }
 
     /// There is something to show when the line is opened.
@@ -183,15 +225,17 @@ public enum AgentStepLine: Identifiable, Equatable, Sendable {
 
 public enum AgentSteps {
     /// Consecutive tool calls of the same kind (reads, listings, searches, commands) are one line.
-    public static func lines(_ entries: [AgentChatEntry]) -> [AgentStepLine] {
+    public static func lines(
+        _ entries: [AgentChatEntry], item makeItem: (AgentChatEntry) -> AgentStepItem?
+    ) -> [AgentStepLine] {
         var result: [AgentStepLine] = []
         for entry in entries {
-            guard let item = stepItem(entry) else {
+            guard let item = makeItem(entry) else {
                 result.append(.entry(entry))
                 continue
             }
             if case .steps(var row)? = result.last, row.action == item.step.action, item.step.action.isMergeable {
-                row.items.append(item)
+                row.append(item)
                 result[result.count - 1] = .steps(row)
             } else {
                 result.append(.steps(AgentStepRow(id: entry.id, items: [item])))
@@ -200,13 +244,18 @@ public enum AgentSteps {
         return result
     }
 
+    public static func lines(_ entries: [AgentChatEntry]) -> [AgentStepLine] {
+        lines(entries, item: stepItem)
+    }
+
     static func stepItem(_ entry: AgentChatEntry) -> AgentStepItem? {
         switch entry.kind {
         case .tool(let name, let isFinished, let isError):
             let step = entry.step ?? AgentStep(directAction(name))
+            let state: AgentStepState =
+                isError ? .failed : isFinished ? .done : entry.isInterrupted ? .interrupted : .running
             return AgentStepItem(
-                id: entry.id, step: step, state: isError ? .failed : isFinished ? .done : .running,
-                input: step.isProtected ? nil : entry.stepInput, output: nil)
+                id: entry.id, step: step, state: state, input: step.showsInput ? entry.stepInput : nil, output: nil)
         case .toolCall(let card):
             let step = card.step ?? AgentStep(.other)
             let state: AgentStepState =
@@ -214,10 +263,11 @@ public enum AgentSteps {
                 case .pending, .running: .running
                 case .completed: .done
                 case .failed: .failed
+                case .interrupted: .interrupted
                 }
             return AgentStepItem(
-                id: entry.id, step: step, state: state, input: step.isProtected ? nil : card.input,
-                output: step.isProtected ? nil : card.detail)
+                id: entry.id, step: step, state: state, input: step.showsInput ? card.input : nil,
+                output: step.showsOutput ? card.detail : nil)
         default:
             return nil
         }
