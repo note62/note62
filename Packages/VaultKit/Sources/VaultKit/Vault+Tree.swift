@@ -111,10 +111,10 @@ private struct TreeWalker {
         path.isEmpty ? vault.rootURL.path : vault.rootURL.path + "/" + path
     }
 
-    mutating func walkDirectory(path: String, name: String) -> VaultNode? {
+    mutating func walkDirectory(path: String, name: String, status knownStatus: FileStatus? = nil) -> VaultNode? {
         let directory = absolute(path)
-        let attributes = try? FileManager.default.attributesOfItem(atPath: directory)
-        if let identity = Self.identity(attributes), !visited.insert(identity).inserted {
+        let status = knownStatus ?? FileStatus(path: directory)
+        if let status, !visited.insert(status.identity).inserted {
             issues.append(VaultIssue(path: path, kind: .duplicateDirectory, message: "already visited"))
             return nil
         }
@@ -126,38 +126,38 @@ private struct TreeWalker {
             return nil
         }
         var children: [VaultNode] = []
+        children.reserveCapacity(names.count)
         for childName in names {
             if let node = walkItem(parent: path, name: childName) { children.append(node) }
         }
-        children.sort(by: Self.order)
+        children = Self.sorted(children)
         return VaultNode(
-            name: name, path: path, kind: .directory, size: 0,
-            modified: attributes?[.modificationDate] as? Date, children: children)
+            name: name, path: path, kind: .directory, size: 0, modified: status?.modified, children: children)
     }
 
     private mutating func walkItem(parent: String, name: String) -> VaultNode? {
         let path = VaultPath.join(parent, name)
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: absolute(path)) else {
+        // `lstat` directly: building Foundation's attribute dictionary per item was the main cost of a scan.
+        guard let status = FileStatus(path: absolute(path)) else {
             issues.append(VaultIssue(path: path, kind: .unreadable, message: "cannot stat"))
             return nil
         }
-        let type = attributes[.type] as? FileAttributeType
-        let isDirectory = type == .typeDirectory
-        if vault.isExcluded(path, isDirectory: isDirectory) { return nil }
-        switch type {
-        case .typeSymbolicLink:
+        // The parent of an item is never ignored (ignored folders are not entered) and the walk starts below a
+        // checked folder, so only the item itself is tested; `.note62/` exists only at the root.
+        if parent.isEmpty && VaultPath.folded(name) == Vault.metadataFolderName { return nil }
+        if vault.ignoreRules.isIgnored(path, isDirectory: status.kind == .directory) { return nil }
+        switch status.kind {
+        case .symbolicLink:
             issues.append(VaultIssue(path: path, kind: .symbolicLink, message: "symbolic links are not followed"))
             return nil
-        case .typeDirectory:
-            return walkDirectory(path: path, name: name)
-        case .typeRegular:
+        case .directory:
+            return walkDirectory(path: path, name: name, status: status)
+        case .regular:
             let node = VaultNode(
-                name: name, path: path, kind: .file,
-                size: (attributes[.size] as? NSNumber)?.int64Value ?? 0,
-                modified: attributes[.modificationDate] as? Date, children: [])
+                name: name, path: path, kind: .file, size: status.size, modified: status.modified, children: [])
             if verifyNotes && node.isNote { verify(node) }
             return node
-        default:
+        case .other:
             return nil
         }
     }
@@ -174,19 +174,46 @@ private struct TreeWalker {
         }
     }
 
-    private static func identity(_ attributes: [FileAttributeKey: Any]?) -> String? {
-        guard let device = attributes?[.systemNumber] as? NSNumber,
-            let inode = attributes?[.systemFileNumber] as? NSNumber
-        else { return nil }
-        return "\(device):\(inode)"
+    /// Folders first, then by name. Platform-independent order (Foundation's `compare` differs between Darwin and
+    /// Linux): Unicode scalar order of the lowercased names. The keys are built once, not on every comparison.
+    private static func sorted(_ nodes: [VaultNode]) -> [VaultNode] {
+        nodes.map { (node: $0, key: $0.name.lowercased()) }
+            .sorted { a, b in
+                if a.node.kind != b.node.kind { return a.node.kind == .directory }
+                return a.key == b.key ? a.node.name < b.node.name : a.key < b.key
+            }
+            .map(\.node)
     }
+}
 
-    private static func order(_ a: VaultNode, _ b: VaultNode) -> Bool {
-        if a.kind != b.kind { return a.kind == .directory }
-        // Platform-independent order (Foundation's `compare` differs between Darwin and Linux):
-        // Unicode scalar order of the lowercased names.
-        let left = a.name.lowercased()
-        let right = b.name.lowercased()
-        return left == right ? a.name < b.name : left < right
+/// The few `lstat` fields a scan needs.
+struct FileStatus {
+    enum Kind { case regular, directory, symbolicLink, other }
+
+    let kind: Kind
+    let size: Int64
+    let modified: Date
+    let identity: String
+
+    init?(path: String) {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        switch info.st_mode & S_IFMT {
+        case S_IFREG: kind = .regular
+        case S_IFDIR: kind = .directory
+        case S_IFLNK: kind = .symbolicLink
+        default: kind = .other
+        }
+        size = Int64(info.st_size)
+        #if canImport(Darwin)
+        let time = info.st_mtimespec
+        #else
+        let time = info.st_mtim
+        #endif
+        // Same arithmetic as Foundation's `modificationDate` (relative to the reference date), so the values are equal.
+        modified = Date(
+            timeIntervalSinceReferenceDate: TimeInterval(Int64(time.tv_sec) - 978_307_200) + TimeInterval(time.tv_nsec)
+                / 1e9)
+        identity = "\(info.st_dev):\(info.st_ino)"
     }
 }
