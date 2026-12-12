@@ -1,6 +1,7 @@
 import AgentKit
 import Foundation
 import IntelligenceKit
+import VaultKit
 
 extension AgentPanelModel {
     /// The settings that apply to this vault: its own when it has them, otherwise the global ones.
@@ -47,6 +48,16 @@ extension AgentPanelModel {
     var activeProposals: ProposalStore? {
         if case .acp = backend { return acp.run?.proposals ?? acp.lastProposals }
         return built?.proposals
+    }
+
+    /// Passes the changes of the vault to the running ACP client.
+    func forwardVaultChanges(_ stream: AsyncStream<[VaultChange]>) {
+        changesTask = Task { [weak self] in
+            for await batch in stream {
+                guard let self, !isShutDown else { return }
+                await acp.run?.client.vaultDidChange(batch)
+            }
+        }
     }
 }
 

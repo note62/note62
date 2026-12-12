@@ -233,6 +233,14 @@ extension VaultSession {
         }
     }
 
+    /// The notes and folders that are protected by a password now (paths of the locked notes and `folder:` marks).
+    /// A note that becomes protected adds an element; locking or unlocking the session changes nothing here. The agent
+    /// panel compares it with the one from when its conversation began (docs/16: the text of a locked note is never
+    /// sent to an agent).
+    public var protectedPaths: Set<String> {
+        Set(Self.lockedNotePaths(in: root)).union(lockedFolders.map { "folder:" + $0 })
+    }
+
     private static func lockedNotePaths(in item: TreeItem) -> [String] {
         item.children.flatMap { child -> [String] in
             if child.isFolder { return lockedNotePaths(in: child) }

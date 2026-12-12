@@ -429,6 +429,8 @@ private struct EntryView: View {
         case .refusal: String(localized: "The model did not answer this request.")
         case .foldersChanged:
             String(localized: "The excluded folders changed, so a new conversation started.")
+        case .notesProtected:
+            String(localized: "A note was locked, so a new conversation started.")
         case .switchedTo(let name): String(localized: "Switched to \(name)")
         case .permissionChanged:
             String(localized: "The permission level changed, so a new conversation started.")

@@ -62,6 +62,8 @@ public enum AgentNotice: Equatable, Sendable {
     case refusal
     /// The excluded folders changed, so the conversation started again (its text could contain what is excluded now).
     case foldersChanged
+    /// A note was protected with a password, so the conversation started again (its text could contain the note).
+    case notesProtected
     /// The permission level changed, so the conversation started again (the agent was started with the old one).
     case permissionChanged
     /// The person switched to another agent; the conversation goes on and the new agent gets it as context.

@@ -14136,6 +14136,22 @@
           }
         }
       }
+    },
+    "A note was locked, so a new conversation started.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka byla zamčena, proto začala nová konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A note was locked, so a new conversation started."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
