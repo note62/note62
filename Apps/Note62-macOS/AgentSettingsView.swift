@@ -124,7 +124,7 @@ private struct AgentListSection: View {
             detecting = true
             if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
             detecting = false
-            await settings.refreshACPSecrets()
+            await settings.refreshACPSecrets(for: vaultID)
         }
     }
 
@@ -140,13 +140,11 @@ private struct AgentListSection: View {
     /// An ACP agent of the list that is not one of the presets (a command of the person's own).
     private var customAgents: [ACPAgentSetting] {
         let presets = Set(ACPAgentCommand.presets.map(\.id))
-        return settings.settings.acpAgents.filter { agent in
-            !presets.contains(where: { agent.id == $0 || agent.id.hasPrefix($0 + "-") })
-        }
+        return current.acpAgents.filter { !presets.contains($0.id) }
     }
 
     @ViewBuilder private func presetRow(_ preset: ACPAgentCommand) -> some View {
-        if let agent = settings.settings.acpAgents.first(where: { $0.id == preset.id }) {
+        if let agent = current.acpAgents.first(where: { $0.id == preset.id }) {
             agentRow(agent, note: Self.note(for: preset.id))
         } else {
             HStack(spacing: 10) {
@@ -156,7 +154,7 @@ private struct AgentListSection: View {
                     detectionLine(for: preset.executable)
                 }
                 Spacer(minLength: 0)
-                Button("Add") { settings.addACPAgent(preset: preset) }
+                Button("Add") { settings.addACPAgent(preset: preset, for: vaultID) }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
         }
@@ -165,7 +163,7 @@ private struct AgentListSection: View {
     private func agentRow(_ agent: ACPAgentSetting, note: LocalizedStringKey?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             agentCard(agent, note: note)
-            AgentEditor(agentID: agent.id).padding(.leading, 28)
+            AgentEditor(agentID: agent.id, vaultID: vaultID).padding(.leading, 28)
         }
     }
 
@@ -211,11 +209,11 @@ private struct AgentListSection: View {
     private func addCustom() {
         let parts = ACPArguments.parse(customCommand)
         guard let program = parts.first else { return }
-        let id = settings.addACPAgent(named: URL(fileURLWithPath: program).lastPathComponent)
-        if var agent = settings.acpAgent(id) {
+        let id = settings.addACPAgent(named: URL(fileURLWithPath: program).lastPathComponent, for: vaultID)
+        if var agent = settings.acpAgent(id, for: vaultID) {
             agent.executable = program
             agent.arguments = Array(parts.dropFirst())
-            settings.updateACPAgent(agent)
+            settings.updateACPAgent(agent, for: vaultID)
         }
         customCommand = ""
     }
@@ -346,6 +344,8 @@ private struct ProviderDetails: View {
     @Environment(\.chrome) private var chrome
     @State private var keyField = ""
     @State private var modelField = ""
+    @State private var addressField = ""
+    @State private var addressInvalid = false
     @State private var saving = false
 
     var body: some View {
@@ -371,11 +371,45 @@ private struct ProviderDetails: View {
                 Text("Model").chromeFont(12).foregroundStyle(chrome.muted)
                 TextField("Model", text: $modelField, prompt: Text(verbatim: kind.defaultModel))
                     .textFieldStyle(.roundedBorder)
-                    .onSubmit { settings.setModel(modelField, for: kind) }
+                    .onSubmit { settings.setModel(modelField, for: kind, vault: vaultID) }
+            }
+            if kind == .ollama { addressRow }
+        }
+        .onAppear(perform: load)
+        .onChange(of: vaultID) { load() }
+        .onDisappear { if !modelField.isEmpty { settings.setModel(modelField, for: kind, vault: vaultID) } }
+    }
+
+    /// The address of Ollama: only a loopback address is accepted (Ollama runs on this Mac).
+    private var addressRow: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text("Address").chromeFont(12).foregroundStyle(chrome.muted)
+                TextField(
+                    "Address", text: $addressField,
+                    prompt: Text(verbatim: ProviderKind.ollama.defaultBaseURL.absoluteString)
+                )
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .onSubmit(saveAddress)
+                .onChange(of: addressField) { addressInvalid = false }
+            }
+            if addressInvalid {
+                Text("Only an address on this Mac is accepted (localhost or 127.0.0.1).")
+                    .chromeFont(11.5).foregroundStyle(chrome.danger)
             }
         }
-        .onAppear { modelField = settings.model(for: kind) }
-        .onDisappear { if !modelField.isEmpty { settings.setModel(modelField, for: kind) } }
+    }
+
+    private func load() {
+        modelField = settings.model(for: kind, vault: vaultID)
+        let url = settings.ollamaURL(vault: vaultID)
+        addressField = url == ProviderKind.ollama.defaultBaseURL ? "" : url.absoluteString
+        addressInvalid = false
+    }
+
+    private func saveAddress() {
+        addressInvalid = !settings.setOllamaURL(addressField, vault: vaultID)
     }
 
     private func saveKey() {
@@ -443,7 +477,11 @@ private struct InstructionsSection: View {
         }
         .onAppear { load() }
         .onChange(of: vaultID) { load() }
-        .onChange(of: settings.overrideRevision) { load() }
+        // What was saved changes (Save, Restore Default, another scope): an untouched text follows it, a draft the
+        // person is typing stays.
+        .onChange(of: saved) { old, new in
+            if text.trimmingCharacters(in: .whitespacesAndNewlines) == old { text = new }
+        }
     }
 
     private func load() {

@@ -5,6 +5,7 @@ import SwiftUI
 /// One agent of the list: name, command, arguments, variables and secret variables.
 struct AgentEditor: View {
     let agentID: String
+    let vaultID: UUID?
     @Environment(AgentSettingsModel.self) private var settings
     @State private var expanded = false
     @State private var name = ""
@@ -15,7 +16,8 @@ struct AgentEditor: View {
     @State private var secretValue = ""
     @State private var loaded = false
 
-    private var agent: ACPAgentSetting? { settings.acpAgent(agentID) }
+    private var current: AgentSettings { settings.settings(for: vaultID) }
+    private var agent: ACPAgentSetting? { settings.acpAgent(agentID, for: vaultID) }
 
     var body: some View {
         if let agent {
@@ -25,7 +27,7 @@ struct AgentEditor: View {
                 HStack {
                     Label(agent.name, systemImage: "terminal")
                     Spacer()
-                    if settings.settings.defaultAgentID == agent.id {
+                    if current.defaultAgentID == agent.id {
                         Text("Default").foregroundStyle(.secondary).font(.caption)
                     }
                 }
@@ -56,11 +58,11 @@ struct AgentEditor: View {
         }
         secrets(agent)
         HStack {
-            Button("Make Default") { settings.setDefaultAgent(agent.id) }
-                .disabled(settings.settings.defaultAgentID == agent.id)
+            Button("Make Default") { settings.setDefaultAgent(agent.id, for: vaultID) }
+                .disabled(current.defaultAgentID == agent.id)
             Spacer()
             Button("Remove Agent", role: .destructive) {
-                Task { await settings.removeACPAgent(agent.id) }
+                Task { await settings.removeACPAgent(agent.id, for: vaultID) }
             }
         }
     }
@@ -79,7 +81,7 @@ struct AgentEditor: View {
                         Text("No value").foregroundStyle(.secondary).font(.caption)
                     }
                     Button {
-                        Task { await settings.removeACPSecret(agent: agent.id, variable: variable) }
+                        Task { await settings.removeACPSecret(agent: agent.id, variable: variable, for: vaultID) }
                     } label: {
                         Image(systemName: "minus.circle")
                     }
@@ -96,7 +98,9 @@ struct AgentEditor: View {
                     let variable = secretName
                     let value = secretValue
                     Task {
-                        if await settings.saveACPSecret(agent: agent.id, variable: variable, value: value) {
+                        let stored = await settings.saveACPSecret(
+                            agent: agent.id, variable: variable, value: value, for: vaultID)
+                        if stored {
                             secretName = ""
                             secretValue = ""
                         }
@@ -133,6 +137,6 @@ struct AgentEditor: View {
             variables[key] = String(line[line.index(after: equals)...])
         }
         agent.environment = variables
-        settings.updateACPAgent(agent)
+        settings.updateACPAgent(agent, for: vaultID)
     }
 }
