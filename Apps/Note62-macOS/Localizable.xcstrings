@@ -5881,18 +5881,18 @@
         }
       }
     },
-    "Note62 is in English unless you choose another language.": {
+    "Note62 follows the language of the system when it has it, otherwise it is in English.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Note62 je anglicky, pokud nevybereš jiný jazyk."
+            "value": "Note62 používá jazyk systému, pokud ho má, jinak je anglicky."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Note62 is in English unless you choose another language."
+            "value": "Note62 follows the language of the system when it has it, otherwise it is in English."
           }
         }
       }

@@ -22,10 +22,6 @@ struct Note62App: App {
     @State private var taskNotifications = TaskNotificationSetup.makeService()
     @State private var agentSettings = AgentSetup.makeSettings()
 
-    init() {
-        AppLanguage.applyAtLaunch()
-    }
-
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
             RootView()

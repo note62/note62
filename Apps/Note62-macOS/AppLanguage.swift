@@ -1,9 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// The language of the app (docs/09): English unless the person chose another one in Settings › General. macOS
-/// reads the languages of an app when it starts (`AppleLanguages` of the app's own defaults), so a change shows
-/// after a restart; the first start of the app, which has not chosen yet, restarts once into the default.
+/// The language of the app (docs/09): the language of the system when the app has it (Czech, English), else English
+/// (the development region), unless the person chose one in Settings › General. macOS reads the languages of an app
+/// when it starts (`AppleLanguages` of the app's own defaults), so a choice shows after a restart. "Follow System"
+/// removes `AppleLanguages` of the app.
 enum AppLanguage: String, CaseIterable, Identifiable {
     case english = "en"
     case czech = "cs"
@@ -12,12 +13,10 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let storageKey = "appLanguage"
-    /// Set on the process that the app started to apply the language, so that it does not start itself again.
-    private static let relaunchedKey = "N62_LANGUAGE_RELAUNCHED"
 
-    /// The choice, English when there is none.
+    /// The choice; "Follow System" until the person chooses.
     static var stored: AppLanguage {
-        UserDefaults.standard.string(forKey: storageKey).flatMap(AppLanguage.init) ?? .english
+        UserDefaults.standard.string(forKey: storageKey).flatMap(AppLanguage.init) ?? .system
     }
 
     /// The names of the languages are written in the language itself, so that they can be found from any other.
@@ -42,29 +41,10 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
-    /// At the start: the choice (English by default) is handed to macOS; when this start already runs in another
-    /// language (the first one, on a system in Czech), the app starts itself again, once.
-    static func applyAtLaunch() {
-        let environment = ProcessInfo.processInfo.environment
-        let arguments = CommandLine.arguments
-        // A run with a language on the command line, or a Debug run for automation (`-N62…`), is left alone: it
-        // must not change the settings of the person.
-        guard !arguments.contains("-AppleLanguages"), !arguments.contains(where: { $0.hasPrefix("-N62") }) else {
-            return
-        }
-        let wanted = stored
-        apply(wanted)
-        guard wanted != .system, environment[relaunchedKey] == nil,
-            Bundle.main.preferredLocalizations.first != wanted.rawValue
-        else { return }
-        relaunch()
-    }
-
     /// Starts the app again (a second instance) and ends this one.
     static func relaunch() {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
-        configuration.environment = ProcessInfo.processInfo.environment.merging([relaunchedKey: "1"]) { $1 }
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
             DispatchQueue.main.async { NSApp.terminate(nil) }
         }
@@ -99,7 +79,7 @@ struct GeneralSettingsView: View {
                     }
                 }
             } footer: {
-                Text("Note62 is in English unless you choose another language.")
+                Text("Note62 follows the language of the system when it has it, otherwise it is in English.")
                     .foregroundStyle(.secondary)
             }
         }
