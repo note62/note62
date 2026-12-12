@@ -35,7 +35,8 @@ final class Env: @unchecked Sendable {
     /// - Parameter prepare: runs on the copy before the vault is opened and indexed.
     init(
         excluded: [String] = [], ignore: IgnoreRules? = nil, limits: MCPLimits = MCPLimits(),
-        embedder: (any TextEmbedder)? = nil, prepare: (URL) throws -> Void = { _ in }
+        embedder: (any TextEmbedder)? = nil, extractor: (any AttachmentTextExtractor)? = nil,
+        prepare: (URL) throws -> Void = { _ in }
     ) async throws {
         base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
             .appendingPathComponent("mcpkit-\(UUID().uuidString)", isDirectory: true)
@@ -46,8 +47,8 @@ final class Env: @unchecked Sendable {
         vault = try Vault.open(at: root, ignore: ignore)
         index = try VaultIndex.open(vault: vault, directory: base.appendingPathComponent("index", isDirectory: true))
         _ = try await VaultIndexer(vault: vault, index: index).sync()
-        if let embedder {
-            _ = try await IndexEnricher(vault: vault, index: index, embedder: embedder, extractor: nil).run()
+        if embedder != nil || extractor != nil {
+            _ = try await IndexEnricher(vault: vault, index: index, embedder: embedder, extractor: extractor).run()
         }
         configuration = NoteToolsConfiguration(vault: vault, index: index, excludedFolders: excluded)
         configuration.embedder = embedder
@@ -130,5 +131,14 @@ struct TopicEmbedder: TextEmbedder {
         let length = vector.reduce(0) { $0 + $1 * $1 }.squareRoot()
         guard length > 0 else { throw EmbeddingError("no words") }
         return vector.map { $0 / length }
+    }
+}
+
+/// Reads the text of attachments from a table instead of Vision: file name to text.
+struct TableExtractor: AttachmentTextExtractor {
+    var texts: [String: String]
+
+    func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
+        texts[url.lastPathComponent].map { ExtractedText(source: "ocr", text: $0) }
     }
 }

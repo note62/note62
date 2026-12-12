@@ -27,6 +27,10 @@ public func readOnlyNoteTools(_ configuration: NoteToolsConfiguration) -> [MCPTo
 
 // MARK: - search_notes
 
+/// How many ranked notes the semantic mode looks at, however deep the page: fixed, because the order of a fused
+/// ranking changes with the depth, and pages of different depths would not continue each other.
+private let semanticSearchDepth = 1_000
+
 private let modeDescription =
     "'fulltext' (default) needs the words in the note; 'semantic' ranks by meaning as well. "
     + "Semantic search is not available on every host: the call fails with a message when it is not."
@@ -42,7 +46,8 @@ private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: 
             + "uses the full text and the text recognized in images and PDFs the notes use, and works with the "
             + "notes that are indexed so far. Returns path, title and a snippet (with the match in **bold** "
             + "where the words matched); for a semantic match also the 1-based line the part starts on, and the "
-            + "attachment when the text of an image or PDF matched. Locked notes are never searched.",
+            + "attachment when the text of an image or PDF matched. Locked notes are never searched. "
+            + "Semantic mode lists the best 1000 notes at most.",
         inputSchema: objectSchema(
             [
                 "query": ["type": "string", "description": "Words to look for.", "minLength": 1, "maxLength": 500],
@@ -75,16 +80,20 @@ private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: 
 
         // Hidden notes are removed after the query, so read the ranked hits in growing batches until the page (and
         // one more hit, which tells whether a next page exists) is full or the hits are used up. There is no
-        // ceiling: the cursor stays valid however deep the page lies.
+        // ceiling: the cursor stays valid however deep the page lies. The semantic ranking has a fixed depth
+        // instead: its order depends on how many hits are asked for, so a page deeper than that would not
+        // continue the previous one.
         var found: [FoundNote] = []
-        var depth = 200
+        var depth = semantic ? semanticSearchDepth : 200
+        // Text of an attachment in a folder hidden from agents is hidden too, and must not lift the note either.
+        let allowAttachment: @Sendable (String) -> Bool = { !access.isHidden($0) }
         while true {
             try Task.checkCancellation()
             let hits: [FoundNote]
             if semantic {
                 hits = try await configuration.index.hybridSearch(
                     query, embedder: configuration.embedder, mode: .hybrid, limit: depth,
-                    folder: folder.isEmpty ? nil : folder
+                    folder: folder.isEmpty ? nil : folder, allowAttachment: allowAttachment
                 ).map(FoundNote.init)
             } else {
                 hits = try await configuration.index.search(
@@ -92,7 +101,7 @@ private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: 
                 ).map(FoundNote.init)
             }
             found = hits.filter { access.canReveal($0.note.path) }
-            if found.count > paging.offset + paging.limit || hits.count < depth { break }
+            if semantic || found.count > paging.offset + paging.limit || hits.count < depth { break }
             depth *= 4
         }
         let hasMore = found.count > paging.offset + paging.limit

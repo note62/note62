@@ -43,4 +43,27 @@ import VaultKit
             "search_notes", ["query": "zalévat rajčata", "mode": "semantic", "folder": "Projects/Zahrada"])
         #expect(inFolder.paths == ["Projects/Zahrada/Plan.md"])
     }
+
+    @Test func theTextOfAnAttachmentInAnExcludedFolderIsNotFoundOrShown() async throws {
+        func prepare(_ root: URL) throws {
+            let folder = root.appendingPathComponent("Soukromé", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data([0x89, 0x50]).write(to: folder.appendingPathComponent("smlouva.png"))
+            try Data("# Veřejná\n\nPodpis: ![[Soukromé/smlouva.png]]\n".utf8)
+                .write(to: root.appendingPathComponent("Verejna.md"))
+        }
+        let extractor = TableExtractor(texts: ["smlouva.png": "tajnyobsahsmlouvy"])
+        let query: [String: JSONValue] = ["query": "tajnyobsahsmlouvy", "mode": "semantic"]
+        // Control: without the exclusion the note is found through the text of the picture.
+        let open = try await Env(embedder: TopicEmbedder(), extractor: extractor, prepare: prepare)
+        let found = await open.call("search_notes", query)
+        #expect(found.paths.first == "Verejna.md")  // the others are matches by meaning, which the fake always gives
+        #expect(found.items.first?["attachment"]?.stringValue == "Soukromé/smlouva.png")
+        // Excluded: neither the text, nor the path of the attachment, nor the note it would lift.
+        let hidden = try await Env(
+            excluded: ["Soukromé"], embedder: TopicEmbedder(), extractor: extractor, prepare: prepare)
+        let result = await hidden.call("search_notes", query)
+        #expect(result.items.allSatisfy { $0["attachment"] == nil && $0["path"]?.stringValue != "Verejna.md" })
+        #expect(!result.text.contains("smlouva") && !result.text.contains("tajnyobsahsmlouvy"))
+    }
 }
