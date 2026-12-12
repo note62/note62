@@ -37,9 +37,11 @@ extension AgentStepDescriber {
         return finalize(AgentStep(.runCommand, program.map { [.program($0)] } ?? []), inputSafe: textSafe)
     }
 
-    static func recognized(command: String, visibility: AgentStepVisibility, depth: Int = 0) -> AgentStep? {
+    static func recognized(
+        command: String, visibility: AgentStepVisibility, depth: Int = 0, base start: String = ""
+    ) -> AgentStep? {
         guard let parsed = ShellCommand.parse(command), !parsed.isUnsafe else { return nil }
-        var base = ""
+        var base = start
         var steps: [AgentStep] = []
         for item in parsed.commands {
             if item.hasAssignment { return nil }
@@ -59,7 +61,7 @@ extension AgentStepDescriber {
                 // `bash -lc "cat x"`
                 let arguments = Array(item.words.dropFirst())
                 guard depth < 2, arguments.count == 2, isShellFlag(arguments[0]),
-                    let step = recognized(command: arguments[1], visibility: visibility, depth: depth + 1)
+                    let step = recognized(command: arguments[1], visibility: visibility, depth: depth + 1, base: base)
                 else { return nil }
                 steps.append(step)
                 continue

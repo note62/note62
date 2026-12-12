@@ -505,4 +505,25 @@ extension AgentStepTests {
             #expect(!step.showsOutput, "\(paths)")
         }
     }
+
+    @Test func aNestedShellInheritsTheDirectoryOfTheOuterCommand() {
+        let step = command("cd Projects && bash -lc 'cat Plan.md'")
+        #expect(step == AgentStep(.readNote, [.note("Projects/Plan")]))
+        let hidden = command("cd Private && bash -lc 'cat Plan.md'")
+        #expect(hidden.isProtected)
+        #expect(!hidden.showsOutput)
+    }
+
+    @Test func aLongCommandIsNeverClassifiedFromAPartOfIt() {
+        let long = "cat Plan.md " + String(repeating: " ", count: 2100) + "; rm -rf x"
+        let input: JSONValue = .object(["command": .string(long)])
+        #expect(!AgentStepDescriber.isSafeInput(input, visibility: Self.visibility()))
+        #expect(AgentStepDescriber.trimmed(input) == nil)
+        let call = AgentStepCall(
+            kind: .execute, name: nil, title: nil, paths: [], input: AgentStepDescriber.trimmed(input),
+            unsafeInput: true)
+        let step = AgentStepDescriber.describe(call, visibility: Self.visibility())
+        #expect(step.action != .readNote)
+        #expect(!step.showsInput && !step.showsOutput)
+    }
 }

@@ -16,6 +16,33 @@ struct StepCache {
 }
 
 extension AgentPanelModel {
+    /// What the step is in words, and what its detail may show. A step that touches what the agent may not see keeps
+    /// no detail: the line only says so. What a step may show only ever narrows during its life.
+    func refreshedStep(
+        of card: AgentToolCard, known: AgentStep?, wasUnsafe: Bool, visibility: AgentStepVisibility
+    ) -> AgentStep {
+        var step: AgentStep
+        if wasUnsafe, let known {
+            step = known
+        } else {
+            step = AgentStepDescriber.describe(
+                AgentStepCall(
+                    kind: card.kind, name: card.name, title: card.title, paths: card.locations, input: card.rawInput,
+                    unsafeInput: card.rawUnsafe),
+                visibility: visibility)
+        }
+        if let known {
+            if known.isProtected { step = known }
+            step.showsInput = step.showsInput && known.showsInput
+            step.showsOutput = step.showsOutput && known.showsOutput
+        }
+        if card.rawUnsafe {
+            step.showsInput = false
+            step.showsOutput = false
+        }
+        return step
+    }
+
     /// A late update that says the call is still going does not bring back a call the turn left interrupted.
     static func status(after update: ACPToolStatus?, current: AgentToolCard.Status) -> AgentToolCard.Status {
         switch update {

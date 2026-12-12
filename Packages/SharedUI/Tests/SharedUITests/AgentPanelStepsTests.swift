@@ -93,4 +93,26 @@ extension AgentPanelACPTests {
         // Only what the step is described from is kept of the arguments.
         #expect(card.rawInput?["description"] == nil)
     }
+
+    @Test func aStepThatLaterTurnsUnsafeLosesItsDetailAndItsOutput() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "cat Garden.md", kind: "execute", status: "in_progress",
+                    rawInput: ["command": "cat Garden.md"]),
+                .toolCall(
+                    id: "t1", title: "cat Garden.md", kind: "execute", status: "in_progress",
+                    rawInput: ["command": "cat Garden.md Personal/Diary.md"]),
+                .toolUpdate(id: "t1", status: "completed", text: "1 Dear diary"),
+            ]
+        ])
+        defer { finish(setup) }
+        setup.settings.addExcludedFolder("Personal")
+        #expect(await ask(setup, "Read it"))
+        let item = try #require(rows(setup.panel).first?.items.first)
+        #expect(item.input == nil && item.output == nil)
+        let card = try #require(
+            setup.panel.entries.compactMap { if case .toolCall(let card) = $0.kind { card } else { nil } }.first)
+        #expect(card.detail == nil && card.input == nil && card.rawInput == nil)
+    }
 }

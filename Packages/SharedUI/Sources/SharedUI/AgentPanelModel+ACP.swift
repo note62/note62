@@ -433,25 +433,16 @@ extension AgentPanelModel {
             card.locations = locations.map(\.path)
         }
         let visibility = stepVisibility()
+        let known = card.step
+        let wasUnsafe = card.rawUnsafe
         if let input = call.rawInput {
             // What the arguments hold beyond what the line needs (the text of a note that is written) is not kept.
             card.rawUnsafe = card.rawUnsafe || !AgentStepDescriber.isSafeInput(input, visibility: visibility)
             card.rawInput = AgentStepDescriber.trimmed(input)
         }
-        // What the step is in words, and what its detail may show. A step that touches what the agent may not see
-        // keeps no detail: the line only says so. Such a step is described once; its arguments are not kept.
-        let step: AgentStep
-        if card.rawUnsafe, let known = card.step {
-            step = known
-        } else {
-            step = AgentStepDescriber.describe(
-                AgentStepCall(
-                    kind: card.kind, name: card.name, title: card.title, paths: card.locations, input: card.rawInput,
-                    unsafeInput: card.rawUnsafe),
-                visibility: visibility)
-        }
+        let step = refreshedStep(of: card, known: known, wasUnsafe: wasUnsafe, visibility: visibility)
         card.step = step
-        if card.rawUnsafe { card.rawInput = nil }
+        if card.rawUnsafe || step.isProtected { card.rawInput = nil }
         card.input = step.showsInput ? Self.inputDetail(of: card, root: vault.rootURL) : nil
         if !step.showsOutput {
             card.detail = nil

@@ -268,6 +268,8 @@ enum AgentStepDescriber {
             switch value {
             case .string(let text):
                 if text.count > textLimit { return false }
+                // A string the step could not keep whole is not classified from a part of it.
+                if text.count > keptLimit { return false }
                 if ["command", "cmd"].contains(key) { return true }
                 if queryKeys.contains(key) { return !namesProtected(text, visibility: visibility) }
                 if pathKeys.contains(key) {
@@ -289,6 +291,9 @@ enum AgentStepDescriber {
 
     /// The arguments a step is described from, shortened: the rest of the input (the text of a note that is written)
     /// is not kept.
+    /// The longest string of the arguments that is kept; a longer one is dropped, never cut.
+    static let keptLimit = 2000
+
     static func trimmed(_ input: JSONValue?) -> JSONValue? {
         let keys: Set<String> = [
             "command", "cmd", "file_path", "filePath", "path", "notebook_path", "source", "from", "pattern", "query",
@@ -296,7 +301,7 @@ enum AgentStepDescriber {
         ]
         func cut(_ value: JSONValue) -> JSONValue? {
             switch value {
-            case .string(let text): .string(String(text.prefix(2000)))
+            case .string(let text): text.count > keptLimit ? nil : .string(text)
             case .array(let items): .array(items.prefix(40).compactMap(cut))
             default: nil
             }
