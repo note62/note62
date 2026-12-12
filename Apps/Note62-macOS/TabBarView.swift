@@ -61,9 +61,9 @@ struct TabBarView: View {
                     }
                     .frame(height: WindowChrome.barHeight)
                     .scrollClipDisabled()
-                        .onAppear { reveal(in: proxy) }
-                        .onChange(of: session.activeTabID) { reveal(in: proxy) }
-                        .onChange(of: session.tabs.count) { reveal(in: proxy) }
+                    .onAppear { reveal(in: proxy) }
+                    .onChange(of: session.activeTabID) { reveal(in: proxy) }
+                    .onChange(of: session.tabs.count) { reveal(in: proxy) }
                 }
             }
             HStack(spacing: 0) {
