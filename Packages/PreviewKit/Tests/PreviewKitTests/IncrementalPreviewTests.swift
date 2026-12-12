@@ -6,7 +6,7 @@ import WebKit
 
 /// Incremental rendering, theme and diagrams in a real `WKWebView` (macOS and iOS Simulator).
 @MainActor
-@Suite(.serialized) struct IncrementalPreviewTests {
+@Suite(.serialized, .timeLimit(.minutes(3))) struct IncrementalPreviewTests {
     // MARK: incremental rendering
 
     private let prose: String = {
