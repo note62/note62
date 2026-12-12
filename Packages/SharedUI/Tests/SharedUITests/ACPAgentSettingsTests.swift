@@ -25,7 +25,7 @@ import Testing
         #expect(model.settings.acpAgents.map(\.id) == ACPAgentCommand.presets.map(\.id))
         // The command is a name for the PATH of the login shell, never a path of this machine.
         #expect(model.settings.acpAgents.allSatisfy { !$0.executable.contains("/") })
-        #expect(model.acpAgent("claude-code")?.executable == "claude-code-acp")
+        #expect(model.acpAgent("claude-code")?.executable == "claude-agent-acp")
     }
 
     @Test func aPresetAddedTwiceGetsAnotherID() {

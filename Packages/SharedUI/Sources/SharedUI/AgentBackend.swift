@@ -12,7 +12,10 @@ public enum AgentBackend: Equatable, Hashable, Sendable {
 
     /// What a new window starts with: the default agent of the settings, or the provider of the settings (the API, or the device model) when it is gone.
     static func initial(_ settings: AgentSettings) -> AgentBackend {
-        if let id = settings.defaultAgentID, settings.acpAgents.contains(where: { $0.id == id }) { return .acp(id) }
+        let chosen = settings.defaultAgentID.flatMap { id in
+            settings.acpAgents.contains { $0.id == id } && settings.isAgentEnabled(AgentChoiceKey.acp(id)) ? id : nil
+        }
+        if let chosen { return .acp(chosen) }
         return settings.provider == .appleOnDevice ? .onDevice : .api
     }
 }

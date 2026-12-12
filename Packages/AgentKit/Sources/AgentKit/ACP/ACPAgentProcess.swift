@@ -24,7 +24,7 @@ public struct ACPAgentCommand: Sendable, Equatable, Hashable, Codable, Identifia
     /// The presets of docs/08. The commands are **not verified** against the current releases of the agents (the
     /// packages and flags change fast), so the user can edit them and the application must not rely on them.
     public static let presets: [ACPAgentCommand] = [
-        ACPAgentCommand(id: "claude-code", name: "Claude Code", executable: "claude-code-acp"),
+        ACPAgentCommand(id: "claude-code", name: "Claude Code", executable: "claude-agent-acp"),
         ACPAgentCommand(id: "codex", name: "Codex", executable: "codex-acp"),
         ACPAgentCommand(id: "gemini", name: "Gemini CLI", executable: "gemini", arguments: ["--experimental-acp"]),
         ACPAgentCommand(id: "copilot", name: "GitHub Copilot CLI", executable: "copilot", arguments: ["--acp"]),

@@ -403,6 +403,8 @@ private struct EntryView: View {
         case .refusal: String(localized: "The model did not answer this request.")
         case .foldersChanged:
             String(localized: "The excluded folders changed, so a new conversation started.")
+        case .permissionChanged:
+            String(localized: "The permission level changed, so a new conversation started.")
         case .noteNotSaved:
             String(localized: "The open note could not be saved, so the message was not sent.")
         case .turnLimit: String(localized: "The agent stopped at its limit of requests in one turn.")
