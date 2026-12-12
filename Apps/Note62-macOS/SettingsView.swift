@@ -22,6 +22,7 @@ struct SettingsView: View {
         TabItem(id: SettingsTab.general, title: "General", symbol: "gearshape"),
         TabItem(id: SettingsTab.appearance, title: "Appearance", symbol: "paintpalette"),
         TabItem(id: SettingsTab.editor, title: "Editor", symbol: "text.alignleft"),
+        TabItem(id: SettingsTab.vault, title: "Vault", symbol: "folder"),
         TabItem(id: SettingsTab.sync, title: "Synchronization", symbol: "arrow.triangle.2.circlepath"),
         TabItem(id: SettingsTab.tasks, title: "Tasks", symbol: "checklist"),
         TabItem(id: SettingsTab.agent, title: "Agent", symbol: "sparkles"),
@@ -68,6 +69,7 @@ struct SettingsView: View {
         switch tab {
         case SettingsTab.appearance: AppearanceSettingsView()
         case SettingsTab.editor: EditorSettingsView()
+        case SettingsTab.vault: VaultSettingsView()
         case SettingsTab.sync: SyncSettingsView()
         case SettingsTab.tasks: TaskSettingsView()
         case SettingsTab.agent: AgentSettingsView()

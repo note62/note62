@@ -142,6 +142,7 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | Vzhled | téma pro světlý a tmavý režim, akcent, volby tématu, editor témat, CSS úryvky pro náhled |
 | Editor | písmo, velikost, šířka řádku, čísla řádků (Mac: přepínač v Nastavení › Editor, ve výchozím stavu zapnuto, uložené v `editorLineNumbers`), zalamování, párování znaků, pravopis |
 | Vault | denní poznámky, šablony, přílohy (umístění, HEIC, EXIF), vyloučené složky |
+| Vault (Mac) | role složek: výběr složky nejvyšší úrovně pro Inbox, Projekty, Oblasti, Zdroje, Archiv (nebo „Žádná“) a tlačítko „Vytvořit strukturu PARA“ s názvy podle jazyka aplikace; role se týká vaultu otevřeného v okně, které bylo aktivní naposled. Dialog „New Vault…“ má zaškrtávátko „Vytvořit strukturu PARA“ (výchozí vypnuto) |
 | Zamčené poznámky | heslo, Face ID / Touch ID, automatické zamknutí, klíč pro obnovení |
 | Hledání a AI | sémantické hledání, OCR, přepis hlasových poznámek, AI v zařízení |
 | Úkoly | přepínač notifikací, výchozí čas notifikací, notifikace bez času, délka odložení, Připomínky a Kalendář (Mac: pane Úkoly, zatím bez Připomínek a Kalendáře) |
@@ -266,6 +267,7 @@ Pohled ([18](18-pohledy.md)) se otevře ve vlastní kartě (název, ikona; stejn
 - **Tabulka:** buňka vlastnosti se upravuje na místě (Return nebo ztráta fokusu zapíše hodnotu do frontmatteru, hodnota jiného typu než sloupec se nepřijme); vestavěné sloupce kromě `created` jsou jen ke čtení, název otevře poznámku.
 - **Kanban:** karty se přetahují mezi sloupci, přetažení změní stav, tag nebo hodnotu vlastnosti v souboru. Sloupec nad limitem (`wip`) je červený.
 - **Kalendář:** měsíc v celých týdnech (pondělí první), úkoly „Bez termínu“ vpravo. Přetažení úkolu na den přepíše `@datum`, tečka u dne otevře denní poznámku. Budoucí výskyty opakovaného úkolu se přesunout nedají.
+- **Úkoly podle oblastí (Mac, #148):** záhlaví pohledu úkolů má volbu „Seskupit podle“ (Nic / Složka / Oblast / Projekt), pamatuje se pro každý druh pohledu (`taskGrouping.<pohled>` v `UserDefaults`); skupiny jsou sekce jako „Po termínu“, skupina „Bez oblasti“ (u složky „Mimo složky“) je poslední. Levý panel Úkoly má řádek „Podle oblastí“ (všechny otevřené a rozpracované úkoly, výchozí seskupení podle oblastí, projekty jako odsazené podsekce). `task_area` se čte z frontmatteru v indexu (`VaultSession.taskAreaProperties`). Oblast z `task_area`, které neodpovídá žádná složka, má v nadpisu „(bez složky)". Při seskupení se pohled Dnes nedělí na Po termínu a Dnes, počty v záhlaví zůstávají.
 - Chyba zápisu (změněná poznámka, neplatný YAML) se ukáže v pruhu pod záhlavím a nic se nezapíše.
 - Zatím chybí: blok ` ```view ` v náhledu (issue #64), pohled jako karta (přepínání karet je zatím jen poznámek), hromadná úprava výběru řádků, nová poznámka z tabulky, EventKit.
 

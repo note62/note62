@@ -21,6 +21,7 @@ struct TaskViewsSection: View {
                 row("Upcoming", .upcoming, count: counts.upcoming, tint: chrome.muted)
                 row("No Date", .noDate, count: nil, tint: chrome.muted)
                 row("Done", .done, count: nil, tint: chrome.muted)
+                row("By Area", .byArea, count: nil, tint: chrome.muted)
                 chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
                 fixedRow("Kanban", .taskBoard, symbol: "rectangle.split.3x1")
                 fixedRow("Calendar", .calendar, symbol: "calendar")
