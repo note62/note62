@@ -2,7 +2,7 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// Settings of the password protected notes of the vault opened last (docs/16): when the notes lock again after
+/// Settings of the password protected notes of the vault of the window the user was in last (docs/16): when the notes lock again after
 /// inactivity, and the recovery key.
 struct SecuritySettingsView: View {
     @Environment(ActiveSync.self) private var active
