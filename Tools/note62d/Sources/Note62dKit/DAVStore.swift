@@ -268,10 +268,9 @@ final class DAVStore: Sendable {
             var result: [Entry] = []
             // What `lookup` refuses is not listed: the name of the extensions at the root, the temporary files and
             // the hidden folders.
-            for name in names.sorted()
-            where !name.hasPrefix(Self.temporaryPrefix) && !(parts.isEmpty && name == Self.reservedName)
-                && !isHidden(parts + [name])
-            {
+            for name in names.sorted() {
+                if name.hasPrefix(Self.temporaryPrefix) || (parts.isEmpty && name == Self.reservedName) { continue }
+                if isHidden(parts + [name]) { continue }
                 let child = url.appendingPathComponent(name)
                 if let entry = try attributes(child, path: (parts + [name]).joined(separator: "/")) {
                     result.append(entry)
@@ -489,17 +488,21 @@ final class DAVStore: Sendable {
                 if containsHidden(to) { throw Failure.forbidden }
                 try replaceFolder(source: sourceURL, destination: destinationURL, path: to)
             } else {
-                try moveItem(sourceURL, destinationURL)
-                // `rename` between two links of one inode does nothing: the source would stay. A move leaves one.
-                if let a = fileID(sourceURL), a == fileID(destinationURL) {
-                    do {
-                        try FileManager.default.removeItem(at: sourceURL)
-                    } catch {
-                        throw Failure.io("move")
-                    }
-                }
+                try moveFile(sourceURL, destinationURL)
             }
             return false
+        }
+    }
+
+    /// Moves a file over another. `rename` between two links of one inode does nothing and the source would stay;
+    /// a move leaves one name, so the source is removed then.
+    private func moveFile(_ from: URL, _ to: URL) throws {
+        try moveItem(from, to)
+        guard let id = fileID(from), id == fileID(to) else { return }
+        do {
+            try FileManager.default.removeItem(at: from)
+        } catch {
+            throw Failure.io("move")
         }
     }
 
