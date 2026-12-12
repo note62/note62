@@ -289,6 +289,32 @@ private func titles(_ panel: ViewPanelModel) -> [String] {
         #expect(panel.definition.limit == 3)
     }
 
+    @Test func choosingTheGroupingOfTheBoardItHasKeepsItsLanes() async throws {
+        let (byState, _) = try await editor("type: kanban\nitems: tasks\nby: state\nlanes: [cancelled, open]")
+        let stateText = byState.text
+        #expect(await byState.setLaneGrouping(.state))
+        #expect(byState.text == stateText)
+        // A grouping by tag with lanes written by hand: choosing Tag again does not make them from the cards.
+        let (byTag, _) = try await editor("type: kanban\nitems: tasks\nby: tag\nlanes: [zzz, yyy]")
+        let tagText = byTag.text
+        #expect(await byTag.setLaneGrouping(.tag))
+        #expect(byTag.text == tagText)
+        // Another grouping does change it.
+        #expect(await byTag.setLaneGrouping(.state))
+        #expect(byTag.text != tagText)
+    }
+
+    @Test func choosingTheOperatorAFilterHasChangesNothing() async throws {
+        let (model, _) = try await editor("type: table\nfilter: status = active")
+        let text = model.text
+        let current = try #require(model.editableDefinition?.filters.first?.condition.filterOperator)
+        #expect(await model.setFilterOperator(at: 0, to: current))
+        #expect(model.text == text)
+        #expect(await model.setFilterOperator(at: 0, to: .isNotEmpty))
+        #expect(model.text != text)
+        #expect(!(await model.setFilterOperator(at: 5, to: .isEmpty)))
+    }
+
     @Test func aBoardWithoutTagsCannotBeGroupedByTagAndSaysSo() async throws {
         let (model, _) = try await editor("type: kanban\nitems: tasks\nby: state")
         let text = model.text
