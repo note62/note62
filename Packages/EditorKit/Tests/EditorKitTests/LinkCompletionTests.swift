@@ -190,6 +190,22 @@ import Testing
         #expect(asked.count == 1)
     }
 
+    @Test func aTypedRecurrenceIsNotOfferedALongerOne() throws {
+        for text in ["- [ ] a every mon", "- [ ] a every week", "- [ ] a every 2 weeks"] {
+            let session = EditorSession(text: text)
+            let buffer = StringBuffer()
+            session.attach(buffer)
+            defer { withExtendedLifetime(buffer) {} }
+            // `every mon` is a valid recurrence: Return must not turn it into `month`.
+            #expect(session.suggestions(at: text.utf16.count) == nil, "\(text)")
+        }
+        let partial = EditorSession(text: "- [ ] a every mo")
+        let buffer = StringBuffer()
+        partial.attach(buffer)
+        defer { withExtendedLifetime(buffer) {} }
+        #expect(partial.suggestions(at: 16) != nil)
+    }
+
     @Test func noSuggestionsHidesTheList() {
         let session = EditorSession(text: "[[Zz]]")
         let buffer = StringBuffer()
