@@ -28,6 +28,7 @@ Tento adresář je podrobný návrh aplikace.
 | [18 – Pohledy](18-pohledy.md) | Tabulka podle frontmatteru, kanban, kalendář úkolů |
 | [19 – Nápady do budoucna](19-napady.md) | Mimo realizaci: sdílený vault, import, zálohy, publikace |
 | [20 – Plán vývoje](20-plan-vyvoje.md) | Role, průběh úkolu, paralelizace, review a merge, backlog |
+| [21 – Ověření před zkušebním provozem](21-overeni-pred-zkusebnim-provozem.md) | Scénáře bezpečnosti dat, zamčené poznámky, měření výkonu na vaultu 5 000 a 20 000 poznámek, jak měření opakovat |
 
 ## Rozhodnuto
 
