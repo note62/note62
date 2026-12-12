@@ -31,6 +31,8 @@ struct NoteDetailView: View {
         // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a
         // closed tab, an attachment shown instead of the note).
         .onChange(of: previewIsHidden, initial: true) { if previewIsHidden { host.clear() } }
+        // The column fills the space under the top bar and the tabs start at its top edge, whatever the content is.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var previewIsHidden: Bool {
@@ -75,7 +77,9 @@ struct NoteDetailView: View {
                 ContentUnavailableView(
                     "No note selected",
                     systemImage: "doc.text",
-                    description: Text("Pick a note in the sidebar."))
+                    description: Text("Pick a note in the sidebar or press ⌘N to create a new one.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .locked(let path):
