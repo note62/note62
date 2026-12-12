@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 
 @testable import PreviewKit
 
@@ -36,6 +37,7 @@ import Testing
         func kind(_ url: String) -> String {
             switch PreviewSchemeHandler.resolve(url: URL(string: url)!, appRoot: app, vaultRoot: vault) {
             case .file: return "file"
+            case .protected: return "protected"
             case .forbidden: return "forbidden"
             case .notFound: return "notFound"
             }
@@ -57,6 +59,31 @@ import Testing
             PreviewSchemeHandler.resolve(
                 url: URL(string: "https://example.com/a.md")!, appRoot: fixture.app, vaultRoot: fixture.vault)
                 == .notFound)
+    }
+
+    @Test func anAttachmentOfAProtectedNoteIsServedFromItsEncryptedTwin() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let fm = FileManager.default
+        try fm.createDirectory(at: fixture.vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+        for name in ["attachments/pic.png.n62lock", "Secret.md.n62lock", "attachments/plain.png", "attachments/plain.png.n62lock"] {
+            try "x".write(to: fixture.vault.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        try fm.createSymbolicLink(
+            at: fixture.vault.appendingPathComponent("attachments/evil.png.n62lock"),
+            withDestinationURL: fixture.root.appendingPathComponent("secret.txt"))
+        #expect(
+            PreviewSchemeHandler.resolve(
+                url: URL(string: "note62://vault/attachments/pic.png")!, appRoot: fixture.app, vaultRoot: fixture.vault)
+                == .protected("attachments/pic.png.n62lock"))
+        // The plain file wins when both exist, and the cipher text itself is never served.
+        #expect(fixture.kind("note62://vault/attachments/plain.png") == "file")
+        #expect(fixture.kind("note62://vault/attachments/pic.png.n62lock") == "forbidden")
+        // A protected note is not shown by transclusion, a link that leaves the vault or a link is not followed.
+        #expect(fixture.kind("note62://vault/Secret.md") == "notFound")
+        #expect(fixture.kind("note62://vault/attachments/evil.png") == "notFound")
+        #expect(fixture.kind("note62://vault/attachments/missing.png") == "notFound")
+        #expect(fixture.kind("note62://app/attachments/pic.png") == "notFound")
     }
 
     @Test func traversalIsForbidden() throws {
@@ -151,5 +178,120 @@ import Testing
         #expect(
             PreviewController.allowsNavigation(
                 to: URL(string: "note62://vault/a.pdf"), current: app, isMainFrame: false))  // PDF in a sub-frame
+    }
+}
+
+/// A scheme task that records what the handler answered.
+private final class RecordingTask: NSObject, WKURLSchemeTask, @unchecked Sendable {
+    let request: URLRequest
+    private(set) var response: HTTPURLResponse?
+    private(set) var body = Data()
+    private(set) var finished = false
+    private(set) var failed = false
+
+    init(url: String) {
+        request = URLRequest(url: URL(string: url)!)
+    }
+
+    func didReceive(_ response: URLResponse) { self.response = response as? HTTPURLResponse }
+    func didReceive(_ data: Data) { body.append(data) }
+    func didFinish() { finished = true }
+    func didFailWithError(_ error: any Error) { failed = true }
+}
+
+/// Answers of the scheme handler for a protected attachment (decrypted in memory, placeholder while locked).
+@MainActor
+@Suite struct ProtectedAttachmentSchemeTests {
+    private func handler(loader: ProtectedResourceLoader?) throws -> (PreviewSchemeHandler, URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("previewkit-\(UUID().uuidString)")
+        let vault = root.appendingPathComponent("vault")
+        try FileManager.default.createDirectory(
+            at: vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+        try Data("cipher".utf8).write(to: vault.appendingPathComponent("attachments/pic.png.n62lock"))
+        let handler = PreviewSchemeHandler(appRoot: root, vaultRoot: vault)
+        handler.protectedResourceLoader = loader
+        return (handler, root)
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
+        for _ in 0..<500 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
+    @Test func theDecryptedBytesAreSentWithTheTypeOfThePlainFileAndNoCache() async throws {
+        let serving: ProtectedResourceLoader = { path in
+            path == "attachments/pic.png.n62lock" ? .data(Data("PNG!".utf8)) : .failed
+        }
+        let (handler, root) = try handler(loader: serving)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let task = RecordingTask(url: "note62://vault/attachments/pic.png")
+        handler.webView(WKWebView(), start: task)
+        #expect(await waitUntil { task.finished })
+        #expect(task.response?.statusCode == 200 && task.body == Data("PNG!".utf8))
+        #expect(task.response?.value(forHTTPHeaderField: "Content-Type") == "image/png")
+        #expect(task.response?.value(forHTTPHeaderField: "Cache-Control") == "no-store")
+        #expect(task.response?.value(forHTTPHeaderField: "Content-Security-Policy")?.contains("sandbox") == true)
+    }
+
+    @Test func aLockedSessionGetsAPlaceholderNotAnError() async throws {
+        let locked: ProtectedResourceLoader = { _ in .locked }
+        let (handler, root) = try handler(loader: locked)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let task = RecordingTask(url: "note62://vault/attachments/pic.png")
+        handler.webView(WKWebView(), start: task)
+        #expect(await waitUntil { task.finished })
+        #expect(task.response?.statusCode == 200)
+        #expect(task.response?.value(forHTTPHeaderField: "Content-Type") == "image/svg+xml")
+        #expect(task.body == PreviewSchemeHandler.lockedPlaceholder)
+        #expect(!String(decoding: task.body, as: UTF8.self).contains("cipher"))
+    }
+
+    @Test func aFailedOrMissingLoaderIsNotFound() async throws {
+        let failing: ProtectedResourceLoader = { _ in .failed }
+        let loaders: [ProtectedResourceLoader?] = [nil, failing]
+        for loader in loaders {
+            let (handler, root) = try handler(loader: loader)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let task = RecordingTask(url: "note62://vault/attachments/pic.png")
+            handler.webView(WKWebView(), start: task)
+            #expect(await waitUntil { task.finished })
+            #expect(task.response?.statusCode == 404)
+            #expect(!task.body.starts(with: Data("cipher".utf8)))
+        }
+    }
+
+    @Test func aRequestWebKitStoppedIsNotAnswered() async throws {
+        let gate = Gate()
+        let waiting: ProtectedResourceLoader = { _ in
+            await gate.wait()
+            return .data(Data("PNG!".utf8))
+        }
+        let (handler, root) = try handler(loader: waiting)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let task = RecordingTask(url: "note62://vault/attachments/pic.png")
+        handler.webView(WKWebView(), start: task)
+        handler.webView(WKWebView(), stop: task)
+        await gate.open()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(task.response == nil && !task.finished && !task.failed)
+    }
+}
+
+private actor Gate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        waiters.forEach { $0.resume() }
+        waiters = []
     }
 }
