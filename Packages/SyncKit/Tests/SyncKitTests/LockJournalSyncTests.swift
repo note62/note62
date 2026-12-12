@@ -474,22 +474,23 @@ import VaultKit
 extension LockJournalSyncTests {
     @Test func theChangeTokenStaysWhereItIsWhenARecordCannotBeDownloaded() async throws {
         let hooks = AdapterHooks()
-        let refusing = JournalReadRefusingAdapter(base: InMemorySyncAdapter(server: server, hooks: hooks))
+        let refusing = JournalReadRefusingAdapter(
+            base: InMemorySyncAdapter(server: server, capabilities: [.conditionalWrite, .changeToken], hooks: hooks))
         let mac = TestDevice("Mac", clock: clock, adapter: refusing, hooks: hooks, lock: support("mac"))
         await mac.local.put("a.md", "one\n")
+        try await mac.sync()
+        try await mac.sync()
+        let before = await mac.storage.state?.remoteToken
+        #expect(before != nil)
+        // A record of another device appears; it cannot be downloaded.
         let entry = try record("a.md", "a.md.n62lock", by: "phone")
         await server.put(entry.path, entry.data)
+        await server.put("b.md", "other\n")
 
         let report = try await mac.sync()
-        #expect(report.failed.isEmpty && report.uploaded == ["a.md"])
-        #expect(!report.lockJournalFailures.isEmpty)
-        let token = await mac.engine.remoteToken
-        #expect(token == nil, "the record would not be listed again")
-        // Without the failure the token moves.
-        let other = device("Other")
-        try await other.sync()
-        let moved = await other.engine.remoteToken
-        #expect(moved != nil)
+        #expect(report.failed.isEmpty && !report.lockJournalFailures.isEmpty)
+        let after = await mac.storage.state?.remoteToken
+        #expect(after == before, "the record would not be listed again")
     }
 
     @Test func anEditMadeWhileTheOtherDeviceIsStillLockingIsNeverUploadedReadable() async throws {
