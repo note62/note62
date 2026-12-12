@@ -117,7 +117,8 @@ import Testing
 
     @Test func aLaneOfTheDestinationBoardIsValidatedAgainstThatBoard() async throws {
         let board = try await board(projects, TestVault())
-        let edit = try board.edit(movingCard: "Projects/Kolo.md", toLane: "review", destinationLaneIDs: ["review", nil])
+        let edit = try board.edit(
+            movingCard: "Projects/Kolo.md", toLane: "review", destinationLaneIDs: ["review", nil])
         #expect(
             edit
                 == .setProperty(

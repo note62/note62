@@ -74,8 +74,11 @@ enum NoteChunker {
                 var offset = 0
                 for piece in split(block.text) {
                     if !current.isEmpty && current.count + 1 + piece.count > maxCharacters { emit() }
-                    if current.isEmpty { currentLine = block.starts.last { $0.offset <= offset }?.line ?? 0 }
-                    else { current += "\n" }
+                    if current.isEmpty {
+                        currentLine = block.starts.last { $0.offset <= offset }?.line ?? 0
+                    } else {
+                        current += "\n"
+                    }
                     current += piece
                     offset += piece.count + 1
                 }

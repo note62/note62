@@ -503,8 +503,8 @@ struct BreadcrumbView: View {
                         sidebarSection = .files
                         session.revealFolder(crumb.path)
                     }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(chrome.muted)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(chrome.muted)
                 }
             }
         }
