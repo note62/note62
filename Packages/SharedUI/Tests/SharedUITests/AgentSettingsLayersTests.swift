@@ -157,4 +157,69 @@ import Testing
         let settings = try JSONDecoder().decode(AgentSettings.self, from: Data(#"{"permission":"root"}"#.utf8))
         #expect(settings.permission == .write)
     }
+
+    @Test func theAgentListProviderModelsAndOllamaFollowTheScopeOfTheVault() async throws {
+        let model = model()
+        let vault = UUID()
+        let preset = ACPAgentCommand.presets[0]
+        model.addACPAgent(preset: preset)
+        model.setUsesOwnSettings(true, for: vault)
+
+        // The vault starts with a copy of the global list; a duplicate preset gets a new ID there only.
+        #expect(model.addACPAgent(preset: preset, for: vault) == "\(preset.id)-2")
+        model.setDefaultAgent("\(preset.id)-2", for: vault)
+        #expect(model.settings(for: vault).defaultAgentID == "\(preset.id)-2")
+        #expect(model.settings.defaultAgentID == nil)
+        #expect(model.settings.acpAgents.map(\.id) == [preset.id])
+
+        var agent = try #require(model.acpAgent("\(preset.id)-2", for: vault))
+        agent.executable = "mine"
+        model.updateACPAgent(agent, for: vault)
+        #expect(model.acpAgent("\(preset.id)-2", for: vault)?.executable == "mine")
+        #expect(model.acpAgent("\(preset.id)-2") == nil)
+
+        await model.removeACPAgent("\(preset.id)-2", for: vault)
+        #expect(model.settings(for: vault).acpAgents.map(\.id) == [preset.id])
+        #expect(model.settings(for: vault).defaultAgentID == nil)
+
+        model.setModel("gpt-x", for: .openAI, vault: vault)
+        model.setModel("claude-x", for: .anthropic, vault: vault)
+        #expect(model.model(for: .openAI, vault: vault) == "gpt-x")
+        #expect(model.model(for: .openAI) == ProviderKind.openAI.defaultModel)
+        #expect(model.model(for: .anthropic) != "claude-x")
+
+        #expect(model.setOllamaURL("http://localhost:1234", vault: vault))
+        #expect(!model.setOllamaURL("http://example.com", vault: vault))
+        #expect(model.ollamaURL(vault: vault).absoluteString == "http://localhost:1234")
+        #expect(model.ollamaURL == ProviderKind.ollama.defaultBaseURL)
+        // Without settings of its own the vault edits the global ones.
+        model.setModel("gpt-y", for: .openAI, vault: UUID())
+        #expect(model.model(for: .openAI) == "gpt-y")
+    }
+
+    @Test func theSecretsOfAnAgentStayWhileAnotherScopeStillHasIt() async throws {
+        let model = model()
+        let vault = UUID()
+        let id = model.addACPAgent(preset: ACPAgentCommand.presets[0])
+        #expect(await model.saveACPSecret(agent: id, variable: "KEY", value: "secret"))
+        model.setUsesOwnSettings(true, for: vault)
+
+        // The vault has a copy of the agent: removing the global one keeps the secret.
+        await model.removeACPAgent(id)
+        #expect(model.acpAgent(id, for: vault)?.secretVariables == ["KEY"])
+        #expect(model.hasACPSecret(agent: id, variable: "KEY"))
+
+        // Removing the last copy removes it.
+        await model.removeACPAgent(id, for: vault)
+        #expect(!model.hasACPSecret(agent: id, variable: "KEY"))
+    }
+
+    @Test func agentsMadeInDifferentScopesNeverShareAnID() {
+        let model = model()
+        let vault = UUID()
+        model.setUsesOwnSettings(true, for: vault)
+        let own = model.addACPAgent(named: "Mine", for: vault)
+        let global = model.addACPAgent(named: "Other")
+        #expect(own != global)
+    }
 }

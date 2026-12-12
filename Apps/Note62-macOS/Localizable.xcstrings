@@ -161,6 +161,22 @@
         }
       }
     },
+    "%lld / %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld / %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld / %lld"
+          }
+        }
+      }
+    },
     "%lld conflicts": {
       "localizations": {
         "cs": {
@@ -633,6 +649,22 @@
         }
       }
     },
+    "A change applies at once.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna platí hned."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A change applies at once."
+          }
+        }
+      }
+    },
     "A folder cannot be moved into itself.": {
       "localizations": {
         "cs": {
@@ -693,6 +725,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "A link in “%@” could not be rewritten."
+          }
+        }
+      }
+    },
+    "A new conversation starts with the agent chosen with the radio button; the panel can switch between the agents that are on. An agent program runs on this Mac with your rights, and Note62 shows the changes it makes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová konverzace začne s agentem vybraným přepínačem; panel může přepínat mezi zapnutými agenty. Program agenta běží na tomto Macu s tvými právy a Note62 ukazuje změny, které provede."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new conversation starts with the agent chosen with the radio button; the panel can switch between the agents that are on. An agent program runs on this Mac with your rights, and Note62 shows the changes it makes."
           }
         }
       }
@@ -841,6 +889,22 @@
         }
       }
     },
+    "Add Command": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat příkaz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Command"
+          }
+        }
+      }
+    },
     "Add Property": {
       "localizations": {
         "cs": {
@@ -869,6 +933,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "After this time without activity the key leaves the memory and protected notes are hidden."
+          }
+        }
+      }
+    },
+    "Agent in the Panel": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent v panelu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent in the Panel"
           }
         }
       }
@@ -1689,6 +1769,22 @@
         }
       }
     },
+    "Basic Instructions": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Základní pokyny"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basic Instructions"
+          }
+        }
+      }
+    },
     "Bucket": {
       "localizations": {
         "cs": {
@@ -2153,6 +2249,22 @@
         }
       }
     },
+    "Claude Code through its ACP adapter (claude-code-acp or claude-agent-acp).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code přes ACP adaptér (claude-code-acp nebo claude-agent-acp)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code through its ACP adapter (claude-code-acp or claude-agent-acp)."
+          }
+        }
+      }
+    },
     "Claude Desktop": {
       "localizations": {
         "cs": {
@@ -2357,6 +2469,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close tab (⌘W)"
+          }
+        }
+      }
+    },
+    "Codex may run commands without asking. Use it only in a vault you trust.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex může spouštět příkazy bez ptaní. Používej ho jen ve vaultu, kterému důvěřuješ."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex may run commands without asking. Use it only in a vault you trust."
+          }
+        }
+      }
+    },
+    "Codex through its ACP adapter (codex-acp).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex přes ACP adaptér (codex-acp)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex through its ACP adapter (codex-acp)."
           }
         }
       }
@@ -2745,6 +2889,22 @@
         }
       }
     },
+    "Custom": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastní"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        }
+      }
+    },
     "Custom Themes": {
       "localizations": {
         "cs": {
@@ -3077,6 +3237,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Downloaded"
+          }
+        }
+      }
+    },
+    "Drafts": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koncepty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts"
           }
         }
       }
@@ -3801,6 +3977,22 @@
         }
       }
     },
+    "Found": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nalezeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found"
+          }
+        }
+      }
+    },
     "General": {
       "localizations": {
         "cs": {
@@ -4277,6 +4469,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep My Version"
+          }
+        }
+      }
+    },
+    "Key in the Keychain": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč v Klíčence"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key in the Keychain"
           }
         }
       }
@@ -4789,6 +4997,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Looking for links…"
+          }
+        }
+      }
+    },
+    "Looking…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledám…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking…"
           }
         }
       }
@@ -5609,6 +5833,22 @@
         }
       }
     },
+    "No key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez klíče"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No key"
+          }
+        }
+      }
+    },
     "No key stored (optional)": {
       "localizations": {
         "cs": {
@@ -6137,6 +6377,22 @@
         }
       }
     },
+    "Not available in this build": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V této verzi není k dispozici"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available in this build"
+          }
+        }
+      }
+    },
     "Not encrypted": {
       "localizations": {
         "cs": {
@@ -6149,6 +6405,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not encrypted"
+          }
+        }
+      }
+    },
+    "Not found": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenalezeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not found"
           }
         }
       }
@@ -6921,6 +7193,22 @@
         }
       }
     },
+    "Permission Level": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úroveň oprávnění"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permission Level"
+          }
+        }
+      }
+    },
     "Personal": {
       "localizations": {
         "cs": {
@@ -7141,6 +7429,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Priority"
+          }
+        }
+      }
+    },
+    "Privacy": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soukromí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy"
+          }
+        }
+      }
+    },
+    "Program and arguments": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program a argumenty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program and arguments"
           }
         }
       }
@@ -8137,6 +8457,22 @@
         }
       }
     },
+    "Restore Default": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit výchozí znění"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Default"
+          }
+        }
+      }
+    },
     "Ribbon": {
       "localizations": {
         "cs": {
@@ -8165,6 +8501,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Run"
+          }
+        }
+      }
+    },
+    "Runs on this device, no key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Běží v zařízení, bez klíče"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs on this device, no key"
+          }
+        }
+      }
+    },
+    "Runs on this Mac": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Běží na tomto Macu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs on this Mac"
           }
         }
       }
@@ -8601,6 +8969,22 @@
         }
       }
     },
+    "Settings for This Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení pro tento vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings for This Vault"
+          }
+        }
+      }
+    },
     "Settings…": {
       "localizations": {
         "cs": {
@@ -8725,6 +9109,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Editor"
+          }
+        }
+      }
+    },
+    "Show in the panel": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit v panelu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in the panel"
           }
         }
       }
@@ -9157,6 +9557,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sort"
+          }
+        }
+      }
+    },
+    "Start a new conversation with this agent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začít novou konverzaci s tímto agentem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a new conversation with this agent"
           }
         }
       }
@@ -9849,6 +10265,70 @@
         }
       }
     },
+    "The agent proposes changes to your notes and you confirm each one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent navrhuje změny poznámek a každou potvrzuješ ty."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent proposes changes to your notes and you confirm each one."
+          }
+        }
+      }
+    },
+    "The agent reads and searches your notes and changes nothing.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent čte a hledá v poznámkách a nic nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent reads and searches your notes and changes nothing."
+          }
+        }
+      }
+    },
+    "The agent reads, and it can write drafts of changes that only you apply.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent čte a může psát koncepty změn, které použiješ jen ty."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent reads, and it can write drafts of changes that only you apply."
+          }
+        }
+      }
+    },
+    "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent vidí poznámky, které přečte svými nástroji, a poznámku a výběr, které připojíš v panelu. U přímého API odcházejí k vybranému poskytovateli; program agenta a jeho poskytovatel dostanou to, co agent přečte. Zamčené poznámky a složky níže se nikdy neposílají."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent."
+          }
+        }
+      }
+    },
     "The agent talks to %@ through its API. Your key is kept in the Keychain and is never written to a file.": {
       "localizations": {
         "cs": {
@@ -9929,6 +10409,22 @@
         }
       }
     },
+    "The key cannot be stored: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč nejde uložit: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key cannot be stored: %@"
+          }
+        }
+      }
+    },
     "The key is kept only in the Keychain of this Mac. It is never written to a file or a log, and it is sent only to the API of this provider.": {
       "localizations": {
         "cs": {
@@ -9941,6 +10437,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The key is kept only in the Keychain of this Mac. It is never written to a file or a log, and it is sent only to the API of this provider."
+          }
+        }
+      }
+    },
+    "The Keychain is not available": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíčenka není dostupná"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Keychain is not available"
           }
         }
       }
@@ -11177,6 +11689,22 @@
         }
       }
     },
+    "The program is started without a shell": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program se spouští bez shellu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The program is started without a shell"
+          }
+        }
+      }
+    },
     "The properties cannot be read": {
       "localizations": {
         "cs": {
@@ -11461,6 +11989,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server did not accept the credentials. Check the user name and password in Settings."
+          }
+        }
+      }
+    },
+    "The settings are kept on this Mac and are not synchronized. “Custom” gives the vault “%@” a copy of its own.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení jsou uložená na tomto Macu a nesynchronizují se. „Vlastní“ dá vaultu „%@“ vlastní kopii."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The settings are kept on this Mac and are not synchronized. “Custom” gives the vault “%@” a copy of its own."
           }
         }
       }
@@ -11877,6 +12421,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This build runs in the App Sandbox of the Mac App Store and cannot start local agents. The version distributed outside the App Store can."
+          }
+        }
+      }
+    },
+    "This build runs in the App Sandbox of the Mac App Store and cannot start local agents. Use the direct API with your key, or the version distributed outside the App Store.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato verze běží v App Sandboxu Mac App Storu a nemůže spouštět lokální agenty. Použij přímé API s vlastním klíčem, nebo verzi distribuovanou mimo App Store."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This build runs in the App Sandbox of the Mac App Store and cannot start local agents. Use the direct API with your key, or the version distributed outside the App Store."
           }
         }
       }
@@ -12857,6 +13417,22 @@
         }
       }
     },
+    "What the agent is told about Note62 and how to answer. They apply from a new conversation on.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co se agent dozví o Note62 a jak má odpovídat. Platí od nové konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the agent is told about Note62 and how to answer. They apply from a new conversation on."
+          }
+        }
+      }
+    },
     "Words": {
       "localizations": {
         "cs": {
@@ -12885,6 +13461,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Working…"
+          }
+        }
+      }
+    },
+    "Write": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápis"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write"
           }
         }
       }
