@@ -85,6 +85,12 @@ struct ReadToolsTests {
         #expect(json["text"]?.stringValue == String(repeating: "y", count: 50))
     }
 
+    @Test func aLockedPayloadBehindAByteOrderMarkIsNotRead() async throws {
+        let env = try await Env(files: ["Bom.md": "\u{FEFF}N62LOCK 1\n{}\nAAAA\n"])
+        let result = await env.call("read_note", ["path": "Bom.md"])
+        #expect(result.isError && result.text.contains("locked"))
+    }
+
     @Test func lockedExcludedIgnoredAndInvalidPathsAreNotReadable() async throws {
         let env = try await env()
         let locked = await env.call("read_note", ["path": "Locked.md.n62lock"])
