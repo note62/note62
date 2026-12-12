@@ -120,6 +120,21 @@ import Testing
         #expect(moved == "- [ ] Úkol #kolo #hotovo\n")
     }
 
+    @Test func aLaneTagInCodeOrACommentIsNotTheTagThatIsRemoved() throws {
+        for (text, expected) in [
+            ("- [ ] Úkol `#čeká` #čeká", "- [ ] Úkol `#čeká` #hotovo"),
+            ("- [ ] Úkol %% #čeká %% #čeká", "- [ ] Úkol %% #čeká %% #hotovo"),
+            ("> - [ ] Úkol `#čeká` #čeká", "> - [ ] Úkol `#čeká` #hotovo"),
+        ] {
+            let moved = try ViewEditor.apply(
+                .updateTask(
+                    notePath: "a.md", line: 0, expectedSource: text,
+                    change: .setLaneTag(lanes: lanes, tag: "hotovo")),
+                to: text + "\n")
+            #expect(moved == expected + "\n")
+        }
+    }
+
     @Test func aTagInsideAnUnclosedCommentIsRefused() throws {
         let text = "- [ ] Úkol %% poznámka #čeká\npokračování %%\n"
         #expect(throws: ViewEditError.self) {
