@@ -1,0 +1,55 @@
+import Foundation
+import LockKit
+import VaultKit
+
+extension SyncEngine {
+    /// `item.from` was locked on this device (`from` is gone here, `to` is the encrypted file) while another device
+    /// uploaded a different version of `from`. The ordinary decision would download it and leave a readable file
+    /// next to the encrypted one. The other version is kept encrypted as a conflict copy and the readable file on
+    /// the server is deleted (only if it is still that version). A server version that equals the base is left to
+    /// the ordinary decision (a plain deletion).
+    func applyOwnLock(_ item: LockJournalRecord.Item, support: SyncLockSupport) async throws {
+        let from = VaultPath.normalized(item.from)
+        let to = VaultPath.normalized(item.to)
+        guard to == from + "." + LockedFile.pathExtension, inScope(from), !skippedPaths.contains(from),
+            !handled.contains(from)
+        else { return }
+        guard case .absent = try await localState(from, fresh: true).state,
+            case .present = try await localState(to, fresh: true).state,
+            case .present = initialRemote(from), let base = state.entries[from]
+        else { return }
+        guard let remote = try? await adapter.read(from) else {
+            holdLocalFile(from)
+            return
+        }
+        guard ContentHash.sha256Hex(remote.data) != base.hash else { return }
+        guard let locked = try? await local.read(localName(to)), let encrypted = support.encrypt(remote.data) else {
+            holdLocalFile(from)
+            return
+        }
+        for counter in 1...1000 {
+            let copy = conflictCopyName(for: from, counter: counter) + "." + LockedFile.pathExtension
+            guard remoteView.entries[copy] == nil, state.entries[copy] == nil else { continue }
+            guard try await local.write(encrypted, to: copy, expectedHash: nil) else { continue }
+            localInfos[copy] = (try? await local.stat(copy)) ?? nil
+            order.append(copy)
+            do {
+                try await registerConflict(edit: (copy, encrypted), locked: (to, locked))
+            } catch {
+                report.lockJournalFailures.append(.init(path: copy, message: "\(error)"))
+            }
+            report.conflicts.append(.init(path: to, copyPath: copy))
+            do {
+                try await adapter.delete(from, ifVersion: remote.info.version)
+            } catch {
+                // Changed again meanwhile (or refused): the readable file stays on the server and is not downloaded.
+                holdLocalFile(from)
+                return
+            }
+            finishLocalFile(from)
+            report.deletedRemote.append(from)
+            return
+        }
+        holdLocalFile(from)
+    }
+}

@@ -118,6 +118,51 @@ extension LockJournalSyncTests {
         #expect(await mac.local.data("Secret.md") == nil)
     }
 
+    @Test func aLockStartedHereKeepsAVersionUploadedMeanwhileEncryptedNotReadable() async throws {
+        let mac = device("Mac")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        // The Mac locks the note offline; meanwhile another device uploaded an edit of it.
+        try await lock(mac, "Secret.md", as: "mac")
+        await server.put("Secret.md", "edited elsewhere\n")
+
+        let report = try await mac.sync()
+        #expect(await mac.local.data("Secret.md") == nil)
+        #expect(await server.data("Secret.md") == nil)
+        #expect(report.conflicts.count == 1)
+        let open = try await mac.engine.conflicts()
+        #expect(open.count == 1 && open.first?.isLockConflict == true)
+        let copy = try #require(open.first).path
+        #expect(copy.hasSuffix(".n62lock"))
+        #expect(await mac.local.data(copy) == encrypted("edited elsewhere\n"))
+        #expect(await mac.local.data("Secret.md.n62lock") == cipher)
+        // Nothing readable returns on the next runs.
+        try await mac.sync()
+        #expect(await mac.local.data("Secret.md") == nil)
+        #expect(await server.data("Secret.md") == nil)
+    }
+
+    @Test func prunedJournalRecordsAreNotAMassDeletion() async throws {
+        let mac = device("Mac")
+        await mac.local.put("a.md", "one\n")
+        await mac.local.put("b.md", "two\n")
+        let names = (0..<20).map { ".note62/lock-journal/1700000000-phone-\(String(format: "%08d", $0)).json" }
+        for name in names { await server.put(name, Data("{}".utf8)) }
+        try await mac.sync()
+        #expect(await mac.local.data(names[0]) != nil)
+        // This device prunes them, then another device's pruning arrives from the server.
+        for name in names { await mac.local.remove(name) }
+        let local = try await mac.sync()
+        #expect(local.failed.isEmpty)
+        let other = device("Phone")
+        try await other.sync()
+        for name in names { await server.remove(name) }
+        let remote = try await other.sync()
+        #expect(remote.failed.isEmpty)
+        try await mac.sync()
+        #expect(await mac.local.data("a.md") != nil)
+    }
+
     /// A conflict of a locked note: the Mac edited `Secret.md`, the phone locked it.
     private func lockConflict() async throws -> LockConflictSetup {
         let mac = device("Mac")

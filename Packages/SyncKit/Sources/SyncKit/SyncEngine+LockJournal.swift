@@ -56,6 +56,15 @@ extension SyncEngine {
             seen = LockJournalAcks.processed(in: data, device: lock.deviceID)
         }
         var processed = Set<String>()
+        for record in records where record.device == lock.deviceID {
+            // A lock this device started: its readable file is gone here, and a version the other devices changed
+            // meanwhile must not come back readable next to the encrypted file.
+            guard record.kind == .transition, record.direction == .lock else { continue }
+            for item in record.items where item.mode == .inPlace {
+                guard !cancelled.contains(Self.cancelKey(record.id, item.from)) else { continue }
+                try await applyOwnLock(item, support: lock)
+            }
+        }
         for record in records where record.device != lock.deviceID {
             // Applied once: a record this device has acknowledged is not looked at again.
             guard !seen.contains(record.id) else { continue }
@@ -278,7 +287,7 @@ extension SyncEngine {
     /// The encrypted copy of the edit and the locked note of the other device go to the conflict list, like any
     /// other conflict (the badge and the conflict window show it). Both versions are encrypted: nothing readable
     /// is stored. The copy is the local version (the edit), the locked note the remote one.
-    private func registerConflict(
+    func registerConflict(
         edit: (path: String, data: Data), locked: (path: String, data: Data)
     ) async throws {
         let editHash = ContentHash.sha256Hex(edit.data)
@@ -293,7 +302,7 @@ extension SyncEngine {
     }
 
     /// The readable file stays as it is this run: it is neither uploaded nor deleted.
-    private func holdLocalFile(_ path: String) {
+    func holdLocalFile(_ path: String) {
         handled.insert(path)
         if !report.lockDeferred.contains(path) { report.lockDeferred.append(path) }
     }
@@ -316,7 +325,7 @@ extension SyncEngine {
         return try? await local.read(localName(path))
     }
 
-    private func finishLocalFile(_ path: String) {
+    func finishLocalFile(_ path: String) {
         state.entries[path] = nil
         localInfos[path] = nil
         localHashes[path] = nil

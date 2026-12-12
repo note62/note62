@@ -235,7 +235,10 @@ public actor SyncEngine {
     private func guardAgainstBrokenListing() throws {
         guard !options.allowMassRemoteDeletion else { return }
         // Only what this run synchronizes: not the files the filter now excludes, not the oversized ones.
-        let tracked = state.entries.keys.filter { inScope($0) && !skippedPaths.contains($0) }
+        // The journal records are metadata that are pruned in bulk: they are not what the safeguard protects.
+        let tracked = state.entries.keys.filter {
+            inScope($0) && !skippedPaths.contains($0) && !LockJournalPaths.isJournalFile($0)
+        }
         let known = tracked.count
         // An incremental listing says what is deleted; for a complete one everything it does not show is missing.
         let missing = tracked.filter {
@@ -262,12 +265,14 @@ public actor SyncEngine {
     /// (as many new local files as missing ones) is not counted.
     private func guardAgainstEmptyLocalScan() throws {
         guard !options.allowMassLocalDeletion else { return }
-        let tracked = state.entries.keys.filter { inScope($0) && !skippedPaths.contains($0) }
+        let tracked = state.entries.keys.filter {
+            inScope($0) && !skippedPaths.contains($0) && !LockJournalPaths.isJournalFile($0)
+        }
         let gone = tracked.filter { path in
             guard localInfos[path] == nil, case .present = initialRemote(path) else { return false }
             return true
         }.count
-        let created = localInfos.keys.filter { state.entries[$0] == nil }.count
+        let created = localInfos.keys.filter { state.entries[$0] == nil && !LockJournalPaths.isJournalFile($0) }.count
         let missing = max(0, gone - created)
         if missing >= 10 && missing * 2 >= tracked.count {
             throw SyncError.suspiciousLocalDeletion(missing: missing, known: tracked.count)
