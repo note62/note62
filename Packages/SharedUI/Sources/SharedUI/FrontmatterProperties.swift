@@ -110,7 +110,7 @@ public enum FrontmatterEditing {
     /// note without a frontmatter gets one. `nil` when the frontmatter is not valid YAML (it is not touched) or the
     /// key cannot be written.
     public static func setting(_ value: PropertyValue, for key: String, in text: String) -> String? {
-        guard isValidKey(key), case let layout = Layout(text), !layout.isInvalid else { return nil }
+        guard isValidKey(key), case let layout = Layout(text), !layout.isInvalid, layout.isSafeToEdit else { return nil }
         var lines = layout.lines
         let new = yamlLines(key: key, value: value).map { $0 + layout.terminator }
         if let range = layout.span(ofKey: key) {
@@ -121,20 +121,33 @@ public enum FrontmatterEditing {
             let fence = "---" + layout.terminator
             lines.insert(contentsOf: [fence] + new + [fence], at: 0)
         }
-        return lines.joined()
+        return verified(lines.joined(), against: layout, changing: key)
     }
 
-    /// The note without the property `key`; the last property takes the whole frontmatter with it.
+    /// The note without the property `key`; the last property takes the whole frontmatter with it (when nothing
+    /// else, like a comment, is in it).
     public static func removing(_ key: String, from text: String) -> String? {
         let layout = Layout(text)
-        guard !layout.isInvalid, let range = layout.span(ofKey: key), let closing = layout.closing else { return nil }
+        guard !layout.isInvalid, layout.isSafeToEdit, let range = layout.span(ofKey: key),
+            let closing = layout.closing
+        else { return nil }
         var lines = layout.lines
-        if layout.entries.count == 1 {
+        if layout.entries.count == 1, range.lowerBound == 1, range.upperBound == closing {
             lines.removeSubrange(0...closing)
         } else {
             lines.removeSubrange(range)
         }
-        return lines.joined()
+        return verified(lines.joined(), against: layout, changing: key)
+    }
+
+    /// The edited text when every other property still reads the same, else nil: a change that would damage
+    /// something it was not meant to touch is refused instead of written.
+    private static func verified(_ edited: String, against layout: Layout, changing key: String) -> String? {
+        guard let frontmatter = MarkdownDocument(edited).frontmatter else { return edited }
+        guard frontmatter.error == nil else { return nil }
+        let before = layout.entries.filter { $0.key != key }.map { [$0.key: $0.value] }
+        let after = frontmatter.entries.filter { $0.key != key }.map { [$0.key: $0.value] }
+        return before == after ? edited : nil
     }
 
     /// A key that can be written as a plain YAML key.
@@ -156,6 +169,9 @@ public enum FrontmatterEditing {
         var closing: Int?
         var entries: [FrontmatterEntry] = []
         var isInvalid = false
+        /// False for a structure that cannot be rewritten line by line: a flow mapping as the document, or
+        /// several keys on one line.
+        var isSafeToEdit = true
 
         init(_ text: String) {
             terminator = text.contains("\r\n") ? "\r\n" : "\n"
@@ -168,13 +184,33 @@ public enum FrontmatterEditing {
             let yamlLines = frontmatter.yaml.isEmpty ? 0 : Self.split(frontmatter.yaml).count
             closing = frontmatter.yamlStartLine + yamlLines
             entries = frontmatter.entries
+            let first = lines[frontmatter.yamlStartLine..<min(frontmatter.yamlStartLine + yamlLines, lines.count)].first {
+                let text = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                return !text.isEmpty && !text.hasPrefix("#")
+            }
+            let isFlow = first?.trimmingCharacters(in: .whitespaces).hasPrefix("{") == true
+            let lineNumbers = entries.map(\.line)
+            isSafeToEdit = !isFlow && Set(lineNumbers).count == lineNumbers.count
         }
 
-        /// The lines of the property: from its key to the line before the next key (or the closing line).
+        /// The lines of the property: from its key to the end of its value. Comments and blank lines after the
+        /// value stay out of the range (they belong to the file, not to the value); a block scalar (`|`, `>`)
+        /// keeps all its indented lines, a `#` among them is text.
         func span(ofKey key: String) -> Range<Int>? {
             guard let index = entries.lastIndex(where: { $0.key == key }), let closing else { return nil }
-            let end = index + 1 < entries.count ? entries[index + 1].line : closing
-            return entries[index].line..<max(end, entries[index].line + 1)
+            let start = entries[index].line
+            let limit = min(index + 1 < entries.count ? entries[index + 1].line : closing, lines.count)
+            let header = lines[start].drop { $0 != ":" }.dropFirst().trimmingCharacters(in: .whitespaces)
+            let isBlockScalar = header.hasPrefix("|") || header.hasPrefix(">")
+            var end = start + 1
+            var line = start + 1
+            while line < limit {
+                let text = lines[line].trimmingCharacters(in: .whitespacesAndNewlines)
+                let indented = lines[line].first.map { $0 == " " || $0 == "\t" } ?? false
+                if !text.isEmpty, !text.hasPrefix("#") || (isBlockScalar && indented) { end = line + 1 }
+                line += 1
+            }
+            return start..<end
         }
 
         /// Splits after every line terminator (`\n`, `\r\n`), keeping them.

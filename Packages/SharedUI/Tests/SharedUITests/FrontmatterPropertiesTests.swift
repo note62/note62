@@ -130,6 +130,68 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(added == "---\r\ntitle: A\r\nx: true\r\n---\r\nBody\r\n")
     }
 
+    @Test func aCommentBetweenPropertiesSurvivesAChange() throws {
+        let text = "---\ntitle: A\n# note about count\n\ncount: 3 # trailing\n# last\n---\nBody\n"
+        let changed = try #require(FrontmatterEditing.setting(.text("B"), for: "title", in: text))
+        #expect(changed == "---\ntitle: B\n# note about count\n\ncount: 3 # trailing\n# last\n---\nBody\n")
+        let count = try #require(FrontmatterEditing.setting(.number("4"), for: "count", in: text))
+        #expect(count.contains("# note about count\n"))
+        #expect(count.contains("# last\n"))
+        let removed = try #require(FrontmatterEditing.removing("title", from: text))
+        #expect(removed == "---\n# note about count\n\ncount: 3 # trailing\n# last\n---\nBody\n")
+    }
+
+    @Test func aTrailingCommentOfAnotherLineStays() throws {
+        let text = "---\ntitle: A # why\ncount: 3\n---\n"
+        let updated = try #require(FrontmatterEditing.setting(.number("4"), for: "count", in: text))
+        #expect(updated == "---\ntitle: A # why\ncount: 4\n---\n")
+    }
+
+    @Test func aFlowMappingIsNotEdited() {
+        let text = "---\n{title: A, count: 3}\n---\nBody\n"
+        #expect(FrontmatterEditing.setting(.number("4"), for: "count", in: text) == nil)
+        #expect(FrontmatterEditing.setting(.number("4"), for: "new", in: text) == nil)
+        #expect(FrontmatterEditing.removing("count", from: text) == nil)
+        let multiline = "---\n{title: A,\n count: 3}\n---\n"
+        #expect(FrontmatterEditing.setting(.number("4"), for: "count", in: multiline) == nil)
+    }
+
+    @Test func aMultilineValueIsReplacedWholeAndNothingElse() throws {
+        let text = """
+            ---
+            a: 1
+            body: |
+              first
+              # not a comment
+              last
+
+            # real comment
+            tags:
+            - x
+            - y
+            nested:
+              k: v
+              l: w
+            z: 2
+            ---
+
+            """
+        let block = try #require(FrontmatterEditing.setting(.text("short"), for: "body", in: text))
+        #expect(block.contains("body: short\n\n# real comment\ntags:"))
+        #expect(!block.contains("first") && !block.contains("not a comment"))
+        let tags = try #require(FrontmatterEditing.setting(.tags(["q"]), for: "tags", in: text))
+        #expect(tags.contains("tags: [q]\nnested:\n  k: v\n  l: w\nz: 2\n"))
+        #expect(tags.contains("# real comment\ntags: [q]"))
+        let nested = try #require(FrontmatterEditing.setting(.text("nn"), for: "nested", in: text))
+        #expect(nested.contains("nested: nn\nz: 2\n"))
+        #expect(nested.contains("  last\n\n# real comment"))
+    }
+
+    @Test func removingTheLastPropertyKeepsAComment() throws {
+        let removed = try #require(FrontmatterEditing.removing("a", from: "---\n# keep\na: 1\n---\nB\n"))
+        #expect(removed == "---\n# keep\n---\nB\n")
+    }
+
     @Test func invalidKeysAreRefused() {
         for key in ["", "a:b", "#x", " a", "[k]"] {
             #expect(FrontmatterEditing.setting(.text("v"), for: key, in: note) == nil, "\(key.debugDescription)")
