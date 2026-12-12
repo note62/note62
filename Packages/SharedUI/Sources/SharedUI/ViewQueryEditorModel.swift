@@ -200,7 +200,10 @@ public final class ViewQueryEditorModel {
     /// lanes of the grouping by state mean nothing there, so they are not kept.
     @discardableResult
     public func groupBoardByTag() async -> Bool {
+        // Tags that differ only in the case are one tag (as for the lanes of a board), counted together and shown
+        // as written first.
         var counts: [String: Int] = [:]
+        var spelling: [String: String] = [:]
         var order: [String] = []
         if case .kanban(let board)? = panel.result {
             for card in board.lanes.flatMap(\.cards) {
@@ -208,16 +211,19 @@ public final class ViewQueryEditorModel {
                     let name = (tag.hasPrefix("#") ? String(tag.dropFirst()) : tag)
                         .precomposedStringWithCanonicalMapping
                     guard !name.isEmpty else { continue }
-                    if counts[name] == nil { order.append(name) }
-                    counts[name, default: 0] += 1
+                    let key = name.lowercased()
+                    if counts[key] == nil {
+                        order.append(key)
+                        spelling[key] = name
+                    }
+                    counts[key, default: 0] += 1
                 }
             }
         }
-        var seen = Set<String>()
         let lanes = order.enumerated().sorted {
             (counts[$0.element] ?? 0, -$0.offset) > (counts[$1.element] ?? 0, -$1.offset)
         }
-        .map(\.element).filter { seen.insert($0.lowercased()).inserted }.prefix(6)
+        .compactMap { spelling[$0.element] }.prefix(6)
         guard !lanes.isEmpty else {
             notice = .noTagsForLanes
             return false
@@ -226,6 +232,19 @@ public final class ViewQueryEditorModel {
             guard case .kanban(var board) = definition.layout else { return }
             board.by = .tag
             board.lanes = Array(lanes)
+            definition.layout = .kanban(board)
+        }
+    }
+
+    /// The kind of cards of a board. Choosing the kind the board has already changes nothing (the lanes stay);
+    /// another kind starts with the lanes it means (the lanes of the other kind mean something else).
+    @discardableResult
+    public func setCardKind(_ items: KanbanItems) async -> Bool {
+        await edit { definition in
+            guard case .kanban(var board) = definition.layout, board.items != items else { return }
+            board.items = items
+            board.by = items == .notes ? .property("status") : .state
+            board.lanes = []
             definition.layout = .kanban(board)
         }
     }
@@ -246,7 +265,8 @@ public final class ViewQueryEditorModel {
 
     /// Makes the view show `definition`, which `text` says. The panel is given that text, not a rewritten one.
     private func apply(_ definition: ViewDefinition, text: String) async {
-        guard definition != panel.definition else { return }
+        // A pause that was waiting when the editor was closed (and another opened) must not undo a newer text.
+        guard panel.sourceText.utf8.elementsEqual(text.utf8), definition != panel.definition else { return }
         await panel.setDefinition(text: text)
     }
 }
