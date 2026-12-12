@@ -12,7 +12,7 @@ Dva testy jsou označené jako známý problém (`withKnownIssue`) s odkazem na 
 | --- | --- | --- | --- |
 | #223 | Uložení z editoru je nepodmíněné (`Vault.writeNote`). Cizí změna, kterou sledování souborů ještě nehlásilo (okno FSEvents ~0,1 s), se tiše přepíše. | nižší až střední | `ExternalChangeScenarioTests.aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange` |
 | #224 | Akce z notifikace (splnění úkolu) čte poznámku přes `readNote` (zahodí BOM) a zapisuje nepodmíněně `replaceNote`. Poznámka s BOM přijde o BOM. | nízká | `ByteFidelityTests.aTaskCompletedFromANotificationChangesOnlyItsLine` |
-| #225 | Hledání jednoho písmene (`s`) na vaultu s 5 000 poznámkami trvá ~2,2 s, na 20 000 jen 42 ms. Plán dotazu je v obou případech stejný (viz níže). Zpomalení způsobuje `snippet()` nad poznámkou 1 MB, která se dostane mezi 50 nejlepších výsledků (v 5 000 poznámkách ano, ve 20 000 už ne). Bez ní trvá dotaz 12 ms. | střední (pomalé psaní do hledání) | `scripts/bench-vault.sh` |
+| #225 | Hledání jednoho písmene (`s`) na vaultu s 5 000 poznámkami trvá ~2,2 s, na 20 000 jen 42 ms. Plán dotazu je v obou případech stejný (viz níže). Zpomalení způsobuje `snippet()` nad poznámkou 1 MB, která se dostane mezi 50 nejlepších výsledků (v 5 000 poznámkách ano, ve 20 000 už ne). Bez ní trvá dotaz 12 ms. | střední (pomalé psaní do hledání) | **Opraveno:** úryvek z poznámky nad 64 KB se počítá vlastním kódem (`SnippetBuilder`) nad okolím první shody, `s` na 5 000 poznámkách trvá ~14 ms (bylo 2 332 ms), viz „Oprava #225“ níže. `scripts/bench-vault.sh` |
 | #226 | Strom se zobrazí až po skenu složky: celkem 896 ms (5 000) a 3 507 ms (20 000), z toho samotný sken (VaultKit, bez okna) 828 ms a 3 478 ms. Hodnoty jsou při teplé cache souborového systému (opakovaná měření po sobě); po startu systému bude první sken pomalejší. Spolu s tím roste paměť okna po indexaci (viz níže). | střední | `scripts/bench-vault.sh` |
 
 Pozorování bez čísla issue:
@@ -120,7 +120,7 @@ Co se měří a co ne: `shared-ui-bench` je proces příkazové řádky bez AppK
 | Kontrola bez změn, důkladná (čte a hashuje vše) | 1 370 ms | 5 783 ms |
 | Hledání typické (`ukol`, `zahrada kolo`, `servis`, `"plán"`) | 0,95–5,9 ms | 2,4–17,2 ms |
 | Hledání nejhorší (`viz`, `souhrn do na`, `se`, `ser`) | 6,0–10,3 ms | 17,0–32,4 ms |
-| Hledání jednoho písmene `s` (#225) | **2 180 ms** | 42 ms |
+| Hledání jednoho písmene `s` (#225) | **2 180 ms** (po opravě ~14 ms, viz „Oprava #225“) | 42 ms |
 | Načtení malé poznámky do modelu | 0,90 ms | 0,79 ms |
 | Načtení poznámky 1 MB do modelu (medián / nejpomalejší) | 1,3 / 3,4 ms | 1,2 / 1,5 ms |
 | Editor: tokenizace poznámky 1 MB při otevření | ~78 ms (55–83 ms) | – |
@@ -138,8 +138,26 @@ Paměť s poznámkou 1 MB se čte těsně po výběru `Bench/Large note.md` (v m
 
 ### Závěry
 
-- Hledání je rychlé (jednotky až desítky ms), kromě případu, kdy výsledky obsahují obří poznámku (#225).
+- Hledání je rychlé (jednotky až desítky ms). Případ, kdy výsledky obsahují obří poznámku (#225), je opravený, viz „Oprava #225“.
 - Načtení poznámky 1 MB do modelu je pod 4 ms. To je jen datová část; skutečné otevření v editoru stojí navíc tokenizaci (~78 ms) a vytvoření textového pohledu, které tento benchmark neměří.
 - Start roste lineárně s počtem poznámek: samotný sken složky tvoří téměř celou dobu (#226). Index se staví na pozadí, strom je dřív.
 - První indexace 20 000 poznámek trvá ~17 s na pozadí, špička paměti je 86–92 MiB.
 - Paměť modelu v klidu po indexaci je výrazně vyšší než hned po ní (50 MiB proti 17 MiB při 5 000 poznámkách). Příčina není zkoumána (#226).
+
+### Oprava #225: úryvek z velmi dlouhé poznámky
+
+Příčina: `snippet()` v FTS5 prochází všechna slova sloupce a pro každou shodu zkouší okno. U poznámky 1 MB a dotazu, který odpovídá tisícům slov (jedno písmeno jako začátek posledního slova), to trvá sekundy. SQLite ho počítá jen pro vrácené řádky (po `LIMIT`), takže stačilo, aby se obří poznámka dostala mezi 50 výsledků.
+
+Řešení: poznámky, jejichž soubor má přes 64 KB (`VaultIndex.longNoteBytes`), dostanou úryvek z `SnippetBuilder`. Ten čte text slovo po slově stejně jako index (písmena a číslice, velikost písmen a diakritika nehrají roli, poslední slovo je předpona), zastaví se u první shody, vezme okno 16 slov (5 před shodou) a označí všechny shody v okně. Úryvek je tedy okolí první shody, ne nejlepší okno jako u `snippet()`. Kratší poznámky mají úryvek z `snippet()` beze změny. Schéma indexu se nemění (verze schématu zůstává), které poznámky se najdou a v jakém pořadí, určuje pořád jen FTS5 (test porovnává s původním dotazem). Zamčené poznámky se neindexují, takže se do úryvku nedostanou; sémantické hledání a hledání v přílohách se nemění (hybridní hledání bere úryvek z `search`).
+
+Měření: `index-bench` (Release) nad vaultem `gen-vault --count 5000 --seed 1` (hash stromu `8a215ae8092c423b`, po `--prepare` s `Bench/Large note.md` 1 MB), čerstvý index, medián z 20 dotazů, Apple M1 Max, 64 GB RAM; stroj byl při měření zatížený jinými procesy, proto berte rozdíly v řádu desítek procent jako šum.
+
+| Dotaz | Před | Po |
+| --- | ---: | ---: |
+| `s` | 2 331,6 ms | 13,5–14,0 ms (3 běhy) |
+| `se` | 26,7 ms | 8,8–9,0 ms |
+| `souhrn do na` | 11,5 ms | 10,0–10,7 ms |
+| `viz` | 10,1 ms | 8,0–8,3 ms |
+| `servis` | 7,6 ms | 6,0–6,3 ms |
+
+Vault s 20 000 poznámkami se po opravě neměřil (velká poznámka se tam do 50 výsledků nedostane a plán dotazu se nezměnil).
