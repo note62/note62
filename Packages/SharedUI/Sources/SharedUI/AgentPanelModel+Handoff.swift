@@ -29,6 +29,12 @@ extension AgentPanelModel {
         Task { await settleProposals(in: stores) }
     }
 
+    /// Where the entries of the current agent begin: after the last divider of a switch.
+    var currentAgentStart: Int {
+        let divider = entries.lastIndex { if case .notice(.switchedTo) = $0.kind { true } else { false } }
+        return divider.map { $0 + 1 } ?? 0
+    }
+
     /// Ends a conversation that was handed over when the excluded folders changed since (it holds text from before).
     /// Returns whether it ended.
     func endStaleHandoff() -> Bool {
