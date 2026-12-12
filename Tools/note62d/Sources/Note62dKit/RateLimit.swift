@@ -125,8 +125,11 @@ struct ClientAddress: Sendable {
 final class RateLimiter: @unchecked Sendable {
     /// The most entries either table keeps.
     static let maxEntries = 10_000
-    /// A full table is cleaned at most this often (seconds); between cleanings a new client is not tracked.
+    /// A full table is cleaned at most this often (seconds); between cleanings a new client is not tracked on its own.
     static let sweepInterval: TimeInterval = 5
+    /// The shared entry of the clients that do not fit in a full table. Their wrong secrets are counted together, so
+    /// filling the table does not give an attacker unlimited guesses. It does not count toward `maxEntries`.
+    static let overflowKey = "overflow"
 
     private struct Bucket {
         var level: Double
@@ -181,7 +184,10 @@ final class RateLimiter: @unchecked Sendable {
         guard configuration.failedLogins > 0 else { return nil }
         lock.lock()
         defer { lock.unlock() }
-        guard let until = failures[client]?.lockedUntil, until > now else { return nil }
+        // A client that is not in the table is judged by the shared entry of the untracked ones.
+        guard let until = (failures[client] ?? failures[Self.overflowKey])?.lockedUntil, until > now else {
+            return nil
+        }
         return max(1, Int((until - now).rounded(.up)))
     }
 
@@ -191,7 +197,9 @@ final class RateLimiter: @unchecked Sendable {
         guard configuration.failedLogins > 0 else { return false }
         lock.lock()
         defer { lock.unlock() }
-        var entry = failures[client] ?? Failures(count: 0, windowStart: now)
+        var key = client
+        if failures[key] == nil, !makeRoomForClient(now: now) { key = Self.overflowKey }
+        var entry = failures[key] ?? Failures(count: 0, windowStart: now)
         if let until = entry.lockedUntil, until > now { return false }
         let windowOver = now - entry.windowStart > Double(configuration.failedLoginWindowSeconds)
         if windowOver || entry.lockedUntil != nil {
@@ -203,10 +211,7 @@ final class RateLimiter: @unchecked Sendable {
             entry.lockedUntil = now + Double(configuration.lockoutSeconds)
             locked = true
         }
-        // A full table that was cleaned a moment ago does not track a new client (the cleaning is a pass over the
-        // table, which must not happen with every request of a flood).
-        if failures[client] == nil, !makeRoomForClient(now: now) { return false }
-        failures[client] = entry
+        failures[key] = entry
         return locked
     }
 
@@ -214,7 +219,7 @@ final class RateLimiter: @unchecked Sendable {
     var tracked: (buckets: Int, clients: Int) {
         lock.lock()
         defer { lock.unlock() }
-        return (buckets.count, failures.count)
+        return (buckets.count, trackedClients)
     }
 
     // Called with the lock held. A full table is cleaned at most every `sweepInterval` seconds.
@@ -228,13 +233,20 @@ final class RateLimiter: @unchecked Sendable {
         return buckets.count < maxEntries
     }
 
+    /// The clients in the table, without the shared entry.
+    private var trackedClients: Int {
+        failures.count - (failures[Self.overflowKey] == nil ? 0 : 1)
+    }
+
+    /// A full table that was cleaned a moment ago has no room (the cleaning is a pass over the table, which must not
+    /// happen with every request of a flood); the client is then counted in the shared entry.
     private func makeRoomForClient(now: TimeInterval) -> Bool {
-        guard failures.count >= maxEntries else { return true }
+        guard trackedClients >= maxEntries else { return true }
         guard now - lastFailureSweep >= Self.sweepInterval else { return false }
         lastFailureSweep = now
         let window = Double(configuration.failedLoginWindowSeconds)
         let done = failures.filter { now - $0.value.windowStart > window && ($0.value.lockedUntil ?? -1) <= now }
         for key in done.keys { failures[key] = nil }
-        return failures.count < maxEntries
+        return trackedClients < maxEntries
     }
 }
