@@ -120,6 +120,33 @@ import VaultKit
         #expect(hits.map(\.similarity) == hits.map(\.similarity).sorted(by: >))
     }
 
+    @Test func refusedNotesDoNotUseUpTheDepthOfTheLists() async throws {
+        // Sixty notes about bicycles in a refused folder rank above the one in the allowed folder.
+        for number in 0..<60 {
+            try env.write(
+                "Skryte/K\(number).md",
+                "# Servis kola \(number)\n\nServis kola, oprava kola, brzdy kola, servis kola.\n")
+        }
+        // The visible note matches worse by the words and by the meaning (another topic is mixed in).
+        try env.write("Videt/Kolo.md", "# Poznamka\n\nServis kola. Zahrada rajcata okurky zalevat sazet zelenina.\n")
+        try await indexer.sync()
+        try await enricher(embedder).run()
+        let allow: @Sendable (String) -> Bool = { !$0.hasPrefix("Skryte/") }
+        // Without the filter the visible note is beyond the depth of the lists (50), so only reading past the
+        // refused notes finds it.
+        let unfiltered = try await index.semanticSearch("servis kola", embedder: embedder, limit: 50)
+        #expect(!unfiltered.contains { $0.note.path == "Videt/Kolo.md" })
+        let unfilteredText = try await index.search("servis kola", limit: 50)
+        #expect(!unfilteredText.contains { $0.note.path == "Videt/Kolo.md" })
+        let semantic = try await index.semanticSearch("servis kola", embedder: embedder, limit: 1, allow: allow)
+        #expect(semantic.count == 1 && semantic.allSatisfy { !$0.note.path.hasPrefix("Skryte/") })
+        let hybrid = try await index.hybridSearch(
+            "servis kola", embedder: embedder, mode: .semantic, limit: 1, allowNote: allow)
+        #expect(hybrid.count == 1 && hybrid.allSatisfy { !$0.note.path.hasPrefix("Skryte/") })
+        let exact = try await index.hybridSearch("servis kola", embedder: nil, mode: .exact, limit: 1, allowNote: allow)
+        #expect(exact.count == 1 && exact.allSatisfy { !$0.note.path.hasPrefix("Skryte/") })
+    }
+
     @Test func theFolderLimitsTheSemanticSearch() async throws {
         try await enricher(embedder).run()
         let hits = try await index.semanticSearch(
