@@ -465,6 +465,32 @@ import VaultKit
 }
 
 extension LockJournalSyncTests {
+    @Test func anEditMadeWhileTheOtherDeviceIsStillLockingIsNeverUploadedReadable() async throws {
+        let mac = device("Mac")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        // The record and the encrypted file are on the server, the readable file is too: the other device stopped
+        // in the middle of the transition.
+        let entry = try record("Secret.md", "Secret.md.n62lock", by: "phone")
+        await server.put(entry.path, entry.data)
+        await server.put("Secret.md.n62lock", cipher)
+        await mac.edit("Secret.md", "edited on the Mac\n")
+
+        for _ in 0..<2 {
+            let report = try await mac.sync()
+            #expect(report.lockDeferred == ["Secret.md"] && report.uploaded.isEmpty)
+            #expect(await mac.local.text("Secret.md") == "edited on the Mac\n")
+            #expect(await server.text("Secret.md") == "one\n")
+        }
+        // The other device finishes: the edit becomes an encrypted conflict copy, it is not lost.
+        await server.remove("Secret.md")
+        let done = try await mac.sync()
+        #expect(await mac.local.text("Secret.md") == nil)
+        let copy = try #require(done.conflicts.first?.copyPath)
+        #expect(await mac.local.text(copy) == "ENC:" + String("edited on the Mac\n".reversed()))
+        for path in await server.paths() { #expect(await server.text(path)?.contains("edited on the Mac") != true) }
+    }
+
     @Test func aReadableFileWaitsWhenItsEncryptedTwinCannotBeDownloaded() async throws {
         let hooks = AdapterHooks()
         let mac = TestDevice(

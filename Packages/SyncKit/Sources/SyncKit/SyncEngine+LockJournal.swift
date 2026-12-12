@@ -125,8 +125,10 @@ extension SyncEngine {
         guard to == from + "." + LockedFile.pathExtension, inScope(from) else { return true }
         guard !skippedPaths.contains(from) else { return wait(for: from, recent) }
         guard case .present(let hash) = try await localState(from, fresh: true).state else { return true }
-        // The other device is in the middle of the transition (the readable file is still on the server): wait.
-        guard case .absent = initialRemote(from) else { return false }
+        // The other device is in the middle of the transition (the readable file is still on the server): wait. The
+        // file is held, not just left unacknowledged: otherwise the ordinary comparison would upload an edit made
+        // here readable and move the base, and the next run would take the edit for unchanged and erase it.
+        guard case .absent = initialRemote(from) else { return wait(for: from, recent) }
         guard case .present = initialRemote(to) else {
             // The readable file is gone from the server and its encrypted twin has not arrived yet: the ordinary
             // decision would move the readable file to the trash and into the history. It waits instead.
@@ -191,7 +193,10 @@ extension SyncEngine {
     private func keepEditedCopy(
         of from: String, locked to: String, hash: String, support: SyncLockSupport
     ) async throws -> Bool {
-        guard let data = try? await local.read(localName(from)) else { return false }
+        guard let data = try? await local.read(localName(from)) else {
+            holdLocalFile(from)
+            return false
+        }
         guard let encrypted = support.encrypt(data) else {
             holdLocalFile(from)
             return false
