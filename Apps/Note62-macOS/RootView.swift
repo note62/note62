@@ -18,7 +18,12 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
+    // The body is in three parts: as one expression it takes the compiler too long to type-check.
     var body: some View {
+        lifecycle(scene(content))
+    }
+
+    private var content: some View {
         Group {
             switch model.phase {
             case .welcome:
@@ -33,58 +38,66 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 440)
-        // The theme: forced light or dark, and the accent color of the app (docs/14).
-        .preferredColorScheme(appearance.preferredColorScheme)
-        .tint(appearance.active(colorScheme, contrast).tint)
-        .task(id: model.session?.vault.rootURL) {
-            appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
-        }
-        .modifier(McpAttachment(model: model))
-        // The Settings window shows the synchronization of the vault that was opened last.
-        .onChange(of: model.session?.vault.id, initial: true) { old, _ in
-            if let service = model.session?.sync {
-                activeSync.service = service
-            } else if activeSync.service?.vault.id == old {
-                activeSync.service = nil
+    }
+
+    private func scene(_ content: some View) -> some View {
+        content
+            // The theme: forced light or dark, and the accent color of the app (docs/14).
+            .preferredColorScheme(appearance.preferredColorScheme)
+            .tint(appearance.active(colorScheme, contrast).tint)
+            .task(id: model.session?.vault.rootURL) {
+                appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
             }
-            if let session = model.session {
-                activeSync.session = session
-            } else if activeSync.session?.vault.id == old {
-                activeSync.session = nil
+            .modifier(McpAttachment(model: model))
+            // The Settings window shows the synchronization of the vault that was opened last.
+            .onChange(of: model.session?.vault.id, initial: true) { old, _ in
+                if let service = model.session?.sync {
+                    activeSync.service = service
+                } else if activeSync.service?.vault.id == old {
+                    activeSync.service = nil
+                }
+                if let session = model.session {
+                    activeSync.session = session
+                } else if activeSync.session?.vault.id == old {
+                    activeSync.session = nil
+                }
             }
-        }
-        .taskNotifications(for: model)
-        .focusedSceneValue(\.appModel, model)
-        .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
-        .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)
-        .focusedSceneValue(\.viewMode, model.session == nil ? nil : $viewMode)
-        .focusedSceneValue(\.overlay, model.session == nil ? nil : $overlay)
-        // Nothing typed is lost: the note is written when the app goes to the background or quits.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            model.session?.openNote?.saveNow()
-        }
-        // The task views are relative to today: back in the app, the counts are read again.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            model.session?.refreshTaskCounts()
-            model.session?.sync?.appDidBecomeActive()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            model.shutdown()
-        }
-        .alert(
-            OpenFailureText.title(model.failure),
-            isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }),
-            presenting: model.failure
-        ) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { failure in
-            Text(OpenFailureText.message(failure))
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
-            model.refreshRecents()
-        }
-        .task { await start() }
-        .onDisappear { model.shutdown() }
+            .taskNotifications(for: model)
+            .focusedSceneValue(\.appModel, model)
+            .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
+            .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)
+            .focusedSceneValue(\.viewMode, model.session == nil ? nil : $viewMode)
+            .focusedSceneValue(\.overlay, model.session == nil ? nil : $overlay)
+    }
+
+    private func lifecycle(_ content: some View) -> some View {
+        content
+            // Nothing typed is lost: the note is written when the app goes to the background or quits.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                model.session?.openNote?.saveNow()
+            }
+            // The task views are relative to today: back in the app, the counts are read again.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                model.session?.refreshTaskCounts()
+                model.session?.sync?.appDidBecomeActive()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                model.shutdown()
+            }
+            .alert(
+                OpenFailureText.title(model.failure),
+                isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }),
+                presenting: model.failure
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { failure in
+                Text(OpenFailureText.message(failure))
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+                model.refreshRecents()
+            }
+            .task { await start() }
+            .onDisappear { model.shutdown() }
     }
 
     /// Tabs and expanded folders are remembered per vault. Debug runs on a folder given with `-N62OpenVault` leave
