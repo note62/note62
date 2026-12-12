@@ -117,7 +117,7 @@ struct KanbanControls: View {
                 QueryTextField(
                     placeholder: "Values found", value: board.lanes.joined(separator: ", "), width: 260,
                     commit: { text in
-                        let lanes = text.split(separator: ",").map { $0.trimmed }.filter { !$0.isEmpty }
+                        let lanes = text.split(separator: ",").map { String($0).trimmed }.filter { !$0.isEmpty }
                         await change { $0.lanes = lanes }
                     })
                 QueryTextField(placeholder: "No limit", value: board.wip.map(String.init) ?? "", width: 80) { text in
