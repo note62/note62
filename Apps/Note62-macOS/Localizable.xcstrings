@@ -401,6 +401,58 @@
         }
       }
     },
+    "%lld names differ only in letter case": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld název se liší jen velikostí písmen"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld názvy se liší jen velikostí písmen"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld názvu se liší jen velikostí písmen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld názvů se liší jen velikostí písmen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld name differs only in letter case"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld names differ only in letter case"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes could not be processed. First: %@": {
       "localizations": {
         "cs": {
@@ -7501,6 +7553,22 @@
         }
       }
     },
+    "Not Fully Synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není zcela synchronizováno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Fully Synchronized"
+          }
+        }
+      }
+    },
     "Not on this Mac any more": {
       "localizations": {
         "cs": {
@@ -11437,6 +11505,22 @@
         }
       }
     },
+    "Some Notes Are Not Synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé poznámky se nesynchronizují"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some Notes Are Not Synchronized"
+          }
+        }
+      }
+    },
     "Something went wrong.": {
       "localizations": {
         "cs": {
@@ -14409,6 +14493,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is no saved view “%@”."
+          }
+        }
+      }
+    },
+    "These notes are skipped because a Mac volume treats them as one file. Rename one of each pair.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto poznámky se přeskakují, protože je disk na Macu bere jako jeden soubor. U každé dvojice jednu přejmenujte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These notes are skipped because a Mac volume treats them as one file. Rename one of each pair."
           }
         }
       }

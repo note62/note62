@@ -51,6 +51,9 @@ public enum SyncIndicator: Equatable, Sendable {
     case syncing
     case error
     case conflicts
+    /// The run went through, but some files were left alone on purpose (names that differ only in letter case),
+    /// so the vault is not fully synchronized.
+    case incomplete
 }
 
 /// The synchronization of the open vault: one ``SyncEngine`` behind a view model that decides when to run (at
@@ -89,6 +92,9 @@ public final class SyncService {
     public internal(set) var failure: SyncFailure?
     /// Files the last run could not transfer (the run itself went through): the notes in them are not synchronized.
     public private(set) var failedFiles: [SyncReport.Failure] = []
+    /// Groups of paths that differ only in letter case, as the last run saw them: they are left alone (neither
+    /// uploaded, downloaded nor deleted) until the user renames one of them, so they are not synchronized.
+    public private(set) var collisions: [[String]] = []
     /// When the next run starts by itself (after a failure: when the retry comes), `nil` when none is planned.
     public private(set) var nextRun: Date?
     /// How many conflicts wait for the user (``SyncEngine/conflicts(includeResolved:)``).
@@ -198,6 +204,7 @@ public final class SyncService {
         if isRunning { return .syncing }
         if failure != nil || !failedFiles.isEmpty { return .error }
         if openConflicts > 0 { return .conflicts }
+        if !collisions.isEmpty { return .incomplete }
         // Before the first run ends the service is about to run (the start), which is "in progress" too.
         return lastRun == nil ? .syncing : .synced
     }
@@ -345,6 +352,7 @@ public final class SyncService {
             // A run with files that failed is never hidden by a later one that found nothing: the user must see it.
             if !report.madeNoChanges || !report.failed.isEmpty || lastReport == nil { lastReport = report }
             failedFiles = report.failed
+            collisions = report.collisions
             lastRun = clock()
             syncedCursor = cursor
             failure = nil
@@ -465,6 +473,7 @@ public final class SyncService {
     func clearState() {
         failure = nil
         failedFiles = []
+        collisions = []
         consecutiveFailures = 0
         openConflicts = 0
         lastRun = nil
