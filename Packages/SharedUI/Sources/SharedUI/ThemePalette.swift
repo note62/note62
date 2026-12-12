@@ -46,11 +46,7 @@ public struct ThemePalette: Equatable, Sendable {
             ?? Theme.note62.resolved(.light, accent: active.accent) ?? Self.fallbackTokens
         background = tokens[.background].color
         // Option `tintedChrome` (with `chromeAmount`): the accent mixed into the bars and the sidebar.
-        var chromeColor = tokens[.chrome]
-        if case .bool(true)? = active.options["tintedChrome"], case .number(let amount)? = active.options["chromeAmount"] {
-            chromeColor = tokens[.accent].withAlpha(min(max(amount, 0), 1)).composited(over: chromeColor)
-        }
-        chrome = chromeColor.color
+        chrome = Self.chromeColor(tokens, options: active.options).color
         border = tokens[.border].color
         text = tokens[.text].color
         muted = tokens[.textMuted].color
@@ -68,6 +64,14 @@ public struct ThemePalette: Equatable, Sendable {
         addedText = dark ? Color(red8: 0x7D, 0xD9, 0x9E) : Color(red8: 0x1E, 0x6B, 0x3A)
         removedBackground = dark ? Color(red8: 0x45, 0x23, 0x23) : Color(red8: 0xFD, 0xEC, 0xEC)
         removedText = dark ? Color(red8: 0xFF, 0xA1, 0xA1) : Color(red8: 0x9B, 0x1C, 0x1C)
+    }
+
+    /// The color of the bars and the sidebar: the token, with the accent mixed in when the option is on.
+    private static func chromeColor(_ tokens: ResolvedTokens, options: [String: OptionValue]) -> RGBA {
+        guard case .bool(true)? = options["tintedChrome"], case .number(let amount)? = options["chromeAmount"] else {
+            return tokens[.chrome]
+        }
+        return tokens[.accent].withAlpha(min(max(amount, 0), 1)).composited(over: tokens[.chrome])
     }
 
     public static let fallback = ThemePalette(

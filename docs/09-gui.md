@@ -13,7 +13,7 @@ Oficiální vektorové logo a ikona jsou v [`Brand/`](../Brand/): `note62-logo.s
 | Část | Hodnoty |
 | --- | --- |
 | Akcent | `#1F6FEB` (tmavý `#3B82F6`) |
-| Písma | UI 12–13 px, editor 13,5 px / řádek 24 px (maketa kreslí Inter a JetBrains Mono; aplikace žádné písmo nepřibaluje: UI je systémové, editor výchozí monospace, viz [14](14-temata.md)), logo je vektor z `Brand/` (písmena vysoká 24 px) |
+| Písma | UI 12–13 px, editor 13 pt / řádek 23 pt (velikost je nastavení, viz [03](03-editor.md); náhled 15 px) (maketa kreslí Inter a JetBrains Mono; aplikace žádné písmo nepřibaluje: UI je systémové, editor výchozí monospace, viz [14](14-temata.md)), logo je vektor z `Brand/` (písmena vysoká 24 px) |
 | Lišta okna | výška 52, pozadí `#F6F7F9`, dole linka `#E4E7EC`; vlevo semafor, logo, přepínač panelu, zpět / vpřed (30×30, poloměr 7), drobečková navigace 13 px (`#5B6270`, poslední část `#111` tučně 600) |
 | Hledání | 240×32, poloměr 9, ohraničení `#DDE1E7`, odznak `⌘K` 11,5 px |
 | Přepínač režimu | pozadí `#E9ECF1`, vnitřní okraj 3, poloměr 9; vybraný segment bílý se stínem, výška 26, 12,5 px |
@@ -70,6 +70,7 @@ Hlavička (40 pt, pod semaforem a s tažením okna): u Souborů vpravo malé iko
 
 ### Editor a náhled vedle sebe
 
+- **Nastavení:** ovládací prvky karet Obecné a Vzhled jsou v stylu aplikace, ne systémové: segmentový přepínač (`AppSegmentedControl`, jako přepínač režimu), nabídky jako tlačítko s menu (`AppPopup`, styl `AppButtonStyle`) a tlačítka `AppButtonStyle`. Volby motivu mají popisek pod ovládacím prvkem. Velikost textu je v kartě Editor (posuvník 11 až 20 pt, výchozí 13) a v menu Zobrazení (⌘+, ⌘−, ⌘0); platí pro editor i náhled.
 - **Horní odsazení:** všechen obsah středního sloupce (editor, náhled, pohledy úkolů, Kanban, Kalendář, tabulka) začíná 28 pt pod horním okrajem oblasti obsahu, jedna hodnota `ContentMetrics.topInset` (ThemeKit). Editor ji bere jako `verticalMargin`, stránka náhledu jako CSS proměnnou `--n62-content-top` (první blok nemá vlastní horní margin), záhlaví pohledů a úkolů jako horní odsazení. Pohledy úkolů a pohledy nemají lištu poznámky, takže nad nimi není prázdná lišta.
 - **Vedle sebe bez poskočení:** náhled se nastaví na pozici editoru společně s prvním vykreslením (`PreviewController.scrollWithNextRender(toLine:)` posílá řádek s textem, stránka se posune před zobrazením a webview je do prvního vykreslení průhledné). Frontmatter se v náhledu nevykresluje: jeho řádky se mapují na začátek náhledu (scrollTop 0) a první řádek obsahu za ním na první blok; při scrollTop 0 náhled hlásí řádek 0, takže přechod přes frontmatter neskáče.
 - **Synchronní posouvání:** ve Vedle sebe se editor a náhled posouvají společně, kterýkoli uživatel posune, podle zdrojových řádků (zlomkových: horní řádek editoru a horní zdrojový řádek náhledu). `EditorSession.onScroll` hlásí uživatelské posunutí editoru (`EditorController` sleduje `NSClipView`), `PreviewController.scroll(toLine:)` posune náhled; opačně `PreviewHost.onScrollLine` posune editor přes `EditorSession.scroll(toTopLine:)` (bez pohybu kurzoru). Posun vyvolaný druhou stranou se nehlásí zpět (krátké okno 0,4 s), takže se strany nehoní. Zapojuje to `NoteWorkspace`.
@@ -208,7 +209,7 @@ Panel agenta (záložka Agent): hlavička s modelem a tlačítkem nové konverza
 - Export do HTML a PDF používá téma okna. **Tisk je vždy světlý**: světlý vzhled vybraného světlého tématu, ať okno ukazuje cokoli.
 - Uživatelská témata se berou z `Application Support/Note62/Themes/<id>/` a z `.note62/themes/<id>/` otevřeného vaultu (při více oknech vyhrává vault okna otevřeného naposled). Téma se stejným `id` jako vestavěné nebo dřívější se nenačte jako druhé. „Načíst témata znovu“ složky přečte znovu.
 - Paleta příkazů: „Vzhled: podle systému / světlý / tmavý“ a „Téma: <název>“ pro každé téma aktuálního vzhledu; režim je i v nabídce Zobrazení.
-- Zatím chybí: `preview.css` uživatelského tématu (PreviewKit zatím bere jen proměnné), volba `tintedChrome`/`chromeAmount` pro rámec okna, editor témat a import `.note62theme`.
+- Zatím chybí: `preview.css` uživatelského tématu (PreviewKit zatím bere jen proměnné), editor témat a import `.note62theme`.
 
 ### Karty, historie a osnova (Mac)
 

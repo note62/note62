@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ThemeKit
 
 /// The language of the app (docs/09): the language of the system when the app has it (Czech, English), else English
 /// (the development region), unless the person chose one in Settings › General. macOS reads the languages of an app
@@ -53,6 +54,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
 /// Settings › General: the language of the app.
 struct GeneralSettingsView: View {
+    @Environment(\.chrome) private var chrome
     @State private var language = AppLanguage.stored
     /// The language the running app started with, to tell whether the choice differs from it.
     @State private var running = Bundle.main.preferredLocalizations.first ?? "en"
@@ -66,8 +68,8 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Language", selection: $language) {
-                    ForEach(AppLanguage.allCases) { item in item.title.tag(item) }
+                LabeledContent("Language") {
+                    AppPopup(options: AppLanguage.allCases.map { ($0, $0.title) }, selection: $language)
                 }
                 .onChange(of: language) { AppLanguage.choose(language) }
                 if needsRestart {
@@ -76,6 +78,7 @@ struct GeneralSettingsView: View {
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                         Button("Restart Now") { AppLanguage.relaunch() }
+                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     }
                 }
             } footer: {

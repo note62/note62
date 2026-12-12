@@ -145,7 +145,8 @@ enum ThemeOptionParser {
             return nil
         }
         reportUnknownKeys(
-            object, allowed: Set(["id", "label", "description", "type", "default"]).union(extra), path: path, issues: &issues)
+            object, allowed: Set(["id", "label", "description", "type", "default"]).union(extra), path: path,
+            issues: &issues)
         let before = issues.issues.count
         let id = parseID(object["id"], path: path + ".id", issues: &issues)
         let label = parseLabel(object["label"], path: path + ".label", issues: &issues)

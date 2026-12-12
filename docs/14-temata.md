@@ -40,7 +40,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
   },
   "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" },
   "options": [
-    { "id": "tintedChrome", "label": "Tónovaný rámec", "type": "toggle", "default": true },
+    { "id": "tintedChrome", "label": "Tónovaný rámec", "description": "Obarví postranní panel a lišty akcentovou barvou.", "type": "toggle", "default": false },
     { "id": "chromeAmount", "label": "Síla tónování", "type": "slider", "min": 0, "max": 0.3, "default": 0.1 },
     { "id": "boldFolders", "label": "Tučné složky", "type": "toggle", "default": true },
     { "id": "dimFolders", "label": "Ztlumené složky", "type": "folders", "default": [] },
@@ -52,6 +52,8 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 - Tokeny mohou odkazovat na jiné tokeny (`"heading": "accent"`) a míchat barvy (`mix` v prostoru OKLCH, `alpha`). Odvozené barvy se tak samy přizpůsobí změně akcentu.
 - Chybějící tokeny se doplní z výchozího tématu Note62, takže téma může měnit jen pár věcí.
 - `options` vytvoří v Nastavení → Vzhled ovládací prvky (přepínač, posuvník, výběr barvy, výběr ze seznamu, výběr složek). Hodnoty se ukládají zvlášť od tématu, takže aktualizace tématu je nepřepíše.
+- Volba má volitelný `description` (krátký popisek pod ovládacím prvkem, nejvýše 300 znaků). Sekce voleb se v Nastavení nezobrazí, když téma žádné nemá.
+- **Co volby dělají** (vestavěná témata): `tintedChrome` a `chromeAmount` smíchají akcent do pozadí postranního panelu a lišt (síla 0 až 0,3, výchozí vypnuto); `boldFolders` zobrazí názvy složek v postranním panelu tučně; `dimFolders` zeslabí uvedené složky i vše v nich (cesty od kořene vaultu); `headingRule` nakreslí v náhledu linku pod H1 a H2 (CSS proměnná `--n62-opt-heading-rule`).
 - Schéma `theme.json` je verzované a validované. Neplatné téma se nenačte a aplikace řekne proč.
 
 ### Upřesnění formátu (ThemeKit)
