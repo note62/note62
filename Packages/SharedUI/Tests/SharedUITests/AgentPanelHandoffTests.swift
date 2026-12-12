@@ -70,4 +70,18 @@ extension AgentPanelACPTests {
         }
         #expect(cancelled)
     }
+
+    @Test func theCardsOfTheAgentBeforeASwitchAreNotTouchedByTheNextOne() async throws {
+        let setup = try await setup([[.toolCall(id: "t1", title: "New call", kind: "read", status: "completed")]])
+        defer { finish(setup) }
+        let old = AgentToolCard(id: "t1", title: "Old call", kind: .read, status: .completed, detail: nil, paths: [])
+        setup.panel.append(.toolCall(old))
+        setup.panel.selectBackend(.api)
+        setup.panel.selectBackend(.acp("fake"))
+        #expect(await ask(setup, "Go"))
+        let titles = setup.panel.entries.compactMap { entry -> String? in
+            if case .toolCall(let card) = entry.kind { card.title } else { nil }
+        }
+        #expect(titles == ["Old call", "New call"])
+    }
 }

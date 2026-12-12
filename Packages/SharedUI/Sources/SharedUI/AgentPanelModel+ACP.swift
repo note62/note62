@@ -414,8 +414,11 @@ extension AgentPanelModel {
     }
 
     private func upsertToolCard(_ call: ACPToolCall) {
-        let existing = entries.lastIndex {
-            if case .toolCall(let card) = $0.kind { card.id == call.id } else { false }
+        // Only the cards of this agent: another one (before the divider of a switch) may use the same IDs.
+        let start = currentAgentStart
+        let existing = entries.indices.last { index in
+            index >= start
+                && { if case .toolCall(let card) = entries[index].kind { card.id == call.id } else { false } }()
         }
         var card: AgentToolCard
         if let existing, case .toolCall(let previous) = entries[existing].kind {
