@@ -761,6 +761,22 @@
         }
       }
     },
+    "A note that changed on two devices at once shows up here, with both versions to choose from.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka, která se změnila na dvou zařízeních najednou, se ukáže tady a můžete si vybrat z obou verzí."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A note that changed on two devices at once shows up here, with both versions to choose from."
+          }
+        }
+      }
+    },
     "A note with this name appeared meanwhile. Nothing was written.": {
       "localizations": {
         "cs": {
@@ -821,6 +837,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "A task with a date looks like `- [ ] Call the plumber @2026-12-24`."
+          }
+        }
+      }
+    },
+    "A version of this note is no longer stored.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedna z verzí poznámky už není uložená."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A version of this note is no longer stored."
           }
         }
       }
@@ -1045,6 +1077,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI Provider"
+          }
+        }
+      }
+    },
+    "All conflicts are settled. A settled conflict can be taken back from the list for 30 days.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Všechny konflikty jsou vyřešené. Vyřešený konflikt jde 30 dní vrátit ze seznamu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All conflicts are settled. A settled conflict can be taken back from the list for 30 days."
           }
         }
       }
@@ -1785,6 +1833,22 @@
         }
       }
     },
+    "Both files stay as notes; the copy keeps “konflikt” in its name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oba soubory zůstanou jako poznámky; kopie má v názvu „konflikt“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both files stay as notes; the copy keeps “konflikt” in its name"
+          }
+        }
+      }
+    },
     "Bucket": {
       "localizations": {
         "cs": {
@@ -2233,6 +2297,22 @@
         }
       }
     },
+    "Choose the version to keep. The version you do not keep stays in the history.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte verzi, kterou ponechat. Verze, kterou neponecháte, zůstane v historii."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the version to keep. The version you do not keep stays in the history."
+          }
+        }
+      }
+    },
     "Claude Code": {
       "localizations": {
         "cs": {
@@ -2581,6 +2661,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Command Palette…"
+          }
+        }
+      }
+    },
+    "Compare the two versions of each note and choose which one to keep.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porovnejte obě verze každé poznámky a vyberte, kterou ponechat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare the two versions of each note and choose which one to keep."
           }
         }
       }
@@ -3305,6 +3401,22 @@
         }
       }
     },
+    "Edited by hand": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upraveno ručně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited by hand"
+          }
+        }
+      }
+    },
     "Editor": {
       "localizations": {
         "cs": {
@@ -3993,6 +4105,22 @@
         }
       }
     },
+    "From the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ze serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the server"
+          }
+        }
+      }
+    },
     "General": {
       "localizations": {
         "cs": {
@@ -4457,6 +4585,38 @@
         }
       }
     },
+    "Keep Both": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponechat obě"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Both"
+          }
+        }
+      }
+    },
+    "Keep Mine": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponechat moje"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Mine"
+          }
+        }
+      }
+    },
     "Keep My Version": {
       "localizations": {
         "cs": {
@@ -4469,6 +4629,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep My Version"
+          }
+        }
+      }
+    },
+    "Keep Remote": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponechat vzdálené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Remote"
+          }
+        }
+      }
+    },
+    "Kept both": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponechány obě"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept both"
+          }
+        }
+      }
+    },
+    "Kept mine": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponechána moje"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept mine"
+          }
+        }
+      }
+    },
+    "Kept remote": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponechána vzdálená"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept remote"
           }
         }
       }
@@ -4517,6 +4741,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Last Sync"
+          }
+        }
+      }
+    },
+    "Last Synchronized Version": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naposledy synchronizovaná verze"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Synchronized Version"
           }
         }
       }
@@ -5305,6 +5545,22 @@
         }
       }
     },
+    "My Version": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moje verze"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Version"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "cs": {
@@ -5365,6 +5621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name of the property"
+          }
+        }
+      }
+    },
+    "Neither version is there any more.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná z verzí už neexistuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neither version is there any more."
           }
         }
       }
@@ -5801,6 +6073,22 @@
         }
       }
     },
+    "No Conflicts": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné konflikty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Conflicts"
+          }
+        }
+      }
+    },
     "No Date": {
       "localizations": {
         "cs": {
@@ -5925,6 +6213,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No saved views"
+          }
+        }
+      }
+    },
+    "No Synchronization": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná synchronizace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Synchronization"
           }
         }
       }
@@ -6361,6 +6665,38 @@
         }
       }
     },
+    "Not a text file.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není to textový soubor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not a text file."
+          }
+        }
+      }
+    },
+    "Not a text file. The versions cannot be compared; choose the one to keep.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor není text. Verze nejdou porovnat, vyberte tu, kterou chcete ponechat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not a text file. The versions cannot be compared; choose the one to keep."
+          }
+        }
+      }
+    },
     "Not answered": {
       "localizations": {
         "cs": {
@@ -6665,6 +7001,22 @@
         }
       }
     },
+    "On this Mac": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tomto Macu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this Mac"
+          }
+        }
+      }
+    },
     "One per line, NAME=value. Not for secrets: use the fields below.": {
       "localizations": {
         "cs": {
@@ -6741,6 +7093,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open a vault to set up the protection of its notes."
+          }
+        }
+      }
+    },
+    "Open a vault with synchronization to see its conflicts.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřete trezor se zapnutou synchronizací, ukážou se jeho konflikty."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault with synchronization to see its conflicts."
           }
         }
       }
@@ -7849,6 +8217,22 @@
         }
       }
     },
+    "Recently Settled": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nedávno vyřešené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently Settled"
+          }
+        }
+      }
+    },
     "Recovery Key": {
       "localizations": {
         "cs": {
@@ -7941,6 +8325,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reload Themes"
+          }
+        }
+      }
+    },
+    "Remote Version": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálená verze"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote Version"
           }
         }
       }
@@ -8421,6 +8821,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resize Sidebar"
+          }
+        }
+      }
+    },
+    "Resolve Conflicts…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyřešit konflikty…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolve Conflicts…"
           }
         }
       }
@@ -9753,6 +10169,22 @@
         }
       }
     },
+    "Sync Conflicts…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikty synchronizace…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Conflicts…"
+          }
+        }
+      }
+    },
     "Sync Error": {
       "localizations": {
         "cs": {
@@ -9861,6 +10293,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Synchronization is not set up yet."
+          }
+        }
+      }
+    },
+    "Synchronization is running. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace právě běží. Zkuste to za chvíli."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronization is running. Try again in a moment."
           }
         }
       }
@@ -10069,6 +10517,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tags of the note and of the vault, like #garden, show up here."
+          }
+        }
+      }
+    },
+    "Take the resolution back: the note and its copy are as they were": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vrátí vyřešení: poznámka i její kopie budou, jak byly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take the resolution back: the note and its copy are as they were"
           }
         }
       }
@@ -10377,6 +10841,22 @@
         }
       }
     },
+    "The content of a locked note is not shown. Unlock the notes to compare the versions; the conflict can be settled without it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsah zamčené poznámky se neukazuje. Odemkněte poznámky, abyste verze porovnali; konflikt jde vyřešit i bez toho."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The content of a locked note is not shown. Unlock the notes to compare the versions; the conflict can be settled without it."
+          }
+        }
+      }
+    },
     "The default model of the provider is used when the field is empty. Another model ID can be typed. It applies to the next message.": {
       "localizations": {
         "cs": {
@@ -10389,6 +10869,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The default model of the provider is used when the field is empty. Another model ID can be typed. It applies to the next message."
+          }
+        }
+      }
+    },
+    "The file changed while it was being settled. Nothing was changed; look at it again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor se změnil během vyřešení. Nic se nezměnilo; podívejte se na něj znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file changed while it was being settled. Nothing was changed; look at it again."
           }
         }
       }
@@ -11417,6 +11913,22 @@
         }
       }
     },
+    "The note changed on this Mac after the conflict was found. You see the current version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se na tomto Macu změnila po nalezení konfliktu. Vidíte aktuální verzi."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note changed on this Mac after the conflict was found. You see the current version."
+          }
+        }
+      }
+    },
     "The note changed since the view was loaded. Nothing was written.": {
       "localizations": {
         "cs": {
@@ -11609,6 +12121,22 @@
         }
       }
     },
+    "The open note could not be saved, or the editor has a conflict of its own. Deal with that first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřenou poznámku se nepodařilo uložit, nebo má editor vlastní konflikt. Nejdřív vyřešte to."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The open note could not be saved, or the editor has a conflict of its own. Deal with that first."
+          }
+        }
+      }
+    },
     "The open note could not be saved, so it stays open. Fix the problem and lock again with ⌘L.": {
       "localizations": {
         "cs": {
@@ -11637,22 +12165,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The open note could not be saved, so the message was not sent."
-          }
-        }
-      }
-    },
-    "The other version was saved as a note next to the original, with “konflikt” in its name. Compare them and delete the one you do not need.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Druhá verze se uložila jako poznámka vedle originálu, s „konflikt“ v názvu. Porovnejte je a tu, kterou nepotřebujete, smažte."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The other version was saved as a note next to the original, with “konflikt” in its name. Compare them and delete the one you do not need."
           }
         }
       }
@@ -11781,6 +12293,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The recovery key is not valid. Check all 24 words."
+          }
+        }
+      }
+    },
+    "The remote version replaces this one; yours stays in the history": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálená verze nahradí tuto; vaše zůstane v historii"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote version replaces this one; yours stays in the history"
           }
         }
       }
@@ -12185,6 +12713,22 @@
         }
       }
     },
+    "The unlocked keys cannot open this version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemčené klíče tuto verzi neotevřou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The unlocked keys cannot open this version."
+          }
+        }
+      }
+    },
     "The user name and the password are kept in the Keychain of this Mac, never in a file or in a log. Locked notes are sent only as encrypted files.": {
       "localizations": {
         "cs": {
@@ -12473,6 +13017,22 @@
         }
       }
     },
+    "This conflict was changed elsewhere in the meantime. The list is up to date.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento konflikt se mezitím změnil jinde. Seznam je aktuální."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conflict was changed elsewhere in the meantime. The list is up to date."
+          }
+        }
+      }
+    },
     "This is not a value of the type of the column.": {
       "localizations": {
         "cs": {
@@ -12581,6 +13141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This note is locked."
+          }
+        }
+      }
+    },
+    "This note is open with unsaved changes. They are saved first and kept in the history.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je otevřená s neuloženými změnami. Nejdřív se uloží a zůstanou v historii."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note is open with unsaved changes. They are saved first and kept in the history."
           }
         }
       }
@@ -12949,6 +13525,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Undo Rename or Move"
+          }
+        }
+      }
+    },
+    "Undo Resolution": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vrátit vyřešení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo Resolution"
           }
         }
       }
@@ -13749,6 +14341,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welcome to Note62.md"
+          }
+        }
+      }
+    },
+    "Your version stays; the remote one goes to the trash and stays in the history": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaše verze zůstane; vzdálená půjde do koše a zůstane v historii"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your version stays; the remote one goes to the trash and stays in the history"
           }
         }
       }

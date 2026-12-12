@@ -363,6 +363,18 @@ public final class SyncService {
         return built
     }
 
+    // MARK: Conflicts
+
+    /// The engine of the conflict window: the one of the runs, otherwise a new one (none while the account or the
+    /// secrets are being replaced). The engine refuses to work during a run; the window waits and repeats.
+    public func conflictEngine() async throws -> SyncEngine {
+        guard account.isEnabled, reconfiguring == 0, !secretsUntrusted else { throw SyncSetupError.missingCredentials }
+        if let engine { return engine }
+        return try await engine(allowMassDeletion: false, generation: generation)
+    }
+
+    /// The conflict window settled or reloaded conflicts: the pill shows the new count.
+    public func conflictsDidChange(open count: Int) { if account.isEnabled { openConflicts = count } }
     // MARK: Account
 
     /// Tests the connection of `draft` with the capability probe (it needs about 15 requests and a second or two).

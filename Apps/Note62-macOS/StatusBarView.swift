@@ -22,7 +22,7 @@ struct WindowStatusBar: View {
     var body: some View {
         HStack(spacing: 12) {
             VaultPicker(session: session, model: model)
-            SyncPill(service: session.sync)
+            SyncPill(session: session)
             if let note { SaveStatusView(status: note.status) }
             Spacer(minLength: 0)
             if let note {
