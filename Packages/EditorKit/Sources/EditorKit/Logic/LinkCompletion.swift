@@ -13,6 +13,8 @@ public struct LinkCompletionContext: Equatable, Sendable {
         case recurrence
         /// After `#`: an existing tag (`TokenCompletion`).
         case tag
+        /// After a `/` that opens the menu of commands (`SlashMenu`).
+        case slash
     }
 
     /// What follows the part that is replaced.
@@ -54,6 +56,12 @@ public struct LinkSuggestion: Equatable, Sendable, Identifiable {
         case create
         case recurrence
         case tag
+        /// A command of the slash menu; `insertText` is its id.
+        case command
+        /// A color of a badge; `insertText` is the name of the color.
+        case badgeColor
+        /// Removes a badge (keeps its text).
+        case badgeRemove
     }
 
     public var kind: Kind
@@ -63,14 +71,17 @@ public struct LinkSuggestion: Equatable, Sendable, Identifiable {
     public var detail: String?
     /// What goes into the link in place of the query.
     public var insertText: String
+    /// The SF Symbol of the row, when it is not the one of its kind.
+    public var symbol: String?
 
     public var id: String { "\(kind)|\(insertText)|\(detail ?? "")" }
 
-    public init(kind: Kind, title: String, detail: String? = nil, insertText: String? = nil) {
+    public init(kind: Kind, title: String, detail: String? = nil, insertText: String? = nil, symbol: String? = nil) {
         self.kind = kind
         self.title = title
         self.detail = detail
         self.insertText = insertText ?? title
+        self.symbol = symbol
     }
 }
 
@@ -128,7 +139,7 @@ public enum LinkCompletion {
         let insert = suggestion.insertText
         let length = (insert as NSString).length
         // `every …` and `#tag` are not links: the typed part is replaced and nothing is added.
-        if context.stage == .recurrence || context.stage == .tag {
+        if context.stage == .recurrence || context.stage == .tag || context.stage == .slash {
             return TextEdit(
                 range: context.range, replacement: insert,
                 selection: NSRange(location: context.range.location + length, length: 0))

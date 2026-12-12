@@ -4,6 +4,20 @@ import SharedUI
 import SwiftUI
 
 extension MainWindowView {
+    /// Insert Badge: inserts a badge at the caret of the editor and asks for its color (docs/03).
+    var insertBadgeCommand: PaletteCommand {
+        PaletteCommand(
+            id: "insertBadge", title: String(localized: "Insert Badge"),
+            isEnabled: session.openNote != nil && viewMode != .preview
+        ) {
+            // the palette closes first: the list of colors needs the editor to be the first responder
+            Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                session.openNote?.editor.insertBadge()
+            }
+        }
+    }
+
     /// A command for each quick action on the selection and on the note (docs/08). The context is read when the
     /// palette opens, so only what can run now is listed.
     var quickActionCommands: [PaletteCommand] {

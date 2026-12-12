@@ -1,0 +1,216 @@
+import Foundation
+
+/// A `/` that opens the menu of commands and what was typed behind it (docs/03, "Lomítkové menu").
+public struct SlashContext: Equatable, Sendable {
+    /// The range of the `/` and the word behind it (UTF-16).
+    public var range: NSRange
+    /// What was typed behind the `/`.
+    public var query: String
+    /// Nothing but blanks stands before the `/` on its line: the commands that make a block are offered. Behind
+    /// text only the inline ones are.
+    public var isLineStart: Bool
+
+    public init(range: NSRange, query: String, isLineStart: Bool) {
+        self.range = range
+        self.query = query
+        self.isLineStart = isLineStart
+    }
+}
+
+/// A command of the slash menu.
+public struct SlashItem: Equatable, Sendable, Identifiable {
+    /// What happens after the text is inserted.
+    public enum FollowUp: Equatable, Sendable {
+        case none
+        /// The date popover opens (the `@` that was inserted starts it).
+        case date
+        /// The list of colors of a badge opens.
+        case badge
+        /// The suggestions of `[[` open.
+        case link
+    }
+
+    public let id: String
+    /// The name in English and in Czech: both are matched whatever the language of the app is.
+    public let english: String
+    public let czech: String
+    /// More words that find the command (both languages, any case, with or without diacritics).
+    public let keywords: [String]
+    /// A command that makes a block: only at the start of a line.
+    public let isBlock: Bool
+    /// The SF Symbol of the row.
+    public let symbol: String
+    public let followUp: FollowUp
+
+    /// The name for the first of `languages` (BCP 47 tags) the menu is translated into, otherwise English.
+    public func title(languages: [String] = Locale.preferredLanguages) -> String {
+        let first = languages.first.map { String($0.split(separator: "-").first ?? "").lowercased() }
+        return first == "cs" ? czech : english
+    }
+}
+
+/// A command of the menu that depends on the vault: a template to insert.
+public struct SlashTemplate: Equatable, Sendable {
+    public var name: String
+    public var path: String
+
+    public init(name: String, path: String) {
+        self.name = name
+        self.path = path
+    }
+}
+
+/// The slash menu (docs/03): when it opens, how typing filters it and the text a command inserts. Every function is
+/// pure; the platform shows the list and applies the edit.
+public enum SlashMenu {
+    /// How many commands the list shows at most.
+    public static let limit = 30
+    /// The longest word that is searched: behind it the `/` was only a slash.
+    public static let maxQueryLength = 24
+
+    // MARK: Context
+
+    /// The menu the caret is in, `nil` when it is not behind a `/` that opens it: the `/` stands at the start of
+    /// the line or behind a blank (not in a word, a path or an address), and only letters and digits follow it.
+    /// The caller does not ask in code, in a comment or in the frontmatter.
+    public static func context(in text: NSString, caret: Int) -> SlashContext? {
+        guard caret >= 1, caret <= text.length else { return nil }
+        let parts = text.lineParts(at: caret)
+        guard caret >= parts.content.location, caret <= NSMaxRange(parts.content) else { return nil }
+        var start = caret
+        while start > parts.content.location, isQueryCharacter(text.character(at: start - 1)) { start -= 1 }
+        guard start > parts.content.location, text.character(at: start - 1) == 0x2F, caret - start <= maxQueryLength
+        else { return nil }
+        let slash = start - 1
+        let before = text.substring(
+            with: NSRange(location: parts.content.location, length: slash - parts.content.location))
+        if let last = before.unicodeScalars.last, !(last == " " || last == "\t") { return nil }
+        let isLineStart = before.allSatisfy { $0 == " " || $0 == "\t" }
+        return SlashContext(
+            range: NSRange(location: slash, length: caret - slash),
+            query: text.substring(with: NSRange(location: start, length: caret - start)), isLineStart: isLineStart)
+    }
+
+    private static func isQueryCharacter(_ unit: unichar) -> Bool {
+        guard let scalar = Unicode.Scalar(unit) else { return false }
+        return CharacterSet.letters.contains(scalar) || CharacterSet.decimalDigits.contains(scalar)
+            || CharacterSet.nonBaseCharacters.contains(scalar)
+    }
+
+    // MARK: Commands
+
+    private static func item(
+        _ id: String, _ english: String, _ czech: String, _ symbol: String, block: Bool = true,
+        followUp: SlashItem.FollowUp = .none, keywords: [String] = []
+    ) -> SlashItem {
+        SlashItem(
+            id: id, english: english, czech: czech, keywords: keywords, isBlock: block, symbol: symbol,
+            followUp: followUp)
+    }
+
+    public static let items: [SlashItem] = [
+        item("h1", "Heading 1", "Nadpis 1", "textformat.size.larger", keywords: ["h1", "title", "nadpis"]),
+        item("h2", "Heading 2", "Nadpis 2", "textformat.size", keywords: ["h2", "title", "nadpis"]),
+        item("h3", "Heading 3", "Nadpis 3", "textformat.size.smaller", keywords: ["h3", "title", "nadpis"]),
+        item("task", "Task", "Úkol", "checkmark.circle", keywords: ["todo", "checkbox", "ukol"]),
+        item("bullets", "List", "Seznam", "list.bullet", keywords: ["bullet", "odrazky", "list"]),
+        item("numbers", "Numbered list", "Číslovaný seznam", "list.number", keywords: ["ordered", "cisla"]),
+        item("quote", "Quote", "Citace", "text.quote", keywords: ["blockquote"]),
+        item("callout-note", "Callout: note", "Callout: poznámka", "info.circle", keywords: ["callout", "note"]),
+        item("callout-tip", "Callout: tip", "Callout: tip", "lightbulb", keywords: ["callout", "hint"]),
+        item(
+            "callout-warning", "Callout: warning", "Callout: varování", "exclamationmark.triangle",
+            keywords: ["callout", "caution", "varovani"]),
+        item(
+            "callout-danger", "Callout: danger", "Callout: nebezpečí", "xmark.octagon", keywords: ["callout", "error"]),
+        item("table", "Table", "Tabulka", "tablecells", keywords: ["grid"]),
+        item(
+            "code", "Code block", "Kódový blok", "chevron.left.forwardslash.chevron.right", keywords: ["fence", "kod"]),
+        item(
+            "mermaid", "Mermaid diagram", "Diagram Mermaid", "point.3.connected.trianglepath.dotted", keywords: ["graf"]
+        ),
+        item("math", "Math", "Matematika", "function", keywords: ["latex", "katex", "rovnice", "equation"]),
+        item("divider", "Divider", "Oddělovač", "minus", keywords: ["rule", "hr", "cara", "line"]),
+        item("toc", "Table of contents", "Obsah", "list.bullet.indent", keywords: ["toc", "osnova"]),
+        item(
+            "date", "Today's date", "Dnešní datum", "calendar", block: false, followUp: .date,
+            keywords: ["datum", "date"]),
+        item("badge", "Badge", "Štítek", "tag", block: false, followUp: .badge, keywords: ["stitek", "label", "chip"]),
+        item(
+            "link", "Link to a note", "Odkaz na poznámku", "link", block: false, followUp: .link,
+            keywords: ["wikilink", "odkaz"]),
+    ]
+
+    /// The commands that match `query` (names and keywords in both languages, without regard to case and
+    /// diacritics, by the start of a word), in the order of the menu: those whose name starts with the query come
+    /// first. `templates` add one command each (`Template: name`), when there are any.
+    public static func items(
+        matching query: String, isLineStart: Bool, templates: [SlashTemplate] = []
+    ) -> [SlashItem] {
+        let needle = fold(query)
+        var pool = items.filter { isLineStart || !$0.isBlock }
+        if isLineStart {
+            pool += templates.map { template in
+                SlashItem(
+                    id: "template:" + template.path, english: "Template: " + template.name,
+                    czech: "Šablona: " + template.name, keywords: ["template", "sablona"], isBlock: true,
+                    symbol: "doc.badge.plus", followUp: .none)
+            }
+        }
+        guard !needle.isEmpty else { return Array(pool.prefix(limit)) }
+        var starts: [SlashItem] = []
+        var others: [SlashItem] = []
+        for item in pool {
+            let names = [fold(item.english), fold(item.czech)]
+            if names.contains(where: { $0.hasPrefix(needle) }) {
+                starts.append(item)
+            } else if (names + item.keywords.map(fold)).contains(where: { wordStarts($0, with: needle) }) {
+                others.append(item)
+            }
+        }
+        return Array((starts + others).prefix(limit))
+    }
+
+    /// Lower case without diacritics.
+    static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    private static func wordStarts(_ text: String, with needle: String) -> Bool {
+        text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(needle) }
+    }
+
+    // MARK: Edit
+
+    /// The edit that puts `item` in place of the `/` and what was typed behind it. The caret goes where the text
+    /// is to be written. `templateText` is the text of a template item (`template:…`).
+    public static func edit(
+        accepting item: SlashItem, in context: SlashContext, templateText: String? = nil
+    ) -> TextEdit {
+        let (text, caret) = insertion(for: item.id, templateText: templateText)
+        let location = context.range.location
+        return TextEdit(
+            range: context.range, replacement: text, selection: NSRange(location: location + caret, length: 0))
+    }
+
+    /// What a command writes: the text before the caret and the text behind it.
+    private static let writing: [String: (before: String, after: String)] = [
+        "h1": ("# ", ""), "h2": ("## ", ""), "h3": ("### ", ""),
+        "task": ("- [ ] ", ""), "bullets": ("- ", ""), "numbers": ("1. ", ""), "quote": ("> ", ""),
+        "callout-note": ("> [!note]\n> ", ""), "callout-tip": ("> [!tip]\n> ", ""),
+        "callout-warning": ("> [!warning]\n> ", ""), "callout-danger": ("> [!danger]\n> ", ""),
+        "table": ("| ", " |  |\n| --- | --- |\n|  |  |"),
+        "code": ("```\n", "\n```"), "mermaid": ("```mermaid\n", "\n```"), "math": ("$$\n", "\n$$"),
+        "divider": ("---\n", ""), "toc": ("${toc}\n", ""),
+        "date": ("@", ""), "link": ("[[", "]]"), "badge": ("[", "]{.badge .gray}"),
+    ]
+
+    /// The text of a command and the caret in it (UTF-16 offset).
+    static func insertion(for id: String, templateText: String?) -> (text: String, caret: Int) {
+        if let written = writing[id] {
+            return (written.before + written.after, (written.before as NSString).length)
+        }
+        let text = id.hasPrefix("template:") ? (templateText ?? "") : ""
+        return (text, (text as NSString).length)
+    }
+}

@@ -27,6 +27,11 @@ public protocol EditorBuffer: AnyObject {
     /// The states of the links (see `EditorSession.linkStateProvider`) may have changed: draw them again. The
     /// default does nothing.
     func linksDidChange()
+    /// Opens the list of colors of the badge the caret is in (a badge was just inserted); the choice goes to
+    /// ``EditorSession/recolorBadge(_:to:)``. The default does nothing.
+    func showBadgeMenu(at location: Int)
+    /// The selection of the view, for the commands that work on it; `nil` when the buffer has none.
+    func currentSelection() -> NSRange?
 }
 
 extension EditorBuffer {
@@ -37,6 +42,10 @@ extension EditorBuffer {
     public func scroll(toTopLine line: Double) {}
 
     public func linksDidChange() {}
+
+    public func showBadgeMenu(at location: Int) {}
+
+    public func currentSelection() -> NSRange? { nil }
 
     public func applyCommand(_ edit: TextEdit) {
         applyUserEdit(edit)

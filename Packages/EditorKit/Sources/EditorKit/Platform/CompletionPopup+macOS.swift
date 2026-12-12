@@ -42,13 +42,24 @@ private struct CompletionList: View {
 
     private func row(_ suggestion: LinkSuggestion, isSelected: Bool) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: Self.symbol(for: suggestion.kind))
+            Image(systemName: suggestion.symbol ?? Self.symbol(for: suggestion.kind))
                 .frame(width: 16)
                 .foregroundStyle(isSelected ? Color.white : Color.secondary)
                 .accessibilityHidden(true)
-            Text(suggestion.title)
-                .lineLimit(1)
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
+            if suggestion.kind == .badgeColor, let color = BadgeColor(rawValue: suggestion.insertText) {
+                // the color as the badge will look like
+                Text(suggestion.title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .foregroundStyle(BadgeChip.foreground(color))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 1)
+                    .background(BadgeChip.background(color), in: Capsule())
+            } else {
+                Text(suggestion.title)
+                    .lineLimit(1)
+                    .foregroundStyle(isSelected ? Color.white : Color.primary)
+            }
             Spacer(minLength: 8)
             if let detail = suggestion.detail {
                 Text(detail)
@@ -74,6 +85,36 @@ private struct CompletionList: View {
         case .create: "plus.circle"
         case .recurrence: "arrow.triangle.2.circlepath"
         case .tag: "number.square"
+        case .command: "slash.circle"
+        case .badgeColor: "circle.fill"
+        case .badgeRemove: "trash"
+        }
+    }
+}
+
+/// The colors of a badge in the list of colors: those of the chip of the preview (`.badge-<color>`).
+enum BadgeChip {
+    static func background(_ color: BadgeColor) -> Color {
+        switch color {
+        case .gray: Color(red: 0x8E / 255, green: 0x8E / 255, blue: 0x93 / 255).opacity(0.2)
+        case .blue: Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255).opacity(0.15)
+        case .green: Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255).opacity(0.15)
+        case .yellow: Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255).opacity(0.25)
+        case .orange: Color(red: 0xFF / 255, green: 0x9F / 255, blue: 0x0A / 255).opacity(0.2)
+        case .red: Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255).opacity(0.15)
+        case .purple: Color(red: 0xBF / 255, green: 0x5A / 255, blue: 0xF2 / 255).opacity(0.15)
+        }
+    }
+
+    static func foreground(_ color: BadgeColor) -> Color {
+        switch color {
+        case .gray: Color(nsColor: .secondaryLabelColor)
+        case .blue: Color(red: 0x0A / 255, green: 0x64 / 255, blue: 0xD6 / 255)
+        case .green: Color(red: 0x1B / 255, green: 0x8A / 255, blue: 0x38 / 255)
+        case .yellow: Color(red: 0x8A / 255, green: 0x6D / 255, blue: 0x00 / 255)
+        case .orange: Color(red: 0xB2 / 255, green: 0x5E / 255, blue: 0x00 / 255)
+        case .red: Color(red: 0xC4 / 255, green: 0x25 / 255, blue: 0x1D / 255)
+        case .purple: Color(red: 0x8A / 255, green: 0x38 / 255, blue: 0xB3 / 255)
         }
     }
 }
