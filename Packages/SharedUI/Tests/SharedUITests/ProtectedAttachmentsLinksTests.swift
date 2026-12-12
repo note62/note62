@@ -159,4 +159,22 @@ extension ProtectedAttachmentsTests {
         #expect(
             try String(contentsOf: folder.url.appendingPathComponent("Secret.md"), encoding: .utf8) == "newer text\n")
     }
+
+    @Test func nothingIsReleasedWhenANoteOfTheBatchCannotBeRead() async throws {
+        let folder = try TempFolder()
+        try folder.write("Private/One.md", "# One\n\n![[pic.png]]\n")
+        try folder.write("Private/Two.md", "# Two\n\n![[pic.png]]\n")
+        try folder.writeBytes("Private/attachments/pic.png", imageBytes("a"))
+        let session = try await start(folder)
+        defer { session.stop() }
+        try await session.lockFolder("Private")
+        try await session.locks.unlock(password: "pw")
+        // One note of the folder is damaged: it stays protected and may link to the shared attachment.
+        try folder.write("Private/Two.md.n62lock", "N62LOCK 1\nnot a container\n")
+        await session.reload()
+        _ = try? await session.unlockFolderPermanently("Private")
+        #expect(folder.exists("Private/Two.md.n62lock"))
+        #expect(folder.exists("Private/attachments/pic.png.n62lock") && !folder.exists("Private/attachments/pic.png"))
+        #expect(filesContaining(marker + "a", below: folder.url).isEmpty)
+    }
 }

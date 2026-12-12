@@ -233,9 +233,11 @@ enum AttachmentProtection {
         var candidates = Set<String>()
         var issues: [AttachmentIssue] = []
         var owners: [String: [String]] = [:]
+        var unreadable = false
         for note in notes {
             guard let text = lockedText(vault, note, session: session) else {
                 issues.append(AttachmentIssue(path: note, reason: .noteUnreadable))
+                unreadable = true
                 continue
             }
             let found = attachments(in: text, of: note, index: index, tree: tree)
@@ -243,7 +245,8 @@ enum AttachmentProtection {
             candidates.formUnion(found)
             for path in found { owners[path, default: []].append(note) }
         }
-        guard !candidates.isEmpty else { return ReleasePlan(release: [], issues: issues, owners: owners) }
+        // A note of the batch that cannot be read may link to any of them and stays protected: nothing is released.
+        guard !candidates.isEmpty, !unreadable else { return ReleasePlan(release: [], issues: issues, owners: owners) }
         for other in Self.notes(in: tree, where: { $0.isLocked && !releasing.contains(VaultPath.normalized($0.id)) }) {
             guard let text = lockedText(vault, other.id, session: session) else {
                 issues.append(AttachmentIssue(path: other.id, reason: .noteUnreadable))
