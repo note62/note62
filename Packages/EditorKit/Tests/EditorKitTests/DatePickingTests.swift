@@ -124,6 +124,15 @@ private func split(_ marked: String) -> (NSString, Int) {
         #expect(found.existing?.recurrence == .interval(count: 1, unit: .week))
     }
 
+    @Test func noExistingDateInsideAMultilineComment() {
+        for marked in ["%% začátek\n@2026-12-1‸1\nkonec %%", "$$\n@2026-12-1‸1\n$$"] {
+            let (text, caret) = split(marked)
+            #expect(DatePicking.existingContext(in: text, at: caret) == nil, "\(marked)")
+        }
+        let (text, caret) = split("%% a %%\n@2026-12-1‸1")
+        #expect(DatePicking.existingContext(in: text, at: caret) != nil)
+    }
+
     @Test func existingDateInAnIndentedTask() throws {
         let (text, caret) = split("    - [ ] a @2026-12-11‸")
         #expect(DatePicking.existingContext(in: text, at: caret)?.range == NSRange(location: 12, length: 11))

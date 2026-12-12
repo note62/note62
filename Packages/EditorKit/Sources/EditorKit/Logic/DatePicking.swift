@@ -216,6 +216,8 @@ public enum DatePicking {
         guard index >= 0, index <= text.length else { return nil }
         let parts = text.lineParts(at: index)
         guard index >= parts.content.location, index <= NSMaxRange(parts.content) else { return nil }
+        // A date inside a multiline comment or math block is plain text, like for the typing context.
+        guard !isInMultilineBlock(in: text, at: index) else { return nil }
         let line = text.substring(with: parts.content)
         let local = index - parts.content.location
         // A line alone that is indented would be taken for code: the item is tokenized from its marker on.
