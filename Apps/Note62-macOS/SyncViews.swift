@@ -364,6 +364,7 @@ private struct SyncSettingsForm: View {
                     "The user name and the password are kept in the Keychain of this Mac, never in a file or in a log. Locked notes are sent only as encrypted files."
                 )
             }
+            if model.kind == .webDAV { SyncHeadersSection(model: model) }
             Section {
                 HStack {
                     Button("Test Connection") { Task { await model.test() } }
@@ -464,6 +465,7 @@ private struct SetupErrorText: View {
             case .notConfigured: Text("The address or the bucket is not valid.")
             case .missingCredentials: Text("Enter the user name and the password.")
             case .notTested: Text("Test the connection first.")
+            case .header(let problem): Text(SyncHeadersSection.text(problem))
             case .keychain(let message):
                 VStack(alignment: .leading) {
                     Text("The Keychain refused to store the credentials.")

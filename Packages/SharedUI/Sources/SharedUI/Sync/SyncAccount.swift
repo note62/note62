@@ -36,10 +36,15 @@ public struct SyncAccount: Codable, Equatable, Sendable {
     public var s3Profile: S3ServerProfile?
     public var protection: SyncProtection?
     public var testedAt: Date?
+    /// The names of the extra HTTP headers sent with every request (for a reverse proxy that checks its own header
+    /// before it lets a request through). The values are secrets and live in the Keychain
+    /// (``SyncCredentialStore/headerValues(for:)``), never here.
+    public var customHeaderNames: [String]
 
     public init(
         kind: SyncAdapterKind = .webDAV, isEnabled: Bool = false, webDAVURL: String = "", s3Endpoint: String = "",
-        s3Region: String = "", s3Bucket: String = "", s3Prefix: String = "", s3PathStyle: Bool = true
+        s3Region: String = "", s3Bucket: String = "", s3Prefix: String = "", s3PathStyle: Bool = true,
+        customHeaderNames: [String] = []
     ) {
         self.kind = kind
         self.isEnabled = isEnabled
@@ -49,13 +54,37 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         self.s3Bucket = s3Bucket
         self.s3Prefix = s3Prefix
         self.s3PathStyle = s3PathStyle
+        self.customHeaderNames = customHeaderNames
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, isEnabled, webDAVURL, s3Endpoint, s3Region, s3Bucket, s3Prefix, s3PathStyle
+        case webDAVProfile, s3Profile, protection, testedAt, customHeaderNames
+    }
+
+    // An account saved before the headers existed has no `customHeaderNames`: none, not an unreadable file.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try container.decode(SyncAdapterKind.self, forKey: .kind)
+        isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
+        webDAVURL = try container.decode(String.self, forKey: .webDAVURL)
+        s3Endpoint = try container.decode(String.self, forKey: .s3Endpoint)
+        s3Region = try container.decode(String.self, forKey: .s3Region)
+        s3Bucket = try container.decode(String.self, forKey: .s3Bucket)
+        s3Prefix = try container.decode(String.self, forKey: .s3Prefix)
+        s3PathStyle = try container.decode(Bool.self, forKey: .s3PathStyle)
+        webDAVProfile = try container.decodeIfPresent(WebDAVServerProfile.self, forKey: .webDAVProfile)
+        s3Profile = try container.decodeIfPresent(S3ServerProfile.self, forKey: .s3Profile)
+        protection = try container.decodeIfPresent(SyncProtection.self, forKey: .protection)
+        testedAt = try container.decodeIfPresent(Date.self, forKey: .testedAt)
+        customHeaderNames = try container.decodeIfPresent([String].self, forKey: .customHeaderNames) ?? []
     }
 
     /// True when the fields that decide where the files go are the same (the probe result is still valid).
     func sameConnection(as other: SyncAccount) -> Bool {
         kind == other.kind && webDAVURL == other.webDAVURL && s3Endpoint == other.s3Endpoint
             && s3Region == other.s3Region && s3Bucket == other.s3Bucket && s3Prefix == other.s3Prefix
-            && s3PathStyle == other.s3PathStyle
+            && s3PathStyle == other.s3PathStyle && customHeaderNames == other.customHeaderNames
     }
 
     /// Drops the probe result.
@@ -136,6 +165,20 @@ public protocol SyncCredentialStore: Sendable {
     func secret(for vault: UUID) async throws -> SyncSecret?
     func setSecret(_ secret: SyncSecret, for vault: UUID) async throws
     func removeSecret(for vault: UUID) async throws
+    /// The values of the extra HTTP headers of the account by name (``SyncAccount/customHeaderNames``). Secrets as
+    /// well: they are kept and handled like the password.
+    func headerValues(for vault: UUID) async throws -> [String: String]
+    /// Replaces all values (an empty dictionary removes them).
+    func setHeaderValues(_ values: [String: String], for vault: UUID) async throws
+}
+
+extension SyncCredentialStore {
+    /// A store that knows no header values (a test double): there are none, and none can be stored.
+    public func headerValues(for vault: UUID) async throws -> [String: String] { [:] }
+
+    public func setHeaderValues(_ values: [String: String], for vault: UUID) async throws {
+        guard values.isEmpty else { throw SyncSetupError.keychain("headers are not supported by this store") }
+    }
 }
 
 /// Where the accounts (without secrets) live.
@@ -176,6 +219,7 @@ public final class InMemorySyncStores: SyncAccountStore, SyncCredentialStore, @u
     private let lock = NSLock()
     private var accounts: [UUID: SyncAccount] = [:]
     private var secrets: [UUID: SyncSecret] = [:]
+    private var headers: [UUID: [String: String]] = [:]
 
     public init() {}
 
@@ -197,5 +241,13 @@ public final class InMemorySyncStores: SyncAccountStore, SyncCredentialStore, @u
 
     public func removeSecret(for vault: UUID) async throws {
         lock.withLock { secrets[vault] = nil }
+    }
+
+    public func headerValues(for vault: UUID) async throws -> [String: String] {
+        lock.withLock { headers[vault] ?? [:] }
+    }
+
+    public func setHeaderValues(_ values: [String: String], for vault: UUID) async throws {
+        lock.withLock { headers[vault] = values.isEmpty ? nil : values }
     }
 }

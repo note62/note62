@@ -3,12 +3,14 @@ import Foundation
 /// What the writes of agents may take (docs/13, "Limity"): the version history of a vault is kept under
 /// `historyMaxBytes` (the oldest versions go first), one token may have `maxPendingProposals` proposals of
 /// `maxPendingProposalBytes` together waiting in the inbox, and makes at most `writesPerMinute` write calls
-/// (0 = no limit).
+/// (0 = no limit). One token may also have at most `notifyConnectionsPerToken` WebSockets of the notifications open
+/// in one vault.
 public struct WriteLimits: Sendable, Equatable {
     public var historyMaxBytes = 256 * 1_048_576
     public var maxPendingProposals = 20
     public var maxPendingProposalBytes = 4 * 1_048_576
     public var writesPerMinute = 60
+    public var notifyConnectionsPerToken = 8
 }
 
 extension ServerConfiguration {
@@ -36,8 +38,10 @@ extension ServerConfiguration {
         let limits = try section("limits", in: file)
         try reject(
             unknown: limits,
-            allowed: ["history_max_bytes", "max_pending_proposals", "max_pending_proposal_bytes", "writes_per_minute"],
-            in: "[limits]")
+            allowed: [
+                "history_max_bytes", "max_pending_proposals", "max_pending_proposal_bytes", "writes_per_minute",
+                "notify_connections_per_token",
+            ], in: "[limits]")
         result.limits.historyMaxBytes =
             try int("history_max_bytes", in: limits, "[limits]") ?? result.limits.historyMaxBytes
         result.limits.maxPendingProposals =
@@ -46,6 +50,11 @@ extension ServerConfiguration {
             try int("max_pending_proposal_bytes", in: limits, "[limits]") ?? result.limits.maxPendingProposalBytes
         result.limits.writesPerMinute =
             try int("writes_per_minute", in: limits, "[limits]") ?? result.limits.writesPerMinute
+        result.limits.notifyConnectionsPerToken =
+            try int("notify_connections_per_token", in: limits, "[limits]") ?? result.limits.notifyConnectionsPerToken
+        guard (1...1000).contains(result.limits.notifyConnectionsPerToken) else {
+            throw ConfigurationError("[limits] notify_connections_per_token must be 1 to 1000.")
+        }
         if let text = writesPerMinute {
             guard let number = Int(text) else {
                 throw ConfigurationError("NOTE62D_WRITES_PER_MINUTE must be a number.")
