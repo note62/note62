@@ -159,6 +159,10 @@ public final class TaskNotificationService {
         guard !sessions.isEmpty else { return }
         // While an index is still being built it knows only part of the tasks: the old plan stays. A vault whose
         // index failed has no tasks to give (and will not have any soon): it is left out, the others are planned.
+        let failed = sessions.values.filter { session in
+            if case .failed = session.indexState { return true }
+            return false
+        }
         let open = sessions.values.filter { session in
             if case .failed = session.indexState { return false }
             return true
@@ -178,10 +182,18 @@ public final class TaskNotificationService {
         }
         let settings = preferences.reminderSettings
         let planned = TaskReminderPlanner.plan(candidates, now: moment, timeZone: zone, settings: settings)
-        let reminders = planned.compactMap { reminder in
+        var reminders = planned.compactMap { reminder in
             owners[reminder.id].map {
                 ScheduledReminder(vaultID: $0.vault, reminder: reminder, noteName: $0.noteName)
             }
+        }
+        // What is already scheduled for a vault whose index failed stays (replacing the pending requests would
+        // delete it), as long as it has not fired; the limit holds for all of it.
+        let failedIDs = Set(failed.map(\.vault.id))
+        let kept = scheduled.filter { failedIDs.contains($0.vaultID) && $0.reminder.fireDate > moment }
+        if !kept.isEmpty {
+            reminders = Array(
+                (reminders + kept).sorted { $0.reminder.fireDate < $1.reminder.fireDate }.prefix(settings.limit))
         }
         if !reminders.isEmpty {
             // The permission is asked for when there is something to remind of, not before.

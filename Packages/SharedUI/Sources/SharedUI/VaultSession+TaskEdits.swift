@@ -29,7 +29,9 @@ extension VaultSession {
     }
 
     /// Whether the note still holds a task with exactly this source line, as the editor or the file has it now.
-    /// A note that cannot be read counts as holding it (nothing says the task changed).
+    /// A note that cannot be read counts as holding it (nothing says the task changed). Identical lines cannot
+    /// be told apart: while any of them is there the task counts as held (the view then hides the row, and the
+    /// index shows the truth after its next pass).
     func noteHoldsTask(inNote path: String, source: String) -> Bool {
         let key = VaultPath.normalized(path)
         let editors = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }

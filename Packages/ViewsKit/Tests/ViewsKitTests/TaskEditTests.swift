@@ -123,6 +123,7 @@ import Testing
     @Test func aLaneTagInCodeOrACommentIsNotTheTagThatIsRemoved() throws {
         for (text, expected) in [
             ("- [ ] Úkol `#čeká` #čeká", "- [ ] Úkol `#čeká` #hotovo"),
+            ("- [ ] Úkol ` #čeká ` #čeká", "- [ ] Úkol ` #čeká ` #hotovo"),
             ("- [ ] Úkol %% #čeká %% #čeká", "- [ ] Úkol %% #čeká %% #hotovo"),
             ("> - [ ] Úkol `#čeká` #čeká", "> - [ ] Úkol `#čeká` #hotovo"),
         ] {

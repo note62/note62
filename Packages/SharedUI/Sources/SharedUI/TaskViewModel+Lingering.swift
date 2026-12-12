@@ -41,7 +41,12 @@ extension TaskViewModel {
     /// window went to the background).
     public func flushPendingRemovals() {
         guard !lingering.isEmpty else { return }
-        departed.formUnion(lingering.filter { !$0.value.isReverted }.keys)
+        // Only the tasks that the note still holds as done leave (one that was reopened elsewhere stays).
+        departed.formUnion(
+            lingering.filter { _, entry in
+                !entry.isReverted
+                    && session.noteHoldsTask(inNote: entry.shown.notePath, source: entry.shown.task.source)
+            }.keys)
         cancelLingering()
         rebuild()
     }

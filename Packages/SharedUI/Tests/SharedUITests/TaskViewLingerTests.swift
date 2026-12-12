@@ -130,6 +130,20 @@ private func settle(_ model: TaskViewModel, until condition: () -> Bool) async -
         #expect(!model.sections.contains { $0.bucket?.parent == nil && $0.rows.contains { $0.task.text == "site" } })
     }
 
+    @Test func flushingKeepsATaskReopenedElsewhere() async throws {
+        let day = try today()
+        let fixture = try await setUp("- [ ] one @\(day)\n- [ ] two @\(day)\n")
+        let (session, model) = (fixture.session, fixture.model)
+        defer { session.stop(); withExtendedLifetime(fixture) {} }
+        model.toggle(try #require(model.sections.first?.rows.first))
+        try fixture.folder.write("A.md", "- [ ] one @\(day)\n- [ ] two @\(day)\n")
+        model.flushPendingRemovals()
+        #expect(await settle(model) { names(model) == ["one", "two"] })
+        try? await Task.sleep(for: .milliseconds(300))
+        await model.reload()
+        #expect(names(model) == ["one", "two"] && states(model) == [.open, .open])
+    }
+
     @Test func aSecondClickBringsTheTaskBack() async throws {
         let day = try today()
         let fixture = try await setUp("- [ ] one @\(day)\n- [ ] two @\(day)\n")
