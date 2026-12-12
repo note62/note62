@@ -53,7 +53,11 @@ extension AgentStepDescriber {
             if item.isChangeDirectory {
                 guard item.words.count == 2 else { return nil }
                 let folder = item.words[1]
-                base = folder.hasPrefix("/") || folder.hasPrefix("~") ? folder : join(base, folder)
+                // The shell expands the operand (`$HOME`, `~user`, a glob, a command), so it is not a folder name.
+                guard !folder.contains(where: { "$`~*?[]{}()<>|&;\\!".contains($0) }), folder != "-" else {
+                    return nil
+                }
+                base = folder.hasPrefix("/") ? folder : join(base, folder)
                 continue
             }
             guard let program = item.program else { return nil }

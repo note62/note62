@@ -67,6 +67,17 @@ import VaultKit
         #expect(command("cd /vaults/Main/Projects && ls") == AgentStep(.listFolder, [.folder("Projects")]))
     }
 
+    @Test func aChangeDirectoryWithAnExpansionIsNotAFolderInTheVault() {
+        for text in [
+            #"cd "$HOME" && cat Plan.md"#, "cd ~ && cat Plan.md", "cd ~/Projects && cat Plan.md",
+            "cd $(pwd)/.. && cat Plan.md", "cd `pwd` && cat Plan.md", "cd Pro* && cat Plan.md", "cd - && cat Plan.md",
+        ] {
+            let step = command(text)
+            #expect(step.action == .runCommand, "\(text)")
+            #expect(!step.showsOutput, "\(text)")
+        }
+    }
+
     @Test func aShellWrapperIsLookedThrough() {
         #expect(command(#"bash -lc "cat Plan.md""#) == AgentStep(.readNote, [.note("Plan")]))
     }
