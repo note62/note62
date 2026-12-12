@@ -29,6 +29,13 @@ Více lidí nad jedním WebDAV vaultem (rodina, malý tým).
 - Volitelně celá složka jako jednoduchý web (navazuje na otázku 10 v [12](12-otevrene-otazky.md)).
 - Aktualizace stránky po změně poznámky, zrušení publikace.
 
+## Šablony struktury vaultu
+
+- Role složek ([07](07-ukoly.md)) jsou obecné a PARA je jen jedna předvolba. Tlačítko „Vytvořit strukturu PARA“ by se změnilo na výběr šablony struktury.
+- Další šablony: ACCESS (Atlas, Calendar, Cards, Extras, Sources, Spaces; druhá nejrozšířenější metoda mezi uživateli Markdown poznámek) a minimální (Inbox, Deník, Poznámky, Archiv) pro ty, kdo žádnou metodu nechtějí.
+- Šablona založí složky pojmenované podle jazyka aplikace a přiřadí jim role; existující složky nechá být. Vlastní šablony v `.note62/` jsou otevřené.
+- Bez šablony: Johnny.Decimal je číslovací konvence (rolím se nemapuje, stačí jí nepřekážet), Zettelkasten a styl „jen deník a odkazy“ stojí na odkazech a zpětných odkazech, GTD pokrývají pohledy na úkoly.
+
 ## Další drobnosti
 
 Nápady z dřívějších částí, které zatím nemají fázi: Apple Watch (úkoly na dnes, diktování), vim režim, více kurzorů, přemapování zkratek, galerie komunitních témat, webové rozhraní headless.
