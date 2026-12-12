@@ -4,22 +4,22 @@ Výsledek ověření z issue #182: bezpečnost dat (změny souborů zvenku, věr
 
 Všechny testy jsou deterministické: čekají přes `eventually` / `waitUntil`, nikde není pevné `sleep`. Tvrzení „nic se nestalo“ se ověřuje tak, že se po cizí změně založí a smaže značkovací soubor, počká se, až se objeví ve stromu, a pak se dočká zpracování poznámky (`settle` v `ScenarioSupport.swift`).
 
-## Známé problémy (placeholdery)
+## Nalezené problémy
 
-Dva testy jsou označené jako známý problém (`withKnownIssue`) a v kódu mají komentář `KNOWN-ISSUE(number pending, filed by the orchestrator)`. Číslo issue doplní orchestrátor. Jde o body 1 a 2 níže.
+Dva testy jsou označené jako známý problém (`withKnownIssue`) s odkazem na issue (body 1 a 2 níže).
 
-| # | Problém | Závažnost | Test |
+| Issue | Problém | Závažnost | Test |
 | --- | --- | --- | --- |
-| 1 | Uložení z editoru je nepodmíněné (`Vault.writeNote`). Cizí změna, kterou sledování souborů ještě nehlásilo (okno FSEvents ~0,1 s), se tiše přepíše. | nižší až střední | `ExternalChangeScenarioTests.aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange` |
-| 2 | Akce z notifikace (splnění úkolu) čte poznámku přes `readNote` (zahodí BOM) a zapisuje nepodmíněně `replaceNote`. Poznámka s BOM přijde o BOM. | nízká | `ByteFidelityTests.aTaskCompletedFromANotificationChangesOnlyItsLine` |
-| 3 | Hledání jednoho písmene (`s`) na vaultu s 5 000 poznámkami trvá ~2,2 s, na 20 000 jen 43 ms. Nemonotónní chování ukazuje na jiný plán dotazu v SQLite pro menší databázi. Nezkoumáno do hloubky. | střední (pomalé psaní do hledání) | `scripts/bench-vault.sh` |
-| 4 | Úvodní sken složky před zobrazením stromu trvá 0,87 s (5 000) a 3,5 s (20 000). Tvar stromu se zobrazí až po něm. | střední | `scripts/bench-vault.sh` |
+| #223 | Uložení z editoru je nepodmíněné (`Vault.writeNote`). Cizí změna, kterou sledování souborů ještě nehlásilo (okno FSEvents ~0,1 s), se tiše přepíše. | nižší až střední | `ExternalChangeScenarioTests.aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange` |
+| #224 | Akce z notifikace (splnění úkolu) čte poznámku přes `readNote` (zahodí BOM) a zapisuje nepodmíněně `replaceNote`. Poznámka s BOM přijde o BOM. | nízká | `ByteFidelityTests.aTaskCompletedFromANotificationChangesOnlyItsLine` |
+| #225 | Hledání jednoho písmene (`s`) na vaultu s 5 000 poznámkami trvá ~2,2 s, na 20 000 jen 43 ms. Nemonotónní chování ukazuje na jiný plán dotazu v SQLite pro menší databázi. Nezkoumáno do hloubky. | střední (pomalé psaní do hledání) | `scripts/bench-vault.sh` |
+| #226 | Úvodní sken složky před zobrazením stromu trvá 0,87 s (5 000) a 3,5 s (20 000). Tvar stromu se zobrazí až po něm. | střední | `scripts/bench-vault.sh` |
 
 Pozorování bez čísla issue:
 
 - Různá normalizace. Uložení z editoru a úpravy z pohledů (úkoly, vlastnosti) normalizují celý soubor: UTF-8 bez BOM, LF, jeden koncový `\n` (popsáno v [01](01-architektura.md) a [03](03-editor.md)). Přepis odkazů, převod zmínky na odkaz a zápisové nástroje MCP zachovávají bajty včetně BOM a CRLF. Testy pinují současné chování. Uživatel s CRLF z gitu uvidí při první úpravě změnu každého řádku. Je to rozhodnutí návrhu, ne chyba, ale stojí za rozmyšlení.
 - Po přejmenování souboru zvenku vytvoří poznámka s rozepsaným textem při uložení znovu původní název (duplicitní soubor). Nic se neztratí.
-- Paměť okna po sestavení indexu naroste z ~16 MiB na 50–70 MiB (5 000 poznámek) a ~100 MiB (20 000). Nezkoumáno, kam jde.
+- Paměť okna po sestavení indexu (#226) naroste z ~16 MiB na 50–70 MiB (5 000 poznámek) a ~100 MiB (20 000). Nezkoumáno, kam jde.
 
 ## Změny souborů zvenku
 

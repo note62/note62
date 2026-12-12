@@ -189,10 +189,10 @@ func storedNormalized(_ data: Data) -> Data {
         let expected = replacingOnce(
             fixture.bytes, NoteFixture.taskSource, with: "- [x] Call @2026-12-24 #home done:2026-12-11")
         let after = try harness.folder.read("Note.md")
-        // KNOWN-ISSUE(number pending, filed by the orchestrator): the action reads the note with `Vault.readNote`,
+        // #224: the action reads the note with `Vault.readNote`,
         // which drops the BOM, and writes that text back, so a note with a BOM loses it. Links, mentions and the
         // other writers keep it.
-        withKnownIssue("the BOM of the note is dropped", isIntermittent: false) {
+        withKnownIssue("#224: the BOM of the note is dropped", isIntermittent: false) {
             #expect(after == expected)
         } when: {
             fixture.bom

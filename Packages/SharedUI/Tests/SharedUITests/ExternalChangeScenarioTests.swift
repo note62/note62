@@ -183,9 +183,9 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
             || FileManager.default.contentsOfDirectory(atPath: folder.url.path).contains {
                 (try? folder.readText($0))?.contains("theirs, written before the save") == true && $0 != "A.md"
             }
-        // KNOWN-ISSUE(number pending, filed by the orchestrator): the editor's write is unconditional, so a change
+        // #223: the editor's write is unconditional, so a change
         // made by another program in the short time before the watcher reports it is lost without a trace.
-        withKnownIssue("a change that the watcher has not reported yet is overwritten by the save") {
+        withKnownIssue("#223: a change that the watcher has not reported yet is overwritten by the save") {
             #expect(survives, "the other program's text must exist somewhere after the save")
         }
     }
