@@ -330,4 +330,39 @@ struct DAVStoreRoundThreeTests {
         _ = try await store.move(from: "note.md", to: "Note.md", overwrite: false)
         #expect(names(root) == ["Note.md"])
     }
+
+    /// Where the folder `Dir` can also be reached as `dir` (a Mac volume that ignores case): only there the
+    /// same item can have two spellings in the path above it.
+    private func caseInsensitive(_ root: URL) -> Bool {
+        FileManager.default.fileExists(atPath: root.appendingPathComponent("DIR").path)
+    }
+
+    @Test func aMoveToAnotherSpellingOfTheParentNeverDeletesTheOnlyFile() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, "Dir/x.md", "only copy")
+        try put(root, "Dir/Sub/y.md", "folder content")
+        guard caseInsensitive(root.appendingPathComponent("dir").deletingLastPathComponent()) else { return }
+        let store = DAVStore(root: root)
+        for (from, to) in [("Dir/x.md", "dir/x.md"), ("Dir/x.md", "dir/X.md"), ("Dir/x.md", "DIR/x.md")] {
+            for overwrite in [true, false] {
+                _ = try? await store.move(from: from, to: to, overwrite: overwrite)
+                let present = names(root, "Dir").filter { $0.lowercased() == "x.md" }
+                #expect(present.count == 1, "\(from) -> \(to) overwrite \(overwrite)")
+                #expect(text(root, "Dir/" + present[0]) == "only copy")
+            }
+        }
+        // The same for a folder.
+        for overwrite in [true, false] {
+            _ = try? await store.move(from: "Dir/Sub", to: "dir/sub", overwrite: overwrite)
+            let present = names(root, "Dir").filter { $0.lowercased() == "sub" }
+            #expect(present.count == 1)
+            #expect(text(root, "Dir/" + present[0] + "/y.md") == "folder content")
+        }
+        // Parents spelled in another Unicode normalization.
+        try put(root, "Café/z.md", "z")
+        let decomposed = "Cafe\u{301}/z.md"
+        _ = try? await store.move(from: "Café/z.md", to: decomposed, overwrite: true)
+        #expect(text(root, "Café/z.md") == "z")
+    }
 }

@@ -477,7 +477,12 @@ final class DAVStore: Sendable {
             // The same file under another spelling of its name (a case-insensitive file system).
             // Only a rename that changes the spelling of the name (same folder, same name once case and
             // normalization are ignored) can be the very same item; two hard links to one inode are two items.
-            let respelled = from.dropLast() == to.dropLast() && Self.key(from.last!) == Self.key(to.last!)
+            // The folders are compared by identity, not by how their paths are spelled (`Dir/x.md` and `dir/x.md`
+            // are one file on a volume that ignores case).
+            let parentID = fileID(try resolve(Array(from.dropLast())))
+            let otherParentID = fileID(try resolve(Array(to.dropLast())))
+            let sameParent = parentID != nil && parentID == otherParentID
+            let respelled = sameParent && Self.key(from.last!) == Self.key(to.last!)
             if respelled, let a = fileID(sourceURL), a == fileID(destinationURL) {
                 try moveItem(sourceURL, destinationURL)
                 return false
