@@ -115,7 +115,7 @@ extension VaultSession {
                 openView = nil
                 return
             }
-            present(ViewPanelModel(vault: vault, index: index, definition: definition, name: name, now: now))
+            present(savedViewModel(name: name, definition: definition))
         case .draft(let id):
             taskView = nil
             guard let model = draftViews[id] else {
@@ -124,6 +124,22 @@ extension VaultSession {
             }
             present(model)
         }
+    }
+
+    /// The model of a saved view shown in the active tab. The tab keeps its model, so what was edited in it (and not
+    /// saved) is still there when the tab is shown again. A view without edits is read again when its file changed.
+    private func savedViewModel(name: String, definition: ViewDefinition) -> ViewPanelModel {
+        let fresh = {
+            ViewPanelModel(vault: self.vault, index: self.index, definition: definition, name: name, now: self.now)
+        }
+        guard let tab = activeTabID else { return fresh() }
+        if let model = savedViewsWatch.models[tab], model.name == name {
+            let edited = model.hasUnsavedChanges || model.sourceText != model.definition.blockText
+            if edited || model.savedText == definition.blockText { return model }
+        }
+        let model = fresh()
+        savedViewsWatch.models[tab] = model
+        return model
     }
 
     /// The view of tasks of the active tab shows another one (another tag was chosen in its filter): the tab's
@@ -151,6 +167,8 @@ extension VaultSession {
             for case .draft(let id)? in tab.history.entries.map(\.view) { used.insert(id) }
         }
         draftViews = draftViews.filter { used.contains($0.key) }
+        let tabIDs = Set(tabs.map(\.id))
+        savedViewsWatch.models = savedViewsWatch.models.filter { tabIDs.contains($0.key) }
     }
 
     /// Switches to a tab that shows the note already; `line` (0-based) moves its position in the note.

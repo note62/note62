@@ -133,6 +133,16 @@ extension TaskViewModel {
                     == wanted.precomposedStringWithCanonicalMapping.lowercased()
                 : name == wanted.precomposedStringWithCanonicalMapping
         }
+        // In the view by area the projects have sections of their own below their area: a task of a project goes
+        // back to that one (and to its area only when the project has no section).
+        if kind == .byArea, grouping == .area, let project = placement.project, !project.isEmpty {
+            let nested = sections.firstIndex { section in
+                guard let bucket = section.bucket, let parent = bucket.parent, bucket.key == .project(project)
+                else { return false }
+                return same(parent)
+            }
+            if let nested { return nested }
+        }
         return sections.firstIndex { $0.bucket?.parent == nil && ($0.bucket.map { same($0.key) } ?? false) }
     }
 }

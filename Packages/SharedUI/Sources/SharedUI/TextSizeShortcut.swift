@@ -64,12 +64,15 @@ public enum TextSizeShortcut: Sendable, Equatable {
         return Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
     }
 
-    /// The action of a key press: ⌘ (with Shift at most) and a key that types one of the characters above in
+    /// The action of a key press: ⌘ (with Shift only on the "=" key) and a key that types one of the characters above in
     /// `layout`. A key that is a digit under ⌘ in the layout but types "+" without it (Czech) counts as "+".
     public static func action(modifiers: NSEvent.ModifierFlags, keyCode: UInt16, layout: Data) -> TextSizeShortcut? {
         let relevant = modifiers.intersection([.command, .shift, .option, .control])
         guard relevant == .command || relevant == [.command, .shift] else { return nil }
         guard let character = character(forKeyCode: keyCode, layout: layout) else { return nil }
+        // Shift belongs to the shortcut only where "+" is typed with it: the "=" key (⌘+ is ⌘⇧= on an American
+        // keyboard). ⌘⇧- and ⌘⇧0 are other shortcuts (the editor binds ⌘⇧- to "cancel the task").
+        if relevant.contains(.shift), character != "=" { return nil }
         return action(forCharacter: character)
     }
 }
