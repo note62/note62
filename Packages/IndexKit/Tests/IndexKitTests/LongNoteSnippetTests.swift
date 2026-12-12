@@ -142,10 +142,42 @@ import VaultKit
     }
 
     @Test func aWordOnlyInTheTitleOfALongNoteShowsTheTitle() async throws {
-        try env.write("Long/Titulek.md", "---\ntitle: Vzácnýtitulek\n---\n# Vzácnýtitulek\n\n" + Self.filler)
+        // No heading and no frontmatter: the title is the name of the file and the text does not hold it.
+        try env.write("Long/Vzacnytitulek.md", Self.filler)
         try await VaultIndexer(vault: env.vault, index: index).sync()
         let hits = try await index.search("vzacnytitulek")
-        let hit = try #require(hits.first { $0.note.path == "Long/Titulek.md" })
-        #expect(hit.snippet.text.count < 300)
+        let hit = try #require(hits.first { $0.note.path == "Long/Vzacnytitulek.md" })
+        #expect(hit.snippet.text == "Vzacnytitulek")
+        #expect(hit.snippet.highlights.map { text(hit.snippet, $0) } == ["Vzacnytitulek"])
+        let builder = try #require(SnippetBuilder(query: "vzacnytitulek", prefixLast: true))
+        #expect(builder.snippet(in: Self.filler) == nil)
+    }
+
+    @Test func marksAreTreatedLikeTheTokenizerOfSQLiteDoes() throws {
+        func marked(_ query: String, in text: String, prefix: Bool = false) throws -> String? {
+            try #require(SnippetBuilder(query: query, prefixLast: prefix)).snippet(in: text)
+        }
+        // An accent of the set of SQLite is dropped after any letter, also a Cyrillic one.
+        #expect(try marked("молоко", in: "Моло\u{301}ко") == "\u{2}Моло\u{301}ко\u{3}")
+        #expect(try marked("cafe", in: "cafe\u{301} au lait") == "\u{2}cafe\u{301}\u{3} au lait")
+        #expect(try marked("café", in: "cafe\u{301}") != nil)
+        // Other marks separate words: Devanagari vowel signs and an enclosing mark.
+        #expect(try marked("र", in: "राम") == "\u{2}र\u{3}ाम")
+        #expect(try marked("म", in: "राम", prefix: true) == "रा\u{2}म\u{3}")
+        #expect(try marked("राम", in: "राम") == "\u{2}राम\u{3}")
+        #expect(try marked("b", in: "a\u{20DD}b") == "a\u{20DD}\u{2}b\u{3}")
+        // A prefix is compared by scalars, not by characters.
+        #expect(try marked("e", in: "e\u{301}", prefix: true) == "\u{2}e\u{301}\u{3}")
+    }
+
+    @Test func severalWordsAreLookedForTogether() throws {
+        let builder = try #require(SnippetBuilder(query: "alfa beta", prefixLast: false))
+        let text = "alfa " + String(repeating: "x ", count: 40) + "alfa beta konec"
+        let marked = try #require(builder.snippet(in: text))
+        #expect(marked.hasPrefix("…"))
+        #expect(marked.contains("\u{2}alfa\u{3} \u{2}beta\u{3}"))
+        // Without a window that has both, the first match is shown.
+        let single = try #require(builder.snippet(in: "beta " + String(repeating: "x ", count: 40) + "alfa"))
+        #expect(single.hasPrefix("\u{2}beta\u{3} x"))
     }
 }
