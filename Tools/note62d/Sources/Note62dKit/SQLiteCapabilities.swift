@@ -49,9 +49,9 @@ public struct SQLiteCapabilities: Equatable, Sendable, CustomStringConvertible {
     public var description: String { "SQLite \(version) (\(sourceID))" }
 
     /// Checks the SQLite of this process against an in-memory database.
-    public static func check(minimum: SQLiteVersion = minimumVersion, tokenizer: String = tokenizer) throws
-        -> SQLiteCapabilities
-    {
+    public static func check(
+        minimum: SQLiteVersion = minimumVersion, tokenizer: String = tokenizer
+    ) throws -> SQLiteCapabilities {
         let queue = try DatabaseQueue()
         return try queue.write { db in try check(in: db, minimum: minimum, tokenizer: tokenizer) }
     }
@@ -71,9 +71,8 @@ public struct SQLiteCapabilities: Equatable, Sendable, CustomStringConvertible {
             try db.execute(sql: "CREATE VIRTUAL TABLE temp.capability_probe USING fts5(x, tokenize = '\(tokenizer)')")
         } catch {
             throw SQLiteCapabilityError(
-                message:
-                    "SQLite \(version) has no FTS5 or no '\(tokenizer)' tokenizer (\(error)). The search index needs both. \(hint)"
-            )
+                message: "SQLite \(version) has no FTS5 or no '\(tokenizer)' tokenizer (\(error)). "
+                    + "The search index needs both. \(hint)")
         }
         // The tokenizer must fold diacritics (remove_diacritics 2), not only exist: Czech text is searched without them.
         try db.execute(sql: "INSERT INTO capability_probe(x) VALUES ('úkol'), ('Čeština')")
@@ -83,10 +82,10 @@ public struct SQLiteCapabilities: Equatable, Sendable, CustomStringConvertible {
                     db, sql: "SELECT count(*) FROM capability_probe WHERE capability_probe MATCH ?",
                     arguments: [word]) ?? -1
             guard found == expected else {
+                let what = "\"\(word)\" matched \(found) rows, expected \(expected)"
                 throw SQLiteCapabilityError(
-                    message:
-                        "The tokenizer '\(tokenizer)' of SQLite \(version) does not fold diacritics and case as the search index expects (\"\(word)\" matched \(found) rows, expected \(expected)). \(hint)"
-                )
+                    message: "The tokenizer '\(tokenizer)' of SQLite \(version) does not fold diacritics and case "
+                        + "as the search index expects (\(what)). \(hint)")
             }
         }
         try db.execute(sql: "DROP TABLE temp.capability_probe")
