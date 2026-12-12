@@ -86,7 +86,9 @@ struct SettingsView: View {
         }
     }
 
-    private static let vaultTabs: Set<String> = [SettingsTab.vault, SettingsTab.security, SettingsTab.sync, SettingsTab.agent]
+    private static let vaultTabs: Set<String> = [
+        SettingsTab.vault, SettingsTab.security, SettingsTab.sync, SettingsTab.agent,
+    ]
 
     @ViewBuilder private var pane: some View {
         switch tab {

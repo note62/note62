@@ -21,9 +21,9 @@ struct RootView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.controlActiveState) private var controlActiveState
 
-    // The body is in three parts: as one expression it takes the compiler too long to type-check.
+    // The body is in four parts: as one expression it takes the compiler too long to type-check.
     var body: some View {
-        lifecycle(scene(content))
+        lifecycle(activeVault(scene(content)))
     }
 
     private var content: some View {
@@ -52,14 +52,6 @@ struct RootView: View {
                 appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
             }
             .modifier(McpAttachment(model: model))
-            // The Settings window works on the vault of the window the user is in: it follows a vault that opens or
-            // closes in a window and a window that comes to the front (`ActiveVaultPolicy`).
-            .onChange(of: model.session?.vault.id, initial: true) { old, _ in
-                updateActiveVault(.vaultChanged(previous: old))
-            }
-            .onChange(of: controlActiveState) {
-                if controlActiveState == .key { updateActiveVault(.windowBecameKey) }
-            }
             .taskNotifications(for: model)
             // The setting of the search by meaning takes effect in the open vault at once (Settings › Vault).
             .onChange(of: searchByMeaning) { model.setEnrichment(SearchSettings.enrichment) }
@@ -68,6 +60,18 @@ struct RootView: View {
             .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)
             .focusedSceneValue(\.viewMode, model.session == nil ? nil : $viewMode)
             .focusedSceneValue(\.overlay, model.session == nil ? nil : $overlay)
+    }
+
+    private func activeVault(_ content: some View) -> some View {
+        content
+            // The Settings window works on the vault of the window the user is in: it follows a vault that opens or
+            // closes in a window and a window that comes to the front (`ActiveVaultPolicy`).
+            .onChange(of: model.session?.vault.id, initial: true) { old, _ in
+                updateActiveVault(.vaultChanged(previous: old))
+            }
+            .onChange(of: controlActiveState) {
+                if controlActiveState == .key { updateActiveVault(.windowBecameKey) }
+            }
     }
 
     private func updateActiveVault(_ event: ActiveVaultPolicy.Event) {

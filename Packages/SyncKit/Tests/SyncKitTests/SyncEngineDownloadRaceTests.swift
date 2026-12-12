@@ -8,7 +8,11 @@ private final class Armed: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
     func set() { lock.withLock { value = true } }
-    func take() -> Bool { lock.withLock { defer { value = false }; return value } }
+    func take() -> Bool {
+        lock.withLock {
+            defer { value = false }; return value
+        }
+    }
 }
 
 @Suite struct SyncEngineDownloadRaceTests {
