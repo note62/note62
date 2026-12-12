@@ -16,6 +16,7 @@ final class ActiveSync {
 /// opens the window from the popover.
 enum SettingsTab {
     static let storageKey = "settingsTab"
+    static let general = "general"
     static let appearance = "appearance"
     static let sync = "sync"
     static let tasks = "tasks"

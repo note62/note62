@@ -131,9 +131,11 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 
 ### Nastavení (okno Settings)
 
+**Jazyk aplikace (Mac, Nastavení › Obecné):** výchozí je angličtina, nabídka English / Čeština / Podle systému (`AppLanguage`, volba v `appLanguage`). macOS čte jazyky aplikace při jejím spuštění (`AppleLanguages` v doméně aplikace), proto se změna projeví po novém spuštění; Nastavení to řekne a nabídne „Restartovat“. První spuštění, které ještě nic nevolilo a běží v jiném jazyce (systém v češtině), se jednou samo spustí znovu v angličtině. Běhy s `-N62…` nebo `-AppleLanguages` na příkazové řádce (automatizace, snímky) nastavení nemění. Všechny řetězce jdou přes katalogy (`Localizable.xcstrings` aplikací, `Localizable.strings` balíčků), anglicky a česky; kontrola, že žádný řetězec nechybí v češtině, je součástí PR (chyběly jen „Personal“ a „No free name was found.“).
+
 | Panel | Obsah |
 | --- | --- |
-| Obecné | jazyk, výchozí režim zobrazení, spouštění |
+| Obecné | jazyk aplikace (viz níže), výchozí režim zobrazení, spouštění |
 | Vzhled | téma pro světlý a tmavý režim, akcent, volby tématu, editor témat, CSS úryvky pro náhled |
 | Editor | písmo, velikost, šířka řádku, čísla řádků (Mac: přepínač v Nastavení › Editor, ve výchozím stavu zapnuto, uložené v `editorLineNumbers`), zalamování, párování znaků, pravopis |
 | Vault | denní poznámky, šablony, přílohy (umístění, HEIC, EXIF), vyloučené složky |
