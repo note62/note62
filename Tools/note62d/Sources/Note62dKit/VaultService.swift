@@ -144,13 +144,20 @@ final class VaultService: Sendable {
 
     /// Indexes the vault, then follows its changes until the task is cancelled. The watcher is armed before the
     /// first scan, so a change made during the scan is not lost (a `rescan` or the slow safety sync catches the rest).
-    func indexAndWatch() async {
+    /// The folders of the vault (up to what decides), or nil when there is no limit of watches to look against.
+    func folderCount() -> Int? {
+        guard let limit = inotifyLimit, limit > 0 else { return nil }
+        return WatchLimit.countFolders(under: vault.rootURL, cap: limit / 2 + 1)
+    }
+
+    /// - Parameter totalFolders: the folders of all vaults of the instance together; the limit of watches is shared.
+    func indexAndWatch(totalFolders: Int? = nil) async {
         let indexer = indexer
         let state = state
         let log = log
         let metrics = metrics
         // Linux gives a user a limited number of watches; a vault that would take most of them is polled instead.
-        let decision = WatchLimit.decide(vaultRoot: vault.rootURL, limit: inotifyLimit)
+        let decision = WatchLimit.decide(folders: totalFolders ?? folderCount() ?? 0, limit: inotifyLimit)
         let watcher: any VaultWatcher
         switch decision {
         case .events:
@@ -160,7 +167,7 @@ final class VaultService: Sendable {
             watcher = vault.makeWatcher(backend: .polling(interval: 2))
             metrics.watcher("polling")
             log(
-                "the vault has \(folders)+ folders and the limit of file watches (fs.inotify.max_user_watches) is "
+                "the vaults have \(folders)+ folders together and the limit of file watches (fs.inotify.max_user_watches) is "
                     + "\(limit): changes are looked for every 2 seconds instead (raise the limit to use events)")
         }
         await withTaskCancellationHandler {

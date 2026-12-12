@@ -126,8 +126,11 @@ public final class NoteServer: Sendable {
     /// Indexes every vault, then follows their changes until the task is cancelled. A vault that fails is marked
     /// failed and the others go on.
     public func indexAndWatch() async {
+        // The limit of file watches is the user's, shared by every vault: they are counted together.
+        let counts = services.compactMap { $0.folderCount() }
+        let total = counts.isEmpty ? nil : counts.reduce(0, +)
         await withTaskGroup(of: Void.self) { group in
-            for service in services { group.addTask { await service.indexAndWatch() } }
+            for service in services { group.addTask { await service.indexAndWatch(totalFolders: total) } }
         }
     }
 
@@ -216,19 +219,24 @@ public final class NoteServer: Sendable {
         let kind = endpoint(of: route)
         let client = clientKey(request, context)
         var response: Response
-        if let wait = lockedOut(client, kind) {
+        // A locked-out client is refused, unless the request carries a valid secret: nobody can try secrets, and a
+        // client that shares the address with an attacker (behind a proxy) is not shut out.
+        if let client, let wait = lockedOut(client, kind), !(await secretIsValid(request, route, kind)) {
             metrics.rateLimited("lockout")
             response = tooManyRequests(wait)
         } else {
             do {
                 response = try await handle(request, route: route, prefix: prefix, kind: kind, client: client)
             } catch let error as HTTPResponseError {
+                metrics.request(kind, status: Int(error.status.code))
                 throw error
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
                 // The log gets the address without the secret of a calendar feed.
-                log("\(request.method) \(LogPath.redacted(request.uri.path)) failed: \(error)")
+                log(
+                    "\(request.method) \(LogPath.redacted(request.uri.path, route: route, kind: kind)) failed: \(error)"
+                )
                 response = json(.internalServerError, ["error": "internal error"])
             }
             // A secret was sent and it was wrong. A request without any secret is only the first step of a client
@@ -255,7 +263,7 @@ public final class NoteServer: Sendable {
 
     private func handle(
         _ request: Request, route: Route, prefix: (announced: [String], configured: [String]), kind: EndpointKind,
-        client: String
+        client: String?
     ) async throws -> Response {
         let method = request.method
         switch kind {
@@ -283,7 +291,7 @@ public final class NoteServer: Sendable {
     /// The service for an authenticated endpoint, or the answer. A request without a valid token for the vault gets
     /// 401 whether the vault exists or not; one with a token that opens some other vault learns the vault is
     /// not there (404). So the existence of a vault is told only to someone who has a token for some vault.
-    private func authenticated(
+    func authenticated(
         _ request: Request, _ route: Route, basic: Bool
     ) -> (VaultService, AccessToken)? {
         guard let service = route.service,
@@ -317,12 +325,11 @@ public final class NoteServer: Sendable {
             status = "ok"
         }
         var body: [String: JSONValue] = ["status": .string(status), "version": .string(Self.version)]
-        // The names of the vaults are told to someone with a token, and only the vaults the token opens.
-        let token = TokenAuthenticator(tokens: registry.all()).authenticate(
-            authorization: request.headers[.authorization], allowBasic: true)
-        if let token {
+        // The same answer for everyone, whatever they send (a token must not tell whether it is valid). The state of
+        // each vault is for the monitoring token only.
+        if monitoringAuthorized(request) {
             var vaults: [String: JSONValue] = [:]
-            for (name, phase) in phases where token.opens(name) {
+            for (name, phase) in phases {
                 switch phase {
                 case .ready: vaults[name] = "ok"
                 case .starting: vaults[name] = "starting"
@@ -331,7 +338,7 @@ public final class NoteServer: Sendable {
             }
             body["vaults"] = .object(vaults)
         }
-        // The reason of a failure is in the log; the endpoint has no login, so it says nothing about the vaults.
+        // The reason of a failure is in the log.
         return json(status == "ok" ? .ok : .serviceUnavailable, .object(body))
     }
 

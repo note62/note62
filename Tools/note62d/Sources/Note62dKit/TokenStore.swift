@@ -46,20 +46,18 @@ public struct TokenStore: Sendable {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(TokenStoreFile(tokens: tokens))
-        let directory = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(
-            at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let temporary = directory.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
-        guard
-            FileManager.default.createFile(
-                atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600])
-        else { throw ConfigurationError("The token store cannot be written to \(directory.path).") }
-        do {
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
-        } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw error
-        }
+        try SecretFile.write(data, to: url, replacing: true)
+    }
+
+    /// Runs a change of the store (read, change, write) under a lock, so that two of them never lose one another.
+    func locked<T>(_ body: () throws -> T) throws -> T {
+        try SecretFile.withLock(url.appendingPathExtension("lock"), body)
+    }
+
+    /// Where the secret of the first token is left (next to the store); nil when it is not there.
+    public var firstTokenFile: URL? {
+        let file = url.deletingLastPathComponent().appendingPathComponent("first-token.txt")
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
     }
 }
 
@@ -84,6 +82,19 @@ public enum TokenCommands {
     public static func add(
         _ request: NewToken, store: TokenStore, configuration: ServerConfiguration, now: Date = Date()
     ) throws -> String {
+        try store.locked {
+            var tokens = try store.load()
+            let (token, secret) = try prepare(request, existing: tokens, configuration: configuration, now: now)
+            tokens.append(token)
+            try store.save(tokens)
+            return secret
+        }
+    }
+
+    /// The checks of the configuration applied to a new token, and its secret and the record with the digest.
+    private static func prepare(
+        _ request: NewToken, existing: [StoredToken], configuration: ServerConfiguration, now: Date
+    ) throws -> (StoredToken, String) {
         let (name, permission, vaults, scopes) = (request.name, request.permission, request.vaults, request.scopes)
         guard !name.isEmpty, !name.contains(where: { $0.isWhitespace || $0 == ":" || $0 == "," }) else {
             throw ConfigurationError("The token name must not be empty or contain spaces, ':' or ','.")
@@ -105,46 +116,56 @@ public enum TokenCommands {
                 return scope
             })
         try ServerConfiguration.rejectProposalsWithDAV(mode, granted, name)
-        var tokens = try store.load()
         let taken =
-            Set(tokens.map(\.name)).union(configuration.tokens.map(\.name)).union(configuration.feeds.map(\.name))
+            Set(existing.map(\.name)).union(configuration.tokens.map(\.name)).union(configuration.feeds.map(\.name))
         guard !taken.contains(name) else { throw ConfigurationError("A token or feed named '\(name)' exists already.") }
         let secret = SecretDigest.generate()
-        tokens.append(
-            StoredToken(
-                name: name, digest: SecretDigest.digest(of: secret), permission: permission, vaults: chosen,
-                scopes: granted.map(\.rawValue).sorted(), created: now, revoked: nil))
-        try store.save(tokens)
-        return secret
+        let token = StoredToken(
+            name: name, digest: SecretDigest.digest(of: secret), permission: permission, vaults: chosen,
+            scopes: granted.map(\.rawValue).sorted(), created: now, revoked: nil)
+        return (token, secret)
     }
 
     /// The first start: when the token store is named, does not exist yet and nothing else can open the server (no
     /// tokens and no feeds in the configuration), makes the token `first` (read, MCP, every vault) and writes its secret
-    /// to `first-token.txt` next to the store, with the rights `0600`. The secret is in no log and in no
-    /// other place; the owner reads it, uses it and deletes the file. Returns the file, or nil when nothing was made.
+    /// to `first-token.txt` next to the store, with the rights `0600` from the start. The secret is in no log and in no
+    /// other place; the owner reads it, uses it and deletes the file. An existing `first-token.txt` is never
+    /// overwritten (the start stops, so a secret nobody read is not lost). The file is written before the store, and
+    /// removed again when the store cannot be written, so a failure never leaves a server nobody can open.
+    /// Returns the file, or nil when nothing was made.
     public static func createFirstToken(store: TokenStore, configuration: ServerConfiguration) throws -> URL? {
         guard !store.exists, configuration.tokens.isEmpty, configuration.feeds.isEmpty else { return nil }
-        let secret = try add(
-            NewToken(name: "first", permission: "read", vaults: configuration.vaults.map(\.name), scopes: ["mcp"]),
-            store: store, configuration: configuration)
-        let file = store.url.deletingLastPathComponent().appendingPathComponent("first-token.txt")
-        guard
-            FileManager.default.createFile(
-                atPath: file.path, contents: Data((secret + "\n").utf8), attributes: [.posixPermissions: 0o600])
-        else { throw ConfigurationError("The first token cannot be written to \(file.path).") }
-        return file
+        return try store.locked {
+            guard !store.exists else { return nil }
+            let request = NewToken(
+                name: "first", permission: "read", vaults: configuration.vaults.map(\.name), scopes: ["mcp"])
+            let (token, secret) = try prepare(request, existing: [], configuration: configuration, now: Date())
+            let file = store.url.deletingLastPathComponent().appendingPathComponent("first-token.txt")
+            try SecretFile.write(Data((secret + "\n").utf8), to: file, replacing: false)
+            do {
+                try store.save([token])
+            } catch {
+                try? FileManager.default.removeItem(at: file)
+                throw error
+            }
+            return file
+        }
     }
 
     /// Revokes a token of the store (it stays in the file, marked). A token of `note62d.toml` is changed there.
     public static func revoke(name: String, store: TokenStore, now: Date = Date()) throws {
-        var tokens = try store.load()
-        guard let index = tokens.firstIndex(where: { $0.name == name }) else {
-            throw ConfigurationError(
-                "No token '\(name)' in the token store (tokens of note62d.toml are changed there).")
+        try store.locked {
+            var tokens = try store.load()
+            guard let index = tokens.firstIndex(where: { $0.name == name }) else {
+                throw ConfigurationError(
+                    "No token '\(name)' in the token store (tokens of note62d.toml are changed there).")
+            }
+            guard tokens[index].revoked == nil else {
+                throw ConfigurationError("The token '\(name)' is revoked already.")
+            }
+            tokens[index].revoked = now
+            try store.save(tokens)
         }
-        guard tokens[index].revoked == nil else { throw ConfigurationError("The token '\(name)' is revoked already.") }
-        tokens[index].revoked = now
-        try store.save(tokens)
     }
 
     /// One line per token, no secrets and no digests.

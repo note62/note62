@@ -12,17 +12,28 @@ struct IPNetwork: Equatable, Sendable {
     let prefixLength: Int
 
     /// Nil when the text is not an address or a network. An IPv4 address in the IPv6 form (`::ffff:10.0.0.1`) is
-    /// the same address as the IPv4 one.
+    /// the same address as the IPv4 one; a network in that form (`::ffff:10.0.0.0/104`) is the IPv4 network of its
+    /// last 32 bits (a prefix shorter than 96 would reach beyond IPv4 and is refused).
     init?(parsing text: String) {
         let parts = text.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
         guard let bytes = IPNetwork.address(String(parts[0])) else { return nil }
         var length = bytes.count * 8
         if parts.count == 2 {
-            guard let number = Int(parts[1]), number >= 0, number <= length else { return nil }
-            length = number
+            guard let number = Int(parts[1]), number >= 0 else { return nil }
+            let mapped = IPNetwork.isMapped(String(parts[0]))
+            let converted = mapped ? number - 96 : number
+            guard converted >= 0, converted <= length else { return nil }
+            length = converted
         }
         self.bytes = bytes
         prefixLength = length
+    }
+
+    private static func isMapped(_ text: String) -> Bool {
+        var v6 = in6_addr()
+        guard inet_pton(AF_INET6, text, &v6) == 1 else { return false }
+        let raw = withUnsafeBytes(of: &v6) { Array($0) }
+        return raw[0..<10].allSatisfy { $0 == 0 } && raw[10] == 0xff && raw[11] == 0xff
     }
 
     /// The bytes of an address (4 or 16), nil for anything else.
@@ -60,22 +71,37 @@ struct ClientAddress: Sendable {
         proxies = trustedProxies.compactMap(IPNetwork.init(parsing:))
     }
 
-    /// The client behind the connection `peer`. `X-Forwarded-For` is believed only when the connection comes from a
-    /// trusted proxy, and then read from its right end: every proxy appends the address it saw, so the entries on the
-    /// left are whatever the client wrote. The first address from the right that is not a trusted proxy is the
-    /// client. Anyone else's header is ignored (a client could write anything in it).
-    func resolve(peer: String?, forwardedFor values: [String]) -> String {
+    /// The client behind the connection `peer`, or nil when it cannot be told and the request must not be counted
+    /// against anyone. `X-Forwarded-For` is believed only when the connection comes from a trusted proxy, and then
+    /// read from its right end: every proxy appends the address it saw, so the entries on the left are whatever the
+    /// client wrote. The first address from the right that is not a trusted proxy is the client; an entry that is
+    /// not an address (`unknown`) leaves the client unknown. A header from anyone else means a proxy that is not in the
+    /// list (the connection would be the proxy, not the client), so the client is unknown as well.
+    func resolve(peer: String?, forwardedFor values: [String]) -> String? {
         guard let peer, let peerBytes = IPNetwork.address(peer) else { return "unknown" }
-        guard !proxies.isEmpty, proxies.contains(where: { $0.contains(peerBytes) }) else { return Self.key(peerBytes) }
-        let entries = values.flatMap { $0.split(separator: ",") }.map {
-            $0.trimmingCharacters(in: .whitespaces)
-        }
+        let entries = values.flatMap { $0.split(separator: ",") }.map { $0.trimmingCharacters(in: .whitespaces) }
+        guard !entries.isEmpty else { return Self.key(peerBytes) }
+        guard proxies.contains(where: { $0.contains(peerBytes) }) else { return nil }
         for entry in entries.reversed() {
-            guard let bytes = IPNetwork.address(entry) else { break }
+            guard let bytes = Self.forwardedAddress(entry) else { return nil }
             if proxies.contains(where: { $0.contains(bytes) }) { continue }
             return Self.key(bytes)
         }
         return Self.key(peerBytes)
+    }
+
+    /// An address as proxies write it: `1.2.3.4`, `1.2.3.4:5678`, `2001:db8::1`, `[2001:db8::1]` or `[2001:db8::1]:5678`.
+    static func forwardedAddress(_ entry: String) -> [UInt8]? {
+        if entry.hasPrefix("["), let close = entry.firstIndex(of: "]") {
+            let rest = entry[entry.index(after: close)...]
+            guard rest.isEmpty || (rest.hasPrefix(":") && Int(rest.dropFirst()) != nil) else { return nil }
+            return IPNetwork.address(String(entry[entry.index(after: entry.startIndex)..<close]))
+        }
+        let colons = entry.filter { $0 == ":" }.count
+        if colons == 1, let colon = entry.firstIndex(of: ":"), Int(entry[entry.index(after: colon)...]) != nil {
+            return IPNetwork.address(String(entry[..<colon]))
+        }
+        return IPNetwork.address(entry)
     }
 
     /// The text that stands for the client in the tables: IPv6 clients are told apart by their /64 network, since
@@ -87,26 +113,31 @@ struct ClientAddress: Sendable {
 }
 
 /// The limits (docs/13, "Omezení počtu požadavků"): a bucket of requests per token or feed, and a table of wrong
-/// secrets per client. Both tables are bounded, so a flood of different clients cannot grow the memory.
+/// secrets per client. Both tables are bounded, so a flood of different clients cannot grow the memory. Time is the
+/// monotonic clock (seconds), so a change of the system time neither opens nor closes a lockout.
 final class RateLimiter: @unchecked Sendable {
-    /// The most entries either table keeps; over it the oldest go.
+    /// The most entries either table keeps.
     static let maxEntries = 10_000
+    /// A full table is cleaned at most this often (seconds); between cleanings a new client is not tracked.
+    static let sweepInterval: TimeInterval = 5
 
     private struct Bucket {
         var level: Double
-        var updated: Date
+        var updated: TimeInterval
     }
 
     private struct Failures {
         var count: Int
-        var windowStart: Date
-        var lockedUntil: Date?
+        var windowStart: TimeInterval
+        var lockedUntil: TimeInterval?
     }
 
     private let configuration: RateLimitConfiguration
     private let lock = NSLock()
     private var buckets: [String: Bucket] = [:]
     private var failures: [String: Failures] = [:]
+    private var lastBucketSweep = -TimeInterval.infinity
+    private var lastFailureSweep = -TimeInterval.infinity
     private let maxEntries: Int
 
     init(configuration: RateLimitConfiguration, maxEntries: Int = RateLimiter.maxEntries) {
@@ -114,60 +145,60 @@ final class RateLimiter: @unchecked Sendable {
         self.maxEntries = maxEntries
     }
 
+    /// Seconds on a clock that only goes forward.
+    static func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+
     /// Takes one request from the bucket `key`, which holds `perMinute` requests and fills at that rate. Nil when the
     /// request may go on, else the seconds after which one may.
-    func take(_ key: String, perMinute: Int, now: Date = Date()) -> Int? {
+    func take(_ key: String, perMinute: Int, now: TimeInterval = RateLimiter.now()) -> Int? {
         guard perMinute > 0 else { return nil }
         lock.lock()
         defer { lock.unlock() }
         let capacity = Double(perMinute)
         let rate = capacity / 60
         var bucket = buckets[key] ?? Bucket(level: capacity, updated: now)
-        bucket.level = min(capacity, bucket.level + max(0, now.timeIntervalSince(bucket.updated)) * rate)
+        bucket.level = min(capacity, bucket.level + max(0, now - bucket.updated) * rate)
         bucket.updated = now
-        defer {
-            if buckets[key] == nil, buckets.count >= maxEntries { evictBuckets(now: now) }
-            buckets[key] = bucket
-        }
+        var answer: Int?
         if bucket.level >= 1 {
             bucket.level -= 1
-            return nil
+        } else {
+            answer = Int(((1 - bucket.level) / rate).rounded(.up))
         }
-        return Int(((1 - bucket.level) / rate).rounded(.up))
+        if buckets[key] != nil || makeRoomForBucket(now: now) { buckets[key] = bucket }
+        return answer
     }
 
     /// Seconds a client is still refused after too many wrong secrets, or nil.
-    func lockedOut(_ client: String, now: Date = Date()) -> Int? {
+    func lockedOut(_ client: String, now: TimeInterval = RateLimiter.now()) -> Int? {
         guard configuration.failedLogins > 0 else { return nil }
         lock.lock()
         defer { lock.unlock() }
         guard let until = failures[client]?.lockedUntil, until > now else { return nil }
-        return max(1, Int(until.timeIntervalSince(now).rounded(.up)))
+        return max(1, Int((until - now).rounded(.up)))
     }
 
     /// Counts a wrong secret of a client. True when it was the one that locked the client out.
     @discardableResult
-    func recordFailure(_ client: String, now: Date = Date()) -> Bool {
+    func recordFailure(_ client: String, now: TimeInterval = RateLimiter.now()) -> Bool {
         guard configuration.failedLogins > 0 else { return false }
         lock.lock()
         defer { lock.unlock() }
         var entry = failures[client] ?? Failures(count: 0, windowStart: now)
         if let until = entry.lockedUntil, until > now { return false }
-        let windowOver = now.timeIntervalSince(entry.windowStart) > Double(configuration.failedLoginWindowSeconds)
+        let windowOver = now - entry.windowStart > Double(configuration.failedLoginWindowSeconds)
         if windowOver || entry.lockedUntil != nil {
             entry = Failures(count: 0, windowStart: now)
         }
         entry.count += 1
         var locked = false
         if entry.count >= configuration.failedLogins {
-            entry.lockedUntil = now.addingTimeInterval(Double(configuration.lockoutSeconds))
+            entry.lockedUntil = now + Double(configuration.lockoutSeconds)
             locked = true
         }
-        if failures[client] == nil, failures.count >= maxEntries {
-            evictFailures(now: now)
-            // Everyone held is locked out: the new client is not tracked, the table never grows past its bound.
-            guard failures.count < maxEntries else { return false }
-        }
+        // A full table that was cleaned a moment ago does not track a new client (the cleaning is a pass over the
+        // table, which must not happen with every request of a flood).
+        if failures[client] == nil, !makeRoomForClient(now: now) { return false }
         failures[client] = entry
         return locked
     }
@@ -179,25 +210,24 @@ final class RateLimiter: @unchecked Sendable {
         return (buckets.count, failures.count)
     }
 
-    // The tables are small and a full table is rare, so a pass over them is fine.
+    // Called with the lock held. A full table is cleaned at most every `sweepInterval` seconds.
 
-    private func evictBuckets(now: Date) {
+    private func makeRoomForBucket(now: TimeInterval) -> Bool {
+        guard buckets.count >= maxEntries else { return true }
+        guard now - lastBucketSweep >= Self.sweepInterval else { return false }
+        lastBucketSweep = now
         // A bucket that has filled up again is the same as no bucket.
-        let idle = buckets.filter { now.timeIntervalSince($0.value.updated) > 120 }.keys
-        for key in idle { buckets[key] = nil }
-        if buckets.count >= maxEntries, let oldest = buckets.min(by: { $0.value.updated < $1.value.updated })?.key {
-            buckets[oldest] = nil
-        }
+        for key in buckets.filter({ now - $0.value.updated > 120 }).keys { buckets[key] = nil }
+        return buckets.count < maxEntries
     }
 
-    private func evictFailures(now: Date) {
+    private func makeRoomForClient(now: TimeInterval) -> Bool {
+        guard failures.count >= maxEntries else { return true }
+        guard now - lastFailureSweep >= Self.sweepInterval else { return false }
+        lastFailureSweep = now
         let window = Double(configuration.failedLoginWindowSeconds)
-        let done = failures.filter {
-            now.timeIntervalSince($0.value.windowStart) > window && ($0.value.lockedUntil ?? .distantPast) <= now
-        }.keys
-        for key in done { failures[key] = nil }
-        let open = failures.filter { ($0.value.lockedUntil ?? .distantPast) <= now }
-        let oldest = open.min { $0.value.windowStart < $1.value.windowStart }?.key
-        if failures.count >= maxEntries, let oldest { failures[oldest] = nil }
+        let done = failures.filter { now - $0.value.windowStart > window && ($0.value.lockedUntil ?? -1) <= now }
+        for key in done.keys { failures[key] = nil }
+        return failures.count < maxEntries
     }
 }

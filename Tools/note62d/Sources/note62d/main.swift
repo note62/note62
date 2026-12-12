@@ -177,6 +177,11 @@ do {
                 Data(
                     ("note62d: no tokens were configured: made the token 'first' (read-only MCP). Its secret is in \(file.path); "
                         + "read it, keep it safe and delete the file. More tokens: note62d tokens add\n").utf8))
+        } else if let file = store.firstTokenFile {
+            FileHandle.standardError.write(
+                Data(
+                    "note62d: the file \(file.path) still holds the secret of the first token: read it and delete it\n"
+                        .utf8))
         }
     }
     let storedTokens = try configuration.tokenStore.map { try TokenStore(path: $0).load().count } ?? 0

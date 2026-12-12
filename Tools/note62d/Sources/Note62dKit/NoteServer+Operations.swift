@@ -11,18 +11,36 @@ extension NoteServer {
     // MARK: Limits
 
     /// The client the limits count: the address of the connection, or behind a trusted reverse proxy the one it
-    /// forwarded.
-    func clientKey(_ request: Request, _ context: Context) -> String {
+    /// forwarded. Nil when it cannot be told (see ``ClientAddress/resolve(peer:forwardedFor:)``): such a request is
+    /// not counted and not locked out, since the address of the connection would be the proxy's, shared by everyone.
+    func clientKey(_ request: Request, _ context: Context) -> String? {
         let peer = peerAddress(request, context)
         let forwarded = request.headers[values: .xForwardedFor]
         let key = clientAddress.resolve(peer: peer, forwardedFor: forwarded)
-        // A proxy that is not in the list makes every client look like one: say so, once.
-        if !forwarded.isEmpty, configuration.rateLimit.trustedProxies.isEmpty, forwardedWarning.first() {
+        if key == nil, !forwarded.isEmpty, forwardedWarning.first() {
             log(
-                "requests carry X-Forwarded-For but [rate_limit] trusted_proxies is empty: every client behind the "
-                    + "proxy counts as one for the limits of failed logins")
+                "a request carries an X-Forwarded-For that cannot be used (the sender is not in [rate_limit] "
+                    + "trusted_proxies, or an entry is not an address): such requests are not counted for the limit "
+                    + "of failed logins; name the reverse proxy in trusted_proxies")
         }
         return key
+    }
+
+    /// Whether the request carries a secret that is valid for what it asks for (to let it through a lockout).
+    func secretIsValid(_ request: Request, _ route: Route, _ kind: EndpointKind) async -> Bool {
+        switch kind {
+        case .mcp: return authenticated(request, route, basic: false) != nil
+        case .dav: return authenticated(request, route, basic: true) != nil
+        case .metrics, .healthz: return monitoringAuthorized(request)
+        case .ical:
+            guard let service = route.service, route.rest.count == 3 else { return false }
+            if await service.calendar.feed(forSecret: route.rest[1]) != nil { return true }
+            guard let named = await service.calendar.basicFeed(named: route.rest[1]) else { return false }
+            guard let presented = TokenAuthenticator.secret(in: request.headers[.authorization], allowBasic: true)
+            else { return false }
+            return named.matches(presented)
+        case .other: return false
+        }
     }
 
     func lockedOut(_ client: String, _ kind: EndpointKind) -> Int? {
@@ -30,9 +48,9 @@ extension NoteServer {
         return limiter.lockedOut(client)
     }
 
-    func recordFailure(_ client: String, _ kind: EndpointKind) {
+    func recordFailure(_ client: String?, _ kind: EndpointKind) {
         metrics.authFailure(kind)
-        if limiter.recordFailure(client) {
+        if let client, limiter.recordFailure(client) {
             metrics.lockedOut()
             log("a client sent too many wrong secrets and is refused for \(configuration.rateLimit.lockoutSeconds) s")
         }
@@ -58,7 +76,7 @@ extension NoteServer {
     }
 
     func feed(
-        _ request: Request, _ route: Route, secret: String, file: String, client: String
+        _ request: Request, _ route: Route, secret: String, file: String, client: String?
     ) async throws -> Response {
         // An unknown vault, feed or token is a 404, so the URL does not say whether a feed exists.
         let variant: ICalVariant

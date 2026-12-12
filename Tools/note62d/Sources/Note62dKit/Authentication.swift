@@ -48,20 +48,16 @@ struct TokenAuthenticator: Sendable {
 }
 
 /// A path as the log may show it: the secret of a calendar feed (`/ical/<secret>/tasks.ics`) is in the address, so it
-/// is replaced by a placeholder wherever a path goes into a log.
+/// is replaced by a placeholder wherever a path goes into a log. It is found by the routing (the secret is the second
+/// of the last three segments of an iCal address), not by looking for the word `ical`, which could be a prefix of the
+/// address or a spelling of it (`/%69cal/`).
 enum LogPath {
-    static func redacted(_ path: String) -> String {
-        var segments = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        var index = 0
-        while index < segments.count {
-            // `/ical/<secret>/…` and `/v/<name>/ical/<secret>/…`
-            if segments[index] == "ical", index + 1 < segments.count, !segments[index + 1].isEmpty {
-                segments[index + 1] = "<redacted>"
-                break
-            }
-            index += 1
+    static func redacted(_ path: String, route: NoteServer.Route, kind: EndpointKind) -> String {
+        var segments = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        if kind == .ical, segments.count >= route.rest.count, route.rest.count == 3 {
+            segments[segments.count - 2] = "<redacted>"
         }
-        return segments.joined(separator: "/")
+        return "/" + segments.joined(separator: "/")
     }
 }
 

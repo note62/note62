@@ -7,7 +7,7 @@ import Foundation
 enum WatchLimit {
     enum Decision: Equatable {
         case events
-        /// The vault would take more than half of the watches; `folders` is a count that stops at the limit.
+        /// The vaults would take more than half of the watches; `folders` is a count that stops at the limit.
         case polling(folders: Int, limit: Int)
     }
 
@@ -48,11 +48,5 @@ enum WatchLimit {
             }
         }
         return count
-    }
-
-    /// The decision for a vault folder, looking at the disk only when there is a limit to look against.
-    static func decide(vaultRoot: URL, limit: Int? = inotifyLimit()) -> Decision {
-        guard let limit, limit > 0 else { return .events }
-        return decide(folders: countFolders(under: vaultRoot, cap: limit / 2 + 1), limit: limit)
     }
 }
