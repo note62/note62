@@ -93,6 +93,15 @@ private func split(_ marked: String) -> (NSString, Int) {
         }
     }
 
+    @Test func noPopoverWhereTheParserTakesNoDate() throws {
+        // `(@date)` is not a due date for the parser, so the editor must not offer it (docs/07).
+        let (text, caret) = split("- [ ] call (@zít‸)")
+        #expect(DatePicking.typingContext(in: text, caret: caret) == nil)
+        let (spaced, spacedCaret) = split("- [ ] call (a @zít‸)")
+        #expect(DatePicking.typingContext(in: spaced, caret: spacedCaret) != nil)
+        #expect(TaskItem.parse(line: "- [ ] call (@2026-12-12)")?.due == nil)
+    }
+
     @Test func noPopoverInsideAComment() {
         for marked in [
             "%% poznámka @zít‸ %%", "- [ ] a %% @zít‸ %%", "%% začátek\n@zít‸\nkonec %%",
