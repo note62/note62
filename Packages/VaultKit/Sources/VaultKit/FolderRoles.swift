@@ -1,0 +1,286 @@
+import Foundation
+
+/// What a folder is for (docs/01, "Role složek"). The structure of a vault is never imposed: a role is given to a
+/// folder by the user (or by the PARA template) and is stored in `.note62/vault.json`.
+public enum FolderRole: String, CaseIterable, Sendable, Hashable {
+    /// New and unsorted notes.
+    case inbox
+    /// Every subfolder is a project.
+    case projects
+    /// Every subfolder is an area of responsibility.
+    case areas
+    /// Reference material.
+    case resources
+    /// Finished and inactive things.
+    case archive
+}
+
+/// The roles of the folders of a vault: at most one folder per role and at most one role per folder. Folders are
+/// vault paths (see ``VaultPath``), compared by NFC scalars like everywhere else. Keys of roles this build does not
+/// know are kept as they were written, so a newer app's roles survive a rewrite of the file.
+public struct FolderRoles: Sendable, Equatable {
+    /// Role key to path, known and unknown keys.
+    private var entries: [String: String] = [:]
+
+    public init() {}
+
+    /// Roles from the `folderRoles` object of `vault.json`. An unusable value for a known role (an absolute or
+    /// hidden path, `..`, empty) is dropped; when two roles name one folder the first in ``FolderRole/allCases``
+    /// order keeps it.
+    init(stored: [String: String]?) {
+        for role in FolderRole.allCases {
+            guard let value = stored?[role.rawValue], let path = Self.usable(value), !contains(path: path) else {
+                continue
+            }
+            entries[role.rawValue] = path
+        }
+        // A role of a newer version is kept as written, unless a role of this version has its folder.
+        for (key, value) in stored ?? [:] where FolderRole(rawValue: key) == nil && !contains(path: value) {
+            entries[key] = value
+        }
+    }
+
+    /// The folder of `role`, or `nil` when it has none.
+    public subscript(role: FolderRole) -> String? { entries[role.rawValue] }
+
+    /// True when no role is assigned (unknown ones included).
+    public var isEmpty: Bool { entries.isEmpty }
+
+    /// The assigned roles with their folders, in the order of ``FolderRole/allCases``.
+    public var assigned: [(role: FolderRole, path: String)] {
+        FolderRole.allCases.compactMap { role in self[role].map { (role, $0) } }
+    }
+
+    /// The role of exactly this folder.
+    public func role(of path: String) -> FolderRole? {
+        let wanted = VaultPath.normalized(path)
+        return FolderRole.allCases.first { role in self[role].map { VaultPath.normalized($0) == wanted } ?? false }
+    }
+
+    /// Value for `vault.json` (`nil` for no roles, so the key is left out).
+    var stored: [String: String]? { entries.isEmpty ? nil : entries }
+
+    /// Gives `role` the folder `path` (or none for `nil`). The folder must be usable (see ``usable(_:)``) and must
+    /// not belong to another role.
+    /// - Throws: ``VaultError/invalidPath(_:)``, ``VaultError/alreadyExists(_:)`` when another role has the folder.
+    mutating func set(_ role: FolderRole, to path: String?) throws {
+        guard let path else {
+            entries[role.rawValue] = nil
+            return
+        }
+        guard let usable = Self.usable(path) else { throw VaultError.invalidPath(path) }
+        if let owner = owner(of: usable), owner != role.rawValue { throw VaultError.alreadyExists(usable) }
+        entries[role.rawValue] = usable
+    }
+
+    /// Gives `role` the folder `path` and takes the folder from whichever role had it, for the template.
+    mutating func assign(_ role: FolderRole, replacingOwnerOf path: String) throws {
+        guard let usable = Self.usable(path) else { throw VaultError.invalidPath(path) }
+        if let owner = owner(of: usable) { entries[owner] = nil }
+        entries[role.rawValue] = usable
+    }
+
+    /// Follows a folder that moved from `source` to `destination` (`nil` when it is gone, as in the trash): the
+    /// roles of the folder and of the folders below it move along or are dropped. Returns whether anything
+    /// changed.
+    @discardableResult
+    mutating func follow(from source: String, to destination: String?) -> Bool {
+        let sourceCount = VaultPath.components(source).count
+        var updates: [String: String?] = [:]
+        for (key, path) in entries where VaultPath.isDescendant(path, of: source) {
+            guard let destination else {
+                updates[key] = .some(nil)
+                continue
+            }
+            // Compared by NFC, but the rest keeps the spelling of the stored path: the folders below the moved one
+            // were not renamed.
+            let rest = VaultPath.components(path).dropFirst(sourceCount)
+            let moved = (VaultPath.components(destination) + rest).joined(separator: "/")
+            // A move into a hidden folder leaves a path no role can have: the role ends, like in the trash.
+            updates[key] = .some(FolderRole(rawValue: key) != nil && Self.usable(moved) == nil ? nil : moved)
+        }
+        for (key, value) in updates {
+            // A role that still names the destination is stale (the folder was removed outside the app, or the move
+            // would have failed): the folder that arrived there owns the destination now.
+            if let value, let stale = owner(of: value), stale != key, updates[stale] == nil {
+                entries[stale] = nil
+            }
+        }
+        for (key, value) in updates { entries[key] = value }
+        return !updates.isEmpty
+    }
+
+    /// Equal including the spelling of the paths: `==` of `String` treats NFC and NFD as one, but on a file system
+    /// that tells them apart a changed spelling names another folder and has to be written.
+    func hasSameSpelling(as other: FolderRoles) -> Bool {
+        entries.mapValues { Array($0.unicodeScalars) } == other.entries.mapValues { Array($0.unicodeScalars) }
+    }
+
+    /// The key of whichever role (known or not) has this folder.
+    private func owner(of path: String) -> String? {
+        let wanted = VaultPath.normalized(path)
+        return entries.first { VaultPath.normalized($0.value) == wanted }?.key
+    }
+
+    private func contains(path: String) -> Bool {
+        let wanted = VaultPath.normalized(path)
+        return entries.values.contains { VaultPath.normalized($0) == wanted }
+    }
+
+    /// A folder path a role can have: relative, not the root, without `.`, `..` and hidden components. The
+    /// spelling is kept as it is (a folder name may begin or end with a space), only empty components and a
+    /// trailing slash are dropped.
+    static func usable(_ path: String) -> String? {
+        guard !path.hasPrefix("/"), !path.unicodeScalars.contains("\0") else { return nil }
+        let parts = VaultPath.components(path)
+        guard !parts.isEmpty, !parts.contains(where: { $0 == "." || $0 == ".." || $0.hasPrefix(".") }) else {
+            return nil
+        }
+        return parts.joined(separator: "/")
+    }
+}
+
+/// The roles of a vault, shared by all copies of the (struct) ``Vault``.
+final class FolderRoleStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private var roles: FolderRoles
+    private var pendingMoves: [(source: String, destination: String?)] = []
+
+    init(_ roles: FolderRoles) { self.roles = roles }
+
+    var value: FolderRoles {
+        get { lock.withLock { roles } }
+        set { lock.withLock { roles = newValue } }
+    }
+
+    /// Moves that happened but could not be written to `vault.json` yet; they are replayed by the next write.
+    var pending: [(source: String, destination: String?)] {
+        get { lock.withLock { pendingMoves } }
+        set { lock.withLock { pendingMoves = newValue } }
+    }
+}
+
+extension Vault {
+    /// The folder roles as they are now (docs/01). A role may name a folder that no longer exists (it was moved or
+    /// removed outside the app): ``folder(for:)`` tells.
+    public var folderRoles: FolderRoles { folderRoleStore.value }
+
+    /// The folder of `role` when it exists as a real folder in the vault, else `nil`.
+    public func folder(for role: FolderRole) -> String? {
+        guard let path = folderRoles[role], let url = try? url(for: path),
+            FileKind.of(path: url.path) == .directory
+        else { return nil }
+        return path
+    }
+
+    /// Names of the folders directly inside the folder of `role` (the areas or the projects), sorted, without
+    /// hidden items and links. Empty when the role has no existing folder.
+    public func subfolderNames(of role: FolderRole) -> [String] {
+        guard let path = folder(for: role), let base = try? url(for: path),
+            let names = try? FileManager.default.contentsOfDirectory(atPath: base.path)
+        else { return [] }
+        return names.filter { name in
+            !name.hasPrefix(".") && FileKind.of(path: base.path + "/" + name) == .directory
+        }.sorted()
+    }
+
+    /// Gives `role` the folder `path`, or takes the role away for `nil`, and writes `vault.json`.
+    /// - Throws: ``VaultError/notFound(_:)`` when the folder does not exist, ``VaultError/invalidPath(_:)`` for a
+    ///   path that cannot be a role folder (root, hidden, `..`, a file), ``VaultError/alreadyExists(_:)`` when
+    ///   the folder has another role, ``VaultError/symbolicLink(_:)``.
+    public func setFolderRole(_ role: FolderRole, to path: String?) throws {
+        // Checked under the lock of the roles, so a move that is just running is either done before the check
+        // (the old folder is refused) or after the assignment (which then follows it).
+        try updateFolderRoles { roles in
+            if let path {
+                let url = try url(for: path)
+                switch FileKind.of(path: url.path) {
+                case .directory: break
+                case .missing: throw VaultError.notFound(path)
+                default: throw VaultError.invalidPath(path)
+                }
+            }
+            try roles.set(role, to: path.map(actualSpelling(of:)))
+        }
+    }
+
+    /// The path with every component spelled as the directory listing has it. On a case-insensitive volume `areas`
+    /// and `Areas` are one folder, and a role has to carry the spelling the paths of the notes use, or it would
+    /// neither match them nor follow a move; on a case-sensitive one a name that exists as given is kept.
+    func actualSpelling(of path: String) -> String {
+        var base = rootURL.path
+        var result: [String] = []
+        for part in VaultPath.components(path) {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: base)) ?? []
+            let actual =
+                names.contains { $0.unicodeScalars.elementsEqual(part.unicodeScalars) }
+                ? part : (names.first { VaultPath.folded($0) == VaultPath.folded(part) } ?? part)
+            result.append(actual)
+            base += "/" + actual
+        }
+        return result.joined(separator: "/")
+    }
+
+    /// Reads the roles from `vault.json` (another device or opener may have changed them), replays the moves that
+    /// could not be written before, applies `change` and writes the file atomically under a lock, so a concurrent
+    /// change of the roles is never lost and the rest of the file stays as it is. Nothing is written when the roles
+    /// stay as they are.
+    func updateFolderRoles(_ change: (inout FolderRoles) throws -> Void) throws {
+        try serializingFolderRoles(requireLock: true) { _ in try applyFolderRoleChange(change) }
+    }
+
+    /// Runs `body` while holding the lock of the roles (`.note62/vault.json.lock`); `body` is told whether it holds
+    /// it. With `requireLock` a lock that cannot be taken is an error. Without it (a physical move, which must not
+    /// fail because of the roles) `body` runs unlocked and must not write `vault.json`.
+    func serializingFolderRoles<T>(requireLock: Bool, _ body: (_ locked: Bool) throws -> T) throws -> T {
+        let lockPath = rootURL.path + "/" + Self.metadataFolderName + "/vault.json.lock"
+        var outcome: Result<T, Error>?
+        do {
+            try AtomicFile.withLock(at: lockPath) { outcome = Result { try body(true) } }
+        } catch {
+            if outcome == nil && !requireLock { return try body(false) }
+            throw error
+        }
+        return try outcome!.get()
+    }
+
+    /// The part of ``updateFolderRoles(_:)`` that runs under the lock (the caller holds it).
+    func applyFolderRoleChange(_ change: (inout FolderRoles) throws -> Void) throws {
+        do {
+            let manifestURL = rootURL.appendingPathComponent(Self.metadataFolderName)
+                .appendingPathComponent("vault.json")
+            var current = try Self.readManifest(at: manifestURL)
+            let before = FolderRoles(stored: current.folderRoles)
+            var roles = before
+            let pending = folderRoleStore.pending
+            for move in pending { roles.follow(from: move.source, to: move.destination) }
+            try change(&roles)
+            if !roles.hasSameSpelling(as: before) {
+                current.folderRoles = roles.stored
+                let data = try Self.encodeManifest(current)
+                let directory = try openDirectory([Self.metadataFolderName], create: false, path: manifestURL.path)
+                defer { close(directory) }
+                try AtomicFile.write(data, inDirectory: directory, name: "vault.json", path: manifestURL.path)
+            }
+            folderRoleStore.pending = []
+            folderRoleStore.value = roles
+        }
+    }
+
+    /// Called after a folder was moved (`destination`) or trashed (`nil`): the roles follow it. The decision is
+    /// made on the roles in `vault.json`, not on this value's snapshot, because another opener may have assigned
+    /// a role since. The move itself has happened, so a failure to write the file is not an error of the move: the
+    /// roles are then right in memory and the move is replayed by the next write.
+    func followFolderRoles(from source: String, to destination: String?, locked: Bool) {
+        if locked {
+            do {
+                try applyFolderRoleChange { $0.follow(from: source, to: destination) }
+                return
+            } catch {}
+        }
+        var local = folderRoles
+        local.follow(from: source, to: destination)
+        folderRoleStore.value = local
+        folderRoleStore.pending.append((source, destination))
+    }
+}
