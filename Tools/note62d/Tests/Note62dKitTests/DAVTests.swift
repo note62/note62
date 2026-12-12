@@ -207,6 +207,32 @@ struct DAVMethodTests {
         }
     }
 
+    @Test func moveHonoursIfMatchOnTheSource() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            let auth = { (more: [(HTTPField.Name, String)]) in headers(writeSecret, more) }
+            let created = try await put(client, "src.md", "one")
+            let stale = try #require(created.headers[.eTag])
+            let current = try #require(try await put(client, "src.md", "two", [(.ifMatch, stale)]).headers[.eTag])
+            let destination = "http://public.example/dav/moved.md"
+            // The version the client saw has been replaced: refused, nothing moves.
+            try await client.execute(
+                uri: "/dav/src.md", method: move, headers: auth([(.destination, destination), (.ifMatch, stale)])
+            ) { #expect($0.status == .preconditionFailed) }
+            #expect(FileManager.default.fileExists(atPath: env.root.appendingPathComponent("src.md").path))
+            #expect(!FileManager.default.fileExists(atPath: env.root.appendingPathComponent("moved.md").path))
+            // A weak tag never matches, the current one does.
+            try await client.execute(
+                uri: "/dav/src.md", method: move,
+                headers: auth([(.destination, destination), (.ifMatch, "W/" + current)])
+            ) { #expect($0.status == .preconditionFailed) }
+            try await client.execute(
+                uri: "/dav/src.md", method: move, headers: auth([(.destination, destination), (.ifMatch, current)])
+            ) { #expect($0.status == .created) }
+            #expect(!FileManager.default.fileExists(atPath: env.root.appendingPathComponent("src.md").path))
+        }
+    }
+
     @Test func foldersMkcolMoveAndDelete() async throws {
         let env = try await Env()
         try await env.run { client in
