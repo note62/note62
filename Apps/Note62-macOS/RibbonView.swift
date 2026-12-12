@@ -49,12 +49,6 @@ struct RibbonView: View {
                     overlay = .search
                 }
                 sectionButton(.tasks, help: "Tasks")
-                RibbonButton(symbol: "rectangle.split.3x1", label: "Kanban", help: "Kanban board of tasks") {
-                    session.openFixedView(.taskBoard)
-                }
-                RibbonButton(symbol: "calendar", label: "Calendar", help: "Calendar of tasks") {
-                    session.openFixedView(.calendar)
-                }
                 RibbonButton(symbol: "sun.max", label: "Daily Note", help: "Open today’s daily note (⌘D)") {
                     Task { await session.openDailyNote() }
                 }

@@ -145,9 +145,9 @@ enum TaskViewTitle {
     /// The small icon of the tab of a view.
     static func symbol(_ kind: TaskViewKind) -> String {
         switch kind {
-        case .today: "sun.max"
+        case .today: "star"
         case .overdue: "exclamationmark.circle"
-        case .upcoming: "calendar"
+        case .upcoming: "calendar.badge.clock"
         case .inProgress: "circle.lefthalf.filled"
         case .noDate: "tray"
         case .done: "checkmark.circle"
