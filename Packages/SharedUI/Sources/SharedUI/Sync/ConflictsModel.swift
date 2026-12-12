@@ -208,6 +208,8 @@ public final class ConflictsModel {
     @ObservationIgnored private let busyRetries: Int
     @ObservationIgnored private let busyPause: Duration
     @ObservationIgnored private var previewGeneration = 0
+    /// The window is closed: nothing is loaded, and nothing that was loaded meanwhile is kept.
+    @ObservationIgnored private var isClosed = false
 
     public init(
         access: any ConflictEngineAccess, environment: ConflictEnvironment = .init(),
@@ -242,27 +244,37 @@ public final class ConflictsModel {
     public func select(_ id: String?) async {
         guard id != selection else { return }
         selection = id
+        preview = nil
         await loadPreview()
     }
 
     /// Reads the list again (the service lets the engine go first to a synchronization that is running; this call
     /// waits for it).
     public func reload() async {
+        guard !isClosed else { return }
         isLoading = true
         defer { isLoading = false }
         do {
             let all = try await withBusyRetry { engine in try await engine.conflicts(includeResolved: true) }
             apply(all)
             hasLoaded = true
-            if problem == .busy { problem = nil }
+            problem = nil
         } catch {
             problem = Self.problem(for: error)
         }
         await loadPreview()
     }
 
-    /// The window is closed: nothing that was read (and may have been decrypted) stays in memory.
-    public func discardPreview() {
+    /// The window is open (again): the list and the preview are read.
+    public func windowDidOpen() async {
+        isClosed = false
+        await reload()
+    }
+
+    /// The window is closed: nothing that was read (and may have been decrypted) stays in memory, and a read that is
+    /// still going on stores nothing when it ends.
+    public func windowDidClose() {
+        isClosed = true
         previewGeneration += 1
         preview = nil
     }
@@ -271,7 +283,7 @@ public final class ConflictsModel {
     /// note is dropped before anything else happens), then the preview is made again from what the keys allow now.
     public func vaultLockDidChange() async {
         previewGeneration += 1
-        if selectedRow?.isLocked == true { preview = nil }
+        preview = nil
         await loadPreview()
     }
 
@@ -295,33 +307,74 @@ public final class ConflictsModel {
             resolution: conflict.resolution, resolvedAt: conflict.resolvedAt.map { Date(timeIntervalSince1970: $0) })
     }
 
+    /// What the engine gave for the preview: the sizes when a version is too large to load, else the versions.
+    private enum Loaded: Sendable {
+        case sizes(ConflictVersionSizes)
+        case detail(ConflictDetail)
+    }
+
     private func loadPreview() async {
         previewGeneration += 1
         let generation = previewGeneration
-        guard let row = selectedRow else {
+        guard !isClosed, let row = selectedRow else {
             preview = nil
             return
         }
-        let decrypt = environment.decrypt()
         let mineInfo = environment.fileInfo(row.path)
         let copyInfo = environment.fileInfo(row.copyPath)
         // Nothing is read when it would show nothing (a locked note, a file that is not a text, a huge file).
-        if let early = Self.preview(without: row, decrypt: decrypt != nil, mine: mineInfo, copy: copyInfo) {
+        let unlocked = environment.decrypt() != nil
+        if let early = Self.preview(without: row, decrypt: unlocked, mine: mineInfo, copy: copyInfo) {
             preview = early
             return
         }
         do {
-            let detail = try await withBusyRetry { engine in try await engine.detail(of: row.id) }
-            let made = await OffMain.job {
-                Self.makePreview(detail, row: row, decrypt: decrypt, mine: mineInfo)
-            }.value
-            guard generation == previewGeneration else { return }
-            preview = made
+            let limit = Self.maxTextBytes
+            let loaded = try await withBusyRetry { engine -> Loaded in
+                let sizes = try await engine.versionSizes(of: row.id)
+                if [sizes.base, sizes.local, sizes.remote].contains(where: { ($0 ?? 0) > limit }) {
+                    return .sizes(sizes)
+                }
+                return .detail(try await engine.detail(of: row.id))
+            }
+            guard generation == previewGeneration, !isClosed else { return }
+            // The keys are asked for only now: the vault may have been locked while the engine was busy.
+            let decrypt = environment.decrypt()
+            if row.isLocked, decrypt == nil {
+                preview = Self.preview(without: row, decrypt: false, mine: mineInfo, copy: copyInfo)
+                return
+            }
+            let made: ConflictPreview
+            switch loaded {
+            case .sizes(let sizes):
+                made = Self.sizeOnly(row, sizes: sizes, mine: mineInfo, copy: copyInfo)
+            case .detail(let detail):
+                made = await OffMain.job {
+                    Self.makePreview(detail, row: row, decrypt: decrypt, mine: mineInfo)
+                }.value
+            }
+            guard generation == previewGeneration, !isClosed else { return }
+            // Decrypting took a while too: what was decrypted is shown only if the vault is still unlocked.
+            if row.isLocked, environment.decrypt() == nil {
+                preview = Self.preview(without: row, decrypt: false, mine: mineInfo, copy: copyInfo)
+            } else {
+                preview = made
+            }
         } catch {
-            guard generation == previewGeneration else { return }
+            guard generation == previewGeneration, !isClosed else { return }
             preview = nil
             problem = Self.problem(for: error)
         }
+    }
+
+    private static func sizeOnly(
+        _ row: ConflictRow, sizes: ConflictVersionSizes, mine: ConflictFileInfo?, copy: ConflictFileInfo?
+    ) -> ConflictPreview {
+        ConflictPreview(
+            id: row.id,
+            mine: .tooLarge(byteCount: Int(mine?.size ?? Int64(sizes.local ?? 0))),
+            remote: .tooLarge(byteCount: Int(copy?.size ?? Int64(sizes.remote ?? 0))), base: nil,
+            mineChangedSinceConflict: false, mineModified: mine?.modified, remoteReceived: row.createdAt, rows: [])
     }
 
     /// Notes and other texts that the window compares (the others show only what the disk says).

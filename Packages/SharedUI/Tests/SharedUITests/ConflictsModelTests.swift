@@ -371,8 +371,71 @@ private struct ConflictRig {
         let model = rig.model(environment: ConflictEnvironment(decrypt: { Self.decrypt }))
         await model.reload()
         #expect(model.preview != nil)
-        model.discardPreview()
+        model.windowDidClose()
         #expect(model.preview == nil)
+    }
+
+    @Test func aLockDuringTheLoadingOfThePreviewNeverShowsTheDecryptedText() async throws {
+        let rig = try await lockedRig()
+        let keys = KeyBox(Self.decrypt)
+        let gate = Gate()
+        let access = GatedAccess(engine: rig.engine, gate: gate)
+        let model = ConflictsModel(
+            access: access, environment: ConflictEnvironment(decrypt: { keys.value }), busyRetries: 0, busyPause: .zero)
+        await model.reload()
+        #expect(model.preview?.mine == .text("my secret"))
+        access.hold(call: access.calls + 2)  // the list, then the versions
+        let loading = Task { await model.reload() }
+        #expect(await eventually { gate.isWaiting })
+        keys.value = nil  // locked while the engine is busy, and nobody noticed (no change reported)
+        gate.open()
+        await loading.value
+        let preview = try #require(model.preview)
+        #expect(preview.mine == .locked && preview.remote == .locked && preview.rows.isEmpty)
+    }
+
+    @Test func aWindowClosedWhileItWasLoadingStoresNothing() async throws {
+        let rig = try await ConflictRig()
+        let gate = Gate()
+        let access = GatedAccess(engine: rig.engine, gate: gate)
+        let model = ConflictsModel(access: access, busyRetries: 0, busyPause: .zero)
+        access.hold(call: 2)
+        let loading = Task { await model.reload() }
+        #expect(await eventually { gate.isWaiting })
+        model.windowDidClose()
+        gate.open()
+        await loading.value
+        #expect(model.preview == nil)
+        // Opened again, it reads again.
+        await model.windowDidOpen()
+        #expect(model.preview?.mine == .text("a\nPHONE\nc\n"))
+    }
+
+    @Test func aFailedReadIsForgottenWhenTheNextOneWorks() async throws {
+        let rig = try await ConflictRig()
+        let engine = rig.engine
+        let calls = Tally()
+        let model = ConflictsModel(
+            engine: {
+                calls.add()
+                if calls.taken == 1 { throw CocoaError(.fileReadUnknown) }
+                return engine
+            }, busyRetries: 0, busyPause: .zero)
+        await model.reload()
+        #expect(model.problem != nil && !model.hasLoaded)
+        await model.reload()
+        #expect(model.problem == nil && model.hasLoaded && model.open.count == 1)
+    }
+
+    @Test func theSizesOfTheStoredVersionsDecideBeforeAnythingIsLoaded() async throws {
+        let big = String(repeating: "x", count: ConflictsModel.maxTextBytes + 1) + "\n"
+        let rig = try await ConflictRig(base: Data("x\n".utf8), mine: Data("small\n".utf8), theirs: Data(big.utf8))
+        // The copy is gone from the disk (nothing to ask the disk), the stored version is huge.
+        let model = rig.model()
+        await model.reload()
+        let preview = try #require(model.preview)
+        #expect(preview.remote == .tooLarge(byteCount: big.utf8.count))
+        #expect(preview.isSizeOnly && preview.rows.isEmpty && preview.base == nil)
     }
 
     // MARK: When an action fails halfway
@@ -453,4 +516,30 @@ private final class Tally: @unchecked Sendable {
     private var value = 0
     var taken: Int { lock.withLock { value } }
     func add() { lock.withLock { value += 1 } }
+}
+
+/// The engine behind a gate: the call that the test chose waits until the test opens it.
+private final class GatedAccess: ConflictEngineAccess, @unchecked Sendable {
+    private let engine: SyncEngine
+    private let gate: Gate
+    private let lock = NSLock()
+    private var count = 0
+    private var held = 0
+
+    init(engine: SyncEngine, gate: Gate) {
+        self.engine = engine
+        self.gate = gate
+    }
+
+    var calls: Int { lock.withLock { count } }
+    func hold(call number: Int) { lock.withLock { held = number } }
+
+    func withEngine<T: Sendable>(_ body: @Sendable (SyncEngine) async throws -> T) async throws -> T {
+        let hold = lock.withLock { () -> Bool in
+            count += 1
+            return count == held
+        }
+        if hold { await gate.wait() }
+        return try await body(engine)
+    }
 }

@@ -16,9 +16,13 @@ struct ConflictsWindowView: View {
 
     private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
 
+    private func cachedModel(for session: VaultSession) -> ConflictsModel? {
+        ConflictsModelCache.model(for: session)
+    }
+
     var body: some View {
         Group {
-            if let session = active.conflictsSession, let model = ConflictsModelCache.model(for: session) {
+            if let session = active.conflictsSession, !session.isStopped, let model = cachedModel(for: session) {
                 ConflictsContent(model: model, service: session.sync, vaultName: session.vault.name)
                     .id(ObjectIdentifier(session))
             } else {
@@ -27,8 +31,11 @@ struct ConflictsWindowView: View {
                     description: Text("Open a vault with synchronization to see its conflicts."))
             }
         }
-        .onChange(of: active.conflictsSession == nil) { _, closed in
-            if closed { dismissWindow(id: WindowID.conflicts) }
+        // The vault of the window was closed (its session stopped): the window lets go of it and closes.
+        .onChange(of: active.conflictsSession?.isStopped == true) { _, stopped in
+            guard stopped else { return }
+            active.conflictsSession = nil
+            dismissWindow(id: WindowID.conflicts)
         }
         .frame(minWidth: 820, minHeight: 460)
         .background(chrome.background)
@@ -79,9 +86,9 @@ private struct ConflictsContent: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .task { await model.reload() }
-        // Nothing that was decrypted for the window stays in memory when it is closed.
-        .onDisappear { model.discardPreview() }
+        .task { await model.windowDidOpen() }
+        // Nothing that was decrypted for the window stays in memory when it is closed, and nothing is stored later.
+        .onDisappear { model.windowDidClose() }
         // A run that found (or settled) conflicts changes the number in the pill, and the list is read again when a
         // run ends (the window may have been opened during it).
         .onChange(of: service?.openConflicts) { _, _ in

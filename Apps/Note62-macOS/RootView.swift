@@ -47,10 +47,6 @@ struct RootView: View {
             } else if activeSync.service?.vault.id == old {
                 activeSync.service = nil
             }
-            // The conflict window keeps its vault; when that one is closed the window has nothing to show.
-            if activeSync.conflictsSession?.vault.id == old, model.session?.vault.id != old {
-                activeSync.conflictsSession = nil
-            }
             if let session = model.session {
                 activeSync.session = session
             } else if activeSync.session?.vault.id == old {

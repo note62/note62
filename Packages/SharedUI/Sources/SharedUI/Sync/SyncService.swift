@@ -271,7 +271,9 @@ public final class SyncService {
 
     func startRun(allowMassDeletion: Bool = false) {
         if conflictQueue.actions > 0, started, account.isEnabled, !isRunning {
+            // What was asked for waits, with the confirmation of the user if there was one.
             conflictQueue.runDeferred = true
+            conflictQueue.deferredMassDeletion = conflictQueue.deferredMassDeletion || allowMassDeletion
             return
         }
         guard started, account.isEnabled, !isRunning, reconfiguring == 0, !secretsUntrusted else { return }

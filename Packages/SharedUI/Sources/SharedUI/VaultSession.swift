@@ -193,6 +193,8 @@ public final class VaultSession {
     @ObservationIgnored private var started = false
     /// ``stop()`` ran; a ``start()`` still scanning must not arm anything.
     @ObservationIgnored private var stopped = false
+    /// The session was stopped (the window closed, the vault closed); windows that hold it let go of it.
+    public private(set) var isStopped = false
     /// Observers that refresh the task counts when the day changes.
     @ObservationIgnored var dayObservers: [any NSObjectProtocol] = []
     /// Wakes the session at the next moment a task due today with a time becomes overdue.
@@ -300,6 +302,7 @@ public final class VaultSession {
     /// session is not usable afterwards.
     public func stop() {
         stopped = true
+        isStopped = true
         recordCaret()
         persistWorkspace()
         openNote?.close()

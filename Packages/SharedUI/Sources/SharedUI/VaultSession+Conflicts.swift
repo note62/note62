@@ -51,23 +51,27 @@ extension VaultSession {
         let model = ConflictsModel(
             access: ServiceConflictAccess(service: sync), environment: environment,
             didChange: { [weak sync] count in sync?.conflictsDidChange(open: count) })
-        Self.followLock(of: locks) { [weak model] in
-            guard let model else { return false }
-            await model.vaultLockDidChange()
-            return true
-        }
+        Self.followLock(
+            of: locks, isAlive: { [weak model] in model != nil },
+            react: { [weak model] in await model?.vaultLockDidChange() })
         return model
     }
 
-    /// Calls `react` whenever the vault is locked or unlocked, until it answers `false` (the model is gone).
-    static func followLock(of locks: VaultLockModel, _ react: @escaping @MainActor () async -> Bool) {
+    /// Calls `react` whenever the vault is locked or unlocked, for as long as `isAlive` says so. The observation is
+    /// registered again before `react` runs, so there is no moment (while `react` is busy) in which a change of the
+    /// lock goes unnoticed.
+    static func followLock(
+        of locks: VaultLockModel, isAlive: @escaping @MainActor () -> Bool,
+        react: @escaping @MainActor () async -> Void
+    ) {
         withObservationTracking {
             _ = locks.state
         } onChange: { [weak locks] in
-            // The change is reported before it is made: `react` looks after the current turn has ended.
+            // The change is reported before it is made: this runs after the current turn has ended.
             Task { @MainActor in
-                guard let locks, await react() else { return }
-                followLock(of: locks, react)
+                guard let locks, isAlive() else { return }
+                followLock(of: locks, isAlive: isAlive, react: react)
+                await react()
             }
         }
     }

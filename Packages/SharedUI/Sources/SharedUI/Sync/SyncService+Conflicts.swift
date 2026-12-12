@@ -12,6 +12,8 @@ struct ConflictQueue {
     var idleWaiters: [CheckedContinuation<Void, Never>] = []
     /// A run was asked for while actions were going on: it starts when the last one ends.
     var runDeferred = false
+    /// ... and one of the requests had the confirmation of a deletion that looked like a failure.
+    var deferredMassDeletion = false
 }
 
 extension SyncService {
@@ -69,7 +71,9 @@ extension SyncService {
         for waiter in waiting { waiter.resume() }
         if conflictQueue.runDeferred {
             conflictQueue.runDeferred = false
-            startRun()
+            let confirmed = conflictQueue.deferredMassDeletion
+            conflictQueue.deferredMassDeletion = false
+            startRun(allowMassDeletion: confirmed)
         }
     }
 
