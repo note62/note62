@@ -53,4 +53,8 @@ extension PreviewController {
         log.error("loading the preview again (\(self.loadRetries)): \(reason, privacy: .public)")
         load()
     }
+
+    /// Drops what the page has rendered and shows the document again: protected attachments that were shown while
+    /// the vault was unlocked (decrypted images and PDFs) must not stay on the screen after it was locked.
+    public func discardRenderedResources() { reloadPage() }
 }

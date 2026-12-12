@@ -218,7 +218,7 @@ public final class PreviewController {
     /// Source line at the top before the page was reloaded; scrolled back to once the document is shown again.
     private var restoreLine: Double?
 
-    private func reloadPage() {
+    func reloadPage() {
         let wasReady = isReady
         Task { [weak self] in
             guard let self else { return }
@@ -229,10 +229,6 @@ public final class PreviewController {
 
     /// How many times the page was loaded (a reload throws away everything it had rendered).
     public private(set) var loadCount = 0
-
-    /// Drops what the page has rendered and shows the document again: protected attachments that were shown while
-    /// the vault was unlocked (decrypted images and PDFs) must not stay on the screen after it was locked.
-    public func discardRenderedResources() { reloadPage() }
 
     func load() {
         loadCount += 1
