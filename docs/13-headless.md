@@ -14,7 +14,7 @@ Server bez GUI, který běží trvale v kontejneru nebo na jiném počítači č
 - HTTP server: Hummingbird nebo Vapor (návrh: Hummingbird, je menší).
 - **SQLite:** image `note62d` obsahuje vlastní SQLite (pevná verze, FTS5), GRDB se na ni slinkuje při sestavení a systémová SQLite se nepoužije. FTS5 a chování indexu jsou tak všude stejné a nezáleží na distribuci. Při startu se ověří verze, FTS5 a tokenizer `unicode61 remove_diacritics 2`. Jak, verze a aktualizace: [11](11-distribuce.md), [ADR 0005](adr/0005-linux.md).
 - Distribuce: Docker image (`ghcr.io/note62/note62d`, multi-arch) a samostatný binár. Konfigurace jedním souborem `note62d.toml` + proměnné prostředí. Návod na nasazení je níže („Nasazení“).
-- Nároky: paměť a doba první indexace jsou neměřené, viz „Měření paměti a doby indexace“ v části Nasazení (měří se v kontejneru v CI, ruční workflow `note62d measure`).
+- Nároky: pro 20 000 poznámek první indexace kolem 30 s a špička paměti kontejneru kolem 154 MiB (z toho server sám do 80 MiB), viz „Měření paměti a doby indexace“ v části Nasazení (měří se v kontejneru v CI, ruční workflow `note62d measure`).
 
 ## Vault
 
@@ -286,7 +286,16 @@ Skript spustí image nad vaultem s prázdným indexem a čeká, až `GET /health
 
 Totéž lokálně nad vlastním vaultem (Docker nebo Podman jako `docker`, cgroup v2): `scripts/note62d-measure.sh <image> <složka vaultu> <složka výsledků> <označení>`. Do popisu měření patří architektura, počet CPU a RAM stroje, verze image (`docker image inspect --format '{{.Id}}' …`) a výstup `docker run --rm <image> --check-sqlite`; workflow je zapisuje do souhrnu.
 
-**Naměřené hodnoty:** zatím neměřeno. Workflow lze spustit až po sloučení do hlavní větve (GitHub spouští ručně jen workflow, které existuje na výchozí větvi); hodnoty se sem doplní po prvním běhu (architektura, počet poznámek, velikost vaultu, doba indexace, špička a ustálená paměť, datum a commit).
+**Naměřené hodnoty** (12. 12. 2026, commit `8228138`, runnery GitHub Actions se 4 CPU a 15,6 GiB RAM, vault z `gen-vault --seed 1`, 60 s klidu):
+
+| Architektura | Poznámek | Vault MiB | Index MiB | Studený start s | Teplý start s | Špička cgroup MiB | Špička procesu MiB (`VmHWM`) | Ustáleno cgroup MiB | Ustáleno `anon` MiB | Ustáleno procesu MiB (`VmRSS`) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| amd64 | 5 000 | 21 | 32 | 6,7 | 1,4 | 55 | 58 | 48 | 13 | 54 |
+| amd64 | 20 000 | 82 | 108 | 32,3 | 4,6 | 154 | 82 | 134 | 21 | 62 |
+| arm64 | 5 000 | 21 | 32 | 6,0 | 1,3 | 52 | 55 | 48 | 13 | 51 |
+| arm64 | 20 000 | 82 | 108 | 28,2 | 4,7 | 154 | 78 | 131 | 18 | 56 |
+
+Co z toho plyne: samotný server drží po indexaci 13–21 MiB vlastní paměti (`anon`) a ve špičce do zhruba 80 MiB; zbytek hodnot cgroup je stránková cache vaultu a indexu, kterou jádro při nedostatku paměti uvolní. První indexace trvá zhruba 1,5 s na tisíc poznámek, další start nad hotovým indexem jednotky sekund. Limit paměti kontejneru (`mem_limit`) volte s rezervou nad špičkou cgroup pro svou velikost vaultu (pro 20 000 poznámek tedy nad 154 MiB); těsnější limit jen zpomalí čtení, protože ubude místa na cache. Jde o jeden běh na sdílených runnerech, časy se na jiném stroji a disku budou lišit; vlastní vault změříte skriptem výše.
 
 ### Reverzní proxy s TLS
 
