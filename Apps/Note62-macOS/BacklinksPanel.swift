@@ -71,6 +71,7 @@ struct BacklinksPanel: View {
                         .padding(.horizontal, 14).padding(.vertical, 4)
                 }
                 ForEach(result.linked) { group in
+                    // Only the name of the note: the raw Markdown of the line with the link said little (docs/09).
                     VStack(alignment: .leading, spacing: 0) {
                         Button {
                             session.open(group.path, line: group.mentions.first?.line)
@@ -85,20 +86,6 @@ struct BacklinksPanel: View {
                             .panelRow()
                         }
                         .buttonStyle(.plain)
-                        ForEach(group.mentions) { mention in
-                            Button {
-                                session.open(group.path, line: mention.line)
-                            } label: {
-                                Text(mention.text)
-                                    .chromeFont(11.5)
-                                    .foregroundStyle(chrome.muted)
-                                    .lineLimit(2)
-                                    .padding(.leading, 17)
-                                    .padding(.vertical, 2)
-                                    .panelRow()
-                            }
-                            .buttonStyle(.plain)
-                        }
                     }
                     .padding(.bottom, 4)
                     .accessibilityElement(children: .contain)
@@ -127,8 +114,6 @@ struct BacklinksPanel: View {
                                 .controlSize(.small)
                                 .accessibilityLabel(Text("Link the mention in \(mention.title)"))
                         }
-                        Text(mention.text).chromeFont(11.5).foregroundStyle(chrome.muted).lineLimit(2)
-                            .padding(.leading, 17)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 3)
