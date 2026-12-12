@@ -4,15 +4,21 @@ import SharedUI
 import SwiftUI
 
 /// The status bar over the whole width of the window (docs/09), 26 pt: on the left the vault switcher, the state
-/// of synchronization and of saving, on the right the facts about the open note (the format, the number of words,
-/// the line and column of the cursor) and the switch of the light and dark appearance.
+/// of synchronization and of saving and, while it works, of the indexing, on the right the facts about the open
+/// note (the format, the number of backlinks, of words and of characters, the line and column of the cursor), the
+/// state of the agent and the switch of the light and dark appearance. The backlinks and the agent open their cards
+/// of the right panel.
 struct WindowStatusBar: View {
     static let height: CGFloat = 26
 
     let session: VaultSession
     let model: AppModel
+    let agent: AgentPanelModel?
+    /// Shows the right panel on this card (it is shown, if hidden).
+    let showCard: (InspectorTab) -> Void
     @Environment(\.chrome) private var chrome
-    @State private var words = 0
+    @State private var counts = Counts()
+    @State private var backlinks = 0
 
     /// The note whose facts the bar shows: not while a view, an attachment or the tasks cover it.
     private var note: OpenNote? {
@@ -24,16 +30,29 @@ struct WindowStatusBar: View {
             VaultPicker(session: session, model: model)
             SyncPill(session: session)
             if let note { SaveStatusView(status: note.status) }
+            IndexingStatus(session: session)
             Spacer(minLength: 0)
             if let note {
                 Text(verbatim: "Markdown")
-                Text("\(words) words")
+                if showsBacklinks(of: note) {
+                    StatusItemButton(
+                        help: "Show the backlinks of the note", action: { showCard(.backlinks) },
+                        label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "link").font(.system(size: 10.5))
+                                Text("\(backlinks) backlinks")
+                            }
+                        })
+                }
+                Text("\(counts.words) words")
+                Text("\(counts.characters) characters")
                 // The editor does not report moves of the cursor, so the position is read a few times a second.
                 TimelineView(.periodic(from: .now, by: 0.25)) { _ in
                     let position = Self.position(in: note.text, at: note.editor.selection.location)
                     Text("Ln \(position.line), Col \(position.column)")
                 }
             }
+            if let agent { AgentStatusButton(model: agent) { showCard(.agent) } }
             AppearanceToggle()
         }
         .chromeFont(11.5)
@@ -45,13 +64,46 @@ struct WindowStatusBar: View {
         .overlay(alignment: .top) { chrome.hairline.frame(height: 1) }
         .task(id: note?.text) {
             guard let text = note?.text else { return }
-            // Typing does not count words on every key: the number follows after a short pause.
+            // Typing does not count on every key: the numbers follow after a short pause, off the main thread.
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
-            words = await Task.detached(priority: .utility) { Self.wordCount(text) }.value
+            counts = await Task.detached(priority: .utility) { Counts(text: text) }.value
+        }
+        .task(id: BacklinkKey(path: note?.path, revision: session.indexRevision, ready: session.index != nil)) {
+            guard let path = note?.path, session.index != nil else {
+                backlinks = 0
+                return
+            }
+            let count = await session.backlinkCount(for: path)
+            guard !Task.isCancelled else { return }
+            backlinks = count
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Status Bar"))
+    }
+
+    /// Not for a locked note (the index leaves it out) and not before the index is ready for the first time.
+    private func showsBacklinks(of note: OpenNote) -> Bool {
+        session.indexState == .ready && session.index != nil && session.root.item(at: note.path)?.isLocked != true
+    }
+
+    private struct BacklinkKey: Hashable {
+        let path: String?
+        let revision: Int
+        let ready: Bool
+    }
+
+    /// The numbers of the note that are counted off the main thread.
+    struct Counts: Sendable, Equatable {
+        var words = 0
+        var characters = 0
+
+        init() {}
+
+        nonisolated init(text: String) {
+            words = WindowStatusBar.wordCount(text)
+            characters = text.count
+        }
     }
 
     nonisolated static func wordCount(_ text: String) -> Int {
@@ -74,6 +126,80 @@ struct WindowStatusBar: View {
             searchFrom = lineStart
         }
         return (line, location - lineStart + 1)
+    }
+}
+
+/// A fact of the status bar that can be clicked: the same muted text as the others, a hover tile under it.
+private struct StatusItemButton<Label: View>: View {
+    let help: LocalizedStringKey
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+    @Environment(\.chrome) private var chrome
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            label()
+                .foregroundStyle(hovering ? chrome.text : chrome.muted)
+                .padding(.horizontal, 5)
+                .frame(height: 20)
+                .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? chrome.hover : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(Text(help))
+    }
+}
+
+/// The indexing of the vault (and the work on the attachments for the search) while it goes on; nothing otherwise.
+private struct IndexingStatus: View {
+    let session: VaultSession
+
+    var body: some View {
+        if session.indexState == .building {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 10.5))
+                Text("Indexing…")
+            }
+            .help(Text("The vault is being indexed"))
+        } else if session.isEnriching {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 10.5))
+                Text("Preparing search…")
+            }
+            .help(Text("Notes and attachments are being prepared for the search"))
+        }
+    }
+}
+
+/// The state of the agent as an icon with a tooltip; a click shows its card.
+private struct AgentStatusButton: View {
+    let model: AgentPanelModel
+    let action: () -> Void
+
+    var body: some View {
+        let activity = model.activity
+        StatusItemButton(help: Self.help(activity), action: action) {
+            Image(systemName: Self.symbol(activity)).font(.system(size: 11.5)).frame(width: 14)
+        }
+        .accessibilityLabel(Text(Self.help(activity)))
+    }
+
+    private static func symbol(_ activity: AgentActivity) -> String {
+        switch activity {
+        case .idle: "sparkles"
+        case .running: "ellipsis"
+        case .waitingForApproval: "hand.raised"
+        }
+    }
+
+    private static func help(_ activity: AgentActivity) -> LocalizedStringKey {
+        switch activity {
+        case .idle: "Agent: idle"
+        case .running: "Agent: working"
+        case .waitingForApproval: "Agent: waiting for your approval"
+        }
     }
 }
 

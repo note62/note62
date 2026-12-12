@@ -20,7 +20,7 @@ Tento adresář je podrobný návrh aplikace.
 | [10 – Systémové integrace](10-integrace.md) | Sdílení a web clipper, widgety, Zkratky, Spotlight |
 | [11 – Distribuce a vývoj](11-distribuce.md) | App Store + přímá verze, CI, testování, struktura repa |
 | [12 – Otevřené otázky](12-otevrene-otazky.md) | Co je potřeba rozhodnout nebo ověřit |
-| [13 – Headless verze](13-headless.md) | Server bez GUI (Raspberry Pi): MCP server, iCal export úkolů, sync |
+| [13 – Headless verze](13-headless.md) | Server bez GUI (Linux, kontejner): MCP server, iCal export úkolů, sync |
 | [14 – Témata](14-temata.md) | Témata vzhledu: tokeny, volby, vestavěná témata, vlastní CSS pro náhled |
 | [15 – Plán prací](15-plan-praci.md) | Pořadí fází, prototypy, čím se začne |
 | [16 – Zamčené poznámky](16-zamcene-poznamky.md) | Šifrované poznámky a složky, Face ID / Touch ID, klíče |
@@ -28,6 +28,7 @@ Tento adresář je podrobný návrh aplikace.
 | [18 – Pohledy](18-pohledy.md) | Tabulka podle frontmatteru, kanban, kalendář úkolů |
 | [19 – Nápady do budoucna](19-napady.md) | Mimo realizaci: sdílený vault, import, zálohy, publikace |
 | [20 – Plán vývoje](20-plan-vyvoje.md) | Role, průběh úkolu, paralelizace, review a merge, backlog |
+| [21 – Ověření před zkušebním provozem](21-overeni-pred-zkusebnim-provozem.md) | Scénáře bezpečnosti dat, zamčené poznámky, měření výkonu na vaultu 5 000 a 20 000 poznámek, jak měření opakovat |
 
 ## Rozhodnuto
 
@@ -41,7 +42,7 @@ Tento adresář je podrobný návrh aplikace.
 - Témata vzhledu (nejen světlý / tmavý režim).
 - Zamčené poznámky s Face ID / Touch ID – vysoká priorita.
 - AI v zařízení, sémantické hledání, OCR, hlasové poznámky, kresby Apple Pencil, tabulkový pohled, kanban a kalendář úkolů.
-- Headless verze `note62d` pro Linux (Raspberry Pi) s MCP serverem a iCal exportem úkolů.
+- Headless verze `note62d` pro Linux (kontejner) s MCP serverem a iCal exportem úkolů.
 
 ## Značení
 

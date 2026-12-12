@@ -72,7 +72,7 @@ USER ubuntu
 WORKDIR /data
 VOLUME ["/data/vault", "/data/index", "/data/state"]
 EXPOSE 8062
-# GET /healthz answers 200 once every vault is indexed; the first index of a big vault takes a while (a Raspberry Pi
-# minutes), so failures in the start period do not count.
+# GET /healthz answers 200 once every vault is indexed; the first index of a big vault takes a while (minutes
+# on a slow disk or CPU), so failures in the start period do not count.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 CMD ["note62d-healthcheck"]
 ENTRYPOINT ["note62d"]

@@ -6,7 +6,8 @@ let package = Package(
     name: "SharedUI",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        .library(name: "SharedUI", targets: ["SharedUI"])
+        .library(name: "SharedUI", targets: ["SharedUI"]),
+        .executable(name: "shared-ui-bench", targets: ["SharedUIBench"]),
     ],
     dependencies: [
         .package(path: "../VaultKit"),
@@ -41,6 +42,10 @@ let package = Package(
                 .product(name: "AgentKit", package: "AgentKit"),
                 .product(name: "IntelligenceKit", package: "IntelligenceKit"),
             ]),
+        // Measures what the window of a vault does (start, switching notes, memory); see docs/21 and scripts/bench-vault.sh.
+        .executableTarget(
+            name: "SharedUIBench",
+            dependencies: ["SharedUI", .product(name: "VaultKit", package: "VaultKit")]),
         .testTarget(
             name: "SharedUITests",
             dependencies: [
