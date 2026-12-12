@@ -59,21 +59,35 @@ extension VaultSession {
         refreshOpenView()
         guard let index else { return }
         refreshTaskCounts()
-        Task { [weak self] in
-            let notes = (try? await index.notes()) ?? []
-            guard let self else { return }
-            indexedNotes = notes
-            var aliases: [String: [String]] = [:]
-            for note in notes {
-                for alias in Self.aliases(inFrontmatter: note.frontmatterJSON) {
-                    aliases[VaultPath.folded(alias), default: []].append(note.path)
-                }
-            }
-            linkAliases = aliases
-            editorTags = ((try? await index.tags()) ?? []).map { EditorTag(name: $0.name, count: $0.noteCount) }
-            linkCandidatesCache = nil
-            openNote?.editor.linkStatesDidChange()
+        // One read runs at a time; a change that comes meanwhile only asks the running one to read again, so
+        // at most two reads exist however fast the changes come, and `waitForIndex()` waits for the last one.
+        guard enrichmentJob.linkAliases == nil else {
+            enrichmentJob.linkAliasesAgain = true
+            return
         }
+        enrichmentJob.linkAliases = Task { [weak self] in
+            repeat {
+                guard let self, !Task.isCancelled, !isStopped else { break }
+                enrichmentJob.linkAliasesAgain = false
+                await readAliases(index: index)
+            } while self?.enrichmentJob.linkAliasesAgain == true
+            self?.enrichmentJob.linkAliases = nil
+        }
+    }
+
+    private func readAliases(index: VaultIndex) async {
+        let notes = (try? await index.notes()) ?? []
+        indexedNotes = notes
+        var aliases: [String: [String]] = [:]
+        for note in notes {
+            for alias in Self.aliases(inFrontmatter: note.frontmatterJSON) {
+                aliases[VaultPath.folded(alias), default: []].append(note.path)
+            }
+        }
+        linkAliases = aliases
+        editorTags = ((try? await index.tags()) ?? []).map { EditorTag(name: $0.name, count: $0.noteCount) }
+        linkCandidatesCache = nil
+        openNote?.editor.linkStatesDidChange()
     }
 
     private var linkIndex: NoteLinkIndex {

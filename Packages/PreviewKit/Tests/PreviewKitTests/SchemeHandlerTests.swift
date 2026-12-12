@@ -5,7 +5,7 @@ import WebKit
 @testable import PreviewKit
 
 /// Path resolution, content types and the Content-Security-Policy of the `note62://` scheme.
-@Suite struct SchemeHandlerTests {
+@Suite(.timeLimit(.minutes(3))) struct SchemeHandlerTests {
     /// A vault with a note, an attachment, a hidden folder and a symlink that leads out of it.
     private struct Fixture {
         let root: URL

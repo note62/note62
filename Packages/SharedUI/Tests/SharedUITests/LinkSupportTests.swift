@@ -187,6 +187,9 @@ import VaultKit
         }
         session.open("Inbox.md")
         #expect(await eventually { session.openNote != nil })
+        // `[[Sad]]` is an alias of Garden: it is resolved only once the aliases have been read in the background.
+        await session.waitForIndex()
+        #expect(await eventually { !session.linkAliases.isEmpty })
         let editor = try #require(session.openNote).editor
         let states = editor.linkStates()
         #expect(states.map(\.link.target) == ["Nowhere"])

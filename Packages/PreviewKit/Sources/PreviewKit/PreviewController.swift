@@ -139,7 +139,7 @@ public final class PreviewController {
 
     let schemeHandler: PreviewSchemeHandler
     private let bridge = PageBridge()
-    private let log = Logger(subsystem: "com.note62.PreviewKit", category: "preview")
+    let log = Logger(subsystem: "com.note62.PreviewKit", category: "preview")
     private var loadStarted = Date()
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -180,7 +180,13 @@ public final class PreviewController {
     /// When the note changed, for `-N62DebugPreviewTiming`: the time until the new note is drawn is printed.
     private var noteChangeStarted: Date?
     #endif
-    private var resultWaiters: [Int: JSContinuation] = [:]
+    var resultWaiters: [Int: JSContinuation] = [:]
+    /// Timer of the page that is being loaded (see `PreviewController+Recovery`).
+    var loadWatchdog: Task<Void, Never>?
+    var loadRetries = 0
+    /// How long a call into the page may take; a longer one fails instead of waiting for ever.
+    var callTimeout: TimeInterval = PreviewController.defaultCallTimeout
+    var loadTimeout: TimeInterval = PreviewController.defaultLoadTimeout
 
     /// - Parameters:
     ///   - vaultRoot: folder of the vault (attachments); may be set later.
@@ -228,12 +234,15 @@ public final class PreviewController {
     /// the vault was unlocked (decrypted images and PDFs) must not stay on the screen after it was locked.
     public func discardRenderedResources() { reloadPage() }
 
-    private func load() {
+    func load() {
         loadCount += 1
         loadStarted = Date()
         isReady = false
         page = nil
         sentEnvironmentVersion = 0
+        // A call made into the page that is being replaced never gets its answer.
+        failPendingCalls()
+        startLoadWatchdog()
         if let url = URL(string: PreviewSchemeHandler.pageURL) { webView.load(URLRequest(url: url)) }
     }
 
@@ -499,6 +508,8 @@ public final class PreviewController {
             })();
             undefined;
             """
+        let timeout = startCallTimeout(id: id)
+        defer { timeout.cancel() }
         let result = try await withCheckedThrowingContinuation { (continuation: JSContinuation) in
             resultWaiters[id] = continuation
             webView.evaluateJavaScript(script) { [weak self] _, error in
@@ -531,6 +542,8 @@ public final class PreviewController {
     }
 
     private func pageReady() {
+        loadWatchdog?.cancel()
+        loadRetries = 0
         isReady = true
         loadDuration = Date().timeIntervalSince(loadStarted)
         let waiters = readyWaiters
@@ -586,8 +599,6 @@ public final class PreviewController {
 
     func pageProcessTerminated() {
         log.error("web content process terminated, reloading the preview")
-        for (_, waiter) in resultWaiters { waiter.resume(throwing: URLError(.networkConnectionLost)) }
-        resultWaiters = [:]
         load()
     }
 }

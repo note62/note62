@@ -118,15 +118,43 @@ private final class ScriptedConnector: ChangeSocketConnector, @unchecked Sendabl
     }
 }
 
+/// `take()` is true once, for the first caller only.
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var taken = false
+
+    func take() -> Bool {
+        lock.withLock {
+            defer { taken = true }
+            return !taken
+        }
+    }
+}
+
 /// Counts the pauses of the notifier and lets the tests wait for one without a clock.
 private actor Pauses {
     private(set) var values: [TimeInterval] = []
     private var waiters: [(Int, CheckedContinuation<Void, Never>)] = []
 
-    func record(_ seconds: TimeInterval) {
+    @discardableResult
+    func record(_ seconds: TimeInterval) -> Int {
         values.append(seconds)
         for waiter in waiters where values.count >= waiter.0 { waiter.1.resume() }
         waiters.removeAll { values.count >= $0.0 }
+        return values.count
+    }
+
+    /// The stub pauses of a notifier: the first `limit` return at once, every later one waits until the notifier
+    /// task ends. A pause that always returned at once would make the notifier (nothing connects, or every
+    /// connection ends) spin without ever suspending, and a few of those fill the whole thread pool of a small
+    /// machine, so the tests that wait for their end never get to run.
+    func pause(_ seconds: TimeInterval, limit: Int = 20) async {
+        if record(seconds) > limit { await Pauses.park() }
+    }
+
+    /// Waits until the task is cancelled (the notifier task ends with the test).
+    static func park() async {
+        try? await Task.sleep(for: .seconds(3600))
     }
 
     func waitFor(_ count: Int) async {
@@ -135,19 +163,20 @@ private actor Pauses {
     }
 }
 
-@Suite struct ChangeNotifierTests {
+@Suite(.timeLimit(.minutes(1))) struct ChangeNotifierTests {
     private static let endpoint = NotificationEndpoint(
         url: URL(string: "wss://sync.example/v/main/dav/.note62d/notify")!, headers: ["Authorization": "Bearer t"])
     private static let hello = #"{"event":"hello","cursor":"e:1"}"#
     private static let changed = #"{"event":"changed","cursor":"e:2"}"#
 
-    /// Pauses: the pings wait for ever (until the task ends), every other pause returns at once.
+    /// Pauses: the pings wait for ever (until the task ends), the first pauses of the backoff return at once and
+    /// the later ones wait too (see `Pauses.pause`).
     private static func sleeper(_ pauses: Pauses) -> @Sendable (TimeInterval) async -> Void {
         { seconds in
             if seconds == 30 {
-                try? await Task.sleep(for: .seconds(3600))
+                await Pauses.park()
             } else {
-                await pauses.record(seconds)
+                await pauses.pause(seconds)
             }
         }
     }
@@ -221,13 +250,15 @@ private actor Pauses {
         let pauses = Pauses()
         var options = ChangeNotifier.Options()
         options.pingInterval = 5
+        let firstPing = Once()
         let notifier = ChangeNotifier(
             endpoint: { Self.endpoint }, connector: ScriptedConnector([first, second]), options: options,
             sleep: { seconds in
                 if seconds == 5 {
-                    await Task.yield()
+                    // Only the first ping comes at once (it fails); the one on the next connection waits.
+                    if !firstPing.take() { await Pauses.park() }
                 } else {
-                    await pauses.record(seconds)
+                    await pauses.pause(seconds)
                 }
             }, random: { 0 })
         let stream = notifier.events()
@@ -327,10 +358,15 @@ private actor Pauses {
         let pauses = Pauses()
         var options = ChangeNotifier.Options()
         options.pingInterval = 5
+        let firstPing = Once()
         let notifier = ChangeNotifier(
             endpoint: { Self.endpoint }, connector: ScriptedConnector([first, second]), options: options,
             sleep: { seconds in
-                if seconds == 5 { await Task.yield() } else { await pauses.record(seconds) }
+                if seconds == 5 {
+                    if !firstPing.take() { await Pauses.park() }
+                } else {
+                    await pauses.pause(seconds)
+                }
             }, random: { 0 })
         var events = notifier.events().makeAsyncIterator()
         // Without the early `close()` the group would wait for the read for ever and no pause would ever start.

@@ -62,7 +62,7 @@ private actor Latch {
 
 /// The notifier sleeps for real here (the ping every 30 s, the pause of the backoff): a sleep that returns at once would
 /// make the ping loop spin without ever suspending and starve the other tests of their threads.
-@Suite struct ChangeNotifierGreetingTests {
+@Suite(.timeLimit(.minutes(1))) struct ChangeNotifierGreetingTests {
     private static let endpoint = NotificationEndpoint(url: URL(string: "wss://sync.example/dav/.note62d/notify")!)
 
     @Test func theGreetingCarriesTheCursorForWhoAsksForIt() async throws {
