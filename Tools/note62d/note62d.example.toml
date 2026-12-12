@@ -39,6 +39,9 @@ host = "127.0.0.1"            # NOTE62D_HOST; use 0.0.0.0 in a container, and pu
 port = 8062                   # NOTE62D_PORT
 timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "today" in task views
 # allowed_origins = ["https://notes.example.org"]   # NOTE62D_ALLOWED_ORIGINS; see docs/13
+# token_store = "/data/state/tokens.json"   # NOTE62D_TOKEN_STORE; tokens managed by `note62d tokens add|list|revoke`
+#   (only SHA-256 digests are kept; a revoked token stops working at once). With no tokens and no feeds in this
+#   file, the first start makes the token "first" and writes its secret to first-token.txt next to this file (0600).
 # Behind a reverse proxy that serves note62d under a path and sets X-Forwarded-Prefix:
 # trust_forwarded_headers = true   # NOTE62D_TRUST_FORWARDED
 # public_path = "/notes"           # NOTE62D_PUBLIC_PATH; the prefix the proxy leaves in the path
@@ -49,11 +52,28 @@ timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "tod
 # enabled = false                  # NOTE62D_DAV; needs a token with scopes = ["dav"]
 # max_request_bytes = 104857600    # NOTE62D_DAV_MAX_REQUEST_BYTES; the largest file in one PUT, keep it under the proxy's limit
 
+# Metrics (GET /metrics, Prometheus text) are off. They need a token of their own that opens nothing else.
+# [monitoring]
+# metrics = true                   # NOTE62D_METRICS
+# token = "<openssl rand -hex 24>" # NOTE62D_METRICS_TOKEN; "Authorization: Bearer <token>"
+# healthz_public = true            # NOTE62D_HEALTHZ_PUBLIC; false: /healthz needs the monitoring token too
+
+# Limits of requests. A limit of 0 turns that limit off.
+# [rate_limit]
+# requests_per_minute = 600        # NOTE62D_REQUESTS_PER_MINUTE; per token, MCP
+# dav_requests_per_minute = 6000   # NOTE62D_DAV_REQUESTS_PER_MINUTE; per token, WebDAV (sync of a big vault)
+# feed_requests_per_minute = 60    # per calendar feed
+# failed_logins = 20               # NOTE62D_FAILED_LOGINS; wrong secrets of one client within the window ...
+# failed_login_window_seconds = 600
+# lockout_seconds = 300            # ... lock the client out for this long (429)
+# trusted_proxies = ["127.0.0.1"]  # NOTE62D_TRUSTED_PROXIES; reverse proxies whose X-Forwarded-For is believed. Set it
+#                                  # behind a proxy, or all clients count as one.
+
 # Tokens of the MCP endpoint (POST /mcp, header "Authorization: Bearer <token>").
 # NOTE62D_TOKENS="claude:read:<secret>,codex:write:<secret>"
 [[tokens]]
 name = "claude"
-token = "change-me-read-token-from-openssl"
+token = "change-me-read-token-from-openssl"   # or a digest: "sha256:<printf %s "$SECRET" | sha256sum>"
 permission = "read"           # read: read-only tools, WebDAV read; write: all tools, WebDAV write;
                               # propose: (no dav scope allowed) write tools only leave a proposal with a diff in Inbox/
 # vaults = ["main"]           # the vaults the token opens (required with several vaults)
@@ -70,6 +90,8 @@ name = "Work"
 token = "change-me-work-calendar-token-openssl"
 folder = "Work"               # only notes in this folder
 # tag = "bike"                # only tasks with this tag
+# basic_auth = true           # read with "Authorization: Basic" (secret as password) at /ical/<name>/tasks.ics;
+                              # the secret is not in the address (the name may use letters, digits and - _ . ~ only)
 event_minutes = 30            # length of an event with a time (default 15)
 alarm_minutes = 10            # reminder before an event with a time (default: none)
 completed_days = 7            # keep tasks done in the last 7 days (default: leave them out)
