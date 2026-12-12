@@ -80,6 +80,10 @@ extension Vault {
                     let isFolder = (try? url(for: existing)).map { FileKind.of(path: $0.path) == .directory } ?? false
                     if isFolder, roles.role(of: actualSpelling(of: existing)) == nil { target = existing }
                 }
+                // The template repairs mixed-up PARA roles (it takes a folder from another of them), but it never takes
+                // the folder of the journal: the daily notes would go elsewhere. The role of that name is then left
+                // out (nothing is created, nothing is assigned), which is safer than a second folder with another name.
+                if role != .journal, roles.role(of: actualSpelling(of: target)) == .journal { continue }
                 try createDirectory(at: target)
                 try roles.assign(role, replacingOwnerOf: actualSpelling(of: target))
             }

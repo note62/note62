@@ -69,6 +69,18 @@ import Testing
         }
     }
 
+    @Test func templateNeverTakesTheFolderOfTheJournal() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Projects")
+            try vault.setFolderRole(.journal, to: "Projects")  // allowed in Settings
+            let roles = try vault.applyParaTemplate(names: .english)
+            #expect(roles[.journal] == "Projects")
+            #expect(roles[.projects] == nil)
+            #expect(roles[.areas] == "Areas")
+            #expect(try Vault.open(at: folder.url).folderRoles[.journal] == "Projects")
+        }
+    }
+
     @Test func templateKeepsTheSpellingOfAnExistingFolderOnACaseInsensitiveVolume() throws {
         try withVault { vault, folder in
             try folder.mkdir("areas")

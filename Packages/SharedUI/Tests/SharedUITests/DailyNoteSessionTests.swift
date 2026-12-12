@@ -73,6 +73,36 @@ private func content(_ folder: TempFolder, _ path: String) throws -> String {
         session.stop()
     }
 
+    @Test func theWatchFollowsAChangeOfTheManifestWithoutAnyEvent() async throws {
+        let folder = try TempFolder()
+        let session = try await dailySession(folder)
+        try session.vault.setFolderRole(.journal, unused: true)
+        session.folderRolesDidChange()
+        #expect(!session.dailyNotesEnabled)
+        session.startFolderRolesWatch(interval: .milliseconds(30))
+        // Another window or device turns the daily notes on again.
+        let url = folder.url.appendingPathComponent(".note62/vault.json")
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        object["unusedRoles"] = nil
+        try JSONSerialization.data(withJSONObject: object).write(to: url)
+        for _ in 0..<200 where !session.dailyNotesEnabled { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(session.dailyNotesEnabled)
+        #expect(session.dailyNoteCommands.count == 3)
+        session.stop()
+    }
+
+    @Test func aMoveOfTheJournalFolderReachesTheSessionThroughTheEvents() async throws {
+        let folder = try TempFolder()
+        try folder.write("Denik/2026-12-10.md", "old\n")
+        let session = try await dailySession(folder)
+        try session.vault.setFolderRole(.journal, to: "Denik")
+        session.folderRolesDidChange()
+        try session.vault.move(from: "Denik", to: "Deník")
+        await session.handle([.subtreeChanged("Denik"), .subtreeChanged("Deník")])
+        #expect(session.settings.dailyFolder == "Deník")
+        session.stop()
+    }
+
     @Test func theCommandsOfTheDailyNotesAreOfferedOnlyWhileTheyAreOn() async throws {
         let folder = try TempFolder()
         let session = try await dailySession(folder)

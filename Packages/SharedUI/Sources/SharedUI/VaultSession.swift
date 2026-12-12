@@ -194,6 +194,7 @@ public final class VaultSession {
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
+    @ObservationIgnored let folderRolesWatch = SavedViewsWatch()
     @ObservationIgnored var noteTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
     /// ``stop()`` ran; a ``start()`` still scanning must not arm anything.
@@ -291,6 +292,7 @@ public final class VaultSession {
         isLoading = false
         startIndexing()
         startSavedViewsWatch()
+        startFolderRolesWatch()
         syncAttached = sync != nil
         sync?.attach()
         if let stream {
