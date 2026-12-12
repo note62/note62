@@ -157,9 +157,13 @@ public final class TaskNotificationService {
             return
         }
         guard !sessions.isEmpty else { return }
-        // While an index is still being built it knows only part of the tasks: the old plan stays.
-        let open = Array(sessions.values)
-        guard open.allSatisfy({ $0.indexState == .ready }) else { return }
+        // While an index is still being built it knows only part of the tasks: the old plan stays. A vault whose
+        // index failed has no tasks to give (and will not have any soon): it is left out, the others are planned.
+        let open = sessions.values.filter { session in
+            if case .failed = session.indexState { return false }
+            return true
+        }
+        guard !open.isEmpty, open.allSatisfy({ $0.indexState == .ready }) else { return }
         let moment = now()
         let zone = timeZone()
         var candidates: [ReminderCandidate] = []
