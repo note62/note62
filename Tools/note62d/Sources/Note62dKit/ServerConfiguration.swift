@@ -174,6 +174,7 @@ public struct ServerConfiguration: Sendable, Equatable {
     /// The audit log rotates when it grows over this many bytes and keeps this many older files.
     public var auditMaxBytes = 5 * 1_048_576
     public var auditKeep = 5
+    public var limits = WriteLimits()
 
     public init(vaultPath: String) {
         vaults = [VaultConfiguration(name: Self.defaultVaultName, path: vaultPath)]
@@ -220,7 +221,8 @@ public struct ServerConfiguration: Sendable, Equatable {
             in: "[server]")
         try reject(unknown: dav, allowed: ["enabled", "max_request_bytes"], in: "[dav]")
         try reject(
-            unknown: file, allowed: ["vault", "vaults", "server", "dav", "audit", "tokens", "ical"], in: "the file")
+            unknown: file, allowed: ["vault", "vaults", "server", "dav", "audit", "limits", "tokens", "ical"],
+            in: "the file")
 
         func env(_ name: String) -> String? {
             let value = environment["NOTE62D_" + name]
@@ -276,6 +278,8 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
 
         try applyAudit(file: file, maxBytes: env("AUDIT_MAX_BYTES"), to: &result)
+        try applyLimits(
+            file: file, writesPerMinute: env("WRITES_PER_MINUTE"), historyBytes: env("HISTORY_MAX_BYTES"), to: &result)
 
         result.tokens = try tokens(file["tokens"], environment: env("TOKENS"))
         result.feeds = try feeds(file["ical"], environment: env("ICAL_FEEDS"))
@@ -402,11 +406,12 @@ public struct ServerConfiguration: Sendable, Equatable {
             else { throw ConfigurationError("Every [[tokens]] entry needs name and token.") }
             let permission = try string("permission", in: item, "[[tokens]]") ?? "read"
             let (level, mode) = try parsePermission(permission, name)
+            let granted = try scopes(try strings("scopes", in: item, "[[tokens]]"), name)
+            try rejectProposalsWithDAV(mode, granted, name)
             result.append(
                 AccessToken(
                     name: name, secret: secret, permission: level,
-                    vaults: try strings("vaults", in: item, "[[tokens]]"),
-                    scopes: try scopes(try strings("scopes", in: item, "[[tokens]]"), name), writeMode: mode))
+                    vaults: try strings("vaults", in: item, "[[tokens]]"), scopes: granted, writeMode: mode))
         }
         for entry in try environment.map(list) ?? [] {
             let parts = entry.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
@@ -428,10 +433,12 @@ public struct ServerConfiguration: Sendable, Equatable {
                     "NOTE62D_TOKENS entries are name[@vault+vault][#scope+scope]:read|write:secret.")
             }
             let (level, mode) = try parsePermission(parts[1], owner[0])
+            let granted = try scopes(listed, owner[0])
+            try rejectProposalsWithDAV(mode, granted, owner[0])
             result.append(
                 AccessToken(
-                    name: owner[0], secret: parts[2], permission: level, vaults: vaults,
-                    scopes: try scopes(listed, owner[0]), writeMode: mode))
+                    name: owner[0], secret: parts[2], permission: level, vaults: vaults, scopes: granted,
+                    writeMode: mode))
         }
         return result
     }

@@ -454,7 +454,7 @@ struct AgentWriteConfigurationTests {
         }
     }
 
-    @Test func theDefaultStateFolderIsNextToTheIndex() {
+    @Test func theDefaultStateFolderIsNotTheFolderOfTheApp() {
         let index = URL(fileURLWithPath: "/data/index")
         #expect(
             VaultState.defaultDirectory(configured: nil, index: index, indexIsDefault: false, name: "a", shared: false)
@@ -467,11 +467,11 @@ struct AgentWriteConfigurationTests {
             VaultState.defaultDirectory(
                 configured: nil, index: standard, indexIsDefault: true, name: "a", shared: false
             )
-            .path == "/app/Note62/ID")
+            .path == "/app/Note62/ID/note62d")
         let shared = URL(fileURLWithPath: "/app/Note62/ID/index-a")
         #expect(
             VaultState.defaultDirectory(configured: nil, index: shared, indexIsDefault: true, name: "a", shared: true)
-                .path == "/app/Note62/ID/state-a")
+                .path == "/app/Note62/ID/note62d-a")
     }
 }
 

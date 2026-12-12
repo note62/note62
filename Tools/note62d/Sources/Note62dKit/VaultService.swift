@@ -21,6 +21,8 @@ final class VaultService: Sendable {
     let changes: ChangeLog
     /// The audit log of the writes of agents, outside of the vault (see ``VaultState``).
     let audit: AuditLog
+    let agentHistory: AgentHistory
+    let guardRules: WriteGuard
     private let log: @Sendable (String) -> Void
 
     /// - Parameters:
@@ -52,13 +54,18 @@ final class VaultService: Sendable {
         // The root the vault resolved when it was opened (a link in the configuration is followed once, here).
         store = DAVStore(root: vault.rootURL, excludedFolders: vaultConfiguration.excludedFolders, log: log)
         let vaultState = VaultState(directory: stateDirectory)
+        agentHistory = AgentHistory(state: vaultState, maxBytes: Int64(server.limits.historyMaxBytes))
+        guardRules = WriteGuard(vault: vault, excludedFolders: vaultConfiguration.excludedFolders)
         audit = AuditLog(
             vault: vaultConfiguration.name, directory: stateDirectory, maxBytes: server.auditMaxBytes,
             keep: server.auditKeep)
         var writes = NoteWriteConfiguration(
-            notes: notes, serializer: DAVWriteSerializer(store: store),
-            history: AgentHistory(directory: vaultState.historyDirectory), audit: audit)
+            notes: notes, serializer: DAVWriteSerializer(store: store, lock: vaultState.writeLock),
+            history: agentHistory, audit: audit)
         writes.log = log
+        writes.writesPerMinute = server.limits.writesPerMinute
+        writes.maxPendingProposals = server.limits.maxPendingProposals
+        writes.maxPendingProposalBytes = server.limits.maxPendingProposalBytes
         let writeConfiguration = writes
         mcp = MCPEndpoint(
             tools: readOnlyNoteTools(notes) + extraTools,
@@ -106,7 +113,8 @@ final class VaultService: Sendable {
         let log = log
         await withTaskCancellationHandler {
             do {
-                let stream = changeFeed(of: try watcher.startStream())
+                let stream = forgettingLockedNotes(in: changeFeed(of: try watcher.startStream()))
+                Task { await forgetLockedNotesAtStart() }
                 let report = try await indexer.sync()
                 log("index ready: \(report.added) added, \(report.updated) updated, \(report.removed) removed")
                 await state.markReady()
@@ -174,6 +182,46 @@ final class VaultService: Sendable {
         }
         continuation.onTermination = { _ in task.cancel() }
         return output
+    }
+
+    /// A note that is locked later (by the owner, in the app) must not stay readable in the history of the server:
+    /// when `X.md.n62lock` appears, the versions of `X.md` are removed (docs/13, docs/16).
+    private func forgettingLockedNotes(in stream: AsyncStream<[VaultChange]>) -> AsyncStream<[VaultChange]> {
+        let (output, continuation) = AsyncStream<[VaultChange]>.makeStream(bufferingPolicy: .unbounded)
+        let history = agentHistory
+        let log = log
+        let task = Task {
+            for await batch in stream {
+                for case .changed(let path) in batch where path.lowercased().hasSuffix(Vault.lockedSuffix) {
+                    let note = String(path.dropLast(Vault.lockedSuffix.count))
+                    let key = NoteAccess.key(note)
+                    do {
+                        try await history.forget { NoteAccess.key($0) == key }
+                    } catch {
+                        log("history of a locked note could not be cleaned: \(error)")
+                    }
+                }
+                continuation.yield(batch)
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return output
+    }
+
+    /// The same for what was locked while the server was not running: the versions of every note that is locked or in
+    /// a protected folder now are removed.
+    func forgetLockedNotesAtStart() async {
+        do {
+            let rules = guardRules
+            let locked = try await agentHistory.paths().filter { rules.isLockedOrProtected($0) }
+            guard !locked.isEmpty else { return }
+            let set = Set(locked)
+            let removed = try await agentHistory.forget { set.contains($0) }
+            log("removed \(removed) version(s) of notes that are locked now from the history")
+        } catch {
+            log("history of locked notes could not be cleaned: \(error)")
+        }
     }
 
     func synchronize() async throws {

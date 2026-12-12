@@ -17,6 +17,13 @@ exclude = ["Private"]         # NOTE62D_EXCLUDE; folders hidden from agents and 
 # max_bytes = 5242880          # NOTE62D_AUDIT_MAX_BYTES; the log rotates to audit.log.1 … at this size
 # keep = 5                     # how many rotated files to keep
 
+# Limits of the write tools (state_dir/history, Inbox/). All of them can be changed; 0 turns the rate limit off.
+# [limits]
+# history_max_bytes = 268435456         # NOTE62D_HISTORY_MAX_BYTES; the oldest versions are deleted over this
+# max_pending_proposals = 20            # per token, waiting in Inbox/
+# max_pending_proposal_bytes = 4194304  # per token
+# writes_per_minute = 60                # NOTE62D_WRITES_PER_MINUTE; per token
+
 # Several vaults in one instance: use [[vaults]] instead of [vault] (docs/13, "Více vaultů"). Addresses are then
 # /v/<name>/dav, /v/<name>/mcp and /v/<name>/ical/<token>/..., and every token and feed names its vault:
 #   [[vaults]]
@@ -48,7 +55,7 @@ timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "tod
 name = "claude"
 token = "change-me-read-token-from-openssl"
 permission = "read"           # read: read-only tools, WebDAV read; write: all tools, WebDAV write;
-                              # propose: write tools only leave a proposal with a diff in Inbox/
+                              # propose: (no dav scope allowed) write tools only leave a proposal with a diff in Inbox/
 # vaults = ["main"]           # the vaults the token opens (required with several vaults)
 # scopes = ["mcp"]            # mcp (default) or dav; give the sync token of the app its own token with ["dav"]
 
