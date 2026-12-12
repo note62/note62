@@ -65,7 +65,7 @@ Typy: `note`, `info`, `tip`, `success`, `question`, `warning`, `danger`, `bug`, 
 
 ## Badge
 
-`[text]{.badge .green}` – Pandoc bracketed spans. Barvy: `gray`, `blue`, `green`, `yellow`, `orange`, `red`, `purple`. Bez barvy šedá. V editoru se zobrazí jako barevný chip, dokud v něm není kurzor.
+`[text]{.badge .green}` – Pandoc bracketed spans. Barvy: `gray`, `blue`, `green`, `yellow`, `orange`, `red`, `purple`. Bez barvy šedá. V editoru se zobrazí jako barevný chip, dokud v něm není kurzor. Vkládá se příkazem „Vložit štítek“ nebo `/` a „Štítek“ (nabídka barev), barvu změní klik na štítek, viz [03](03-editor.md).
 
 ## Tabulky
 

@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ (no folder)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (bez složky)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (no folder)"
+          }
+        }
+      }
+    },
     "%@ (with an error)": {
       "localizations": {
         "cs": {
@@ -1529,6 +1545,54 @@
         }
       }
     },
+    "Archive": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive"
+          }
+        }
+      }
+    },
+    "Area": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oblast"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Area"
+          }
+        }
+      }
+    },
+    "Areas": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oblasti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Areas"
+          }
+        }
+      }
+    },
     "Arguments": {
       "localizations": {
         "cs": {
@@ -1717,6 +1781,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bucket"
+          }
+        }
+      }
+    },
+    "By Area": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podle oblastí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Area"
           }
         }
       }
@@ -2661,6 +2741,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create New Vault…"
+          }
+        }
+      }
+    },
+    "Create PARA Structure": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit strukturu PARA"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create PARA Structure"
+          }
+        }
+      }
+    },
+    "Create PARA structure": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit strukturu PARA"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create PARA structure"
           }
         }
       }
@@ -3721,6 +3833,38 @@
         }
       }
     },
+    "Folder Roles": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Role složek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder Roles"
+          }
+        }
+      }
+    },
+    "Folder roles hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Role sleduje složku při přejmenování a přesunu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. A role follows its folder when it is renamed or moved."
+          }
+        }
+      }
+    },
     "Folders of the vault, as a path (Personal or Work/Clients). The agent does not read, search or see the notes in them, in any vault. Changing the list starts a new conversation. Locked notes are never sent.": {
       "localizations": {
         "cs": {
@@ -3893,6 +4037,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Go"
+          }
+        }
+      }
+    },
+    "Group by": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seskupit podle"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group by"
           }
         }
       }
@@ -4121,6 +4281,22 @@
         }
       }
     },
+    "Inbox": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox"
+          }
+        }
+      }
+    },
     "Increase Text Size": {
       "localizations": {
         "cs": {
@@ -4181,6 +4357,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Info"
+          }
+        }
+      }
+    },
+    "Insert Badge": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložit štítek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Badge"
           }
         }
       }
@@ -5641,6 +5833,22 @@
         }
       }
     },
+    "No Area": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez oblasti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Area"
+          }
+        }
+      }
+    },
     "No Date": {
       "localizations": {
         "cs": {
@@ -5717,6 +5925,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No Priority"
+          }
+        }
+      }
+    },
+    "No Project": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez projektu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Project"
           }
         }
       }
@@ -6153,6 +6377,22 @@
         }
       }
     },
+    "None": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
     "Not answered": {
       "localizations": {
         "cs": {
@@ -6277,6 +6517,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notes"
+          }
+        }
+      }
+    },
+    "Nothing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing"
           }
         }
       }
@@ -6485,6 +6741,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open"
+          }
+        }
+      }
+    },
+    "Open a vault to set the roles of its folders.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřete vault, abyste mohli nastavit role jeho složek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault to set the roles of its folders."
           }
         }
       }
@@ -6777,6 +7049,22 @@
         }
       }
     },
+    "Outside Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mimo složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outside Folders"
+          }
+        }
+      }
+    },
     "Overdue": {
       "localizations": {
         "cs": {
@@ -6805,6 +7093,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Panel"
+          }
+        }
+      }
+    },
+    "PARA hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvoří složky Inbox, Projekty, Oblasti, Zdroje a Archiv (podle jazyka aplikace) a přiřadí jim role. Existující složky se zachovají."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creates the folders Inbox, Projects, Areas, Resources and Archive (named in the language of the app) and gives them their roles. Existing folders are kept."
           }
         }
       }
@@ -7157,6 +7461,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Program and arguments"
+          }
+        }
+      }
+    },
+    "Project": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project"
+          }
+        }
+      }
+    },
+    "Projects": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects"
           }
         }
       }
@@ -7845,6 +8181,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resize Sidebar"
+          }
+        }
+      }
+    },
+    "Resources": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zdroje"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resources"
           }
         }
       }
@@ -9609,6 +9961,22 @@
         }
       }
     },
+    "That folder already has another role.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato složka už má jinou roli."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That folder already has another role."
+          }
+        }
+      }
+    },
     "The agent proposes changes to your notes and you confirm each one.": {
       "localizations": {
         "cs": {
@@ -11113,6 +11481,22 @@
         }
       }
     },
+    "The role could not be set: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roli se nepodařilo nastavit: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The role could not be set: %@"
+          }
+        }
+      }
+    },
     "The same text as in a view block in a note. Lists go in brackets, filters are joined with “and”.": {
       "localizations": {
         "cs": {
@@ -11301,6 +11685,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The settings are kept on this Mac and are not synchronized. “Custom” gives the vault “%@” a copy of its own."
+          }
+        }
+      }
+    },
+    "The structure could not be created: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strukturu se nepodařilo vytvořit: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The structure could not be created: %@"
           }
         }
       }

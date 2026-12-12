@@ -20,3 +20,11 @@
 "date.nextMonth" = "Další měsíc";
 "date.set" = "Nastavit";
 "date.remove" = "Odebrat datum";
+"badge.gray" = "Šedá";
+"badge.blue" = "Modrá";
+"badge.green" = "Zelená";
+"badge.yellow" = "Žlutá";
+"badge.orange" = "Oranžová";
+"badge.red" = "Červená";
+"badge.purple" = "Fialová";
+"badge.remove" = "Odstranit štítek";

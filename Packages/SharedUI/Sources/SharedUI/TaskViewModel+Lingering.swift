@@ -123,7 +123,13 @@ extension TaskViewModel {
         }
         let ordered = absent.sorted { ($0.sectionIndex, $0.rowIndex) < ($1.sectionIndex, $1.rowIndex) }
         for entry in ordered {
-            if let index = result.firstIndex(where: { $0.kind == entry.group }) {
+            if grouping != nil {
+                // A grouped view holds the task in the section of its folder, area or project (and not at all when
+                // that section is gone).
+                if let index = groupedSectionIndex(for: entry.shown, in: result) {
+                    result[index].rows.insert(entry.shown, at: min(entry.rowIndex, result[index].rows.count))
+                }
+            } else if let index = result.firstIndex(where: { $0.kind == entry.group }) {
                 result[index].rows.insert(entry.shown, at: min(entry.rowIndex, result[index].rows.count))
             } else {
                 let section = TaskViewSection(kind: entry.group, rows: [entry.shown])
