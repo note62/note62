@@ -13,6 +13,26 @@ public struct SearchResult: Identifiable, Hashable, Sendable {
     public let snippet: String
     /// Character offsets of the matched words in ``snippet``.
     public let highlights: [Range<Int>]
+    /// The 0-based line of the part of the note that was found by its meaning.
+    public let line: Int?
+    /// The attachment (path) whose text matched: an image or a PDF the note uses (docs/17).
+    public let attachment: String?
+
+    public init(
+        path: String, title: String, folder: String, snippet: String, highlights: [Range<Int>], line: Int? = nil,
+        attachment: String? = nil
+    ) {
+        self.path = path
+        self.title = title
+        self.folder = folder
+        self.snippet = snippet
+        self.highlights = highlights
+        self.line = line
+        self.attachment = attachment
+    }
+
+    /// The file name of ``attachment``.
+    public var attachmentName: String? { attachment.map { VaultPath.name(of: $0) } }
 
     /// The snippet with the matches in bold.
     public var attributedSnippet: AttributedString {
@@ -53,6 +73,10 @@ public final class VaultSearchModel {
     public private(set) var results: [SearchResult] = []
     public private(set) var phase: SearchPhase = .idle
     public private(set) var selectedIndex = 0
+    /// How the results are ranked: the full text and the meaning together, or one of them (for tuning).
+    public var ranking: SearchMode = .hybrid {
+        didSet { if ranking != oldValue { scheduleSearch(debounced: false) } }
+    }
 
     @ObservationIgnored private unowned let session: VaultSession
     @ObservationIgnored private let debounce: Duration
@@ -102,6 +126,7 @@ public final class VaultSearchModel {
         if results.isEmpty { phase = .searching }
         let delay = debounced ? debounce : .zero
         let limit = limit
+        let ranking = ranking
         task = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled, let self else { return }
@@ -109,8 +134,15 @@ public final class VaultSearchModel {
                 self.markUnavailable()
                 return
             }
+            let embedder = self.session.embedder
+            // Switched off, the text of attachments is not used even before it is removed.
+            let attachments = self.session.enrichment == .system
             let outcome = await Task.detached(priority: .userInitiated) { () -> Result<[SearchResult], SearchFailure> in
-                do { return .success(try await Self.find(parsed, index, limit: limit)) } catch {
+                do {
+                    return .success(
+                        try await Self.find(
+                            parsed, index, limit: limit, embedder: embedder, mode: ranking, attachments: attachments))
+                } catch {
                     return .failure(SearchFailure(message: (error as NSError).localizedDescription))
                 }
             }.value
@@ -152,11 +184,13 @@ public final class VaultSearchModel {
         let parsed = parsedQuery
         let vault = session.vault
         let path = result.path
+        let found = result.line
+        // The line of the words when the note has them; else the part that was found by its meaning.
         let line = await OffMain.job { () -> Int? in
             guard !parsed.words.isEmpty || !parsed.phrases.isEmpty,
                 let text = try? vault.readNote(at: path)
-            else { return nil }
-            return LineLocator.firstLine(matching: parsed, in: text)
+            else { return found }
+            return LineLocator.firstLine(matching: parsed, in: text) ?? found
         }.value
         session.open(path, line: line)
     }
@@ -166,7 +200,8 @@ public final class VaultSearchModel {
     /// - Parameter batch: how many ranked matches are fetched when `tag:` or `path:` filter them afterwards (more
     ///   are fetched until `limit` notes pass the filters or the matches run out).
     nonisolated static func find(
-        _ query: SearchQuery, _ index: VaultIndex, limit: Int, batch: Int = 500
+        _ query: SearchQuery, _ index: VaultIndex, limit: Int, batch: Int = 500, embedder: (any TextEmbedder)? = nil,
+        mode: SearchMode = .hybrid, attachments: Bool = true
     ) async throws -> [SearchResult] {
         var allowed: Set<String>?
         for tag in query.tags {
@@ -186,14 +221,18 @@ public final class VaultSearchModel {
             // the first matches, so more are fetched until enough pass or the matches are exhausted.
             let filtered = allowed != nil || !query.paths.isEmpty
             var fetch = filtered ? max(batch, limit) : limit
+            var allowAttachment: (@Sendable (String) -> Bool)?
+            if !attachments { allowAttachment = { _ in false } }
             while true {
-                let hits = try await index.search(query.text, limit: fetch)
+                let hits = try await index.hybridSearch(
+                    query.text, embedder: embedder, mode: mode, limit: fetch, allowAttachment: allowAttachment)
                 var results: [SearchResult] = []
                 for hit in hits where keep(hit.note) {
                     results.append(
                         SearchResult(
                             path: hit.note.path, title: hit.note.title, folder: VaultPath.parent(of: hit.note.path),
-                            snippet: hit.snippet.text, highlights: offsets(of: hit.snippet)))
+                            snippet: hit.snippet.text, highlights: offsets(of: hit.snippet), line: hit.line,
+                            attachment: hit.attachment))
                     if results.count == limit { break }
                 }
                 if results.count == limit || hits.count < fetch || !filtered || fetch >= maxFiltered { return results }

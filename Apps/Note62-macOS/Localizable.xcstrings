@@ -2253,6 +2253,22 @@
         }
       }
     },
+    "By meaning": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podle významu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By meaning"
+          }
+        }
+      }
+    },
     "By Tag": {
       "localizations": {
         "cs": {
@@ -3001,6 +3017,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Collapsed"
+          }
+        }
+      }
+    },
+    "Combined": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kombinovaně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combined"
           }
         }
       }
@@ -4093,6 +4125,22 @@
         }
       }
     },
+    "Exact": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact"
+          }
+        }
+      }
+    },
     "Excluded Folders": {
       "localizations": {
         "cs": {
@@ -4937,6 +4985,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Increase Text Size"
+          }
+        }
+      }
+    },
+    "Indexing meaning and attachments…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexuji význam a přílohy…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing meaning and attachments…"
           }
         }
       }
@@ -10441,6 +10505,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search"
+          }
+        }
+      }
+    },
+    "Search by meaning and in images and PDFs": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat podle významu a v obrázcích a PDF"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search by meaning and in images and PDFs"
+          }
+        }
+      }
+    },
+    "Search by meaning hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky se v zařízení převedou na vektory významu a z obrázků a PDF se přečte text, aby šlo hledat i slova, která v poznámce nejsou. Všechno se děje v tomto počítači, nic se neposílá ven. Změna platí hned. Vypnutí smaže vektory i přečtený text příloh z indexu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes are turned into vectors of meaning on this device and the text of images and PDFs is read, so that search also finds words that are not in the note. Everything happens on this computer, nothing is sent anywhere. A change applies at once. Turning it off deletes the vectors and the text read from attachments from the index."
           }
         }
       }

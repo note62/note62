@@ -135,10 +135,12 @@ Co se měří a co ne: `shared-ui-bench` je proces příkazové řádky bez AppK
 | Paměť po indexaci (`index-bench`) | 14,3 MiB | 34,8 MiB |
 | Paměť modelu, špička při indexaci | 65,9 MiB | 91,6 MiB |
 | Paměť modelu v klidu, 2 s po indexaci | 50,0 MiB | 101 MiB |
-| Paměť modelu s poznámkou 1 MB | 53,2 MiB | 103 MiB |
+| Paměť modelu s otevřenou poznámkou 1 MB (první spuštění, index se staví) | 54,7 MiB | 109 MiB |
 | Velikost databáze indexu | 22,2 MiB | 77,1 MiB |
 
 Úplné tabulky (včetně rozsahů min–max a pohledů úkolů, zpětných odkazů a tagů) vypíše skript.
+
+Paměť s poznámkou 1 MB se čte těsně po výběru `Bench/Large note.md` (v modelu je opravdu otevřená právě ta), po sérii přepnutí mezi malými poznámkami a velkou, 2 s po dokončení indexace (první spuštění, index se staví). Ostatní řádky tabulky pocházejí z předchozího běhu stejného postupu; nový běh (3 běhy, stejný stroj a seed) je potvrdil v rámci rozptylu.
 
 ### Závěry
 

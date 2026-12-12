@@ -3,9 +3,9 @@ import GRDB
 import TasksKit
 import VaultKit
 
-private let noteColumns = "n.uid, n.path, n.title, n.mtime, n.size, n.hash, n.frontmatter"
+let noteColumns = "n.uid, n.path, n.title, n.mtime, n.size, n.hash, n.frontmatter"
 
-private func makeNote(_ row: Row) -> IndexedNote {
+func makeNote(_ row: Row) -> IndexedNote {
     IndexedNote(
         id: UUID(uuidString: row["uid"]) ?? UUID(), path: row["path"], title: row["title"],
         modified: Date(timeIntervalSince1970: row["mtime"]), size: row["size"], hash: row["hash"],

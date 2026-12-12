@@ -19,6 +19,12 @@ public struct NoteToolsConfiguration: Sendable {
     /// The text of one `read_note` result is cut so that its serialized form stays below this many bytes (the
     /// default leaves room for the other fields below the 256 KiB result limit of the server).
     public var maxResultBytes = MCPLimits().maxToolOutputBytes - 8_192
+    /// The embedding model of this host, for `search_notes` in the `semantic` mode. Nil where there is none (the
+    /// Linux `note62d`): the mode is then refused with a message that says so.
+    public var embedder: (any TextEmbedder)?
+    /// Whether `semantic` also looks at the text recognized in images and PDFs; false while the host has the search
+    /// by meaning switched off.
+    public var searchesAttachmentText = true
     /// A search snippet is cut to this many characters.
     public var maxSnippetCharacters = 300
     /// The current time, for the "today" of the task views.
