@@ -498,6 +498,45 @@ extension ProtectedAttachmentsTests {
         #expect(report.issues.isEmpty)
         #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
     }
+
+    // MARK: - An item that was not finished is withdrawn from the journal
+
+    @Test func anItemThatCouldNotBeFinishedIsCancelledInTheJournal() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        // An encrypted file of that name exists already: the attachment stays readable and the other devices must
+        // not take the record for a lock of it.
+        try folder.writeBytes("attachments/pic.png.n62lock", Array("N62LOCK 1\nforeign".utf8))
+        let report = try await session.lockNote("Secret.md")
+        #expect(report.issues.contains { $0.path == "attachments/pic.png" && $0.reason == .destinationExists })
+        #expect(folder.exists("attachments/pic.png"))
+
+        let journal = session.lockJournal
+        let transition = try #require(journal.records().first { $0.kind == .transition })
+        let cancel = try #require(journal.records().first { $0.kind == .cancel })
+        #expect(cancel.cancels == transition.id)
+        #expect(cancel.items.map(\.from) == ["attachments/pic.png"])
+        #expect(journal.pending().isEmpty)
+    }
+
+    @Test func aTransitionThatCannotBeWrittenWholeLeavesNoRecordAndNoMark() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        // The second chunk (more than 1000 items) cannot be written: a path that leaves the vault.
+        var items = (0..<1000).map { LockJournalRecord.Item(from: "n\($0).md", to: "n\($0).md.n62lock") }
+        items.append(.init(from: "../outside.md", to: "../outside.md.n62lock"))
+        let journal = session.lockJournal
+        #expect(throws: (any Error).self) {
+            try VaultSession.beginTransitions(journal, .lock, items, vault: session.vault, device: "mac-test")
+        }
+        #expect(journal.records().isEmpty)
+        #expect(journal.pending().isEmpty)
+        // And a recovery has nothing to carry out.
+        await session.recoverLockTransitions()
+        #expect(journal.records().isEmpty)
+    }
 }
 
 extension VaultSession {

@@ -47,16 +47,40 @@ extension VaultSession {
         vault: Vault, device: String
     ) throws -> [LockJournalRecord] {
         var records: [LockJournalRecord] = []
-        for start in stride(from: 0, to: items.count, by: 1000) {
-            let chunk = Array(items[start..<min(start + 1000, items.count)])
-            let record = try LockJournalRecord.transition(direction, items: chunk, device: device, time: Date())
-            // What exists already is not made by this transition: the crash recovery must never remove it.
-            let existing = chunk.filter { AttachmentProtection.regularFile(vault, $0.to) != nil }.map(\.to)
-            try journal.beginPending(record, existingTargets: Set(existing))
-            try journal.append(record)
-            records.append(record)
+        do {
+            for start in stride(from: 0, to: items.count, by: 1000) {
+                let chunk = Array(items[start..<min(start + 1000, items.count)])
+                let record = try LockJournalRecord.transition(direction, items: chunk, device: device, time: Date())
+                // What exists already is not made by this transition: the crash recovery must never remove it.
+                let existing = chunk.filter { AttachmentProtection.regularFile(vault, $0.to) != nil }.map(\.to)
+                try journal.beginPending(record, existingTargets: Set(existing))
+                records.append(record)  // the mark is there from now on, the record may or may not be
+                try journal.append(record)
+            }
+        } catch {
+            // Nothing was changed yet, so what the earlier chunks wrote must not outlive the failure: neither the
+            // mark (the recovery would carry the transition out) nor the record (other devices would act on it).
+            for record in records {
+                journal.discard(record)
+                journal.finishPending(id: record.id)
+            }
+            throw error
         }
         return records
+    }
+
+    /// Withdraws the items of a lock that did not finish (the target existed, the source changed): the other devices
+    /// must not remove their readable copy for them.
+    nonisolated static func cancelUnfinished(
+        _ journal: LockJournalStorage, _ records: [LockJournalRecord], failed: Set<String>, device: String
+    ) {
+        guard !failed.isEmpty else { return }
+        for record in records where record.direction == .lock {
+            let items = record.items.filter { $0.mode == .inPlace && failed.contains($0.from) }
+            guard !items.isEmpty, let cancel = try? LockJournalRecord.cancel(items, of: record.id, device: device)
+            else { continue }
+            _ = try? journal.append(cancel)
+        }
     }
 
     /// The transition is done: the in-flight marks go and old records that every device has seen are removed.
@@ -184,6 +208,7 @@ extension VaultSession {
             return .journalFailed
         }
         var report = AttachmentProtectionReport()
+        var failed = Set<String>()
         copySharedAttachments(job, into: &report)
         for path in job.plan.tooLarge { report.issues.append(AttachmentIssue(path: path, reason: .tooLarge)) }
         for path in job.plan.exclusive {
@@ -191,10 +216,14 @@ extension VaultSession {
                 vault: job.vault, path: path, key: job.key, session: job.session)
             switch result {
             case .success(let newPath): report.protected.append(newPath)
-            case .failure(let reason): report.issues.append(AttachmentIssue(path: path, reason: reason))
+            case .failure(let reason):
+                report.issues.append(AttachmentIssue(path: path, reason: reason))
+                failed.insert(path)
             }
         }
         let outcomes = job.paths.map { ($0, encryptInPlace(vault: job.vault, path: $0, key: job.key)) }
+        for (path, outcome) in outcomes where (try? outcome.get()) == nil { failed.insert(path) }
+        cancelUnfinished(journal, records, failed: failed, device: job.device)
         finishTransitions(journal, records)
         return .done(outcomes, report)
     }
