@@ -3,6 +3,7 @@ import HTTPTypes
 import Hummingbird
 import HummingbirdWebSocket
 import MCPKit
+import NIOCore
 
 /// The notifications of one vault (docs/13, the `notify` extension): a WebSocket at `<base>/dav/.note62d/notify` on
 /// which the server says that something changed, and nothing else. A message carries the event (`hello` when the
@@ -129,13 +130,15 @@ actor ConnectionLimiter {
 
 /// The request context of the WebSocket router: it also carries the place that was reserved for the connection from
 /// the check before the upgrade to the connection itself.
-struct NotifyContext: RequestContext, WebSocketRequestContext {
+struct NotifyContext: RequestContext, WebSocketRequestContext, RemoteAddressRequestContext {
     var coreContext: CoreRequestContextStorage
+    let remoteAddress: SocketAddress?
     let webSocket: WebSocketHandlerReference<Self>
     let reservation = ReservationBox()
 
     init(source: Source) {
         coreContext = .init(source: source)
+        remoteAddress = source.channel.remoteAddress
         webSocket = .init()
     }
 

@@ -41,7 +41,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 
 ## MCP server
 
-- Transport **Streamable HTTP** (`/mcp`) pro vzdálené klienty, volitelně stdio (`note62d mcp`) pro lokální agenty na stejném stroji. Jádro protokolu, stdio transport a čtecí nástroje jsou v balíčku `MCPKit` ([01](01-architektura.md)); k vyzkoušení je `Tools/note62-mcp` (`note62-mcp --vault <cesta>`). HTTP transport je v `note62d` (viz Stav implementace).
+- Transport **Streamable HTTP** (`/mcp`) pro vzdálené klienty, pro lokální agenty na stejném stroji slouží stdio, a to přes `Tools/note62-mcp` (`note62-mcp --vault <cesta>`), ne přes `note62d`: `note62d` je server pro vzdálené klienty a stdio v něm nebude. Jádro protokolu, stdio transport a čtecí nástroje jsou v balíčku `MCPKit` ([01](01-architektura.md)). HTTP transport je v `note62d` (viz Stav implementace).
 - Autentizace: bearer token (tokeny v konfiguraci, každý s názvem a oprávněním `read` / `write` / `propose`).
 - Rozhodnuto: **jen lokální MCP server** (v aplikaci a v `note62d`), běží u uživatele. Žádný cloudový ani vzdálený prostředník (např. konektor, který by připojoval vault přes cizí službu); vzdálený klient se připojuje přímo na `note62d` uživatele.
 - Stejné nástroje jako MCP server v aplikaci (08) + navíc:
@@ -85,7 +85,9 @@ Zápisové nástroje (`noteWriteTools` v `MCPKit`) vidí a smí volat jen token 
 
 ## iCal export úkolů
 
-- `GET /ical/<token>/tasks.ics` – kalendář pro odběr (`webcal://`). Token v URL, protože klienti kalendáře autentizaci hlavičkami podporují špatně (Apple Kalendář umí Basic auth – volitelně).
+- `GET /ical/<token>/tasks.ics` – kalendář pro odběr (`webcal://`). Token v URL, protože klienti kalendáře autentizaci hlavičkami podporují špatně.
+- **`webcal://`** je jen zápis adresy pro klienty kalendáře: `webcal://notes.example.org/ical/<token>/tasks.ics` je totéž co `https://notes.example.org/ical/<token>/tasks.ics`, klient si schéma přeloží a stáhne kalendář přes HTTPS (server na `webcal` nic zvláštního nedělá, TLS drží reverzní proxy). Adresu se tokenem ber jako heslo: kdo ji má, čte úkoly kanálu.
+- **Kanál s Basic autentizací** (`basic_auth = true`): adresa je `/ical/<název kanálu>/tasks.ics` a tajemství jde jako heslo (`Authorization: Basic`, jméno se ignoruje; kdo umí hlavičku `Bearer`, pošle ji také). V adrese, v logu proxy ani v historii prohlížeče tak tajemství není; Apple Kalendář se při odběru zeptá na jméno a heslo. Takový kanál se tajemstvím v adrese neotevře a kanál s tajemstvím v adrese se nečte přes název. Bez přihlášení je odpověď `401` s `WWW-Authenticate: Basic`; název kanálu proto smí mít jen písmena, číslice a `-_.~`.
 - Víc kanálů s vlastním filtrem v konfiguraci, např. „Vše“, „Práce“ (`folder: Work`), „Kolo“ (`tag: kolo`).
 - Obsah:
   - úkol s časem → `VEVENT` s `DTSTART` a délkou 15 min (nastavitelné), `VALARM` volitelně,
@@ -104,9 +106,9 @@ Zápisové nástroje (`noteWriteTools` v `MCPKit`) vidí a smí volat jen token 
 
 - **Notifikace bez zařízení (návrh):** headless může posílat připomínky úkolů přes push služby, e-mail nebo webhook – užitečné pro sdílené úkoly. Otevřená otázka.
 - **Jednoduché webové rozhraní (návrh):** jen pro čtení, hledání a náhled poznámek z prohlížeče (stejný JS bundle náhledu). Otevřená otázka.
-- **Zdraví a provoz:** `/healthz`, metriky Prometheus (`/metrics`: počet poznámek, úkolů, doba indexace, chyby sync), logy na stdout.
+- **Zdraví a provoz:** `/healthz`, metriky Prometheus (`/metrics`: počet poznámek a úkolů, doba indexace, chyby, počty požadavků), logy na stderr. Hotovo, viz „Provoz a monitoring“.
 - **Zálohy:** historie verzí na serveru je zároveň záloha vaultu. Volitelně noční snapshot (tar.zst) do S3.
-- **Bezpečnost:** server vystavený do internetu jen za reverse proxy s TLS (např. Caddy, nginx). Rate limiting na tokeny, žádné výchozí heslo, tokeny generované při prvním spuštění.
+- **Bezpečnost:** server vystavený do internetu jen za reverse proxy s TLS (např. Caddy, nginx). Omezení počtu požadavků na token a na neúspěšná přihlášení, žádné výchozí heslo, tokeny uložené jen jako otisk a generované při prvním spuštění (viz „Provoz a monitoring“).
 
 ## Stav implementace
 
@@ -126,7 +128,9 @@ Hotovo v F6-4: zápisové nástroje MCP, auditní log, historie verzí a režim 
 
 Hotovo v F6-6: vlastní SQLite v image a kontrola jejích schopností při startu, vícefázový Docker image bez root uživatele s `HEALTHCHECK`, CI (sestavení na PR, ruční publikace) a návod na nasazení (viz „Nasazení“). Měření paměti a doby indexace v kontejneru dělá ruční workflow `note62d measure` (viz „Měření paměti a doby indexace“).
 
-Zatím se nedělá: `/metrics`, generování tokenů při prvním spuštění, stdio `note62d mcp` (na lokální agenty je `note62-mcp`), kanály iCal s `webcal://` a Basic autentizací, ochrana před přetečením limitu `fs.inotify.max_user_watches` kromě přechodu `VaultWatcher` na polling.
+Hotovo v F6-7: provozní doplňky (viz „Provoz a monitoring“): `/metrics`, omezení počtu požadavků a neúspěšných přihlášení, tokeny jako otisky, příkaz `note62d tokens` a první token při prvním spuštění, kanály iCal s Basic autentizací a `webcal://`, ochrana před vyčerpáním limitu sledování souborů při startu.
+
+Nebude se dělat: stdio `note62d mcp` (na lokální agenty je `note62-mcp`). Zůstává: když se limit sledování souborů vyčerpá až za běhu (nová složka), `VaultWatcher` přejde sám na polling, ale server o tom zatím neví (nezapíše to do logu ani do metrik).
 
 ### Konfigurace
 
@@ -152,16 +156,19 @@ Soubor `--config <cesta>` (jinak `$NOTE62D_CONFIG`, jinak `./note62d.toml`, poku
 | `[dav] enabled` | `NOTE62D_DAV` | `false` | zapnout WebDAV (viz „WebDAV sync server“: potřebuje token s rozsahem `dav`) |
 | `[dav] max_request_bytes` | `NOTE62D_DAV_MAX_REQUEST_BYTES` | 104857600 | největší soubor v jednom `PUT`; větší dostane `413` s textem |
 | `[[tokens]] name, token, permission, vaults, scopes` | `NOTE62D_TOKENS` | – | tokeny, `permission` je `read`, `write` nebo `propose`, `vaults` vaulty, které token otevírá, `scopes` k čemu slouží (`mcp`, `dav`; bez nich jen `mcp`); v proměnné `jméno[@vault+vault][#mcp+dav]:read\|write\|propose:tajemství,…` |
-| `[[ical.feeds]] name, token, vault, folder, tag, event_minutes, alarm_minutes, completed_days` | `NOTE62D_ICAL_FEEDS` | – | kanály iCal; v proměnné `jméno:tajemství,…` (všechny úkoly) |
+| `[[ical.feeds]] name, token, vault, folder, tag, event_minutes, alarm_minutes, completed_days, basic_auth` | `NOTE62D_ICAL_FEEDS` | – | kanály iCal; v proměnné `jméno:tajemství,…` (všechny úkoly); `basic_auth = true` čte kanál přes Basic bez tajemství v adrese |
+| `[server] token_store` | `NOTE62D_TOKEN_STORE` | – | soubor s tokeny, které spravuje `note62d tokens` (jen otisky); bez něj se příkaz ani první token nepoužijí; musí ležet mimo každý obsluhovaný vault (jinak start skončí chybou) |
+| `[monitoring] metrics, token, healthz_public` | `NOTE62D_METRICS`, `NOTE62D_METRICS_TOKEN`, `NOTE62D_HEALTHZ_PUBLIC` | `false`, –, `true` | `/metrics` (potřebuje vlastní `token`) a to, zda `/healthz` smí kdokoli |
+| `[rate_limit] requests_per_minute, dav_requests_per_minute, feed_requests_per_minute, failed_logins, failed_login_window_seconds, lockout_seconds, trusted_proxies` | `NOTE62D_REQUESTS_PER_MINUTE`, `NOTE62D_DAV_REQUESTS_PER_MINUTE`, `NOTE62D_FAILED_LOGINS`, `NOTE62D_TRUSTED_PROXIES` | 600, 6000, 60, 20, 600, 300, – | omezení počtu požadavků, viz „Provoz a monitoring“; `0` omezení vypne |
 
-Tokeny a tajemství kanálů musí mít aspoň 20 znaků, nesmí být zástupný text z příkladu a nesmí se opakovat; token kanálu nikdy neotevře MCP (a naopak), protože leží v URL a ta se zapisuje do logů proxy. Server samotný URL do logu nepíše. Chyba v souboru (neznámý klíč, špatný typ) zastaví start s řádkem chyby, nikdy se tiše neignoruje.
+Tokeny a tajemství kanálů musí mít aspoň 20 znaků (tajemství lze místo textu zadat jako otisk `sha256:<64 hex>`, viz „Provoz a monitoring“), nesmí být zástupný text z příkladu a nesmí se opakovat (tajemství a jeho otisk jsou totéž tajemství); token kanálu nikdy neotevře MCP (a naopak), protože leží v URL a ta se zapisuje do logů proxy. Server samotný URL do logu nepíše (chybu požadavku zapíše s cestou, ve které je tajemství kanálu nahrazeno `<redacted>`). Chyba v souboru (neznámý klíč, špatný typ) zastaví start s řádkem chyby, nikdy se tiše neignoruje.
 
 ### HTTP rozhraní
 
 - **`POST /mcp`**: jedna zpráva JSON-RPC v těle, odpověď `application/json` (nebo `202` pro notifikaci). Bez tokenu `401`, špatná hlavička `Origin` `403`, před dokončením první indexace `503` s `Retry-After`. Klient staré revize po `initialize` dostane hlavičku `Mcp-Session-Id` (relace se drží v paměti, nejvýše 256, po hodině nečinnosti zanikají, patří tokenu, který je otevřel; `DELETE /mcp` ji ukončí). Moderní revize relaci nepotřebuje. `GET /mcp` je `405` (server neposílá vlastní stream).
 - **Oprávnění:** token `read` vidí jen nástroje označené jako čtecí a volání zápisového nástroje dostane `403` s chybou JSON-RPC (`-32001`); token `write` a `propose` vidí všechny (zápisové nástroje viz „Zápisové nástroje“).
 - **`GET /ical/<token>/tasks.ics`** (`VEVENT`) a **`tasks-vtodo.ics`** (`VTODO`): kalendář kanálu. Neznámý token je `404`. `DTSTAMP` je pozdější z času poslední změny indexu a začátku dne v časovém pásmu serveru, takže se výstup nemění, dokud se nemění data; `ETag` je otisk obsahu, podporuje `If-None-Match` (`304`) a `Last-Modified`.
-- **`GET /healthz`**: `200 {"status":"ok"}`, když jsou všechny vaulty zaindexované, jinak `503` jako `starting` nebo `error` (chyba jednoho vaultu neshodí ostatní, jen se tu ukáže). Bez přihlášení bez jmen vaultů a bez čísel; s platným tokenem je navíc `vaults` se stavem těch vaultů, které token otevírá.
+- **`GET /healthz`**: `200 {"status":"ok"}`, když jsou všechny vaulty zaindexované, jinak `503` jako `starting` nebo `error` (chyba jednoho vaultu neshodí ostatní, jen se tu ukáže). Bez přihlášení bez jmen vaultů a bez čísel; `vaults` se stavem všech vaultů je navíc jen pro token monitoringu (ne pro tokeny MCP a WebDAV), viz „Provoz a monitoring“.
 
 ### Více vaultů
 
@@ -277,7 +284,7 @@ Podman: příkazy jsou stejné (`podman run`, `podman compose`). `HEALTHCHECK` o
 ### Zásady provozu kontejneru
 
 - Index (`/data/index`) a stav patří na rychlý disk (SSD nebo kvalitní karta s rezervou): indexace i zápisy agentů zapisují často. Vault může ležet na stejném disku. Index lze kdykoli smazat.
-- U velkého vaultu zkontroluj `fs.inotify.max_user_watches` (každá složka vaultu je jedno sledování; po překročení limitu se změny nemusí zachytit, ochrana zatím není, viz „Stav implementace“): `sysctl fs.inotify.max_user_watches`, zvýšení trvale v `/etc/sysctl.d/`.
+- U velkého vaultu zkontroluj `fs.inotify.max_user_watches` (každá složka vaultu je jedno sledování; server při startu složky spočítá a vaulty, které by dohromady zabraly víc než polovinu limitu, čte pravidelným procházením, viz „Limit sledování souborů“): `sysctl fs.inotify.max_user_watches`, zvýšení trvale v `/etc/sysctl.d/`.
 - Paměť kontejneru lze omezit (`mem_limit` v compose) až podle měření níže, ne naslepo.
 
 ### Měření paměti a doby indexace
@@ -311,6 +318,67 @@ notes.example.com {
 
 Má-li být `note62d` pod cestou (`https://example.com/notes/`), použij `public_path` nebo `X-Forwarded-Prefix` podle „Za reverzní proxy“. Při velkých souborech v WebDAV nastav limit těla požadavku proxy aspoň na `[dav] max_request_bytes`. Jiné servery (nginx, Traefik, HAProxy) fungují stejně: TLS vstup, proxy na `127.0.0.1:8062`, žádné přepisování hlaviček `If-Match`, `Depth`, `Destination`, `Overwrite`.
 
+### Provoz a monitoring
+
+Vše níže je ve výchozím stavu bez změny chování, kromě omezení počtu požadavků, které je zapnuté s hodnotami, které běžnou synchronizaci nezastaví.
+
+**Metriky (`GET /metrics`).** Formát Prometheus (text). Ve výchozím stavu **vypnuté** (`404`). Zapnutí: `[monitoring] metrics = true` a `token` (vlastní tajemství nebo otisk; `openssl rand -hex 24`). Přihlášení je `Authorization: Bearer <token>`; tento token **neotevře nic jiného** (MCP, WebDAV ani iCal) a tokeny těchto služeb neotevřou `/metrics`; nesmí se shodovat s jiným tokenem. `/metrics` je jen na kořeni (ne pod `/v/<vault>/`), `POST` a další metody dostanou `405`. Metriky obsahují jen počty a časy a štítky s malou kardinalitou: `endpoint` (`mcp`, `dav`, `ical`, `healthz`, `metrics`, `other`; cesta se do štítku nikdy nedostane), `code` (stavový kód; i odmítnutí příliš velkého těla `413`), `vault` (název z konfigurace), `reason`, `mode`, `table`. Nikdy v nich není název nebo obsah poznámky, cesta, tajemství, jméno tokenu ani adresa klienta.
+
+| Metrika | Typ | Štítky | Význam |
+| --- | --- | --- | --- |
+| `note62d_info` | gauge | `version` | verze serveru |
+| `note62d_uptime_seconds` | gauge | – | doba od startu |
+| `note62d_http_requests_total` | counter | `endpoint`, `code` | požadavky podle koncového bodu a stavu |
+| `note62d_auth_failures_total` | counter | `endpoint` | požadavky se špatným tajemstvím |
+| `note62d_rate_limited_total` | counter | `reason` | odmítnutí `429` (`token`: vyčerpaný limit, `lockout`: klient po příliš mnoha špatných tajemstvích) |
+| `note62d_lockouts_total` | counter | – | kolikrát byl klient zablokován |
+| `note62d_rate_limit_entries` | gauge | `table` | velikost tabulek omezovače (`buckets`, `clients`) |
+| `note62d_vault_ready`, `note62d_vault_failed` | gauge | `vault` | stav vaultu (zaindexovaný / indexace selhala) |
+| `note62d_notes`, `note62d_tasks` | gauge | `vault` | počet poznámek a úkolů v indexu |
+| `note62d_index_runs_total`, `note62d_index_errors_total` | counter | `vault` | proběhlé a neúspěšné indexace |
+| `note62d_index_last_duration_seconds` | gauge | `vault` | doba poslední indexace |
+| `note62d_index_last_success_timestamp_seconds` | gauge | `vault` | kdy poslední indexace skončila |
+| `note62d_watcher` | gauge | `vault`, `mode` | jak se hledají změny (`events`, `polling`) |
+
+**`/healthz`.** Odpoví každému a každému stejně: `status` a verzi (kontejner ho potřebuje pro `HEALTHCHECK`). Poslaný token se nevyhodnocuje (odpověď neprozradí, zda je platný); stav jednotlivých vaultů (`vaults`) vidí jen ten, kdo pošle token monitoringu, a to všech vaultů (dříve ho viděl každý platný token, jen pro své vaulty). `[monitoring] healthz_public = false` ho zamkne tokenem monitoringu (pak `HEALTHCHECK` v obrazu musí token posílat, nebo ho vypni).
+
+**Omezení počtu požadavků (`[rate_limit]`).**
+
+- *Na token:* každý token má košík (na jednu minutu požadavků, doplňuje se plynule) zvlášť pro MCP (`requests_per_minute`, výchozí 600) a zvlášť pro WebDAV (`dav_requests_per_minute`, 6000, synchronizace velkého vaultu dělá mnoho malých požadavků). Každý kanál iCal má vlastní (`feed_requests_per_minute`, 60) a `/metrics` také. Nad limit je odpověď `429` s `Retry-After`; ostatní tokeny to neovlivní a klient synchronizace `429` zkouší znovu.
+- *Na neúspěšná přihlášení:* klient (adresa), který pošle `failed_logins` (20) špatných tajemstvích za `failed_login_window_seconds` (600 s), dostane na `lockout_seconds` (300 s) na požadavky s **neplatným** tajemstvím `429` (a ty se už nepočítají; platí i pro tokeny jiného vaultu nebo rozsahu). Požadavek s **platným** tajemstvím projde i z uzamčené adresy: kdo sdílí adresu s útočníkem (typicky za proxy), tak není vyřazen, a hádání nic nedá, protože neplatné tajemství dostane `429`. Požadavek **bez tajemství** (bez `Authorization`, u kanálu iCal s názvem kanálu s heslem místo tajemství v adrese) uzamčením nedotčen: dostane obvyklé `401` s `WWW-Authenticate`, takže klient, který se musí na heslo teprve zeptat (kalendář s Basic, klient WebDAV), se zeptat může; takový požadavek se nevyhodnocuje a nepočítá. Totéž platí pro navázání WebSocketu `notify`: počítá se, zamyká a bere z košíku tokenu stejně jako HTTP. Počítá se jen požadavek, který tajemství poslal a nebylo správné (včetně neznámého tajemství v adrese kanálu iCal): první požadavek klienta WebDAV bez přihlášení, na který server odpoví `401`, se nepočítá. Veřejný `/healthz` se zamykáním neblokuje. `failed_logins = 0` vypne zamykání, `requests_per_minute = 0` a ostatní limity vypnou své omezení.
+- *Adresa klienta:* adresa spojení. `X-Forwarded-For` se **nevěří**, dokud spojení nepřichází z adresy v `trusted_proxies` (adresy nebo sítě, např. `["127.0.0.1", "172.16.0.0/12", "::ffff:10.0.0.0/104"]`); pak se hlavička čte zprava (položky `ip`, `ip:port`, `[v6]`, `[v6]:port`) a klientem je první adresa, která není důvěryhodná proxy. Co klient napsal vlevo, se ignoruje, takže cizího klienta hlavičkou zamknout nejde. Hlavička od odesílatele, který v `trusted_proxies` není, se **ignoruje** a klientem je adresa spojení (hlavičkou tak zamykání obejít nejde); server to jednou zapíše do logu. Položka vpravo, která není adresa (`unknown`), nechá klientem proxy. Za nenastavenou proxy tak všichni sdílejí jeden klíč, což ale legitimním klientům nevadí, protože platné tajemství projde i zamčenou adresou (`429` dostanou jen neplatné pokusy). Za proxy přesto **nastav `trusted_proxies` na její adresu**, aby se klienti počítali každý zvlášť. Adresy IPv6 se počítají po sítích /64. Proxy musí `X-Forwarded-For` doplňovat (nebo přepsat), ne přeposílat vlastní od klienta bez doplnění.
+- *Paměť:* obě tabulky mají nejvýše 10 000 záznamů. Plná tabulka se čistí od prošlých záznamů nejvýš jednou za 5 s; mezitím se nový klient nesleduje zvlášť (záplava nových adres tak nezatěžuje server průchody tabulkou) a jeho špatná tajemství se počítají společně v jednom záznamu `overflow`, který se do 10 000 nepočítá. Útočník, který tabulku zaplní (třeba sítí IPv6 /48), tak nemá neomezené pokusy: všichni nesledovaní klienti dohromady mají stejný limit a po jeho překročení jsou uzamčeni společně (platné tajemství projde i tehdy). Čas se měří monotónními hodinami, změna času systému zamčení neovlivní. Počet záznamů ukazuje `note62d_rate_limit_entries`.
+- *Log:* zablokování se zapíše bez adresy klienta a bez tajemství, která klient poslal; počty jsou v metrikách.
+- Nevyřešeno: útočník s mnoha adresami (síť zombie) jednotlivým omezením neunikne, ale ani ho nezastaví; tajemství mají aspoň 20 znaků a při zachování doporučení (`openssl rand -hex 24`) je jejich hádání nereálné. Proti záplavě patří omezení i na proxy.
+
+**Tokeny jako otisky a `note62d tokens`.**
+
+- Kdekoli v konfiguraci (`token = "…"` u tokenu, kanálu nebo monitoringu) lze místo tajemství napsat jeho otisk `sha256:<64 malých hex číslic>` (`printf %s "$TAJEMSTVI" | sha256sum`; pro náhodná tajemství stačí SHA-256, sůl ani pomalá funkce nejsou potřeba). Server porovná otisk poslaného tajemství s uloženým v konstantním čase; uniklá konfigurace pak nedá použitelné tokeny. Délka se u otisku nekontroluje (tajemství, ze kterého je, ano při vzniku).
+- `[server] token_store = "/data/state/tokens.json"` (nebo `NOTE62D_TOKEN_STORE`) pojmenuje soubor, který spravuje příkaz `note62d` a ve kterém jsou jen otisky (práva `0600`). Soubor ani `first-token.txt` vedle něj nesmí ležet uvnitř žádného obsluhovaného vaultu (kontroluje se skutečné umístění po vyřešení symbolických odkazů, i když soubor ještě neexistuje), jinak by klient s právem zápisu do vaultu mohl přepsat tokeny celé instance; konfigurace se odmítne dřív, než se cokoli vytvoří:
+  - `note62d tokens list` vypíše tokeny z konfigurace i ze souboru (název, zdroj, oprávnění, vaulty, rozsahy, stav) **bez tajemství a bez otisků**,
+  - `note62d tokens add <název> [--permission read|write|propose] [--vault <vault>]... [--scope mcp|dav]...` vytvoří token (výchozí `read`, `mcp`; vaulty se u jednoho vaultu doplní) a **jednou** vypíše tajemství (nikam se neukládá; s otiskem se porovnává), platí stejná pravidla jako v konfiguraci (název se nesmí opakovat, `propose` nemá rozsah `dav`),
+  - `add` a `revoke` běží pod zámkem (`tokens.json.lock` vedle souboru), souběžné změny se neztratí; soubor vzniká s právy `0600` od začátku, zapisuje se do dočasného souboru, `fsync` a `rename`,
+  - `note62d tokens revoke <název>` token odvolá; ve spuštěném serveru platí do sekundy (soubor se čte znovu, když se změní), restart není potřeba. Odvolaný token zůstane v souboru označený (název zůstane obsazený) a nic neotevře. Tokeny z `note62d.toml` se mění tam.
+  - Soubor, který nejde přečíst, zastaví start; poškodí-li se za běhu, jeho tokeny nic neotevírají (token z konfigurace dál ano) a server to zapíše do logu.
+- **První spuštění:** je-li `token_store` nastavený, soubor ještě není a v konfiguraci není žádný token ani kanál, server vytvoří token `first` (čtení, MCP, všechny vaulty) a jeho tajemství zapíše do `first-token.txt` (práva `0600` od vzniku) vedle souboru s tokeny; nejdřív tajemství, až potom soubor s tokeny (selže-li zápis, `first-token.txt` se smaže a start skončí chybou), existující `first-token.txt` se nikdy nepřepíše (start skončí chybou). Příkaz `note62d tokens` spouštěj jako uživatel, pod kterým běží server (soubor s tokeny i `first-token.txt` mají práva `0600`, jiný uživatel je nepřečte ani nezmění a vzniklý soubor by server nepřečetl); v kontejneru proto `exec` s uživatelem kontejneru. Nepodaří-li se soubor vytvořit pevným odkazem (některé síťové svazky), vytvoří se přímo, stále s právy `0600` a `O_EXCL`; zbylé dočasné soubory (`.<název souboru>.<UUID>.tmp` souboru s tokeny a `first-token.txt`, starší než minuta) po pádu server při startu smaže; jiné soubory, i `.*.tmp`, ve sdílené složce nechá. Tajemství není v logu ani na výstupu; v logu je jen cesta k souboru, a dokud soubor existuje, server při každém startu upozorní, že ho máš přečíst a smazat. Přečti ho, ulož na bezpečné místo a soubor smaž; další tokeny přidáš `note62d tokens add`. V kontejneru: `docker compose exec note62d note62d tokens add <název>`.
+
+**Limit sledování souborů (Linux).** Každá složka vaultu zabere jedno sledování `inotify` z `fs.inotify.max_user_watches` (limit sdílí všechno, co uživatel spouští). Server při startu složky všech vaultů spočítá (nejvýše do poloviny limitu, symbolické odkazy nesleduje) a **zabírají-li vaulty dohromady víc než polovinu limitu**, nepoužije události, ale čte vaulty pravidelně každé 2 s (`polling`), zapíše to do logu (počet složek a limit) a ukáže v metrice `note62d_watcher{mode="polling"}`. Řešení: zvýšit limit v `/etc/sysctl.d/` a restartovat. Na macOS se nic nemění.
+
+**Návod na monitoring.**
+
+```yaml
+# prometheus.yml (Prometheus 2.x): token monitoringu v souboru, ne v konfiguraci
+scrape_configs:
+  - job_name: note62d
+    metrics_path: /metrics
+    authorization:
+      credentials_file: /etc/prometheus/note62d.token
+    static_configs:
+      - targets: ["note62d.internal:8062"]   # nejlépe z vnitřní sítě, ne přes veřejnou proxy
+```
+
+Užitečná upozornění: `note62d_vault_ready == 0` déle než pár minut po startu nebo `note62d_vault_failed == 1` (vault neslouží), `increase(note62d_index_errors_total[15m]) > 0`, `time() - note62d_index_last_success_timestamp_seconds > 1800` (indexace stojí; za běhu se bezpečnostní běh dělá každých 10 minut), `rate(note62d_auth_failures_total[5m])` prudce nahoru (někdo zkouší tajemství) a `increase(note62d_lockouts_total[1h]) > 0`, `rate(note62d_rate_limited_total{reason="token"}[5m]) > 0` trvale (klient má příliš nízký limit nebo se zacyklil), `rate(note62d_http_requests_total{code=~"5.."}[5m]) > 0`. Metriky pro `/metrics` nepouštěj přes veřejnou proxy, nebo ho aspoň v proxy omez na adresy monitoringu; token je druhá vrstva. Logy jdou na standardní chybový výstup (`docker compose logs note62d`).
+
 ### Zálohy
 
 - **Vault** je jediný zdroj dat: zálohuj ho jako každou složku se soubory (snímek souborového systému, `rsync`, `restic`). Změny agentů, které `note62d` přepsal, jsou ještě ve verzích v `state`.
@@ -326,10 +394,10 @@ Image má pevné značky `<verze>` (a `latest` jen pro vydané verze). Aktualiza
 ### Zásady zabezpečení
 
 - **TLS:** nikdy nevystavuj `note62d` do internetu bez TLS, tokeny jdou v hlavičce a v URL kanálů iCal. Port publikuj jen na `127.0.0.1` (nebo na vnitřní síť) a ven pouštěj jen proxy.
-- **Tokeny:** dlouhé náhodné (`openssl rand -hex 24`), každý klient svůj, nejmenší oprávnění (`read` pro čtení agentů, `propose` pro zápis ke schválení). Do image ani do repa je nevkládej. Preferuj soubor `note62d.toml` připojený jen ke čtení (práva `600`) před proměnnou `NOTE62D_TOKENS`: proměnné prostředí kontejneru jsou vidět v `docker inspect`. Výměna tokenu = změna v souboru a restart.
+- **Tokeny:** dlouhé náhodné (`openssl rand -hex 24`), každý klient svůj, nejmenší oprávnění (`read` pro čtení agentů, `propose` pro zápis ke schválení). Do image ani do repa je nevkládej. Preferuj soubor `note62d.toml` připojený jen ke čtení (práva `600`) před proměnnou `NOTE62D_TOKENS`: proměnné prostředí kontejneru jsou vidět v `docker inspect`. Ještě lépe tokeny uložené jako otisk (`note62d tokens`, viz „Provoz a monitoring“): uniklý soubor pak nedá použitelný token a odvolání platí hned, bez restartu.
 - **WebDAV je ve výchozím stavu vypnutý** (`[dav] enabled = false`). Zapni ho jen, když ho aplikace Note62 potřebuje, a dej mu vlastní token s `scopes = ["dav"]` (čte a zapisuje celý vault).
 - **Kontejner:** běží bez root práv, bez tajemství v image; vault ať je jediná zapisovatelná data (index a stav zvlášť). Chceš-li, přidej `cap_drop: [ALL]` a `security_opt: ["no-new-privileges:true"]` (CI to netestuje).
-- **Logy:** server nezapisuje tokeny ani URL kanálů; proxy ale URL do svých logů zapisuje, proto kanály iCal mají vlastní token odlišný od MCP.
+- **Logy:** server nezapisuje tokeny ani URL kanálů ani adresy klientů; proxy ale URL do svých logů zapisuje, proto kanály iCal mají vlastní token odlišný od MCP, nebo se čtou přes Basic (`basic_auth`), a v adrese tajemství není.
 - **Aktualizace:** sleduj vydání (opravy zabezpečení, nová SQLite) a nasazuj je.
 
 ### Publikace image (pro vlastníka repa)

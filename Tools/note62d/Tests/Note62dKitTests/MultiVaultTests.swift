@@ -132,17 +132,27 @@ struct MultiVaultRoutingTests {
         }
     }
 
-    @Test func healthShowsOnlyWhatTheTokenMayKnow() async throws {
-        let env = try await TwoVaults()
+    @Test func healthAnswersEveryoneTheSameAndOnlyTheMonitoringTokenSeesTheVaults() async throws {
+        let monitoring = "monitoring-secret-0123456789abc"
+        let env = try await TwoVaults(adjust: {
+            $0.monitoring.metrics = true
+            $0.monitoring.token = monitoring
+        })
         try await env.run { client in
-            try await client.execute(uri: "/healthz", method: .get) {
-                #expect($0.status == .ok)
-                #expect(json($0)?["vaults"] == nil)
-                #expect(!body($0).contains("sandbox"))
+            // A token of a vault, a wrong one and none give the same answer: it does not tell whether a token is valid.
+            var answers: [String] = []
+            for headers in [HTTPFields(), bearer(sandboxSecret), bearer("wrong-wrong-wrong-wrong-0")] {
+                try await client.execute(uri: "/healthz", method: .get, headers: headers) {
+                    #expect($0.status == .ok)
+                    #expect(json($0)?["vaults"] == nil)
+                    #expect(!body($0).contains("sandbox") && !body($0).contains("main"))
+                    answers.append(body($0))
+                }
             }
-            try await client.execute(uri: "/healthz", method: .get, headers: bearer(sandboxSecret)) {
+            #expect(Set(answers).count == 1)
+            try await client.execute(uri: "/healthz", method: .get, headers: bearer(monitoring)) {
                 #expect(json($0)?["vaults"]?["sandbox"] == "ok")
-                #expect(json($0)?["vaults"]?["main"] == nil)
+                #expect(json($0)?["vaults"]?["main"] == "ok")
             }
         }
     }

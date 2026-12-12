@@ -3,6 +3,7 @@ import HTTPTypes
 import Hummingbird
 import IndexKit
 import MCPKit
+import NIOCore
 import TasksKit
 import VaultKit
 
@@ -14,7 +15,8 @@ import VaultKit
 /// - `POST /mcp` – MCP over Streamable HTTP, bearer token (``MCPEndpoint``),
 /// - `GET /ical/<token>/tasks.ics` and `tasks-vtodo.ics` – the iCal feeds (``CalendarEndpoint``),
 /// - `/dav/…` – the WebDAV sync server and its extensions (``DAVEndpoint``),
-/// - `GET /healthz` – is the server up and has it indexed its vaults (not per vault).
+/// - `GET /healthz` – is the server up and has it indexed its vaults (not per vault),
+/// - `GET /metrics` – Prometheus metrics of the instance, off by default and protected by a token of its own.
 ///
 /// A token opens only the vaults it names, so a secret of one vault is a wrong secret in another. ``init(configuration:extraTools:log:)``
 /// opens the vaults and their indexes, ``router()`` makes the routes (the tests use it without a socket), ``run()``
@@ -26,9 +28,16 @@ public final class NoteServer: Sendable {
     let services: [VaultService]
     private let servicesByName: [String: VaultService]
     private let defaultService: VaultService?
-    private let log: @Sendable (String) -> Void
+    let log: @Sendable (String) -> Void
+    /// The tokens of the configuration and of the token store.
+    let registry: TokenRegistry
+    let limiter: RateLimiter
+    let metrics = ServerMetrics()
+    let clientAddress: ClientAddress
+    let peerAddress: @Sendable (Request, SocketAddress?) -> String?
+    let forwardedWarning = Once()
 
-    typealias Context = BasicRequestContext
+    typealias Context = ServerRequestContext
 
     static let sessionHeader = HTTPField.Name("Mcp-Session-Id")!
     static let maxBodyBytes = 1_048_576 + 4096
@@ -40,14 +49,34 @@ public final class NoteServer: Sendable {
 
     /// - Parameter extraTools: tools added to the read-only note tools of every vault; a tool that is not read-only
     ///   is offered only to tokens with the write permission (the tests use this, the write tools come later).
-    public init(
+    public convenience init(
         configuration: ServerConfiguration, extraTools: [MCPTool] = [],
         log: @escaping @Sendable (String) -> Void = { message in
             FileHandle.standardError.write(Data(("note62d: " + message + "\n").utf8))
         }
     ) throws {
+        try self.init(configuration: configuration, extraTools: extraTools, log: log, hooks: Hooks())
+    }
+
+    /// What the tests replace: where a request comes from (the test client has no socket), how often the token store
+    /// is looked at, and the watch limit of the user.
+    struct Hooks {
+        var peerAddress: (@Sendable (Request, SocketAddress?) -> String?)?
+        var registryInterval: TimeInterval = 1
+        var inotifyLimit: Int? = WatchLimit.inotifyLimit()
+    }
+
+    init(
+        configuration: ServerConfiguration, extraTools: [MCPTool] = [], log: @escaping @Sendable (String) -> Void,
+        hooks: Hooks
+    ) throws {
         self.configuration = configuration
         self.log = log
+        let registry = try TokenRegistry(configuration: configuration, interval: hooks.registryInterval, log: log)
+        self.registry = registry
+        limiter = RateLimiter(configuration: configuration.rateLimit)
+        clientAddress = ClientAddress(trustedProxies: configuration.rateLimit.trustedProxies)
+        peerAddress = hooks.peerAddress ?? { _, address in address?.ipAddress }
         // The vaults are checked against one another before anything is created or opened: two vaults that would
         // share a folder or an index must stop the start, and a refused start leaves nothing on the disk. The first
         // check needs no vault id (the folders and the indexes the configuration names); the default index folder
@@ -65,154 +94,12 @@ public final class NoteServer: Sendable {
         let services = try opened.map {
             try VaultService(
                 configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, stateDirectory: $0.state,
-                server: configuration, extraTools: extraTools, log: log)
+                server: configuration, registry: registry, extraTools: extraTools,
+                inotifyLimit: hooks.inotifyLimit, log: log)
         }
         self.services = services
         servicesByName = Dictionary(uniqueKeysWithValues: services.map { ($0.name, $0) })
         defaultService = configuration.defaultVault.flatMap { name in services.first { $0.name == name } }
-    }
-
-    /// Opens the vaults of a configuration after the checks that keep them apart (no vault inside another, no shared
-    /// index or state folder, no state folder inside a vault or an index). `note62d restore` runs the same checks.
-    static func openVaults(_ configuration: ServerConfiguration) throws -> [OpenedVault] {
-        try Self.checkIsolation(
-            configuration.vaults.map {
-                VaultPlace(
-                    name: $0.name, root: URL(fileURLWithPath: $0.path, isDirectory: true),
-                    index: $0.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) })
-            })
-        var opened: [OpenedVault] = []
-        for entry in configuration.vaults {
-            let vault = try Vault.open(at: URL(fileURLWithPath: entry.path, isDirectory: true))
-            let directory =
-                try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
-                ?? Self.defaultIndexDirectory(
-                    vaultID: vault.id, name: entry.name, shared: configuration.vaults.count > 1)
-            opened.append(
-                OpenedVault(
-                    configuration: entry, vault: vault, index: directory,
-                    state: try Self.stateDirectory(for: entry, vault: vault, shared: configuration.vaults.count > 1)))
-        }
-        try Self.checkIsolation(
-            opened.map {
-                VaultPlace(name: $0.configuration.name, root: $0.vault.rootURL, index: $0.index, state: $0.state)
-            })
-        return opened
-    }
-
-    /// Where the index of a vault lives when the configuration does not say. The folder of the vault's own id is used
-    /// as before (`Application Support/Note62/<vaultID>/`), but with several vaults the name is part of the folder
-    /// too: a copy of a vault has the same id, and two vaults must never share an index.
-    static func defaultIndexDirectory(vaultID: UUID, name: String, shared: Bool, base: URL? = nil) throws -> URL {
-        let single =
-            try base.map { $0.appendingPathComponent(vaultID.uuidString).appendingPathComponent("index") }
-            ?? VaultIndex.defaultDirectory(for: vaultID)
-        return shared ? single.deletingLastPathComponent().appendingPathComponent("index-" + name) : single
-    }
-
-    /// Where the version history and the audit log of a vault live (see ``VaultState``).
-    static func stateDirectory(for entry: VaultConfiguration, vault: Vault, shared: Bool) throws -> URL {
-        let index =
-            try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? defaultIndexDirectory(vaultID: vault.id, name: entry.name, shared: shared)
-        return VaultState.defaultDirectory(
-            configured: entry.stateDirectory, index: index, indexIsDefault: entry.indexDirectory == nil,
-            name: entry.name, shared: shared)
-    }
-
-    struct OpenedVault {
-        var configuration: VaultConfiguration
-        var vault: Vault
-        var index: URL
-        var state: URL
-    }
-
-    struct VaultPlace {
-        var name: String
-        var root: URL
-        /// Where the index lives, when that is known.
-        var index: URL?
-        /// Where the history and the audit log live, when that is known.
-        var state: URL?
-    }
-
-    /// The components of a path with its symbolic links resolved: the nearest folder that exists is resolved with
-    /// `realpath`, the rest (not created yet) is appended. On macOS the file systems ignore case and normalization,
-    /// so the names are compared in that spelling-free form.
-    static func canonicalComponents(_ url: URL) -> [String] {
-        // Walked from the root: every component that exists is resolved (links included) before the next one is
-        // looked at, so `link/..` goes to the parent of what the link points to, not to the parent of the link.
-        var resolved = URL(fileURLWithPath: "/")
-        for part in url.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init) {
-            if part == "." { continue }
-            if part == ".." {
-                resolved.deleteLastPathComponent()
-                continue
-            }
-            let next = resolved.appendingPathComponent(part)
-            resolved = FileManager.default.fileExists(atPath: next.path) ? next.resolvingSymlinksInPath() : next
-        }
-        let parts = resolved.pathComponents
-        #if canImport(Darwin)
-        return parts.map(DAVStore.key)
-        #else
-        return parts
-        #endif
-    }
-
-    /// Refuses vaults inside one another, two vaults with the same index folder and an index folder inside the root of
-    /// another vault (the other vault would index and serve it).
-    static func checkIsolation(_ vaults: [VaultPlace]) throws {
-        let roots = vaults.map { canonicalComponents($0.root) }
-        let indexes = vaults.map { $0.index.map(canonicalComponents) }
-        let states = vaults.map { $0.state.map(canonicalComponents) }
-        // The audit log and the history must be out of reach of every client of every vault (WebDAV and the MCP tools
-        // see everything inside a vault), and two vaults must not share them.
-        for (number, state) in states.enumerated() {
-            guard let state else { continue }
-            for (other, root) in roots.enumerated() where state.starts(with: root) {
-                throw ConfigurationError(
-                    "The state folder (history and audit log) of the vault '\(vaults[number].name)' lies inside the "
-                        + "vault '\(vaults[other].name)'. Set state_dir to a folder outside of every vault.")
-            }
-            // The index is a cache that can be deleted and rebuilt at any time; the history and the audit log are not.
-            for (other, index) in indexes.enumerated() {
-                guard let index, state.starts(with: index) else { continue }
-                throw ConfigurationError(
-                    "The state folder (history and audit log) of the vault '\(vaults[number].name)' is the index "
-                        + "folder of '\(vaults[other].name)' or lies inside it, and the index can be deleted and "
-                        + "rebuilt. Set state_dir to a folder of its own.")
-            }
-            for other in states.indices where other > number {
-                if let theirs = states[other], theirs == state {
-                    throw ConfigurationError(
-                        "The vaults '\(vaults[number].name)' and '\(vaults[other].name)' would share one state "
-                            + "folder; set a different state_dir for each.")
-                }
-            }
-        }
-        for first in vaults.indices {
-            for second in vaults.indices where second > first {
-                let a = roots[first]
-                let b = roots[second]
-                if a.starts(with: b) || b.starts(with: a) {
-                    throw ConfigurationError(
-                        "The vaults '\(vaults[first].name)' and '\(vaults[second].name)' are one inside the other "
-                            + "(or the same folder).")
-                }
-                if let x = indexes[first], let y = indexes[second], x == y {
-                    throw ConfigurationError(
-                        "The vaults '\(vaults[first].name)' and '\(vaults[second].name)' would share one index "
-                            + "folder; set a different index_dir for each.")
-                }
-            }
-            for other in vaults.indices where other != first {
-                if let index = indexes[other], index.starts(with: roots[first]) {
-                    throw ConfigurationError(
-                        "The index of the vault '\(vaults[other].name)' lies inside the vault '\(vaults[first].name)'.")
-                }
-            }
-        }
     }
 
     // MARK: Running
@@ -240,8 +127,11 @@ public final class NoteServer: Sendable {
     /// Indexes every vault, then follows their changes until the task is cancelled. A vault that fails is marked
     /// failed and the others go on.
     public func indexAndWatch() async {
+        // The limit of file watches is the user's, shared by every vault: they are counted together.
+        let counts = services.compactMap { $0.folderCount() }
+        let total = counts.isEmpty ? nil : counts.reduce(0, +)
         await withTaskGroup(of: Void.self) { group in
-            for service in services { group.addTask { await service.indexAndWatch() } }
+            for service in services { group.addTask { await service.indexAndWatch(totalFolders: total) } }
         }
     }
 
@@ -307,8 +197,8 @@ public final class NoteServer: Sendable {
         return Route(service: defaultService, rest: segments, base: publicBase, named: false, malformed: malformed)
     }
 
-    public func router() -> Router<BasicRequestContext> {
-        let router = Router<BasicRequestContext>()
+    public func router() -> Router<ServerRequestContext> {
+        let router = Router(context: ServerRequestContext.self)
         router.add(middleware: Dispatch(server: self))
         return router
     }
@@ -317,29 +207,83 @@ public final class NoteServer: Sendable {
         let server: NoteServer
 
         func handle(
-            _ request: Request, context: BasicRequestContext,
-            next: (Request, BasicRequestContext) async throws -> Response
+            _ request: Request, context: ServerRequestContext,
+            next: (Request, ServerRequestContext) async throws -> Response
         ) async throws -> Response {
-            try await server.dispatch(request)
+            try await server.dispatch(request, context: context)
         }
     }
 
-    private func dispatch(_ request: Request) async throws -> Response {
+    private func dispatch(_ request: Request, context: Context) async throws -> Response {
         let prefix = publicPrefix(of: request)
         let route = route(path: request.uri.path, prefix: prefix)
+        let kind = endpoint(of: route)
+        let client = clientKey(request, context.remoteAddress)
+        var response: Response
+        // A locked-out client is refused when its request carries a secret that is not valid: nobody can try secrets,
+        // and a client that shares the address with an attacker (behind a proxy) is not shut out. A request without
+        // any secret goes on and gets the usual 401 with its challenge, so a client that has to be asked for a
+        // password (a calendar with Basic, a WebDAV client) can still be; it is neither judged nor counted.
+        if let wait = await lockoutWait(request, route, kind, client) {
+            metrics.rateLimited("lockout")
+            response = tooManyRequests(wait)
+        } else {
+            do {
+                response = try await handle(request, route: route, prefix: prefix, kind: kind, client: client)
+            } catch let error as HTTPResponseError {
+                metrics.request(kind, status: Int(error.status.code))
+                throw error
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // The log gets the address without the secret of a calendar feed.
+                log(
+                    "\(request.method) \(LogPath.redacted(request.uri.path, route: route, kind: kind)) failed: \(error)"
+                )
+                response = json(.internalServerError, ["error": "internal error"])
+            }
+            // A secret was sent and it was wrong. A request without any secret is only the first step of a client
+            // that has to be asked for one, not a failure (the calendar feeds count their own misses).
+            if response.status == .unauthorized, kind != .ical, request.headers[.authorization] != nil {
+                recordFailure(client, kind)
+            }
+        }
+        metrics.request(kind, status: Int(response.status.code))
+        return response
+    }
+
+    private func endpoint(of route: Route) -> EndpointKind {
         let rest = route.rest
+        if !route.named, rest == ["healthz"] { return .healthz }
+        if !route.named, rest == ["metrics"] { return .metrics }
+        switch rest.first {
+        case "mcp" where rest.count == 1: return .mcp
+        case "dav": return .dav
+        case "ical" where rest.count == 3: return .ical
+        default: return .other
+        }
+    }
+
+    private func handle(
+        _ request: Request, route: Route, prefix: (announced: [String], configured: [String]), kind: EndpointKind,
+        client: String
+    ) async throws -> Response {
         let method = request.method
-        if !route.named, rest == ["healthz"], method == .get {
+        switch kind {
+        case .healthz where method == .get:
             return await health(request)
+        case .metrics:
+            return await metricsRequest(request)
+        default: break
         }
         if route.malformed { return Response(status: .badRequest) }
-        switch rest.first {
-        case "mcp" where rest.count == 1:
+        switch kind {
+        case .mcp:
             return try await mcpRequest(request, route)
-        case "dav":
+        case .dav:
             return await davRequest(request, route, prefix: prefix)
-        case "ical" where rest.count == 3 && method == .get:
-            return try await feed(request, route, secret: rest[1], file: rest[2])
+        case .ical where method == .get:
+            return try await feed(request, route, secret: route.rest[1], file: route.rest[2], client: client)
         default:
             return Response(status: .notFound)
         }
@@ -361,7 +305,7 @@ public final class NoteServer: Sendable {
     }
 
     private func refusal(_ request: Request, _ route: Route, basic: Bool) -> Response {
-        let known = TokenAuthenticator(tokens: configuration.tokens).authenticate(
+        let known = TokenAuthenticator(tokens: registry.all()).authenticate(
             authorization: request.headers[.authorization], allowBasic: basic)
         if route.service == nil, known != nil { return Response(status: .notFound) }
         return basic ? DAVEndpoint.unauthorized() : unauthorized()
@@ -370,6 +314,9 @@ public final class NoteServer: Sendable {
     // MARK: Endpoints
 
     private func health(_ request: Request) async -> Response {
+        if !configuration.monitoring.healthzPublic, !monitoringAuthorized(request) {
+            return monitoringUnauthorized()
+        }
         var phases: [(String, ServerState.Phase)] = []
         for service in services { phases.append((service.name, await service.state.phase)) }
         let status: String
@@ -381,12 +328,11 @@ public final class NoteServer: Sendable {
             status = "ok"
         }
         var body: [String: JSONValue] = ["status": .string(status), "version": .string(Self.version)]
-        // The names of the vaults are told to someone with a token, and only the vaults the token opens.
-        let token = TokenAuthenticator(tokens: configuration.tokens).authenticate(
-            authorization: request.headers[.authorization], allowBasic: true)
-        if let token {
+        // The same answer for everyone, whatever they send (a token must not tell whether it is valid). The state of
+        // each vault is for the monitoring token only.
+        if monitoringAuthorized(request) {
             var vaults: [String: JSONValue] = [:]
-            for (name, phase) in phases where token.opens(name) {
+            for (name, phase) in phases {
                 switch phase {
                 case .ready: vaults[name] = "ok"
                 case .starting: vaults[name] = "starting"
@@ -395,7 +341,7 @@ public final class NoteServer: Sendable {
             }
             body["vaults"] = .object(vaults)
         }
-        // The reason of a failure is in the log; the endpoint has no login, so it says nothing about the vaults.
+        // The reason of a failure is in the log.
         return json(status == "ok" ? .ok : .serviceUnavailable, .object(body))
     }
 
@@ -410,6 +356,7 @@ public final class NoteServer: Sendable {
             guard let (service, token) = authenticated(request, route, basic: false) else {
                 return refusal(request, route, basic: false)
             }
+            if let limited = admit(token, scope: .mcp) { return limited }
             guard case .ready = await service.state.phase else { return notReady() }
             let buffer = try await request.body.collect(upTo: Self.maxBodyBytes)
             let reply = await service.mcp.post(
@@ -425,14 +372,16 @@ public final class NoteServer: Sendable {
                 body: .init(byteBuffer: ByteBuffer(bytes: body)))
         case .get:
             // The server never opens a stream of its own (the transport allows that).
-            guard authenticated(request, route, basic: false) != nil else {
+            guard let (_, token) = authenticated(request, route, basic: false) else {
                 return refusal(request, route, basic: false)
             }
+            if let limited = admit(token, scope: .mcp) { return limited }
             return Response(status: .methodNotAllowed, headers: [.allow: "POST, DELETE"])
         case .delete:
             guard let (service, token) = authenticated(request, route, basic: false) else {
                 return refusal(request, route, basic: false)
             }
+            if let limited = admit(token, scope: .mcp) { return limited }
             guard let id = request.headers[Self.sessionHeader], await service.mcp.close(sessionID: id, token: token)
             else { return Response(status: .notFound) }
             return Response(status: .noContent)
@@ -447,6 +396,7 @@ public final class NoteServer: Sendable {
         guard let (service, token) = authenticated(request, route, basic: true) else {
             return refusal(request, route, basic: true)
         }
+        if let limited = admit(token, scope: .dav) { return limited }
         guard let dav = service.dav else { return Response(status: .notFound) }
         let base = route.base + "/dav"
         // The destination of a MOVE must lie in the same vault.
@@ -461,43 +411,19 @@ public final class NoteServer: Sendable {
             resolveDestination: resolve)
     }
 
-    private func feed(_ request: Request, _ route: Route, secret: String, file: String) async throws -> Response {
-        // An unknown vault, feed or token is a 404, so the URL does not say whether a feed exists.
-        let variant: ICalVariant
-        switch file {
-        case "tasks.ics": variant = .event
-        case "tasks-vtodo.ics": variant = .todo
-        default: return Response(status: .notFound)
-        }
-        guard let service = route.service, let feed = await service.calendar.feed(forSecret: secret)
-        else { return Response(status: .notFound) }
-        guard case .ready = await service.state.phase else { return notReady() }
-        let rendered = try await service.calendar.render(feed, variant: variant)
-        var headers = HTTPFields()
-        headers[.eTag] = rendered.etag
-        headers[.lastModified] = CalendarEndpoint.httpDate(rendered.modified)
-        headers[.cacheControl] = "private, max-age=60"
-        let condition = request.headers[.ifNoneMatch] ?? ""
-        if CalendarEndpoint.matches(ifNoneMatch: condition, etag: rendered.etag) {
-            return Response(status: .notModified, headers: headers)
-        }
-        headers[.contentType] = "text/calendar; charset=utf-8"
-        return Response(status: .ok, headers: headers, body: .init(byteBuffer: ByteBuffer(bytes: rendered.data)))
-    }
-
     private func unauthorized() -> Response {
         var response = json(.unauthorized, ["error": "unauthorized"])
         response.headers[.wwwAuthenticate] = "Bearer realm=\"note62d\""
         return response
     }
 
-    private func notReady() -> Response {
+    func notReady() -> Response {
         var response = json(.serviceUnavailable, ["error": "the vault is being indexed"])
         response.headers[.retryAfter] = "5"
         return response
     }
 
-    private func json(_ status: HTTPResponse.Status, _ value: JSONValue) -> Response {
+    func json(_ status: HTTPResponse.Status, _ value: JSONValue) -> Response {
         Response(
             status: status, headers: [.contentType: "application/json"],
             body: .init(byteBuffer: ByteBuffer(bytes: value.serialized())))
