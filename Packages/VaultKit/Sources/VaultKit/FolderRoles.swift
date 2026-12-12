@@ -28,14 +28,15 @@ public struct FolderRoles: Sendable, Equatable {
     /// hidden path, `..`, empty) is dropped; when two roles name one folder the first in ``FolderRole/allCases``
     /// order keeps it.
     init(stored: [String: String]?) {
-        for (key, value) in stored ?? [:] where FolderRole(rawValue: key) == nil {
-            entries[key] = value  // a role of a newer version: keep
-        }
         for role in FolderRole.allCases {
             guard let value = stored?[role.rawValue], let path = Self.usable(value), !contains(path: path) else {
                 continue
             }
             entries[role.rawValue] = path
+        }
+        // A role of a newer version is kept as written, unless a role of this version has its folder.
+        for (key, value) in stored ?? [:] where FolderRole(rawValue: key) == nil && !contains(path: value) {
+            entries[key] = value
         }
     }
 
@@ -68,14 +69,14 @@ public struct FolderRoles: Sendable, Equatable {
             return
         }
         guard let usable = Self.usable(path) else { throw VaultError.invalidPath(path) }
-        if let other = self.role(of: usable), other != role { throw VaultError.alreadyExists(usable) }
+        if let owner = owner(of: usable), owner != role.rawValue { throw VaultError.alreadyExists(usable) }
         entries[role.rawValue] = usable
     }
 
     /// Gives `role` the folder `path` and takes the folder from whichever role had it, for the template.
     mutating func assign(_ role: FolderRole, replacingOwnerOf path: String) throws {
         guard let usable = Self.usable(path) else { throw VaultError.invalidPath(path) }
-        if let other = self.role(of: usable) { entries[other.rawValue] = nil }
+        if let owner = owner(of: usable) { entries[owner] = nil }
         entries[role.rawValue] = usable
     }
 
@@ -89,13 +90,19 @@ public struct FolderRoles: Sendable, Equatable {
         for (key, path) in entries where VaultPath.isDescendant(path, of: source) {
             if let destination {
                 let rest = VaultPath.components(VaultPath.normalized(path)).dropFirst(sourceParts.count)
-                entries[key] = ([destination] + rest).joined(separator: "/")
+                entries[key] = (VaultPath.components(destination) + rest).joined(separator: "/")
             } else {
                 entries[key] = nil
             }
             changed = true
         }
         return changed
+    }
+
+    /// The key of whichever role (known or not) has this folder.
+    private func owner(of path: String) -> String? {
+        let wanted = VaultPath.normalized(path)
+        return entries.first { VaultPath.normalized($0.value) == wanted }?.key
     }
 
     private func contains(path: String) -> Bool {

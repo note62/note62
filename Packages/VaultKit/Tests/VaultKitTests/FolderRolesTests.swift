@@ -287,6 +287,32 @@ import Testing
         }
     }
 
+    @Test func movingToADestinationWithATrailingSlashKeepsRolePathsClean() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Para/Areas")
+            try vault.setFolderRole(.areas, to: "Para/Areas")
+            try vault.move(from: "Para", to: "Renamed/")
+            #expect(vault.folderRoles[.areas] == "Renamed/Areas")
+            #expect(vault.folder(for: .areas) == "Renamed/Areas")
+        }
+    }
+
+    @Test func folderOfAnUnknownRoleCannotBeGivenToAKnownRole() throws {
+        let folder = try TempFolder()
+        defer { folder.cleanup() }
+        try folder.write(
+            ".note62/vault.json",
+            "{\"vaultID\":\"\(UUID().uuidString)\",\"formatVersion\":1,\"name\":\"V\",\"folderRoles\":{\"someday\":\"Later\"}}"
+        )
+        try folder.mkdir("Later")
+        let vault = try Vault.open(at: folder.url)
+        #expect(throws: VaultError.alreadyExists("Later")) { try vault.setFolderRole(.inbox, to: "Later") }
+        #expect(vault.folderRoles[.inbox] == nil)
+        // A known role wins over an unknown one in a file that already has both.
+        let both = FolderRoles(stored: ["someday": "X", "inbox": "X"])
+        #expect(both[.inbox] == "X")
+    }
+
     // MARK: PARA template
 
     @Test func templateCreatesFoldersWithRolesInBothLanguages() throws {
