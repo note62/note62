@@ -16,40 +16,73 @@ public struct SystemAttachmentTextExtractor: AttachmentTextExtractor {
 
     public init() {}
 
-    public func extractText(from url: URL, kind: String) throws -> ExtractedText? {
+    /// Images with more pixels than this are not read (a decompression bomb, or a panorama that would take gigabytes).
+    public var maxImagePixels = 200_000_000
+    /// The longer side an image is decoded to; Vision does not need more.
+    public var maxImageSide = 4_096
+
+    public func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
         switch kind {
-        case "image": return try image(at: url)
-        case "pdf": return try pdf(at: url)
+        case "image": return try image(at: url, control: control)
+        case "pdf": return try pdf(at: url, control: control)
         default: return nil
         }
     }
 
-    private func image(at url: URL) throws -> ExtractedText? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            CGImageSourceGetCount(source) > 0,
-            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    private func image(at url: URL, control: ExtractionControl) throws -> ExtractedText? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 0,
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int,
+            width > 0, height > 0, width * height <= maxImagePixels
         else { return nil }
-        return ExtractedText(source: "ocr", text: try recognize(image))
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxImageSide,
+        ]
+        let decoded = autoreleased { CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) }
+        guard let decoded else { return nil }
+        try check(control)
+        return ExtractedText(source: "ocr", text: try autoreleased { try recognize(decoded) })
     }
 
-    private func pdf(at url: URL) throws -> ExtractedText? {
+    private func pdf(at url: URL, control: ExtractionControl) throws -> ExtractedText? {
         guard let document = PDFDocument(url: url), !document.isLocked else { return nil }
         var pages: [String] = []
         var recognized = 0
         var usedOCR = false
         for number in 0..<document.pageCount {
-            guard let page = document.page(at: number) else { continue }
-            let layer = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if layer.contains(where: { $0.isLetter || $0.isNumber }) {
-                pages.append(layer)
-            } else if recognized < maxRecognizedPages, let image = render(page) {
-                recognized += 1
-                usedOCR = true
-                pages.append(try recognize(image))
+            // Past the time limit the file keeps the text read so far.
+            if control.isOverdue { break }
+            try check(control)
+            try autoreleased {
+                guard let page = document.page(at: number) else { return }
+                let layer = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if layer.contains(where: { $0.isLetter || $0.isNumber }) {
+                    pages.append(layer)
+                } else if recognized < maxRecognizedPages, let image = render(page) {
+                    recognized += 1
+                    usedOCR = true
+                    pages.append(try recognize(image))
+                }
             }
         }
         return ExtractedText(
             source: usedOCR ? "pdf-ocr" : "pdf-text", text: pages.filter { !$0.isEmpty }.joined(separator: "\n\n"))
+    }
+
+    private func check(_ control: ExtractionControl) throws {
+        if control.isCancelled { throw CancellationError() }
+    }
+
+    /// Vision and PDFKit make many autoreleased objects; without a pool per page a long file keeps all of them.
+    private func autoreleased<T>(_ body: () throws -> T) rethrows -> T {
+        #if canImport(ObjectiveC)
+        return try autoreleasepool(invoking: body)
+        #else
+        return try body()
+        #endif
     }
 
     /// A page as a grayscale bitmap on a white background.

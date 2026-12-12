@@ -80,6 +80,18 @@ extension VaultIndex {
         }
     }
 
+    /// Removes everything the background work made: the vectors (the chunks of the notes stay, they are part of
+    /// indexing), the model mark and the text of attachments. This is what switching the semantic search off does;
+    /// call ``scrub()`` after it so that the text does not stay in the files of the index.
+    public func clearEnrichment() async throws {
+        try await write { db in
+            try db.run("DELETE FROM chunk_vectors")
+            try db.run("DELETE FROM meta WHERE key = ?", [Self.embeddingModelKey])
+            try db.run("DELETE FROM attachment_fts")
+            try db.run("DELETE FROM attachment_text")
+        }
+    }
+
     // MARK: Semantic search
 
     /// Parts of notes whose meaning is close to `query`, one hit per note (its best part), best first. Compares the
@@ -194,10 +206,14 @@ extension VaultIndex {
     /// - Parameters:
     ///   - embedder: the model that made the vectors in the index; nil when the device has none.
     ///   - limit: the number of notes returned; each list is read deeper than that, so the merge is not cut short.
+    ///   - allowAttachment: asked for the path of every attachment whose text matched; an attachment it refuses is
+    ///     dropped before the lists are merged, so neither its text nor the fact that it matched shows (hosts use it
+    ///     for folders that are hidden from agents). A semantic or an exact hit of an embedder that cannot embed the
+    ///     query (no letters in it) is simply empty.
     /// - Throws: ``IndexError/unavailable(_:)`` for ``SearchMode/semantic`` without an embedder.
     public func hybridSearch(
         _ query: String, embedder: (any TextEmbedder)? = nil, mode: SearchMode = .hybrid, limit: Int = 50,
-        folder: String? = nil, prefixLast: Bool = true
+        folder: String? = nil, prefixLast: Bool = true, allowAttachment: (@Sendable (String) -> Bool)? = nil
     ) async throws -> [RankedHit] {
         if mode == .semantic && embedder == nil {
             throw IndexError.unavailable("semantic search needs an embedding model, and this device has none")
@@ -210,22 +226,24 @@ extension VaultIndex {
         if mode != .semantic {
             fulltext = try await search(query, limit: depth, folder: folder, prefixLast: prefixLast)
             attachments = try await searchAttachments(query, limit: depth, folder: folder, prefixLast: prefixLast)
+            if let allowAttachment { attachments = attachments.filter { allowAttachment($0.attachment.path) } }
         }
         if mode != .exact, let embedder {
-            semantic = try await semanticSearch(query, embedder: embedder, limit: depth, folder: folder)
+            // A query the model cannot embed (arrows, emoji) has no meaning to search for; the words still count.
+            semantic = (try? await semanticSearch(query, embedder: embedder, limit: depth, folder: folder)) ?? []
         }
 
         var merge = HitMerge()
         for (position, hit) in fulltext.enumerated() {
             merge.add(hit.note, position: position, sources: .fulltext, snippet: hit.snippet)
         }
-        var attachmentPosition = 0
-        for hit in attachments {
-            for note in hit.notes {
+        // A note that uses several matching attachments counts once, at the best of them.
+        var attachmentNotes = Set<UUID>()
+        for (position, hit) in attachments.enumerated() {
+            for note in hit.notes where attachmentNotes.insert(note.id).inserted {
                 merge.add(
-                    note, position: attachmentPosition, sources: .attachment, snippet: hit.snippet,
+                    note, position: position, sources: .attachment, snippet: hit.snippet,
                     attachment: hit.attachment.path)
-                attachmentPosition += 1
             }
         }
         for (position, hit) in semantic.enumerated() {

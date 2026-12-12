@@ -169,6 +169,18 @@ import VaultKit
         #expect(!(try await index.hybridSearch("servis", embedder: embedder)).isEmpty)
     }
 
+    @Test func aQueryTheModelCannotEmbedStillFindsByWords() async throws {
+        try await enricher(embedder).run()
+        // "→" has no word the fake (nor NLContextualEmbedding) can embed: the search does not fail with it.
+        let hybrid = try await index.hybridSearch("→", embedder: embedder)
+        #expect(hybrid.allSatisfy { $0.sources == .fulltext })
+        try env.write("Sipka.md", "# Šipka\n\nOdkaz → tam.\n")
+        try await indexer.apply([.changed("Sipka.md")])
+        _ = try await index.hybridSearch("šipka →", embedder: embedder)
+        // Only by meaning there is nothing to give.
+        #expect(try await index.hybridSearch("→", embedder: embedder, mode: .semantic).isEmpty)
+    }
+
     @Test func semanticModeNeedsAnEmbedder() async throws {
         await #expect(throws: IndexError.self) { try await index.hybridSearch("kolo", embedder: nil, mode: .semantic) }
         try await enricher(embedder).run()

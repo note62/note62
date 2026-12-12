@@ -33,6 +33,33 @@ import Testing
         #expect(result.first?.text == "Koupit řetěz ve servisu a obchodě")
     }
 
+    @Test func lineEndingsOfAnyKindGiveTheSameChunksAsLF() throws {
+        let lf =
+            "---\ntags: [a]\n---\n\n# Plan\n\nÚvod plánu.\n\n## Fáze\n\nPrvní fáze s [[odkazem]].\n\n```\n# kód\n```\n"
+        let expected = chunks(lf)
+        #expect(expected.map(\.heading) == ["Plan", "Plan › Fáze"])
+        for ending in ["\r\n", "\r"] {
+            let result = chunks(lf.replacingOccurrences(of: "\n", with: ending))
+            #expect(result.map(\.heading) == expected.map(\.heading), "ending \(ending.debugDescription)")
+            #expect(result.map(\.text) == expected.map(\.text))
+            #expect(result.map(\.line) == expected.map(\.line))
+        }
+        // The fixture of the vault with CRLF: its text is not one line and its frontmatter is not text.
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/SampleVault/format/CRLF.md")
+        let fixture = chunks(try String(contentsOf: url, encoding: .utf8))
+        #expect(fixture.first?.heading == "Konce řádků CRLF")
+        #expect(fixture.first?.text.contains("tags:") == false)
+        #expect(fixture.first?.text.contains("\r") == false)
+        #expect(fixture.first?.text.contains("Soubor má konce řádků CRLF") == true)
+    }
+
+    @Test func anUnclosedEmbedDoesNotSwallowTheRestOfTheLine() {
+        let result = chunks("Před ![[foto.png a po něm zbývá text.\n")
+        #expect(result.first?.text.contains("zbývá text") == true)
+    }
+
     @Test func aLongSectionIsCutAtParagraphsAndSentences() {
         let sentence = "Toto je věta o servisu kola, která má přibližně osmdesát znaků. "
         let paragraph = String(repeating: sentence, count: 6)

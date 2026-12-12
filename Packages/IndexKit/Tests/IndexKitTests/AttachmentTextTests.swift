@@ -10,7 +10,7 @@ import VaultKit
 struct FakeExtractor: AttachmentTextExtractor {
     var texts: [String: String]
 
-    func extractText(from url: URL, kind: String) throws -> ExtractedText? {
+    func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
         guard let text = texts[url.lastPathComponent] else { return nil }
         return ExtractedText(source: kind == "pdf" ? "pdf-text" : "ocr", text: text)
     }
@@ -104,6 +104,63 @@ struct FakeExtractor: AttachmentTextExtractor {
         #expect(spy.names == ["doklad.pdf"])
     }
 
+    @Test func aNoteWithSeveralMatchingAttachmentsCountsOnceAtTheBestOne() async throws {
+        try env.write("Dve.md", "# Dvě\n\n![[a.png]] ![[b.png]]\n")
+        try env.write("Jedna.md", "# Jedna\n\n![[c.png]]\n")
+        for name in ["a", "b", "c"] { try env.writeData("attachments/\(name).png", Data([1, 2, 3])) }
+        try await indexer.sync()
+        try await enricher([
+            "a.png": "zebra zebra zebra zebra", "b.png": "zebra", "c.png": "zebra zebra zebra",
+        ]).run()
+        let hits = try await index.hybridSearch("zebra")
+        // Without the best-position rule "Dvě" would have two entries of the list and win over "Jedna".
+        #expect(hits.map(\.note.path).filter { $0 == "Dve.md" }.count == 1)
+        #expect(hits.first { $0.note.path == "Dve.md" }?.attachment == "attachments/a.png")
+        let scores = hits.map(\.score)
+        #expect(scores == scores.sorted(by: >))
+        #expect(
+            try #require(hits.first { $0.note.path == "Dve.md" }).score
+                >= (try #require(hits.first { $0.note.path == "Jedna.md" }).score))
+    }
+
+    @Test func onlyFilesThatANoteUsesAreRead() async throws {
+        try env.writeData("attachments/sirotek.png", Data([1, 2]))
+        try await indexer.sync()
+        let spy = SpyExtractor()
+        try await IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: spy).run()
+        #expect(spy.names == ["doklad.pdf", "scan.png"])  // sirotek.png is used by no note
+    }
+
+    @Test func theTextOfAFileNoNoteUsesAnyMoreIsRemoved() async throws {
+        try await enricher(["scan.png": "tajnaslovokolibrik"]).run()
+        // The notes that used the file go away (locking a note takes it out of the index the same way).
+        try env.write("Faktury.md", "# Faktury\n\nBez příloh.\n")
+        try await indexer.apply([.changed("Faktury.md")])
+        #expect(try await index.searchAttachments("tajnaslovokolibrik").count == 1)  // Druha.md still uses it
+        try env.remove("Jiny/Druha.md")
+        try await indexer.apply([.changed("Jiny/Druha.md")])
+        let report = try await enricher(["scan.png": "tajnaslovokolibrik"]).run()
+        #expect(report.attachmentTextsRemoved >= 1)
+        #expect(try await index.searchAttachments("tajnaslovokolibrik").isEmpty)
+        #expect(try await index.scalar("SELECT count(*) FROM attachment_text WHERE path_key LIKE '%scan.png'") == 0)
+    }
+
+    @Test func aFileThatWasBeingReadWhenTheProcessDiedIsNotReadAgain() async throws {
+        // `pending` is written before a file is read; what is left of it after a crash means "no text".
+        try await index.write { db in
+            let row = try #require(
+                try Row.fetchOne(
+                    db, sql: "SELECT path_key, mtime, size FROM attachments WHERE path = 'attachments/scan.png'"))
+            try IndexWriter.storeAttachmentText(
+                pathKey: row["path_key"], version: (mtime: row["mtime"], size: row["size"]),
+                found: ExtractedText(source: "pending", text: ""), db: db)
+        }
+        let spy = SpyExtractor()
+        try await IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: spy).run()
+        #expect(spy.names == ["doklad.pdf"])
+        #expect(try await index.scalar("SELECT count(*) FROM attachment_text WHERE source = 'pending'") == 0)
+    }
+
     @Test func eraseForgetsTheText() async throws {
         try await enricher(["scan.png": "delta"]).run()
         try await index.erase()
@@ -129,7 +186,7 @@ final class SpyExtractor: AttachmentTextExtractor, @unchecked Sendable {
     private var read: [String] = []
     var names: [String] { lock.withLock { read.sorted() } }
 
-    func extractText(from url: URL, kind: String) throws -> ExtractedText? {
+    func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
         lock.withLock { read.append(url.lastPathComponent) }
         return ExtractedText(source: "ocr", text: "")
     }

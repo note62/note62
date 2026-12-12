@@ -3,6 +3,10 @@ import GRDB
 
 @testable import IndexKit
 
+/// Whether the tests of the frameworks of the system run (the first use of Vision takes about a minute and what
+/// they find depends on the machine): `NOTE62_SYSTEM_TESTS=1`.
+let systemTestsEnabled = ProcessInfo.processInfo.environment["NOTE62_SYSTEM_TESTS"] == "1"
+
 /// A deterministic embedder for the tests: words that belong to one topic (by prefix, diacritics and case do not
 /// matter) add to the same component, every other word to a component of its own. Text about bicycles is close to
 /// other text about bicycles, whatever the words are.

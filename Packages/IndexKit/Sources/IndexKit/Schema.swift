@@ -38,8 +38,8 @@ enum Schema {
         );
         CREATE INDEX chunks_note ON chunks(note_id);
 
-        -- One vector per chunk (Float32, unit length) of the model named in `meta.embeddingModel`. A chunk without a
-        -- row here is waiting for the background job.
+        -- One vector per chunk (4 bytes of scale and one Int8 per component, see VectorMath) of the model named in
+        -- `meta.embeddingModel`. A chunk without a row here is waiting for the background job.
         CREATE TABLE chunk_vectors(
           chunk_id INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
           vector BLOB NOT NULL

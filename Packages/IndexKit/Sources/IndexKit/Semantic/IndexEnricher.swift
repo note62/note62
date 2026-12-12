@@ -18,9 +18,31 @@ public struct ExtractedText: Sendable, Hashable {
 /// Reads the text of an image or a PDF (docs/17, "OCR obrázků a PDF"). ``SystemAttachmentTextExtractor`` does it
 /// with Vision and PDFKit; there is none where those do not exist (Linux).
 public protocol AttachmentTextExtractor: Sendable {
-    /// - Parameter kind: `image` or `pdf` (``IndexedAttachment/kind``).
+    /// Called on a thread of its own, one file at a time.
+    ///
+    /// - Parameters:
+    ///   - kind: `image` or `pdf` (``IndexedAttachment/kind``).
+    ///   - control: tells when to stop (the job was cancelled, or the file took too long); an extractor looks at it
+    ///     between pages and throws `CancellationError` when cancelled.
     /// - Returns: nil for a file that cannot be read as that kind.
-    func extractText(from url: URL, kind: String) throws -> ExtractedText?
+    func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText?
+}
+
+/// The way to stop an extraction that is running on another thread.
+public final class ExtractionControl: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelledFlag = false
+    private let deadline: Date
+
+    /// - Parameter timeout: seconds after which ``isOverdue`` is true.
+    public init(timeout: TimeInterval = 120) {
+        deadline = Date().addingTimeInterval(timeout)
+    }
+
+    func cancel() { lock.withLock { cancelledFlag = true } }
+
+    public var isCancelled: Bool { lock.withLock { cancelledFlag } }
+    public var isOverdue: Bool { Date() > deadline }
 }
 
 /// What one run of the ``IndexEnricher`` did.
@@ -29,6 +51,8 @@ public struct EnrichmentReport: Sendable, Hashable {
     /// Chunks the embedder could not embed.
     public var failedChunks = 0
     public var attachmentsRead = 0
+    /// Files whose text was removed because no note uses them any more (the index files should be scrubbed).
+    public var attachmentTextsRemoved = 0
     public var duration: TimeInterval = 0
 }
 
@@ -48,8 +72,10 @@ public actor IndexEnricher {
         public var embeddingBatchSize = 32
         /// Attachments read per transaction.
         public var attachmentBatchSize = 4
-        /// Files above this size are not read (a recorded as having no text).
+        /// Files above this size are not read (recorded as having no text).
         public var maxAttachmentBytes = 64 * 1_048_576
+        /// Seconds one file may take; a file that takes longer gets what was read so far.
+        public var attachmentTimeout: TimeInterval = 120
 
         public init() {}
     }
@@ -91,6 +117,8 @@ public actor IndexEnricher {
             if let embedder { try await embed(with: embedder, report: &report) }
             if let extractor { try await readAttachments(with: extractor, report: &report) }
         } while rerun
+        // The text that no note uses any more (a note was locked) must not stay in the free pages of the files.
+        if report.attachmentTextsRemoved > 0 { try await index.scrub() }
         report.duration = Date().timeIntervalSince(started)
         return report
     }
@@ -184,11 +212,20 @@ public actor IndexEnricher {
     private func readAttachments(
         with extractor: any AttachmentTextExtractor, report: inout EnrichmentReport
     ) async throws {
+        // A file left `pending` by an earlier run was being read when the process died (probably it took the process
+        // down): it is recorded as having no text and is read again only when it changes.
+        let removed = try await index.write { db -> Int in
+            try db.run("UPDATE attachment_text SET source = 'none' WHERE source = 'pending'")
+            return try IndexWriter.removeUnusedAttachmentText(db: db)
+        }
+        report.attachmentTextsRemoved += removed
         var after = ""
         while true {
             try Task.checkCancellation()
             let size = configuration.attachmentBatchSize
             let last = after
+            // Only files a note of the index uses are read: what is in the index is what the notes show, and a note
+            // that was locked is not in the index, so what only it used is not read (docs/16).
             let batch = try await index.read { db -> [PendingAttachment] in
                 try Row.fetchAll(
                     db,
@@ -197,6 +234,7 @@ public actor IndexEnricher {
                         LEFT JOIN attachment_text t ON t.path_key = a.path_key
                         WHERE a.kind IN ('image', 'pdf') AND a.path_key > ?
                           AND (t.id IS NULL OR t.mtime != a.mtime OR t.size != a.size)
+                          AND EXISTS (SELECT 1 FROM links l WHERE l.target_attachment = a.path)
                         ORDER BY a.path_key LIMIT ?
                         """, arguments: [last, size]
                 ).map {
@@ -207,36 +245,82 @@ public actor IndexEnricher {
             }
             guard let lastItem = batch.last else { break }
             after = lastItem.pathKey
-            var results: [(PendingAttachment, ExtractedText)] = []
             for item in batch {
                 try Task.checkCancellation()
-                results.append((item, read(item, with: extractor)))
+                try await readOne(item, with: extractor)
+                report.attachmentsRead += 1
             }
-            let toWrite = results
-            try await index.write { db in
-                for (item, found) in toWrite {
-                    // The file may have changed or gone since it was read.
-                    let current = try Row.fetchOne(
-                        db, sql: "SELECT mtime, size FROM attachments WHERE path_key = ?", arguments: [item.pathKey])
-                    guard let current, (current["mtime"] as Double) == item.mtime, (current["size"] as Int) == item.size
-                    else { continue }
-                    try IndexWriter.storeAttachmentText(
-                        pathKey: item.pathKey, version: (item.mtime, item.size), found: found, db: db)
-                }
-            }
-            report.attachmentsRead += results.count
             await Task.yield()
         }
     }
 
+    /// Reads one file: a `pending` mark first (so that a file that crashes the process is not tried again and
+    /// again), then the text.
+    private func readOne(_ item: PendingAttachment, with extractor: any AttachmentTextExtractor) async throws {
+        let version = (mtime: item.mtime, size: item.size)
+        let key = item.pathKey
+        try await index.write { db in
+            try IndexWriter.storeAttachmentText(
+                pathKey: key, version: version, found: ExtractedText(source: "pending", text: ""), db: db)
+        }
+        let found: ExtractedText
+        do {
+            found = try await extract(item, with: extractor)
+        } catch {
+            // Cancelled: the file was not read, the mark must not make the next run skip it.
+            try? await index.write { db in try IndexWriter.removeAttachmentText(pathKey: key, db: db) }
+            throw error
+        }
+        try await index.write { db in
+            // The file may have changed or gone since it was read.
+            let current = try Row.fetchOne(
+                db, sql: "SELECT mtime, size FROM attachments WHERE path_key = ?", arguments: [key])
+            guard let current, (current["mtime"] as Double) == version.mtime, (current["size"] as Int) == version.size
+            else { return }
+            try IndexWriter.storeAttachmentText(pathKey: key, version: version, found: found, db: db)
+        }
+    }
+
+    /// Where extraction runs: not on the shared pool, which Vision and PDFKit would block for seconds.
+    private static let extractionQueue = DispatchQueue(label: "note62.index.extraction", qos: .utility)
+
     /// The text of one file; a file that cannot be read is recorded as having no text, so that it is not tried
     /// again until it changes.
-    private func read(_ item: PendingAttachment, with extractor: any AttachmentTextExtractor) -> ExtractedText {
+    private func extract(
+        _ item: PendingAttachment, with extractor: any AttachmentTextExtractor
+    ) async throws -> ExtractedText {
         let none = ExtractedText(source: "none", text: "")
-        guard item.size <= configuration.maxAttachmentBytes, let url = try? vault.url(for: item.path) else {
-            return none
+        guard item.size <= configuration.maxAttachmentBytes, let url = readableURL(item.path) else { return none }
+        let control = ExtractionControl(timeout: configuration.attachmentTimeout)
+        let kind = item.kind
+        let result: ExtractedText? = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                Self.extractionQueue.async {
+                    do {
+                        continuation.resume(
+                            returning: try extractor.extractText(from: url, kind: kind, control: control))
+                    } catch is CancellationError {
+                        continuation.resume(throwing: CancellationError())
+                    } catch {
+                        continuation.resume(returning: nil)
+                    }
+                }
+            }
+        } onCancel: {
+            control.cancel()
         }
-        let found = try? extractor.extractText(from: url, kind: item.kind)
-        return found ?? none
+        return result ?? none
+    }
+
+    /// The file of an attachment, only when it is a regular file inside the vault: a link put in place of the file
+    /// after the scan (to a file outside the vault) is not followed.
+    private func readableURL(_ path: String) -> URL? {
+        guard let url = try? vault.url(for: path),
+            let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType,
+            type == .typeRegular
+        else { return nil }
+        let root = vault.rootURL.resolvingSymlinksInPath().path
+        guard url.resolvingSymlinksInPath().path.hasPrefix(root + "/") else { return nil }
+        return url
     }
 }

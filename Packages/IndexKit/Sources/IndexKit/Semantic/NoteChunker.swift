@@ -31,7 +31,8 @@ enum NoteChunker {
     static func chunks(
         text: String, title: String, headings: [IndexedHeading], skipThroughLine: Int?
     ) -> [NoteChunk] {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        // The lines are the ones MarkdownKit counts: LF, CRLF (one Character) and CR.
+        let lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
         var headingAt: [Int: IndexedHeading] = [:]
         for heading in headings { headingAt[heading.line] = heading }
         var stack: [(level: Int, text: String)] = []
@@ -159,9 +160,12 @@ enum NoteChunker {
         while index < text.endIndex {
             let rest = text[index...]
             if rest.hasPrefix("![[") {
-                // An embed carries a file name, not text.
-                guard let close = rest.range(of: "]]") else { break }
-                index = close.upperBound
+                // An embed carries a file name, not text; one that is not closed is just text.
+                if let close = rest.range(of: "]]") {
+                    index = close.upperBound
+                } else {
+                    index = text.index(index, offsetBy: 3)
+                }
             } else if rest.hasPrefix("[["), let close = rest.range(of: "]]") {
                 let inner = rest[rest.index(rest.startIndex, offsetBy: 2)..<close.lowerBound]
                 let shown = inner.split(separator: "|", maxSplits: 1).last ?? inner

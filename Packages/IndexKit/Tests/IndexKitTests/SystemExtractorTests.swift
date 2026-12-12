@@ -11,7 +11,10 @@ import VaultKit
 
 /// Vision and PDFKit on files made here: a PNG with text, a PDF with a text layer and a PDF that is only a picture
 /// of text. Small files, nothing personal in them.
-@Suite(.timeLimit(.minutes(3))) struct SystemExtractorTests {
+///
+/// The first use of Vision on a machine can take about a minute (the system prepares the model), so CI does not run
+/// these: they run with `NOTE62_SYSTEM_TESTS=1`, one after another.
+@Suite(.serialized, .enabled(if: systemTestsEnabled), .timeLimit(.minutes(3))) struct SystemExtractorTests {
     // MARK: Fixtures
 
     private static func draw(_ text: String, in context: CGContext, size: CGSize) {
@@ -69,7 +72,8 @@ import VaultKit
             "ocr-\(UUID().uuidString)-\(name)")
         try data.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
-        return try #require(try SystemAttachmentTextExtractor().extractText(from: url, kind: kind))
+        return try #require(
+            try SystemAttachmentTextExtractor().extractText(from: url, kind: kind, control: ExtractionControl()))
     }
 
     @Test func recognizesTheTextOfAnImage() throws {
@@ -91,11 +95,33 @@ import VaultKit
         #expect(found.text.lowercased().contains("receipt"))
     }
 
+    @Test func anImageOverThePixelLimitIsNotRead() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.png("Faktura 4711").write(to: url)
+        var extractor = SystemAttachmentTextExtractor()
+        extractor.maxImagePixels = 1_000
+        #expect(try extractor.extractText(from: url, kind: "image", control: ExtractionControl()) == nil)
+    }
+
+    @Test func aCancelledExtractionThrows() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.pdf("Faktura 4711", asPicture: true).write(to: url)
+        let control = ExtractionControl()
+        control.cancel()
+        #expect(throws: CancellationError.self) {
+            try SystemAttachmentTextExtractor().extractText(from: url, kind: "pdf", control: control)
+        }
+    }
+
     @Test func aFileThatIsNotAnImageGivesNothing() throws {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ocr-\(UUID().uuidString).png")
         try Data("not an image".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
-        #expect(try SystemAttachmentTextExtractor().extractText(from: url, kind: "image") == nil)
+        #expect(
+            try SystemAttachmentTextExtractor().extractText(from: url, kind: "image", control: ExtractionControl())
+                == nil)
     }
 
     @Test func theIndexFindsTheTextOfImagesAndPDFsAndTheNoteThatEmbedsThem() async throws {
@@ -130,7 +156,8 @@ import VaultKit
 private let systemEmbedder = SystemTextEmbedder()
 
 /// The model of the system, when it is on the machine (a runner without the assets skips these).
-@Suite(.enabled(if: systemEmbedder != nil), .timeLimit(.minutes(5))) struct SystemEmbedderTests {
+@Suite(.serialized, .enabled(if: systemTestsEnabled && systemEmbedder != nil), .timeLimit(.minutes(5)))
+struct SystemEmbedderTests {
     @Test func vectorsHaveUnitLengthAndTheModelIDIsStable() throws {
         let embedder = try #require(systemEmbedder)
         let vector = try embedder.embed("Servis kola: výměna řetězu")
