@@ -161,8 +161,8 @@ public final class PreviewController {
         didSet { if isReady, fontSize != oldValue { applyTheme() } }
     }
 
-    private var theme = PreviewTheme()
-    private var colorScheme = PreviewColorScheme.system
+    var theme = PreviewTheme()
+    var colorScheme = PreviewColorScheme.system
     private var scrollSuppressedUntil = Date.distantPast
     /// The line the next render puts the page at (sent with the text, applied before the page is shown).
     private(set) var pendingScrollLine: Double?
@@ -449,28 +449,6 @@ public final class PreviewController {
     public func firstVisibleLine() async -> Double? {
         await waitUntilReady()
         return (try? await callJS("return window.note62.firstVisibleLine()") as? NSNumber)?.doubleValue
-    }
-
-    // MARK: theme
-
-    /// Applies the app theme to the page (CSS variables `--n62-*`) and sets light or dark rendering (by default the
-    /// `color-scheme` the theme CSS names, otherwise the system setting).
-    public func setTheme(_ theme: PreviewTheme, colorScheme: PreviewColorScheme? = nil) {
-        self.theme = theme
-        self.colorScheme = colorScheme ?? theme.colorScheme ?? .system
-        if isReady { applyTheme() }
-    }
-
-    private func applyTheme() {
-        var variables = theme.variables
-        variables["--n62-content-top"] = "\(Int(contentTopInset))px"
-        variables["--n62-font-size"] = "\(Int(fontSize.rounded()))px"
-        let scheme = colorScheme.rawValue
-        Task { [weak self] in
-            _ = try? await self?.callJS(
-                "window.note62.setThemeVariables(variables); window.note62.setTheme(scheme); return true",
-                arguments: ["variables": variables, "scheme": scheme])
-        }
     }
 
     // MARK: JavaScript
