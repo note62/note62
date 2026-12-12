@@ -183,7 +183,7 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
     }
 
     /// The same when the save is older than the memory of the echoes (`echoLifetime`) but the vault still remembers it.
-    @Test func anEditorSaveThatIsNoLongerRememberedAsAnEchoIsStillNotAnEditOfTheApp() throws {
+    @Test func anEditorSaveThatTheEchoFilterNoLongerKnowsIsStillNotAnEditOfTheApp() throws {
         let folder = try TempFolder()
         try folder.write("A.md", "one\ntwo\n")
         let vault = try Vault.open(at: folder.url)
@@ -199,6 +199,9 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         buffer.type("", in: note)
         note.flushNow()
         buffer.type("!", in: note)
+        // The vault still remembers the save (so it could pass for an edit of the app), the echo filter of the editor
+        // (`echoLifetime: 0`) does not.
+        #expect(vault.ownWrites.contains(first, at: "A.md"))
         note.diskDidChange(first)
         #expect(note.conflict?.disk == first)
         #expect(buffer.text == "ONE\ntwo\nthree\n!")
@@ -227,6 +230,54 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         note.diskDidChange(saved)
         #expect(note.conflict?.disk == saved)
         #expect(buffer.text == "ONE\ntwo\nthree\n!?")
+    }
+
+    /// What the app took in by a merge is not "another part of the app" any more: when somebody else writes it again
+    /// after the editor saved on top of it, the unsaved text is asked about, not merged away.
+    @Test func aStateTakenInByAMergeRestoredLaterByAnotherProgramIsAskedAbout() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "l1\nl2\nl3\nl4\nl5\n")
+        let vault = try Vault.open(at: folder.url)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .seconds(60))
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.text = "l1\nl2\nl3?\nl4\nl5\n"
+        buffer.type("", in: note)
+        // Another part of the app writes the first line; it is merged.
+        let theirs = "L1\nl2\nl3\nl4\nl5\n"
+        try vault.replaceNote(theirs, at: "A.md", ifUnchangedFrom: "l1\nl2\nl3\nl4\nl5\n")
+        note.diskDidChange(theirs)
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "L1\nl2\nl3?\nl4\nl5\n")
+        // The editor saves the merged text and the user goes on typing.
+        note.flushNow()
+        let merged = try onDisk(folder, "A.md")
+        #expect(merged == "L1\nl2\nl3?\nl4\nl5\n")
+        buffer.type("z", in: note)
+        // Another program writes the earlier text again.
+        note.diskDidChange(theirs)
+        #expect(note.conflict?.disk == theirs)
+        #expect(buffer.text == "L1\nl2\nl3?\nl4\nl5\nz")
+    }
+
+    @Test func theSameStateReportedAgainRightAfterAMergeIsNoQuestion() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "l1\nl2\nl3\nl4\nl5\n")
+        let vault = try Vault.open(at: folder.url)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .seconds(60))
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.text = "l1\nl2\nl3?\nl4\nl5\n"
+        buffer.type("", in: note)
+        let theirs = "L1\nl2\nl3\nl4\nl5\n"
+        try vault.replaceNote(theirs, at: "A.md", ifUnchangedFrom: "l1\nl2\nl3\nl4\nl5\n")
+        note.diskDidChange(theirs)
+        note.diskDidChange(theirs)
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "L1\nl2\nl3?\nl4\nl5\n")
+        #expect(note.isDirty)
     }
 
     @Test func aChangeOnDiskIsMergedWhenNothingIsUnsaved() throws {

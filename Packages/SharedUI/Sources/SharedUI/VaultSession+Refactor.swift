@@ -33,6 +33,8 @@ public enum RefactorError: Error, Equatable, Sendable {
     case unsavedConflict
     /// Locked notes are not renamed or moved from here.
     case lockedNote
+    /// A note that the change touches is being encrypted: nothing is written until it is done.
+    case noteBeingLocked
     /// What `LinkRefactor` said.
     case refactor(LinkRefactorError)
     case other(String)
@@ -135,7 +137,7 @@ extension VaultSession {
             let touches = pathsBeingLocked.contains {
                 VaultPath.isDescendant($0, of: key) || VaultPath.isDescendant(key, of: $0)
             }
-            if touches { throw RefactorError.lockedNote }
+            if touches { throw RefactorError.noteBeingLocked }
         }
     }
 

@@ -510,6 +510,9 @@ public final class OpenNote {
         if absorbOwnChange(disk) {
             saves.forget(path)
             newestSave = nil
+            // The state that the editor took in is not a write of another part of the app any more: a report of it
+            // again (or a later restore of it by somebody else) must not be merged back behind the user's back.
+            editorSaves.record(disk, at: path)
             return
         }
         // Content the app wrote before this change must not count as its own write again (a restored version).
