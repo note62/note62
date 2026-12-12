@@ -11,3 +11,7 @@ Config
 Tools/gen-vault
 Tools/n62
 Tools/note62-mcp
+.claude
+.github
+**/note62d.toml
+**/*.local.toml
