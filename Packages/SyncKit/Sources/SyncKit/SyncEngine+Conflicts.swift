@@ -43,6 +43,8 @@ public enum ConflictError: Error, Equatable, Sendable {
     case changedMeanwhile(String)
     /// The content of a version is no longer stored.
     case contentMissing(String)
+    /// A conflict of a locked note cannot be resolved with a text the window made (it would be readable).
+    case notForLockedNote(String)
     /// A synchronization or another conflict action is running.
     case busy
 }
@@ -87,6 +89,10 @@ extension SyncEngine {
         try await withConflictState {
             let conflict = try conflict(id)
             guard conflict.isOpen else { throw ConflictError.notOpen(id) }
+            if conflict.isLockConflict == true {
+                try await resolveLockConflict(conflict, with: resolution)
+                return
+            }
             let kind: ConflictResolutionKind
             var result = try await current(conflict.path).map(ContentHash.sha256Hex)
             switch resolution {
@@ -122,6 +128,20 @@ extension SyncEngine {
         try await withConflictState {
             let conflict = try conflict(id)
             guard let kind = conflict.resolution else { throw ConflictError.notResolved(id) }
+            if conflict.isLockConflict == true {
+                // Only the encrypted copy of the edit may have gone to the trash: it comes back, the locked note was
+                // never touched.
+                if try await current(conflict.path) == nil {
+                    _ = try await local.write(
+                        try await content(conflict.localHash), to: conflict.path, expectedHash: nil)
+                }
+                update(id) {
+                    $0.resolution = nil
+                    $0.resolvedAt = nil
+                    $0.resultHash = nil
+                }
+                return
+            }
             if kind != .keepBoth {
                 let now = try await current(conflict.path)
                 guard now.map(ContentHash.sha256Hex) == conflict.resultHash else {
@@ -140,6 +160,36 @@ extension SyncEngine {
                 $0.resolvedAt = nil
                 $0.resultHash = nil
             }
+        }
+    }
+
+    /// The resolutions of a conflict of a locked note never touch the locked note of the other device and never
+    /// write a readable file: "keep mine" and "keep both" leave the encrypted copy of the edit as a note of its own,
+    /// "keep remote" moves that copy to the trash (and the history, encrypted), so the locked note is what remains.
+    private func resolveLockConflict(_ conflict: SyncConflict, with resolution: ConflictResolution) async throws {
+        let kind: ConflictResolutionKind
+        switch resolution {
+        case .keepBoth:
+            kind = .keepBoth
+        case .keepMine:
+            kind = .keepMine
+        case .keepRemote:
+            kind = .keepRemote
+            if let copy = try await current(conflict.path) {
+                try await history.preserve(path: conflict.path, data: copy, reason: .beforeConflictResolution)
+                guard try await current(conflict.path).map(ContentHash.sha256Hex) == ContentHash.sha256Hex(copy) else {
+                    throw ConflictError.changedMeanwhile(conflict.path)
+                }
+                try await local.trash(conflict.path)
+            }
+        case .custom:
+            throw ConflictError.notForLockedNote(conflict.path)
+        }
+        let result = try await current(conflict.path).map(ContentHash.sha256Hex)
+        update(conflict.id) {
+            $0.resolution = kind
+            $0.resolvedAt = clock()
+            $0.resultHash = result
         }
     }
 

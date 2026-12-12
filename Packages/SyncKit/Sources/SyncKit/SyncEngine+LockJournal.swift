@@ -221,9 +221,14 @@ extension SyncEngine {
             }
             try await local.erase(localName(from))
             finishLocalFile(from)
-            localInfos[copy] = try await local.stat(copy)
+            // The readable file is gone for good: what follows must not fail the run.
+            localInfos[copy] = (try? await local.stat(copy)) ?? nil
             order.append(copy)
-            try await registerConflict(edit: (copy, encrypted), locked: locked)
+            do {
+                try await registerConflict(edit: (copy, encrypted), locked: locked)
+            } catch {
+                report.lockJournalFailures.append(.init(path: copy, message: "\(error)"))
+            }
             report.conflicts.append(.init(path: to, copyPath: copy))
             return true
         }
@@ -241,10 +246,11 @@ extension SyncEngine {
         let lockedHash = ContentHash.sha256Hex(locked.data)
         try await storage.saveBaseContent(edit.data, hash: editHash)
         try await storage.saveBaseContent(locked.data, hash: lockedHash)
-        state.conflicts.append(
-            SyncConflict(
-                id: UUID().uuidString.lowercased(), path: edit.path, copyPath: locked.path, baseHash: nil,
-                localHash: editHash, remoteHash: lockedHash, createdAt: clock(), device: options.deviceName))
+        var conflict = SyncConflict(
+            id: UUID().uuidString.lowercased(), path: edit.path, copyPath: locked.path, baseHash: nil,
+            localHash: editHash, remoteHash: lockedHash, createdAt: clock(), device: options.deviceName)
+        conflict.isLockConflict = true
+        state.conflicts.append(conflict)
     }
 
     /// The readable file stays as it is this run: it is neither uploaded nor deleted.

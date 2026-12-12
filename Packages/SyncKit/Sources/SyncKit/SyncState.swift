@@ -79,6 +79,10 @@ public struct SyncConflict: Codable, Sendable, Equatable, Identifiable {
     public var resolvedAt: Double?
     /// Hash of the file at `path` right after the resolution (`nil` when it was removed), used by the undo.
     public var resultHash: String?
+    /// A conflict of a locked note (a remote lock met a local edit): `path` is the encrypted copy of the edit, `copyPath`
+    /// the locked note of the other device, both versions are encrypted. Its resolutions never touch the locked
+    /// note. `nil` in states saved before this existed (an ordinary conflict).
+    public var isLockConflict: Bool?
 
     public var isOpen: Bool { resolution == nil }
 

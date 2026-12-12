@@ -173,6 +173,7 @@ extension ProtectedAttachmentsTests {
         try folder.write("Private/Two.md.n62lock", "N62LOCK 1\nnot a container\n")
         await session.reload()
         _ = try? await session.unlockFolderPermanently("Private")
+        #expect(folder.exists("Private/One.md"), "the readable note of the batch was unlocked")
         #expect(folder.exists("Private/Two.md.n62lock"))
         #expect(folder.exists("Private/attachments/pic.png.n62lock") && !folder.exists("Private/attachments/pic.png"))
         #expect(filesContaining(marker + "a", below: folder.url).isEmpty)

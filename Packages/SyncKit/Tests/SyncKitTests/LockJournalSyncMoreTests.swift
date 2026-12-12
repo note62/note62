@@ -9,8 +9,10 @@ import VaultKit
 extension LockJournalSyncTests {
     @Test func theChangeTokenStaysWhereItIsWhenARecordCannotBeDownloaded() async throws {
         let hooks = AdapterHooks()
+        let refusal = RefusalSwitch()
         let refusing = JournalReadRefusingAdapter(
-            base: InMemorySyncAdapter(server: server, capabilities: [.conditionalWrite, .changeToken], hooks: hooks))
+            base: InMemorySyncAdapter(server: server, capabilities: [.conditionalWrite, .changeToken], hooks: hooks),
+            refusal: refusal)
         let mac = TestDevice("Mac", clock: clock, adapter: refusing, hooks: hooks, lock: support("mac"))
         await mac.local.put("a.md", "one\n")
         try await mac.sync()
@@ -26,6 +28,79 @@ extension LockJournalSyncTests {
         #expect(report.failed.isEmpty && !report.lockJournalFailures.isEmpty)
         let after = await mac.storage.state?.remoteToken
         #expect(after == before, "the record would not be listed again")
+
+        // The download works again: the record arrives and the token moves.
+        refusal.refuses = false
+        let later = try await mac.sync()
+        #expect(later.lockJournalFailures.isEmpty)
+        let record = await mac.local.data(entry.path)
+        #expect(record != nil)
+        let moved = await mac.storage.state?.remoteToken
+        #expect(moved != before)
+    }
+
+    /// A conflict of a locked note: the Mac edited `Secret.md`, the phone locked it.
+    private func lockConflict() async throws -> (mac: TestDevice, id: String, copy: String) {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+        await mac.edit("Secret.md", "edited on the Mac\n")
+        let report = try await mac.sync()
+        let copy = try #require(report.conflicts.first?.copyPath)
+        let open = try await mac.engine.conflicts()
+        #expect(open.count == 1 && open.first?.isLockConflict == true)
+        return (mac, try #require(open.first).id, copy)
+    }
+
+    /// Nothing readable is on the Mac, whatever the choice was.
+    private func expectNoReadableFile(_ mac: TestDevice) async {
+        for (path, item) in await mac.local.files {
+            #expect(String(data: item.data, encoding: .utf8)?.contains("edited on the Mac") != true, "\(path)")
+        }
+        #expect(await mac.local.text("Secret.md") == nil)
+    }
+
+    @Test func keepingMineLeavesTheEditAsAnEncryptedNoteAndTheLockedNoteWhereItIs() async throws {
+        let (mac, id, copy) = try await lockConflict()
+        try await mac.engine.resolve(id, with: .keepMine)
+        #expect(await mac.local.data("Secret.md.n62lock") == cipher)
+        let edit = await mac.local.data(copy)
+        #expect(edit != nil)
+        let trashed = await mac.local.trashed
+        #expect(trashed.isEmpty)
+        await expectNoReadableFile(mac)
+    }
+
+    @Test func keepingTheRemoteMovesOnlyTheCopyOfTheEditToTheTrashAndCanBeUndone() async throws {
+        let (mac, id, copy) = try await lockConflict()
+        try await mac.engine.resolve(id, with: .keepRemote)
+        #expect(await mac.local.data("Secret.md.n62lock") == cipher, "the locked note stays where it is")
+        #expect(await mac.local.data(copy) == nil)
+        let trashed = await mac.local.trashed
+        #expect(trashed.map(\.path) == [copy])
+        #expect(trashed.first?.data == encrypted("edited on the Mac\n"), "the trash holds the encrypted edit only")
+        await expectNoReadableFile(mac)
+        // Undone: the edit is back, the locked note was never touched.
+        try await mac.engine.undoResolution(of: id)
+        #expect(await mac.local.data(copy) == encrypted("edited on the Mac\n"))
+        #expect(await mac.local.data("Secret.md.n62lock") == cipher)
+    }
+
+    @Test func keepingBothChangesNothingAndACustomTextIsRefused() async throws {
+        let (mac, id, copy) = try await lockConflict()
+        await #expect(throws: ConflictError.notForLockedNote(copy)) {
+            try await mac.engine.resolve(id, with: .custom(Data("readable".utf8)))
+        }
+        try await mac.engine.resolve(id, with: .keepBoth)
+        #expect(await mac.local.data("Secret.md.n62lock") == cipher)
+        #expect(await mac.local.data(copy) == encrypted("edited on the Mac\n"))
+        let trashed = await mac.local.trashed
+        #expect(trashed.isEmpty)
+        await expectNoReadableFile(mac)
     }
 
     @Test func anEditMadeWhileTheOtherDeviceIsStillLockingIsNeverUploadedReadable() async throws {
@@ -104,16 +179,29 @@ private struct TwinRefusingAdapter: SyncAdapter {
     }
 }
 
+/// Lets a test turn the refusal of the journal records on and off.
+final class RefusalSwitch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var on = true
+    var refuses: Bool {
+        get { lock.withLock { on } }
+        set { lock.withLock { on = newValue } }
+    }
+}
+
 /// A server that refuses to hand out the journal records (a per-file error, not one of the run).
 private struct JournalReadRefusingAdapter: SyncAdapter {
     let base: InMemorySyncAdapter
+    let refusal: RefusalSwitch
     var identifier: String { base.identifier }
     var capabilities: SyncCapabilities { base.capabilities }
 
     func list(since token: String?) async throws -> RemoteListing { try await base.list(since: token) }
     func stat(_ path: String) async throws -> RemoteFileInfo? { try await base.stat(path) }
     func read(_ path: String) async throws -> RemoteFile {
-        if path.hasPrefix(".note62/lock-journal/") && !path.contains("/acks/") { throw SyncAdapterError.rejected(path) }
+        if refusal.refuses && path.hasPrefix(".note62/lock-journal/") && !path.contains("/acks/") {
+            throw SyncAdapterError.rejected(path)
+        }
         return try await base.read(path)
     }
     func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {

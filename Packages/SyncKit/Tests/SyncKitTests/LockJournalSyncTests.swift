@@ -68,7 +68,7 @@ import VaultKit
     }
 
     /// What the locking device does: encrypts in place and writes the journal record first.
-    private func lock(_ phone: TestDevice, _ path: String, as writer: String) async throws {
+    func lock(_ phone: TestDevice, _ path: String, as writer: String) async throws {
         let entry = try record(path, path + ".n62lock", by: writer)
         await phone.local.put(entry.path, entry.data)
         clock.advance(by: 10)

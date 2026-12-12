@@ -302,9 +302,11 @@ public final class ConflictsModel {
     }
 
     private func row(_ conflict: SyncConflict) -> ConflictRow {
-        ConflictRow(
+        // The row of a conflict of a locked note names the note, not the copy of the edit.
+        let shown = conflict.isLockConflict == true ? conflict.copyPath : conflict.path
+        return ConflictRow(
             id: conflict.id, path: conflict.path, copyPath: conflict.copyPath,
-            name: VaultPath.name(of: conflict.path), folder: VaultPath.parent(of: conflict.path),
+            name: VaultPath.name(of: shown), folder: VaultPath.parent(of: shown),
             device: conflict.device, createdAt: Date(timeIntervalSince1970: conflict.createdAt),
             isLocked: environment.isLocked(conflict.path) || environment.isLocked(conflict.copyPath),
             resolution: conflict.resolution, resolvedAt: conflict.resolvedAt.map { Date(timeIntervalSince1970: $0) })
@@ -548,6 +550,7 @@ public final class ConflictsModel {
             case .notOpen, .notFound, .notResolved: return .alreadyResolved
             case .changedMeanwhile(let path): return .changedMeanwhile(path)
             case .contentMissing: return .contentMissing
+            case .notForLockedNote: return .other("This choice is not available for a protected note.")
             }
         default:
             return .other((error as NSError).localizedDescription)
