@@ -16,7 +16,7 @@ private let benchmarkEnabled = ProcessInfo.processInfo.environment["PREVIEWKIT_B
 /// is not included). Runs only with `PREVIEWKIT_BENCH=1` (iOS Simulator: `TEST_RUNNER_PREVIEWKIT_BENCH=1`) and prints
 /// one `BENCH:{json}` line per measurement; the numbers of docs/04 and the PR come from it.
 @MainActor
-@Suite(.serialized) struct PreviewBenchmark {
+@Suite(.serialized, .timeLimit(.minutes(3))) struct PreviewBenchmark {
     // MARK: documents
 
     /// 1 MB of ordinary prose (the shape of the prototype benchmark, docs/adr/0002-nahled.md).
