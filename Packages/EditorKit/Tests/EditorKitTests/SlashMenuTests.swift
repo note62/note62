@@ -90,11 +90,34 @@ private func ids(_ query: String, lineStart: Bool = true, templates: [SlashTempl
         #expect(!ids("", templates: []).contains { $0.hasPrefix("template:") })
     }
 
-    @Test func titleFollowsTheLanguage() throws {
+    /// The strings of one language folder of the resources (what the bundle picks for that language).
+    private func bundle(_ language: String) throws -> Bundle {
+        let path = try #require(Bundle.module.path(forResource: language, ofType: "lproj"))
+        return try #require(Bundle(path: path))
+    }
+
+    @Test func titleComesFromTheLocalizationResources() throws {
         let badge = try #require(SlashMenu.items.first { $0.id == "badge" })
-        #expect(badge.title(languages: ["cs-CZ"]) == "Štítek")
-        #expect(badge.title(languages: ["en-US"]) == "Badge")
-        #expect(badge.title(languages: ["de"]) == "Badge")
+        #expect(badge.title(bundle: try bundle("cs")) == "Štítek")
+        #expect(badge.title(bundle: try bundle("en")) == "Badge")
+    }
+
+    @Test func everyCommandHasATitleInBothLanguages() throws {
+        let cs = try bundle("cs")
+        let en = try bundle("en")
+        for item in SlashMenu.items {
+            #expect(item.title(bundle: cs) == item.czech, "\(item.id)")
+            #expect(item.title(bundle: en) == item.english, "\(item.id)")
+        }
+    }
+
+    @Test func aTemplateTitleIsALocalizedFormat() throws {
+        let item = try #require(
+            SlashMenu.items(
+                matching: "", isLineStart: true, templates: [SlashTemplate(name: "Schůzka", path: "T/S.md")]
+            ).last)
+        #expect(item.title(bundle: try bundle("cs")) == "Šablona: Schůzka")
+        #expect(item.title(bundle: try bundle("en")) == "Template: Schůzka")
     }
 }
 

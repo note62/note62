@@ -42,10 +42,32 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
     public let symbol: String
     public let followUp: FollowUp
 
-    /// The name for the first of `languages` (BCP 47 tags) the menu is translated into, otherwise English.
-    public func title(languages: [String] = Locale.preferredLanguages) -> String {
-        let first = languages.first.map { String($0.split(separator: "-").first ?? "").lowercased() }
-        return first == "cs" ? czech : english
+    /// The name of a template, for the command that inserts it.
+    public let templateName: String?
+
+    public init(
+        id: String, english: String, czech: String, keywords: [String], isBlock: Bool, symbol: String,
+        followUp: FollowUp, templateName: String? = nil
+    ) {
+        self.id = id
+        self.english = english
+        self.czech = czech
+        self.keywords = keywords
+        self.isBlock = isBlock
+        self.symbol = symbol
+        self.followUp = followUp
+        self.templateName = templateName
+    }
+
+    /// The name shown in the menu, from the localization resources (the language is negotiated by the bundle, so
+    /// the first preferred language the app has wins, not just the first preferred one); English when missing.
+    /// `bundle` is the one the strings are read from (a language folder of the resources, in tests).
+    public func title(bundle: Bundle = .module) -> String {
+        if let templateName {
+            let format = bundle.localizedString(forKey: "slash.template", value: "Template: %@", table: nil)
+            return String(format: format, templateName)
+        }
+        return bundle.localizedString(forKey: "slash." + id, value: english, table: nil)
     }
 }
 
@@ -154,7 +176,7 @@ public enum SlashMenu {
                 SlashItem(
                     id: "template:" + template.path, english: "Template: " + template.name,
                     czech: "Šablona: " + template.name, keywords: ["template", "sablona"], isBlock: true,
-                    symbol: "doc.badge.plus", followUp: .none)
+                    symbol: "doc.badge.plus", followUp: .none, templateName: template.name)
             }
         }
         guard !needle.isEmpty else { return Array(pool.prefix(limit)) }
