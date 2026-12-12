@@ -69,10 +69,13 @@ Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, lo
 | `get_backlinks` | kdo odkazuje na poznámku |
 | `list_tasks` | úkoly podle pohledu (`view`: today, overdue, upcoming, in-progress, no-date, tag, done; filtry `folder`, `tag`, `priority`, `include`) |
 | `list_tags` | tagy vaultu s počty poznámek |
-| `update_task` | změna stavu/termínu úkolu (přes schválení) |
-| `create_note` | nová poznámka ze šablony (přes schválení) |
+| `create_note` | nová poznámka (`path`, `content` nebo `template`) |
+| `append_to_note` | připojení textu na konec poznámky nebo do sekce |
+| `edit_note` | nahrazení přesného úseku textu |
+| `add_task` / `update_task` | nový úkol, změna stavu/termínu/priority úkolu |
+| `move_note` | přesun / přejmenování s úpravou odkazů |
 
-Čtecí nástroje (první šest) jsou hotové v `MCPKit` (F6-3), zápisové přijdou později. Společná pravidla:
+Čtecí nástroje (první šest) jsou hotové v `MCPKit` (F6-3), zápisové (`noteWriteTools`, F6-4) jsou v `MCPKit` také a používá je zatím `note62d`: píšou rovnou (historie verzí, auditní log, volitelně jen návrhy do `Inbox/`, viz [13](13-headless.md)); v aplikaci se zápisy agentů schvalují v panelu. Společná pravidla:
 
 - **Protokol:** verze 2026-07-28 (bezstavová, `server/discover`, verze a schopnosti v `_meta` každého požadavku) a zároveň starší 2025-11-25 a 2025-06-18 s `initialize` / `notifications/initialized`. Server rozliší éru podle požadavku.
 - **Stránkování a limity:** `limit` a `cursor` (`nextCursor` ve výsledku); výsledek nad 256 KiB se nahradí chybou s výzvou zúžit dotaz; řádek vstupu nad 1 MiB se odmítne.
