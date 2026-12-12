@@ -1,0 +1,175 @@
+import Foundation
+import SyncKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// A socket of the notifier the test drives.
+private final class FakeSocket: ChangeSocket, @unchecked Sendable {
+    private let lock = NSLock()
+    private let stream: AsyncThrowingStream<String, any Error>
+    private let continuation: AsyncThrowingStream<String, any Error>.Continuation
+    private var iterator: AsyncThrowingStream<String, any Error>.AsyncIterator
+    private var closed = false
+
+    init() {
+        (stream, continuation) = AsyncThrowingStream<String, any Error>.makeStream()
+        iterator = stream.makeAsyncIterator()
+    }
+
+    var isClosed: Bool { lock.withLock { closed } }
+    func changed() { continuation.yield(#"{"event":"changed","cursor":"e:2"}"#) }
+    func hello() { continuation.yield(#"{"event":"hello","cursor":"e:1"}"#) }
+    func cut() { continuation.finish(throwing: SyncAdapterError.network("cut")) }
+
+    func receive() async throws -> String {
+        var local = lock.withLock { iterator }
+        defer { lock.withLock { iterator = local } }
+        guard let text = try await local.next() else { throw SyncAdapterError.network("closed") }
+        return text
+    }
+
+    func ping() async throws {}
+
+    func close() {
+        lock.withLock { closed = true }
+        continuation.finish()
+    }
+}
+
+/// Gives a new socket for every connection and remembers them.
+private final class FakeConnector: ChangeSocketConnector, @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: [FakeSocket] = []
+
+    var sockets: [FakeSocket] { lock.withLock { all } }
+
+    func connect(_ endpoint: NotificationEndpoint) async throws -> any ChangeSocket {
+        let socket = FakeSocket()
+        socket.hello()
+        lock.withLock { all.append(socket) }
+        return socket
+    }
+}
+
+private let notifySchedule = SyncSchedule(
+    debounce: .milliseconds(60), maxDebounce: .milliseconds(300), interval: .seconds(300),
+    backoffBase: .seconds(300), backoffMax: .seconds(300), notifyDelay: .milliseconds(20))
+
+@MainActor
+private struct Notified {
+    let rig: Rig
+    let connector = FakeConnector()
+    let service: SyncService
+
+    init(enabled: Bool = true) async throws {
+        rig = try await Rig(enabled: enabled)
+        var backend = rig.backend
+        var options = ChangeNotifier.Options()
+        options.backoffBase = 0.01
+        options.backoffMax = 0.05
+        options.pollInterval = 3600
+        let connector = connector
+        backend.notifier = ChangeNotifier(
+            endpoint: { NotificationEndpoint(url: URL(string: "wss://example.test/dav/.note62d/notify")!) },
+            connector: connector, options: options)
+        service = SyncService(
+            vault: rig.vault,
+            services: SyncServices(
+                accounts: rig.stores, credentials: rig.stores, backend: backend, schedule: notifySchedule))
+    }
+
+    func exists(_ path: String) -> Bool {
+        FileManager.default.fileExists(atPath: rig.folder.url.appendingPathComponent(path).path)
+    }
+}
+
+@MainActor
+@Suite struct SyncNotificationTests {
+    @Test func aNotificationStartsARunWithoutWaitingForTheInterval() async throws {
+        let setup = try await Notified()
+        setup.service.start()
+        #expect(await eventually { setup.service.indicator == .synced })
+        #expect(await eventually { !setup.connector.sockets.isEmpty })
+        let runs = setup.service.runCount
+        _ = await setup.rig.backend.server.put("Z druhého zařízení.md", "# Nové\n")
+        setup.connector.sockets[0].changed()
+        #expect(await eventually { setup.exists("Z druhého zařízení.md") })
+        #expect(setup.service.runCount == runs + 1)
+        // The periodic run is five minutes away: only the notification can have started this one.
+        #expect(await eventually { setup.service.nextRun.map { $0.timeIntervalSinceNow > 100 } == true })
+        setup.service.stop()
+    }
+
+    @Test func aBurstOfNotificationsIsOneRun() async throws {
+        let setup = try await Notified()
+        setup.service.start()
+        #expect(await eventually { setup.service.indicator == .synced })
+        #expect(await eventually { !setup.connector.sockets.isEmpty })
+        let runs = setup.service.runCount
+        for _ in 0..<5 { setup.connector.sockets[0].changed() }
+        #expect(await eventually { setup.service.runCount > runs })
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(setup.service.runCount == runs + 1)
+        setup.service.stop()
+    }
+
+    @Test func aConnectionThatCameBackStartsARunEvenWhileTheServiceBacksOff() async throws {
+        let setup = try await Notified()
+        setup.rig.backend.adapterHooks.setFault { operation, _ in operation == "list" ? .networkBefore : nil }
+        setup.service.start()
+        #expect(await eventually { setup.service.indicator == .error })
+        #expect(await eventually { !setup.connector.sockets.isEmpty })
+        // The backoff is five minutes; the network is back, which the new connection says.
+        setup.rig.backend.adapterHooks.setFault(nil)
+        setup.connector.sockets[0].cut()
+        #expect(await eventually { setup.service.indicator == .synced })
+        #expect(setup.connector.sockets.count >= 2)
+        setup.service.stop()
+    }
+
+    @Test func aNotificationDoesNotRunWhileTheUserHasToActFirst() async throws {
+        let setup = try await Notified()
+        try await setup.rig.stores.removeSecret(for: setup.rig.vault.id)
+        setup.service.start()
+        #expect(await eventually { setup.service.failure?.kind == .unauthorized })
+        #expect(await eventually { !setup.connector.sockets.isEmpty })
+        let runs = setup.service.runCount
+        setup.connector.sockets[0].changed()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(setup.service.runCount == runs)
+        setup.service.stop()
+    }
+
+    @Test func stoppingTheServiceClosesTheConnection() async throws {
+        let setup = try await Notified()
+        setup.service.start()
+        #expect(await eventually { !setup.connector.sockets.isEmpty })
+        setup.service.stop()
+        #expect(await eventually { setup.connector.sockets.allSatisfy(\.isClosed) })
+    }
+
+    @Test func aVaultWithoutSynchronizationOpensNoConnection() async throws {
+        let setup = try await Notified(enabled: false)
+        setup.service.start()
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(setup.connector.sockets.isEmpty)
+        setup.service.stop()
+    }
+
+    @Test func aNewAccountOpensTheConnectionAgain() async throws {
+        let setup = try await Notified()
+        setup.service.start()
+        #expect(await eventually { setup.service.indicator == .synced })
+        #expect(await eventually { setup.connector.sockets.count == 1 })
+        var changed = setup.service.account
+        changed.webDAVURL = "https://example.test/other/"
+        changed = try await setup.rig.backend.probe(changed, secret: testSecret)
+        changed.isEnabled = true
+        try await setup.service.save(changed, secret: nil)
+        #expect(await eventually { setup.connector.sockets.count == 2 })
+        #expect(setup.connector.sockets[0].isClosed)
+        setup.service.stop()
+    }
+}

@@ -15,11 +15,16 @@ public struct SyncSchedule: Sendable, Equatable {
     /// The first pause after a failure; it doubles with every failure in a row up to ``backoffMax``.
     public var backoffBase: Duration
     public var backoffMax: Duration
+    /// The pause between a notification of the server ("something changed") and the run it starts: what the server
+    /// changes in a burst is fetched by one run.
+    public var notifyDelay: Duration
 
     public init(
         debounce: Duration = .seconds(3), maxDebounce: Duration = .seconds(30), interval: Duration = .seconds(300),
-        backoffBase: Duration = .seconds(30), backoffMax: Duration = .seconds(900)
+        backoffBase: Duration = .seconds(30), backoffMax: Duration = .seconds(900),
+        notifyDelay: Duration = .milliseconds(500)
     ) {
+        self.notifyDelay = notifyDelay
         self.debounce = debounce
         self.maxDebounce = maxDebounce
         self.interval = interval
@@ -97,6 +102,8 @@ public final class SyncService {
     @ObservationIgnored private var engineAllowsMassDeletion = false
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var runTask: Task<Void, Never>?
+    /// Listens to the notifications of the server and starts a run when it says something changed.
+    @ObservationIgnored private var notifierTask: Task<Void, Never>?
     /// Changes the service was told about while a run was going on: another run follows it.
     @ObservationIgnored private var rerunRequested = false
     /// When the first change that no run has taken yet arrived (for ``SyncSchedule/maxDebounce``).
@@ -192,6 +199,7 @@ public final class SyncService {
         guard !started else { return }
         started = true
         if account.isEnabled { startRun() }
+        startNotifier()
     }
 
     /// Stops everything: a run in progress is cancelled (it leaves the state consistent, the next one continues),
@@ -203,6 +211,8 @@ public final class SyncService {
         timer = nil
         runTask?.cancel()
         runTask = nil
+        notifierTask?.cancel()
+        notifierTask = nil
         engine = nil
         isRunning = false
         rerunRequested = false
@@ -246,6 +256,40 @@ public final class SyncService {
         }
         startRun(allowMassDeletion: allowMassDeletion)
         await runTask?.value
+    }
+
+    /// The server says something changed (or the connection to it is back after an outage): a run follows after a
+    /// short pause, also while the service backs off after a failure that can pass by itself (the server is
+    /// reachable, or the retry would only come later). A notification carries no data: the run finds out what
+    /// changed the usual way.
+    func remoteDidChange() {
+        guard started, account.isEnabled, failure?.retriesAutomatically ?? true else { return }
+        if isRunning {
+            rerunRequested = true
+            return
+        }
+        arm(after: schedule.notifyDelay)
+    }
+
+    /// Opens the connection for the notifications of the server (when it offers them) for as long as this account
+    /// lives. A new account or new secrets start it again.
+    private func startNotifier() {
+        notifierTask?.cancel()
+        notifierTask = nil
+        guard started, account.isEnabled, account.isTested, reconfiguring == 0 else { return }
+        let current = generation
+        let account = account
+        let vault = vault
+        let backend = backend
+        notifierTask = Task { [weak self] in
+            guard let notifier = try? await backend.makeNotifier(account: account, vault: vault),
+                !Task.isCancelled
+            else { return }
+            for await _ in notifier.events() {
+                guard let self, current == self.generation, !Task.isCancelled else { return }
+                self.remoteDidChange()
+            }
+        }
     }
 
     private static func isSynchronized(_ change: VaultChange) -> Bool {
@@ -375,7 +419,9 @@ public final class SyncService {
 
     /// Tests the connection of `draft` with the capability probe (it needs about 15 requests and a second or two).
     /// Nothing is stored. Without `secret` the one in the Keychain is used.
-    public func testConnection(_ draft: SyncAccount, secret: SyncSecret?) async throws -> SyncAccount {
+    public func testConnection(
+        _ draft: SyncAccount, secret: SyncSecret?, headerValues: [String: String] = [:]
+    ) async throws -> SyncAccount {
         let used: SyncSecret
         if let secret {
             used = secret
@@ -391,7 +437,31 @@ public final class SyncService {
                 throw Self.keychain(error)
             }
         }
-        return try await backend.probe(draft, secret: used)
+        let stored: [String: String]
+        do { stored = try await credentials.headerValues(for: vault.id) } catch { throw Self.keychain(error) }
+        let headers = try Self.effectiveHeaders(of: draft, typed: headerValues, stored: stored)
+        return try await backend.probe(draft, secret: used, headers: headers)
+    }
+
+    /// The values of the headers of `account`: what was typed, else what is stored. A name without a value, a name
+    /// that is not allowed and a value that is not valid are errors (the names only, never a value).
+    static func effectiveHeaders(
+        of account: SyncAccount, typed: [String: String], stored: [String: String]
+    ) throws -> [String: String] {
+        do { try CustomHeaders.validate(names: account.customHeaderNames) } catch let problem as CustomHeaders.Problem {
+            throw SyncSetupError.header(problem)
+        }
+        var result: [String: String] = [:]
+        for name in account.customHeaderNames {
+            let typedValue = typed[name].flatMap { $0.isEmpty ? nil : $0 }
+            do { try CustomHeaders.validate(name: name, value: typedValue ?? stored[name] ?? "") } catch let problem
+                as CustomHeaders.Problem
+            {
+                throw SyncSetupError.header(problem)
+            }
+            result[name] = typedValue ?? stored[name]
+        }
+        return result
     }
 
     /// What is in the Keychain for this vault: the kind of the account and the user name or access key ID (never
@@ -407,7 +477,7 @@ public final class SyncService {
     /// Stores the account and, when given, the secrets. A changed connection drops the test result and turns the
     /// synchronization off: it has to be tested again before it runs. When the account cannot be written, the
     /// secrets that were replaced for it are put back.
-    public func save(_ new: SyncAccount, secret: SyncSecret?) async throws {
+    public func save(_ new: SyncAccount, secret: SyncSecret?, headerValues: [String: String] = [:]) async throws {
         try await exclusive {
             var updated = new
             // Without the result of a test of this connection the synchronization cannot run.
@@ -418,6 +488,11 @@ public final class SyncService {
             defer { resume() }
             let previous: SyncSecret?
             do { previous = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
+            let previousHeaders: [String: String]
+            do { previousHeaders = try await credentials.headerValues(for: vault.id) } catch {
+                throw Self.keychain(error)
+            }
+            let headers = try Self.effectiveHeaders(of: updated, typed: headerValues, stored: previousHeaders)
             if updated.isEnabled {
                 guard let effective = secret ?? previous, effective.kind == updated.kind else {
                     throw SyncSetupError.missingCredentials
@@ -426,10 +501,17 @@ public final class SyncService {
             if let secret {
                 do { try await credentials.setSecret(secret, for: vault.id) } catch { throw Self.keychain(error) }
             }
+            if headers != previousHeaders {
+                do { try await credentials.setHeaderValues(headers, for: vault.id) } catch {
+                    if secret != nil { await restore(previous) }
+                    throw Self.keychain(error)
+                }
+            }
             do {
                 try accounts.save(updated, vault: vault.id)
             } catch {
                 if secret != nil { await restore(previous) }
+                if headers != previousHeaders { await restoreHeaders(previousHeaders) }
                 throw error
             }
             if secret != nil { secretsUntrusted = false }
@@ -448,6 +530,15 @@ public final class SyncService {
             } else {
                 try await credentials.removeSecret(for: vault.id)
             }
+        } catch {
+            secretsUntrusted = true
+            failure = SyncFailure(kind: .other, detail: "secrets")
+        }
+    }
+
+    private func restoreHeaders(_ previous: [String: String]) async {
+        do {
+            try await credentials.setHeaderValues(previous, for: vault.id)
         } catch {
             secretsUntrusted = true
             failure = SyncFailure(kind: .other, detail: "secrets")
@@ -477,6 +568,15 @@ public final class SyncService {
             defer { resume() }
             if account.isEnabled { try applyEnabled(false) }
             do { try await credentials.removeSecret(for: vault.id) } catch { throw Self.keychain(error) }
+            // The values of the extra headers are secrets as well, and a name without a value is of no use.
+            do { try await credentials.setHeaderValues([:], for: vault.id) } catch { throw Self.keychain(error) }
+            if !account.customHeaderNames.isEmpty {
+                var updated = account
+                updated.customHeaderNames = []
+                updated.forgetProbe()
+                try accounts.save(updated, vault: vault.id)
+                account = updated
+            }
         }
     }
 
@@ -517,7 +617,10 @@ public final class SyncService {
     /// The account and the secrets are settled: the run that belongs to them starts (when it is on).
     private func resume() {
         reconfiguring -= 1
-        if started { startRun() }
+        if started {
+            startRun()
+            startNotifier()
+        }
     }
 
     private func resetAfterAccountChange() {
@@ -526,6 +629,8 @@ public final class SyncService {
         timer = nil
         runTask?.cancel()
         runTask = nil
+        notifierTask?.cancel()
+        notifierTask = nil
         engine = nil
         isRunning = false
         rerunRequested = false
