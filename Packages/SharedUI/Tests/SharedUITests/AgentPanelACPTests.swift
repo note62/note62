@@ -443,6 +443,24 @@ import VaultKit
         #expect(setup.settings.settings.defaultAgentID == nil)
     }
 
+    @Test func theAPIChosenInsteadOfTheDeviceModelSurvivesTheNextSettingsCheck() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        setup.settings.setProvider(.appleOnDevice)
+        let panel = AgentPanelModel(
+            session: setup.session, settings: setup.settings, acpLauncher: setup.agent.launcher, isSandboxed: false,
+            mcpServers: { _ in [] })
+        defer { panel.shutdown() }
+        panel.selectBackend(.api)
+        #expect(panel.backend == .api)
+        let chosen = panel.provider
+        #expect(chosen != .appleOnDevice)
+        // The settings are checked again when a message is sent.
+        panel.applySettings()
+        #expect(panel.backend == .api)
+        #expect(panel.provider == chosen)
+    }
+
     @Test func changingTheExcludedFoldersStartsANewConversationWithTheAgent() async throws {
         let setup = try await setup([[.text("One.")]])
         defer { finish(setup) }
