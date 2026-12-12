@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import IndexKit
 import MCPKit
 import Testing
 import VaultKit
@@ -308,6 +309,30 @@ private typealias JSONValue = MCPKit.JSONValue
         let list = try await rawPost(
             model, ["jsonrpc": "2.0", "id": 2, "method": "tools/list"], token: token, session: id)
         #expect(list.status == 200, "the client lost its session")
+        session.stop()
+    }
+
+    @Test func theServerFollowsTheSearchByMeaningBeingSwitchedOff() async throws {
+        let folder = try TempFolder()
+        try folder.write("Bike.md", "# Bike\n\nReplace the chain and the brakes.\n")
+        let session = try await makeIndexedSession(folder)
+        let embedder = SearchTopicEmbedder()
+        let index = try #require(session.index)
+        try await IndexEnricher(vault: session.vault, index: index, embedder: embedder, extractor: nil).run()
+        session.enrichment = .system
+        session.embedder = embedder
+        let model = try makeModel()
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let token = try #require(model.token)
+        model.attach(session: session, owner: NSObject())
+        let query: [String: JSONValue] = ["query": "bicycle repair", "mode": "semantic"]
+        #expect(try await call(model, "search_notes", query, token: token)?["isError"] == false)
+
+        // Switched off: the running server drops the model at once, with no restart of the window.
+        session.setEnrichment(.none)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try await call(model, "search_notes", query, token: token)?["isError"] == true)
         session.stop()
     }
 

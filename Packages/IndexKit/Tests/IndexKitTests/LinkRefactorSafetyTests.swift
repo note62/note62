@@ -392,7 +392,8 @@ struct LinkRefactorSafetyTests {
         let note = try #require(try await fx.index.note(atPath: name))
         let links = try await fx.index.backlinks(to: note.id)
         // The Markdown links always point to the renamed note; the wikilink only when the name can be written in one.
-        #expect(links.map(\.link.kind).filter { $0 == .markdown }.count == 2, "\(name)")
+        let markdownLinks = links.filter { $0.link.kind == .markdown }
+        #expect(markdownLinks.count == 2, "\(name)")
         #expect(links.map(\.link.target).allSatisfy { $0 == name || $0 == "Old" || $0 + ".md" == name }, "\(name)")
         let text = try fx.text("Other.md")
         #expect(
