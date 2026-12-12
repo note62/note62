@@ -19,7 +19,7 @@ extension ViewBlockTexts {
     }
 
     /// The explanation of an error of a `view` block, localized (the position is added by the session).
-    private static func definitionErrorText(_ kind: ViewDefinitionError.Kind) -> String {
+    static func definitionErrorText(_ kind: ViewDefinitionError.Kind) -> String {
         switch kind {
         case .malformedLine: String(localized: "expected `key: value`")
         case .unknownKey(let key): String(localized: "unknown key `\(key)`")

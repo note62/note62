@@ -7,8 +7,11 @@
  */
 export function markOverdue(root, today, time = "", labels = null) {
   for (const el of root.querySelectorAll(".chip-date")) {
+    // A chip without a date of its own (it is only text) is left as it is.
+    if (!el.dataset.date) continue;
     if (labels) el.textContent = dueText(el.dataset.date, el.dataset.time, today, labels);
-    const task = el.closest("li.task");
+    // The task is a list item of a note or a card of a board (`div.view-card`).
+    const task = el.closest("li.task, .view-card");
     const closed = task ? task.classList.contains("task-done") || task.classList.contains("task-cancelled") : false;
     const date = el.dataset.date;
     const late = date < today || (date === today && !!time && !!el.dataset.time && el.dataset.time <= time);

@@ -87,7 +87,7 @@ extension EditorCommands {
     /// lines separate them), or `nil` when the item is the first one of its parent.
     private static func previousSibling(before first: Int, base: LineShape, shapes: [LineShape]) -> Int? {
         func isChild(_ index: Int) -> Bool {
-            !shapes[index].isBlank && shapes[index].quoteDepth == base.quoteDepth && shapes[index].indent > base.indent
+            shapes[index].isDescendant(of: base)
         }
         var previous = first - 1
         var passedChild = false
@@ -124,8 +124,7 @@ extension EditorCommands {
         /// The line is in the same quote as `shape` and indented deeper (a sub-item or its text).
         func isChild(_ index: Int, of shape: LineShape) -> Bool {
             guard index < lines.count else { return false }
-            return !shapes[index].isBlank && shapes[index].quoteDepth == shape.quoteDepth
-                && shapes[index].indent > shape.indent
+            return shapes[index].isDescendant(of: shape)
         }
         func extendChildren(_ block: Block) -> Block {
             guard ListLine.parse(texts[block.last]) != nil else { return block }
@@ -288,12 +287,16 @@ enum TableNavigation {
             return select(current.cells[index + 1], of: current, at: parts.content.location)
         }
         if !forward, index > 0 { return select(current.cells[index - 1], of: current, at: parts.content.location) }
-        // Another row: the next or the previous one, never the delimiter row.
+        // Another row: the next or the previous one, never the delimiter row. A line outside the quote of the table
+        // is no row of it, whatever it contains.
+        let depth = lineShape(of: text.substring(with: parts.content)).quoteDepth
         var probe = forward ? parts.full.location + parts.full.length : parts.full.location - 1
         while probe >= 0, probe < text.length {
             let rowParts = text.lineParts(at: probe)
             let neighbor = row(text, rowParts.content)
-            if neighbor.cells.isEmpty { break }
+            if neighbor.cells.isEmpty || lineShape(of: text.substring(with: rowParts.content)).quoteDepth != depth {
+                break
+            }
             if isDelimiterRow(neighbor.units) {
                 probe = forward ? rowParts.full.location + rowParts.full.length : rowParts.full.location - 1
                 continue

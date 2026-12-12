@@ -13,7 +13,7 @@ Chyby #223 a #224 jsou opravené a jejich testy procházejí bez `withKnownIssue
 | #223 | **Opraveno.** Uložení z editoru bylo nepodmíněné (`Vault.writeNote`) a cizí změnu, kterou sledování souborů ještě nehlásilo (okno FSEvents ~0,1 s), tiše přepsalo. Teď se soubor ověří v okamžiku nahrazení (`Vault.writeNote(_:to:ifUnchangedFrom:)`, 01, 03) a při neshodě vznikne konflikt. | nižší až střední | `ExternalChangeScenarioTests.aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange`, `ConditionalSaveTests` |
 | #224 | **Opraveno.** Akce z notifikace četla poznámku přes `readNote` (zahodí BOM) a zapisovala ji celou nepodmíněně. Teď čte bajty včetně BOM (`Vault.readNoteKeepingBOM`), změní jen řádek úkolu a zapíše podmíněně (`replaceNote(_:at:ifUnchangedFrom:)`); změněnou poznámku načte a zkusí znovu (nejvýš 4×), jinak ohlásí chybu a nic nepřepíše. | nízká | `ByteFidelityTests.aTaskCompletedFromANotificationChangesOnlyItsLine`, `TaskNotificationWriteTests` |
 | #225 | Hledání jednoho písmene (`s`) na vaultu s 5 000 poznámkami trvá ~2,2 s, na 20 000 jen 42 ms. Plán dotazu je v obou případech stejný (viz níže). Zpomalení způsobuje `snippet()` nad poznámkou 1 MB, která se dostane mezi 50 nejlepších výsledků (v 5 000 poznámkách ano, ve 20 000 už ne). Bez ní trvá dotaz 12 ms. | střední (pomalé psaní do hledání) | `scripts/bench-vault.sh` |
-| #226 | Strom se zobrazí až po skenu složky: celkem 896 ms (5 000) a 3 507 ms (20 000), z toho samotný sken (VaultKit, bez okna) 828 ms a 3 478 ms. Hodnoty jsou při teplé cache souborového systému (opakovaná měření po sobě); po startu systému bude první sken pomalejší. Spolu s tím roste paměť okna po indexaci (viz níže). | střední | `scripts/bench-vault.sh` |
+| #226 | Strom se zobrazí až po skenu složky: celkem 896 ms (5 000) a 3 507 ms (20 000), z toho samotný sken (VaultKit, bez okna) 828 ms a 3 478 ms. Hodnoty jsou při teplé cache souborového systému (opakovaná měření po sobě); po startu systému bude první sken pomalejší. Spolu s tím roste paměť okna po indexaci (viz níže, #257). | střední | `scripts/bench-vault.sh` |
 
 Pozorování bez čísla issue:
 
@@ -28,7 +28,7 @@ Pozorování bez čísla issue:
   Měření na čerstvém indexu dává stejné hodnoty jako po úpravách (`s`: 2 180 ms při 5 000, 42 ms při 20 000). `snippet()` jen nad `Bench/Large note.md` (1 MB) trvá ~2,3 s v obou vaultech. Dotaz bez té poznámky nebo bez `snippet()` trvá 12 ms. V 5 000 poznámkách se velká poznámka dostane mezi 50 vrácených výsledků, ve 20 000 už ne. Pomalé je tedy hledání, jehož výsledky obsahují obří poznámku. Plán jsem zjišťoval nástrojem `sqlite3` systému, ne vestavěným SQLite aplikace.
 - Různá normalizace. Uložení z editoru a úpravy z pohledů (úkoly, vlastnosti) normalizují celý soubor: UTF-8 bez BOM, LF, jeden koncový `\n` (popsáno v [01](01-architektura.md) a [03](03-editor.md)). Přepis odkazů, převod zmínky na odkaz a zápisové nástroje MCP zachovávají bajty včetně BOM a CRLF. Testy pinují současné chování. Uživatel s CRLF z gitu uvidí při první úpravě změnu každého řádku. Je to rozhodnutí návrhu, ne chyba, ale stojí za rozmyšlení.
 - Po přejmenování souboru zvenku vytvoří poznámka s rozepsaným textem při uložení znovu původní název (duplicitní soubor). Nic se neztratí.
-- Paměť okna po sestavení indexu (#226) naroste z ~16 MiB na 50–70 MiB (5 000 poznámek) a ~100 MiB (20 000). Nezkoumáno, kam jde.
+- Paměť okna po sestavení indexu (#226) naroste z ~16 MiB na 50–70 MiB (5 000 poznámek) a ~100 MiB (20 000). Příčina (#257): po každé změně indexu okno znovu načte všechny úkoly pro čísla v postranním panelu a pro seznam štítků úkolů. Vlastní data okna jsou jednotky MiB, zbytek je paměť, kterou po těch dotazech systém nevrátí (podrobně v části „Paměť okna po indexaci“ níže). Rozhodnutí: pro zkušební provoz v pořádku, zmenšení je zapsané jako možná úprava.
 
 ## Změny souborů zvenku
 
@@ -152,5 +152,28 @@ Paměť s poznámkou 1 MB se čte těsně po výběru `Bench/Large note.md` (v m
 - Hledání je rychlé (jednotky až desítky ms), kromě případu, kdy výsledky obsahují obří poznámku (#225).
 - Načtení poznámky 1 MB do modelu je pod 4 ms. To je jen datová část; skutečné otevření v editoru stojí navíc tokenizaci (~78 ms) a vytvoření textového pohledu, které tento benchmark neměří.
 - Start roste lineárně s počtem poznámek: samotný sken složky tvoří téměř celou dobu (#226). Index se staví na pozadí, strom je dřív.
+- Oprava #226 (sken složky): čas se netrávil čtením adresářů (`contentsOfDirectory` + `lstat` všech 20 905 položek ~165 ms), ale v `FileManager.attributesOfItem` (slovník atributů na položku) a v kontrole ignorovaných položek (`isExcluded` skládal a normalizoval Unicode řetězce pro každého předka každé položky a čtyřikrát za položku). Sken teď volá `lstat` přímo, ptá se na ignorování jen u samotné položky (ignorované složky se nevstupují, `.note62/` je jen v kořeni), hledací řetězce skládá jednou na položku, ASCII jména obejdou Unicode normalizaci a řazení složky počítá klíče jednou. Měřeno jednorázově nad vaultem `gen-vault` s 20 000 poznámkami (20 905 položek, 741 složek, teplá cache, Release, sken `Vault.scan` bez okna): před 5 340–6 430 ms, po ~490–530 ms (převod na `TreeItem` navíc ~35 ms). Stejné měření v době zápisu dávalo před opravou víc než hodnota 3 478 ms z tabulky výše (stroj byl zatížený), proto se porovnávají hodnoty ze stejného běhu, ne s tabulkou. Tabulku výše přepíše další běh `scripts/bench-vault.sh`.
 - První indexace 20 000 poznámek trvá ~17 s na pozadí, špička paměti je 86–92 MiB.
-- Paměť modelu v klidu po indexaci je výrazně vyšší než hned po ní (50 MiB proti 17 MiB při 5 000 poznámkách). Příčina není zkoumána (#226).
+- Paměť modelu v klidu po indexaci je výrazně vyšší než hned po ní (50 MiB proti 17 MiB při 5 000 poznámkách). Příčina je načítání úkolů po změně indexu, ne data okna (#257, viz níže). Paměť 50 MiB (5 000 poznámek) a ~100 MiB (20 000) je pro zkušební provoz v pořádku.
+
+### Paměť okna po indexaci (#257)
+
+Měřeno `shared-ui-bench` (Release, model okna bez kreslení, vault z `gen-vault` se seedem 1, nový index, 5 000 poznámek s 14 471 úkoly a 20 000 poznámek s 46 399 úkoly). Číslo „v klidu“ je paměť procesu (`phys_footprint`) 2 s po dokončení indexace; „živá halda“ je velikost bloků, které proces opravdu drží (`malloc_zone_statistics`, `size_in_use`). Každá hodnota je jedno měření, takže berte rozptyl několika MiB mezi běhy (hodnoty hned po indexaci kolísají víc, dotazy na úkoly běží souběžně s čekáním na konec indexace).
+
+| | 5 000 poznámek | 20 000 poznámek |
+| --- | ---: | ---: |
+| Strom bez indexu | 6,5 MiB | 12,8 MiB |
+| V klidu po indexaci | 46–58 MiB | 104,7 MiB |
+| z toho živá halda | 5,9 MiB | 16,4 MiB |
+| V klidu po indexaci, s vypnutým načítáním úkolů | 18,9 MiB | 39,1 MiB |
+| Špička při indexaci | 66–68 MiB | 140,5 MiB (s úkoly), 83,6 MiB (bez) |
+
+Závěry:
+
+- Data, která okno drží (strom, `indexedNotes` se jmény a aliasy, štítky, počty úkolů), jsou 6 MiB při 5 000 a 16 MiB při 20 000 poznámkách. Index sám (SQLite) paměť okna nezvětšuje, jeho stránky jsou mapované a nejsou vidět v rezidentní paměti.
+- Většinu rozdílu dělá načítání úkolů po změně indexu: `refreshTaskCounts` (`VaultSession+TaskCounts.swift`, čtyři dotazy) a `refreshTaskTags` (`VaultSession+TaskViews.swift`, další čtyři) volá `indexDidChange` (`VaultSession+Links.swift`). Dotaz zpracuje každý vyhovující úkol (zdroj řádku se parsuje na `TaskItem`), třeba dotaz „bez data“ skoro všechny. Výsledky se po spočtení zahodí, ale paměť, kterou si na to proces vzal, mu zůstane: při vypnutém načítání je paměť v klidu o ~28 MiB (5 000) a ~66 MiB (20 000) menší. `malloc_zone_pressure_relief` po dokončení dotazů paměť nevrátil (ověřeno u 5 000 poznámek: 46,0 MiB před i po).
+- Index se staví na pozadí a paměť neroste dál: po načtení poznámky 1 MB je nárůst ~1 MiB.
+
+Rozhodnutí: pro zkušební provoz je to v pořádku (46–58 MiB u 5 000 poznámek, ~100 MiB u 20 000, vault takové velikosti je okrajový případ). Možné zmenšení, které nic nemění na chování a nebylo součástí #257: počítat čísla a štítky úkolů v SQL místo načítání všech úkolů, nebo štítky načítat až když je panel otevřený; dotazy `today` a `overdue` mají stejné SQL. Jakákoli taková změna musí zachovat výsledky pohledů (`TaskQuery.evaluate`).
+
+Nevyzkoušeno: skutečná aplikace s oknem, editorem a náhledem (AppKit, WebKit), vliv `IndexEnrichment.system` (vektory a text příloh; benchmark ho má vypnutý). Vypnutí načítání úkolů bylo dočasné nastavení měřicího programu a do repozitáře se nedostalo.

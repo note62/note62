@@ -19,7 +19,21 @@ private func checkAgreement(_ document: MarkdownDocument, _ name: String) {
 
     // What is a link, a tag, a block ID, a heading or a task for the editor is one in the model.
     let linkKinds: [TokenKind] = [.wikilink, .embed, .link, .image]
-    #expect(document.links.map(\.location.range) == ranges { linkKinds.contains($0) }, "\(name): links")
+    // A reference definition is a link of the model too (one for a label, not for a footnote, #222): it starts where
+    // the `linkDefinition` token starts; the other links are the link tokens.
+    let definitionStarts = Set(
+        tokens.filter { $0.kind == .linkDefinition && !document.substring($0.range).hasPrefix("[^") }.map(
+            \.range.lowerBound))
+    let definitionLinks = document.links.filter { definitionStarts.contains($0.location.range.lowerBound) }
+    #expect(
+        document.links.filter { !definitionStarts.contains($0.location.range.lowerBound) }.map(\.location.range)
+            == ranges { linkKinds.contains($0) }, "\(name): links")
+    #expect(definitionLinks.count <= definitionStarts.count, "\(name): definitions")
+    // Every link that is not made of a link token starts on a `linkDefinition` token.
+    let linkTokenStarts = Set(ranges { linkKinds.contains($0) }.map(\.lowerBound))
+    for link in document.links where !linkTokenStarts.contains(link.location.range.lowerBound) {
+        #expect(definitionStarts.contains(link.location.range.lowerBound), "\(name): link without a token")
+    }
     #expect(document.tags.map(\.location.range) == ranges { $0 == .tag }, "\(name): tags")
     #expect(document.blockIDs.map(\.location.range) == ranges { $0 == .blockID }, "\(name): block IDs")
     #expect(document.callouts.count == ranges { $0 == .calloutMarker }.count, "\(name): callouts")
@@ -35,7 +49,7 @@ private func checkAgreement(_ document: MarkdownDocument, _ name: String) {
         "\(name): tasks")
     #expect(document.tokens == tokens, "\(name): tokens")
     // The kinds agree with the first characters of the link.
-    for link in document.links {
+    for link in document.links where !definitionStarts.contains(link.location.range.lowerBound) {
         let piece = document.substring(link.location.range)
         switch link.kind {
         case .wikilink: #expect(piece.hasPrefix("[["), "\(name): \(piece)")

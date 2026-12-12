@@ -1,6 +1,534 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "A column has a type (for example price:number), which the editor cannot set.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sloupec má typ (například price:number), který editor neumí nastavit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A column has a type (for example price:number), which the editor cannot set."
+          }
+        }
+      }
+    },
+    "A column name cannot contain a colon (it would be read as a type).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název sloupce nesmí obsahovat dvojtečku (četla by se jako typ)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A column name cannot contain a colon (it would be read as a type)."
+          }
+        }
+      }
+    },
+    "Add column": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat sloupec"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add column"
+          }
+        }
+      }
+    },
+    "Add Filter": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat filtr"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Filter"
+          }
+        }
+      }
+    },
+    "Add Sort": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat řazení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Sort"
+          }
+        }
+      }
+    },
+    "Add tag": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat tag"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add tag"
+          }
+        }
+      }
+    },
+    "A lane name is empty, has a space at its start or end, or contains a comma. The editor cannot write that.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název sloupce je prázdný, má mezeru na začátku nebo na konci, nebo obsahuje čárku. Editor to neumí zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A lane name is empty, has a space at its start or end, or contains a comma. The editor cannot write that."
+          }
+        }
+      }
+    },
+    "A name in the text would read differently when written by the editor.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některý název v textu by se po zápisu editorem četl jinak."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A name in the text would read differently when written by the editor."
+          }
+        }
+      }
+    },
+    "Ascending": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzestupně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ascending"
+          }
+        }
+      }
+    },
+    "Cards": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cards"
+          }
+        }
+      }
+    },
+    "Changes apply to this tab only and are not saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změny platí jen pro tuto kartu a neukládají se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes apply to this tab only and are not saved."
+          }
+        }
+      }
+    },
+    "Columns": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sloupce"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Columns"
+          }
+        }
+      }
+    },
+    "contains": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "obsahuje"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "contains"
+          }
+        }
+      }
+    },
+    "Convert to the Form of the Editor": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Převést na tvar editoru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert to the Form of the Editor"
+          }
+        }
+      }
+    },
+    "Daily notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denní poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily notes"
+          }
+        }
+      }
+    },
+    "Descending": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sestupně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descending"
+          }
+        }
+      }
+    },
+    "Edit View": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upravit pohled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit View"
+          }
+        }
+      }
+    },
+    "Filters": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtry"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters"
+          }
+        }
+      }
+    },
+    "Filters, sort and grouping of the view, and its text": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtry, řazení a seskupení pohledu a jeho text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters, sort and grouping of the view, and its text"
+          }
+        }
+      }
+    },
+    "Included": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahrnuty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Included"
+          }
+        }
+      }
+    },
+    "in the last (days)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "za posledních (dní)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in the last (days)"
+          }
+        }
+      }
+    },
+    "is": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "je"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is"
+          }
+        }
+      }
+    },
+    "is at least": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "je aspoň"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is at least"
+          }
+        }
+      }
+    },
+    "is at most": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "je nejvýš"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is at most"
+          }
+        }
+      }
+    },
+    "is empty": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "je prázdné"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is empty"
+          }
+        }
+      }
+    },
+    "is less than": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "je menší než"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is less than"
+          }
+        }
+      }
+    },
+    "is more than": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "je větší než"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is more than"
+          }
+        }
+      }
+    },
+    "is not": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "není"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is not"
+          }
+        }
+      }
+    },
+    "is not empty": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "není prázdné"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is not empty"
+          }
+        }
+      }
+    },
+    "Lane order": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pořadí sloupců"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lane order"
+          }
+        }
+      }
+    },
+    "Lanes by": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sloupce podle"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lanes by"
+          }
+        }
+      }
+    },
+    "Limit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit"
+          }
+        }
+      }
+    },
+    "Limit of cards in a lane": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit karet ve sloupci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit of cards in a lane"
+          }
+        }
+      }
+    },
     "%@ (no folder)": {
       "localizations": {
         "cs": {
@@ -29,6 +557,214 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ API"
+          }
+        }
+      }
+    },
+    "No grouping": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez seskupení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No grouping"
+          }
+        }
+      }
+    },
+    "No limit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez limitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No limit"
+          }
+        }
+      }
+    },
+    "Notes named by date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky pojmenované datem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes named by date"
+          }
+        }
+      }
+    },
+    "Not included": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nezahrnuty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not included"
+          }
+        }
+      }
+    },
+    "Property": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastnost"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Property"
+          }
+        }
+      }
+    },
+    "Remove Column": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat sloupec"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Column"
+          }
+        }
+      }
+    },
+    "Remove Filter": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat filtr"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Filter"
+          }
+        }
+      }
+    },
+    "Remove Sort": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat řazení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Sort"
+          }
+        }
+      }
+    },
+    "Remove Tag": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat tag"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Tag"
+          }
+        }
+      }
+    },
+    "State": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stav"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "State"
+          }
+        }
+      }
+    },
+    "Subfolders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podsložky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subfolders"
+          }
+        }
+      }
+    },
+    "Text of the view": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text pohledu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text of the view"
+          }
+        }
+      }
+    },
+    "The cards have no tags to make the lanes from. Write the lanes in the text.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karty nemají tagy, ze kterých by šly udělat sloupce. Napiš sloupce do textu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cards have no tags to make the lanes from. Write the lanes in the text."
           }
         }
       }
@@ -413,6 +1149,58 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld notes could not be processed. First: %@"
+          }
+        }
+      }
+    },
+    "%lld notes have names that differ only in letter case": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámka má název lišící se jen velikostí písmen"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámky mají názvy lišící se jen velikostí písmen"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámky mají názvy lišící se jen velikostí písmen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámek má názvy lišící se jen velikostí písmen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note has a name that differs only in letter case"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes have names that differ only in letter case"
+                }
+              }
+            }
           }
         }
       }
@@ -7501,6 +8289,22 @@
         }
       }
     },
+    "Not Fully Synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není zcela synchronizováno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Fully Synchronized"
+          }
+        }
+      }
+    },
     "Not on this Mac any more": {
       "localizations": {
         "cs": {
@@ -11437,6 +12241,22 @@
         }
       }
     },
+    "Some Notes Are Not Synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé poznámky se nesynchronizují"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some Notes Are Not Synchronized"
+          }
+        }
+      }
+    },
     "Something went wrong.": {
       "localizations": {
         "cs": {
@@ -13901,6 +14721,22 @@
         }
       }
     },
+    "The same text as in a view block in a note. A change here or above shows in the other at once.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stejný text jako v bloku view v poznámce. Změna tady nebo nahoře se hned projeví v druhém."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same text as in a view block in a note. A change here or above shows in the other at once."
+          }
+        }
+      }
+    },
     "The same text as in a view block in a note. Lists go in brackets, filters are joined with “and”.": {
       "localizations": {
         "cs": {
@@ -14141,6 +14977,22 @@
         }
       }
     },
+    "The table has totals, which the editor cannot set.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabulka má součty, které editor neumí nastavit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The table has totals, which the editor cannot set."
+          }
+        }
+      }
+    },
     "The task was not found where it was. Nothing was written.": {
       "localizations": {
         "cs": {
@@ -14153,6 +15005,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The task was not found where it was. Nothing was written."
+          }
+        }
+      }
+    },
+    "The text has comment lines (#), which the editor would remove.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text má řádky s komentářem (#), které by editor odstranil."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text has comment lines (#), which the editor would remove."
           }
         }
       }
@@ -14217,6 +15085,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text is too long for the model on this device."
+          }
+        }
+      }
+    },
+    "The text is written differently from how the editor writes it. Convert it to use the controls above; the meaning stays.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text je zapsaný jinak, než by ho zapsal editor. Převeď ho, aby šly použít ovládací prvky nahoře; význam zůstane."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text is written differently from how the editor writes it. Convert it to use the controls above; the meaning stays."
           }
         }
       }
@@ -14477,6 +15361,22 @@
         }
       }
     },
+    "These notes are skipped: a Mac treats names that differ only in letter case as one file. Rename all but one in each group.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto poznámky se přeskakují: Mac bere názvy lišící se jen velikostí písmen jako jeden soubor. V každé skupině všechny kromě jedné přejmenujte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These notes are skipped: a Mac treats names that differ only in letter case as one file. Rename all but one in each group."
+          }
+        }
+      }
+    },
     "These notes were moved into a protected folder but could not be encrypted, so they are plain files: %@": {
       "localizations": {
         "cs": {
@@ -14489,6 +15389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "These notes were moved into a protected folder but could not be encrypted, so they are plain files: %@"
+          }
+        }
+      }
+    },
+    "These settings apply to the vault “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato nastavení platí pro vault „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These settings apply to the vault “%@”."
           }
         }
       }
@@ -14601,6 +15517,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This build runs in the App Sandbox of the Mac App Store, which does not let an app start other programs. Use the direct API, or the version of Note62 distributed outside the App Store."
+          }
+        }
+      }
+    },
+    "This change cannot be applied: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto změnu nelze použít: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This change cannot be applied: %@"
           }
         }
       }
@@ -14877,6 +15809,22 @@
         }
       }
     },
+    "This view can only be edited as text. %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento pohled jde upravit jen jako text. %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This view can only be edited as text. %@"
+          }
+        }
+      }
+    },
     "Thought": {
       "localizations": {
         "cs": {
@@ -14921,6 +15869,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Time for tasks without a time"
+          }
+        }
+      }
+    },
+    "Title and modified are shown.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazí se název a datum změny."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title and modified are shown."
           }
         }
       }
@@ -15517,6 +16481,22 @@
         }
       }
     },
+    "Values found": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nalezené hodnoty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Values found"
+          }
+        }
+      }
+    },
     "Variable": {
       "localizations": {
         "cs": {
@@ -15689,6 +16669,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "What the agent is told about Note62 and how to answer. They apply from a new conversation on."
+          }
+        }
+      }
+    },
+    "Whole vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Celý vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole vault"
           }
         }
       }

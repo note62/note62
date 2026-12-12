@@ -33,6 +33,20 @@ public enum DateChip {
         return date
     }
 
+    /// The day and the time of the text as written (wall clock, no time zone), or `nil` when it is not a valid
+    /// date. A time that does not exist on its day (skipped by the change to summer time) stays as written.
+    public static func due(ofText text: String) -> TaskDue? {
+        var body = Substring(text)
+        if body.hasPrefix("@") { body = body.dropFirst() }
+        let parts = body.split(separator: " ", omittingEmptySubsequences: true)
+        guard let day = parts.first, parts.count <= 2, let date = TaskDate(String(day)) else { return nil }
+        guard parts.count == 2 else { return TaskDue(date: date) }
+        let time = parts[1].split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
+        guard time.count == 2, let hour = time[0], let minute = time[1], let at = TaskTime(hour: hour, minute: minute)
+        else { return nil }
+        return TaskDue(date: date, time: at)
+    }
+
     /// Whether the text carries a time (`@2026-12-11 09:30`).
     public static func hasTime(_ text: String) -> Bool {
         text.split(separator: " ", omittingEmptySubsequences: true).count == 2
@@ -42,8 +56,12 @@ public enum DateChip {
     public static func urgency(
         ofText text: String, now: Date = Date(), calendar: Calendar = .gregorianLocal
     ) -> Urgency? {
-        let time = hasTime(text)
-        return parse(text, calendar: calendar).map { urgency(of: $0, hasTime: time, now: now, calendar: calendar) }
+        // Through the written day and time, not through a `Date`: a time in the hour that the change to summer
+        // time skips would shift.
+        guard let due = due(ofText: text), let context = TaskViewContext(now: now, timeZone: calendar.timeZone)
+        else { return nil }
+        if context.isOverdue(due) { return .overdue }
+        return due.date == context.today ? .today : .later
     }
 
     /// The same classification as the task views (`TaskViewContext.isOverdue`): a day before today is overdue, so is

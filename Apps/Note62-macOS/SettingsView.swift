@@ -7,6 +7,7 @@ import ThemeKit
 struct SettingsView: View {
     @AppStorage(SettingsTab.storageKey) private var tab = SettingsTab.appearance
     @Environment(AppearanceModel.self) private var appearance
+    @Environment(ActiveSync.self) private var activeSync
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -51,6 +52,7 @@ struct SettingsView: View {
             .padding(.vertical, 8)
             .background(chrome.chrome)
             .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
+            vaultBanner
             pane
         }
         .background(chrome.background)
@@ -65,6 +67,28 @@ struct SettingsView: View {
         }
         #endif
     }
+
+    /// The panes that belong to a vault say which one it is: the vault of the window the user was in last.
+    @ViewBuilder private var vaultBanner: some View {
+        if Self.vaultTabs.contains(tab), let vault = activeSync.service?.vault {
+            Label {
+                Text("These settings apply to the vault “\(vault.name)”.")
+            } icon: {
+                Image(systemName: "folder")
+            }
+            .font(.callout)
+            .foregroundStyle(chrome.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(chrome.chrome)
+            .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
+        }
+    }
+
+    private static let vaultTabs: Set<String> = [
+        SettingsTab.vault, SettingsTab.security, SettingsTab.sync, SettingsTab.agent,
+    ]
 
     @ViewBuilder private var pane: some View {
         switch tab {
