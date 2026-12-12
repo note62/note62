@@ -2137,6 +2137,22 @@
         }
       }
     },
+    "Choose the model and the effort": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybrat model a úsilí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the model and the effort"
+          }
+        }
+      }
+    },
     "Claude Code": {
       "localizations": {
         "cs": {
@@ -3193,6 +3209,22 @@
         }
       }
     },
+    "Effort": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úsilí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effort"
+          }
+        }
+      }
+    },
     "Empty": {
       "localizations": {
         "cs": {
@@ -3541,6 +3573,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export as PDF…"
+          }
+        }
+      }
+    },
+    "Extra High": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velmi vysoké"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra High"
           }
         }
       }
@@ -4021,6 +4069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide Token"
+          }
+        }
+      }
+    },
+    "High": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysoké"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
           }
         }
       }
@@ -4857,6 +4921,38 @@
         }
       }
     },
+    "Low": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nízké"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low"
+          }
+        }
+      }
+    },
+    "Max": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximální"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max"
+          }
+        }
+      }
+    },
     "MCP Server": {
       "localizations": {
         "cs": {
@@ -4969,6 +5065,38 @@
         }
       }
     },
+    "Med": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stř."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Med"
+          }
+        }
+      }
+    },
+    "Medium": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Střední"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium"
+          }
+        }
+      }
+    },
     "Merged": {
       "localizations": {
         "cs": {
@@ -5029,6 +5157,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Model %@"
+          }
+        }
+      }
+    },
+    "Model and effort %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model a úsilí %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model and effort %@"
           }
         }
       }
@@ -12661,6 +12805,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Written to the note"
+          }
+        }
+      }
+    },
+    "XHigh": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velmi vys."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XHigh"
           }
         }
       }

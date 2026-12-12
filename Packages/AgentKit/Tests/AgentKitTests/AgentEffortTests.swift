@@ -1,0 +1,61 @@
+import Foundation
+import Testing
+
+@testable import AgentKit
+
+@Suite("Model and effort")
+struct AgentEffortTests {
+    private let request = ProviderRequest(
+        system: "", messages: [AgentMessage(role: .user, text: "Hi")], tools: [], maxOutputTokens: 100)
+
+    @Test func theLevelsDependOnTheModel() {
+        #expect(ProviderKind.anthropic.efforts(ofModel: "claude-opus-5-5") == AgentEffort.allCases)
+        #expect(ProviderKind.anthropic.efforts(ofModel: "claude-sonnet-4-6") == [.low, .medium, .high, .max])
+        #expect(ProviderKind.anthropic.efforts(ofModel: "claude-haiku-4-5").isEmpty)
+        #expect(ProviderKind.openAI.efforts(ofModel: "gpt-5") == [.low, .medium, .high])
+        #expect(ProviderKind.openAI.efforts(ofModel: "gpt-4.1").isEmpty)
+        #expect(ProviderKind.gemini.efforts(ofModel: "gemini-2.5-pro") == [.low, .medium, .high])
+        #expect(ProviderKind.gemini.efforts(ofModel: "gemini-2.5-flash-lite").isEmpty)
+        #expect(ProviderKind.ollama.efforts(ofModel: "llama3.1").isEmpty)
+    }
+
+    @Test func anUnsupportedLevelFallsToTheNearestOne() {
+        #expect(AgentEffort.max.nearest(in: [.low, .medium, .high]) == .high)
+        #expect(AgentEffort.xhigh.nearest(in: [.low, .medium, .high, .max]) == .high)
+        #expect(AgentEffort.low.nearest(in: []) == nil)
+    }
+
+    @Test func theModelListHasTheModelOfTheSettingsToo() {
+        let options = ProviderKind.openAI.modelOptions(including: "my-model")
+        #expect(options.map(\.id).contains("my-model"))
+        #expect(options.map(\.id).contains("gpt-4.1"))
+    }
+
+    @Test func claudeGetsOutputConfigEffort() {
+        let body = ClaudeProvider.body(for: request, model: "claude-opus-5-5", effort: .high)
+        #expect(body["output_config"]?["effort"]?.stringValue == "high")
+        #expect(ClaudeProvider.body(for: request, model: "claude-opus-5-5")["output_config"] == nil)
+    }
+
+    @Test func openAIGetsReasoningEffort() {
+        let configuration = OpenAICompatibleConfiguration.openAI(model: "gpt-5", effort: .medium)
+        let body = OpenAICompatibleProvider.body(for: request, configuration: configuration)
+        #expect(body["reasoning_effort"]?.stringValue == "medium")
+    }
+
+    @Test func geminiGetsAThinkingBudget() {
+        let body = GeminiProvider.body(for: request, signatures: GeminiSignatures(), effort: .low)
+        #expect(body["generationConfig"]?["thinkingConfig"]?["thinkingBudget"]?.intValue == 1024)
+        #expect(body["generationConfig"]?["maxOutputTokens"]?.intValue == 100)
+    }
+
+    @Test func aLevelTheModelDoesNotSupportIsNotSent() {
+        let provider = ProviderCatalog.makeProvider(
+            ProviderSettings(kind: .anthropic, model: "claude-haiku-4-5", effort: .high),
+            secrets: InMemorySecretStore())
+        #expect((provider as? ClaudeProvider)?.configuration.effort == nil)
+        let supported = ProviderCatalog.makeProvider(
+            ProviderSettings(kind: .anthropic, model: "claude-opus-5-5", effort: .high), secrets: InMemorySecretStore())
+        #expect((supported as? ClaudeProvider)?.configuration.effort == .high)
+    }
+}
