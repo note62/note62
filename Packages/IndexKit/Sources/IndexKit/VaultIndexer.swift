@@ -337,6 +337,8 @@ public actor VaultIndexer {
                 try IndexWriter.replaceTreeIssues(db: db, region: listing.region, issues: listing.issues)
             }
             try IndexWriter.resolveLinks(db: db, state: &state)
+            // A note that was removed, locked or edited may have been the last one that used a file: its text goes now.
+            state.report.attachmentTextRemoved += try IndexWriter.removeUnusedAttachmentText(db: db)
             return state
         }
     }
@@ -356,6 +358,8 @@ public actor VaultIndexer {
             var state = WriteState()
             for write in toWrite { try IndexWriter.apply(write, db: db, now: now, state: &state) }
             try IndexWriter.resolveLinks(db: db, state: &state)
+            // A note that was removed, locked or edited may have been the last one that used a file: its text goes now.
+            state.report.attachmentTextRemoved += try IndexWriter.removeUnusedAttachmentText(db: db)
             return state
         }
         for item in batch {
@@ -425,6 +429,7 @@ public actor VaultIndexer {
         total.removed += part.removed
         total.problems += part.problems
         total.attachmentsChanged += part.attachmentsChanged
+        total.attachmentTextRemoved += part.attachmentTextRemoved
     }
 
 }

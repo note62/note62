@@ -254,6 +254,7 @@ import VaultKit
             for table in ["chunk_vectors", "chunks", "attachment_fts", "attachment_text"] {
                 try db.execute(sql: "DROP TABLE \(table)")
             }
+            try db.execute(sql: "DROP INDEX links_attachment")
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v2'")
         }
         try index.pool.close()

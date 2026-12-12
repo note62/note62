@@ -35,7 +35,13 @@ public final class SystemTextEmbedder: TextEmbedder, @unchecked Sendable {
             loaded = true
         }
         guard text.contains(where: { $0.isLetter || $0.isNumber }) else { throw EmbeddingError("no text") }
-        let result = try embedding.embeddingResult(for: text, language: nil)
+        let result: NLContextualEmbeddingResult
+        do {
+            result = try embedding.embeddingResult(for: text, language: nil)
+        } catch {
+            // The model cannot embed this text (symbols, emoji): not a failure of the search.
+            throw EmbeddingError("the model cannot embed the text: \(error.localizedDescription)")
+        }
         var sum = [Float](repeating: 0, count: dimension)
         var count = 0
         result.enumerateTokenVectors(in: text.startIndex..<text.endIndex) { vector, _ in

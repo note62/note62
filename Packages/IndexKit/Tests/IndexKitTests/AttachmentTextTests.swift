@@ -38,6 +38,10 @@ struct FakeExtractor: AttachmentTextExtractor {
         IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: FakeExtractor(texts: texts))
     }
 
+    private func enricherWith(_ extractor: any AttachmentTextExtractor) -> IndexEnricher {
+        IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: extractor)
+    }
+
     @Test func textOfImagesAndPDFsIsFoundWithTheNotesThatUseThem() async throws {
         let report = try await enricher([
             "scan.png": "Faktura číslo 4711 splatná v lednu", "doklad.pdf": "Záruční list kola",
@@ -131,34 +135,97 @@ struct FakeExtractor: AttachmentTextExtractor {
         #expect(spy.names == ["doklad.pdf", "scan.png"])  // sirotek.png is used by no note
     }
 
-    @Test func theTextOfAFileNoNoteUsesAnyMoreIsRemoved() async throws {
-        try await enricher(["scan.png": "tajnaslovokolibrik"]).run()
-        // The notes that used the file go away (locking a note takes it out of the index the same way).
-        try env.write("Faktury.md", "# Faktury\n\nBez příloh.\n")
-        try await indexer.apply([.changed("Faktury.md")])
-        #expect(try await index.searchAttachments("tajnaslovokolibrik").count == 1)  // Druha.md still uses it
-        try env.remove("Jiny/Druha.md")
-        try await indexer.apply([.changed("Jiny/Druha.md")])
-        let report = try await enricher(["scan.png": "tajnaslovokolibrik"]).run()
-        #expect(report.attachmentTextsRemoved >= 1)
-        #expect(try await index.searchAttachments("tajnaslovokolibrik").isEmpty)
-        #expect(try await index.scalar("SELECT count(*) FROM attachment_text WHERE path_key LIKE '%scan.png'") == 0)
+    @Test func theEnricherAlsoForgetsTextNobodyUsesAndScrubs() async throws {
+        // An index from before the indexer did it itself: text of a file that no note uses.
+        try env.writeData("attachments/sirotek.png", Data([1, 2]))
+        try await indexer.sync()
+        try await index.write { db in
+            let row = try #require(
+                try Row.fetchOne(db, sql: "SELECT path_key, mtime, size FROM attachments WHERE name = 'sirotek.png'"))
+            try IndexWriter.storeAttachmentText(
+                pathKey: row["path_key"], version: (mtime: row["mtime"], size: row["size"]),
+                found: ExtractedText(source: "ocr", text: "osirelytext"), db: db)
+        }
+        let report = try await enricher([:]).run()
+        #expect(report.attachmentTextsRemoved == 1)
+        #expect(try await index.searchAttachments("osirelytext").isEmpty)
     }
 
-    @Test func aFileThatWasBeingReadWhenTheProcessDiedIsNotReadAgain() async throws {
-        // `pending` is written before a file is read; what is left of it after a crash means "no text".
+    private func mark(_ source: String) async throws {
         try await index.write { db in
             let row = try #require(
                 try Row.fetchOne(
                     db, sql: "SELECT path_key, mtime, size FROM attachments WHERE path = 'attachments/scan.png'"))
             try IndexWriter.storeAttachmentText(
                 pathKey: row["path_key"], version: (mtime: row["mtime"], size: row["size"]),
-                found: ExtractedText(source: "pending", text: ""), db: db)
+                found: ExtractedText(source: source, text: ""), db: db)
         }
+    }
+
+    @Test func aFileThatTookTheProcessDownTwiceIsNotReadAgain() async throws {
+        // `pending:<run>:<attempt>` is written before a file is read; what another run left means the process died.
+        try await mark("pending:another-run:2")
         let spy = SpyExtractor()
         try await IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: spy).run()
         #expect(spy.names == ["doklad.pdf"])
-        #expect(try await index.scalar("SELECT count(*) FROM attachment_text WHERE source = 'pending'") == 0)
+        #expect(try await index.scalar("SELECT count(*) FROM attachment_text WHERE source LIKE 'pending%'") == 0)
+        #expect(try await index.scalar("SELECT count(*) FROM attachment_text WHERE source = 'none'") == 1)
+    }
+
+    @Test func aFileThatTookTheProcessDownOnceGetsOneMoreTry() async throws {
+        try await mark("pending:another-run:1")
+        let spy = SpyExtractor()
+        try await IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: spy).run()
+        #expect(spy.names == ["doklad.pdf", "scan.png"])
+    }
+
+    @Test func aCancelledReadLeavesTheFileInTheQueue() async throws {
+        let blocking = BlockingExtractor()
+        let first = enricherWith(blocking)
+        let job = Task { try await first.run() }
+        while !blocking.started { try await Task.sleep(for: .milliseconds(5)) }
+        job.cancel()
+        await #expect(throws: CancellationError.self) { try await job.value }
+        // Nothing of the file is left that would make the next run skip it.
+        #expect(try await index.scalar("SELECT count(*) FROM attachment_text WHERE source LIKE 'pending%'") == 0)
+        let spy = SpyExtractor()
+        try await IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: spy).run()
+        #expect(spy.names == ["doklad.pdf", "scan.png"])
+    }
+
+    @Test func aMarkOfACancelledJobThatWasNotCleanedIsGivenBack() async throws {
+        // The run that wrote it is this process: the file was not read, it is not "a file that crashes".
+        try await mark("pending:\(IndexEnricher.runID):1")
+        let spy = SpyExtractor()
+        try await IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: spy).run()
+        #expect(spy.names == ["doklad.pdf", "scan.png"])
+    }
+
+    @Test func theIndexerForgetsTheTextOfAFileAtOnceWhenTheLastNoteThatUsedItGoes() async throws {
+        try await enricher(["scan.png": "tajnaslovokolibrik"]).run()
+        try env.write("Faktury.md", "# Faktury\n\nBez příloh.\n")
+        _ = try await indexer.apply([.changed("Faktury.md")])
+        #expect(try await index.searchAttachments("tajnaslovokolibrik").count == 1)  // Druha.md still uses it
+        try env.remove("Jiny/Druha.md")
+        let report = try await indexer.apply([.changed("Jiny/Druha.md")])
+        // No run of the enricher is needed (it may not run at all, or only after hours of reading).
+        #expect(report.attachmentTextRemoved == 1)
+        #expect(report.changedAnything)
+        #expect(try await index.searchAttachments("tajnaslovokolibrik").isEmpty)
+    }
+
+    @Test func aRefusedAttachmentDoesNotTakeAPlaceOfTheOthers() async throws {
+        try await enricher(["scan.png": "zebra zebra zebra", "doklad.pdf": "zebra"]).run()
+        let all = try await index.searchAttachments("zebra", limit: 1)
+        #expect(all.first?.attachment.path == "attachments/scan.png")
+        let allowed = try await index.searchAttachments("zebra", limit: 1) { $0 != "attachments/scan.png" }
+        #expect(allowed.map(\.attachment.path) == ["attachments/doklad.pdf"])
+    }
+
+    @Test func aRefusedNoteIsNotInTheRanking() async throws {
+        try await enricher(["scan.png": "zebra"]).run()
+        let hits = try await index.hybridSearch("zebra", allowNote: { $0 != "Faktury.md" })
+        #expect(hits.map(\.note.path) == ["Jiny/Druha.md"])
     }
 
     @Test func eraseForgetsTheText() async throws {
@@ -189,5 +256,18 @@ final class SpyExtractor: AttachmentTextExtractor, @unchecked Sendable {
     func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
         lock.withLock { read.append(url.lastPathComponent) }
         return ExtractedText(source: "ocr", text: "")
+    }
+}
+
+/// Blocks in the read of the first file until it is cancelled.
+final class BlockingExtractor: AttachmentTextExtractor, @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+    var started: Bool { lock.withLock { flag } }
+
+    func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
+        lock.withLock { flag = true }
+        while !control.isCancelled { Thread.sleep(forTimeInterval: 0.005) }
+        throw CancellationError()
     }
 }

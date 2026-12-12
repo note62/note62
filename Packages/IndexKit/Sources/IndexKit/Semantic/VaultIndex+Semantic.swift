@@ -67,6 +67,8 @@ extension VaultIndex {
     /// The constant of Reciprocal Rank Fusion (Cormack et al.); 60 is the usual value.
     static let fusionConstant = 60.0
     static let previewCharacters = 240
+    /// How many matching attachments are looked at when some may be refused.
+    static let attachmentScanLimit = 2_000
 
     /// What is embedded so far (the background job works through the chunks of the notes).
     public func embeddingStatus() async throws -> EmbeddingStatus {
@@ -89,6 +91,17 @@ extension VaultIndex {
             try db.run("DELETE FROM meta WHERE key = ?", [Self.embeddingModelKey])
             try db.run("DELETE FROM attachment_fts")
             try db.run("DELETE FROM attachment_text")
+        }
+    }
+
+    /// Whether the index has anything the background work made (vectors, the model mark, text of attachments).
+    public func hasEnrichment() async throws -> Bool {
+        try await read { db in
+            let sql = """
+                SELECT EXISTS (SELECT 1 FROM meta WHERE key = ?) OR EXISTS (SELECT 1 FROM chunk_vectors)
+                  OR EXISTS (SELECT 1 FROM attachment_text)
+                """
+            return try Bool.fetchOne(db, sql: sql, arguments: [Self.embeddingModelKey]) ?? false
         }
     }
 
@@ -158,13 +171,18 @@ extension VaultIndex {
 
     /// Full text search in the text of attachments (the text recognized in images and read from PDFs). A hit is an
     /// attachment with the notes that use it; `folder` limits those notes, not the attachment.
+    ///
+    /// - Parameter allow: asked for the path of an attachment; one it refuses is skipped before `limit` counts, so
+    ///   hidden files do not take the places of the others.
     public func searchAttachments(
-        _ query: String, limit: Int = 50, folder: String? = nil, prefixLast: Bool = true
+        _ query: String, limit: Int = 50, folder: String? = nil, prefixLast: Bool = true,
+        allow: (@Sendable (String) -> Bool)? = nil
     ) async throws -> [AttachmentHit] {
         guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0 else { return [] }
         let region = Region(path: folder ?? "", subtree: true)
         return try await read { db in
-            let rows = try Row.fetchAll(
+            // Refused files are dropped while reading, so the limit applies to what stays; the scan is bounded.
+            let cursor = try Row.fetchCursor(
                 db,
                 sql: """
                     SELECT a.path, a.name, a.size, a.mtime, a.kind, bm25(attachment_fts) AS rank,
@@ -172,7 +190,12 @@ extension VaultIndex {
                     FROM attachment_fts JOIN attachment_text t ON t.id = attachment_fts.rowid
                     JOIN attachments a ON a.path_key = t.path_key
                     WHERE attachment_fts MATCH ? ORDER BY rank, a.path_key LIMIT ?
-                    """, arguments: [match, limit])
+                    """, arguments: [match, allow == nil ? limit : Self.attachmentScanLimit])
+            var rows: [Row] = []
+            while rows.count < limit, let row = try cursor.next() {
+                if let allow, !allow(row["path"]) { continue }
+                rows.append(row.copy())
+            }
             let (condition, arguments) = region.sqlCondition(column: "n.path_key")
             return try rows.compactMap { row -> AttachmentHit? in
                 let path: String = row["path"]
@@ -206,6 +229,8 @@ extension VaultIndex {
     /// - Parameters:
     ///   - embedder: the model that made the vectors in the index; nil when the device has none.
     ///   - limit: the number of notes returned; each list is read deeper than that, so the merge is not cut short.
+    ///   - allowNote: asked for the path of every note before the lists are merged; a note it refuses is dropped, so
+    ///     it does not even take a place in the ranking (hosts use it for folders hidden from agents).
     ///   - allowAttachment: asked for the path of every attachment whose text matched; an attachment it refuses is
     ///     dropped before the lists are merged, so neither its text nor the fact that it matched shows (hosts use it
     ///     for folders that are hidden from agents). A semantic or an exact hit of an embedder that cannot embed the
@@ -213,7 +238,8 @@ extension VaultIndex {
     /// - Throws: ``IndexError/unavailable(_:)`` for ``SearchMode/semantic`` without an embedder.
     public func hybridSearch(
         _ query: String, embedder: (any TextEmbedder)? = nil, mode: SearchMode = .hybrid, limit: Int = 50,
-        folder: String? = nil, prefixLast: Bool = true, allowAttachment: (@Sendable (String) -> Bool)? = nil
+        folder: String? = nil, prefixLast: Bool = true, allowNote: (@Sendable (String) -> Bool)? = nil,
+        allowAttachment: (@Sendable (String) -> Bool)? = nil
     ) async throws -> [RankedHit] {
         if mode == .semantic && embedder == nil {
             throw IndexError.unavailable("semantic search needs an embedding model, and this device has none")
@@ -225,12 +251,25 @@ extension VaultIndex {
         var semantic: [SemanticHit] = []
         if mode != .semantic {
             fulltext = try await search(query, limit: depth, folder: folder, prefixLast: prefixLast)
-            attachments = try await searchAttachments(query, limit: depth, folder: folder, prefixLast: prefixLast)
-            if let allowAttachment { attachments = attachments.filter { allowAttachment($0.attachment.path) } }
+            attachments = try await searchAttachments(
+                query, limit: depth, folder: folder, prefixLast: prefixLast, allow: allowAttachment)
         }
         if mode != .exact, let embedder {
-            // A query the model cannot embed (arrows, emoji) has no meaning to search for; the words still count.
-            semantic = (try? await semanticSearch(query, embedder: embedder, limit: depth, folder: folder)) ?? []
+            do {
+                semantic = try await semanticSearch(query, embedder: embedder, limit: depth, folder: folder)
+            } catch is EmbeddingError {
+                // A query the model cannot embed (arrows, emoji) has no meaning to search for; the words still
+                // count. Failures of the database and cancellation are not swallowed.
+            }
+        }
+        if let allowNote {
+            fulltext = fulltext.filter { allowNote($0.note.path) }
+            semantic = semantic.filter { allowNote($0.note.path) }
+            attachments = attachments.compactMap { hit in
+                var hit = hit
+                hit.notes = hit.notes.filter { allowNote($0.path) }
+                return hit.notes.isEmpty ? nil : hit
+            }
         }
 
         var merge = HitMerge()

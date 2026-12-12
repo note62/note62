@@ -117,8 +117,6 @@ public actor IndexEnricher {
             if let embedder { try await embed(with: embedder, report: &report) }
             if let extractor { try await readAttachments(with: extractor, report: &report) }
         } while rerun
-        // The text that no note uses any more (a note was locked) must not stay in the free pages of the files.
-        if report.attachmentTextsRemoved > 0 { try await index.scrub() }
         report.duration = Date().timeIntervalSince(started)
         return report
     }
@@ -207,18 +205,46 @@ public actor IndexEnricher {
         var mtime: Double
         var size: Int
         var kind: String
+        /// How many times an earlier process started reading the file and did not finish.
+        var attempts: Int
+    }
+
+    /// Names this run of the process. A `pending` mark made by it was left by a job that was cancelled; one made
+    /// by another run was left by a process that died while it read the file.
+    static let runID = UUID().uuidString
+    /// How many times a file may be tried when the process died while reading it.
+    static let maxAttempts = 2
+
+    /// Marks that earlier jobs left: a cancelled job of this process gives the file back to the queue; a process
+    /// that died reading the file gets one more try, and then the file is recorded as having no text.
+    static func settleMarks(db: Database) throws {
+        let rows = try Row.fetchAll(db, sql: "SELECT id, source FROM attachment_text WHERE source LIKE 'pending:%'")
+        for row in rows {
+            let id: Int64 = row["id"]
+            let parts = (row["source"] as String).split(separator: ":")
+            let run = parts.count > 1 ? String(parts[1]) : ""
+            let attempt = parts.count > 2 ? Int(parts[2]) ?? maxAttempts : maxAttempts
+            if run == runID {
+                try db.run("DELETE FROM attachment_text WHERE id = ?", [id])
+            } else if attempt >= maxAttempts {
+                try db.run("UPDATE attachment_text SET source = 'none' WHERE id = ?", [id])
+            } else {
+                // mtime -1 makes the file look changed, so that it is read again; the source keeps the count.
+                try db.run("UPDATE attachment_text SET source = 'retry:\(attempt)', mtime = -1 WHERE id = ?", [id])
+            }
+        }
     }
 
     private func readAttachments(
         with extractor: any AttachmentTextExtractor, report: inout EnrichmentReport
     ) async throws {
-        // A file left `pending` by an earlier run was being read when the process died (probably it took the process
-        // down): it is recorded as having no text and is read again only when it changes.
         let removed = try await index.write { db -> Int in
-            try db.run("UPDATE attachment_text SET source = 'none' WHERE source = 'pending'")
+            try Self.settleMarks(db: db)
             return try IndexWriter.removeUnusedAttachmentText(db: db)
         }
         report.attachmentTextsRemoved += removed
+        // The text that no note uses any more (a note was locked) must not stay in the free pages of the files.
+        if removed > 0 { try await index.scrub() }
         var after = ""
         while true {
             try Task.checkCancellation()
@@ -230,7 +256,7 @@ public actor IndexEnricher {
                 try Row.fetchAll(
                     db,
                     sql: """
-                        SELECT a.path, a.path_key, a.mtime, a.size, a.kind FROM attachments a
+                        SELECT a.path, a.path_key, a.mtime, a.size, a.kind, t.source AS previous FROM attachments a
                         LEFT JOIN attachment_text t ON t.path_key = a.path_key
                         WHERE a.kind IN ('image', 'pdf') AND a.path_key > ?
                           AND (t.id IS NULL OR t.mtime != a.mtime OR t.size != a.size)
@@ -238,9 +264,11 @@ public actor IndexEnricher {
                         ORDER BY a.path_key LIMIT ?
                         """, arguments: [last, size]
                 ).map {
-                    PendingAttachment(
+                    let previous: String? = $0["previous"]
+                    return PendingAttachment(
                         path: $0["path"], pathKey: $0["path_key"], mtime: $0["mtime"], size: $0["size"],
-                        kind: $0["kind"])
+                        kind: $0["kind"],
+                        attempts: previous.flatMap { $0.hasPrefix("retry:") ? Int($0.dropFirst(6)) : nil } ?? 0)
                 }
             }
             guard let lastItem = batch.last else { break }
@@ -254,31 +282,50 @@ public actor IndexEnricher {
         }
     }
 
-    /// Reads one file: a `pending` mark first (so that a file that crashes the process is not tried again and
-    /// again), then the text.
+    /// Reads one file: a `pending` mark first (so that a file that takes the process down is not tried again and
+    /// again), then the text. The writes after the mark run outside the cancelled job, which would refuse them.
     private func readOne(_ item: PendingAttachment, with extractor: any AttachmentTextExtractor) async throws {
         let version = (mtime: item.mtime, size: item.size)
         let key = item.pathKey
+        let mark = ExtractedText(source: "pending:\(Self.runID):\(item.attempts + 1)", text: "")
         try await index.write { db in
-            try IndexWriter.storeAttachmentText(
-                pathKey: key, version: version, found: ExtractedText(source: "pending", text: ""), db: db)
+            try IndexWriter.storeAttachmentText(pathKey: key, version: version, found: mark, db: db)
         }
+        let index = index
         let found: ExtractedText
         do {
             found = try await extract(item, with: extractor)
         } catch {
-            // Cancelled: the file was not read, the mark must not make the next run skip it.
-            try? await index.write { db in try IndexWriter.removeAttachmentText(pathKey: key, db: db) }
+            // Cancelled: the file was not read and goes back to the queue (the next run does that too, should this
+            // write not happen).
+            await Task.detached {
+                try? await index.write { db in
+                    try db.run(
+                        "DELETE FROM attachment_fts WHERE rowid IN (SELECT id FROM attachment_text WHERE path_key = ?)",
+                        [key])
+                    try db.run("DELETE FROM attachment_text WHERE path_key = ? AND source LIKE 'pending:%'", [key])
+                }
+            }.value
             throw error
         }
-        try await index.write { db in
-            // The file may have changed or gone since it was read.
-            let current = try Row.fetchOne(
-                db, sql: "SELECT mtime, size FROM attachments WHERE path_key = ?", arguments: [key])
-            guard let current, (current["mtime"] as Double) == version.mtime, (current["size"] as Int) == version.size
-            else { return }
-            try IndexWriter.storeAttachmentText(pathKey: key, version: version, found: found, db: db)
-        }
+        try await Task.detached {
+            try await index.write { db in
+                // The file may have changed or gone since it was read, or the last note that used it too.
+                let current = try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT mtime, size, EXISTS (SELECT 1 FROM links l WHERE l.target_attachment = path) AS used
+                        FROM attachments WHERE path_key = ?
+                        """, arguments: [key])
+                guard let current, (current["mtime"] as Double) == version.mtime,
+                    (current["size"] as Int) == version.size, current["used"] as Bool
+                else {
+                    try IndexWriter.removeAttachmentText(pathKey: key, db: db)
+                    return
+                }
+                try IndexWriter.storeAttachmentText(pathKey: key, version: version, found: found, db: db)
+            }
+        }.value
     }
 
     /// Where extraction runs: not on the shared pool, which Vision and PDFKit would block for seconds.

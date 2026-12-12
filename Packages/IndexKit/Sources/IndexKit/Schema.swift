@@ -57,6 +57,9 @@ enum Schema {
         );
         CREATE VIRTUAL TABLE attachment_fts USING fts5(text, tokenize = 'unicode61 remove_diacritics 2');
 
+        -- Which files notes use: reading only used attachments and forgetting the text of unused ones look at it.
+        CREATE INDEX links_attachment ON links(target_attachment);
+
         -- The notes of an index made before this migration have no chunks: the next run of the indexer reads them
         -- again (whatever their mtime says) and removes this mark. A new database has no notes and gets no mark.
         INSERT OR REPLACE INTO meta(key, value) SELECT 'chunksPending', '1' WHERE EXISTS (SELECT 1 FROM notes);
