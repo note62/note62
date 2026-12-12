@@ -122,6 +122,8 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         let storage = LockKeyStorage(vaultRoot: root)
 
         let (publicKey, created) = try resolvePublicKey(storage: storage, environment: environment)
+        // Decided before anything is written: whether the note is in the index of this vault and under which path.
+        let cleanup = try indexCleanup(root: root, source: source)
 
         let encrypted = try LockedFile.encrypt(plain, to: publicKey)
         try ExclusiveFile.publish(encrypted, to: destination)
@@ -132,7 +134,7 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         if !options.keep {
             try requireUnchanged(source, since: plain, output: destination)
             try removePlain(source)
-            try await dropFromIndex(root: root, source: source)
+            try await dropFromIndex(cleanup)
         }
 
         if options.json {
@@ -184,23 +186,39 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         return try file.lockPublicKey
     }
 
+    /// Where the index of the vault holds the note that is locked.
+    private struct IndexCleanup {
+        var vault: Vault
+        var directory: URL
+        var relative: String
+    }
+
     /// The index holds the text of the note (full text, headings, links, tasks); without this it would stay
-    /// searchable without the password. Only an existing index is touched.
-    private func dropFromIndex(root: URL, source: URL) async throws {
+    /// searchable without the password. Nothing to do (nil) without an index, and for a file outside the vault
+    /// (`--vault` points at another folder): the index of the vault cannot hold it. A path that cannot be
+    /// resolved for a file that is inside is an error, and it is reported before the file is encrypted.
+    private func indexCleanup(root: URL, source: URL) throws -> IndexCleanup? {
+        let vault: Vault
+        do { vault = try Vault.open(at: root) } catch {
+            throw CLIError.failure("cannot open the vault \(root.path): \(N62Runner.describe(error))")
+        }
+        let directory =
+            try indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? VaultIndex.defaultDirectory(for: vault.id)
+        guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("index.sqlite").path),
+            let relative = vault.relativePath(of: source)
+        else { return nil }
+        return IndexCleanup(vault: vault, directory: directory, relative: relative)
+    }
+
+    private func dropFromIndex(_ cleanup: IndexCleanup?) async throws {
+        guard let cleanup else { return }
         do {
-            let vault = try Vault.open(at: root)
-            let directory =
-                try indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
-                ?? VaultIndex.defaultDirectory(for: vault.id)
-            guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("index.sqlite").path)
-            else { return }
-            // Never skipped silently: the text would stay searchable.
-            guard let relative = vault.relativePath(of: source) else {
-                throw CLIError.failure("\(source.path) is not inside the vault \(vault.rootURL.path)")
-            }
-            let index = try VaultIndex.open(vault: vault, directory: directory)
-            let indexer = VaultIndexer(vault: vault, index: index)
-            _ = try await indexer.apply([.changed(relative), .changed(relative + ".\(LockedFile.pathExtension)")])
+            let index = try VaultIndex.open(vault: cleanup.vault, directory: cleanup.directory)
+            let indexer = VaultIndexer(vault: cleanup.vault, index: index)
+            _ = try await indexer.apply([
+                .changed(cleanup.relative), .changed(cleanup.relative + ".\(LockedFile.pathExtension)"),
+            ])
         } catch {
             throw CLIError.failure(
                 "locked, but the index could not be updated (run `n62 index <vault>`): \(N62Runner.describe(error))")

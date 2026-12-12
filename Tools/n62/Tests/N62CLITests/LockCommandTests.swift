@@ -259,6 +259,8 @@ struct LockCommandTests {
         #expect(after.code == 0 && after.out.isEmpty)
     }
 
+    /// Regression test: a link in a parent folder was already handled before the fix (the standardized path
+    /// resolves it), this keeps it that way.
     @Test func lockThroughALinkedParentFolderStillCleansTheIndex() async throws {
         let index = workspace.indexArguments
         _ = await n62(["index", workspace.vaultPath, "--json"] + index)
@@ -276,16 +278,19 @@ struct LockCommandTests {
         #expect(after.code == 0 && after.out.isEmpty)
     }
 
-    @Test func lockFailsLoudlyWhenTheIndexCannotBeCleaned() async throws {
+    @Test func lockOfAFileOutsideTheVaultSkipsTheIndexWithoutAnError() async throws {
         let index = workspace.indexArguments
         _ = await n62(["index", workspace.vaultPath, "--json"] + index)
-        // The note lies outside the vault that holds the keys.
+        // The note lies outside the vault that holds the keys: the index of the vault cannot contain it.
         let outside = try Workspace()
         try outside.write("X.md", "tajneheslo123\n")
         let lock = await n62(
             ["lock", outside.path("X.md"), "--vault", workspace.vaultPath] + index, variables: password)
-        #expect(lock.code != 0)
-        #expect(lock.err.contains("index"))
+        #expect(lock.code == 0, "\(lock.err)")
+        #expect(!outside.exists("X.md") && outside.exists("X.md.n62lock"))
+        // The notes of the vault stay indexed.
+        let found = await n62(["search", workspace.vaultPath, "tajneheslo123", "--no-sync"] + index)
+        #expect(found.out.contains("Tajne/Hesla.md"))
     }
 
     @Test func lockWithoutAnIndexDoesNotCreateOne() async throws {
