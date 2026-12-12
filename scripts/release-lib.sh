@@ -32,12 +32,13 @@ rl_build_number() {
 
 # rl_xcconfig_value <file> <KEY>
 # The value of the last `KEY = value` line of an xcconfig file (no output when the key or the file is missing).
-# A trailing `// comment` and surrounding blanks are dropped; `$(...)` references are not expanded.
+# Like Xcode: everything from the first `//` is a comment (so a value with `//` is written `/$()/`, and the empty
+# `$()` is removed after the comment is cut); surrounding blanks are dropped; other `$(...)` references are not expanded.
 rl_xcconfig_value() {
   local file=$1 key=$2
   [[ -f $file ]] || return 0
   sed -n -E "s|^[[:space:]]*${key}[[:space:]]*=[[:space:]]*||p" "$file" \
-    | sed -E 's|[[:space:]]*//.*$||; s|[[:space:]]+$||' | tail -n 1
+    | sed -E 's|[[:space:]]*//.*$||; s|[[:space:]]+$||; s|\$\(\)||g' | tail -n 1
 }
 
 # rl_config <KEY> <xcconfig file>
@@ -49,4 +50,50 @@ rl_config() {
   else
     rl_xcconfig_value "$file" "$key"
   fi
+}
+
+# rl_valid_public_key <key>
+# A Sparkle EdDSA public key: 44 characters of base64 that decode to exactly 32 bytes.
+rl_valid_public_key() {
+  local key=$1 decoded
+  [[ $key =~ ^[A-Za-z0-9+/]{43}=$ ]] || return 1
+  decoded=$(printf '%s' "$key" | { base64 -d 2>/dev/null || base64 -D 2>/dev/null; } | wc -c | tr -d ' ')
+  [[ $decoded == 32 ]]
+}
+
+# Masking of private values in printed commands. Register every value once, then mask each argument on its own
+# (before any quoting), so values with spaces or parentheses are covered as well as values inside longer paths.
+RL_SECRET_NAMES=()
+RL_SECRET_VALUES=()
+
+# rl_add_secret <NAME> <value>   (an empty value or a lone "-" is ignored)
+rl_add_secret() {
+  [[ -n $2 && $2 != "-" ]] || return 0
+  RL_SECRET_NAMES+=("$1")
+  RL_SECRET_VALUES+=("$2")
+}
+
+# rl_redact_arg <argument>  replaces every registered value in the argument with <NAME>
+rl_redact_arg() {
+  local s=$1 i
+  for ((i = 0; i < ${#RL_SECRET_NAMES[@]}; i++)); do
+    s=${s//"${RL_SECRET_VALUES[$i]}"/<${RL_SECRET_NAMES[$i]}>}
+  done
+  printf '%s' "$s"
+}
+
+# rl_redact_command <arg>...  one printable line, every argument masked on its own
+rl_redact_command() {
+  local out="" a
+  for a in "$@"; do
+    a=$(rl_redact_arg "$a")
+    [[ -n $a ]] || a="''"
+    out+="$a "
+  done
+  printf '%s' "${out% }"
+}
+
+# rl_entitlements_need_profile <entitlements file>   succeeds when the file asks for keychain-access-groups
+rl_entitlements_need_profile() {
+  [[ -f $1 ]] && grep -q '<key>keychain-access-groups</key>' "$1"
 }

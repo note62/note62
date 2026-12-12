@@ -59,6 +59,41 @@ check "missing file" "" "$(rl_xcconfig_value "$tmp/none.xcconfig" NOTARY_PROFILE
 check "config falls back to file" "profile name" "$(unset NOTARY_PROFILE; rl_config NOTARY_PROFILE "$tmp/Local.xcconfig")"
 check "environment wins" "env" "$(NOTARY_PROFILE=env rl_config NOTARY_PROFILE "$tmp/Local.xcconfig")"
 
+cat >"$tmp/Slash.xcconfig" <<'X'
+SPARKLE_PUBLIC_ED_KEY = AAAA/$()/BBBB+CC=  // comment
+PLAIN = a//b
+X
+check "slash escape" "AAAA//BBBB+CC=" "$(rl_xcconfig_value "$tmp/Slash.xcconfig" SPARKLE_PUBLIC_ED_KEY)"
+check "bare // is a comment" "a" "$(rl_xcconfig_value "$tmp/Slash.xcconfig" PLAIN)"
+
+good=$(head -c 32 /dev/zero | base64)
+pkey() { rl_valid_public_key "$1" && echo yes || echo no; }
+check "valid public key" "yes" "$(pkey "$good")"
+check "key too short" "no" "$(pkey "${good%?=}=")"
+check "key truncated by comment" "no" "$(pkey "AAAA")"
+check "key not base64" "no" "$(pkey "$(printf '!%.0s' {1..43})=")"
+check "empty key" "no" "$(pkey "")"
+check "44 chars but 33 bytes" "no" "$(pkey "$(head -c 33 /dev/zero | base64)")"
+
+rl_add_secret IDENT "Developer ID Application: Some Name (ABCDE12345)"
+rl_add_secret PROFILE "/some dir/with space/profile.provisionprofile"
+rl_add_secret EMPTY ""
+rl_add_secret ADHOC "-"
+check "mask value with spaces and parentheses" "codesign --sign <IDENT> app" \
+  "$(rl_redact_command codesign --sign "Developer ID Application: Some Name (ABCDE12345)" app)"
+check "mask value inside a longer argument" "cp <PROFILE> x" "$(rl_redact_command cp "/some dir/with space/profile.provisionprofile" x)"
+check "mask value embedded in an argument" "--id=<IDENT>;" "$(rl_redact_command "--id=Developer ID Application: Some Name (ABCDE12345);")"
+check "lone dash is not masked" "codesign -s - x" "$(rl_redact_command codesign -s - x)"
+check "empty argument stays visible" "a '' b" "$(rl_redact_command a "" b)"
+
+printf '<key>keychain-access-groups</key>\n' >"$tmp/with.entitlements"
+printf '<dict>\n</dict>\n' >"$tmp/empty.entitlements"
+rl_entitlements_need_profile "$tmp/with.entitlements" && r=yes || r=no
+check "keychain entitlements need a profile" "yes" "$r"
+printf '<!-- mentions keychain-access-groups in a comment -->\n<dict>\n</dict>\n' >"$tmp/empty.entitlements"
+rl_entitlements_need_profile "$tmp/empty.entitlements" && r=yes || r=no
+check "empty entitlements need no profile" "no" "$r"
+
 if ((failed)); then
   exit 1
 fi
