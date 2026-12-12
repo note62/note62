@@ -67,6 +67,7 @@ private struct SavedViewRow: View {
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
     @State private var confirmingDelete = false
+    @State private var deleteFailure: String?
 
     var body: some View {
         let isOpen = session.openView?.name == item.name
@@ -93,12 +94,30 @@ private struct SavedViewRow: View {
             Button("Delete View", role: .destructive) { confirmingDelete = true }
         }
         .confirmationDialog("Delete the view “\(item.name)”?", isPresented: $confirmingDelete) {
-            Button("Delete View", role: .destructive) { try? session.deleteSavedView(item.name) }
+            Button("Delete View", role: .destructive) { delete() }
         } message: {
             Text("The file of the view is removed from the vault and from the devices it is synchronized with.")
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default) { if item.isReadable { session.openSavedView(item.name) } }
+        .accessibilityAction(named: Text("Rename…")) { if item.isReadable { renaming = item.name } }
+        .accessibilityAction(named: Text("Delete View")) { confirmingDelete = true }
+        .alert(
+            "The view was not deleted",
+            isPresented: Binding(get: { deleteFailure != nil }, set: { if !$0 { deleteFailure = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteFailure ?? "")
+        }
+    }
+
+    private func delete() {
+        do {
+            try session.deleteSavedView(item.name)
+        } catch {
+            deleteFailure = ViewText.message(error)
+        }
     }
 }

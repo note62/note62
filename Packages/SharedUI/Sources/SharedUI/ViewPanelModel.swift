@@ -18,6 +18,8 @@ public final class ViewPanelModel: Identifiable {
     public private(set) var definition: ViewDefinition
     /// The text of the definition as it is stored in the saved view (`nil` for a view that was not saved).
     public private(set) var savedText: String?
+    /// Whether the view is, or was, a saved view: a deleted one is "not saved" in the header, not just untouched.
+    public private(set) var hasBeenSaved: Bool
     /// The text the view was opened with, or saved with last; what it differs from is an edit.
     @ObservationIgnored private var openedText: String
     /// The text of the definition as the user has it in the editor of the view: it keeps comments and an unfinished
@@ -57,6 +59,7 @@ public final class ViewPanelModel: Identifiable {
         self.sourceText = text
         self.savedText = name == nil ? nil : text
         self.openedText = text
+        self.hasBeenSaved = name != nil
         self.now = now
         let today = ViewContext(now: now())?.today
         self.month =
@@ -70,6 +73,10 @@ public final class ViewPanelModel: Identifiable {
     /// Whether the text was edited since the view was opened or saved. A view of the ribbon that was not saved is
     /// not "changed" until it is edited, so the header does not say "not saved" about a view nobody touched.
     public var hasEdits: Bool { !openedText.utf8.elementsEqual(sourceText.utf8) }
+
+    /// Whether the header says "not saved": a view without a name that was edited, or that was a saved view and was
+    /// deleted. A view of the ribbon nobody touched says nothing.
+    public var isNotSaved: Bool { name == nil && (hasEdits || hasBeenSaved) }
 
     /// Whether the text is a definition that can be saved.
     public var canSave: Bool {
@@ -278,8 +285,19 @@ public final class ViewPanelModel: Identifiable {
 
     func didSave(as name: String, text: String) {
         self.name = name
+        hasBeenSaved = true
         savedText = text
         openedText = text
+    }
+
+    /// The file of the saved view has another text than the one the view was opened with, and the view has no edits:
+    /// the view shows the new text.
+    func adoptFileText(_ text: String) async {
+        guard !hasEdits, case .success = ViewDefinition.parse(block: text) else { return }
+        sourceText = text
+        savedText = text
+        openedText = text
+        await setDefinition(text: text)
     }
 
     /// The saved view got another name.

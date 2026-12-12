@@ -1805,6 +1805,102 @@
         }
       }
     },
+    "The view was changed elsewhere since it was opened. Use Save As… to keep this version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled se od otevření změnil jinde. Verzi z tohoto okna zachováš přes Uložit jako…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was changed elsewhere since it was opened. Use Save As… to keep this version."
+          }
+        }
+      }
+    },
+    "The view was deleted or renamed elsewhere. Use Save As… to save it again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled byl jinde smazán nebo přejmenován. Znovu ho uložíš přes Uložit jako…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was deleted or renamed elsewhere. Use Save As… to save it again."
+          }
+        }
+      }
+    },
+    "A view with this name exists and is open in another tab, which closes. Replace it?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled s tímto názvem už existuje a je otevřený v jiném panelu, který se zavře. Nahradit ho?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A view with this name exists and is open in another tab, which closes. Replace it?"
+          }
+        }
+      }
+    },
+    "The view was changed elsewhere. Replace that version?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled se mezitím změnil jinde. Nahradit tu verzi?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was changed elsewhere. Replace that version?"
+          }
+        }
+      }
+    },
+    "The view was deleted or renamed elsewhere. Save it again?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled byl jinde smazán nebo přejmenován. Uložit ho znovu?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was deleted or renamed elsewhere. Save it again?"
+          }
+        }
+      }
+    },
+    "The view was not deleted": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled nebyl smazán"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was not deleted"
+          }
+        }
+      }
+    },
     "ACP Agents": {
       "localizations": {
         "cs": {

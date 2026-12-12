@@ -16,6 +16,11 @@ public enum ViewSaveError: Error, Sendable, Hashable {
     case exists(String)
     /// The text of the definition is not valid, so it is not saved.
     case invalidDefinition(ViewDefinitionError)
+    /// The file of the view has another text than the one the view was opened or saved with (another window or a
+    /// synchronized device changed it): saving would replace that change.
+    case changedOnDisk(String)
+    /// The file of the view is gone (another window deleted or renamed it): saving would make it again.
+    case missing(String)
 }
 
 /// The kinds of new views the app offers, with a definition to start from.
@@ -75,6 +80,7 @@ extension VaultSession {
             guard let self, mine == savedViewsWatch.refreshes else { return }
             savedViews = listed
             savedViewsRevision += 1
+            reconcileOpenSavedViews()
         }
     }
 
@@ -194,6 +200,17 @@ extension VaultSession {
         // The file name is normalized (NFC); the view has the same name as its file.
         let name = name.precomposedStringWithCanonicalMapping
         let store = SavedViewStore(vault: vault)
+        if !replacing, Self.sameName(model.name, name) {
+            // Saving a view under its own name must not undo what happened to its file meanwhile.
+            do {
+                let current = try store.load(name: name)
+                if let saved = model.savedText, !current.definition.utf8.elementsEqual(saved.utf8) {
+                    throw ViewSaveError.changedOnDisk(name)
+                }
+            } catch SavedViewError.notFound {
+                throw ViewSaveError.missing(name)
+            }
+        }
         if !replacing, !Self.sameName(model.name, name) {
             do {
                 _ = try store.load(name: name)
@@ -227,20 +244,64 @@ extension VaultSession {
 
     public func deleteSavedView(_ name: String) throws {
         try SavedViewStore(vault: vault).delete(name: name)
-        if let model = openView, Self.sameName(model.name, name) {
+        turnSavedViewIntoDraft(name)
+        refreshSavedViews()
+    }
+
+    /// The saved view is gone (deleted here, or by another window or a device): the tabs that show it keep showing
+    /// it, with what was edited in it, as a view that is not saved. Every entry of their history that shows it
+    /// follows, so going back finds the view and not a file that is gone.
+    func turnSavedViewIntoDraft(_ name: String) {
+        var changed = false
+        for tab in tabs.indices {
+            let id = tabs[tab].id
+            var model = savedViewsWatch.models[id].flatMap { Self.sameName($0.name, name) ? $0 : nil }
+            if model == nil, id == activeTabID, let open = openView, Self.sameName(open.name, name) { model = open }
+            guard let model else { continue }
             model.didDelete()
-            // The tab keeps showing the view as a draft (it is not a file any more), so switching to another tab
-            // and back finds the model instead of a file that is gone.
-            if let tab = activeTabIndex, case .saved(let saved)? = tabs[tab].view, Self.sameName(saved, name) {
-                let id = UUID()
-                draftViews[id] = model
-                tabs[tab].history.setCurrentView(.draft(id))
-                mergeDuplicateTabs()
-                pruneDrafts()
-                persistWorkspace()
+            let draft = UUID()
+            draftViews[draft] = model
+            tabs[tab].history.replaceView(.saved(name.precomposedStringWithCanonicalMapping), with: .draft(draft))
+            savedViewsWatch.models[id] = nil
+            changed = true
+        }
+        if changed {
+            _ = mergeDuplicateTabs()
+            pruneDrafts()
+            persistWorkspace()
+        }
+    }
+
+    /// Whether a tab other than the active one shows the saved view `name`; saving another view under that name
+    /// replaces it and closes that tab (with what was edited in it).
+    public func otherTabShows(savedView name: String) -> Bool {
+        tabs.contains { tab in
+            if tab.id == activeTabID { return false }
+            if case .saved(let shown)? = tab.view { return Self.sameName(shown, name) }
+            return false
+        }
+    }
+
+    /// The views of the tabs after the list of the saved views was read again: a view whose file is gone becomes a
+    /// view that is not saved, and one without edits shows the new text of its file (another window or a device
+    /// changed it). A view with edits keeps them; saving it asks first.
+    func reconcileOpenSavedViews() {
+        let store = SavedViewStore(vault: vault)
+        var models = Array(savedViewsWatch.models.values)
+        if let openView, !models.contains(where: { $0 === openView }) { models.append(openView) }
+        for model in models {
+            guard let name = model.name else { continue }
+            do {
+                let current = try store.load(name: name)
+                if let saved = model.savedText, !model.hasEdits, !current.definition.utf8.elementsEqual(saved.utf8) {
+                    Task { await model.adoptFileText(current.definition) }
+                }
+            } catch SavedViewError.notFound {
+                turnSavedViewIntoDraft(name)
+            } catch {
+                continue
             }
         }
-        refreshSavedViews()
     }
 
     /// Gives a saved view another name. The tabs that show it show it under the new name, and what was edited in them

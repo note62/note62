@@ -31,6 +31,10 @@ public struct SavedView: Sendable, Hashable, Codable {
     }
 }
 
+/// `rename(2)`: moves a file onto a name in one step, replacing what has that name. (Named so, because the stores
+/// have a method `rename` of their own.)
+private func posixRename(_ from: String, _ to: String) -> Int32 { rename(from, to) }
+
 public enum SavedViewError: Error, Sendable, Hashable {
     /// The name is empty, too long, starts with `.` or contains `/`, `\` or a control character.
     case invalidName(String)
@@ -138,28 +142,64 @@ public struct SavedViewStore: Sendable {
 
     /// Gives a view another name; its definition text stays as it is. A name that is the old one written in another
     /// case is allowed, any other name of a view that exists is refused (``SavedViewError/exists(_:)``).
+    ///
+    /// The new content is written to a temporary file in the folder and moved to the new name in one step (also on a
+    /// file system that does not tell the two cases apart, where it replaces the old file); the old name is removed
+    /// afterwards, when it is still a file of its own. A failure before the move changes nothing, and one after
+    /// it removes the new file again, so there is never a half done rename.
     public func rename(from old: String, to new: String) throws {
         let source = try load(name: old)
         let oldKey = old.precomposedStringWithCanonicalMapping
         let newKey = new.precomposedStringWithCanonicalMapping
         guard oldKey != newKey else { return }
-        _ = try fileURL(new)
-        if oldKey.lowercased() != newKey.lowercased(), FileManager.default.fileExists(atPath: try fileURL(new).path) {
-            throw SavedViewError.exists(newKey)
+        let target = try fileURL(newKey)
+        let oldURL = try fileURL(oldKey)
+        let entries = (try? FileManager.default.contentsOfDirectory(atPath: folderURL.path)) ?? []
+        // No other file may have exactly the new name (on a file system that tells the cases apart).
+        if entries.contains(newKey + ".json") { throw SavedViewError.exists(newKey) }
+        let caseOnly = oldKey.lowercased() == newKey.lowercased()
+        if !caseOnly {
+            if FileManager.default.fileExists(atPath: target.path) { throw SavedViewError.exists(newKey) }
+            // A view that differs from another one only in case is refused, as when saving.
+            for file in entries where file.hasSuffix(".json") {
+                let other = String(file.dropLast(5)).precomposedStringWithCanonicalMapping
+                if other.lowercased() == newKey.lowercased() { throw SavedViewError.nameConflict(other) }
+            }
         }
-        let renamed = SavedView(name: newKey, definitionText: source.definition)
-        if oldKey.lowercased() == newKey.lowercased() {
-            // The same file on a case-insensitive file system: the old one goes first.
-            try delete(name: old)
+        try checkFolder(create: false)
+        try checkNotLink(oldURL)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        var data = try encoder.encode(SavedView(name: newKey, definitionText: source.definition))
+        data.append(0x0A)
+        let temporary = folderURL.appendingPathComponent(".tmp-" + UUID().uuidString)
+        do {
+            try data.write(to: temporary, options: .atomic)
+            try checkNotLink(target)
+            guard posixRename(temporary.path, target.path) == 0 else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: target.path])
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
+        // Where the file system ignores the case, the move above replaced the content of the one file and may have
+        // left it under its old spelling; renaming it onto the new spelling then only changes the case.
+        let remaining = (try? FileManager.default.contentsOfDirectory(atPath: folderURL.path)) ?? []
+        let hasOld = remaining.contains(oldKey + ".json")
+        let hasNew = remaining.contains(newKey + ".json")
+        if hasOld && hasNew {
+            // Two files (the file system tells the cases apart): the old one goes.
             do {
-                try save(renamed)
+                try FileManager.default.removeItem(at: oldURL)
             } catch {
-                try? save(source)
+                try? FileManager.default.removeItem(at: target)
                 throw error
             }
-        } else {
-            try save(renamed)
-            try delete(name: old)
+        } else if hasOld {
+            guard posixRename(oldURL.path, target.path) == 0 else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: target.path])
+            }
         }
     }
 

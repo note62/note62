@@ -148,4 +148,27 @@ import Testing
         #expect(try store.list().map(\.name) == ["B", "C"])
         #expect(throws: SavedViewError.notFound("A")) { try store.rename(from: "A", to: "D") }
     }
+
+    @Test func renamingToAnotherCaseKeepsOneFileAndItsContent() throws {
+        let env = try TestVault(copyingFixture: false)
+        let store = SavedViewStore(vault: env.vault)
+        try store.save(SavedView(name: "projects", definitionText: "# c\ntype: table"))
+        try store.rename(from: "projects", to: "Projects")
+        let files = try FileManager.default.contentsOfDirectory(atPath: env.vault.rootURL.path + "/.note62/views")
+        #expect(files == ["Projects.json"])
+        #expect(try store.load(name: "Projects").definition == "# c\ntype: table")
+    }
+
+    @Test func aFailedWriteWhileRenamingChangesNothing() throws {
+        let env = try TestVault(copyingFixture: false)
+        let store = SavedViewStore(vault: env.vault)
+        try store.save(SavedView(name: "projects", definitionText: "type: table"))
+        let folder = env.vault.rootURL.appendingPathComponent(".note62/views").path
+        // A folder that cannot be written to: no temporary file, and so no move.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        #expect(throws: (any Error).self) { try store.rename(from: "projects", to: "Projects") }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder) == ["projects.json"])
+        #expect(try store.load(name: "projects").definition == "type: table")
+    }
 }

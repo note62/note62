@@ -9,13 +9,19 @@ struct SaveViewSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var failure: String?
-    /// The name is taken by another view; the next save replaces it.
-    @State private var replacing = false
+    /// What the user was asked about replacing, and for which name.
+    @State private var prompt = SaveViewPrompt()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Save View").chromeFont(14, .semibold)
             TextField("Name", text: $name).modifier(QueryFieldStyle(width: 320)).onSubmit { save() }
+                .onChange(of: name) {
+                    prompt.nameEdited(to: name)
+                    if !prompt.replacing(name) {
+                        failure = nil
+                    }
+                }
             if let failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").chromeFont(12).foregroundStyle(
                     chrome.dangerText)
@@ -25,7 +31,7 @@ struct SaveViewSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                Button(replacing ? "Replace" : "Save") { save() }
+                Button(prompt.replacing(name) ? "Replace" : "Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -40,11 +46,16 @@ struct SaveViewSheet: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
         do {
-            try session.saveOpenView(as: trimmed, replacing: replacing)
+            try session.saveOpenView(as: trimmed, replacing: prompt.replacing(trimmed))
             dismiss()
-        } catch ViewSaveError.exists {
-            replacing = true
-            failure = String(localized: "A view with this name exists. Replace it?")
+        } catch let error as ViewSaveError {
+            switch error {
+            case .exists, .changedOnDisk, .missing:
+                // The answer holds for this name only; a changed name is a new question.
+                prompt.nameIsTaken(trimmed)
+                failure = ViewText.question(error, closesTab: session.otherTabShows(savedView: trimmed))
+            case .invalidDefinition: failure = ViewText.message(error)
+            }
         } catch {
             failure = ViewText.message(error)
         }

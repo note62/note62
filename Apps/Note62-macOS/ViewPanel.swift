@@ -76,6 +76,11 @@ enum ViewText {
         switch error {
         case SavedViewError.exists: String(localized: "A view with this name exists.")
         case SavedViewError.notFound: String(localized: "The view no longer exists.")
+        case ViewSaveError.changedOnDisk:
+            String(localized: "The view was changed elsewhere since it was opened. Use Save As… to keep this version.")
+        case ViewSaveError.missing:
+            String(localized: "The view was deleted or renamed elsewhere. Use Save As… to save it again.")
+        case ViewSaveError.exists: String(localized: "A view with this name exists.")
         case ViewSaveError.invalidDefinition(let error):
             String(
                 localized: """
@@ -83,6 +88,21 @@ enum ViewText {
                     \(ViewBlockTexts.definitionErrorText(error.kind))
                     """)
         default: nil
+        }
+    }
+
+    /// The question the save sheet asks when it is refused for a reason the user may overrule.
+    static func question(_ error: ViewSaveError, closesTab: Bool) -> String {
+        switch error {
+        case .exists:
+            if closesTab {
+                String(localized: "A view with this name exists and is open in another tab, which closes. Replace it?")
+            } else {
+                String(localized: "A view with this name exists. Replace it?")
+            }
+        case .changedOnDisk: String(localized: "The view was changed elsewhere. Replace that version?")
+        case .missing: String(localized: "The view was deleted or renamed elsewhere. Save it again?")
+        case .invalidDefinition: message(error)
         }
     }
 
@@ -123,7 +143,7 @@ enum ViewText {
 
     /// What the header says about the saving of a view: nothing for a view of the ribbon nobody touched.
     static func saveState(of model: ViewPanelModel) -> String? {
-        if model.name == nil { return model.hasEdits ? String(localized: "Not saved") : nil }
+        if model.name == nil { return model.isNotSaved ? String(localized: "Not saved") : nil }
         return model.hasUnsavedChanges ? String(localized: "Unsaved changes") : nil
     }
 
