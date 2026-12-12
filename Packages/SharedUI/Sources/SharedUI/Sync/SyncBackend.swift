@@ -11,6 +11,9 @@ public enum SyncSetupError: Error, Equatable, Sendable {
     case notTested
     /// The Keychain refused (an unsigned build, a locked keychain); the text is the system one.
     case keychain(String)
+    /// An extra HTTP header the account may not have (a forbidden or invalid name, a missing value). Names only,
+    /// never a value.
+    case header(CustomHeaders.Problem)
 }
 
 /// Why a run did not finish, in terms the settings and the popover can explain.
@@ -40,7 +43,7 @@ public struct SyncFailure: Equatable, Sendable {
         switch error {
         case let error as SyncSetupError:
             switch error {
-            case .notConfigured, .notTested: self.init(kind: .notConfigured)
+            case .notConfigured, .notTested, .header: self.init(kind: .notConfigured)
             case .missingCredentials: self.init(kind: .unauthorized)
             case .keychain(let message): self.init(kind: .other, detail: message)
             }
@@ -78,6 +81,9 @@ public struct SyncFailure: Equatable, Sendable {
 public protocol SyncBackend: Sendable {
     /// Tests the connection with the capability probe and returns the account with the measured profile.
     func probe(_ account: SyncAccount, secret: SyncSecret) async throws -> SyncAccount
+    /// The same with the extra HTTP headers of the account (by name). A backend that does not use headers keeps the
+    /// default, which ignores them.
+    func probe(_ account: SyncAccount, secret: SyncSecret, headers: [String: String]) async throws -> SyncAccount
     /// The engine of a vault. `allowMassDeletion` is the confirmation of a deletion that looked like a failure.
     /// `principal` is the user name or the access key ID the engine works as: the synchronization state belongs to
     /// the pair of the server and the principal (a server may show different files to different users), so
@@ -85,6 +91,19 @@ public protocol SyncBackend: Sendable {
     func makeEngine(
         account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
     ) async throws -> SyncEngine
+    /// The notifications of the server of the account (a `note62d` that says what it can do), or `nil` when it has
+    /// none: the service then relies on its own schedule alone.
+    func makeNotifier(account: SyncAccount, vault: Vault) async throws -> ChangeNotifier?
+}
+
+extension SyncBackend {
+    public func probe(
+        _ account: SyncAccount, secret: SyncSecret, headers: [String: String]
+    ) async throws -> SyncAccount {
+        try await probe(account, secret: secret)
+    }
+
+    public func makeNotifier(account: SyncAccount, vault: Vault) async throws -> ChangeNotifier? { nil }
 }
 
 /// WebDAV and S3 over the network with the secrets from a ``SyncCredentialStore``, the state and the history of
@@ -101,13 +120,20 @@ public struct LiveSyncBackend: SyncBackend {
     }
 
     public func probe(_ account: SyncAccount, secret: SyncSecret) async throws -> SyncAccount {
+        try await probe(account, secret: secret, headers: [:])
+    }
+
+    public func probe(
+        _ account: SyncAccount, secret: SyncSecret, headers: [String: String]
+    ) async throws -> SyncAccount {
         var result = account
         result.forgetProbe()
         switch (account.kind, secret) {
         case (.webDAV, .webDAV(let user, let password)):
             guard let url = account.webDAVBaseURL else { throw SyncSetupError.notConfigured }
             let profile = try await WebDAVAdapter.probe(
-                baseURL: url, credentials: StaticCredentialProvider(.basic(user: user, password: password)))
+                baseURL: url, credentials: StaticCredentialProvider(.basic(user: user, password: password)),
+                extraHeaders: headers)
             result.webDAVProfile = profile
             result.protection = SyncProtection(profile.protection)
         case (.s3, .s3(let key, let secretKey)):
@@ -122,6 +148,37 @@ public struct LiveSyncBackend: SyncBackend {
         }
         result.testedAt = Date()
         return result
+    }
+
+    /// The extra headers of the account with their values from the store: only the names the account lists.
+    private func storedHeaders(of account: SyncAccount, vault: UUID) async throws -> [String: String] {
+        guard !account.customHeaderNames.isEmpty else { return [:] }
+        let values = try await credentials.headerValues(for: vault)
+        return values.filter { account.customHeaderNames.contains($0.key) }
+    }
+
+    public func makeNotifier(account: SyncAccount, vault: Vault) async throws -> ChangeNotifier? {
+        #if canImport(Darwin)
+        guard account.kind == .webDAV, let url = account.webDAVBaseURL, let profile = account.webDAVProfile,
+            profile.note62d?.supports("notify") == true
+        else { return nil }
+        // The credentials are read once, here, and kept: a notifier that read the store at every request could send
+        // the credentials of a new account to the server of the old one while the account is being replaced.
+        guard case .webDAV(let user, let password)? = try await credentials.secret(for: vault.id) else { return nil }
+        let adapter = WebDAVAdapter(
+            baseURL: url, credentials: StaticCredentialProvider(.basic(user: user, password: password)),
+            profile: profile, extraHeaders: try await storedHeaders(of: account, vault: vault.id))
+        return ChangeNotifier(
+            endpoint: {
+                guard let endpoint = try await adapter.notificationEndpoint() else {
+                    throw SyncAdapterError.server("no notifications")
+                }
+                return endpoint
+            },
+            connector: URLSessionChangeSocketConnector(), poll: { try await adapter.currentCursor() })
+        #else
+        return nil
+        #endif
     }
 
     /// The state of one principal (a hash, so that no user name is in a path) next to `account.json`.
@@ -141,7 +198,7 @@ public struct LiveSyncBackend: SyncBackend {
             guard let profile = account.webDAVProfile else { throw SyncSetupError.notTested }
             adapter = WebDAVAdapter(
                 baseURL: url, credentials: StoredWebDAVCredentials(store: credentials, vault: vault.id),
-                profile: profile)
+                profile: profile, extraHeaders: try await storedHeaders(of: account, vault: vault.id))
         case .s3:
             guard let configuration = account.s3Configuration else { throw SyncSetupError.notConfigured }
             guard let profile = account.s3Profile else { throw SyncSetupError.notTested }
@@ -220,6 +277,12 @@ public struct MemorySyncBackend: SyncBackend {
     private let history = InMemorySyncHistory()
     /// What the probe returns; the default is a server that protects concurrent writes.
     public var protection: SyncProtection
+    /// What the adapter of the engine can do (a test adds the change token to get a cursor).
+    public var capabilities: SyncCapabilities = .full
+    /// The notifications of this "server" (a test brings its own socket); `nil` for a server without them.
+    public var notifier: ChangeNotifier?
+    /// What the probe was given as headers, the last time (a test looks at it).
+    let probedHeaders = RecordedHeaders()
 
     public init(
         server: InMemoryRemoteServer = InMemoryRemoteServer(), hooks: AdapterHooks = AdapterHooks(),
@@ -230,6 +293,15 @@ public struct MemorySyncBackend: SyncBackend {
         self.deviceName = deviceName
         self.protection = protection
     }
+
+    public func probe(
+        _ account: SyncAccount, secret: SyncSecret, headers: [String: String]
+    ) async throws -> SyncAccount {
+        probedHeaders.set(headers)
+        return try await probe(account, secret: secret)
+    }
+
+    public func makeNotifier(account: SyncAccount, vault: Vault) async throws -> ChangeNotifier? { notifier }
 
     public func probe(_ account: SyncAccount, secret: SyncSecret) async throws -> SyncAccount {
         var result = account
@@ -256,9 +328,17 @@ public struct MemorySyncBackend: SyncBackend {
         options.allowMassLocalDeletion = allowMassDeletion
         return SyncEngine(
             local: VaultLocalStore(vault: vault),
-            adapter: InMemorySyncAdapter(server: server, capabilities: .full, hooks: adapterHooks),
+            adapter: InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: adapterHooks),
             storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options)
     }
+}
+
+/// The headers a backend was last asked to probe with.
+final class RecordedHeaders: @unchecked Sendable {
+    private let lock = NSLock()
+    private var headers: [String: String] = [:]
+    var value: [String: String] { lock.withLock { headers } }
+    func set(_ new: [String: String]) { lock.withLock { headers = new } }
 }
 
 /// The states of ``MemorySyncBackend``, one per principal like the folders of ``LiveSyncBackend``.

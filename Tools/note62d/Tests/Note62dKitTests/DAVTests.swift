@@ -88,7 +88,7 @@ struct DAVAuthenticationTests {
                 #expect(response.status == .ok)
                 #expect(response.headers[.dav] == "1")
                 #expect(response.headers[.xNote62Server]?.hasPrefix("note62d/") == true)
-                #expect(response.headers[.xNote62Features] == "changes")
+                #expect(response.headers[.xNote62Features] == "changes, notify")
                 #expect(response.headers[.allow]?.contains("MOVE") == true)
             }
         }

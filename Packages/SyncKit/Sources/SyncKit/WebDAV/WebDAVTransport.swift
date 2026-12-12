@@ -5,7 +5,7 @@ import FoundationNetworking
 #endif
 
 /// One HTTP request of the WebDAV adapter. Header names are case-insensitive on the wire.
-public struct WebDAVRequest: Sendable {
+public struct WebDAVRequest: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     public var method: String
     public var url: URL
     public var headers: [String: String]
@@ -17,6 +17,10 @@ public struct WebDAVRequest: Sendable {
         self.headers = headers
         self.body = body
     }
+
+    /// Method and URL, never the headers (they carry the credential and the values of the gateway headers).
+    public var description: String { "\(method) \(url.absoluteString) (headers: \(headers.count))" }
+    public var debugDescription: String { description }
 }
 
 public struct WebDAVResponse: Sendable {

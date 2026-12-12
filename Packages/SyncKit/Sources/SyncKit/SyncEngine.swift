@@ -32,9 +32,10 @@ public actor SyncEngine {
     /// Files left out of this run because they exceed ``SyncOptions/maximumFileSize`` on either side. They are not
     /// "absent": neither the decisions nor the deletion safeguard see them, so nothing is deleted because of them.
     var skippedPaths: Set<String> = []
-    /// A remote change was left out of this run (filter, ignore rules, size limit, name collision). The change token
-    /// must not move past it: the path may be included again later, and an incremental listing would never
-    /// report that change a second time.
+    /// A remote change was left out of this run for a reason the token's scope does not cover (the ignore rules of the
+    /// vault, a name collision). The change token must not move past it: the path may be included again later, and
+    /// an incremental listing would never report that change a second time. The filter and the size limit are not
+    /// in this: the token is bound to them (``SyncState/remoteTokenScope``) and dropped when they change.
     var remoteScopeNarrowed = false
     var localHashes: [String: String] = [:]
     var remoteView = RemoteView()
@@ -63,6 +64,9 @@ public actor SyncEngine {
         self.options = options
         self.clock = clock
     }
+
+    /// The change token the engine has stored: what the server was at when the last complete run looked at it.
+    public var remoteToken: String? { state.remoteToken }
 
     /// Runs one synchronization. Throws when the run had to stop (network, authentication, the remote listing
     /// looks broken); what was done until then is saved and the next call continues from there.
@@ -131,6 +135,7 @@ public actor SyncEngine {
 
         if report.failed.isEmpty && report.deferred.isEmpty && !remoteScopeNarrowed {
             state.remoteToken = listing.token
+            state.remoteTokenScope = listing.token == nil ? nil : tokenScope
         }
         expireResolvedConflicts()
         var keep = Set(state.entries.values.map(\.hash))
@@ -157,21 +162,25 @@ public actor SyncEngine {
         }
     }
 
+    /// What a change token depends on besides the server: which paths and which sizes the run looks at.
+    private var tokenScope: String {
+        let patterns = SyncFilter.builtInPatterns + options.filter.extraPatterns
+        return "2|\(options.maximumFileSize)|" + patterns.joined(separator: "\n")
+    }
+
     private func listRemote() async throws -> RemoteListing {
         let useToken = adapter.capabilities.contains(.changeToken)
+        // A token taken under another filter or size limit would skip changes that were left out then.
+        if state.remoteToken != nil && state.remoteTokenScope != tokenScope { state.remoteToken = nil }
         let listing = try await adapter.list(since: useToken ? state.remoteToken : nil)
         var view = RemoteView()
         view.isComplete = listing.isComplete
         for entry in listing.entries {
             let path = VaultPath.normalized(entry.path)
-            guard options.filter.isSyncable(path) else {
-                remoteScopeNarrowed = true
-                continue
-            }
+            guard options.filter.isSyncable(path) else { continue }
             if entry.size > options.maximumFileSize {
                 report.skipped.append(path)
                 skippedPaths.insert(path)
-                remoteScopeNarrowed = true
                 continue
             }
             var normalized = entry
@@ -181,20 +190,43 @@ public actor SyncEngine {
         }
         for path in listing.deleted {
             let normalized = VaultPath.normalized(path)
-            if !options.filter.isSyncable(normalized) { remoteScopeNarrowed = true }
             view.deleted.insert(normalized)
         }
+        if !listing.isComplete { expandDeletions(in: &view, completeFolders: listing.completeFolders) }
         remoteView = view
         return listing
     }
 
+    /// An incremental listing names a deleted folder by its path and a folder it listed in full by its path: what
+    /// the base knows below them and the listing does not show is deleted too. Two changes of the kind of a path
+    /// follow from it: a known file that is now a folder (listed in full, the file itself is not in it) is gone, and
+    /// whatever the base knows below a path that is now a file is gone.
+    private func expandDeletions(in view: inout RemoteView, completeFolders: [String]) {
+        let folderPaths = Set(completeFolders.map { VaultPath.normalized($0) })
+        let folders = folderPaths.map { $0 + "/" }
+        for path in state.entries.keys where view.entries[path] == nil && !view.deleted.contains(path) {
+            var ancestor = VaultPathHelper.parent(of: path)
+            var gone = false
+            while !ancestor.isEmpty && !gone {
+                gone = view.deleted.contains(ancestor) || view.entries[ancestor] != nil
+                ancestor = VaultPathHelper.parent(of: ancestor)
+            }
+            if gone || folderPaths.contains(path) || folders.contains(where: { path.hasPrefix($0) }) {
+                view.deleted.insert(path)
+            }
+        }
+    }
+
     /// A complete listing that lacks most of the known files is more likely a broken server than a mass deletion.
     private func guardAgainstBrokenListing() throws {
-        guard remoteView.isComplete, !options.allowMassRemoteDeletion else { return }
+        guard !options.allowMassRemoteDeletion else { return }
         // Only what this run synchronizes: not the files the filter now excludes, not the oversized ones.
         let tracked = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
         let known = tracked.count
-        let missing = tracked.filter { remoteView.entries[$0] == nil }.count
+        // An incremental listing says what is deleted; for a complete one everything it does not show is missing.
+        let missing = tracked.filter {
+            remoteView.entries[$0] == nil && (remoteView.isComplete || remoteView.deleted.contains($0))
+        }.count
         if missing >= 10 && missing * 2 >= known {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
         }
@@ -233,7 +265,17 @@ public actor SyncEngine {
         paths.formUnion(state.entries.keys)
         paths.formUnion(remoteView.entries.keys)
         paths.formUnion(remoteView.deleted)
-        return paths.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }.sorted()
+        var ordered = paths.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }.sorted()
+        // A path that is a file on the server and was a folder here: what lies below it goes first, so that the
+        // folder is empty when the file comes.
+        for parent in ordered where remoteView.entries[parent] != nil {
+            let prefix = parent + "/"
+            guard let at = ordered.firstIndex(of: parent) else { continue }
+            guard let last = ordered.lastIndex(where: { $0.hasPrefix(prefix) }), last > at else { continue }
+            ordered.remove(at: at)
+            ordered.insert(parent, at: last)
+        }
+        return ordered
     }
 
     /// The spelling to use for an operation on the existing local file `path` (see ``localNames``).

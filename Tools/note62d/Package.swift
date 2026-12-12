@@ -11,6 +11,8 @@ let package = Package(
     dependencies: [
         // HTTP server (docs/13, ADR 0005).
         .package(url: "https://github.com/hummingbird-project/hummingbird.git", "2.0.0"..<"3.0.0"),
+        // WebSocket for the change notifications (docs/13, `notify`).
+        .package(url: "https://github.com/hummingbird-project/hummingbird-websocket.git", "2.0.0"..<"3.0.0"),
         // The start-up check of the SQLite capabilities (the same version range as IndexKit).
         .package(url: "https://github.com/groue/GRDB.swift.git", "7.0.0"..<"8.0.0"),
         .package(path: "../../Packages/MCPKit"),
@@ -26,6 +28,7 @@ let package = Package(
             name: "Note62dKit",
             dependencies: [
                 .product(name: "Hummingbird", package: "hummingbird"),
+                .product(name: "HummingbirdWebSocket", package: "hummingbird-websocket"),
                 .product(name: "GRDB", package: "GRDB.swift"),
                 "MCPKit", "VaultKit", "IndexKit", "TasksKit", "SyncKit",
             ]),
@@ -35,6 +38,7 @@ let package = Package(
             dependencies: [
                 "Note62dKit", "MCPKit", "VaultKit", "IndexKit", "TasksKit", "SyncKit",
                 .product(name: "HummingbirdTesting", package: "hummingbird"),
+                .product(name: "HummingbirdWSClient", package: "hummingbird-websocket"),
             ]),
     ],
     swiftLanguageModes: [.v6]

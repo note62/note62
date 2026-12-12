@@ -13,11 +13,11 @@ public struct KeychainSyncCredentialStore: SyncCredentialStore {
         self.service = service
     }
 
-    private func query(_ vault: UUID) -> [String: Any] {
+    private func query(_ vault: UUID, headers: Bool = false) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: vault.uuidString.lowercased(),
+            kSecAttrAccount as String: vault.uuidString.lowercased() + (headers ? ".headers" : ""),
             kSecUseDataProtectionKeychain as String: true,
         ]
     }
@@ -51,6 +51,37 @@ public struct KeychainSyncCredentialStore: SyncCredentialStore {
     public func removeSecret(for vault: UUID) async throws {
         let status = SecItemDelete(query(vault) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Self.error(status) }
+    }
+
+    /// The values of the extra headers: one more item next to the secret, the JSON of a dictionary by header name.
+    public func headerValues(for vault: UUID) async throws -> [String: String] {
+        var search = query(vault, headers: true)
+        search[kSecReturnData as String] = true
+        search[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(search as CFDictionary, &result)
+        if status == errSecItemNotFound { return [:] }
+        guard status == errSecSuccess, let data = result as? Data else { throw Self.error(status) }
+        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }
+
+    public func setHeaderValues(_ values: [String: String], for vault: UUID) async throws {
+        guard !values.isEmpty else {
+            let status = SecItemDelete(query(vault, headers: true) as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw Self.error(status) }
+            return
+        }
+        let data = try JSONEncoder().encode(values)
+        let accessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        var item = query(vault, headers: true)
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = accessible
+        var status = SecItemAdd(item as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            let changes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: accessible]
+            status = SecItemUpdate(query(vault, headers: true) as CFDictionary, changes as CFDictionary)
+        }
+        guard status == errSecSuccess else { throw Self.error(status) }
     }
 
     private static func error(_ status: OSStatus) -> SyncSetupError {
