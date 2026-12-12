@@ -13,7 +13,7 @@ struct WebDAVSession: Sendable {
         baseURL: URL, credentials: any WebDAVCredentialProvider, transport: any WebDAVTransport,
         extraHeaders: [String: String] = [:]
     ) {
-        self.extraHeaders = extraHeaders
+        self.extraHeaders = CustomHeaders.sendable(extraHeaders)
         var text = baseURL.absoluteString
         if !text.hasSuffix("/") { text += "/" }
         self.baseURL = URL(string: text) ?? baseURL
@@ -45,26 +45,40 @@ struct WebDAVSession: Sendable {
             .joined(separator: "/")
     }
 
+    /// A value for a query: everything but unreserved characters percent-encoded.
+    static func encodeQueryValue(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+    }
+
     /// URL of a file or (with `collection`) a folder; folders always get the trailing slash.
-    func url(_ path: String, collection: Bool = false) -> URL {
+    func url(_ path: String, collection: Bool = false, query: String? = nil) -> URL {
         var text = baseURL.absoluteString + Self.encode(path)
         if collection && !text.hasSuffix("/") { text += "/" }
+        if let query { text += "?" + query }
         return URL(string: text) ?? baseURL
     }
 
-    func send(
-        _ method: String, _ path: String, collection: Bool = false, headers: [String: String] = [:],
-        body: Data? = nil
-    ) async throws -> WebDAVResponse {
+    /// The headers of a request: the ones it sets itself, the headers of the gateway and the credential.
+    func allHeaders(_ headers: [String: String] = [:]) async throws -> [String: String] {
         var allHeaders = headers
         // A gateway header never replaces one the request sets itself (`If-Match`, `Destination`, `Depth` ...), under
         // whatever spelling of the name, and never the `Authorization` of the account.
         let set = Set(headers.keys.map { $0.lowercased() } + ["authorization"])
         for (name, value) in extraHeaders where !set.contains(name.lowercased()) { allHeaders[name] = value }
         if let credential = try await credentials.credential() { allHeaders["Authorization"] = credential.headerValue }
+        return allHeaders
+    }
+
+    func send(
+        _ method: String, _ path: String, collection: Bool = false, query: String? = nil,
+        headers: [String: String] = [:], body: Data? = nil
+    ) async throws -> WebDAVResponse {
         let response = try await transport.send(
             WebDAVRequest(
-                method: method, url: url(path, collection: collection), headers: allHeaders, body: body))
+                method: method, url: url(path, collection: collection, query: query),
+                headers: try await allHeaders(headers), body: body))
         if response.status == 401 { throw SyncAdapterError.unauthorized }
         return response
     }
