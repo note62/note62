@@ -8,7 +8,8 @@
     "size": "node scripts/size.mjs",
     "bundle": "node scripts/bundle.mjs",
     "bundle:check": "node scripts/bundle.mjs --check",
-    "render-vault": "node scripts/render-vault.mjs"
+    "render-vault": "node scripts/render-vault.mjs",
+    "conformance": "node scripts/conformance-signatures.mjs"
   },
   "type": "module",
   "dependencies": {

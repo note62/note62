@@ -122,3 +122,43 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 | Blokové ID `^id` | jen na konci odstavce, položky seznamu nebo řádku citace; `id` tvoří písmena, číslice a `-`. Jinde (uprostřed věty, v kódu, v komentáři, v odkazu) to je obyčejný text |
 | Vnořené callouty | callout začíná citací `> [!typ]`; vnořený callout (`> > [!tip]`) je samostatný a končí s řádky, které mají aspoň tolik `>` |
 
+## Shoda se specifikacemi a s náhledem (testy)
+
+Editor, index a hledání parsují vlastním **MarkdownKitem**, náhled **markdown-it**. Aby se nerozcházely, kontrolují to testy (issue #172). MarkdownKit nemá výstup do HTML, proto se z obou stran počítají **prvky, na kterých editoru a indexu záleží**: nadpisy podle úrovně, bloky kódu, kód v řádku, předěl, citace (ano/ne), callouty, položky seznamu, tabulky, úkoly (zaškrtávátka), zvýraznění, silné písmo, přeškrtnutí, odkazy (včetně autolinků a wikilinků), obrázky (včetně embedů obrázků), `==zvýraznění==`, vzorce a odkazy na poznámky pod čarou. Příklad „shoduje“, když jsou všechny počty stejné. Počet není úplná shoda stromu (třeba pořadí a vnoření prvků se neporovnává), ale chytí neshody, které uživatel uvidí.
+
+- **Specifikace:** příklady CommonMark 0.31.2 (`spec.json`, 652) a rozšíření GFM 0.29-gfm (28, z oficiální stránky) jsou ve `Fixtures/Conformance` i s licencí (CC BY-SA 4.0, viz `Fixtures/Conformance/README.md`), takže testy nepotřebují síť. Reference je HTML každého příkladu, počítané stejnými pravidly jako tokeny MarkdownKitu. Vlastní příklady Note62 (alerty GitHubu, poznámky pod čarou, matematika, Obsidian syntaxe, úkoly) jsou v `note62-extras.json` s očekávanými počty.
+- **Rozdílový test proti markdown-it:** stejné vstupy a poznámky z `Fixtures/SampleVault` projdou náhledem (`Web/scripts/conformance-signatures.mjs`, konfigurace náhledu) a výsledek (`markdown-it-signatures.json`) se porovná s MarkdownKitem. Obsah, který náhled vymýšlí a Markdown pro něj nemá prvek (obsah `${toc}`, seznam poznámek pod čarou, vložené poznámky, bloky `tasks` a `view`), se nepočítá. `npm test` ve `Web/` hlídá, že soubor odpovídá náhledu.
+- **Známé rozdíly** jsou v `Fixtures/Conformance/known-differences.json` podle vstupu a kategorie. Test selže u rozdílu, který v seznamu není, u položky, která už neplatí, i u položky s jinou neshodou, takže seznam je vždy pravdivý. Nic z toho se v rámci #172 neopravuje: kategorie „chyba MarkdownKitu“ čeká na opravu, „záměrná odchylka“ je níže.
+- Testy jedou i na Linuxu (jádro), bez sítě.
+
+Úspěšnost (shodných příkladů) při zavedení testů:
+
+| Sada | Shodně |
+| --- | --- |
+| CommonMark 0.31.2 | 490 / 652 |
+| GFM 0.29 (rozšíření) | 20 / 28 |
+| Vlastní příklady Note62 | 13 / 16 |
+| markdown-it: příklady specifikací | 509 / 680 |
+| markdown-it: `Fixtures/SampleVault` | 36 / 42 |
+
+CommonMark podle sekcí: ATX headings 18/18, Autolinks 12/19, Backslash escapes 11/13, Blank lines 1/1, Block quotes 24/25, Code spans 18/22, Emphasis and strong emphasis 125/132, Entity and numeric character references 15/17, Fenced code blocks 27/29, HTML blocks 17/44, Hard line breaks 9/15, Images 8/22, Indented code blocks 11/12, Inlines 1/1, Link reference definitions 10/27, Links 50/90, List items 39/48, Lists 23/26, Paragraphs 8/8, Precedence 1/1, Raw HTML 15/20, Setext headings 13/27, Soft line breaks 2/2, Tabs 11/11, Textual content 3/3, Thematic breaks 18/19. GFM: Autolinks 8/14, Disallowed Raw HTML 0/1, Strikethrough 2/3, Tables 8/8, Task list items 2/2. Vlastní: Alerts 5/5, Footnotes 0/2, Math 1/2, Obsidian syntax 3/3, Tasks 4/4.
+
+Kategorie známých rozdílů (počet vstupů v CommonMark / GFM / vlastních / markdown-it; vstup se může objevit ve více sadách):
+
+| Kategorie | Druh | Počet |
+| --- | --- | --- |
+| `autolinks` | chyba MarkdownKitu | 7 / 6 / 0 / 15 |
+| `bareURL` | chyba MarkdownKitu | 0 / 0 / 0 / 2 |
+| `codeSpans` | chyba MarkdownKitu | 6 / 0 / 0 / 6 |
+| `containers` | chyba MarkdownKitu | 12 / 0 / 0 / 12 |
+| `emphasis` | chyba MarkdownKitu | 6 / 1 / 0 / 7 |
+| `footnotes` | chyba MarkdownKitu | 0 / 0 / 2 / 2 |
+| `inlineLinks` | chyba MarkdownKitu | 14 / 0 / 0 / 14 |
+| `math` | chyba MarkdownKitu | 0 / 0 / 1 / 0 |
+| `other` | chyba MarkdownKitu | 0 / 0 / 0 / 1 |
+| `referenceLinks` | chyba MarkdownKitu | 67 / 0 / 0 / 66 |
+| `setext` | chyba MarkdownKitu | 18 / 0 / 0 / 17 |
+| `embeds` | záměrná odchylka | 0 / 0 / 0 / 2 |
+| `rawHTML` | záměrná odchylka | 32 / 1 / 0 / 33 |
+
+Popis každé kategorie je v `known-differences.json`. **Záměrné odchylky:** `rawHTML` (MarkdownKit netokenizuje HTML, jen Markdown, reference počítá i značky psané přímo) a `embeds` (náhled vykreslí embed podle toho, co najde ve vaultu, MarkdownKit soudí podle přípony). Ostatní kategorie jsou chyby k opravě, mimo jiné: Setext nadpisy se nepoznají (MarkdownKit má jen ATX), odkazy a definice odkazů přes referenci (`[a][b]`, `[b]: /url`) se nepoznají, poznámky pod čarou a blokový `$$` vzorec nejsou tokeny, bare URL je v editoru odkaz, v náhledu (linkify vypnuto) ne.

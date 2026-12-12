@@ -292,6 +292,18 @@ public final class AgentSettingsModel {
             choice: choice, model: model(for: kind), baseURL: kind == .ollama ? ollamaURL : nil)
     }
 
+    /// The provider of a choice with the model and the address of the settings that apply to a vault.
+    public func selection(for choice: ProviderChoice, vault: UUID?) -> ProviderSelection {
+        guard let kind = choice.kind else { return ProviderSelection(choice: choice) }
+        let current = settings(for: vault)
+        let model =
+            kind == .anthropic
+            ? current.model
+            : current.providerModels[choice.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? kind.defaultModel
+        let address = current.ollamaURL ?? ProviderKind.ollama.defaultBaseURL
+        return ProviderSelection(choice: choice, model: model, baseURL: kind == .ollama ? address : nil)
+    }
+
     /// The provider of the direct API for the choice, `nil` for the model of the device (the app builds that one).
     /// Whoever needs "the selected provider" (the quick actions, for example) asks for `settings.provider`.
     public func makeProvider(for choice: ProviderChoice) -> (any AgentProvider)? {

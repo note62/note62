@@ -35,7 +35,7 @@ public final class AgentPanelModel {
     public internal(set) var provider: ProviderChoice
 
     @ObservationIgnored let vault: Vault
-    @ObservationIgnored private let indexProvider: @MainActor () -> VaultIndex?
+    @ObservationIgnored let indexProvider: @MainActor () -> VaultIndex?
     @ObservationIgnored private let contextSource: @MainActor () -> AgentComposerContext
     @ObservationIgnored let willSend: @MainActor (_ path: String?) -> Bool
     /// The language model of this device (a fake in tests).
@@ -55,7 +55,7 @@ public final class AgentPanelModel {
     /// The user picked a provider in this panel, so a change of the default in the settings does not move it.
     @ObservationIgnored var providerChosenHere = false
 
-    @ObservationIgnored private var built: Built?
+    @ObservationIgnored var built: Built?
     @ObservationIgnored var runTask: Task<Void, Never>?
     /// Changes with every new conversation; a turn of an older one does not touch the entries any more.
     @ObservationIgnored var generation = 0
@@ -75,10 +75,12 @@ public final class AgentPanelModel {
     private var dismissedNote: String?
     private var dismissedSelection: AgentContext.Selection?
 
-    private struct Built {
+    struct Built {
         let session: AgentSession
         let proposals: ProposalStore
         let excludedFolders: [String]
+        /// Whether the session was built with the tools that propose changes (the permission level then).
+        let allowsProposals: Bool
         let index: VaultIndex
     }
 
@@ -123,12 +125,13 @@ public final class AgentPanelModel {
                 }
                 return selection.makeRemoteProvider(secrets: secrets)
             }
-        provider = settings.settings.provider
-        selectionBox = SelectionBox(settings.selection(for: settings.settings.provider))
+        let start = settings.settings(for: vault.id)
+        provider = start.provider
+        selectionBox = SelectionBox(settings.selection(for: start.provider, vault: vault.id))
         self.acpLauncher = acpLauncher
         self.isSandboxed = isSandboxed
         acpMCPServers = mcpServers
-        backend = AgentBackend.initial(settings.settings)
+        backend = AgentBackend.initial(start)
         watchSettings()
         if let vaultChanges { forwardVaultChanges(vaultChanges) }
     }
@@ -139,6 +142,7 @@ public final class AgentPanelModel {
         guard !isShutDown else { return }
         withObservationTracking {
             _ = settings.settings
+            _ = settings.overrideRevision
         } onChange: { [weak self] in
             // `onChange` runs before the value is set, so the change is applied right after it.
             Task { @MainActor [weak self] in
@@ -174,7 +178,7 @@ public final class AgentPanelModel {
 
     public var availability: AgentAvailability {
         if case .acp(let id) = backend {
-            if settings.acpAgent(id) == nil { return .acpAgentMissing }
+            if acpAgent(id) == nil { return .acpAgentMissing }
             return isSandboxed ? .acpSandboxed : .ready
         }
         if backend == .onDevice {
@@ -197,7 +201,7 @@ public final class AgentPanelModel {
     /// The note and the selection the next message carries, as the chips show them: only what the agent may see
     /// (a locked or excluded note is not attached, so it has no chip) and what the user did not take off.
     public var attachedContext: AgentContext {
-        let access = AgentNoteAccess(vault: vault, excludedFolders: settings.settings.excludedFolders)
+        let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)
         var attached = AgentContext()
         if let note = context.note, access.canUse(note), note != dismissedNote { attached.currentNote = note }
         if let selection = context.selection, selection != dismissedSelection {
@@ -275,30 +279,36 @@ public final class AgentPanelModel {
     /// Makes the settings take effect: a changed list of excluded folders starts a new conversation, because the
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
-        if !providerChosenHere, provider != settings.settings.provider, backend == .api || backend == .onDevice {
+        if !providerChosenHere, provider != effective.provider, backend == .api || backend == .onDevice {
             // The default changed in the settings and nobody chose here: the panel follows it.
             resetConversation(notice: nil)
-            provider = settings.settings.provider
+            provider = effective.provider
             backend = provider == .appleOnDevice ? .onDevice : .api
         }
-        selectionBox.value = settings.selection(for: provider)
-        if case .acp(let id) = backend, settings.acpAgent(id) == nil {
+        selectionBox.value = settings.selection(for: provider, vault: vault.id)
+        if case .acp(let id) = backend, acpAgent(id) == nil {
             // The agent was removed: its conversation is gone with it, the panel is back at the API.
             backend = .api
             resetConversation(notice: nil)
             return
         }
-        if let run = acp.run, run.excludedFolders != settings.settings.excludedFolders {
+        if let run = acp.run, run.excludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
-        if quickProposals != nil, quickExcludedFolders != settings.settings.excludedFolders {
+        if let run = acp.run, run.allowsWrites != effective.permission.allowsProposals {
+            resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
+            return
+        }
+        if quickProposals != nil, quickExcludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
         guard let built else { return }
-        if built.excludedFolders != settings.settings.excludedFolders {
+        if built.excludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
+        } else if built.allowsProposals != effective.permission.allowsProposals {
+            resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
         }
     }
 
@@ -333,25 +343,6 @@ public final class AgentPanelModel {
     var activeProposals: ProposalStore? {
         if case .acp = backend { return acp.run?.proposals ?? acp.lastProposals }
         return built?.proposals
-    }
-
-    private func prepareSession() throws -> AgentSession {
-        guard let index = indexProvider() else { throw AgentError.malformedResponse("The index is not ready.") }
-        if let built, built.index === index, built.excludedFolders == settings.settings.excludedFolders {
-            return built.session
-        }
-        let excluded = settings.settings.excludedFolders
-        let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
-        let configuration = VaultToolsConfiguration(
-            vault: vault, index: index, proposals: proposals, excludedFolders: excluded)
-        let provider: any AgentProvider =
-            backend == .onDevice
-            ? OnDeviceProvider(model: onDevice)
-            : LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
-        let session = AgentSession(
-            provider: provider, tools: vaultTools(configuration), proposals: proposals, access: configuration.access)
-        built = Built(session: session, proposals: proposals, excludedFolders: excluded, index: index)
-        return session
     }
 
     private func run(_ text: String, context: AgentContext, session: AgentSession, generation turn: Int) async {
@@ -535,7 +526,7 @@ final class SelectionBox: @unchecked Sendable {
 }
 
 /// A provider that makes the real one for every request, with the choice that is made at that moment.
-private struct LiveProvider: AgentProvider {
+struct LiveProvider: AgentProvider {
     let box: SelectionBox
     let secrets: any SecretStore
     let make: AgentPanelModel.ProviderBuilder
