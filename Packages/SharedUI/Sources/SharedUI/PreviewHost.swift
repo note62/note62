@@ -184,10 +184,18 @@ public final class PreviewHost: PreviewControllerDelegate {
         }
     }
 
+    /// The attachment the page means by `path`: the file itself, or its protected twin (`path.n62lock`) when the
+    /// page shows a protected attachment under the plain name. `nil` when there is none.
+    static func attachmentPath(_ path: String, in root: TreeItem) -> String? {
+        if root.item(at: path)?.kind == .attachment { return path }
+        let protected = LockedAttachment.protectedName(for: path)
+        return root.item(at: protected)?.kind == .attachment ? protected : nil
+    }
+
     public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
         guard let session else { return }
-        if let path, session.root.item(at: path)?.kind == .attachment {
-            openAttachment(path, in: session)
+        if let path, let attachment = Self.attachmentPath(path, in: session.root) {
+            openAttachment(attachment, in: session)
         } else if let path, session.root.item(at: path)?.kind == .note {
             session.reveal(path)
         } else if let note = session.openNotePath, let found = linkIndex?.resolveAttachment(target, from: note) {

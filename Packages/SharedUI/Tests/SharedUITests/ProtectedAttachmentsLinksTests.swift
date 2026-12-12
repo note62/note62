@@ -177,4 +177,22 @@ extension ProtectedAttachmentsTests {
         #expect(folder.exists("Private/attachments/pic.png.n62lock") && !folder.exists("Private/attachments/pic.png"))
         #expect(filesContaining(marker + "a", below: folder.url).isEmpty)
     }
+
+    @Test func aClickOnALinkToAProtectedAttachmentOpensItsProtectedTwin() {
+        let tree = TreeItem(
+            id: "", name: "v", kind: .folder,
+            children: [
+                TreeItem(
+                    id: "attachments", name: "attachments", kind: .folder,
+                    children: [
+                        TreeItem(id: "attachments/scan.pdf.n62lock", name: "scan.pdf.n62lock", kind: .attachment),
+                        TreeItem(id: "attachments/plain.png", name: "plain.png", kind: .attachment),
+                    ]),
+                TreeItem(id: "N.md", name: "N.md", kind: .note),
+            ])
+        #expect(PreviewHost.attachmentPath("attachments/scan.pdf", in: tree) == "attachments/scan.pdf.n62lock")
+        #expect(PreviewHost.attachmentPath("attachments/plain.png", in: tree) == "attachments/plain.png")
+        #expect(PreviewHost.attachmentPath("attachments/missing.pdf", in: tree) == nil)
+        #expect(PreviewHost.attachmentPath("N.md", in: tree) == nil)
+    }
 }
