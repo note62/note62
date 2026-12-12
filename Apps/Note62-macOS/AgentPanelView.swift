@@ -124,9 +124,7 @@ private struct AgentEmptyState: View {
                     }
                 }
                 .padding(.top, 4)
-                Text(
-                    "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
-                )
+                Text(writeNote)
                 .chromeFont(10.5).foregroundStyle(chrome.faint).multilineTextAlignment(.center)
                 .padding(.top, 4)
             }
@@ -134,6 +132,20 @@ private struct AgentEmptyState: View {
         }
         .padding(.horizontal, 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The promise of approval holds for the direct API; an ACP agent may also write with its own tools.
+    private var writeNote: String {
+        if model.acpAgentName != nil {
+            return String(
+                localized:
+                    "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them."
+            )
+        }
+        return String(
+            localized:
+                "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
+        )
     }
 
     private var readyTitle: String {

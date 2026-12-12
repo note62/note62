@@ -14072,6 +14072,22 @@
           }
         }
       }
+    },
+    "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent může měnit poznámky i vlastními nástroji. Note62 takové změny zobrazí a můžeš si je projít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
