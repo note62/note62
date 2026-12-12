@@ -85,16 +85,20 @@ public struct FolderRoles: Sendable, Equatable {
     /// changed.
     @discardableResult
     mutating func follow(from source: String, to destination: String?) -> Bool {
-        let sourceParts = VaultPath.components(VaultPath.normalized(source))
+        let sourceCount = VaultPath.components(source).count
         var changed = false
         for (key, path) in entries where VaultPath.isDescendant(path, of: source) {
-            if let destination {
-                let rest = VaultPath.components(VaultPath.normalized(path)).dropFirst(sourceParts.count)
-                entries[key] = (VaultPath.components(destination) + rest).joined(separator: "/")
-            } else {
-                entries[key] = nil
-            }
             changed = true
+            guard let destination else {
+                entries[key] = nil
+                continue
+            }
+            // Compared by NFC, but the rest keeps the spelling of the stored path: the folders below the moved one
+            // were not renamed.
+            let rest = VaultPath.components(path).dropFirst(sourceCount)
+            let moved = (VaultPath.components(destination) + rest).joined(separator: "/")
+            // A move into a hidden folder leaves a path no role can have: the role ends, like in the trash.
+            entries[key] = FolderRole(rawValue: key) != nil && Self.usable(moved) == nil ? nil : moved
         }
         return changed
     }

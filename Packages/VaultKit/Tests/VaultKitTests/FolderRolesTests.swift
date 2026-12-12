@@ -313,6 +313,28 @@ import Testing
         #expect(both[.inbox] == "X")
     }
 
+    @Test func movingARoleFolderIntoAHiddenFolderEndsTheRoleEverywhere() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Areas")
+            try vault.setFolderRole(.areas, to: "Areas")
+            try vault.move(from: "Areas", to: ".hidden/Areas")
+            #expect(vault.folderRoles[.areas] == nil)
+            #expect(try Vault.open(at: folder.url).folderRoles[.areas] == nil)
+        }
+    }
+
+    @Test func descendantSpellingIsKeptWhenAParentMoves() throws {
+        try withVault { vault, folder in
+            let decomposed = "Cafe\u{301}"
+            try folder.mkdir("Para/\(decomposed)")
+            try vault.setFolderRole(.areas, to: "Para/\(decomposed)")
+            try vault.move(from: "Para", to: "Renamed")
+            let role = try #require(vault.folderRoles[.areas])
+            #expect(Array(role.unicodeScalars) == Array("Renamed/\(decomposed)".unicodeScalars))
+            #expect(vault.folder(for: .areas) != nil)
+        }
+    }
+
     // MARK: PARA template
 
     @Test func templateCreatesFoldersWithRolesInBothLanguages() throws {
