@@ -4,7 +4,7 @@ import Testing
 @testable import PreviewKit
 
 /// Everything the page can post is validated before the host sees it: raw HTML in a note can forge any message.
-@Suite struct BridgeMessageTests {
+@Suite(.timeLimit(.minutes(3))) struct BridgeMessageTests {
     private func parse(_ body: Any, mainFrame: Bool = true) -> BridgeMessage? {
         BridgeMessage.parse(body, isMainFrame: mainFrame)
     }
