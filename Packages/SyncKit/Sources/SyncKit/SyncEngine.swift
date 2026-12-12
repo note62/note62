@@ -161,7 +161,8 @@ public actor SyncEngine {
 
     /// What a change token depends on besides the server: which paths and which sizes the run looks at.
     private var tokenScope: String {
-        "1|\(options.maximumFileSize)|" + options.filter.extraPatterns.joined(separator: "\n")
+        let patterns = SyncFilter.builtInPatterns + options.filter.extraPatterns
+        return "2|\(options.maximumFileSize)|" + patterns.joined(separator: "\n")
     }
 
     private func listRemote() async throws -> RemoteListing {
@@ -261,7 +262,17 @@ public actor SyncEngine {
         paths.formUnion(state.entries.keys)
         paths.formUnion(remoteView.entries.keys)
         paths.formUnion(remoteView.deleted)
-        return paths.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }.sorted()
+        var ordered = paths.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }.sorted()
+        // A path that is a file on the server and was a folder here: what lies below it goes first, so that the
+        // folder is empty when the file comes.
+        for parent in ordered where remoteView.entries[parent] != nil {
+            let prefix = parent + "/"
+            guard let at = ordered.firstIndex(of: parent) else { continue }
+            guard let last = ordered.lastIndex(where: { $0.hasPrefix(prefix) }), last > at else { continue }
+            ordered.remove(at: at)
+            ordered.insert(parent, at: last)
+        }
+        return ordered
     }
 
     /// The spelling to use for an operation on the existing local file `path` (see ``localNames``).

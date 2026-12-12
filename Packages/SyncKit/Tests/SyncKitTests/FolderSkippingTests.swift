@@ -11,7 +11,8 @@ import Testing
     private func adapter(_ server: FakeWebDAVServer) async throws -> WebDAVAdapter {
         let credentials = StaticCredentialProvider(nil)
         let profile = try await WebDAVAdapter.probe(
-            baseURL: Self.baseURL, credentials: credentials, transport: server, sleep: { _ in })
+            baseURL: Self.baseURL, credentials: credentials, transport: server, sleep: { _ in },
+            now: { Date(timeIntervalSince1970: 1_000_000) })
         return WebDAVAdapter(
             baseURL: Self.baseURL, credentials: credentials, profile: profile, transport: server, sleep: { _ in })
     }

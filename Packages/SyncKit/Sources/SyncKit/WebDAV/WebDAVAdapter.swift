@@ -131,7 +131,8 @@ public actor WebDAVAdapter: SyncAdapter {
                 let path = names.normalized
                 let name = path.split(separator: "/").last.map(String.init) ?? path
                 if resource.isCollection {
-                    guard !excludedFolderNames.contains(name) else { continue }
+                    guard !excludedFolderNames.contains(name), !name.hasPrefix(WebDAVAdapter.probeFolderPrefix)
+                    else { continue }
                     if let etag = resource.etag { result.folderETags[path] = etag }
                     if skipUnchanged, let etag = resource.etag, let snapshot = reusableSnapshot(of: path, etag: etag) {
                         for file in snapshot where result.seen.insert(file.path).inserted { result.files.append(file) }
@@ -249,7 +250,10 @@ public actor WebDAVAdapter: SyncAdapter {
             // A path that is not a plain relative path says the answer is not what we expect.
             guard let path = Self.normalizedChangePath(raw) else { return nil }
             guard seenPaths.insert(path).inserted else { continue }
-            if path.split(separator: "/").contains(where: { excludedFolderNames.contains(String($0)) }) { continue }
+            let names = path.split(separator: "/").map(String.init)
+            if names.contains(where: { excludedFolderNames.contains($0) }) { continue }
+            // The temporary folder of a capability probe (of this or another device) is nothing to synchronize.
+            if names.contains(where: { $0.hasPrefix(WebDAVAdapter.probeFolderPrefix) }) { continue }
             // Listing skips a name in another normalization (NFD), because it cannot be addressed by its NFC form;
             // here the same, and it must not be taken for a deletion.
             guard raw.unicodeScalars.elementsEqual(path.unicodeScalars) else {
@@ -296,7 +300,9 @@ public actor WebDAVAdapter: SyncAdapter {
         switch try await describe(path, collection: true) {
         case .mismatch: return nil
         case .found(let resource) where resource.isCollection: return .folder
-        case .found, .absent: return .gone
+        // Not there as a file a moment ago, there as one now: the server changed while it was asked.
+        case .found: return nil
+        case .absent: return .gone
         }
     }
 

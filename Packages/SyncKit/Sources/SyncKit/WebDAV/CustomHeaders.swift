@@ -28,7 +28,8 @@ public enum CustomHeaders {
         "authorization", "proxy-authorization", "host", "content-length", "content-type", "content-encoding",
         "transfer-encoding", "connection", "keep-alive", "upgrade", "te", "trailer", "expect", "if-match",
         "if-none-match", "if-modified-since", "if-unmodified-since", "if-range", "range", "depth", "destination",
-        "overwrite", "lock-token", "origin", "if", "timeout", "forwarded", "x-http-method-override",
+        "overwrite", "lock-token", "origin", "if", "timeout", "forwarded", "x-http-method-override", "x-http-method",
+        "x-method-override",
     ]
 
     /// Whether the name is one a gateway header must not use (case does not matter).

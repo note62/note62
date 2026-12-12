@@ -125,14 +125,15 @@ private struct Notified {
     }
 
     @Test func aBurstOfNotificationsIsOneRun() async throws {
-        let setup = try await Notified()
+        // The pause is long next to the time the five notifications take to arrive, also on a slow machine.
+        let setup = try await Notified(notifyDelay: .milliseconds(200))
         setup.service.start()
         #expect(await eventually { setup.service.indicator == .synced })
         #expect(await eventually { !setup.connector.sockets.isEmpty })
         let runs = setup.service.runCount
         for _ in 0..<5 { setup.connector.sockets[0].changed() }
         #expect(await eventually { setup.service.runCount > runs })
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(500))
         #expect(setup.service.runCount == runs + 1)
         setup.service.stop()
     }
@@ -226,6 +227,33 @@ private struct Notified {
         service.start()
         #expect(await eventually { service.indicator == .synced })
         #expect(service.account.testedAt == before)
+        service.stop()
+    }
+}
+
+@MainActor
+@Suite struct SyncReprobeProtectionTests {
+    @Test func aWorseResultIsBelievedOnlyWhenItComesTwice() async throws {
+        let rig = try await Rig()
+        var account = try #require(rig.stores.load(vault: rig.vault.id))
+        account.testedAt = Date(timeIntervalSinceNow: -10 * 86400)
+        try rig.stores.save(account, vault: rig.vault.id)
+        var backend = rig.backend
+        backend.protection = .none  // the server answered a passing error on the conditional PUT
+        let service = SyncService(
+            vault: rig.vault,
+            services: SyncServices(
+                accounts: rig.stores, credentials: rig.stores, backend: backend, schedule: fastSchedule))
+        let before = try #require(service.account.testedAt)
+        service.start()
+        #expect(await eventually { service.indicator == .synced })
+        // The first time nothing changes.
+        #expect(await eventually { service.reprobeDowngradeSeen && !service.reprobing })
+        #expect(service.account.protection == .full)
+        #expect(service.account.testedAt == before)
+        // The second measurement (the next return to the foreground) confirms it.
+        service.appDidBecomeActive()
+        #expect(await eventually { service.account.protection == SyncProtection.none })
         service.stop()
     }
 }

@@ -169,13 +169,24 @@ extension SyncService {
         }
     }
 
+    private static func rank(_ protection: SyncProtection?) -> Int {
+        switch protection {
+        case .full?: 2
+        case .partial?: 1
+        case .none?, nil: 0
+        }
+    }
+
     /// Starts ``refreshProbeIfStale()`` unless it is going on already.
     func refreshProbeInBackground() {
         guard started, account.isEnabled, account.kind == .webDAV, !reprobing, let tested = account.testedAt,
             clock().timeIntervalSince(tested) >= schedule.reprobeAfter.seconds
         else { return }
         reprobing = true
+        // Not while the run of the start is going: the probe writes to the server and takes seconds.
+        let running = runTask
         Task { [weak self] in
+            await running?.value
             await self?.refreshProbeIfStale()
             self?.reprobing = false
         }
@@ -201,6 +212,13 @@ extension SyncService {
             else { return }
             await quiesce()
             defer { resume() }
+            // A server that suddenly protects less is more likely a passing failure than a change: the first
+            // measurement of that kind is not believed, the second in a row is.
+            if Self.rank(fresh.protection) < Self.rank(account.protection) && !reprobeDowngradeSeen {
+                reprobeDowngradeSeen = true
+                return
+            }
+            reprobeDowngradeSeen = false
             var updated = account
             updated.webDAVProfile = fresh.webDAVProfile
             updated.protection = fresh.protection

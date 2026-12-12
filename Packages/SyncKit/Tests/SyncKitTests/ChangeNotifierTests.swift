@@ -85,8 +85,7 @@ private final class ScriptedConnector: ChangeSocketConnector, @unchecked Sendabl
     private var sockets: [any ChangeSocket]
     private(set) var endpoints: [NotificationEndpoint] = []
     var attempts = 0
-    private var arrivals: [CheckedContinuation<Void, Never>] = []
-    private var arrived = 0
+    private var arrivals: [(Int, CheckedContinuation<Void, Never>)] = []
 
     init(_ sockets: [any ChangeSocket]) { self.sockets = sockets }
 
@@ -96,8 +95,26 @@ private final class ScriptedConnector: ChangeSocketConnector, @unchecked Sendabl
             attempts += 1
             return sockets.isEmpty ? nil : sockets.removeFirst()
         }
+        let ready = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            let done = arrivals.filter { attempts >= $0.0 }.map(\.1)
+            arrivals.removeAll { attempts >= $0.0 }
+            return done
+        }
+        for waiter in ready { waiter.resume() }
         guard let socket else { throw SyncAdapterError.network("refused") }
         return socket
+    }
+
+    /// Returns when the notifier has asked for the `count`th connection (no clock).
+    func waitFor(_ count: Int) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let ready = lock.withLock { () -> Bool in
+                if attempts >= count { return true }
+                arrivals.append((count, continuation))
+                return false
+            }
+            if ready { continuation.resume() }
+        }
     }
 }
 
@@ -261,15 +278,46 @@ private actor Pauses {
 
     @Test func stoppingClosesASocketThatIgnoresTheCancellation() async throws {
         let socket = StubbornSocket()
-        var events: AsyncStream<ChangeNotifier.Event>? = notifier(ScriptedConnector([socket]), Pauses()).events()
+        let connector = ScriptedConnector([socket])
+        var events: AsyncStream<ChangeNotifier.Event>? = notifier(connector, Pauses()).events()
         var iterator = events?.makeAsyncIterator()
         // The connection is open and the notifier waits in a read that only `close()` can end.
-        try await Task.sleep(for: .milliseconds(50))
+        await connector.waitFor(1)
         iterator = nil
         events = nil
         for _ in 0..<1000 where !socket.isClosed { try await Task.sleep(for: .milliseconds(10)) }
         #expect(socket.isClosed)
         _ = iterator
+    }
+
+    @Test func theCursorIsAskedForInsideALongBackoff() async throws {
+        let clock = Clock()
+        let pauses = Pauses()
+        let polls = Counter()
+        var options = ChangeNotifier.Options()
+        options.backoffBase = 100
+        options.backoffMax = 100
+        options.pollInterval = 10
+        let connector = ScriptedConnector([])
+        let poll: @Sendable () async throws -> String? = {
+            await polls.bump()
+            return "e:1"
+        }
+        let notifier = ChangeNotifier(
+            endpoint: { Self.endpoint }, connector: connector, poll: poll, options: options,
+            sleep: { seconds in
+                _ = clock.tick(seconds)
+                await pauses.record(seconds)
+                // Parked after nine steps (one whole pause), so what was counted cannot move on.
+                if await pauses.values.count >= 9 { try? await Task.sleep(for: .seconds(3600)) }
+            }, random: { 0 }, now: { clock.tick(0) })
+        let stream = notifier.events()
+        await pauses.waitFor(9)
+        _ = stream
+        // Nine steps of ten seconds are one pause of the backoff: one connection try, and a poll in every step.
+        #expect(connector.attempts == 1)
+        #expect(await polls.value >= 8)
+        #expect(await pauses.values.allSatisfy { $0 <= 10 })
     }
 
     @Test func aFailedPingClosesASocketWhoseReadIgnoresTheCancellation() async throws {

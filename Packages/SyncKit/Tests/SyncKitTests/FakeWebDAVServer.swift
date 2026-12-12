@@ -19,6 +19,9 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         /// Answers for a path in another case with the file of the spelling it has (a case-insensitive file system).
         var foldsCase = false
         var allowsInfinity = false
+        /// A `PUT` with a condition (`If-Match`, `If-None-Match`) is answered with this status and not applied (a rate
+        /// limit, a failing server).
+        var conditionalPutStatus: Int?
         /// Required `Authorization` header value; other requests get 401.
         var requiredAuthorization: String?
         var extraOptionsHeaders: [String: String] = [:]
@@ -191,6 +194,8 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
     // MARK: Methods
 
     private func put(_ key: String, _ request: WebDAVRequest) -> WebDAVResponse {
+        let isProbeCondition = request.headers["If-Match"]?.contains("no-such-version") == true
+        if let status = quirks.conditionalPutStatus, isProbeCondition { return WebDAVResponse(status: status) }
         guard folders.contains(parent(key)), !folders.contains(key) else { return WebDAVResponse(status: 409) }
         let existing = files[key]
         if quirks.honorsConditions {

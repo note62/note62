@@ -95,9 +95,25 @@ public struct VaultLocalStore: SyncLocalStore {
         }
     }
 
+    /// A folder with no file anywhere below it (what the deletion of its files leaves behind) is removed, so that a
+    /// file of the same name can take its place; nothing is lost with it.
+    private func removeFolderWithoutFiles(at url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue,
+            let walker = FileManager.default.enumerator(
+                at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [])
+        else { return false }
+        for case let entry as URL in walker {
+            let isFolder = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            if !isFolder { return false }
+        }
+        return (try? FileManager.default.removeItem(at: url)) != nil
+    }
+
     public func write(_ data: Data, to path: String, expectedHash: String?) async throws -> Bool {
         let url = try vault.url(for: path)
-        let exists = FileManager.default.fileExists(atPath: url.path)
+        var exists = FileManager.default.fileExists(atPath: url.path)
+        if exists && expectedHash == nil && removeFolderWithoutFiles(at: url) { exists = false }
         switch (expectedHash, exists) {
         case (nil, true): return false
         case (let expected?, false):

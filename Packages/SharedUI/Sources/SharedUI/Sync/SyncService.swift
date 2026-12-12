@@ -106,9 +106,11 @@ public final class SyncService {
     @ObservationIgnored var engine: SyncEngine?
     @ObservationIgnored private var engineAllowsMassDeletion = false
     @ObservationIgnored private var timer: Task<Void, Never>?
-    @ObservationIgnored private var runTask: Task<Void, Never>?
+    @ObservationIgnored var runTask: Task<Void, Never>?
     /// The capability probe is being measured again (``refreshProbeIfStale()``).
     @ObservationIgnored var reprobing = false
+    /// A new measurement came out worse than the stored protection once: it is believed when it does so again.
+    @ObservationIgnored var reprobeDowngradeSeen = false
     /// Listens to the notifications of the server and starts a run when it says something changed.
     @ObservationIgnored var notifierTask: Task<Void, Never>?
     /// Changes the service was told about while a run was going on: another run follows it.

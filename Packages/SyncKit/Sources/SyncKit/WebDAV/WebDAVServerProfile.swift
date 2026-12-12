@@ -117,18 +117,27 @@ extension WebDAVAdapter {
         profile.davHeader = options.headers["dav"] ?? ""
         profile.note62d = Note62dInfo.parse(headers: options.headers)
 
-        let folder = ".note62-probe-" + UUID().uuidString.lowercased()
+        let folder = Self.probeFolderPrefix + UUID().uuidString.lowercased()
         let file = folder + "/probe.txt"
         try await session.ensureFolder(folder)
         do {
             let clock = ProbeClock(sleep: sleep, now: now)
             try await measure(session: session, folder: folder, file: file, clock: clock, into: &profile)
         } catch {
-            _ = try? await session.send("DELETE", folder, collection: true)
+            await Self.removeProbeFolder(folder, session: session)
             throw error
         }
-        _ = try? await session.send("DELETE", folder, collection: true)
+        await Self.removeProbeFolder(folder, session: session)
         return profile
+    }
+
+    /// The name every temporary folder of a probe starts with: no listing shows it and nothing synchronizes it.
+    public static let probeFolderPrefix = ".note62-probe-"
+
+    /// Removes the temporary folder, also when the probe was cancelled: a cancelled task would have its request
+    /// cancelled at once and the folder would stay on the server for ever.
+    private static func removeProbeFolder(_ folder: String, session: WebDAVSession) async {
+        await Task.detached { _ = try? await session.send("DELETE", folder, collection: true) }.value
     }
 
     private static func measure(
@@ -193,13 +202,21 @@ extension WebDAVAdapter {
 
         // `If-Match` with a version nobody has: a server that honors conditions answers 412 and keeps the file.
         let wrong = try await put("c", ["If-Match": "\"note62-probe-no-such-version\""])
-        profile.conditionalMatch = wrong.status == 412
+        profile.conditionalMatch = try honorsCondition(wrong, "If-Match")
         let existing = try await put("d", ["If-None-Match": "*"])
-        profile.conditionalCreate = existing.status == 412
+        profile.conditionalCreate = try honorsCondition(existing, "If-None-Match")
 
         let infinity = try await session.send(
             "PROPFIND", folder, collection: true, headers: ["Depth": "infinity"], body: WebDAVSession.propfindBody)
         profile.depthInfinity = infinity.status == 207
+    }
+
+    /// 412 says the condition is honored, a success says it is ignored. Anything else (a rate limit, a failing
+    /// server) says nothing: the probe fails, so a passing error cannot take the protection away for a week.
+    private static func honorsCondition(_ response: WebDAVResponse, _ header: String) throws -> Bool {
+        if response.status == 412 { return true }
+        if (200..<300).contains(response.status) { return false }
+        throw SyncAdapterError.server("probe: HTTP \(response.status) for a PUT with \(header)")
     }
 
     /// The pauses and the time of a probe (tests do not wait and move the clock themselves).

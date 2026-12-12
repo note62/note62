@@ -160,14 +160,22 @@ public struct ChangeNotifier: Sendable {
             if let connectedAt, now().timeIntervalSince(connectedAt) >= options.pingInterval { state.failures = 0 }
             state.failures += 1
             state.wasDown = true
-            if let poll, now().timeIntervalSince(lastPoll) >= options.pollInterval {
-                lastPoll = now()
-                if let cursor = try? await poll() {
-                    if let known = state.cursor, cursor != known { events.yield(.changed) }
-                    state.cursor = cursor
+            // The pause is slept in steps no longer than the polling interval, and the cursor is asked for inside it:
+            // with a pause of two minutes and a poll every minute, a change made meanwhile is not left for the next try.
+            var remaining = delay(afterFailures: state.failures)
+            while !Task.isCancelled {
+                if let poll, now().timeIntervalSince(lastPoll) >= options.pollInterval {
+                    lastPoll = now()
+                    if let cursor = try? await poll() {
+                        if let known = state.cursor, cursor != known { events.yield(.changed) }
+                        state.cursor = cursor
+                    }
                 }
+                guard remaining > 0 else { break }
+                let step = poll == nil ? remaining : min(remaining, max(options.pollInterval, 1))
+                await sleep(step)
+                remaining -= step
             }
-            await sleep(delay(afterFailures: state.failures))
         }
         events.finish()
     }
