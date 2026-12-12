@@ -148,8 +148,7 @@ public final class VaultSession {
     /// Notes that were closed in the editor while their last write failed: they keep trying to save (the text is
     /// not lost) until it is written; quitting and `saveOpenNote()` write them too.
     @ObservationIgnored var unsavedClosedNotes: [OpenNote] = []
-    /// Notes that are being locked right now (normalized paths): they cannot be opened, so no editor writes the
-    /// plain file again while it is replaced by the locked one.
+    /// Notes being locked right now (normalized paths): they cannot be opened, so no editor rewrites the plain file.
     @ObservationIgnored var pathsBeingLocked: Set<String> = []
     /// A note was locked by the app: the next removal from the index has to be scrubbed (docs/16).
     @ObservationIgnored var scrubWanted = false
@@ -322,8 +321,8 @@ public final class VaultSession {
         isStopped = true
         recordCaret()
         persistWorkspace()
-        openNote?.close()
-        for kept in unsavedClosedNotes { kept.close() }
+        openNote?.close(finally: true)
+        for kept in unsavedClosedNotes { kept.close(finally: true) }
         unsavedClosedNotes = []
         locks.lock()
         if syncAttached { sync?.detach() }
@@ -536,7 +535,7 @@ public final class VaultSession {
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
             switch result {
-            case .success(let text): self.present(text, at: path, writer: nil, readStartedAt: started)
+            case .success(let text): self.present(text, at: path, access: nil, readStartedAt: started)
             case .failure(let failure):
                 self.note = .failed(path: path, failure)
                 self.pendingReveal = nil
@@ -546,16 +545,17 @@ public final class VaultSession {
     }
 
     /// Shows the text of a note that was read (or decrypted) in the editor.
-    func present(_ text: String, at path: String, writer: OpenNote.Writer?, readStartedAt: Date = Date()) {
+    func present(_ text: String, at path: String, access: OpenNote.Access?, readStartedAt: Date = Date()) {
         note = .loaded(path: path, text: text)
         if let current = openNote, current.path == path {
-            current.diskDidChange(text, readStartedAt: readStartedAt)
+            if current.diskDidChange(text, readStartedAt: readStartedAt), let access { current.use(access) }
         } else {
             closeOpenNote()
             let opened = OpenNote(
-                vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, writer: writer)
+                vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, access: access,
+                lockedCopy: { [weak self] in self?.lockedCopyWriter() })
             openNote = opened
-            // Attachments of a locked note would have to be encrypted too (docs/16): not yet, so none is stored.
+            // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
             if !isLockedPath(path) { connectAttachments(of: opened) }
             connectLinks(of: opened)
         }
