@@ -41,6 +41,7 @@ struct RibbonView: View {
     @Binding var sidebarVisible: Bool
     @Binding var overlay: WindowOverlay?
     @Environment(\.chrome) private var chrome
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,7 +59,7 @@ struct RibbonView: View {
                 sectionButton(.tags, help: "Tags")
                 Spacer(minLength: 0)
                 RibbonButton(symbol: "gearshape", label: "Settings", help: "Settings… (⌘,)") {
-                    NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                    openSettings()
                 }
             }
             .padding(.top, 6)

@@ -35,6 +35,7 @@ struct MainWindowView: View {
     @Environment(AgentSettingsModel.self) private var agentSettings
     @Environment(McpServerModel.self) private var mcp
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -418,7 +419,7 @@ struct MainWindowView: View {
                 viewMode = .split
             },
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                openSettings()
             },
         ] + themeCommands + viewCommands + quickActionCommands + [
             PaletteCommand(

@@ -58,11 +58,13 @@ struct TabBarView: View {
                 HeaderIconButton(symbol: "plus", label: "New Tab", help: "New tab (⌘T)") { session.newTab() }
                 tabList
             }
-            HeaderIconButton(
-                symbol: "sidebar.right", label: agentPanelVisible ? "Hide Right Panel" : "Show Right Panel",
-                help: "Show or hide the right panel (⇧⌘A)"
-            ) {
-                agentPanelVisible.toggle()
+            // While the right panel is open, its own bar has the button that hides it.
+            if !agentPanelVisible {
+                HeaderIconButton(
+                    symbol: "sidebar.right", label: "Show Right Panel", help: "Show or hide the right panel (⇧⌘A)"
+                ) {
+                    agentPanelVisible = true
+                }
             }
         }
         // The traffic lights hang over the bar while the sidebar is hidden.
