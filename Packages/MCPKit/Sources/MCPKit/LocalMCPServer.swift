@@ -94,6 +94,7 @@ public final class LocalMCPServer: @unchecked Sendable {
     public func stop() {
         listener.stop()
         endpoint.setServerFactory(nil)
+        endpoint.removeAllScopes()
     }
 
     public var isRunning: Bool { listener.port != nil }
@@ -110,15 +111,25 @@ public final class LocalMCPServer: @unchecked Sendable {
     /// The vault the tools work on, or `nil` when none is open (requests get "no vault is open"). The index is
     /// the one the app keeps current, so the answers follow the notes without a copy of their own.
     public func setVault(_ configuration: NoteToolsConfiguration?) {
-        guard let configuration else {
-            endpoint.setServerFactory(nil)
-            return
-        }
+        endpoint.setServerFactory(configuration.map(factory(for:)))
+    }
+
+    /// Binds the scoped `token` to a vault: a client that sends it reaches this vault only, whatever ``setVault(_:)``
+    /// serves meanwhile (an agent started for one vault must not read another). `nil` revokes the token.
+    public func setScopedVault(token: String, _ configuration: NoteToolsConfiguration?) {
+        endpoint.setScope(token: token, factory: configuration.map(factory(for:)))
+    }
+
+    private func factory(for configuration: NoteToolsConfiguration) -> MCPHTTPEndpoint.ServerFactory {
         let tools = readOnlyNoteTools(configuration)
         let log = log
-        endpoint.setServerFactory {
-            MCPServer(info: Self.info, instructions: noteToolsInstructions, tools: tools, log: log)
-        }
+        return { MCPServer(info: Self.info, instructions: noteToolsInstructions, tools: tools, log: log) }
+    }
+
+    /// How a client reaches the server with a scoped token; `nil` while it is not running.
+    public func description(scopedToken token: String) -> MCPServerDescription? {
+        guard let url = description?.url else { return nil }
+        return MCPServerDescription(url: url, token: token)
     }
 
     /// How a client reaches the server; `nil` while it is not running.

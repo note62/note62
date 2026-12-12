@@ -231,6 +231,55 @@ private final class LocalEnv: @unchecked Sendable {
         #expect(await send(host: "127.0.0.1:4000", target: "/mcp?x=1") == 200)
     }
 
+    @Test func aScopedTokenKeepsItsServersWhenTheMainOnesChange() async throws {
+        let env = try await Env()
+        let tools = readOnlyNoteTools(env.configuration)
+        let make: @Sendable () -> MCPServer = { MCPServer(info: MCPServerInfo(name: "t", version: "0"), tools: tools) }
+        let endpoint = MCPHTTPEndpoint(token: "main", serverFactory: make)
+        endpoint.setScope(token: "scoped", factory: make)
+        let ping: JSONValue = ["jsonrpc": "2.0", "id": 1, "method": "ping", "params": ["_meta": Env.modernMeta]]
+        func send(_ token: String) async -> Int {
+            let headers = ["Authorization": "Bearer \(token)", "Content-Type": "application/json", "Host": "127.0.0.1:4000"]
+            return await endpoint.handle(
+                HTTPRequest(method: "POST", target: "/mcp", headers: headers, body: ping.serialized(), localPort: 4000)
+            ).status
+        }
+        #expect(await send("main") == 200)
+        #expect(await send("scoped") == 200)
+        // Another vault is served (or none): the main token follows it, the scoped one does not.
+        endpoint.setServerFactory(nil)
+        #expect(await send("main") == 503)
+        #expect(await send("scoped") == 200)
+        // A revoked scoped token is refused like an unknown one.
+        endpoint.setScope(token: "scoped", factory: nil)
+        #expect(await send("scoped") == 401)
+        #expect(await send("other") == 401)
+    }
+
+    @Test func aSessionOfAScopedTokenCannotBeUsedWithAnotherToken() async throws {
+        let env = try await Env()
+        let tools = readOnlyNoteTools(env.configuration)
+        let make: @Sendable () -> MCPServer = { MCPServer(info: MCPServerInfo(name: "t", version: "0"), tools: tools) }
+        let endpoint = MCPHTTPEndpoint(token: "main", serverFactory: make)
+        endpoint.setScope(token: "scoped", factory: make)
+        func send(_ token: String, _ method: String, session: String? = nil) async -> HTTPResponse {
+            var headers = ["Authorization": "Bearer \(token)", "Content-Type": "application/json", "Host": "127.0.0.1:4000"]
+            if let session { headers["Mcp-Session-Id"] = session }
+            let message: JSONValue = ["jsonrpc": "2.0", "id": 1, "method": .string(method), "params": [:]]
+            return await endpoint.handle(
+                HTTPRequest(method: "POST", target: "/mcp", headers: headers, body: message.serialized(), localPort: 4000))
+        }
+        let opened = await send("scoped", "initialize")
+        let session = try #require(opened.headers["Mcp-Session-Id"])
+        #expect(await send("scoped", "ping", session: session).status == 200)
+        #expect(await send("main", "ping", session: session).status == 404)
+        // The main servers change: the session of the scoped token stays, the ones of the main token end.
+        let mainSession = try #require(await send("main", "initialize").headers["Mcp-Session-Id"])
+        endpoint.setServerFactory(nil)
+        #expect(await send("scoped", "ping", session: session).status == 200)
+        #expect(await send("main", "ping", session: mainSession).status == 404)
+    }
+
     @Test func clientConfigurationsCarryTheUrlAndTheToken() throws {
         let description = MCPServerDescription(url: URL(string: "http://127.0.0.1:47262/mcp")!, token: "n62_tok")
         let code = try #require(JSONValue.parse(Data(description.clientConfiguration(for: .claudeCode).utf8)))

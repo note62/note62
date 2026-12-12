@@ -367,7 +367,17 @@ private typealias JSONValue = MCPKit.JSONValue
         session.stop()
     }
 
-    @Test func theAgentGetsTheServerOnlyForTheVaultItWorksOn() async throws {
+    /// The token an agent was given in `session/new`.
+    private func agentToken(_ servers: [ACPMCPServer]) throws -> String {
+        guard case .http(_, _, let headers)? = servers.first, let header = headers["Authorization"] else {
+            throw TestError.noServer
+        }
+        return String(header.dropFirst("Bearer ".count))
+    }
+
+    private enum TestError: Error { case noServer }
+
+    @Test func eachAgentKeepsReachingItsOwnVaultWhateverWindowIsInFront() async throws {
         let folderA = try TempFolder()
         try folderA.write("A.md", "# A\n")
         let folderB = try TempFolder()
@@ -384,20 +394,33 @@ private typealias JSONValue = MCPKit.JSONValue
 
         model.setEnabled(true)
         defer { model.setEnabled(false) }
-        let owner = NSObject()
-        model.attach(session: sessionA, owner: owner)
-        let token = try #require(model.token)
-        let servers = model.acpServers(for: sessionA, capabilities: http)
-        #expect(
-            servers == [
-                .http(
-                    name: "note62", url: try #require(model.serverDescription).url.absoluteString,
-                    headers: ["Authorization": "Bearer \(token)"])
-            ])
-        // An agent of the other window must not read this vault, and an agent without HTTP gets nothing.
-        #expect(model.acpServers(for: sessionB, capabilities: http).isEmpty)
+        let ownerA = NSObject()
+        let ownerB = NSObject()
+        model.attach(session: sessionA, owner: ownerA)
+        let main = try #require(model.token)
+        let serversA = model.acpServers(for: sessionA, capabilities: http)
+        let serversB = model.acpServers(for: sessionB, capabilities: http)
+        let tokenA = try agentToken(serversA)
+        let tokenB = try agentToken(serversB)
+        #expect(Set([main, tokenA, tokenB]).count == 3)
+        #expect(model.acpServers(for: sessionA, capabilities: http) == serversA)
         #expect(model.acpServers(for: sessionA, capabilities: ACPAgentCapabilities()).isEmpty)
-        sessionA.stop()
+
+        func names(_ token: String) async throws -> [String] {
+            let reply = try await call(model, "list_notes", [:], token: token)
+            let items = reply?["structuredContent"]?["items"]?.arrayValue ?? []
+            return items.compactMap { $0["path"]?.stringValue }
+        }
+        // The window of vault B comes to the front: the shared token follows it, the agents do not.
+        model.attach(session: sessionB, owner: ownerB)
+        #expect(try await names(main) == ["B.md"])
+        #expect(try await names(tokenA) == ["A.md"])
+        #expect(try await names(tokenB) == ["B.md"])
+        model.attach(session: sessionA, owner: ownerA)
+        #expect(try await names(main) == ["A.md"])
+        #expect(try await names(tokenB) == ["B.md"])
+
         sessionB.stop()
+        sessionA.stop()
     }
 }

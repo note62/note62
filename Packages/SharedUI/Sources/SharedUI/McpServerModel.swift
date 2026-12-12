@@ -62,6 +62,15 @@ public final class McpServerModel {
         var attachmentText: Bool
     }
 
+    /// The token an agent of one vault holds: it reaches that vault whichever window is in front.
+    private struct Scope {
+        var token: String
+        weak var session: VaultSession?
+        var applied: AppliedVault?
+    }
+
+    @ObservationIgnored private var scopes: [ObjectIdentifier: Scope] = [:]
+
     private struct WeakSession {
         weak var value: VaultSession?
     }
@@ -174,6 +183,7 @@ public final class McpServerModel {
             let actual = try server.start()
             self.server = server
             applied = nil
+            for key in scopes.keys { scopes[key]?.applied = nil }
             state = .running(port: actual)
             applyVault()
         } catch let error as LoopbackListenerError {
@@ -191,6 +201,7 @@ public final class McpServerModel {
         server?.stop()
         server = nil
         applied = nil
+        for key in scopes.keys { scopes[key]?.applied = nil }
         state = .off
         servedVaultName = nil
     }
@@ -228,17 +239,12 @@ public final class McpServerModel {
 
     private func applyVault() {
         guard let server else { return }
+        applyScopes(to: server)
         if let session = attached?.session.value, let index = session.index {
-            let excluded = excludedFolders(session)
             observeEmbedder(of: session)
-            let now = AppliedVault(
-                session: ObjectIdentifier(session), index: ObjectIdentifier(index), excluded: excluded,
-                hasEmbedder: session.embedder != nil, attachmentText: session.enrichment == .system)
+            let (configuration, now) = configuration(for: session, index: index)
             guard now != applied else { return }
             applied = now
-            var configuration = NoteToolsConfiguration(vault: session.vault, index: index, excludedFolders: excluded)
-            configuration.embedder = session.embedder
-            configuration.searchesAttachmentText = now.attachmentText
             server.setVault(configuration)
             servedVaultName = session.vault.name
         } else {
@@ -249,6 +255,45 @@ public final class McpServerModel {
         }
     }
 
+    private func configuration(
+        for session: VaultSession, index: VaultIndex
+    ) -> (NoteToolsConfiguration, AppliedVault) {
+        let excluded = excludedFolders(session)
+        let now = AppliedVault(
+            session: ObjectIdentifier(session), index: ObjectIdentifier(index), excluded: excluded,
+            hasEmbedder: session.embedder != nil, attachmentText: session.enrichment == .system)
+        var configuration = NoteToolsConfiguration(vault: session.vault, index: index, excludedFolders: excluded)
+        configuration.embedder = session.embedder
+        configuration.searchesAttachmentText = now.attachmentText
+        return (configuration, now)
+    }
+
+    /// Keeps the scoped tokens of the agents current: each serves the vault it was made for, and ends with it.
+    private func applyScopes(to server: LocalMCPServer) {
+        for (key, var scope) in scopes {
+            guard let session = scope.session, ObjectIdentifier(session) == key, let index = session.index else {
+                server.setScopedVault(token: scope.token, nil)
+                scopes[key] = nil
+                continue
+            }
+            observeEmbedder(of: session)
+            let (configuration, now) = configuration(for: session, index: index)
+            guard now != scope.applied else { continue }
+            scope.applied = now
+            scopes[key] = scope
+            server.setScopedVault(token: scope.token, configuration)
+        }
+    }
+
+    /// The token of the agents of `session`: made on first use, the same afterwards.
+    private func scopedToken(for session: VaultSession, on server: LocalMCPServer) -> String {
+        let key = ObjectIdentifier(session)
+        if let scope = scopes[key], scope.session === session { return scope.token }
+        scopes[key] = Scope(token: MCPToken.generate(), session: session, applied: nil)
+        applyScopes(to: server)
+        return scopes[key]?.token ?? ""
+    }
+
     // MARK: What the clients need
 
     /// How a client reaches the server (URL and token); `nil` while the server is off. This is what the ACP
@@ -256,13 +301,13 @@ public final class McpServerModel {
     public var serverDescription: MCPServerDescription? { server?.description }
 
     /// The MCP servers to hand to an agent in `session/new` of the ACP client (docs/08), for the vault of
-    /// `session`. Empty when the server is off, when it serves another vault (an agent working on one vault must
-    /// not get the notes of another through MCP) and when the agent does not speak MCP over HTTP (the client
-    /// refuses such a server).
+    /// `session`. Empty when the server is off and when the agent does not speak MCP over HTTP (the client refuses
+    /// such a server). The agent gets a token of its own vault: it keeps reaching that vault (and no other, through
+    /// MCP) when another window comes to the front, which a token of the shared endpoint would not guarantee.
     public func acpServers(for session: VaultSession, capabilities: ACPAgentCapabilities) -> [ACPMCPServer] {
-        guard capabilities.mcpHTTP, let description = serverDescription,
-            let served = attached?.session.value, served === session, session.index != nil
-        else { return [] }
+        guard capabilities.mcpHTTP, let server, session.index != nil else { return [] }
+        let token = scopedToken(for: session, on: server)
+        guard let description = server.description(scopedToken: token) else { return [] }
         return [
             .http(
                 name: description.name, url: description.url.absoluteString,
