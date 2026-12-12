@@ -14,8 +14,17 @@ final class VaultService: Sendable {
     let indexer: VaultIndexer
     let state: ServerState
     /// The tokens that may use MCP / WebDAV of this vault (a token opens the vaults and scopes it names, no others).
-    let mcpAuthenticator: TokenAuthenticator
-    let davAuthenticator: TokenAuthenticator
+    /// Asked for at every request, so a token revoked in the token store stops working at once.
+    var mcpAuthenticator: TokenAuthenticator {
+        TokenAuthenticator(tokens: registry.tokens(vault: name, scope: .mcp))
+    }
+    var davAuthenticator: TokenAuthenticator {
+        TokenAuthenticator(tokens: registry.tokens(vault: name, scope: .dav))
+    }
+    private let registry: TokenRegistry
+    /// What the vault reports to `/metrics`.
+    let metrics = VaultMetrics()
+    private let inotifyLimit: Int?
     let store: DAVStore
     let mcp: MCPEndpoint
     let calendar: CalendarEndpoint
@@ -35,8 +44,8 @@ final class VaultService: Sendable {
     ///   - stateDirectory: where its version history and audit log live; outside of every vault.
     init(
         configuration vaultConfiguration: VaultConfiguration, vault: Vault, indexDirectory: URL,
-        stateDirectory: URL, server: ServerConfiguration, extraTools: [MCPTool],
-        log: @escaping @Sendable (String) -> Void
+        stateDirectory: URL, server: ServerConfiguration, registry: TokenRegistry, extraTools: [MCPTool],
+        inotifyLimit: Int? = WatchLimit.inotifyLimit(), log: @escaping @Sendable (String) -> Void
     ) throws {
         name = vaultConfiguration.name
         let prefix = server.vaults.count > 1 ? "[\(vaultConfiguration.name)] " : ""
@@ -46,12 +55,11 @@ final class VaultService: Sendable {
         index = try VaultIndex.open(vault: vault, directory: indexDirectory)
         indexer = VaultIndexer(vault: vault, index: index)
         state = ServerState()
-        // Only the tokens of this vault: a secret of another vault is just a wrong secret here.
+        // Only the tokens of this vault are asked for (see the authenticators): a secret of another vault is just a
+        // wrong secret here.
         let name = vaultConfiguration.name
-        mcpAuthenticator = TokenAuthenticator(
-            tokens: server.tokens.filter { $0.opens(name) && $0.scopes.contains(.mcp) })
-        davAuthenticator = TokenAuthenticator(
-            tokens: server.tokens.filter { $0.opens(name) && $0.scopes.contains(.dav) })
+        self.registry = registry
+        self.inotifyLimit = inotifyLimit
         var notes = NoteToolsConfiguration(
             vault: vault, index: index, excludedFolders: vaultConfiguration.excludedFolders)
         notes.timeZone = server.timeZone
@@ -138,9 +146,23 @@ final class VaultService: Sendable {
     /// first scan, so a change made during the scan is not lost (a `rescan` or the slow safety sync catches the rest).
     func indexAndWatch() async {
         let indexer = indexer
-        let watcher = vault.makeWatcher()
         let state = state
         let log = log
+        let metrics = metrics
+        // Linux gives a user a limited number of watches; a vault that would take most of them is polled instead.
+        let decision = WatchLimit.decide(vaultRoot: vault.rootURL, limit: inotifyLimit)
+        let watcher: any VaultWatcher
+        switch decision {
+        case .events:
+            watcher = vault.makeWatcher()
+            metrics.watcher("events")
+        case .polling(let folders, let limit):
+            watcher = vault.makeWatcher(backend: .polling(interval: 2))
+            metrics.watcher("polling")
+            log(
+                "the vault has \(folders)+ folders and the limit of file watches (fs.inotify.max_user_watches) is "
+                    + "\(limit): changes are looked for every 2 seconds instead (raise the limit to use events)")
+        }
         await withTaskCancellationHandler {
             do {
                 let stream = forgettingLockedNotes(in: changeFeed(of: try watcher.startStream()))
@@ -148,7 +170,10 @@ final class VaultService: Sendable {
                 Task { await cleaner.request() }
                 let markersTask = Task { await watchMarkers() }
                 defer { markersTask.cancel() }
+                let clock = ContinuousClock()
+                let began = clock.now
                 let report = try await indexer.sync()
+                metrics.indexRan(seconds: Self.seconds(since: began, clock))
                 log("index ready: \(report.added) added, \(report.updated) updated, \(report.removed) removed")
                 await state.markReady()
                 // Events can still be lost (the inotify watch limit, a network file system): compare the whole
@@ -158,7 +183,13 @@ final class VaultService: Sendable {
                         try? await Task.sleep(for: .seconds(600))
                         if Task.isCancelled { break }
                         await cleaner.request()
-                        if let report = try? await indexer.sync(), report.changedAnything { await state.noteChange() }
+                        let began = clock.now
+                        if let report = try? await indexer.sync() {
+                            metrics.indexRan(seconds: Self.seconds(since: began, clock))
+                            if report.changedAnything { await state.noteChange() }
+                        } else {
+                            metrics.indexFailed()
+                        }
                     }
                 }
                 defer { safety.cancel() }
@@ -167,6 +198,7 @@ final class VaultService: Sendable {
                     case .success(let report):
                         if report.changedAnything { Task { await state.noteChange() } }
                     case .failure(let error):
+                        metrics.indexFailed()
                         log("index update failed: \(error)")
                     }
                 }
@@ -174,6 +206,7 @@ final class VaultService: Sendable {
                 return
             } catch {
                 log("indexing failed: \(error)")
+                metrics.indexFailed()
                 await state.markFailed("\(error)")
             }
         } onCancel: {
@@ -289,8 +322,16 @@ final class VaultService: Sendable {
         }
     }
 
+    private static func seconds(since start: ContinuousClock.Instant, _ clock: ContinuousClock) -> Double {
+        let elapsed = start.duration(to: clock.now)
+        return Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+    }
+
     func synchronize() async throws {
+        let clock = ContinuousClock()
+        let began = clock.now
         _ = try await indexer.sync()
+        metrics.indexRan(seconds: Self.seconds(since: began, clock))
         await state.markReady()
     }
 }

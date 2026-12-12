@@ -23,24 +23,45 @@ struct TokenAuthenticator: Sendable {
     /// The token of an `Authorization: Bearer <secret>` header (and, with `allowBasic`, of `Basic`, where the
     /// password is the secret and the user name is ignored: WebDAV clients ask people for both).
     func authenticate(authorization header: String?, allowBasic: Bool = false) -> AccessToken? {
+        guard let secret = Self.secret(in: header, allowBasic: allowBasic) else { return nil }
+        var found: AccessToken?
+        for token in tokens where token.matches(secret) { found = token }
+        return found
+    }
+
+    /// The secret an `Authorization` header carries: the bearer token, or with `allowBasic` the password of Basic.
+    static func secret(in header: String?, allowBasic: Bool = false) -> String? {
         guard let header else { return nil }
         let parts = header.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
         guard parts.count == 2 else { return nil }
         let scheme = parts[0].lowercased()
-        let secret: String
         if scheme == "bearer" {
-            secret = parts[1].trimmingCharacters(in: .whitespaces)
+            return parts[1].trimmingCharacters(in: .whitespaces)
         } else if allowBasic, scheme == "basic" {
             guard let data = Data(base64Encoded: parts[1].trimmingCharacters(in: .whitespaces)),
                 let text = String(data: data, encoding: .utf8), let colon = text.firstIndex(of: ":")
             else { return nil }
-            secret = String(text[text.index(after: colon)...])
-        } else {
-            return nil
+            return String(text[text.index(after: colon)...])
         }
-        var found: AccessToken?
-        for token in tokens where ConstantTime.equal(token.secret, secret) { found = token }
-        return found
+        return nil
+    }
+}
+
+/// A path as the log may show it: the secret of a calendar feed (`/ical/<secret>/tasks.ics`) is in the address, so it
+/// is replaced by a placeholder wherever a path goes into a log.
+enum LogPath {
+    static func redacted(_ path: String) -> String {
+        var segments = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        var index = 0
+        while index < segments.count {
+            // `/ical/<secret>/…` and `/v/<name>/ical/<secret>/…`
+            if segments[index] == "ical", index + 1 < segments.count, !segments[index + 1].isEmpty {
+                segments[index + 1] = "<redacted>"
+                break
+            }
+            index += 1
+        }
+        return segments.joined(separator: "/")
     }
 }
 
