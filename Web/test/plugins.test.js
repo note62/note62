@@ -305,16 +305,16 @@ describe("data-line", () => {
 });
 
 describe("frontmatter and odd files", () => {
-  it("shows properties collapsed", () => {
+  it("does not show the properties (they are in the right panel)", () => {
     const h = renderNote("format/Frontmatter.md");
-    expect(h).toMatch(/^<details class="frontmatter"/);
+    expect(h).not.toContain("<details");
     expect(h).not.toContain("<hr");
   });
   it("empty, BOM, CRLF, no trailing newline, invalid frontmatter do not throw", () => {
     for (const n of ["Prazdna", "BOM", "CRLF", "Bez koncoveho radku", "Frontmatter neplatny", "Frontmatter minimalni", "Bez frontmatteru"]) {
       expect(() => renderNote(`format/${n}.md`)).not.toThrow();
     }
-    expect(renderNote("format/Frontmatter neplatny.md")).toContain("<td>[kolo, servis</td>"); // still a frontmatter block, shown as it is
+    expect(renderNote("format/Frontmatter neplatny.md")).not.toContain("[kolo, servis"); // not shown either
   });
   it("relative links and images resolve against the note folder and never leave the vault", () => {
     const h = render("[a](../x/y%20z.md#H) ![i](p.png) [out](../../../etc/passwd)", { notePath: "A/B/N.md" });

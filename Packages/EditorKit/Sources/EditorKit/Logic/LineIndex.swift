@@ -44,6 +44,9 @@ struct LineIndex: Equatable {
         return low
     }
 
+    /// The offset of the first character of the 0-based `line` (a line past the end gives the last one).
+    func start(ofLine line: Int) -> Int { Int(starts[min(max(line, 0), starts.count - 1)]) }
+
     /// The text changed: `range` of the old text became `replacement`.
     mutating func replace(_ range: NSRange, with replacement: NSString) {
         var added: [Int32] = []

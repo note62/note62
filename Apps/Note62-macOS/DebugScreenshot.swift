@@ -25,6 +25,27 @@ enum DebugScreenshot {
                 textView.insertText(text, replacementRange: textView.selectedRange())
             }
         }
+        // `-N62DebugScrollEditor <points>` scrolls the editor, `-N62DebugScrollPreview <points>` the preview, like the
+        // user would (so side by side the other half follows), after 5.5 s: between the two screenshots.
+        for (key, isEditor) in [("N62DebugScrollEditor", true), ("N62DebugScrollPreview", false)] {
+            guard let points = defaults.string(forKey: key).flatMap(Double.init) else { continue }
+            Task {
+                try? await Task.sleep(for: .seconds(5.5))
+                guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }),
+                    let root = window.contentView?.superview
+                else { return }
+                if isEditor {
+                    let view = textViews(in: root).max(by: {
+                        $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height
+                    })
+                    guard let clip = view?.enclosingScrollView?.contentView else { return }
+                    clip.scroll(to: NSPoint(x: 0, y: points))
+                    view?.enclosingScrollView?.reflectScrolledClipView(clip)
+                } else if let web = webViews(in: root).first {
+                    _ = try? await web.evaluateJavaScript("document.scrollingElement.scrollTop = \(points)")
+                }
+            }
+        }
         if let selector = defaults.string(forKey: "N62DebugClick") {
             Task {
                 try? await Task.sleep(for: .seconds(3))

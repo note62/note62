@@ -60,7 +60,9 @@ public struct NoteWorkspace: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
+            .onChange(of: split, initial: true) { setScrollSync(split) }
         }
+        .onDisappear { setScrollSync(false) }
         .onAppear { refreshPreview() }
         .onChange(of: mode) {
             #if canImport(UIKit)
@@ -92,6 +94,26 @@ public struct NoteWorkspace: View {
     /// What is on screen: "side by side" needs `minimumSplitWidth`, otherwise only the editor is shown.
     static func layout(_ mode: ViewMode, width: CGFloat, minimumSplitWidth: CGFloat) -> ViewMode {
         mode == .split && width < minimumSplitWidth ? .editor : mode
+    }
+
+    /// Side by side the editor and the preview scroll together, whichever the user moves (by source lines, so the
+    /// same text is next to each other); the editor does not report the scroll it was told to make, and the
+    /// preview does not either, so the two do not chase each other.
+    private func setScrollSync(_ on: Bool) {
+        guard on else {
+            note.editor.onScroll = nil
+            host.onScrollLine = nil
+            return
+        }
+        let controller = host.controller
+        let editor = note.editor
+        editor.onScroll = { line in controller.scroll(toLine: line) }
+        host.onScrollLine = { line in editor.scroll(toTopLine: line) }
+        // The preview starts where the editor is, once it has its page.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            if host.onScrollLine != nil { controller.scroll(toLine: editor.topLine()) }
+        }
     }
 
     private func refreshPreview() {

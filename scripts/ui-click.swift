@@ -1,5 +1,5 @@
 // Helper of scripts/check-topbar-clicks.sh: window bounds and synthetic clicks for the running Note62.
-// Usage: ui-click <pid> bounds | click <x> <y> [count] | drag <x> <y> <dx> <dy> | resize <width> <height>   (x, y relative to the window, top left origin; the
+// Usage: ui-click <pid> bounds | click <x> <y> [count] | drag <x> <y> <dx> <dy> | resize <width> <height> | scroll <x> <y> <dy>   (x, y relative to the window, top left origin; the
 // window is the biggest on-screen window of the process, so other running copies of the app are not touched).
 import AppKit
 import ApplicationServices
@@ -54,6 +54,21 @@ case "drag":
         post(.leftMouseDragged, CGPoint(x: start.x + delta.x * f, y: start.y + delta.y * f))
     }
     post(.leftMouseUp, CGPoint(x: start.x + delta.x, y: start.y + delta.y))
+case "scroll":
+    // Scrolls the content under (x, y) by dy pixels (negative: the content moves up, like a finger swiping up).
+    let point = CGPoint(x: win.frame.minX + Double(args[2])!, y: win.frame.minY + Double(args[3])!)
+    CGWarpMouseCursorPosition(point)
+    usleep(100_000)
+    var remaining = Int32(args[4])!
+    while remaining != 0 {
+        let step = max(-40, min(40, remaining))
+        let event = CGEvent(
+            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: step, wheel2: 0, wheel3: 0)!
+        event.location = point
+        event.post(tap: .cghidEventTap)
+        remaining -= step
+        usleep(15_000)
+    }
 case "resize":
     // Sets the size of the window through the accessibility API (a window as big as the screen cannot be dragged).
     let app = AXUIElementCreateApplication(pid_t(pid))
@@ -69,6 +84,6 @@ case "resize":
         AXUIElementSetAttributeValue(window as! AXUIElement, kAXSizeAttribute as CFString, axSize)
     }
 default:
-    print("usage: bounds | click x y [count] | drag x y dx dy | resize w h")
+    print("usage: bounds | click x y [count] | drag x y dx dy | resize w h | scroll x y dy")
     exit(2)
 }
