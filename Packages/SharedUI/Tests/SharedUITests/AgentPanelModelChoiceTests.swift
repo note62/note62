@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import Observation
 import Testing
 
 @testable import SharedUI
@@ -62,4 +63,26 @@ extension AgentPanelChoicesTests {
         #expect(setup.settings.settings.model != "gpt-5")
         #expect(setup.panel.effortLevels == [.low, .medium, .high])
     }
+
+    @Test func theControlsObserveTheSettingsOfTheVault() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        let vault = setup.session.vault.id
+        setup.settings.setUsesOwnSettings(true, for: vault)
+        setup.panel.selectBackend(.api)
+        let changes = ChangeCounter()
+        withObservationTracking {
+            _ = setup.panel.selectedModel
+            _ = setup.panel.selectedEffort
+        } onChange: {
+            changes.count += 1
+        }
+        setup.panel.selectModel("claude-opus-5-5")
+        #expect(changes.count == 1)
+    }
+}
+
+/// Counts what an observation reports (the closure of `withObservationTracking` is `@Sendable`).
+private final class ChangeCounter: @unchecked Sendable {
+    var count = 0
 }
