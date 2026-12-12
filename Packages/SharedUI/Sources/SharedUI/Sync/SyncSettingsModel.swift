@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SyncKit
 
 /// The form of Settings › Synchronization (docs/09): the adapter, the address, the credentials, the test of the
 /// connection and the switch for the vault. The secret part of the credentials is only in the fields while the
@@ -15,6 +16,20 @@ public final class SyncSettingsModel {
         case failed(SyncFailure)
     }
 
+    /// One extra HTTP header of the form. The value is only what was typed: a header that is already stored keeps its
+    /// value (the Keychain's) while ``value`` stays empty.
+    public struct HeaderRow: Identifiable, Equatable, Sendable {
+        public let id: UUID
+        public var name: String
+        public var value: String
+
+        public init(id: UUID = UUID(), name: String = "", value: String = "") {
+            self.id = id
+            self.name = name
+            self.value = value
+        }
+    }
+
     public let service: SyncService
     public var kind: SyncAdapterKind = .webDAV { didSet { if kind != oldValue { draftChanged() } } }
     public var webDAVURL = "" { didSet { if webDAVURL != oldValue { draftChanged() } } }
@@ -27,6 +42,9 @@ public final class SyncSettingsModel {
     public var s3PathStyle = true { didSet { if s3PathStyle != oldValue { draftChanged() } } }
     public var accessKeyID = "" { didSet { if accessKeyID != oldValue { draftChanged() } } }
     public var secretKey = "" { didSet { if secretKey != oldValue { draftChanged() } } }
+
+    /// The extra headers (for a reverse proxy that wants its own header, `docs/06-sync.md`).
+    public var headers: [HeaderRow] = [] { didSet { if headers != oldValue { draftChanged() } } }
 
     public private(set) var testState: TestState = .idle
     /// Why the last save or switch failed (the Keychain refused, the connection was never tested).
@@ -61,6 +79,7 @@ public final class SyncSettingsModel {
         s3PathStyle = account.s3PathStyle
         password = ""
         secretKey = ""
+        headers = account.customHeaderNames.map { HeaderRow(name: $0) }
         storedKind = stored?.kind
         storedIdentity = stored?.identity ?? ""
         hasStoredSecret = stored != nil
@@ -72,6 +91,50 @@ public final class SyncSettingsModel {
         loading = false
         tested = account.isTested ? account : nil
         testState = account.protection.map { .passed($0) } ?? .idle
+    }
+
+    /// Whether the Keychain already holds a value for a header of this name (the form never shows it).
+    public func hasStoredHeaderValue(_ name: String) -> Bool {
+        service.account.customHeaderNames.contains(name.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// Adds an empty row for a header.
+    public func addHeader() {
+        headers.append(HeaderRow())
+    }
+
+    public func removeHeader(_ id: UUID) {
+        headers.removeAll { $0.id == id }
+    }
+
+    /// Why the headers of the form cannot be used (a forbidden or invalid name, a header without a value), or `nil`.
+    public var headerProblem: CustomHeaders.Problem? {
+        guard kind == .webDAV else { return nil }  // the headers belong to a WebDAV account
+        let names = headers.map { $0.name.trimmingCharacters(in: .whitespaces) }
+        let stored = Set(service.account.customHeaderNames)
+        do {
+            try CustomHeaders.validate(names: names)
+            for (row, name) in zip(headers, names) {
+                // A value is needed for a header that is new (or renamed); an old one keeps what the Keychain has.
+                if row.value.isEmpty, !stored.contains(name) { throw CustomHeaders.Problem.invalidValue(name) }
+                if !row.value.isEmpty { try CustomHeaders.validate(name: name, value: row.value) }
+            }
+        } catch let problem as CustomHeaders.Problem {
+            return problem
+        } catch {
+            return nil
+        }
+        return nil
+    }
+
+    /// The values that were typed, by header name.
+    private var typedHeaderValues: [String: String] {
+        var result: [String: String] = [:]
+        guard kind == .webDAV else { return result }
+        for row in headers where !row.value.isEmpty {
+            result[row.name.trimmingCharacters(in: .whitespaces)] = row.value
+        }
+        return result
     }
 
     private func draftChanged() {
@@ -88,7 +151,8 @@ public final class SyncSettingsModel {
     var draft: SyncAccount {
         var account = SyncAccount(
             kind: kind, isEnabled: service.account.isEnabled, webDAVURL: webDAVURL, s3Endpoint: s3Endpoint,
-            s3Region: s3Region, s3Bucket: s3Bucket, s3Prefix: s3Prefix, s3PathStyle: s3PathStyle)
+            s3Region: s3Region, s3Bucket: s3Bucket, s3Prefix: s3Prefix, s3PathStyle: s3PathStyle,
+            customHeaderNames: kind == .webDAV ? headers.map { $0.name.trimmingCharacters(in: .whitespaces) } : [])
         if let tested { account.webDAVProfile = tested.webDAVProfile }
         if let tested { account.s3Profile = tested.s3Profile }
         return account
@@ -110,6 +174,7 @@ public final class SyncSettingsModel {
 
     /// Whether the form has what the test needs.
     public var canTest: Bool {
+        guard headerProblem == nil else { return false }
         guard (try? secretToUse()) != nil || (typedSecret.isEmpty && hasStoredSecret && storedKind == kind) else {
             return false
         }
@@ -122,7 +187,7 @@ public final class SyncSettingsModel {
     /// The form differs from what is stored (a new address, a new password), so it has to be applied.
     public var hasChanges: Bool {
         let stored = service.account
-        return !draft.sameConnection(as: stored) || !typedSecret.isEmpty
+        return !draft.sameConnection(as: stored) || !typedSecret.isEmpty || !typedHeaderValues.isEmpty
             || (identity != storedIdentity && !identity.isEmpty)
     }
 
@@ -136,7 +201,7 @@ public final class SyncSettingsModel {
         let started = revision
         do {
             let secret = try secretToUse()
-            let result = try await service.testConnection(snapshot, secret: secret)
+            let result = try await service.testConnection(snapshot, secret: secret, headerValues: typedHeaderValues)
             // The form changed while the probe ran: its result belongs to another connection.
             guard started == revision, !loading else { return }
             tested = result
@@ -171,13 +236,15 @@ public final class SyncSettingsModel {
             return
         }
         let saving = revision
-        await perform { try await self.service.save(account, secret: secret) }
+        let values = typedHeaderValues
+        await perform { try await self.service.save(account, secret: secret, headerValues: values) }
         if setupError == nil {
             // What the user typed while the account was being saved stays in the form.
             if saving == revision {
                 loading = true
                 password = ""
                 secretKey = ""
+                for index in headers.indices { headers[index].value = "" }
                 loading = false
             }
             let stored = await service.storedCredentials()

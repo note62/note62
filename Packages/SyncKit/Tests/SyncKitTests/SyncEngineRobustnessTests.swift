@@ -159,6 +159,7 @@ import VaultKit
         phone.hooks.setFault { operation, _ in operation == "write" ? .networkBefore : nil }
         await #expect(throws: SyncAdapterError.self) { try await phone.sync() }
         let remoteHash = ContentHash.sha256Hex(Data("MAC\n2\n3\n".utf8))
-        #expect(try await phone.storage.baseContent(hash: remoteHash) != nil)
+        let baseContent = try await phone.storage.baseContent(hash: remoteHash)
+        #expect(baseContent != nil)
     }
 }
