@@ -182,7 +182,7 @@ import Testing
             .write(to: store.directory.appendingPathComponent("\(id).json"))
         try store.seal(id, key: publicKey)
         #expect(filesContaining(marker, below: store.directory).isEmpty)
-        #expect(String(decoding: try key.decrypt(try store.readLocked(id)), as: UTF8.self).contains(marker))
+        #expect(dataContains(try key.decrypt(try store.readLocked(id)), marker))
     }
 
     @Test func purgeRemovesWhatIsOlderAndKeepsTheOpenOne() throws {

@@ -80,6 +80,17 @@ N62LOCK 1
   - Historie, kterou si vede server `note62d` pro zápisy agentů (docs/13), je takovou kopií mimo aplikaci: jakmile server uvidí `Poznámka.md.n62lock` (za provozu, nebo při startu), smaže z ní verze cesty `Poznámka.md` i všech cest v chráněných složkách. Zamčená poznámka ani chráněná složka se agentům nečte, nepřepisuje ani nepřesouvá a `note62d restore` do nich nezapisuje.
   - Kopie mimo Note62 aplikace neovlivní: verze souborů na WebDAV serveru (např. historie souborů v Nextcloudu), zálohy disku, exporty. Dialog zamknutí to řekne a doporučí je promazat, pokud obsahovaly citlivá data.
 
+## Konverzace agenta a zamčené poznámky (#189)
+
+Agent nikdy nedostane text zamčené poznámky (kontext, výběr, nástroje ani návrhy; test `aProtectedNoteNeverEntersTheConversation`; navržené dotazy v prázdném panelu jsou pevné texty bez obsahu poznámek). Poznámka ale mohla být přečtena dřív, než ji někdo zamkl, a uložená konverzace by její text držela v čitelné podobě. Proto:
+
+1. **Evidence.** Každá uložená konverzace si pamatuje poznámky, jejichž text do ní vstoupil: připojená poznámka a výběr, výsledky nástrojů (`read_note`, `search_notes`, `list_tasks`), návrhy úprav (a použité nové poznámky) a u ACP agenta cesty z `fs/read_text_file` a z karet nástrojů. Volání, u kterého nejde říct, co přečetlo (hledání, příkaz shellu, čtení bez cesty), označí evidenci jako **otevřenou**: pak se konverzace chová, jako by držela jakoukoli poznámku (fail closed).
+2. **Zamčení poznámky.** Před zašifrováním prvního souboru (`VaultSession.lockNotes(at:)`) projde aplikace uložené konverzace. Dotčená je ta, jejíž evidence obsahuje nově chráněnou poznámku (nebo poznámku v nově chráněné složce), je otevřená, nebo některá poznámka z evidence už na své cestě není. Dotčená konverzace se zašifruje veřejným klíčem zámku (`LockedFile.encrypt`, odemknutí není potřeba), zapíše se jako `<id>.json.n62lock`, ověří se čtením a nešifrovaný soubor se přepíše nulami a smaže. Stejné projde `reconcileHistory()` při změně chráněných cest z jiného zdroje (synchronizace, CLI). Když veřejný klíč není k dispozici nebo se šifrování nepovede, konverzace se **smaže** – nikdy nezůstane čitelná. Soubor, jehož hlavička jde přečíst jen napůl, se bere jako dotčený.
+3. **V seznamu** je taková konverzace jen „Zamčená konverzace“ (bez názvu, s datem). Otevřít ji a pokračovat v ní jde jen při odemčených poznámkách; po „Zamknout vše“ se otevřená zamčená konverzace zavře a zmizí z paměti panelu. Dál se ukládá jen šifrovaně. Na disku nezůstane čitelný text (žádné dočasné soubory, žádná stará verze souboru).
+4. **Odstranění ochrany** konverzaci nedešifruje: zůstane zamčená a jde ji smazat.
+5. **Přesun a přejmenování.** Přesuny v aplikaci (`remapPaths`) evidenci následují. Přesun nebo smazání mimo aplikaci (Finder, synchronizace) cestu z evidence rozbije; taková konverzace se pak považuje za dotčenou při zamčení **jakékoli** poznámky (fail closed). Nevýhoda: občas se zašifruje konverzace, která dotčená nebyla; nikdy naopak.
+6. **Co Note62 ovlivnit nemůže:** záznamy relací, které si vede ACP agent sám mimo Note62, a data, která už dostal poskytovatel přímého API. Dialog „Chránit heslem“ i Nastavení › Agent › Soukromí to říkají.
+
 ## Bezpečnostní poznámky
 
 - Odemčený obsah je jen v paměti procesu. Žádné dočasné soubory na disku (náhled dostane obsah přímo, ne přes soubor; cache náhledu pro zamčené poznámky vypnutá).

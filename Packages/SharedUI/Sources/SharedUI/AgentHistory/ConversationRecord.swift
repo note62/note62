@@ -256,35 +256,43 @@ extension StoredNotice {
     }
 }
 
+/// An entry of the panel made from a saved one.
+struct RestoredEntry {
+    var kind: AgentChatEntry.Kind
+    var step: AgentStep?
+    var input: String?
+    var interrupted = false
+}
+
 extension AgentChatEntry.Kind {
     /// The entry of the panel for a saved one, with the calls that had not finished marked as interrupted.
-    static func restored(_ stored: StoredEntry) -> (
-        kind: AgentChatEntry.Kind, step: AgentStep?, input: String?, interrupted: Bool
-    ) {
+    static func restored(_ stored: StoredEntry) -> RestoredEntry {
         switch stored {
         case .user(let text, let note, let selection):
-            return (.user(text: text, note: note, selectionCharacters: selection), nil, nil, false)
+            return RestoredEntry(kind: .user(text: text, note: note, selectionCharacters: selection))
         case .assistant(let text):
-            return (.assistant(text: text), nil, nil, false)
+            return RestoredEntry(kind: .assistant(text: text))
         case .tool(let name, let finished, let isError, let interrupted, let step, let input):
-            return (.tool(name: name, isFinished: finished, isError: isError), step, input, interrupted || !finished)
+            return RestoredEntry(
+                kind: .tool(name: name, isFinished: finished, isError: isError), step: step, input: input,
+                interrupted: interrupted || !finished)
         case .proposal(let proposal):
-            return (.proposal(proposal.proposal, problem: nil, isBusy: false), nil, nil, false)
+            return RestoredEntry(kind: .proposal(proposal.proposal, problem: nil, isBusy: false))
         case .skipped(let path):
-            return (.skipped(path: path), nil, nil, false)
+            return RestoredEntry(kind: .skipped(path: path))
         case .notice(let notice):
-            return (.notice(notice.notice), nil, nil, false)
+            return RestoredEntry(kind: .notice(notice.notice))
         case .plan(let items):
-            return (.plan(items.map { AgentPlanItem(content: $0.content, status: $0.status) }), nil, nil, false)
+            return RestoredEntry(kind: .plan(items.map { AgentPlanItem(content: $0.content, status: $0.status) }))
         case .toolCall(let call):
             var card = AgentToolCard(
                 id: call.id, title: "", kind: call.kind, status: call.status, detail: call.detail, paths: call.paths)
             if card.status == .pending || card.status == .running { card.status = .interrupted }
             card.step = call.step
             card.input = call.input
-            return (.toolCall(card), nil, nil, false)
+            return RestoredEntry(kind: .toolCall(card))
         case .externalChanges(let paths, let rescan):
-            return (.externalChanges(paths: paths, rescan: rescan), nil, nil, false)
+            return RestoredEntry(kind: .externalChanges(paths: paths, rescan: rescan))
         }
     }
 }

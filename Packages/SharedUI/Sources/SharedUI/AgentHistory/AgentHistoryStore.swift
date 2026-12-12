@@ -203,8 +203,7 @@ struct AgentHistoryStore: Sendable {
         }
     }
 
-    /// Removes the conversations not changed since `cutoff` (all, when it is `nil`, none) except `keeping`. Returns how
-    /// many went.
+    /// Removes the conversations not changed since `cutoff`, except `keeping`. Returns how many went.
     @discardableResult
     func purge(before cutoff: Date, keeping: Set<UUID> = []) -> Int {
         var removed = 0

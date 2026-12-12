@@ -12,6 +12,14 @@ extension AgentPanelModel {
     // MARK: Start and end
 
     /// Prepares the folder, follows the protection and the moves of notes, removes what is too old.
+    /// The folder of the history of `vault` in Application Support (outside the vault, so it is neither synchronized nor
+    /// part of a copy of the vault).
+    public static func historyDirectory(for vault: Vault) -> URL? {
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return nil }
+        return AgentHistoryStore.directory(vault: vault.id, applicationSupport: support)
+    }
+
     func startHistory() {
         guard let config = historyConfig, let store = historyStore else { return }
         do { try store.prepare() } catch {
@@ -404,3 +412,47 @@ extension AgentPanelModel {
         refreshHistory()
     }
 }
+
+#if DEBUG
+extension AgentPanelModel {
+    /// Debug builds, for the screenshots (`-N62AgentDemoHistory YES`): a few made-up conversations in the history
+    /// folder, one of them encrypted with the key of the vault when it has one.
+    public func seedDemoHistory(czech: Bool) {
+        guard let store = historyStore, store.list().isEmpty else { return }
+        let now = historyConfig?.now() ?? Date()
+        let agent = StoredAgent(backend: "api", provider: "anthropic", acpID: nil, name: "Claude")
+        struct Sample {
+            let question: String
+            let answer: String
+            let ago: Double
+        }
+        let samples: [Sample] = [
+            Sample(
+                question: czech ? "Co mám dnes udělat v zahradě?" : "What should I do in the garden today?",
+                answer: czech ? "Dnes zbývají dva otevřené úkoly." : "Two tasks are still open today.", ago: 3_600),
+            Sample(
+                question: czech ? "Shrň poznámku o projektu" : "Summarize the project note",
+                answer: czech ? "Poznámka popisuje tři kroky." : "The note describes three steps.", ago: 3 * 86_400),
+            Sample(
+                question: czech ? "Najdi úkoly po termínu" : "Find overdue tasks",
+                answer: czech ? "Po termínu je jeden úkol." : "One task is overdue.", ago: 20 * 86_400),
+        ]
+        for sample in samples {
+            let (question, answer, ago) = (sample.question, sample.answer, sample.ago)
+            let date = now.addingTimeInterval(-ago)
+            let record = ConversationRecord(
+                id: UUID(), createdAt: date, updatedAt: date, title: ConversationRecord.title(of: question),
+                agent: agent, evidence: ConversationEvidence(), excludedFolders: [], protectedAtStart: [],
+                acpSessionID: nil,
+                entries: [
+                    Lossy(.user(text: question, note: nil, selectionCharacters: nil)), Lossy(.assistant(text: answer)),
+                ])
+            try? store.writePlain(record)
+            if ago == 3 * 86_400, let key = historyConfig?.publicKey() {
+                try? store.writeLocked(record, key: key)
+            }
+        }
+        refreshHistory()
+    }
+}
+#endif
