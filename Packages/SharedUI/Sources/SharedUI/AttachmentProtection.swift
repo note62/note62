@@ -114,7 +114,9 @@ enum AttachmentProtection {
                 target: $0.target, targetRange: $0.targetRange,
                 percentEncoded: $0.kind == .markdown || $0.kind == .image)
         }
-        result += definitionLinks(in: document)
+        // The model lists the first definition of a label itself; a repeated one (ignored by CommonMark) is still read.
+        let known = Set(result.compactMap(\.targetRange))
+        result += definitionLinks(in: document).filter { link in link.targetRange.map { !known.contains($0) } ?? true }
         return result
     }
 
