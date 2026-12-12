@@ -7,14 +7,14 @@ import SwiftUI
 struct AgentModelButton: View {
     let model: AgentPanelModel
     @Environment(\.chrome) private var chrome
-    @State private var open = false
+    @State private var open = Self.opensAtStart
 
     var body: some View {
         Button {
             open.toggle()
         } label: {
             HStack(spacing: 6) {
-                Text(title).chromeFont(11).foregroundStyle(chrome.muted).lineLimit(1)
+                Text(title).chromeFont(11).foregroundStyle(chrome.muted).lineLimit(1).fixedSize()
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(chrome.faint).accessibilityHidden(true)
             }
@@ -32,8 +32,17 @@ struct AgentModelButton: View {
         }
     }
 
+    /// Debug builds: `-N62OpenModelPopover YES` opens the popover at once (for the screenshots).
+    private static var opensAtStart: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "N62OpenModelPopover")
+        #else
+        false
+        #endif
+    }
+
     private var title: String {
-        let name = AgentModelText.shortName(model.selectedModel)
+        let name = AgentModelText.family(model.selectedModel)
         guard let effort = model.selectedEffort else { return name }
         return "\(name) · \(AgentModelText.short(effort))"
     }
@@ -108,6 +117,11 @@ private struct AgentModelPopover: View {
     static func shortName(_ id: String) -> String {
         let full = name(id)
         return full.hasPrefix("Claude ") ? String(full.dropFirst("Claude ".count)) : full
+    }
+
+    /// The family only, so the button fits the header: "Sonnet".
+    static func family(_ id: String) -> String {
+        shortName(id).split(separator: " ").first.map(String.init) ?? id
     }
 
     static func name(_ effort: AgentEffort) -> String {
