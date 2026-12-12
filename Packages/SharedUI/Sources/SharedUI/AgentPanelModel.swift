@@ -51,8 +51,8 @@ public final class AgentPanelModel {
     @ObservationIgnored let isSandboxed: Bool
     @ObservationIgnored let acpMCPServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
     @ObservationIgnored var acp = ACPState()
-    /// The lines of the steps by entry (see `stepItem(for:)`).
-    @ObservationIgnored var stepItemCache: [Int: (entry: AgentChatEntry, item: AgentStepItem?)] = [:]
+    /// What the lines of the steps keep between two drawings (see `AgentPanelModel+Steps`).
+    @ObservationIgnored var stepCache = StepCache()
     @ObservationIgnored var changesTask: Task<Void, Never>?
     @ObservationIgnored let makeProvider: ProviderBuilder
     @ObservationIgnored let selectionBox: SelectionBox
@@ -353,7 +353,7 @@ public final class AgentPanelModel {
         dismissedNote = nil
         dismissedSelection = nil
         entries = []
-        stepItemCache = [:]
+        stepCache = StepCache()
         usage = TokenUsage()
         if let notice { append(.notice(notice)) }
     }

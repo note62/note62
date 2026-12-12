@@ -2,7 +2,31 @@ import AgentKit
 import Foundation
 import VaultKit
 
+/// What the lines of the steps keep between two drawings: the item of each entry while the entry does not change, and
+/// the visibility while the excluded folders and the protected notes do not.
+struct StepCache {
+    struct Key: Equatable {
+        var root: String
+        var excluded: [String]
+        var protected: Set<String>
+    }
+
+    var items: [Int: (entry: AgentChatEntry, item: AgentStepItem?)] = [:]
+    var visibility: (key: Key, value: AgentStepVisibility)?
+}
+
 extension AgentPanelModel {
+    /// A late update that says the call is still going does not bring back a call the turn left interrupted.
+    static func status(after update: ACPToolStatus?, current: AgentToolCard.Status) -> AgentToolCard.Status {
+        switch update {
+        case .completed?: return .completed
+        case .failed?: return .failed
+        case .pending?: return current == .interrupted ? current : .pending
+        case .inProgress?: return current == .interrupted ? current : .running
+        case .unknown?, nil: return current
+        }
+    }
+
     /// The command of a shell call, the arguments of a tool of Note62, or the words of the agent for the other calls
     /// that have no file to name (the detail of the line).
     static func inputDetail(of card: AgentToolCard, root: URL) -> String? {
@@ -20,12 +44,14 @@ extension AgentPanelModel {
         }
     }
 
-    /// What the agent may see: the vault, the locked notes and folders, and the folders excluded from agents.
+    /// What the agent may see: the vault, the locked notes and folders, and the folders excluded from agents. Worked out
+    /// again only when one of them changes (it looks at the files of the vault).
     func stepVisibility() -> AgentStepVisibility {
-        let access = AgentNoteAccess(
-            vault: vault,
-            excludedFolders: acp.run?.excludedFolders ?? built?.excludedFolders ?? effective.excludedFolders)
+        let excluded = acp.run?.excludedFolders ?? built?.excludedFolders ?? effective.excludedFolders
         let protected = protectedPaths()
+        let key = StepCache.Key(root: vault.rootURL.path, excluded: excluded, protected: protected)
+        if let cached = stepCache.visibility, cached.key == key { return cached.value }
+        let access = AgentNoteAccess(vault: vault, excludedFolders: excluded)
         let lockedNotes = Set(
             protected.filter { !$0.hasPrefix("folder:") }.map {
                 VaultPath.folded($0.replacingOccurrences(of: Vault.lockedSuffix, with: ""))
@@ -33,13 +59,20 @@ extension AgentPanelModel {
         let lockedFolders = protected.filter { $0.hasPrefix("folder:") }.map {
             VaultPath.components(String($0.dropFirst(7))).map(VaultPath.folded)
         }
-        return AgentStepVisibility(root: vault.rootURL) { path in
-            if access.isHidden(path) { return true }
-            let folded = VaultPath.folded(path)
-            if lockedNotes.contains(folded) { return true }
-            let parts = VaultPath.components(path).map(VaultPath.folded)
-            return lockedFolders.contains { $0.count <= parts.count && zip($0, parts).allSatisfy { $0 == $1 } }
-        }
+        let names =
+            access.excludedFolders + lockedNotes
+            + lockedFolders.map { $0.joined(separator: "/") }
+        let value = AgentStepVisibility(
+            root: vault.rootURL,
+            isHidden: { path in
+                if access.isHidden(path) { return true }
+                if lockedNotes.contains(VaultPath.folded(path)) { return true }
+                let parts = VaultPath.components(path).map(VaultPath.folded)
+                return lockedFolders.contains { $0.count <= parts.count && zip($0, parts).allSatisfy { $0 == $1 } }
+            },
+            isHiddenFolder: { access.isHidden($0, isDirectory: true) }, protectedNames: names)
+        stepCache.visibility = (key, value)
+        return value
     }
 
     /// The calls that did not report back when the turn ended (cancelled, failed, ended) are interrupted: no spinner, and
@@ -61,9 +94,9 @@ extension AgentPanelModel {
     /// The item of a line for an entry, kept while the entry does not change (the panel draws the lines again with
     /// every piece of the answer that streams in).
     func stepItem(for entry: AgentChatEntry) -> AgentStepItem? {
-        if let cached = stepItemCache[entry.id], cached.entry == entry { return cached.item }
+        if let cached = stepCache.items[entry.id], cached.entry == entry { return cached.item }
         let item = AgentSteps.stepItem(entry)
-        stepItemCache[entry.id] = (entry, item)
+        stepCache.items[entry.id] = (entry, item)
         return item
     }
 

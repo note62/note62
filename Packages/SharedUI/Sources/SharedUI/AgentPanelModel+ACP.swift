@@ -427,13 +427,7 @@ extension AgentPanelModel {
         if let title = call.title ?? call.name, !title.isEmpty { card.title = Self.display(title, root: vault.rootURL) }
         if let name = call.name { card.name = name }
         if let kind = call.kind { card.kind = AgentToolCard.Kind(kind) }
-        switch call.status {
-        case .pending?: card.status = .pending
-        case .inProgress?: card.status = .running
-        case .completed?: card.status = .completed
-        case .failed?: card.status = .failed
-        case .unknown?, nil: break
-        }
+        card.status = Self.status(after: call.status, current: card.status)
         if let locations = call.locations {
             card.paths = locations.compactMap { Self.relativePath($0.path, root: vault.rootURL) }
             card.locations = locations.map(\.path)
@@ -445,13 +439,19 @@ extension AgentPanelModel {
             card.rawInput = AgentStepDescriber.trimmed(input)
         }
         // What the step is in words, and what its detail may show. A step that touches what the agent may not see
-        // keeps no detail: the line only says so.
-        let step = AgentStepDescriber.describe(
-            AgentStepCall(
-                kind: card.kind, name: card.name, title: card.title, paths: card.locations, input: card.rawInput,
-                unsafeInput: card.rawUnsafe),
-            visibility: visibility)
+        // keeps no detail: the line only says so. Such a step is described once; its arguments are not kept.
+        let step: AgentStep
+        if card.rawUnsafe, let known = card.step {
+            step = known
+        } else {
+            step = AgentStepDescriber.describe(
+                AgentStepCall(
+                    kind: card.kind, name: card.name, title: card.title, paths: card.locations, input: card.rawInput,
+                    unsafeInput: card.rawUnsafe),
+                visibility: visibility)
+        }
         card.step = step
+        if card.rawUnsafe { card.rawInput = nil }
         card.input = step.showsInput ? Self.inputDetail(of: card, root: vault.rootURL) : nil
         if !step.showsOutput {
             card.detail = nil

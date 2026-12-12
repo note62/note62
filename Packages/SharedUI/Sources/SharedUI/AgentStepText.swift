@@ -160,7 +160,9 @@ public struct AgentStepItem: Identifiable, Equatable, Sendable {
 
     /// What the call touched, one text per thing (shown when the call touched more than one).
     public var objects: [String] {
-        step.targets.count > 1 ? step.targets.map { AgentStepText.object($0) } : []
+        // Only what was read or listed: the query of a search is not a note.
+        guard step.action == .readNote || step.action == .listFolder, step.targets.count > 1 else { return [] }
+        return step.targets.map { AgentStepText.object($0) }
     }
 }
 

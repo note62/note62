@@ -75,15 +75,28 @@ public struct AgentStep: Equatable, Sendable {
     }
 }
 
-/// What decides whether the agent may see a path: the root of the vault and the answer for a vault-relative path
-/// (locked, ignored, excluded from agents).
+/// What decides whether the agent may see a path: the root of the vault, the answer for a vault-relative path
+/// (locked, ignored, excluded from agents) and the folded names of everything protected (for the check of texts).
 public struct AgentStepVisibility: Sendable {
     public var root: URL
+    /// The root with the symbolic links resolved, computed once.
+    let resolvedRoot: URL
     public var isHidden: @Sendable (String) -> Bool
+    /// The same for a folder (a rule of the ignore file may name a folder only: `build/`).
+    public var isHiddenFolder: @Sendable (String) -> Bool
+    /// The folded paths of the excluded folders, the locked notes and folders and `.note62`: a text that contains one of
+    /// them names something the agent may not see, however it is spelled.
+    public var protectedNames: [String]
 
-    public init(root: URL, isHidden: @escaping @Sendable (String) -> Bool = { _ in false }) {
+    public init(
+        root: URL, isHidden: @escaping @Sendable (String) -> Bool = { _ in false },
+        isHiddenFolder: (@Sendable (String) -> Bool)? = nil, protectedNames: [String] = []
+    ) {
         self.root = root
+        resolvedRoot = root.standardizedFileURL.resolvingSymlinksInPath()
         self.isHidden = isHidden
+        self.isHiddenFolder = isHiddenFolder ?? isHidden
+        self.protectedNames = (protectedNames + [".note62"]).map(VaultPath.folded).filter { !$0.isEmpty }
     }
 }
 
@@ -145,60 +158,133 @@ enum AgentStepDescriber {
         case "create_note": step = AgentStep(.createNote, path())
         default: step = AgentStep(.other)
         }
-        return finalize(step, inputSafe: true)
+        return finalize(step, inputSafe: isSafeInput(input, visibility: visibility))
     }
 
     // MARK: What the detail may show
 
     /// Sets what the detail of a step may show. Everything is closed by default: the command or the arguments only when
-    /// no path in them is protected or outside the vault, and the result only for a read or a change of notes that are
-    /// all inside the vault and visible. A search, a listing or a command never shows its result: it lists names and
-    /// lines of files the agent may not see.
+    /// nothing in them is protected or outside the vault, and the result only for a read or a change of notes or files
+    /// that are all inside the vault and visible. A search, a listing or a command never shows its result: it lists
+    /// names and lines of files the agent may not see. When the input is not safe, the query and the program name go
+    /// too: what was searched in a folder the agent may not see is not told either.
     static func finalize(_ step: AgentStep, inputSafe: Bool) -> AgentStep {
         var result = step
         let visible = !step.targets.contains { $0 == .protected || $0 == .outsideVault }
-        result.showsInput = inputSafe && visible
+        let open = inputSafe && visible
+        if !open {
+            result.targets.removeAll {
+                if case .query = $0 { true } else if case .program = $0 { true } else { false }
+            }
+        }
+        result.showsInput = open
         switch step.action {
         case .readNote, .editNote, .createNote, .deleteNote, .moveNote, .proposeEdit:
-            result.showsOutput = inputSafe && visible && !step.targets.isEmpty
+            let files =
+                !step.targets.isEmpty
+                && step.targets.allSatisfy {
+                    switch $0 {
+                    case .note, .file: true
+                    default: false
+                    }
+                }
+            result.showsOutput = open && files
         default:
             result.showsOutput = false
         }
         return result
     }
 
-    /// Whether a text of the agent (a command, a title, an argument) names nothing the agent may not see: every word
-    /// that can be a path is checked, also inside quotes and scripts.
-    static func isSafeText(_ text: String, visibility: AgentStepVisibility) -> Bool {
-        var separators = CharacterSet.whitespacesAndNewlines
-        separators.insert(charactersIn: "'\"`()[]{}<>=,;|&:")
+    /// The most text that is looked through; more is not safe (it cannot be read word by word in good time).
+    static let textLimit = 4000
+
+    /// Whether a text names something the agent may not see, in any spelling: after the case and the Unicode form are
+    /// folded and the quotes and backslashes taken out, it must not contain the name of a protected folder or note.
+    static func namesProtected(_ text: String, visibility: AgentStepVisibility) -> Bool {
+        let plain = VaultPath.folded(text.filter { !"\"'\\".contains($0) })
+        let words = Set(plain.split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        return visibility.protectedNames.contains { name in
+            // A very short name would match inside any word: it counts only as a word of its own.
+            name.count < 3 ? words.contains(name) : plain.contains(name)
+        }
+    }
+
+    /// Whether a text (a command that is not a plain read, the title of a call, an argument) names nothing the agent may
+    /// not see. It is read the way a shell reads it (quotes and backslashes are resolved) and every word is checked,
+    /// also the part after an option letter, `=` or `@`. A word the shell would expand (`$`, `*`, `?`, `[`, `{`, `~`,
+    /// a backtick) is not safe, as is a text that does not parse or is too long.
+    static func isSafeText(_ text: String, visibility: AgentStepVisibility, base: String = "") -> Bool {
+        guard text.count <= textLimit, let parsed = ShellCommand.parse(text), !parsed.isUnsafe,
+            !namesProtected(text, visibility: visibility)
+        else { return false }
         var checked = 0
-        for token in text.prefix(4000).components(separatedBy: separators) where !token.isEmpty {
-            var word = Substring(token)
-            while word.hasPrefix("-") { word = word.dropFirst() }
-            if word.isEmpty || word == "/dev/null" { continue }
-            checked += 1
-            if checked > 300 { return false }
-            switch target(path: String(word), folder: false, visibility) {
-            case .protected, .outsideVault: return false
-            default: continue
+        var folder = ""
+        for command in parsed.commands {
+            if command.isChangeDirectory, command.words.count == 2 { folder = join(folder, command.words[1]) }
+            for word in command.words {
+                checked += 1
+                if checked > 300 || word.contains(where: { "$*?[]{}~`".contains($0) }) { return false }
+                if namesProtected(word, visibility: visibility) { return false }
+                for candidate in candidates(of: word) where !pathIsVisible(candidate, folder: folder, visibility) {
+                    return false
+                }
             }
         }
         return true
     }
 
-    /// Whether every text in the arguments of a call is safe (`isSafeText`).
+    /// The words of a word that may be a path: the word itself and what follows an option letter, `=`, `@`, `:` or `,`.
+    private static func candidates(of word: String) -> [String] {
+        var result: [String] = []
+        var plain = Substring(word)
+        while plain.hasPrefix("-") { plain = plain.dropFirst() }
+        result.append(String(plain))
+        if word.hasPrefix("-"), !word.hasPrefix("--"), word.count > 2 { result.append(String(word.dropFirst(2))) }
+        for piece in plain.split(whereSeparator: { "=@:,".contains($0) }) where piece.count < plain.count {
+            result.append(String(piece))
+        }
+        return result.filter { !$0.isEmpty && $0 != "/dev/null" }
+    }
+
+    private static func pathIsVisible(_ word: String, folder: String, _ visibility: AgentStepVisibility) -> Bool {
+        let path = word.hasPrefix("/") || word.hasPrefix("~") || folder.isEmpty ? word : join(folder, word)
+        switch target(path: path, folder: false, visibility) {
+        case .protected, .outsideVault: return false
+        default: return true
+        }
+    }
+
+    /// Whether the arguments of a call name nothing the agent may not see. The arguments whose meaning is known are
+    /// checked as that: a query only for a protected name, a path as a path. The others are read word by word; a long
+    /// text of another argument (the text of a note that is written) is not looked through.
     static func isSafeInput(_ input: JSONValue?, visibility: AgentStepVisibility) -> Bool {
-        func safe(_ value: JSONValue, depth: Int) -> Bool {
+        guard let fields = input?.objectValue else { return true }
+        let queryKeys: Set<String> = ["pattern", "query", "q", "tag", "heading", "view"]
+        let pathKeys: Set<String> = [
+            "path", "file_path", "filePath", "notebook_path", "source", "from", "folder", "directory", "dir",
+        ]
+        func safe(_ value: JSONValue, key: String, depth: Int) -> Bool {
             if depth > 4 { return false }
             switch value {
-            case .string(let text): return isSafeText(text, visibility: visibility)
-            case .array(let items): return items.allSatisfy { safe($0, depth: depth + 1) }
-            case .object(let fields): return fields.values.allSatisfy { safe($0, depth: depth + 1) }
+            case .string(let text):
+                if text.count > textLimit { return false }
+                if ["command", "cmd"].contains(key) { return true }
+                if queryKeys.contains(key) { return !namesProtected(text, visibility: visibility) }
+                if pathKeys.contains(key) {
+                    if namesProtected(text, visibility: visibility) { return false }
+                    switch target(path: text, folder: true, visibility) {
+                    case .protected, .outsideVault: return false
+                    default: return true
+                    }
+                }
+                if text.count > 400 { return true }
+                return isSafeText(text, visibility: visibility)
+            case .array(let items): return items.allSatisfy { safe($0, key: key, depth: depth + 1) }
+            case .object(let nested): return nested.allSatisfy { safe($0.value, key: $0.key, depth: depth + 1) }
             default: return true
             }
         }
-        return input.map { safe($0, depth: 0) } ?? true
+        return fields.allSatisfy { safe($0.value, key: $0.key, depth: 0) }
     }
 
     /// The arguments a step is described from, shortened: the rest of the input (the text of a note that is written)
@@ -263,7 +349,7 @@ enum AgentStepDescriber {
                 }
             }
             targets += call.paths.map { target(path: $0, folder: true, visibility) }
-            let titleSafe = isSafeText(call.title ?? "", visibility: visibility)
+            let titleSafe = titleIsSafe(call.title, visibility)
             return finalize(AgentStep(.searchNotes, targets), inputSafe: safe && titleSafe)
         case .execute:
             if let command = commandString(call.input) {
@@ -272,14 +358,20 @@ enum AgentStepDescriber {
             // Without the arguments, only a title that is itself a plain read of the vault tells more.
             let title = call.title?.trimmingCharacters(in: CharacterSet(charactersIn: "` \n")) ?? ""
             if let step = recognized(command: title, visibility: visibility) {
-                return finalize(step, inputSafe: safe && isSafeText(title, visibility: visibility))
+                return finalize(step, inputSafe: safe && titleIsSafe(title, visibility))
             }
             return AgentStep(.runCommand)
         case .fetch, .think, .other:
             let action: AgentStep.Action = call.kind == .fetch ? .fetch : call.kind == .think ? .think : .other
-            let titleSafe = isSafeText(call.title ?? "", visibility: visibility)
+            let titleSafe = titleIsSafe(call.title, visibility)
             return finalize(AgentStep(action), inputSafe: safe && titleSafe)
         }
+    }
+
+    /// The title the agent gave a call is a sentence, not a command: it is only checked for protected names.
+    private static func titleIsSafe(_ title: String?, _ visibility: AgentStepVisibility) -> Bool {
+        guard let title else { return true }
+        return title.count <= textLimit && !namesProtected(title, visibility: visibility)
     }
 
     private static func query(_ text: String?) -> [AgentStep.Target] {
@@ -304,6 +396,10 @@ enum AgentStepDescriber {
 
     // MARK: Paths
 
+    private static func isSymbolicLink(_ url: URL) -> Bool {
+        (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
+    }
+
     /// A path of the agent (absolute, relative to the vault, with `~` or `file://`) as a target. A path that leads out
     /// of the vault (also through a symbolic link) is `outsideVault`; one the agent may not see is `protected`.
     static func target(path raw: String, folder: Bool, _ visibility: AgentStepVisibility) -> AgentStep.Target {
@@ -312,7 +408,7 @@ enum AgentStepDescriber {
         if path.hasPrefix("~"), path != "~", !path.hasPrefix("~/") { return .outsideVault }
         if path == "~" || path.hasPrefix("~/") { path = NSHomeDirectory() + path.dropFirst() }
         let root = visibility.root.standardizedFileURL
-        let rootResolved = root.resolvingSymlinksInPath()
+        let rootResolved = visibility.resolvedRoot
         var parts: [String]
         if path.hasPrefix("/") {
             let given = VaultPath.components(path)
@@ -329,6 +425,8 @@ enum AgentStepDescriber {
         for part in parts where part != "." {
             if part == ".." {
                 guard !resolved.isEmpty else { return .outsideVault }
+                // `..` after a symbolic link goes up from where the link leads, not from where it stands.
+                if isSymbolicLink(root.appendingPathComponent(resolved.joined(separator: "/"))) { return .outsideVault }
                 resolved.removeLast()
             } else {
                 resolved.append(part)
@@ -337,17 +435,25 @@ enum AgentStepDescriber {
         let relative = resolved.joined(separator: "/")
         if relative.isEmpty { return .folder("") }
         // A symbolic link inside the vault may lead outside it or into a folder the agent may not see.
-        let real = VaultPath.components(root.appendingPathComponent(relative).resolvingSymlinksInPath().path)
+        let realURL = root.appendingPathComponent(relative).resolvingSymlinksInPath()
+        let real = VaultPath.components(realURL.path)
         let base = VaultPath.components(rootResolved.path)
         let foldedReal = real.map(VaultPath.folded)
         guard foldedReal.count >= base.count, zip(foldedReal, base.map(VaultPath.folded)).allSatisfy({ $0 == $1 })
         else { return .outsideVault }
         let realRelative = real.dropFirst(base.count).joined(separator: "/")
+        var isDirectory: ObjCBool = false
+        let isFolder =
+            folder
+            || (FileManager.default.fileExists(atPath: realURL.path, isDirectory: &isDirectory)
+                && isDirectory.boolValue)
         for candidate in [relative, realRelative] where !candidate.isEmpty {
             let isInternal = VaultPath.components(candidate).contains { VaultPath.folded($0) == ".note62" }
-            if isInternal || AgentNoteAccess.isLocked(candidate) || visibility.isHidden(candidate) { return .protected }
+            // A path that does not exist yet may be a folder or a file: both rules apply.
+            let hidden = visibility.isHidden(candidate) || visibility.isHiddenFolder(candidate)
+            if isInternal || hidden || AgentNoteAccess.isLocked(candidate) { return .protected }
         }
-        if folder { return .folder(relative) }
+        if isFolder { return .folder(relative) }
         if relative.lowercased().hasSuffix(".md") { return .note(String(relative.dropLast(3))) }
         return .file(relative)
     }

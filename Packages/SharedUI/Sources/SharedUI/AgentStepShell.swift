@@ -22,13 +22,17 @@ extension AgentStepDescriber {
     /// A shell command as a step: a plain read, listing or search of the vault is described as that, anything else is
     /// "running a command" with the name of the program (when nothing in the command is protected).
     static func describe(command: String, visibility: AgentStepVisibility, safe: Bool = true) -> AgentStep {
-        let textSafe = safe && isSafeText(command, visibility: visibility)
         if let step = recognized(command: command, visibility: visibility) {
-            return finalize(step, inputSafe: textSafe)
+            // The pattern and the values of options are not paths: the targets say whether a path is protected, and the
+            // text must not name anything protected in any spelling.
+            let ok = safe && command.count <= textLimit && !namesProtected(command, visibility: visibility)
+            return finalize(step, inputSafe: ok)
         }
+        let textSafe = safe && isSafeText(command, visibility: visibility)
+        // The program is named only when the whole command is one command: after `a; b` the first one says too little.
         var program: String?
-        if textSafe, let parsed = ShellCommand.parse(command) {
-            program = parsed.commands.first(where: { !$0.isChangeDirectory })?.program
+        if textSafe, let parsed = ShellCommand.parse(command), parsed.commands.count == 1 {
+            program = parsed.commands.first?.program
         }
         return finalize(AgentStep(.runCommand, program.map { [.program($0)] } ?? []), inputSafe: textSafe)
     }
@@ -97,7 +101,11 @@ extension AgentStepDescriber {
             if onlyOperands || !word.hasPrefix("-") || word == "-" {
                 result.append(word)
             } else if word == "--" {
+                // After the operands start, an option is not allowed (`sed -n 1p -i file`, `rg x --pre rm`).
+                if !result.isEmpty { return nil }
                 onlyOperands = true
+            } else if !result.isEmpty {
+                return nil
             } else if word.hasPrefix("--") {
                 let name = String(word.split(separator: "=", maxSplits: 1).first ?? "")
                 if options.long.contains(word) { continue }
@@ -191,6 +199,7 @@ extension AgentStepDescriber {
             let arguments = Array(words)
             guard arguments.count >= 3, arguments[0] == "-n",
                 arguments[1].range(of: #"^\d+(,\d+)?p$"#, options: .regularExpression) != nil,
+                !arguments.dropFirst(2).contains(where: { $0.hasPrefix("-") }),
                 let found = targets(Array(arguments.dropFirst(2)), folder: false)
             else { return nil }
             return AgentStep(.readNote, found)
