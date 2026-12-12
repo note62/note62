@@ -1,0 +1,18 @@
+[
+ {"example": 1, "section": "Alerts", "markdown": "> [!NOTE]\n> Useful information.\n", "expected": {"callout": 1}},
+ {"example": 2, "section": "Alerts", "markdown": "> [!WARNING]\n> Text with **strong** words.\n", "expected": {"callout": 1, "strong": 1}},
+ {"example": 3, "section": "Alerts", "markdown": "> [!TIP]\n> One\n\n> [!CAUTION]\n> Two\n", "expected": {"callout": 2}},
+ {"example": 4, "section": "Alerts", "markdown": "> [!note] Title of a callout\n> Body\n", "expected": {"callout": 1}},
+ {"example": 5, "section": "Alerts", "markdown": "> Plain quote, [!NOTE] in the middle of a line is nothing.\n", "expected": {"quote": 1}},
+ {"example": 6, "section": "Footnotes", "markdown": "Text with a note[^1].\n\n[^1]: The note.\n", "expected": {"footnote": 1}},
+ {"example": 7, "section": "Footnotes", "markdown": "A[^a] and B[^b].\n\n[^a]: First.\n[^b]: Second.\n", "expected": {"footnote": 2}},
+ {"example": 8, "section": "Math", "markdown": "Inline $a^2 + b^2$ and display:\n\n$$\nc = d\n$$\n", "expected": {"math": 2}},
+ {"example": 9, "section": "Math", "markdown": "The price is 5 $ or 7 $, not a formula.\n", "expected": {}},
+ {"example": 10, "section": "Obsidian syntax", "markdown": "==highlighted== text\n", "expected": {"mark": 1}},
+ {"example": 11, "section": "Obsidian syntax", "markdown": "[[Note]] and [[Note#Heading|text]]\n", "expected": {"link": 2}},
+ {"example": 12, "section": "Obsidian syntax", "markdown": "![[picture.png]]\n", "expected": {"image": 1}},
+ {"example": 13, "section": "Tasks", "markdown": "- [ ] open\n- [x] done\n- [@] in progress\n- [-] cancelled\n", "expected": {"item": 4, "task": 4}},
+ {"example": 14, "section": "Tasks", "markdown": "- [ ] parent\n  - [ ] child\n", "expected": {"item": 2, "task": 2}},
+ {"example": 15, "section": "Tasks", "markdown": "```tasks\nview: today\n```\n", "expected": {}},
+ {"example": 16, "section": "Tasks", "markdown": "1. [ ] ordered task\n", "expected": {"item": 1, "task": 1}}
+]
