@@ -405,4 +405,21 @@ import Testing
             #expect(throws: VaultError.alreadyExists("Areas/Work")) { try vault.setFolderRole(.projects, to: alias) }
         }
     }
+
+    @Test func moveByAnAliasSpellingStillFollowsTheRole() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Areas")
+            let listing = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+            guard !listing.contains("areas"), FileManager.default.fileExists(atPath: folder.path("areas")) else {
+                return  // a case-sensitive volume: there is no alias
+            }
+            try vault.setFolderRole(.areas, to: "Areas")
+            try vault.move(from: "areas", to: "Renamed")
+            #expect(vault.folderRoles[.areas] == "Renamed")
+            try folder.mkdir("Inbox")
+            try vault.setFolderRole(.inbox, to: "Inbox")
+            try vault.moveToTrash("inbox")
+            #expect(vault.folderRoles[.inbox] == nil)
+        }
+    }
 }
