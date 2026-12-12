@@ -47,6 +47,11 @@ struct RootView: View {
             } else if activeSync.service?.vault.id == old {
                 activeSync.service = nil
             }
+            if let session = model.session {
+                activeSync.session = session
+            } else if activeSync.session?.vault.id == old {
+                activeSync.session = nil
+            }
         }
         .taskNotifications(for: model)
         .focusedSceneValue(\.appModel, model)

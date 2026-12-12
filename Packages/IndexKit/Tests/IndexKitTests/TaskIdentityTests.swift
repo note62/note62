@@ -31,6 +31,14 @@ struct TaskIdentityTests {
         try #require(await tasks(path).first { $0.task.text.contains(text) }).id
     }
 
+    @Test func allTasksListsEveryStateInNoteOrder() async throws {
+        try await write("b.md", "- [x] Hotovo\n- [ ] Otevřeno\n")
+        try await write("a.md", "- [-] Zrušeno\n")
+        let all = try await index.allTasks()
+        #expect(all.map(\.notePath) == ["a.md", "b.md", "b.md"])
+        #expect(all.map(\.task.text) == ["Zrušeno", "Hotovo", "Otevřeno"])
+    }
+
     @Test func sameTextGivesDifferentIdentities() async throws {
         try await write("a.md", "- [ ] Zkontrolovat poštu\n- [ ] Zkontrolovat poštu\n")
         let ids = try await tasks("a.md").map(\.id)

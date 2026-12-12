@@ -13,7 +13,7 @@ Panel agenta vpravo. Agent vidí vault, odpovídá a navrhuje změny, které už
 
 Note62 vystupuje jako **klient** (jako editor Zed). Agent je samostatný proces.
 
-- **Spuštění (Mac, přímá verze):** `Process` s cestou k agentovi z nastavení (předvolby pro `claude-code-acp`, `codex` s ACP adaptérem, `gemini --experimental-acp`, `copilot --acp`; přesné příkazy se ověří). PATH se načte z login shellu uživatele, aby se našly binárky z Homebrew/npm.
+- **Spuštění (Mac, přímá verze):** `Process` s cestou k agentovi z nastavení (předvolby pro `claude-agent-acp` (dříve `claude-code-acp`), `codex` s ACP adaptérem, `gemini --experimental-acp`, `copilot --acp`; přesné příkazy se ověří). PATH se načte z login shellu uživatele, aby se našly binárky z Homebrew/npm.
 - **Vzdálený agent:** spojení přes TCP/WebSocket na `host:port` (např. vlastní Mac nebo server), autentizace tokenem. Na vzdálené straně běží malý most `note62-bridge` (CLI, open source), který spustí agenta přes stdio a předává zprávy. Vault na vzdálené straně = jeho vlastní synchronizovaná kopie – přirozeně headless verze `note62d` (viz [13](13-headless.md)), která vault má a běží trvale.
 - **Průběh:**
   1. `initialize` – klient oznámí schopnosti: `fs.readTextFile`, `fs.writeTextFile`; **bez** `terminal` (agent nedostane shell přes Note62).

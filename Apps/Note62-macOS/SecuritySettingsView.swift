@@ -1,0 +1,82 @@
+import SharedUI
+import SwiftUI
+import ThemeKit
+
+/// Settings of the password protected notes of the vault opened last (docs/16): when the notes lock again after
+/// inactivity, and the recovery key.
+struct SecuritySettingsView: View {
+    @Environment(ActiveSync.self) private var active
+
+    var body: some View {
+        if let session = active.session {
+            if session.locks.state == .notConfigured {
+                message("Protect a note with a password first. The settings of the protection appear here then.")
+            } else {
+                SecurityForm(session: session).id(session.vault.id)
+            }
+        } else {
+            message("Open a vault to set up the protection of its notes.")
+        }
+    }
+
+    private func message(_ text: LocalizedStringKey) -> some View {
+        Form {
+            Text(text).foregroundStyle(.secondary)
+        }
+        .formStyle(.grouped)
+        .frame(height: 300)
+    }
+}
+
+private struct SecurityForm: View {
+    let session: VaultSession
+    @AppStorage(LockServices.idleMinutesKey) private var idleMinutes = 5
+    @State private var flow: LockFlow?
+    @Environment(\.chrome) private var chrome
+
+    private var locks: VaultLockModel { session.locks }
+
+    private static let choices: [(value: Int, title: LocalizedStringKey)] = [
+        (1, "1 Minute"), (5, "5 Minutes"), (15, "15 Minutes"), (30, "30 Minutes"), (0, "Never"),
+    ]
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Lock After Inactivity") {
+                    AppPopup(
+                        options: Self.choices.map { (value: $0.value, title: Text($0.title)) },
+                        selection: $idleMinutes)
+                }
+            } footer: {
+                Text("After this time without activity the key leaves the memory and protected notes are hidden.")
+            }
+            Section {
+                if locks.hasRecoveryKey {
+                    Text("This vault has a recovery key.")
+                } else {
+                    Text("No recovery key was created. Without the password the protected notes cannot be opened.")
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Create Recovery Key…") { flow = .recoveryKey }
+                        .disabled(locks.state != .unlocked)
+                    Button("Reset Password with Recovery Key…") { flow = .resetPassword }
+                        .disabled(!locks.hasRecoveryKey)
+                }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+            } header: {
+                Text("Recovery Key")
+            } footer: {
+                if locks.state != .unlocked {
+                    Text("Unlock the notes first to create a recovery key.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(height: 340)
+        .sheet(item: $flow) { item in
+            LockFlowSheet(session: session, flow: item) { flow = nil }
+        }
+    }
+}
