@@ -104,7 +104,6 @@ public struct NoteWorkspace: View {
     /// preview does not either, so the two do not chase each other.
     private func setScrollSync(_ on: Bool) {
         let editor = note.editor
-        let controller = host.controller
         installEditorScroll(sync: on)
         guard on else {
             host.onScrollLine = nil
@@ -112,19 +111,20 @@ public struct NoteWorkspace: View {
         }
         host.onScrollLine = { line in editor.scroll(toTopLine: line) }
         // The preview starts where the editor is: it is scrolled with its next render, before it is shown.
-        controller.scrollWithNextRender(toLine: editor.topLine())
+        host.controller.scrollWithNextRender(toLine: editor.topLine())
     }
 
     /// The editor reports its scroll (it works out the top line each time, so only when it is needed): side by side
-    /// the preview follows it, and the outline listens through `PreviewHost.onEditorScroll`.
+    /// the preview follows it, and the outline listens through `PreviewHost.onEditorScroll`. The preview is made
+    /// only side by side: in the editor alone nothing here may touch `host.controller` (it creates the web view).
     private func installEditorScroll(sync: Bool) {
-        let controller = host.controller
         guard sync || host.onEditorScroll != nil else {
             note.editor.onScroll = nil
             return
         }
+        let controller = sync ? host.controller : nil
         note.editor.onScroll = { [weak host] line in
-            if sync { controller.scroll(toLine: line) }
+            controller?.scroll(toLine: line)
             host?.onEditorScroll?(line)
         }
     }
