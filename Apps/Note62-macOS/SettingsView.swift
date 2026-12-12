@@ -3,7 +3,7 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The Settings window (⌘,): the Appearance pane (docs/09, docs/14), the Editor pane (line numbers), the Synchronization pane (docs/06), the Tasks pane (notifications, docs/07) and the Agent pane.
+/// The Settings window (⌘,): the General pane (language), the Appearance pane (docs/09, docs/14), the Editor pane (line numbers), the Synchronization pane (docs/06), the Tasks pane (notifications, docs/07) and the Agent pane.
 struct SettingsView: View {
     @AppStorage(SettingsTab.storageKey) private var tab = SettingsTab.appearance
     @Environment(AppearanceModel.self) private var appearance
@@ -12,6 +12,9 @@ struct SettingsView: View {
 
     var body: some View {
         TabView(selection: $tab) {
+            GeneralSettingsView()
+                .tabItem { Label("General", systemImage: "gearshape") }
+                .tag(SettingsTab.general)
             AppearanceSettingsView()
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
                 .tag(SettingsTab.appearance)

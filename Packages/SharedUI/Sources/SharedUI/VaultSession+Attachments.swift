@@ -163,7 +163,7 @@ extension VaultSession {
                 return nil
             }
         }
-        attachmentFailure = AttachmentFailure(name: failureName, message: "No free name was found.")
+        attachmentFailure = AttachmentFailure(name: failureName, message: String(localized: "No free name was found."))
         return nil
     }
 

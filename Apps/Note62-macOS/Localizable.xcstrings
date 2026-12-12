@@ -3513,6 +3513,22 @@
         }
       }
     },
+    "Follow System": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podle systému"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow System"
+          }
+        }
+      }
+    },
     "Forgot the password?": {
       "localizations": {
         "cs": {
@@ -3557,6 +3573,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Forward (⌘])"
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obecné"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
           }
         }
       }
@@ -3957,6 +3989,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep My Version"
+          }
+        }
+      }
+    },
+    "Language": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jazyk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
           }
         }
       }
@@ -5305,6 +5353,22 @@
         }
       }
     },
+    "No free name was found.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenašel se volný název."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No free name was found."
+          }
+        }
+      }
+    },
     "No key stored (optional)": {
       "localizations": {
         "cs": {
@@ -5813,6 +5877,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not saved"
+          }
+        }
+      }
+    },
+    "Note62 follows the language of the system when it has it, otherwise it is in English.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 používá jazyk systému, pokud ho má, jinak je anglicky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 follows the language of the system when it has it, otherwise it is in English."
           }
         }
       }
@@ -6453,6 +6533,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Path-style addressing"
+          }
+        }
+      }
+    },
+    "Personal": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Osobní"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal"
           }
         }
       }
@@ -7349,6 +7445,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resize Sidebar"
+          }
+        }
+      }
+    },
+    "Restart Now": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restartovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart Now"
           }
         }
       }
@@ -9717,6 +9829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The keys of this vault cannot be read."
+          }
+        }
+      }
+    },
+    "The language changes when Note62 is started again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jazyk se změní po novém spuštění Note62."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language changes when Note62 is started again."
           }
         }
       }
