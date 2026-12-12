@@ -155,8 +155,14 @@ struct LockCommand: ParsableCommand, CLIExecutable {
     private func resolvePublicKey(
         storage: LockKeyStorage, environment: CLIEnvironment
     ) throws -> (LockPublicKey, Bool) {
-        if let existing = try existingPublicKey(storage) { return (existing, false) }
-        try requireNoOrphanKeys(storage)
+        // The early check (before asking for a password) runs under the lock too: a key file saved by a concurrent
+        // first `lock` before it published `locked.json` is a legitimate state, not an orphan.
+        let early = try KeySetupLock.withLock(vaultRoot: storage.vaultRoot) { () throws -> LockPublicKey? in
+            if let existing = try existingPublicKey(storage) { return existing }
+            try requireNoOrphanKeys(storage)
+            return nil
+        }
+        if let early { return (early, false) }
         let password = try PasswordSource.readNew(environment)  // may wait for the user: outside of the lock
         return try KeySetupLock.withLock(vaultRoot: storage.vaultRoot) {
             if let existing = try existingPublicKey(storage) { return (existing, false) }
