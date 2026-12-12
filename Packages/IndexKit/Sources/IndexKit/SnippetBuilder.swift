@@ -29,7 +29,10 @@ struct SnippetBuilder {
         for term in terms {
             var tokens: [String] = []
             var scanner = Scanner(term.text)
-            while let range = scanner.next() { tokens.append(Self.fold(scanner.string(range), cache: &cache)) }
+            while let range = scanner.next() {
+                let folded = Self.fold(scanner.string(range), cache: &cache)
+                if !folded.isEmpty { tokens.append(folded) }
+            }
             if !tokens.isEmpty { sequences.append(tokens) }
         }
         guard !sequences.isEmpty else { return nil }
@@ -46,6 +49,57 @@ struct SnippetBuilder {
 
     /// The marked snippet of `text`, or nil when no term is in it.
     func snippet(in text: String) -> String? {
+        sequences.count > 1 ? bestSnippet(in: text) : firstMatchSnippet(in: text)
+    }
+
+    /// How many tokens are read to find a window with more terms before the first match is taken as it is.
+    static let searchTokens = 10_000
+
+    /// With several terms, the window of `windowTokens` words that holds the most of them (the first such window),
+    /// like `snippet()` of SQLite looks for. The reading stops at the first window with all terms, or, once
+    /// `searchTokens` words were read, at the first match found by then.
+    private func bestSnippet(in text: String) -> String? {
+        var scanner = Scanner(text)
+        var cache: [String: String] = [:]
+        var starts: [String.Index] = []
+        var matches: [(token: Int, term: Int)] = []
+        scan: while let range = scanner.next() {
+            let number = starts.count
+            starts.append(range.lowerBound)
+            if let found = matchLength(at: range, in: &scanner, cache: &cache) {
+                matches.append((number, found.term))
+                var seen = Set<Int>()
+                for match in matches.reversed() where match.token > number - Self.windowTokens {
+                    seen.insert(match.term)
+                }
+                if seen.count == sequences.count { break scan }
+            }
+            if number >= Self.searchTokens, !matches.isEmpty { break scan }
+        }
+        guard !matches.isEmpty else { return nil }
+        var best = 0
+        var bestCount = 0
+        for (index, match) in matches.enumerated() {
+            var seen = Set<Int>()
+            for other in matches[index...] where other.token < match.token + Self.windowTokens {
+                seen.insert(other.term)
+            }
+            if seen.count > bestCount {
+                best = index
+                bestCount = seen.count
+                if bestCount == sequences.count { break }
+            }
+        }
+        let first = matches[best].token
+        var last = first
+        for other in matches[best...] where other.token < first + Self.windowTokens { last = other.token }
+        let lead = max(0, min(Self.leadTokens, Self.windowTokens - (last - first + 1)))
+        let startToken = max(0, first - lead)
+        let start = startToken == 0 ? scanner.scalars.startIndex : starts[startToken]
+        return window(from: start, scanner: &scanner, cache: &cache)
+    }
+
+    private func firstMatchSnippet(in text: String) -> String? {
         var scanner = Scanner(text)
         var cache: [String: String] = [:]
         // The starts of the last tokens, to show a few words before the first match.
@@ -85,7 +139,7 @@ struct SnippetBuilder {
     /// which is put back.
     private func matchLength(
         at first: Range<String.Index>, in scanner: inout Scanner, cache: inout [String: String]
-    ) -> String.Index? {
+    ) -> (end: String.Index, term: Int)? {
         let head = scanner.scalars[first.lowerBound]
         if head.isASCII, !startsWith[Int(head.value | (head.value >= 0x41 && head.value <= 0x5A ? 0x20 : 0))] {
             return nil
@@ -94,10 +148,13 @@ struct SnippetBuilder {
         for (index, sequence) in sequences.enumerated() {
             let isLastTerm = index == lastSequence
             func accepts(_ text: String, _ expected: String, last: Bool) -> Bool {
-                last && isLastTerm && prefixLast ? text.hasPrefix(expected) : text == expected
+                // By scalars: `String` compares characters, and a mark must not join a letter here.
+                last && isLastTerm && prefixLast
+                    ? text.unicodeScalars.starts(with: expected.unicodeScalars)
+                    : text.unicodeScalars.elementsEqual(expected.unicodeScalars)
             }
             if sequence.count == 1 {
-                if accepts(token, sequence[0], last: true) { return first.upperBound }
+                if accepts(token, sequence[0], last: true) { return (first.upperBound, index) }
                 continue
             }
             guard accepts(token, sequence[0], last: false) else { continue }
@@ -117,7 +174,7 @@ struct SnippetBuilder {
                 }
                 end = range.upperBound
             }
-            if matched { return end }
+            if matched { return (end, index) }
         }
         return nil
     }
@@ -133,7 +190,7 @@ struct SnippetBuilder {
         while tokens < Self.windowTokens, let range = scanner.next() {
             tokens += 1
             end = max(end, range.upperBound)
-            if let matchEnd = matchLength(at: range, in: &scanner, cache: &cache) {
+            if let matchEnd = matchLength(at: range, in: &scanner, cache: &cache)?.end {
                 out += scanner.slice(cursor..<range.lowerBound) + "\u{2}"
                 out += scanner.slice(range.lowerBound..<matchEnd) + "\u{3}"
                 cursor = matchEnd
@@ -151,20 +208,23 @@ struct SnippetBuilder {
 
     // MARK: Tokens
 
-    /// Case and diacritics folded like `unicode61 remove_diacritics 2`: letters are lowercased and the accents are
-    /// taken off Latin letters only (`ů` is `u`, `İ` is `i`), those of other scripts stay (`й` is not `и`), and `ß` is
-    /// not `ss`. ASCII, the most of any text, is done by hand; the other words are folded once each (the cache),
-    /// because a text repeats its words. SQLite limits the accents it removes to its own table of Latin ranges;
-    /// letters outside it that the system decomposes (rare) can be marked here when FTS5 did not match them.
+    /// Case and diacritics folded like `unicode61 remove_diacritics 2`: letters are lowercased, the marks of SQLite's
+    /// set of diacritics (`isDiacritic`) are dropped after any letter, and the accents of precomposed Latin letters
+    /// are taken off (`ů` is `u`, `İ` is `i`). Precomposed letters of other scripts stay as they are (`й` is not `и`),
+    /// and `ß` is not `ss`. ASCII, the most of any text, is done by hand; the other words are folded once each (the
+    /// cache), because a text repeats its words. SQLite has its own table of the Latin letters it takes the accents
+    /// off; letters outside it that the system decomposes (rare) can be marked here when FTS5 did not match them.
     private static func fold(_ token: String, cache: inout [String: String]) -> String {
         if token.utf8.allSatisfy({ $0 < 0x80 }) { return token.lowercased() }
         if let known = cache[token] { return known }
         var folded = String.UnicodeScalarView()
-        var latinBase = false
-        for scalar in token.decomposedStringWithCanonicalMapping.unicodeScalars {
-            if scalar.properties.generalCategory == .nonspacingMark, latinBase { continue }
-            latinBase = isLatin(scalar) || (latinBase && scalar.properties.generalCategory == .nonspacingMark)
-            folded.append(contentsOf: scalar.properties.lowercaseMapping.unicodeScalars)
+        for scalar in token.unicodeScalars {
+            if isDiacritic(scalar) { continue }
+            let parts: [Unicode.Scalar] =
+                isLatin(scalar) ? Array(String(scalar).decomposedStringWithCanonicalMapping.unicodeScalars) : [scalar]
+            for part in parts where !isDiacritic(part) {
+                folded.append(contentsOf: part.properties.lowercaseMapping.unicodeScalars)
+            }
         }
         let result = String(folded)
         cache[token] = result
@@ -176,6 +236,14 @@ struct SnippetBuilder {
         case 0x41...0x5A, 0x61...0x7A, 0xC0...0x24F, 0x1E00...0x1EFF: return true
         default: return false
         }
+    }
+
+    /// The marks that SQLite's tokenizer takes off any letter (`sqlite3Fts5UnicodeIsdiacritic`: a part of
+    /// U+0300...U+0331). Other marks separate words there.
+    private static func isDiacritic(_ scalar: Unicode.Scalar) -> Bool {
+        let value = scalar.value
+        guard value >= 768, value <= 817 else { return false }
+        return value < 800 ? (0x0802_9FDF & (1 << (value - 768))) != 0 : (0x0003_61F8 & (1 << (value - 800))) != 0
     }
 
     /// Walks over the words of a text: runs of letters, digits and the marks that belong to them.
@@ -195,10 +263,12 @@ struct SnippetBuilder {
                 default: return false
                 }
             }
-            let properties = scalar.properties
-            if properties.isAlphabetic || properties.numericType != nil { return true }
-            switch properties.generalCategory {
-            case .nonspacingMark, .spacingMark, .enclosingMark, .privateUse: return true
+            if SnippetBuilder.isDiacritic(scalar) { return true }
+            // Letters, numbers and private use, like the tokenizer of SQLite; other marks separate words.
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                .decimalNumber, .letterNumber, .otherNumber, .privateUse:
+                return true
             default: return false
             }
         }
