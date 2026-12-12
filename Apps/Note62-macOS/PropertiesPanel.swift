@@ -238,7 +238,9 @@ private struct PropertyRow: View {
         case .text(let text):
             CommitField(text: text, placeholder: "Empty") { set(.text($0)) }
         case .number(let text):
-            CommitField(text: text, placeholder: "0", validate: { Double($0) != nil }, commit: { set(.number($0)) })
+            CommitField(
+                text: text, placeholder: "0", validate: { FrontmatterEditing.isNumber($0) },
+                commit: { set(.number($0)) })
         case .date(let text):
             DatePicker(
                 "",
@@ -251,7 +253,9 @@ private struct PropertyRow: View {
             .datePickerStyle(.compact)
             .fixedSize()
         case .dateTime(let text):
-            CommitField(text: text, placeholder: "") { set(.dateTime($0)) }
+            CommitField(
+                text: text, placeholder: "", validate: { FrontmatterEditing.isTimestamp($0) },
+                commit: { set(.dateTime($0)) })
         case .bool(let flag):
             Toggle("", isOn: Binding(get: { flag }, set: { set(.bool($0)) }))
                 .toggleStyle(.checkbox)

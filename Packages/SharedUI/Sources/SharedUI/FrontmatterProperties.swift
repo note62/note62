@@ -87,7 +87,10 @@ public enum FrontmatterEditing {
         case .list(let items):
             let texts = items.compactMap(\.scalarText)
             guard texts.count == items.count else { return .unsupported(describe(entry.value)) }
-            return isTags ? .tags(texts.flatMap(tagNames)) : .list(texts)
+            if isTags { return .tags(texts.flatMap(tagNames)) }
+            // A list of numbers or booleans would come back as strings when edited: it is shown, not edited.
+            let allStrings = items.allSatisfy { if case .string = $0 { true } else { false } }
+            return allStrings ? .list(texts) : .unsupported(describe(entry.value))
         case .map:
             return .unsupported(describe(entry.value))
         }
@@ -123,6 +126,11 @@ public enum FrontmatterEditing {
     public static func setting(_ value: PropertyValue, for key: String, in text: String) -> String? {
         guard isValidKey(key), case let layout = Layout(text), !layout.isInvalid, layout.isSafeToEdit else {
             return nil
+        }
+        switch value {
+        case .dateTime(let stamp) where !isTimestamp(stamp): return nil
+        case .date(let day) where !isTimestamp(day): return nil
+        default: break
         }
         var lines = layout.lines
         let new = yamlLines(key: key, value: value).map { $0 + layout.terminator }
@@ -272,7 +280,7 @@ public enum FrontmatterEditing {
     static func yamlLines(key: String, value: PropertyValue) -> [String] {
         switch value {
         case .text(let text): return ["\(key): \(scalar(text, forceString: true))"]
-        case .number(let text): return ["\(key): \(Double(text) != nil ? text : quoted(text))"]
+        case .number(let text): return ["\(key): \(isNumber(text) ? text : quoted(text))"]
         case .date(let text), .dateTime(let text): return ["\(key): \(text)"]
         case .bool(let flag): return ["\(key): \(flag ? "true" : "false")"]
         case .link(let text): return ["\(key): \(quoted(text))"]
@@ -284,6 +292,43 @@ public enum FrontmatterEditing {
         }
     }
 
+    /// How YAML reads `text` written as a plain scalar (alone, or as an item of a flow list).
+    private static func plainReading(of text: String, inFlow: Bool = false) -> FrontmatterValue? {
+        guard !text.contains(where: \.isNewline) else { return nil }
+        let yaml = inFlow ? "k: [\(text)]" : "k: \(text)"
+        guard let frontmatter = MarkdownDocument("---\n\(yaml)\n---\n").frontmatter, frontmatter.error == nil,
+            frontmatter.entries.count == 1, let value = frontmatter.entries.first?.value
+        else { return nil }
+        if inFlow {
+            guard case .list(let items) = value, items.count == 1 else { return nil }
+            return items[0]
+        }
+        return value
+    }
+
+    /// True when YAML reads `text` as a number (`3`, `2.5`, `0b101`, `.inf`), so that it can be written plain.
+    public static func isNumber(_ text: String) -> Bool {
+        // YAML also reads `1 # c`, `&a 3` and `!!int 3` as numbers: a comment, an anchor or a tag is not a number.
+        guard text == text.trimmingCharacters(in: .whitespaces), !text.contains(" #"),
+            let first = text.first, !"&!*|>".contains(first)
+        else { return false }
+        switch plainReading(of: text) {
+        case .integer, .double: return true
+        default: return false
+        }
+    }
+
+    /// True when YAML reads `text` as a date or a timestamp exactly as written, so that it can be written plain.
+    public static func isTimestamp(_ text: String) -> Bool {
+        guard case .date(_, let source) = plainReading(of: text), source == text else { return false }
+        // `2026-02-30` is read as a date by the parser, but there is no such day.
+        let parts = text.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return true }
+        let calendar = Calendar(identifier: .gregorian)
+        let day = DateComponents(calendar: calendar, year: parts[0], month: parts[1], day: parts[2])
+        return day.isValidDate
+    }
+
     /// A string as a YAML scalar: plain when it reads back as the same string, else in double quotes.
     static func scalar(_ text: String, forceString: Bool, inFlow: Bool = false) -> String {
         needsQuotes(text, inFlow: inFlow) ? quoted(text) : text
@@ -291,14 +336,20 @@ public enum FrontmatterEditing {
 
     static func quoted(_ text: String) -> String {
         var result = "\""
-        for character in text {
-            switch character {
+        for scalar in text.unicodeScalars {
+            switch scalar {
             case "\\": result += "\\\\"
             case "\"": result += "\\\""
             case "\n": result += "\\n"
             case "\r": result += "\\r"
             case "\t": result += "\\t"
-            default: result.append(character)
+            default:
+                // Control characters and the Unicode line and paragraph separators would be read as line breaks.
+                switch scalar.properties.generalCategory {
+                case .control, .lineSeparator, .paragraphSeparator:
+                    result += String(format: "\\u%04X", scalar.value)
+                default: result.unicodeScalars.append(scalar)
+                }
             }
         }
         return result + "\""
@@ -314,6 +365,8 @@ public enum FrontmatterEditing {
         if ["true", "false", "yes", "no", "on", "off", "y", "n", "null", "~"].contains(lower) { return true }
         if Double(text) != nil || text.hasPrefix("0x") || text.hasPrefix("0o") { return true }
         if text.range(of: #"^\d{4}-\d{1,2}-\d{1,2}"#, options: .regularExpression) != nil { return true }
+        // What YAML would resolve to another type (`0b101`, `.inf`, `1:20`, `1_000`) or fail to read at all.
+        guard case .string(let read)? = plainReading(of: text, inFlow: inFlow), read == text else { return true }
         return false
     }
 }
