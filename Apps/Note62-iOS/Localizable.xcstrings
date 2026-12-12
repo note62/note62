@@ -960,6 +960,54 @@
           }
         }
       }
+    },
+    "The keys of the protected notes cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče chráněných poznámek se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keys of the protected notes cannot be read."
+          }
+        }
+      }
+    },
+    "The file could not be encrypted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor se nepodařilo zašifrovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be encrypted."
+          }
+        }
+      }
+    },
+    "A protected attachment can be at most 50 MB.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněná příloha může mít nejvýše 50 MB."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A protected attachment can be at most 50 MB."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

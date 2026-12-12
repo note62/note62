@@ -16444,6 +16444,214 @@
           }
         }
       }
+    },
+    "Attachments used only by these notes (%lld) are encrypted together with them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohy, které používají jen tyto poznámky (%lld), se zašifrují spolu s nimi."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachments used only by these notes (%lld) are encrypted together with them."
+          }
+        }
+      }
+    },
+    "Attachments used by other notes too (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohy, které používají i jiné poznámky (%lld): %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachments used by other notes too (%lld): %@"
+          }
+        }
+      }
+    },
+    "Shared attachments": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sdílené přílohy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared attachments"
+          }
+        }
+      }
+    },
+    "Encrypt a copy for the protected notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zašifrovat kopii pro chráněné poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypt a copy for the protected notes"
+          }
+        }
+      }
+    },
+    "Keep them readable": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponechat čitelné"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep them readable"
+          }
+        }
+      }
+    },
+    "These attachments are over 50 MB and stay readable: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto přílohy mají přes 50 MB a zůstanou čitelné: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These attachments are over 50 MB and stay readable: %@"
+          }
+        }
+      }
+    },
+    "Attachments that could not be processed stay as they were (%lld). First: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohy, které se nepodařilo zpracovat, zůstaly beze změny (%lld). První: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachments that could not be processed stay as they were (%lld). First: %@"
+          }
+        }
+      }
+    },
+    "This protected attachment cannot be shown here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto chráněnou přílohu tady nelze zobrazit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This protected attachment cannot be shown here."
+          }
+        }
+      }
+    },
+    "Unlock the notes to see this attachment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro zobrazení přílohy odemkněte poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes to see this attachment."
+          }
+        }
+      }
+    },
+    "The attachment cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment cannot be read."
+          }
+        }
+      }
+    },
+    "The keys of the protected notes cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče chráněných poznámek se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keys of the protected notes cannot be read."
+          }
+        }
+      }
+    },
+    "The file could not be encrypted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor se nepodařilo zašifrovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be encrypted."
+          }
+        }
+      }
+    },
+    "A protected attachment can be at most 50 MB.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněná příloha může mít nejvýše 50 MB."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A protected attachment can be at most 50 MB."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

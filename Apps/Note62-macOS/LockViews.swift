@@ -103,6 +103,9 @@ struct LockFlowSheet: View {
     @State private var summary: String?
     /// The lock was done and the dialog stays open only to tell about the Keychain.
     @State private var finished = false
+    /// What protecting would do to the attachments of the notes (docs/16), read when the dialog opens.
+    @State private var plan = AttachmentProtectionPlan()
+    @State private var sharedChoice = SharedAttachmentChoice.copy
 
     @Environment(\.chrome) private var chrome
     private var locks: VaultLockModel { session.locks }
@@ -124,6 +127,13 @@ struct LockFlowSheet: View {
         }
         .padding(24)
         .frame(width: 440)
+        .task { await loadPlan() }
+    }
+
+    private func loadPlan() async {
+        guard case .lock(let path, let isFolder) = flow else { return }
+        plan = isFolder
+            ? await session.attachmentPlan(forLockingFolder: path) : await session.attachmentPlan(forLocking: [path])
     }
 
     @State private var needsSetUpWasShown = false
@@ -157,6 +167,7 @@ struct LockFlowSheet: View {
     @ViewBuilder private var form: some View {
         Text(title).font(.headline)
         Text(message).fixedSize(horizontal: false, vertical: true)
+        if case .lock = flow { attachmentSection }
         if needsSetUp {
             Text(
                 """
@@ -186,6 +197,34 @@ struct LockFlowSheet: View {
                     .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                     .disabled(busy || (needsSetUp && (password.isEmpty || password != repeated)))
             }
+        }
+    }
+
+    /// What happens to the attachments: encrypted with the note, shared ones asked about, too big ones named.
+    @ViewBuilder private var attachmentSection: some View {
+        if !plan.exclusive.isEmpty {
+            Text("Attachments used only by these notes (\(plan.exclusive.count)) are encrypted together with them.")
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+        if !plan.shared.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(
+                    "Attachments used by other notes too (\(plan.shared.count)): \(plan.shared.map { VaultPath.name(of: $0.path) }.prefix(3).joined(separator: ", "))"
+                )
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                Picker("Shared attachments", selection: $sharedChoice) {
+                    Text("Encrypt a copy for the protected notes").tag(SharedAttachmentChoice.copy)
+                    Text("Keep them readable").tag(SharedAttachmentChoice.keepReadable)
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+            }
+        }
+        if !plan.tooLarge.isEmpty {
+            Text(
+                "These attachments are over 50 MB and stay readable: \(plan.tooLarge.map { VaultPath.name(of: $0) }.prefix(3).joined(separator: ", "))"
+            )
+            .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -254,9 +293,9 @@ struct LockFlowSheet: View {
                 }
                 var result = FolderLockResult()
                 if isFolder {
-                    result = try await session.lockFolder(path)
+                    result = try await session.lockFolder(path, sharedAttachments: sharedChoice)
                 } else {
-                    try await session.lockNote(path)
+                    result.attachments = try await session.lockNote(path, sharedAttachments: sharedChoice)
                 }
                 summary = Self.summary(result)
                 recovery = created
@@ -269,7 +308,7 @@ struct LockFlowSheet: View {
                 if isFolder {
                     result = try await session.unlockFolderPermanently(path)
                 } else {
-                    try await session.unlockNotePermanently(path)
+                    result.attachments = try await session.unlockNotePermanently(path)
                 }
                 summary = Self.summary(result)
                 if summary == nil { onClose() }
@@ -285,9 +324,19 @@ struct LockFlowSheet: View {
 
     /// What went wrong in a folder, `nil` when all went well.
     private static func summary(_ result: FolderLockResult) -> String? {
-        guard !result.failures.isEmpty else { return nil }
-        let first = LockText.message(result.failures[0].reason)
-        return String(localized: "\(result.failures.count) notes could not be processed. First: \(first)")
+        var lines: [String] = []
+        if !result.failures.isEmpty {
+            let first = LockText.message(result.failures[0].reason)
+            lines.append(String(localized: "\(result.failures.count) notes could not be processed. First: \(first)"))
+        }
+        if let issue = result.attachments.issues.first {
+            lines.append(
+                String(
+                    localized:
+                        "Attachments that could not be processed stay as they were (\(result.attachments.issues.count)). First: \(VaultPath.name(of: issue.path))"
+                ))
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }
 

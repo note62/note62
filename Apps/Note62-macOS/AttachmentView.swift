@@ -1,4 +1,6 @@
 import AppKit
+import LockKit
+import PDFKit
 import QuickLookUI
 import SharedUI
 import SwiftUI
@@ -15,6 +17,8 @@ enum AttachmentOpener {
     }
 
     static func openInSystem(_ path: String, in session: VaultSession) {
+        // A protected attachment is never written out readable: there is no file to hand to another app.
+        guard session.root.item(at: path)?.isProtectedAttachment != true else { return }
         guard let url = try? session.vault.url(for: path) else { return }
         NSWorkspace.shared.open(url)
     }
@@ -30,6 +34,8 @@ struct AttachmentView: View {
     let session: VaultSession
     let path: String
 
+    private var isProtected: Bool { session.root.item(at: path)?.isProtectedAttachment == true }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -40,12 +46,16 @@ struct AttachmentView: View {
                         Label("Back to Note", systemImage: "doc.text")
                     }
                 }
-                Text(VaultPath.name(of: path)).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                Text(LockedAttachment.plainName(of: VaultPath.name(of: path)) ?? VaultPath.name(of: path))
+                    .fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                if isProtected { Image(systemName: "lock.fill").foregroundStyle(.secondary) }
                 Spacer(minLength: 0)
-                Button {
-                    AttachmentOpener.openInSystem(path, in: session)
-                } label: {
-                    Label("Open in Default App", systemImage: "arrow.up.forward.app")
+                if !isProtected {
+                    Button {
+                        AttachmentOpener.openInSystem(path, in: session)
+                    } label: {
+                        Label("Open in Default App", systemImage: "arrow.up.forward.app")
+                    }
                 }
                 Button {
                     AttachmentOpener.showInFinder(path, in: session)
@@ -58,7 +68,9 @@ struct AttachmentView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Divider()
-            if let url = try? session.vault.url(for: path), FileManager.default.fileExists(atPath: url.path) {
+            if isProtected {
+                ProtectedAttachmentPreview(session: session, path: path)
+            } else if let url = try? session.vault.url(for: path), FileManager.default.fileExists(atPath: url.path) {
                 QuickLookPreview(url: url).id(url)
             } else {
                 ContentUnavailableView(
@@ -86,4 +98,70 @@ private struct QuickLookPreview: NSViewRepresentable {
     static func dismantleNSView(_ view: QLPreviewView, coordinator: ()) {
         view.close()
     }
+}
+
+/// A protected attachment, decrypted in memory only: an image or a PDF view over the bytes. There is no file for
+/// Quick Look, so nothing readable is written to the disk, and a locked session shows a placeholder.
+private struct ProtectedAttachmentPreview: View {
+    let session: VaultSession
+    let path: String
+
+    @State private var content: ProtectedAttachmentContent?
+
+    var body: some View {
+        Group {
+            switch content {
+            case nil:
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .data(let data)?:
+                if let view = ProtectedContentView(data: data, kind: AttachmentKind(fileName: path)) {
+                    view
+                } else {
+                    ContentUnavailableView(
+                        "This protected attachment cannot be shown here.", systemImage: "lock.doc")
+                }
+            case .locked?:
+                ContentUnavailableView(
+                    "Unlock the notes to see this attachment.", systemImage: "lock.fill")
+            case .failed?:
+                ContentUnavailableView(
+                    "The attachment cannot be read.", systemImage: "exclamationmark.triangle")
+            }
+        }
+        // Reloaded when the session locks or unlocks; a locked session drops the bytes at once.
+        .task(id: session.locks.state) {
+            content = nil
+            content = await session.protectedAttachmentContent(at: path)
+        }
+        .onDisappear { content = nil }
+    }
+}
+
+/// An image or a PDF over decrypted bytes; `nil` for other kinds.
+private struct ProtectedContentView: NSViewRepresentable {
+    let data: Data
+    let kind: AttachmentKind
+
+    init?(data: Data, kind: AttachmentKind) {
+        guard kind == .image || kind == .pdf else { return nil }
+        self.data = data
+        self.kind = kind
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        switch kind {
+        case .pdf:
+            let view = PDFView()
+            view.autoScales = true
+            view.document = PDFDocument(data: data)
+            return view
+        default:
+            let view = NSImageView()
+            view.imageScaling = .scaleProportionallyUpOrDown
+            view.image = NSImage(data: data)
+            return view
+        }
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
 }
