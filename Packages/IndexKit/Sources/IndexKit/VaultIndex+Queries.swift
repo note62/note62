@@ -82,8 +82,11 @@ extension VaultIndex {
     /// - Parameters:
     ///   - folder: only notes in this folder and below.
     ///   - offset: the number of best hits to skip, to read further results in batches.
+    ///   - allow: asked for the path of every hit; a note it refuses is skipped before `limit` and `offset` count (one
+    ///     cursor reads until enough notes are accepted), so refused notes do not take the places of the others.
     public func search(
-        _ query: String, limit: Int = 50, offset: Int = 0, folder: String? = nil, prefixLast: Bool = true
+        _ query: String, limit: Int = 50, offset: Int = 0, folder: String? = nil, prefixLast: Bool = true,
+        allow: (@Sendable (String) -> Bool)? = nil
     ) async throws -> [SearchHit] {
         guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0, offset >= 0 else { return [] }
         let region = Region(path: folder ?? "", subtree: true)
@@ -91,6 +94,28 @@ extension VaultIndex {
             let (condition, arguments) = region.sqlCondition(column: "n.path_key")
             var all: StatementArguments = [match]
             all += arguments
+            if let allow {
+                let cursor = try Row.fetchCursor(
+                    db,
+                    sql: """
+                        SELECT \(noteColumns), bm25(notes_fts, 5.0, 1.0) AS rank,
+                          snippet(notes_fts, -1, char(2), char(3), '…', 16) AS snippet
+                        FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
+                        WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key
+                        """, arguments: all)
+                var hits: [SearchHit] = []
+                var skipped = 0
+                while hits.count < limit, let row = try cursor.next() {
+                    let note = makeNote(row)
+                    guard allow(note.path) else { continue }
+                    if skipped < offset {
+                        skipped += 1
+                        continue
+                    }
+                    hits.append(SearchHit(note: note, snippet: FTSQuery.snippet(row["snippet"] ?? ""), rank: row["rank"]))
+                }
+                return hits
+            }
             all += [limit, offset]
             let rows = try Row.fetchAll(
                 db,

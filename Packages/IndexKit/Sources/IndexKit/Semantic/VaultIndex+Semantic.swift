@@ -239,24 +239,6 @@ extension VaultIndex {
 
     // MARK: Hybrid
 
-    /// The full text hits of the notes `allow` accepts: the best `limit` of them, however many refused notes rank
-    /// above them (the hits are read in batches until there are enough or none are left).
-    private func allowedSearch(
-        _ query: String, limit: Int, folder: String?, prefixLast: Bool, allow: (@Sendable (String) -> Bool)?
-    ) async throws -> [SearchHit] {
-        guard let allow else { return try await search(query, limit: limit, folder: folder, prefixLast: prefixLast) }
-        var kept: [SearchHit] = []
-        var offset = 0
-        while kept.count < limit {
-            try Task.checkCancellation()
-            let batch = try await search(query, limit: limit, offset: offset, folder: folder, prefixLast: prefixLast)
-            kept += batch.filter { allow($0.note.path) }
-            if batch.count < limit { break }
-            offset += batch.count
-        }
-        return Array(kept.prefix(limit))
-    }
-
     /// One list of notes for what a user typed: the full text, the meaning (when there is an `embedder` and
     /// vectors) and the text of attachments, merged with Reciprocal Rank Fusion. Without vectors (not computed
     /// yet, another model, no embedder) the result is the full text, so the search works while the embeddings are
@@ -286,7 +268,7 @@ extension VaultIndex {
         var attachments: [AttachmentHit] = []
         var semantic: [SemanticHit] = []
         if mode != .semantic {
-            fulltext = try await allowedSearch(
+            fulltext = try await search(
                 query, limit: depth, folder: folder, prefixLast: prefixLast, allow: allowNote)
             attachments = try await searchAttachments(
                 query, limit: depth, folder: folder, prefixLast: prefixLast, allow: allowAttachment)
