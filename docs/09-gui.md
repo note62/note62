@@ -46,8 +46,8 @@ Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem 
 - Ribbon (`RibbonView`): ikony SF Symbols jedné tloušťky s tooltipy. Shora Soubory, Hledání (⌘K), Úkoly, Pohledy, Denní poznámka (⌘D), Tagy; dole Nastavení (⌘,). Soubory, Úkoly, Pohledy a Tagy přepínají obsah levého panelu (volba se pamatuje, `sidebarSection`), Hledání a Denní poznámka jen provedou akci. Nahoře je ribbon prázdný, v úrovni semaforu.
 - **Žádná společná horní lišta.** Každý sloupec má vlastní horní lištu výšky 40 pt (`WindowChrome.barHeight`), oddělenou tenkou linkou; prázdné místo lišty táhne oknem a dvojklik okno zvětší (`WindowDragArea`). Ribbon nahoře zůstává prázdný (semafor).
   - **Levý panel:** semafor a ikonové akce (viz níže).
-  - **Střed, záložky** (`TabBarView`, úplně nahoře): vlevo tlačítko skrytí levého panelu (⌃⌘S), pak záložky ve stylu Obsidianu (kompaktní, bez rámečků, aktivní je jemně podbarvená dlaždice, × se ukáže při najetí). Vpravo „+“ (nová záložka, ⌘T), rozbalovací seznam všech záložek a tlačítko pravého panelu (⇧⌘A). Když se záložky nevejdou, posouvají se a aktivní se přesune do výřezu. Zavřený levý panel nechá semafor nad touto lištou.
-  - **Střed, lišta poznámky** (`NoteBarView`, 34 pt): vlevo drobečková navigace bez šipek (jen u poznámky; v pohledech úkolů se nezobrazuje název vaultu), vpravo jen ikonový přepínač Editor / Vedle sebe / Náhled (zaoblený podklad, vybraný segment zvednutý, tooltip se zkratkou). Zpět / vpřed (⌘[ / ⌘]), Zpětné odkazy, Osnova, export a tisk jsou v menu aplikace.
+  - **Střed, záložky** (`TabBarView`, úplně nahoře): vlevo tlačítko skrytí levého panelu (⌃⌘S), pak záložky ve stylu Obsidianu: lišta je v barvě chrome, záložky mají pevnou šířku (148 pt) s ořezem názvu na konci, aktivní záložka je plocha poznámky (stejná barva, zaoblené horní rohy, překrývá linku pod lištou, takže splývá s lištou poznámky), neaktivní oddělují tenké svislé čáry (žádná se nedotýká aktivní), × je jen na aktivní záložce a při najetí. Vpravo „+“ (nová záložka, ⌘T), rozbalovací seznam všech záložek a tlačítko pravého panelu (⇧⌘A, skryté při otevřeném panelu). Když se záložky nevejdou, posouvají se a aktivní se přesune do výřezu. Zavřený levý panel nechá semafor nad touto lištou.
+  - **Střed, lišta poznámky** (`NoteBarView`, 34 pt): vlevo drobečková navigace bez šipek (jen u poznámky; v pohledech úkolů se nezobrazuje název vaultu), vpravo jen ikonový přepínač Editor / Vedle sebe / Náhled (jen u poznámky: v pohledech úkolů, u příloh a v prázdné záložce není) (zaoblený podklad, vybraný segment zvednutý, tooltip se zkratkou). Zpět / vpřed (⌘[ / ⌘]), Zpětné odkazy, Osnova, export a tisk jsou v menu aplikace.
   - **Pravý panel:** vlastní lišta se záložkami panelu (Agent, Zpětné odkazy, Osnova; obsah a ikony řeší etapa 3 z #135).
 - Hledání je v ribbonu nebo na ⌘K, Agent je záložka pravého panelu.
 - **Stavový pruh** (`WindowStatusBar`, 26 pt) je přes celou šířku okna pod ribbonem, levým panelem, středem i pravým panelem. Vlevo přepínač vaultu (`VaultPicker`: menu s vaulty, „Otevřít složku…“, „Nový vault…“, příloh, „Zavřít vault“), stav synchronizace (`SyncPill`, ikona s popoverem) a stav ukládání; vpravo pro otevřenou poznámku Markdown, počet slov, řádek a sloupec a přepínač světlého a tmavého vzhledu (mění režim vzhledu, viz Nastavení).
@@ -68,6 +68,11 @@ Hlavička (40 pt, pod semaforem a s tažením okna): u Souborů vpravo malé iko
 4. **Tagy:** tagy otevřených úkolů s počty (`VaultSession.taskTags`), klik ukáže úkoly s tagem. Tagy poznámek jsou dál ve vyhledávání (`tag:`).
 5. **Denní poznámka:** akce v ribbonu otevře dnešní poznámku (kalendář denních poznámek zatím není).
 6. Oblíbené (připnuté poznámky a složky) zatím nejsou.
+
+### Editor a náhled vedle sebe
+
+- **Synchronní posouvání:** ve Vedle sebe se editor a náhled posouvají společně, kterýkoli uživatel posune, podle zdrojových řádků (zlomkových: horní řádek editoru a horní zdrojový řádek náhledu). `EditorSession.onScroll` hlásí uživatelské posunutí editoru (`EditorController` sleduje `NSClipView`), `PreviewController.scroll(toLine:)` posune náhled; opačně `PreviewHost.onScrollLine` posune editor přes `EditorSession.scroll(toTopLine:)` (bez pohybu kurzoru). Posun vyvolaný druhou stranou se nehlásí zpět (krátké okno 0,4 s), takže se strany nehoní. Zapojuje to `NoteWorkspace`.
+- **Náhled nezobrazuje vlastnosti** (frontmatter): jsou jen v kartě Vlastnosti pravého panelu. Řádky frontmatteru se z náhledu stále přeskakují, takže čísla zdrojových řádků zůstávají pravdivá.
 
 ### Pravý panel
 

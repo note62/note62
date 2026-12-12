@@ -176,6 +176,11 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     private var chipClock: MinuteTicker?
     /// The gutter with the line numbers; it is created when they are first shown.
     private var lineNumbers: LineNumberRulerView?
+    /// Where the lines start, for the scrolling together with the preview; built when it is needed, dropped when
+    /// the text changes.
+    private var scrollIndex: LineIndex?
+    /// Scrolling by `scroll(toTopLine:)` is not reported for a moment (the scroll comes back as bounds changes).
+    private var scrollSuppressedUntil = Date.distantPast
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
         textView = EditorTextView(usingTextLayoutManager: true)
@@ -190,6 +195,13 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         scrollView.contentInsets = NSEdgeInsets()
         scrollView.drawsBackground = true
         scrollView.documentView = textView
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(clipDidScroll), name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(textStorageChanged), name: NSTextStorage.didProcessEditingNotification,
+            object: textView.textStorage)
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
@@ -424,6 +436,58 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func linksDidChange() {
         scheduleLinkDecoration()
+    }
+
+    // MARK: Scrolling together with the preview
+
+    @objc private func textStorageChanged() { scrollIndex = nil }
+
+    @objc private func clipDidScroll() {
+        guard Date() >= scrollSuppressedUntil, core.session.onScroll != nil else { return }
+        core.session.onScroll?(topLine())
+    }
+
+    private func lines() -> LineIndex {
+        if let scrollIndex { return scrollIndex }
+        let built = LineIndex(textView.string as NSString)
+        scrollIndex = built
+        return built
+    }
+
+    /// The source line at the top of the view: the number of the paragraph (a source line is one layout fragment)
+    /// and how far into it the top edge is.
+    func topLine() -> Double {
+        guard let manager = textView.textLayoutManager, let content = manager.textContentManager else { return 0 }
+        let origin = textView.textContainerOrigin
+        let y = max(0, textView.visibleRect.minY - origin.y)
+        guard let fragment = manager.textLayoutFragment(for: NSPoint(x: 0, y: y)) else { return 0 }
+        let frame = fragment.layoutFragmentFrame
+        let offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        let fraction = frame.height > 0 ? min(max((y - frame.minY) / frame.height, 0), 1) : 0
+        return Double(lines().line(at: offset)) + Double(fraction)
+    }
+
+    func scroll(toTopLine line: Double) {
+        guard line.isFinite, line >= 0, let manager = textView.textLayoutManager,
+            let content = manager.textContentManager
+        else { return }
+        let index = lines()
+        let whole = min(Int(line), max(index.count - 1, 0))
+        let fraction = whole == Int(line) ? line - Double(whole) : 0
+        guard
+            let location = content.location(content.documentRange.location, offsetBy: index.start(ofLine: whole)),
+            let fragment = manager.textLayoutFragment(for: location)
+        else { return }
+        manager.ensureLayout(for: NSTextRange(location: location))
+        let frame = fragment.layoutFragmentFrame
+        let top = frame.minY + CGFloat(fraction) * frame.height + textView.textContainerOrigin.y
+        let clip = scrollView.contentView
+        let maximum = max(0, textView.frame.height - clip.bounds.height)
+        let target = min(max(0, top), maximum)
+        guard abs(clip.bounds.origin.y - target) > 0.5 else { return }
+        scrollSuppressedUntil = Date().addingTimeInterval(0.4)
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: target))
+        scrollView.reflectScrolledClipView(clip)
     }
 
     func reveal(_ range: NSRange) {

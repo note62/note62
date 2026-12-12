@@ -1,43 +1,5 @@
 import Foundation
 
-/// The text of an editor as the session sees it. The platform text view implements it; tests use a string.
-@MainActor
-public protocol EditorBuffer: AnyObject {
-    /// The whole current text.
-    var text: String { get }
-    /// Replaces a part of the text by program (a merged change from disk), not as an edit of the user: the
-    /// selection moves with it and the session is not told about an edit.
-    func replace(_ range: NSRange, with replacement: String)
-    /// Replaces the whole text (a note was opened) and forgets the undo history.
-    func load(_ text: String)
-    /// Applies an edit as if the user typed it (undoable, the session hears about it through
-    /// `EditorSession.userDidEdit()`), keeping the selection where it was. The default replaces the text
-    /// without any of that; the text views override it.
-    func applyUserEdit(_ edit: TextEdit)
-    /// The same, but the selection becomes `edit.selection` (a command of the editor, such as accepting a
-    /// suggestion). The default is `applyUserEdit(_:)`.
-    func applyCommand(_ edit: TextEdit)
-    /// Selects `range`, scrolls it into view and points it out. The default does nothing.
-    func reveal(_ range: NSRange)
-    /// The states of the links (see `EditorSession.linkStateProvider`) may have changed: draw them again. The
-    /// default does nothing.
-    func linksDidChange()
-}
-
-extension EditorBuffer {
-    public func reveal(_ range: NSRange) {}
-
-    public func linksDidChange() {}
-
-    public func applyCommand(_ edit: TextEdit) {
-        applyUserEdit(edit)
-    }
-
-    public func applyUserEdit(_ edit: TextEdit) {
-        replace(edit.range, with: edit.replacement)
-    }
-}
-
 /// A request to write the note: the app writes `text` to the file and answers with `didSave(_:)`.
 public struct SaveRequest: Sendable, Equatable {
     public enum Reason: Sendable, Equatable {
@@ -147,7 +109,7 @@ public final class EditorSession {
     public internal(set) var selection = NSRange(location: 0, length: 0)
     private var pendingRevealLine: Int?
 
-    private weak var buffer: (any EditorBuffer)?
+    weak var buffer: (any EditorBuffer)?
     /// The text of the buffer that was taken away (`detach()`), for the next one.
     private var detachedText: String?
     private var generation = 0
@@ -239,6 +201,9 @@ public final class EditorSession {
             reveal(line: line)
         }
     }
+
+    /// The source line at the top after the user scrolled the editor (side by side with the preview, docs/09).
+    public var onScroll: ((Double) -> Void)?
 
     /// Selects the 0-based `line` and scrolls it into view (opening a search result). Before a text view is
     /// attached the request waits for it; a line beyond the end of the text selects the last line.

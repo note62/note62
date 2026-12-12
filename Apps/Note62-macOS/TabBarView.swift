@@ -2,7 +2,8 @@ import SharedUI
 import SwiftUI
 
 /// The top bar of the middle column (docs/09), at the very top of the window: the sidebar toggle, the tabs in the
-/// style of Obsidian (compact, borderless, the active one is a soft tile, × shows on hover) and, on the right, the
+/// style of Obsidian (fixed width, the active one is the surface of the note with round top corners, thin lines
+/// between the others, × shows on the active tab and on hover) and, on the right, the
 /// button for a new tab, the list of all tabs and the button of the right panel. Empty space of the bar drags the window.
 struct TabBarView: View {
     let session: VaultSession
@@ -12,10 +13,14 @@ struct TabBarView: View {
     @Environment(\.chrome) private var chrome
 
     private var tabs: some View {
-        HStack(spacing: 2) {
-            ForEach(session.tabs) { tab in
+        HStack(alignment: .bottom, spacing: 0) {
+            ForEach(Array(session.tabs.enumerated()), id: \.element.id) { index, tab in
+                let isActive = tab.id == session.activeTabID
+                let nextIsActive = index + 1 < session.tabs.count && session.tabs[index + 1].id == session.activeTabID
                 TabItemView(
-                    tab: tab, isActive: tab.id == session.activeTabID,
+                    tab: tab, isActive: isActive,
+                    // A thin line separates the tabs that are not active; none touches the active one.
+                    showsSeparator: !isActive && !nextIsActive && index + 1 < session.tabs.count,
                     activate: { session.activateTab(tab.id) },
                     close: { session.closeTab(tab.id) },
                     closeOthers: { session.closeOtherTabs(keeping: tab.id) },
@@ -33,13 +38,14 @@ struct TabBarView: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .bottom, spacing: 6) {
             HeaderIconButton(
                 symbol: "sidebar.left", label: sidebarVisible ? "Hide Sidebar" : "Show Sidebar",
                 help: "Show or hide the sidebar (⌃⌘S)"
             ) {
                 sidebarVisible.toggle()
             }
+            .frame(height: WindowChrome.barHeight - 1)
             // The tabs are as wide as they are; when they do not fit they scroll and the active tab is always
             // brought into view. While they fit, the space after them is the bar itself (it drags the window).
             ViewThatFits(in: .horizontal) {
@@ -58,6 +64,7 @@ struct TabBarView: View {
                 HeaderIconButton(symbol: "plus", label: "New Tab", help: "New tab (⌘T)") { session.newTab() }
                 tabList
             }
+            .frame(height: WindowChrome.barHeight - 1)
             // While the right panel is open, its own bar has the button that hides it.
             if !agentPanelVisible {
                 HeaderIconButton(
@@ -65,6 +72,7 @@ struct TabBarView: View {
                 ) {
                     agentPanelVisible = true
                 }
+                .frame(height: WindowChrome.barHeight - 1)
             }
         }
         // The traffic lights hang over the bar while the sidebar is hidden.
@@ -72,8 +80,8 @@ struct TabBarView: View {
         .padding(.trailing, 8)
         .frame(height: WindowChrome.barHeight)
         .background { WindowDragArea() }
+        .background(alignment: .bottom) { chrome.hairline.frame(height: 1) }
         .background(chrome.chrome)
-        .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Tabs"))
     }
@@ -108,6 +116,7 @@ struct TabBarView: View {
 private struct TabItemView: View {
     let tab: NoteTab
     let isActive: Bool
+    let showsSeparator: Bool
     let activate: () -> Void
     let close: () -> Void
     let closeOthers: () -> Void
@@ -143,14 +152,18 @@ private struct TabItemView: View {
         return title.prefix(head) + "…" + title.suffix(tail)
     }
 
+    /// Every tab is as wide as the others; a long title is cut at the end.
+    static let width: CGFloat = 148
+
     var body: some View {
         HStack(spacing: 6) {
             if let viewSymbol {
                 Image(systemName: viewSymbol).font(.system(size: 11, weight: .regular)).accessibilityHidden(true)
             }
-            Text(Self.title(of: tab))
+            Text(Self.title(of: tab, limit: 200))
                 .lineLimit(1)
-                .fixedSize()
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: close) {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .semibold))
@@ -168,11 +181,20 @@ private struct TabItemView: View {
         .foregroundStyle(isActive ? chrome.text : chrome.muted)
         .padding(.leading, 10)
         .padding(.trailing, 6)
-        .frame(height: 28)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isActive ? chrome.background : (hovering ? chrome.hover : .clear))
-        )
+        .padding(.bottom, 1)
+        .frame(width: Self.width, height: WindowChrome.barHeight - 5)
+        .background {
+            // The active tab is the surface of the note: the same color, round top corners, and it covers the line
+            // under the bar, so it runs into the bar of the note below it.
+            if isActive {
+                UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(chrome.background)
+            } else if hovering {
+                UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(chrome.hover)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if showsSeparator && !hovering { chrome.border.frame(width: 1, height: 14).padding(.bottom, 2) }
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: activate)
         .onHover { hovering = $0 }

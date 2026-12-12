@@ -10,13 +10,18 @@ struct NoteBarView: View {
     @Binding var mode: ViewMode
     @Environment(\.chrome) private var chrome
 
+    private var showsModes: Bool {
+        session.openNote != nil && session.taskView == nil && session.openView == nil
+            && session.openAttachmentPath == nil
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             BreadcrumbView(session: session)
                 .layoutPriority(-1)
             Spacer(minLength: 8)
-            ViewModeSwitch(mode: $mode)
-                .disabled(session.openNote == nil)
+            // Only a note has modes: not the tasks, a view, an attachment or an empty tab.
+            if showsModes { ViewModeSwitch(mode: $mode) }
         }
         .padding(.horizontal, 12)
         .frame(height: Self.height)

@@ -19,6 +19,9 @@ public final class PreviewHost: PreviewControllerDelegate {
     public var showEditor: () -> Void = {}
     /// The source line at the top of the preview after the user scrolled it (the outline follows it).
     public var onVisibleLine: ((Int) -> Void)?
+    /// The (fractional) source line at the top of the preview after the user scrolled it (the editor follows it
+    /// side by side).
+    public var onScrollLine: ((Double) -> Void)?
 
     public private(set) lazy var controller: PreviewController = {
         let controller = PreviewController(vaultRoot: session?.vault.rootURL)
@@ -187,5 +190,6 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     public func preview(_ preview: PreviewController, didScrollToLine line: Double) {
         onVisibleLine?(Int(line))
+        onScrollLine?(line)
     }
 }

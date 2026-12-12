@@ -29,10 +29,17 @@ sleep 4
 # A window as big as the screen cannot be dragged: the checks run on a window of the size the layout was made for.
 "$TMP/uiclick" "$PID" resize 1322 800 || true; sleep 1
 click() { "$TMP/uiclick" "$PID" click "$@"; sleep 0.7; }
-read -r _ WX WY WW WH < <("$TMP/uiclick" "$PID" bounds)
+read -r WID WX WY WW WH < <("$TMP/uiclick" "$PID" bounds)
+# A region of the window as a hash: the window is captured by its number (a screen rectangle cannot be captured
+# when the display is not available to `screencapture -R`), and cropped; the picture has two pixels per point.
+region() { # x y width height (points, from the top left corner of the window)
+    screencapture -x -o -l"$WID" "$TMP/w.png"
+    sips -c "$(($4 * 2))" "$(($3 * 2))" --cropOffset "$(($2 * 2))" "$(($1 * 2))" "$TMP/w.png" --out "$TMP/r.png" >/dev/null
+    md5 -q "$TMP/r.png"
+}
 
 # The content below the bars (no hover effects in it), as a hash.
-content() { screencapture -x -R"$((WX + 400)),$((WY + 140)),500,300" "$TMP/c.png"; md5 -q "$TMP/c.png"; }
+content() { region 400 140 500 300; }
 EDITOR_X=$((WW - 91)); SPLIT_X=$((WW - 60)); PREVIEW_X=$((WW - 29)); BAR_Y=57
 click "$EDITOR_X" "$BAR_Y"; EDITOR=$(content)
 click "$PREVIEW_X" "$BAR_Y"; PREVIEW=$(content)
@@ -50,15 +57,15 @@ for y in 47 52 57 62 67; do
     [ "$(content)" = "$SPLIT" ] && ok=1 || ok=0; report "Side by Side (y=$y)" $ok
 done
 
-# Tabs: the active tab is README (the second one, around x=427); a click anywhere in the first one (x=345) switches.
-click "$EDITOR_X" "$BAR_Y"; click 427 20; README=$(content)
+# Tabs: the active tab is README (the second one, around x=543); a click anywhere in the first one (x=380) switches.
+click "$EDITOR_X" "$BAR_Y"; click 543 20; README=$(content)
 for y in 8 20 32; do
-    click 427 20; click 345 "$y"
+    click 543 20; click 380 "$y"
     [ "$(content)" != "$README" ] && ok=1 || ok=0; report "Tab (y=$y)" $ok
 done
 
 # The button of the right panel (the right end of the tab row) shows the panel, and the second click hides it.
-side() { screencapture -x -R"$((WX + WW - 300)),$((WY + 100)),280,300" "$TMP/s.png"; md5 -q "$TMP/s.png"; }
+side() { region $((WW - 300)) 100 280 300; }
 BEFORE=$(side)
 for y in 10 20 30; do
     click $((WW - 21)) "$y"; [ "$(side)" != "$BEFORE" ] && ok=1 || ok=0; report "Right panel button (y=$y)" $ok

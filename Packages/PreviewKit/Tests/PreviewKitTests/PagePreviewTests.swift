@@ -81,11 +81,11 @@ import WebKit
             note: "Uvod.md")
         #expect(report.mode == "full" && report.blocks == 3)
         let lines = harness.number(await harness.js("return document.querySelectorAll('[data-line]').length"))
-        #expect(lines > 4)
+        #expect(lines >= 3)
         #expect(harness.controller.consoleMessages.isEmpty, "\(harness.controller.consoleMessages)")
-        let title =
-            await harness.js("return document.querySelector('details.frontmatter summary').textContent") as? String
-        #expect(title == PreviewLabels.localized()["properties"])
+        // The properties are in the right panel, not in the preview.
+        let details = harness.number(await harness.js("return document.querySelectorAll('details').length"))
+        #expect(details == 0)
     }
 
     // MARK: bridge

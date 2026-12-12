@@ -168,9 +168,6 @@ details.callout[open] > summary::before { transform: rotate(90deg); }
 .callout-content > :first-child { margin-top: 0.2em; } .callout-content > :last-child { margin-bottom: 0.2em; }
 .callout .callout { margin: 0.6em 0; }
 
-.frontmatter { margin-bottom: 1em; color: var(--n62-text-muted); font-size: 0.9em; }
-.frontmatter summary { cursor: pointer; }
-.frontmatter table { font-size: 0.95em; }
 
 .transclusion { border-left: 3px solid var(--n62-border); padding: 0 0 0 1em; margin: 1em 0; }
 .transclusion.limit { color: var(--n62-text-muted); }
