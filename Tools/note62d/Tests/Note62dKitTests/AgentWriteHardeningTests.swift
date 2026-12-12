@@ -185,3 +185,58 @@ struct LimitsConfigurationTests {
         }
     }
 }
+
+struct SecondReviewTests {
+    @Test func aRescanOrAChangedFolderCleansTheHistoryOfNotesLockedMeanwhile() async throws {
+        for change in [VaultChange.rescan, VaultChange.subtreeChanged("")] {
+            let env = try await Env()
+            let history = AgentHistory(state: env.state, maxBytes: 10_000_000)
+            _ = try await history.preserve(path: "Tajná.md", data: Data("plain".utf8), tool: "edit_note")
+            _ = try await history.preserve(path: "Plán.md", data: Data("plan".utf8), tool: "edit_note")
+            try Data("N62LOCK 1\n{}\nAAAA\n".utf8).write(to: env.root.appendingPathComponent("Tajná.md.n62lock"))
+            let (input, continuation) = AsyncStream<[VaultChange]>.makeStream()
+            var output = env.server.services[0].forgettingLockedNotes(in: input).makeAsyncIterator()
+            continuation.yield([change])
+            _ = await output.next()
+            #expect(try await history.paths() == ["Plán.md"])
+            continuation.finish()
+        }
+    }
+
+    @Test func aWebDAVWriteWaitsForTheLockOfTheVaultThatRestoreTakes() async throws {
+        let env = try await Env()
+        let finished = FinishedFlag()
+        try await ProcessLock.exclusive(at: env.state.writeLock) {
+            let put = Task {
+                try await env.run { client in
+                    let status = try await client.execute(
+                        uri: "/dav/Nova.md", method: .put, headers: basic(writeSecret), body: ByteBuffer(string: "x")
+                    ) { $0.status }
+                    #expect(status.code == 201)
+                }
+                finished.set()
+            }
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(!finished.value)
+            #expect(!FileManager.default.fileExists(atPath: env.root.appendingPathComponent("Nova.md").path))
+            _ = put
+        }
+        for _ in 0..<100 where !finished.value { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(finished.value)
+        #expect(FileManager.default.fileExists(atPath: env.root.appendingPathComponent("Nova.md").path))
+    }
+
+    @Test func aStateFolderInsideTheIndexIsRefused() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("iso-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("vault")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        _ = try Vault.open(at: root)
+        var configuration = ServerConfiguration(vaultPath: root.path)
+        configuration.indexDirectory = base.appendingPathComponent("index").path
+        configuration.vaults[0].stateDirectory = base.appendingPathComponent("index/state").path
+        #expect(throws: ConfigurationError.self) { _ = try NoteServer(configuration: configuration) }
+        configuration.vaults[0].stateDirectory = base.appendingPathComponent("index").path
+        #expect(throws: ConfigurationError.self) { _ = try NoteServer(configuration: configuration) }
+    }
+}

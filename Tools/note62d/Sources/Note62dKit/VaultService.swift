@@ -52,15 +52,17 @@ final class VaultService: Sendable {
         notes.timeZone = server.timeZone
         changes = ChangeLog()
         // The root the vault resolved when it was opened (a link in the configuration is followed once, here).
-        store = DAVStore(root: vault.rootURL, excludedFolders: vaultConfiguration.excludedFolders, log: log)
+        store = DAVStore(
+            root: vault.rootURL, excludedFolders: vaultConfiguration.excludedFolders, log: log,
+            commitLock: VaultState(directory: stateDirectory).writeLock)
         let vaultState = VaultState(directory: stateDirectory)
         agentHistory = AgentHistory(state: vaultState, maxBytes: Int64(server.limits.historyMaxBytes))
-        guardRules = WriteGuard(vault: vault, excludedFolders: vaultConfiguration.excludedFolders)
+        guardRules = WriteGuard(vault: vault, excludedFolders: vaultConfiguration.excludedFolders, log: log)
         audit = AuditLog(
             vault: vaultConfiguration.name, directory: stateDirectory, maxBytes: server.auditMaxBytes,
             keep: server.auditKeep)
         var writes = NoteWriteConfiguration(
-            notes: notes, serializer: DAVWriteSerializer(store: store, lock: vaultState.writeLock),
+            notes: notes, serializer: DAVWriteSerializer(store: store),
             history: agentHistory, audit: audit)
         writes.log = log
         writes.writesPerMinute = server.limits.writesPerMinute
@@ -124,6 +126,7 @@ final class VaultService: Sendable {
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .seconds(600))
                         if Task.isCancelled { break }
+                        await forgetLockedNotesAtStart()
                         if let report = try? await indexer.sync(), report.changedAnything { await state.noteChange() }
                     }
                 }
@@ -185,21 +188,37 @@ final class VaultService: Sendable {
     }
 
     /// A note that is locked later (by the owner, in the app) must not stay readable in the history of the server:
-    /// when `X.md.n62lock` appears, the versions of `X.md` are removed (docs/13, docs/16).
-    private func forgettingLockedNotes(in stream: AsyncStream<[VaultChange]>) -> AsyncStream<[VaultChange]> {
+    /// when `X.md.n62lock` appears, the versions of `X.md` are removed (docs/13, docs/16). A report that says only
+    /// "something below this folder changed" or "rescan" (events may have been lost), or a change of a marker of a
+    /// protected folder, cleans the whole history instead (at most every two seconds; the slow safety loop does it
+    /// too).
+    func forgettingLockedNotes(in stream: AsyncStream<[VaultChange]>) -> AsyncStream<[VaultChange]> {
         let (output, continuation) = AsyncStream<[VaultChange]>.makeStream(bufferingPolicy: .unbounded)
         let history = agentHistory
         let log = log
         let task = Task {
+            var lastFullClean = Date.distantPast
             for await batch in stream {
-                for case .changed(let path) in batch where path.lowercased().hasSuffix(Vault.lockedSuffix) {
-                    let note = String(path.dropLast(Vault.lockedSuffix.count))
-                    let key = NoteAccess.key(note)
-                    do {
-                        try await history.forget { NoteAccess.key($0) == key }
-                    } catch {
-                        log("history of a locked note could not be cleaned: \(error)")
+                var everything = false
+                for change in batch {
+                    switch change {
+                    case .rescan, .subtreeChanged: everything = true
+                    case .changed(let path):
+                        if path.lowercased().hasSuffix(Vault.lockedSuffix) {
+                            let key = NoteAccess.key(String(path.dropLast(Vault.lockedSuffix.count)))
+                            do {
+                                try await history.forget { NoteAccess.key($0) == key }
+                            } catch {
+                                log("history of a locked note could not be cleaned: \(error)")
+                            }
+                        } else if path.hasPrefix(".note62/locked-folders") {
+                            everything = true
+                        }
                     }
+                }
+                if everything, Date().timeIntervalSince(lastFullClean) >= 2 {
+                    lastFullClean = Date()
+                    await forgetLockedNotesAtStart()
                 }
                 continuation.yield(batch)
             }

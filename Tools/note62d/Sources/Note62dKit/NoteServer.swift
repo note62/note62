@@ -162,6 +162,14 @@ public final class NoteServer: Sendable {
                     "The state folder (history and audit log) of the vault '\(vaults[number].name)' lies inside the "
                         + "vault '\(vaults[other].name)'. Set state_dir to a folder outside of every vault.")
             }
+            // The index is a cache that can be deleted and rebuilt at any time; the history and the audit log are not.
+            for (other, index) in indexes.enumerated() {
+                guard let index, state.starts(with: index) else { continue }
+                throw ConfigurationError(
+                    "The state folder (history and audit log) of the vault '\(vaults[number].name)' is the index "
+                        + "folder of '\(vaults[other].name)' or lies inside it, and the index can be deleted and "
+                        + "rebuilt. Set state_dir to a folder of its own.")
+            }
             for other in states.indices where other > number {
                 if let theirs = states[other], theirs == state {
                     throw ConfigurationError(

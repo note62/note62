@@ -3,6 +3,12 @@ import MCPKit
 import SyncKit
 import VaultKit
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 /// The state `note62d` keeps for a vault outside of it: the version history and the audit log. It is never served
 /// (WebDAV and MCP see only the vault), never deleted by rebuilding the index.
 ///
@@ -44,18 +50,18 @@ enum ProcessLock {
         var description: String
     }
 
-    private static func open(_ url: URL) throws -> Int32 {
+    private static func openLockFile(_ url: URL) throws -> Int32 {
         try? FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
-        let descriptor = Darwin.open(url.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        let descriptor = open(url.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw Failure(description: "cannot open the lock file \(url.lastPathComponent)") }
         return descriptor
     }
 
     /// Waits for the lock without blocking a thread of the caller (other processes hold it for a moment).
     static func exclusive<T>(at url: URL, timeout: TimeInterval = 60, _ body: () async throws -> T) async throws -> T {
-        let descriptor = try open(url)
+        let descriptor = try openLockFile(url)
         defer { close(descriptor) }
         let deadline = Date().addingTimeInterval(timeout)
         while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
@@ -70,7 +76,7 @@ enum ProcessLock {
 
     /// The same for code that runs on a queue of its own (the writes of WebDAV): blocks the thread until it has it.
     static func exclusiveBlocking<T>(at url: URL, _ body: () throws -> T) throws -> T {
-        let descriptor = try open(url)
+        let descriptor = try openLockFile(url)
         defer { close(descriptor) }
         while flock(descriptor, LOCK_EX) != 0 {
             guard errno == EINTR else { throw Failure(description: "cannot lock \(url.lastPathComponent)") }
@@ -100,13 +106,13 @@ struct AgentHistory: NoteVersionRecorder {
             storage: FileVersionHistoryStorage(directory: state.historyDirectory), deviceName: device)
     }
 
-    func preserve(path: String, data: Data, tool: String) async throws -> String? {
+    func preserve(path: String, data: Data, tool: String, protecting: [String]) async throws -> String? {
         try await ProcessLock.exclusive(at: state.historyLock) {
             let history = history()
             try await history.preserve(path: path, data: data, reason: .replacedByAgent)
             let hash = ContentHash.sha256Hex(data)
             let id = try await history.versions(of: path).first { $0.hash == hash }?.id
-            try await history.trim(toBytes: maxBytes, protecting: id.map { [$0] } ?? [])
+            try await history.trim(toBytes: maxBytes, protecting: Set(protecting + (id.map { [$0] } ?? [])))
             return id
         }
     }
@@ -118,6 +124,11 @@ struct AgentHistory: NoteVersionRecorder {
         try await ProcessLock.exclusive(at: state.historyLock) { try await history().forget(where: matches) }
     }
 
+    func forget(path: String) async throws {
+        let key = NoteAccess.key(path)
+        try await forget { NoteAccess.key($0) == key }
+    }
+
     /// The paths that have versions.
     func paths() async throws -> [String] {
         try await history().paths()
@@ -125,15 +136,13 @@ struct AgentHistory: NoteVersionRecorder {
 }
 
 /// Runs the file changes of the MCP tools on the queue of the WebDAV writes of the vault, so that an agent and a sync
-/// client never write at the same moment (docs/13), and under the lock of the vault between processes, so that
-/// `note62d restore` does not write at the same moment either.
+/// client never write at the same moment (docs/13). Every change that goes through that queue also holds the lock of
+/// the vault between processes (`DAVStore.commitLock`), so `note62d restore` does not write at the same moment either.
 struct DAVWriteSerializer: WriteSerializer {
     let store: DAVStore
-    let lock: URL
 
     func exclusively<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        let lock = lock
-        return try await store.exclusively { try ProcessLock.exclusiveBlocking(at: lock, work) }
+        try await store.exclusively(work)
     }
 }
 
@@ -155,6 +164,7 @@ public struct VaultHistory: Sendable {
     let name: String
     let excluded: [String]
     let audit: AuditLog
+    let maxBytes: Int64
 
     /// Opens the history of the vault `name` (the only vault when `nil`) of a configuration, for the command line
     /// and the tests.
@@ -178,6 +188,7 @@ public struct VaultHistory: Sendable {
         state = VaultState(directory: directory)
         self.name = entry.name
         excluded = entry.excludedFolders
+        maxBytes = Int64(configuration.limits.historyMaxBytes)
         audit = AuditLog(
             vault: entry.name, directory: directory, maxBytes: configuration.auditMaxBytes,
             keep: configuration.auditKeep)
@@ -224,6 +235,9 @@ public struct VaultHistory: Sendable {
         let found: HistoryVersion? = versionID.map { id in all.first { $0.id == id } } ?? all.first
         guard let version = found else { throw HistoryError.versionNotFound(versionID ?? path) }
         try await VersionRestorer(history: history, local: VaultLocalStore(vault: vault)).restore(version)
+        // The text the restore replaced is a version now: keep the history under its size, but not at its cost.
+        let kept = try await history.versions(of: path).first { $0.reason == .beforeRestore }?.id
+        try await history.trim(toBytes: maxBytes, protecting: Set([version.id] + (kept.map { [$0] } ?? [])))
         return version
     }
 

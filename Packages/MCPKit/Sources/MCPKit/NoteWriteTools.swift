@@ -434,7 +434,8 @@ extension NoteWriter {
             // The old text of each rewritten note goes to the history before anything changes.
             do {
                 let data = Data(edit.originalText.utf8)
-                let saved = try await configuration.history.preserve(path: edit.path, data: data, tool: "move_note")
+                let saved = try await configuration.history.preserve(
+                    path: edit.path, data: data, tool: "move_note", protecting: versions)
                 if let version = saved { versions.append(version) }
             } catch {
                 configuration.log("history failed for move_note: \(error)")

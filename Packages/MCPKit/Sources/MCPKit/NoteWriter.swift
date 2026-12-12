@@ -15,6 +15,8 @@ struct WriteDone {
     var summary: String
     var version: String?
     var proposal: String?
+    /// The new path of a proposed move, for the audit log only.
+    var proposedDestination: String?
     var bytes: Int?
     var extra: [String: JSONValue] = [:]
 
@@ -79,10 +81,15 @@ struct NoteWriter: Sendable {
         let path = (try? arguments.string(pathKey)) ?? nil
         let destination = destinationKey.flatMap { (try? arguments.string($0)) ?? nil }
         let now = configuration.notes.clock()
-        guard await configuration.limiter.allow(actor.name, limit: configuration.writesPerMinute, now: now) else {
+        let decision = await configuration.limiter.decide(
+            actor.name, limit: configuration.writesPerMinute, now: now)
+        if case .refused(let logCount) = decision {
             let message =
                 "Too many changes in a minute (the limit is \(configuration.writesPerMinute)). Wait a moment and try again."
-            await record(tool, path, destination, .refused, "rate limit")
+            // Logged once a minute with the number of refusals, not once for each of them.
+            if let logCount {
+                await record(tool, path, destination, .refused, "rate limit: \(logCount) call(s) refused")
+            }
             throw ToolError(message)
         }
         return try await configuration.gate.exclusively {
@@ -129,7 +136,8 @@ struct NoteWriter: Sendable {
     private func entry(_ tool: String, _ done: WriteDone) -> WriteAuditEntry {
         WriteAuditEntry(
             time: configuration.notes.clock(), token: actor.name, tool: tool, path: done.path,
-            destination: done.destination, outcome: done.outcome, summary: WriteAuditEntry.clean(done.summary),
+            destination: done.destination ?? done.proposedDestination, outcome: done.outcome,
+            summary: WriteAuditEntry.clean(done.summary),
             version: done.version, proposal: done.proposal)
     }
 
@@ -194,10 +202,17 @@ struct NoteWriter: Sendable {
             let version: String?
             do {
                 version = try await configuration.history.preserve(
-                    path: path, data: Data((prefix + current).utf8), tool: tool)
+                    path: path, data: Data((prefix + current).utf8), tool: tool, protecting: [])
             } catch {
                 configuration.log("history failed for \(tool): \(error)")
                 throw ToolError("The version history is not available, so the note was not changed.")
+            }
+            // The owner may have locked the note while its text was being kept: then the plain copy must not stay.
+            do {
+                try policy.allowed(path)
+            } catch {
+                try? await configuration.history.forget(path: path)
+                throw error
             }
             try Task.checkCancellation()
             let vault = vault
@@ -304,7 +319,7 @@ struct NoteWriter: Sendable {
                 try await configuration.serializer.exclusively { try vault.createFile(data, at: target) }
                 return WriteDone(
                     outcome: .proposed, path: path, destination: nil, summary: summary, proposal: target,
-                    bytes: nil)
+                    proposedDestination: destination, bytes: nil)
             } catch VaultError.alreadyExists {
                 continue
             } catch let error as VaultError {
@@ -330,27 +345,44 @@ struct NoteWriter: Sendable {
     /// A token may leave only so many proposals in the inbox, of so many bytes together, until the owner deals with
     /// them (applies or deletes the notes): otherwise a token could fill the vault and every sync client with them.
     private func checkPendingProposals(in inbox: String, adding bytes: Int) throws {
-        guard let folder = try? vault.url(for: inbox),
-            let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
-        else { return }
+        let folder: URL
+        let names: [String]
+        do {
+            folder = try vault.url(for: inbox)
+            names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        } catch {
+            // No inbox yet: nothing is waiting. An inbox that cannot be read is not that: the quota cannot be checked.
+            if isMissing(error) { return }
+            throw ToolError("The inbox cannot be read, so no proposal can be saved now.")
+        }
         let own = "token: " + ProposalNote.quoted(actor.name)
         var count = 0
         var total = bytes
         for name in names where name.hasPrefix("Proposal ") && name.hasSuffix(".md") {
-            let url = folder.appendingPathComponent(name)
-            guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
-            defer { try? handle.close() }
-            let head = (try? handle.read(upToCount: 2048)).flatMap { String(bytes: $0, encoding: .utf8) } ?? ""
+            guard let (head, size) = Self.readHead(folder.appendingPathComponent(name)) else { continue }
             let lines = head.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
             guard lines.contains(own), lines.contains("status: pending") else { continue }
             count += 1
-            total += (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+            total += size
         }
         if count >= configuration.maxPendingProposals || total > configuration.maxPendingProposalBytes {
             throw ToolError(
                 "Too many proposals of this token are waiting in \(inbox) (\(count)). The owner has to apply or "
                     + "delete some of them before you propose more.")
         }
+    }
+
+    /// The first bytes and the size of a regular file; nil for anything else. A link or a pipe put in the inbox is
+    /// neither followed nor waited for.
+    private static func readHead(_ url: URL) -> (String, Int)? {
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+            let data = try? handle.read(upToCount: 2048)
+        else { return nil }
+        return (String(bytes: data, encoding: .utf8) ?? "", Int(info.st_size))
     }
 
     /// What a failure of the vault means to the caller: never a path of the server, never the text of the system.

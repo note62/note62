@@ -65,6 +65,8 @@ final class DAVStore: Sendable {
     private let rootIdentity: FileID?
     private let renamer: @Sendable (String, String) -> Int32
     let log: @Sendable (String) -> Void
+    /// A lock file between processes held while a change is made (`note62d restore` takes the same one).
+    private let commitLock: URL?
     let changes = DispatchQueue(label: "note62d.dav.changes")
     private let reads = DispatchQueue(label: "note62d.dav.reads", attributes: .concurrent)
 
@@ -77,8 +79,9 @@ final class DAVStore: Sendable {
         root: URL, excludedFolders: [String] = [],
         identity: @escaping @Sendable (URL) -> FileID? = DAVStore.systemIdentity,
         renamer: @escaping @Sendable (String, String) -> Int32 = { rename($0, $1) },
-        log: @escaping @Sendable (String) -> Void = { _ in }
+        log: @escaping @Sendable (String) -> Void = { _ in }, commitLock: URL? = nil
     ) {
+        self.commitLock = commitLock
         self.identity = identity
         self.renamer = renamer
         self.log = log
@@ -87,13 +90,6 @@ final class DAVStore: Sendable {
         let parts = excludedFolders.map { $0.split(separator: "/").map(String.init) }.filter { !$0.isEmpty }
         hidden = parts + [[Self.metadataName]]
         hiddenKeys = hidden.map { $0.map(Self.key) }
-    }
-
-    /// A name without case and Unicode normalization differences, for comparing against the exclusions (macOS
-    /// volumes are usually case-insensitive, so `private/x.md` would open a file in an excluded `Private`). Where the
-    /// file system knows more aliases than this, the identity check in ``isHidden(_:)`` catches them.
-    static func key(_ name: String) -> String {
-        name.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
     }
 
     // MARK: Paths
@@ -227,12 +223,14 @@ final class DAVStore: Sendable {
     func run<T: Sendable>(
         on queue: DispatchQueue, _ work: @escaping @Sendable () throws -> T
     ) async throws -> T {
-        try await withCheckedThrowingContinuation { continuation in
+        let lock = queue === changes ? commitLock : nil
+        return try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 continuation.resume(
                     with: Result {
                         try self.verifyRoot()
-                        return try work()
+                        guard let lock else { return try work() }
+                        return try ProcessLock.exclusiveBlocking(at: lock, work)
                     })
             }
         }
@@ -532,4 +530,13 @@ final class DAVStore: Sendable {
         !candidate.hasPrefix("W/") && candidate == etag
     }
 
+}
+
+extension DAVStore {
+    /// A name without case and Unicode normalization differences, for comparing against the exclusions (macOS
+    /// volumes are usually case-insensitive, so `private/x.md` would open a file in an excluded `Private`). Where the
+    /// file system knows more aliases than this, the identity check in ``isHidden(_:)`` catches them.
+    static func key(_ name: String) -> String {
+        name.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
+    }
 }

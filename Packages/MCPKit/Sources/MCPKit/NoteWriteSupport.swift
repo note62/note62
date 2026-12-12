@@ -73,8 +73,18 @@ public protocol WriteAuditSink: Sendable {
 public protocol NoteVersionRecorder: Sendable {
     /// Saves `data` as a version of the note at `path` before it is replaced. Returns the id of the version
     /// (nil when the history already had this exact content as the newest version and gives no id).
-    /// Throws when it could not be saved; the write is then not made.
-    func preserve(path: String, data: Data, tool: String) async throws -> String?
+    /// Throws when it could not be saved; the write is then not made. The versions in `protecting` belong to the same
+    /// operation (a move keeps the text of every note it rewrites) and must not be dropped to make room.
+    func preserve(path: String, data: Data, tool: String, protecting: [String]) async throws -> String?
+
+    /// Forgets every version of the note: it was locked while its text was being kept. Best effort.
+    func forget(path: String) async throws
+}
+
+extension NoteVersionRecorder {
+    public func preserve(path: String, data: Data, tool: String) async throws -> String? {
+        try await preserve(path: path, data: data, tool: tool, protecting: [])
+    }
 }
 
 /// Runs the part of a write that changes files so that no other writer of the host changes files meanwhile.
@@ -188,16 +198,33 @@ public struct NoteWriteConfiguration: Sendable {
 
 /// Counts the write calls of each token in the last minute.
 actor WriteRateLimiter {
-    private var calls: [String: [Date]] = [:]
+    enum Decision: Equatable {
+        case allowed
+        /// Refused. `log` is set for the first refusal of a minute: the entry for the audit log says how many calls
+        /// were refused since the last entry, so a flood of refusals neither fills the log nor costs a flush each.
+        case refused(log: Int?)
+    }
 
-    /// Records a call; false when the token made `limit` calls in the last minute already.
-    func allow(_ token: String, limit: Int, now: Date) -> Bool {
-        guard limit > 0 else { return true }
+    private var calls: [String: [Date]] = [:]
+    private var refused: [String: (count: Int, lastLogged: Date?)] = [:]
+
+    func decide(_ token: String, limit: Int, now: Date) -> Decision {
+        guard limit > 0 else { return .allowed }
         var recent = (calls[token] ?? []).filter { now.timeIntervalSince($0) < 60 }
         defer { calls[token] = recent }
-        guard recent.count < limit else { return false }
-        recent.append(now)
-        return true
+        if recent.count < limit {
+            recent.append(now)
+            return .allowed
+        }
+        var state = refused[token] ?? (0, nil)
+        state.count += 1
+        if let last = state.lastLogged, now.timeIntervalSince(last) < 60 {
+            refused[token] = state
+            return .refused(log: nil)
+        }
+        let count = state.count
+        refused[token] = (0, now)
+        return .refused(log: count)
     }
 }
 
@@ -359,7 +386,13 @@ struct WritePolicy: Sendable {
 public struct WriteGuard: Sendable {
     let policy: WritePolicy
 
-    public init(vault: Vault, excludedFolders: [String], maxDepth: Int = 16) {
+    let log: @Sendable (String) -> Void
+
+    public init(
+        vault: Vault, excludedFolders: [String], maxDepth: Int = 16,
+        log: @escaping @Sendable (String) -> Void = { _ in }
+    ) {
+        self.log = log
         policy = WritePolicy(
             access: NoteAccess(vault: vault, excludedFolders: excludedFolders), vault: vault, maxDepth: maxDepth)
     }
@@ -370,10 +403,16 @@ public struct WriteGuard: Sendable {
     }
 
     /// True when the note is locked now (`X.md.n62lock` stands for it) or lies in a protected folder: a history must
-    /// not keep its plain text. Says false when that cannot be found out.
+    /// not keep its plain text. It fails closed: when that cannot be found out (a damaged marker, a folder that
+    /// cannot be listed), the note counts as protected, and the reason is logged.
     public func isLockedOrProtected(_ path: String) -> Bool {
-        if (try? policy.lockedTwin(path)) == true { return true }
-        return (try? ProtectedFolders(vault: policy.vault).contains(path)) == true
+        do {
+            if try policy.lockedTwin(path) { return true }
+            return try ProtectedFolders(vault: policy.vault).contains(path)
+        } catch {
+            log("cannot tell whether \(path) is locked, so it counts as locked: \(error)")
+            return true
+        }
     }
 }
 

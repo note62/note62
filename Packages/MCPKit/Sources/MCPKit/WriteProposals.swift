@@ -43,12 +43,21 @@ enum TextDiff {
         guard (a.count + 1) * (b.count + 1) <= maxCells else {
             return a.map { Line(kind: .removed, text: $0) } + b.map { Line(kind: .added, text: $0) }
         }
+        // Lines are compared as numbers: the table below is read a million times, a string compare each time is slow.
+        var numbers: [String: Int] = [:]
+        func number(_ line: String) -> Int {
+            if let known = numbers[line] { return known }
+            numbers[line] = numbers.count
+            return numbers.count - 1
+        }
+        let ids = a.map(number)
+        let idsB = b.map(number)
         let width = b.count + 1
         var table = [UInt32](repeating: 0, count: (a.count + 1) * width)
         for i in stride(from: a.count - 1, through: 0, by: -1) {
             for j in stride(from: b.count - 1, through: 0, by: -1) {
                 table[i * width + j] =
-                    a[i] == b[j]
+                    ids[i] == idsB[j]
                     ? table[(i + 1) * width + j + 1] + 1 : max(table[(i + 1) * width + j], table[i * width + j + 1])
             }
         }
@@ -56,7 +65,7 @@ enum TextDiff {
         var i = 0
         var j = 0
         while i < a.count, j < b.count {
-            if a[i] == b[j] {
+            if ids[i] == idsB[j] {
                 result.append(Line(kind: .same, text: a[i]))
                 i += 1
                 j += 1

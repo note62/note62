@@ -58,15 +58,24 @@ final class MemoryHistory: NoteVersionRecorder, @unchecked Sendable {
         lock.withLock { hook = body }
     }
 
-    func preserve(path: String, data: Data, tool: String) async throws -> String? {
+    func preserve(path: String, data: Data, tool: String, protecting: [String]) async throws -> String? {
         let (run, fail) = lock.withLock { (hook, failing) }
         if fail { throw MemoryAudit.Failure() }
         run?(path)
         return lock.withLock {
             let id = "v\(stored.count + 1)"
             stored.append(Saved(path: path, data: data, tool: tool, id: id))
+            protected.append(protecting)
             return id
         }
+    }
+
+    /// What each call to `preserve` asked to protect, in the order of the calls.
+    var protectedLists: [[String]] { lock.withLock { protected } }
+    private var protected: [[String]] = []
+
+    func forget(path: String) async throws {
+        lock.withLock { stored.removeAll { $0.path == path } }
     }
 }
 

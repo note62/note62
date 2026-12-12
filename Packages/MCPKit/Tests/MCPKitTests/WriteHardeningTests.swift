@@ -288,4 +288,84 @@ struct WriteHardeningTests {
         let file = try #require(result.data?["proposal"]?.stringValue)
         #expect(VaultPath.name(of: file).utf8.count <= 255)
     }
+
+    // MARK: Second review
+
+    @Test func refusalsOverTheRateLimitAreLoggedOncePerMinuteWithTheirCount() async throws {
+        let env = try await WriteEnv(configure: { $0.writesPerMinute = 2 })
+        for index in 1...2 { _ = await env.call("create_note", ["path": "R\(index).md", "content": "x"]) }
+        for _ in 1...50 { #expect((await env.call("create_note", ["path": "Rx.md", "content": "x"])).isError) }
+        let refusals = env.audit.entries.filter { $0.outcome == .refused }
+        #expect(refusals.count == 1)
+        #expect(refusals.first?.summary.contains("1 call") == true)
+    }
+
+    @Test func theProposalModeWorksForTasksToo() async throws {
+        let env = try await WriteEnv(proposals: true)
+        let before = try env.text("Daily/2026/2026-12-10.md")
+        let added = await env.call("add_task", ["text": "Navržený úkol", "path": "Daily/2026/2026-12-10.md"])
+        #expect(!added.isError, "\(added.text)")
+        #expect(added.data?["outcome"]?.stringValue == "proposed")
+        let list = await env.call("list_tasks", ["view": "today", "limit": 100])
+        let task = list.data?["tasks"]?.arrayValue?.first
+        let line = task?["line"]?.intValue
+        let text = task?["text"]?.stringValue
+        let path = task?["path"]?.stringValue
+        let updated = await env.call(
+            "update_task",
+            [
+                "path": .string(path ?? "Daily/2026/2026-12-10.md"), "line": .int(line ?? 1),
+                "expected_text": .string(text ?? ""), "state": "done",
+            ])
+        if !updated.isError { #expect(updated.data?["outcome"]?.stringValue == "proposed") }
+        #expect(try env.text("Daily/2026/2026-12-10.md") == before)
+        let inbox = try FileManager.default.contentsOfDirectory(atPath: env.root.appendingPathComponent("Inbox").path)
+        #expect(inbox.contains { $0.contains("add_task") })
+    }
+
+    @Test func aProposedMoveHasItsDestinationInTheAuditLog() async throws {
+        let env = try await WriteEnv(proposals: true)
+        let result = await env.call("move_note", ["from": "Areas/Sport.md", "to": "Areas/Sport 2.md"])
+        #expect(!result.isError, "\(result.text)")
+        #expect(env.audit.entries.last?.destination == "Areas/Sport 2.md")
+        #expect(env.exists("Areas/Sport.md"))
+    }
+
+    @Test(.enabled(if: geteuid() != 0, "root ignores the permissions"))
+    func anInboxThatCannotBeReadStopsProposals() async throws {
+        let env = try await WriteEnv(proposals: true)
+        let inbox = env.root.appendingPathComponent("Inbox")
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: inbox.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: inbox.path) }
+        let result = await env.call("create_note", ["path": "Navrh.md", "content": "x"])
+        #expect(result.isError)
+        #expect(result.text.contains("cannot be read") || result.text.contains("not available"), "\(result.text)")
+    }
+
+    @Test func aNoteLockedWhileItsTextWasBeingKeptLeavesNoPlainCopy() async throws {
+        let env = try await WriteEnv()
+        let root = env.root
+        env.history.onPreserve { _ in
+            // The owner locks the note right now: the lock file appears, the plain note goes.
+            try? Data("N62LOCK 1\n{}\nAAAA\n".utf8).write(to: root.appendingPathComponent("Uvod.md.n62lock"))
+        }
+        let result = await env.call("append_to_note", ["path": "Uvod.md", "text": "x"])
+        #expect(result.isError)
+        #expect(result.text.contains("locked"))
+        #expect(!env.history.versions.contains { $0.path == "Uvod.md" })
+        #expect(!(try env.text("Uvod.md")).hasSuffix("x\n"))
+    }
+
+    @Test func aMoveProtectsItsEarlierVersionsWhenKeepingTheNext() async throws {
+        let env = try await WriteEnv(prepare: { root in
+            try Data("# A\n".utf8).write(to: root.appendingPathComponent("A.md"))
+            for index in 1...3 { try Data("Viz [[A]].\n".utf8).write(to: root.appendingPathComponent("O\(index).md")) }
+        })
+        let result = await env.call("move_note", ["from": "A.md", "to": "B.md"])
+        #expect(!result.isError, "\(result.text)")
+        let lists = env.history.protectedLists
+        #expect(lists.count == 3)
+        #expect(lists.map(\.count) == [0, 1, 2])
+    }
 }
