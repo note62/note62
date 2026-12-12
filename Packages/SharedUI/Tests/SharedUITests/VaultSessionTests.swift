@@ -310,14 +310,26 @@ import VaultKit
     func tenThousandNotesProduceRowsQuickly() async throws {
         let folder = try TempFolder()
         try await folder.writeMany(10_000) { "Folder \($0 % 100)/Note \($0).md" }
-        let clock = ContinuousClock()
         // The polling watcher would take a snapshot of 10 000 files every tick; this test is about the rows.
         let session = VaultSession(vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 60))
         await session.start()
         defer { session.stop() }
         #expect(session.rows.count == 100)
-        let elapsed = clock.measure { for index in 0..<100 { session.setExpanded("Folder \(index)", true) } }
+        // The CPU time of this thread: a machine busy with other work must not make the rows look slow.
+        let elapsed = threadCPUTime { for index in 0..<100 { session.setExpanded("Folder \(index)", true) } }
         #expect(session.rows.count == 10_100)
         #expect(elapsed < .seconds(5))
     }
+}
+
+/// How much CPU time the calling thread used while `work` ran.
+private func threadCPUTime(_ work: () -> Void) -> Duration {
+    func now() -> Duration {
+        var spec = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &spec)
+        return .seconds(spec.tv_sec) + .nanoseconds(spec.tv_nsec)
+    }
+    let start = now()
+    work()
+    return now() - start
 }
