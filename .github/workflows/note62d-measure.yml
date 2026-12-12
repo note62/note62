@@ -90,13 +90,14 @@ jobs:
           rows="$results/rows.md"
           for n in ${SIZES//,/ }; do
             vault="$RUNNER_TEMP/vault-$n"
-            rm -rf "$vault"; mkdir -p "$vault"
+            # The server writes into the vault as its own user, so the runner removes it with sudo.
+            sudo rm -rf "$vault"; mkdir -p "$vault"
             docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
               -v "$PWD/Tools/gen-vault:/src:ro" -v "$vault:/vault" "$SWIFT_IMAGE" \
               swift run -c release --package-path /src --scratch-path /tmp/gen-vault-build gen-vault --count "$n" --seed 1 /vault \
               | tee "$results/gen-$n.txt"
             scripts/note62d-measure.sh note62d:measure "$vault" "$results" "${{ matrix.arch }}-$n" | tee -a "$rows"
-            rm -rf "$vault"
+            sudo rm -rf "$vault"
           done
           {
             echo "| Notes | Vault MiB | Index MiB | Cold start s | Warm start s | Peak, cgroup MiB (to ready / whole run) | Peak, process MiB (VmHWM) | Steady, cgroup MiB | Steady, anonymous MiB | Steady, process MiB (VmRSS) | docker stats (steady) | Peak of the warm start, cgroup MiB |"
