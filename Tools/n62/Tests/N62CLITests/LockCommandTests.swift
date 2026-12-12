@@ -334,6 +334,27 @@ struct LockCommandTests {
         }
     }
 
+    @Test func longNoteNamesLockAndUnlock() async throws {
+        let name = "Tajne/" + String(repeating: "a", count: 210) + ".md"
+        try workspace.write(name, "dlouhy nazev\n")
+        let lock = await n62(["lock", workspace.path(name)], variables: password)
+        #expect(lock.code == 0, "\(lock.err)")
+        let unlock = await n62(["unlock", workspace.path(name) + ".n62lock"], variables: password)
+        #expect(unlock.code == 0, "\(unlock.err)")
+        #expect(try workspace.read(name) == "dlouhy nazev\n")
+    }
+
+    @Test func orphanKeysAreRefusedBeforeAskingForAPassword() async throws {
+        let first = await n62(["lock", workspace.path("Tajne/Hesla.md"), "--keep"], variables: password)
+        #expect(first.code == 0, "\(first.err)")
+        try FileManager.default.removeItem(atPath: workspace.path(".note62/locked.json"))
+        try workspace.write("Tajne/Druha.md", "dalsi\n")
+        let second = await n62(["lock", workspace.path("Tajne/Druha.md")], secrets: [secret], interactive: true)
+        #expect(second.code != 0)
+        #expect(second.err.contains("refusing to create a new pair"), "\(second.err)")
+        #expect(second.prompts.isEmpty)
+    }
+
     @Test func lockKeepsASourceThatChangedWhilePrompting() async throws {
         let source = workspace.path("Tajne/Hesla.md")
         let result = await n62(
