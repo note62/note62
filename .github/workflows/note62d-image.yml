@@ -5,6 +5,9 @@ name: note62d image (publish)
 #   - by hand (Actions -> "note62d image (publish)" -> Run workflow, from `main`), or
 #   - on a tag `note62d-v<version>` (for example `note62d-v0.1.0`), which publishes the tag `0.1.0`
 #     (and `latest` unless the version has a pre-release suffix such as `-rc.1`).
+# The workflow itself refuses a manual run from another branch and a tag whose commit is not on `main`. It cannot
+# stop someone with write access from editing this file on a branch; for that the repository needs an environment
+# or a tag ruleset (docs/13-headless.md, "Publikace image"). Every image passes the smoke test before it is pushed.
 # Pull requests only build the image (job `note62d-image` in ci.yml). Details: docs/13-headless.md, "Nasazení".
 #
 # Each architecture is built on a runner of its own (no emulation) and pushed by digest; the last job joins the two
@@ -44,10 +47,26 @@ jobs:
     if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/note62d-v') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read
     outputs:
       tags: ${{ steps.tags.outputs.tags }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A tag may point at any commit by anyone who can push tags; only a commit that is on main is published.
+      - name: The commit is on main
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$SHA" origin/main || {
+            echo "::error::Commit $SHA is not an ancestor of origin/main; refusing to publish it."; exit 1; }
+
       - name: Work out the tags
         id: tags
         env:
@@ -100,6 +119,22 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The image is built and tested first (the layers stay in the builder, so the push below does not build again).
+      - name: Build for the smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Tools/note62d/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          push: false
+          load: true
+          provenance: false
+          tags: note62d:smoke
+          cache-from: type=gha,scope=note62d-${{ matrix.arch }}
+
+      - name: Smoke test
+        run: scripts/note62d-image-smoke.sh note62d:smoke
 
       # Pushed by digest only (no tag): the tags are made by the `merge` job once both architectures are there.
       - name: Build and push by digest

@@ -45,18 +45,22 @@ RUN . ./sqlite/sqlite.env \
     && echo "$report" \
     && echo "$report" | grep -q "^SQLite ${SQLITE_VERSION} "
 
-# Stage 3: the runtime. libcurl is needed by FoundationNetworking (SyncKit links it); the Swift runtime is static.
+# Stage 3: the runtime. The Swift runtime is static, but FoundationNetworking needs libcurl and FoundationXML needs
+# libxml2 as shared libraries (SyncKit links both). The build stage has them, so a missing one shows only here: the
+# checks after the COPY fail the build (and so every publication) when the binary cannot run in this image.
 FROM ${RUNTIME_IMAGE}
 LABEL org.opencontainers.image.title="note62d" \
       org.opencontainers.image.description="Headless server of Note62: MCP, iCal and WebDAV sync over a vault of Markdown notes" \
       org.opencontainers.image.source="https://github.com/note62/note62" \
       org.opencontainers.image.documentation="https://github.com/note62/note62/blob/main/docs/13-headless.md"
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates tzdata libcurl4t64 \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata libcurl4t64 libxml2 \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data/vault /data/index /data/state \
     && chown -R ubuntu:ubuntu /data
 COPY --from=build /out/note62d /usr/local/bin/note62d
+RUN if ldd /usr/local/bin/note62d | grep "not found"; then echo "a shared library is missing in the runtime image" >&2; exit 1; fi \
+    && note62d --check-sqlite
 COPY Tools/note62d/docker-healthcheck.sh /usr/local/bin/note62d-healthcheck
 ENV NOTE62D_VAULT=/data/vault \
     NOTE62D_INDEX_DIR=/data/index \

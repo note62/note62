@@ -21,10 +21,10 @@ Restart=on-failure
 RestartSec=5
 
 # The configuration holds the tokens: readable by the service only (chmod 600, owner note62d).
-# state_dir and index_dir of the instance belong under /var/lib/note62d/%i; the vault folder is listed in
-# ReadWritePaths (add it when it lies elsewhere, e.g. /srv/notes/%i).
+# StateDirectory creates /var/lib/note62d/%i, writable for this instance only (put state_dir and index_dir there).
+# The vault folder of the instance must be writable as well: when it lies elsewhere than in that folder, add it with
+# `systemctl edit note62d@<name>` (ReadWritePaths=/srv/notes/<name>). A vault under /home is hidden by ProtectHome.
 StateDirectory=note62d/%i
-ReadWritePaths=/var/lib/note62d
 
 NoNewPrivileges=true
 PrivateTmp=true
