@@ -223,8 +223,7 @@ extension AgentPanelModel {
             noteStop(reason)
         } catch {
             guard turn == generation else { return }
-            // The earlier conversation did not get through (the prompt failed): the retry sends it again.
-            if handoff.isEmpty { handoff = sentHandoff }
+            if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
             flushText()
             failACP(error, run: started)
         }
