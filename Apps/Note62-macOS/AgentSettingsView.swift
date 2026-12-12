@@ -16,7 +16,7 @@ struct AgentSettingsView: View {
     @State private var searchPath: String?
     @State private var detecting = true
 
-    /// The vault whose settings the pane edits: the one opened last (the Settings window is a scene of its own).
+    /// The vault whose settings the pane edits: the one of the window the user was in last (the Settings window is a scene of its own, `ActiveVaultPolicy`).
     private var vault: Vault? { activeSync.service?.vault }
     private var vaultID: UUID? { vault?.id }
     /// The settings the pane shows: of the vault when it has its own, otherwise the global ones.

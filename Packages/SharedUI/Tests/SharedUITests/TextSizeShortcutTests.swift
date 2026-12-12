@@ -20,6 +20,9 @@ import Testing
         // key 24 is "=" on the American keyboard
         #expect(TextSizeShortcut.action(modifiers: [.command], keyCode: 24, layout: layout) == .increase)
         #expect(TextSizeShortcut.action(modifiers: [.command, .shift], keyCode: 24, layout: layout) == .increase)
+        // ⌘⇧- (cancel the task) and ⌘⇧0 are not the shortcuts of the size of the text
+        #expect(TextSizeShortcut.action(modifiers: [.command, .shift], keyCode: 27, layout: layout) == nil)
+        #expect(TextSizeShortcut.action(modifiers: [.command, .shift], keyCode: 29, layout: layout) == nil)
         #expect(TextSizeShortcut.action(modifiers: [], keyCode: 24, layout: layout) == nil)
         #expect(TextSizeShortcut.action(modifiers: [.command, .option], keyCode: 24, layout: layout) == nil)
         #expect(TextSizeShortcut.action(modifiers: [.command, .control], keyCode: 24, layout: layout) == nil)

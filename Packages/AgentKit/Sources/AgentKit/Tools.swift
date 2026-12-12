@@ -235,7 +235,7 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
                 query, limit: pageSize, offset: offset, folder: folder.isEmpty ? nil : folder)
             // A note that moved to a later page while the index changed is listed once.
             let fresh = firstOccurrences(hits, of: { $0.note.path }, seen: &seen)
-            visible += fresh.filter { config.access.canUse($0.note.path) && config.access.isPresent($0.note.path) }
+            visible += fresh.filter { config.access.canUseNow($0.note.path) }
             if visible.count >= limit || hits.count < pageSize { break }
             offset += pageSize
         }
@@ -306,8 +306,7 @@ private func listTasksTool(_ config: VaultToolsConfiguration) -> AgentTool {
         let groups = try await config.index.tasks(query, context: context)
         var items: [JSONValue] = []
         for group in groups {
-            for task in group.tasks where config.access.canUse(task.notePath) {
-                guard config.access.isPresent(task.notePath) else { continue }
+            for task in group.tasks where config.access.canUseNow(task.notePath) {
                 items.append(taskJSON(task, group: group.kind))
             }
         }

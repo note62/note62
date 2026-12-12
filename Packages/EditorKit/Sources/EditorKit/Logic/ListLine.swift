@@ -109,6 +109,16 @@ struct LineShape: Equatable {
     var indent: Int
     /// Nothing but quote markers and whitespace.
     var isBlank: Bool
+    /// The whitespace width in front of each quote marker and then of the content (`quoteDepth + 1` values, the
+    /// last one is `indent`), so a quote inside a list item (`  > text` under `- item`) shows how deep it sits.
+    var indents: [Int] = []
+
+    /// Whether the line belongs to the item of `base`: in the same quote or in one opened inside the item, and
+    /// indented deeper than the item at the level of the item.
+    func isDescendant(of base: LineShape) -> Bool {
+        !isBlank && quoteDepth >= base.quoteDepth && indents.indices.contains(base.quoteDepth)
+            && indents[base.quoteDepth] > base.indent
+    }
 }
 
 func lineShape(of line: String) -> LineShape {
@@ -116,18 +126,20 @@ func lineShape(of line: String) -> LineShape {
     var index = 0
     var depth = 0
     var width = 0
+    var indents: [Int] = []
     while true {
         width = 0
         while index < units.count, units[index] == 0x20 || units[index] == 0x09 {
             width += units[index] == 0x09 ? 4 : 1
             index += 1
         }
+        indents.append(width)
         guard index < units.count, units[index] == 0x3E else { break }
         depth += 1
         index += 1
         if index < units.count, units[index] == 0x20 { index += 1 }
     }
-    return LineShape(quoteDepth: depth, indent: width, isBlank: index >= units.count)
+    return LineShape(quoteDepth: depth, indent: width, isBlank: index >= units.count, indents: indents)
 }
 
 func isBlank(_ line: String) -> Bool {

@@ -112,6 +112,35 @@ import VaultKit
         #expect(!names.contains { $0.contains("tmp") })
     }
 
+    /// A locked note is saved only while its file is the one the editor read or wrote last (issue 223); the bytes
+    /// cannot be compared as text without the key, so they are compared as a hash.
+    @Test(.timeLimit(.minutes(1)))
+    func aLockedNoteThatChangedOnDiskUnnoticedIsNotOverwrittenBySavingIt() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")
+        session.open("Secret.md.n62lock")
+        #expect(await eventually { session.openNote != nil })
+        let note = try #require(session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+
+        // Another device wrote the note; this session does not know yet (the file is changed under the watcher).
+        let theirs = "# Secret\n\nwritten elsewhere\n"
+        let key = try session.locks.publicKey()
+        let encrypted = try LockedFile.encrypt(Data(theirs.utf8), to: key)
+        try encrypted.write(to: folder.url.appendingPathComponent("Secret.md.n62lock"), options: .atomic)
+        buffer.type("zmena-z-editoru\n", in: note)
+        note.flushNow()
+        #expect(note.conflict?.disk == theirs)
+        // Nothing was written over the other version.
+        #expect(try fileBytes(folder, "Secret.md.n62lock") == encrypted)
+        #expect(note.isDirty)
+    }
+
     @Test func lockingSavesTheOpenNoteAndDropsItsText() async throws {
         let folder = try lockNotesFolder()
         let session = try await makeLockSession(folder, services: lockServices())

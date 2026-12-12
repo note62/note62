@@ -78,6 +78,13 @@ describe("view block", () => {
     expect(h).not.toContain('<button type="button" class="task-circle"');
   });
 
+  it("gives the due chip of a card the date and the time for the page to word and to mark", () => {
+    const card = (due) => ({ kind: "kanban", notes: ["A.md"], lanes: [{ title: "Open", count: 1, over: false, cards: [{ note: 0, title: "Zavolat", due, state: "open", tags: [] }] }] });
+    const html = (due) => render(block("type: kanban"), { viewBlocks: { "type: kanban": card(due) } });
+    expect(html("2026-12-11")).toContain('<span class="chip chip-date" data-date="2026-12-11">2026-12-11</span>');
+    expect(html("2026-12-11T09:30:00")).toContain('data-date="2026-12-11" data-time="09:30"');
+  });
+
   it("draws a calendar with a dot for a daily note, time, and later occurrences", () => {
     const data = {
       kind: "calendar",

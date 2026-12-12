@@ -417,6 +417,58 @@
         }
       }
     },
+    "%lld notes have names that differ only in letter case": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámka má název lišící se jen velikostí písmen"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámky mají názvy lišící se jen velikostí písmen"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámky mají názvy lišící se jen velikostí písmen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámek má názvy lišící se jen velikostí písmen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note has a name that differs only in letter case"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes have names that differ only in letter case"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld pt": {
       "localizations": {
         "cs": {
@@ -7501,6 +7553,22 @@
         }
       }
     },
+    "Not Fully Synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není zcela synchronizováno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Fully Synchronized"
+          }
+        }
+      }
+    },
     "Not on this Mac any more": {
       "localizations": {
         "cs": {
@@ -11437,6 +11505,22 @@
         }
       }
     },
+    "Some Notes Are Not Synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé poznámky se nesynchronizují"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some Notes Are Not Synchronized"
+          }
+        }
+      }
+    },
     "Something went wrong.": {
       "localizations": {
         "cs": {
@@ -13741,6 +13825,38 @@
         }
       }
     },
+    "The frontmatter is written as a flow mapping ({…}), so it is shown here but not edited. Edit it in the editor.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frontmatter je zapsaný jako flow mapování ({…}), proto se tu jen zobrazuje a needituje. Uprav ho v editoru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frontmatter is written as a flow mapping ({…}), so it is shown here but not edited. Edit it in the editor."
+          }
+        }
+      }
+    },
+    "The change was not saved: it would have damaged other properties. Edit the frontmatter in the editor.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna se neuložila: poškodila by jiné vlastnosti. Uprav frontmatter v editoru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change was not saved: it would have damaged other properties. Edit the frontmatter in the editor."
+          }
+        }
+      }
+    },
     "The properties cannot be read": {
       "localizations": {
         "cs": {
@@ -14301,6 +14417,38 @@
         }
       }
     },
+    "The note was changed by someone else while the task was being changed. Nothing was overwritten.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku mezitím změnil někdo jiný, zatímco se měnil úkol. Nic se nepřepsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was changed by someone else while the task was being changed. Nothing was overwritten."
+          }
+        }
+      }
+    },
+    "The note was replaced by something else, so it is not saved over. Your text is kept and saved beside it on closing.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku mezitím změnil nebo nahradil někdo jiný a nejde ji přepsat. Text zůstává u vás a při zavření poznámky se uloží vedle ní."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was replaced by something else, so it is not saved over. Your text is kept and saved beside it on closing."
+          }
+        }
+      }
+    },
     "The vault folder cannot be read.": {
       "localizations": {
         "cs": {
@@ -14413,6 +14561,22 @@
         }
       }
     },
+    "These notes are skipped: a Mac treats names that differ only in letter case as one file. Rename all but one in each group.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto poznámky se přeskakují: Mac bere názvy lišící se jen velikostí písmen jako jeden soubor. V každé skupině všechny kromě jedné přejmenujte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These notes are skipped: a Mac treats names that differ only in letter case as one file. Rename all but one in each group."
+          }
+        }
+      }
+    },
     "These notes were moved into a protected folder but could not be encrypted, so they are plain files: %@": {
       "localizations": {
         "cs": {
@@ -14425,6 +14589,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "These notes were moved into a protected folder but could not be encrypted, so they are plain files: %@"
+          }
+        }
+      }
+    },
+    "These settings apply to the vault “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato nastavení platí pro vault „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These settings apply to the vault “%@”."
           }
         }
       }

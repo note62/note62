@@ -64,9 +64,13 @@ final class Harness {
         }
     }
 
-    init(_ notes: [String: String], now: String = "2026-12-11 09:00", zone: TimeZone = prague) async throws {
+    init(
+        _ notes: [String: String], bytes: [String: Data] = [:], now: String = "2026-12-11 09:00",
+        zone: TimeZone = prague
+    ) async throws {
         folder = try TempFolder()
         for (path, text) in notes { try folder.write(path, text) }
+        for (path, data) in bytes { try folder.writeBytes(path, Array(data)) }
         session = try await makeIndexedSession(folder)
         let box = ClockBox(now: moment(now, in: zone), zone: zone)
         clock = box
@@ -113,6 +117,39 @@ final class Harness {
         #expect(harness.service.authorization == .authorized)
         await harness.service.replan()
         #expect(harness.center.asked == 1)
+    }
+
+    @Test func aVaultWithAFailedIndexDoesNotStopTheOthers() async throws {
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        let broken = try TempFolder()
+        try broken.write("B.md", "- [ ] lost @2026-12-11 15:30\n")
+        let other = try await makeIndexedSession(broken)
+        defer {
+            harness.stop()
+            other.stop()
+        }
+        other.indexState = .failed("the index cannot be opened")
+        harness.service.attach(other)
+        await harness.plan()
+        #expect(harness.center.pending.map(\.reminder.text) == ["call"])
+    }
+
+    @Test func theRemindersOfAVaultWhoseIndexFailedStay() async throws {
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        let other = try TempFolder()
+        try other.write("B.md", "- [ ] kept @2026-12-11 15:30\n")
+        let second = try await makeIndexedSession(other)
+        defer {
+            harness.stop()
+            second.stop()
+        }
+        harness.service.attach(second)
+        await harness.plan()
+        #expect(harness.center.pending.map(\.reminder.text) == ["call", "kept"])
+        // The index of the second vault fails: its reminder is not deleted, the plan stays whole.
+        second.indexState = .failed("the index cannot be opened")
+        await harness.service.replan()
+        #expect(harness.center.pending.map(\.reminder.text) == ["call", "kept"])
     }
 
     @Test func aRefusedPermissionSchedulesNothing() async throws {

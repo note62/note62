@@ -16,7 +16,8 @@ enum ExclusiveFile {
     /// temporary file is always removed.
     static func publish(_ data: Data, to destination: URL) throws {
         let folder = destination.deletingLastPathComponent()
-        let temporary = folder.appendingPathComponent(".\(destination.lastPathComponent).n62tmp-\(UUID().uuidString)")
+        // A fixed-length name: the name of a note may be near NAME_MAX, so it must not be part of this one.
+        let temporary = folder.appendingPathComponent(".n62tmp-\(UUID().uuidString)")
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         guard descriptor >= 0 else { throw CLIError.failure("cannot write in \(folder.path): \(errnoText())") }
         defer { unlink(temporary.path) }

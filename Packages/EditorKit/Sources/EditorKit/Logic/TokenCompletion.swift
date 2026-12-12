@@ -100,6 +100,13 @@ public enum TokenCompletion {
         TaskRecurrence.Unit.allCases.map { "\(count) \($0.rawValue)" + (count == 1 ? "" : "s") }
     }
 
+    /// Whether `every <query>` is a valid recurrence as typed: the whole query is the recurrence, not just a
+    /// valid start of it (`every mon,t` reads as `every mon` followed by text).
+    public static func isCompleteRecurrence(_ query: String) -> Bool {
+        guard let recurrence = TaskItem.parse(line: "- [ ] a every " + query)?.recurrence else { return false }
+        return recurrence.token.lowercased() == ("every " + query).lowercased()
+    }
+
     /// What may follow `every `: `day`, `week`, `month`, `year`, `2 weeks`…, the days of the week and lists of
     /// them (`mon,thu`), narrowed by what was typed.
     public static func recurrenceSuggestions(query: String) -> [LinkSuggestion] {
