@@ -377,7 +377,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "newVault", title: String(localized: "New Vault…")) {
                 VaultActions.createNewVault(in: model)
             },
-            PaletteCommand(id: "openFolder", title: String(localized: "Open Folder…"), shortcut: "⇧⌘O") {
+            PaletteCommand(id: "openFolder", title: String(localized: "Open Vault…"), shortcut: "⇧⌘O") {
                 VaultActions.openExistingFolder(in: model)
             },
             PaletteCommand(id: "save", title: String(localized: "Save"), shortcut: "⌘S", isEnabled: hasNote) {

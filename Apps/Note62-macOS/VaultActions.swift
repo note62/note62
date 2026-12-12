@@ -99,7 +99,7 @@ struct Note62Commands: Commands {
                 if let model { VaultActions.createNewVault(in: model) }
             }
             .disabled(model == nil)
-            Button("Open Folder…") {
+            Button("Open Vault…") {
                 if let model { VaultActions.openExistingFolder(in: model) }
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])

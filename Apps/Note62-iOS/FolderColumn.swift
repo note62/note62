@@ -35,7 +35,7 @@ struct FolderColumn: View {
             }
         }
         if !model.recents.isEmpty { Divider() }
-        Button("Open Folder…") { chooseFolder(create: false) }
+        Button("Open Vault…") { chooseFolder(create: false) }
         Button("New Vault…") { chooseFolder(create: true) }
         Divider()
         Button("Close Vault") { model.closeVault() }

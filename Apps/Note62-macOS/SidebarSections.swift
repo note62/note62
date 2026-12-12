@@ -165,7 +165,7 @@ struct VaultPicker: View {
                 }
             }
             if !model.recents.isEmpty { Divider() }
-            Button("Open Folder…") { VaultActions.openExistingFolder(in: model) }
+            Button("Open Vault…") { VaultActions.openExistingFolder(in: model) }
             Button("New Vault…") { VaultActions.createNewVault(in: model) }
             Divider()
             Toggle(
