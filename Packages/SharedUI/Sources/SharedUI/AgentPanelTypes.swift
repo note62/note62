@@ -62,6 +62,8 @@ public enum AgentNotice: Equatable, Sendable {
     case refusal
     /// The excluded folders changed, so the conversation started again (its text could contain what is excluded now).
     case foldersChanged
+    /// The permission level changed, so the conversation started again (the agent was started with the old one).
+    case permissionChanged
     /// The open note could not be written, so the agent would read an older text than the editor shows; the
     /// message was not sent (the draft is still there).
     case noteNotSaved

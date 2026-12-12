@@ -62,4 +62,38 @@ import VaultKit
         #expect(setup.settings.settings.isAgentEnabled(AgentChoiceKey.acp("fake")))
     }
 
+    @Test func aDisabledProviderIsNotInTheMenuEvenWhenItIsTheConfiguredOne() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        // An ACP agent is the backend, so no provider of the API is selected.
+        setup.settings.setAgent(AgentChoiceKey.api(.anthropic), enabled: false)
+        #expect(!setup.panel.providerChoices.contains(.anthropic))
+    }
+
+    @Test func theModelAndTheAddressOfTheVaultReachTheProviderSelection() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        let vault = setup.session.vault.id
+        setup.settings.setUsesOwnSettings(true, for: vault)
+        setup.settings.updateSettings(for: vault) { $0.providerModels["openai"] = "vault-model" }
+        setup.settings.updateSettings(for: nil) { $0.providerModels["openai"] = "global-model" }
+        #expect(setup.settings.selection(for: .openAI, vault: vault).model == "vault-model")
+        #expect(setup.settings.selection(for: .openAI, vault: nil).model == "global-model")
+        setup.settings.updateSettings(for: vault) { $0.ollamaURL = URL(string: "http://localhost:4321") }
+        #expect(setup.settings.selection(for: .ollama, vault: vault).baseURL?.absoluteString == "http://localhost:4321")
+        #expect(setup.settings.selection(for: .ollama, vault: nil).baseURL == ProviderKind.ollama.defaultBaseURL)
+    }
+
+    @Test func aChangeOfThePermissionEndsTheSessionBuiltWithTheOldOne() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        _ = try setup.panel.prepareSession()
+        #expect(setup.panel.built?.allowsProposals == true)
+        setup.settings.setPermission(.read)
+        setup.panel.applySettings()
+        #expect(setup.panel.built == nil)
+        let session = try setup.panel.prepareSession()
+        _ = session
+        #expect(setup.panel.built?.allowsProposals == false)
+    }
 }

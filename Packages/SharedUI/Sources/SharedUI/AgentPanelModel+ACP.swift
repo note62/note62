@@ -15,6 +15,8 @@ final class ACPRun {
     let sessionID: ACPSessionID
     let proposals: ProposalStore
     let excludedFolders: [String]
+    /// Whether the agent was started with the right to propose changes (the permission level then).
+    let allowsWrites: Bool
     var eventTask: Task<Void, Never>?
     /// The failure of this agent was shown (the turn and the event of the connection both report it).
     var failureShown = false
@@ -25,7 +27,7 @@ final class ACPRun {
 
     init(
         id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
-        excludedFolders: [String]
+        excludedFolders: [String], allowsWrites: Bool
     ) {
         self.id = id
         self.client = client
@@ -33,6 +35,7 @@ final class ACPRun {
         self.sessionID = sessionID
         self.proposals = proposals
         self.excludedFolders = excludedFolders
+        self.allowsWrites = allowsWrites
     }
 }
 
@@ -100,7 +103,7 @@ extension AgentPanelModel {
     public var providerChoices: [ProviderChoice] {
         let enabled = effective
         return ProviderChoice.allCases.filter { choice in
-            choice == provider
+            isSelected(choice)
                 || enabled.isAgentEnabled(choice == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api(choice))
         }
     }
@@ -117,7 +120,7 @@ extension AgentPanelModel {
     public var acpChoices: [AgentBackend] {
         guard !isSandboxed else { return [] }
         let enabled = effective
-        return settings.settings.acpAgents.filter { enabled.isAgentEnabled(AgentChoiceKey.acp($0.id)) }.map {
+        return enabled.acpAgents.filter { enabled.isAgentEnabled(AgentChoiceKey.acp($0.id)) }.map {
             .acp($0.id)
         }
     }
@@ -131,7 +134,7 @@ extension AgentPanelModel {
         resetConversation(notice: nil)
         backend = target
         provider = choice
-        selectionBox.value = settings.selection(for: choice)
+        selectionBox.value = settings.selection(for: choice, vault: vault.id)
         if let kind = choice.kind { Task { await settings.refreshKey(for: kind) } }
     }
 
@@ -139,7 +142,7 @@ extension AgentPanelModel {
     /// new one with the chosen agent.
     public func selectBackend(_ new: AgentBackend) {
         guard new != backend else { return }
-        if case .acp(let id) = new, settings.acpAgent(id) == nil { return }
+        if case .acp(let id) = new, acpAgent(id) == nil { return }
         resetConversation(notice: nil)
         backend = new
         // The provider of the panel follows the backend: the device model is its own backend.
@@ -147,14 +150,14 @@ extension AgentPanelModel {
             provider = .appleOnDevice
         } else if new == .api, provider == .appleOnDevice {
             provider = effective.provider == .appleOnDevice ? .anthropic : effective.provider
-            selectionBox.value = settings.selection(for: provider)
+            selectionBox.value = settings.selection(for: provider, vault: vault.id)
         }
     }
 
     /// The name of the chosen ACP agent as set in the settings.
     public var acpAgentName: String? {
         guard case .acp(let id) = backend else { return nil }
-        return settings.acpAgent(id)?.name
+        return acpAgent(id)?.name
     }
 
     /// Whether the proposal came from the agent's own write request (`fs/write_text_file`), so its summary is the
@@ -248,7 +251,9 @@ extension AgentPanelModel {
     private func ensureACPRun(turn: Int) async throws -> ACPRun {
         if let run = acp.run { return run }
         guard !isSandboxed else { throw ACPError.launchFailed("sandboxed") }
-        guard case .acp(let agentID) = backend, let command = await settings.launchCommand(for: agentID) else {
+        guard case .acp(let agentID) = backend,
+            let command = await settings.launchCommand(for: agentID, vault: vault.id)
+        else {
             throw ACPPanelError.agentMissing
         }
         let launched = try await acpLauncher(command, vault.rootURL)
@@ -257,7 +262,8 @@ extension AgentPanelModel {
         let runID = UUID()
         let bridge = ACPPermissionBridge(model: self, runID: runID)
         var configuration = ACPClientConfiguration()
-        configuration.allowsWrites = effective.permission.allowsProposals
+        let allowsWrites = effective.permission.allowsProposals
+        configuration.allowsWrites = allowsWrites
         let client = ACPClient(
             transport: launched.transport, access: AgentNoteAccess(vault: vault, excludedFolders: excluded),
             proposals: proposals, permissionHandler: bridge, configuration: configuration)
@@ -273,15 +279,15 @@ extension AgentPanelModel {
                 session = try await client.newSession(mcpServers: [])
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
-            guard excluded == effective.excludedFolders else {
-                // The excluded folders changed while the agent was starting. `applySettings()` cannot see a run that
+            guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals else {
+                // The excluded folders or the permission changed while the agent was starting. `applySettings()` cannot see a run that
                 // is not published yet, so this one (with the old restrictions) is dropped and started again.
                 restart = true
                 throw CancellationError()
             }
             let run = ACPRun(
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
-                excludedFolders: excluded)
+                excludedFolders: excluded, allowsWrites: allowsWrites)
             run.eventTask = Task { [weak self, weak run] in
                 defer { run?.eventsFinished = true }
                 for await event in events {

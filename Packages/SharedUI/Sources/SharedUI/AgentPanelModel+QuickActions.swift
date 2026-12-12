@@ -45,7 +45,7 @@ extension AgentPanelModel {
         quickProposals = store
         // The fallback is the provider selected in the settings (none when that is the device model itself).
         let make = makeProvider
-        let fallbackSelection = settings.selection(for: effective.provider)
+        let fallbackSelection = settings.selection(for: effective.provider, vault: vault.id)
         let secrets = settings.secrets
         let runner = QuickActionRunner(
             onDevice: onDevice, fallback: { make(fallbackSelection, secrets) }, locale: .current)

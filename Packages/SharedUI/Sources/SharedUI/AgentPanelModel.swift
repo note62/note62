@@ -79,6 +79,8 @@ public final class AgentPanelModel {
         let session: AgentSession
         let proposals: ProposalStore
         let excludedFolders: [String]
+        /// Whether the session was built with the tools that propose changes (the permission level then).
+        let allowsProposals: Bool
         let index: VaultIndex
     }
 
@@ -125,7 +127,7 @@ public final class AgentPanelModel {
             }
         let start = settings.settings(for: vault.id)
         provider = start.provider
-        selectionBox = SelectionBox(settings.selection(for: start.provider))
+        selectionBox = SelectionBox(settings.selection(for: start.provider, vault: vault.id))
         self.acpLauncher = acpLauncher
         self.isSandboxed = isSandboxed
         acpMCPServers = mcpServers
@@ -176,7 +178,7 @@ public final class AgentPanelModel {
 
     public var availability: AgentAvailability {
         if case .acp(let id) = backend {
-            if settings.acpAgent(id) == nil { return .acpAgentMissing }
+            if acpAgent(id) == nil { return .acpAgentMissing }
             return isSandboxed ? .acpSandboxed : .ready
         }
         if backend == .onDevice {
@@ -283,8 +285,8 @@ public final class AgentPanelModel {
             provider = effective.provider
             backend = provider == .appleOnDevice ? .onDevice : .api
         }
-        selectionBox.value = settings.selection(for: provider)
-        if case .acp(let id) = backend, settings.acpAgent(id) == nil {
+        selectionBox.value = settings.selection(for: provider, vault: vault.id)
+        if case .acp(let id) = backend, acpAgent(id) == nil {
             // The agent was removed: its conversation is gone with it, the panel is back at the API.
             backend = .api
             resetConversation(notice: nil)
@@ -294,6 +296,10 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
+        if let run = acp.run, run.allowsWrites != effective.permission.allowsProposals {
+            resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
+            return
+        }
         if quickProposals != nil, quickExcludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
@@ -301,6 +307,8 @@ public final class AgentPanelModel {
         guard let built else { return }
         if built.excludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
+        } else if built.allowsProposals != effective.permission.allowsProposals {
+            resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
         }
     }
 

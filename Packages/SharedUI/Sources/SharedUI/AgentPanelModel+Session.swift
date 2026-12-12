@@ -6,10 +6,17 @@ extension AgentPanelModel {
     /// The settings that apply to this vault: its own when it has them, otherwise the global ones.
     var effective: AgentSettings { settings.settings(for: vault.id) }
 
+    /// An ACP agent of the settings that apply to this vault.
+    func acpAgent(_ id: String) -> ACPAgentSetting? { effective.acpAgents.first { $0.id == id } }
+
     func prepareSession() throws -> AgentSession {
         guard let index = indexProvider() else { throw AgentError.malformedResponse("The index is not ready.") }
-        if let built, built.index === index, built.excludedFolders == effective.excludedFolders {
-            return built.session
+        let current = effective
+        if let built, built.index === index {
+            let sameRestrictions =
+                built.excludedFolders == current.excludedFolders
+                && built.allowsProposals == current.permission.allowsProposals
+            if sameRestrictions { return built.session }
         }
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
@@ -28,7 +35,24 @@ extension AgentPanelModel {
             provider: provider, tools: tools, proposals: proposals, access: configuration.access,
             systemPrompt: AgentSession.systemPrompt(
                 instructions: effective.instructions, allowsProposals: allowsProposals))
-        built = Built(session: session, proposals: proposals, excludedFolders: excluded, index: index)
+        built = Built(
+            session: session, proposals: proposals, excludedFolders: excluded, allowsProposals: allowsProposals,
+            index: index)
         return session
+    }
+}
+
+extension AgentSettingsModel {
+    /// The command to start an ACP agent of the settings that apply to a vault, with the values of its secret
+    /// variables from the secret store.
+    func launchCommand(for id: String, vault: UUID) async -> ACPAgentCommand? {
+        guard let agent = settings(for: vault).acpAgents.first(where: { $0.id == id }) else { return nil }
+        var command = agent.command
+        for variable in agent.secretVariables {
+            if let value = try? await secrets.secret(for: secretAccount(agent: id, variable: variable)) {
+                command.environment[variable] = value
+            }
+        }
+        return command
     }
 }
