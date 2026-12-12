@@ -29,6 +29,13 @@ public struct FileSyncStateStorage: SyncStateStorage {
         return try? Data(contentsOf: baseDirectory.appendingPathComponent(hash))
     }
 
+    public func baseContentSize(hash: String) async throws -> Int? {
+        guard Self.isHash(hash) else { return nil }
+        let attributes = try? FileManager.default.attributesOfItem(
+            atPath: baseDirectory.appendingPathComponent(hash).path)
+        return (attributes?[.size] as? NSNumber)?.intValue
+    }
+
     public func saveBaseContent(_ data: Data, hash: String) async throws {
         guard Self.isHash(hash) else { return }
         try FileManager.default.createDirectory(at: baseDirectory, withIntermediateDirectories: true)

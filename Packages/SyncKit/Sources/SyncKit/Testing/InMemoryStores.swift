@@ -56,6 +56,7 @@ public actor InMemoryStateStorage: SyncStateStorage {
     }
 
     public func baseContent(hash: String) -> Data? { contents[hash] }
+    public func baseContentSize(hash: String) -> Int? { contents[hash]?.count }
 
     public func saveBaseContent(_ data: Data, hash: String) { contents[hash] = data }
 

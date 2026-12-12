@@ -1,0 +1,91 @@
+import Foundation
+import LockKit
+import Observation
+import SyncKit
+import VaultKit
+
+/// Runs the actions of the conflict window as actions of the service of the vault: one after another and never next
+/// to a synchronization (``SyncService/withConflictEngine(_:)``).
+private struct ServiceConflictAccess: ConflictEngineAccess {
+    let service: SyncService
+
+    func withEngine<T: Sendable>(_ body: @Sendable (SyncEngine) async throws -> T) async throws -> T {
+        try await service.withConflictEngine(body)
+    }
+}
+
+extension VaultSession {
+    /// The model of the conflict window of this vault; `nil` when the app has no synchronization.
+    ///
+    /// The open note is changed only through the editor: the model asks for its unsaved changes to be written
+    /// (``OpenNote/flushNow()``) before a resolution replaces the file, and the file that the engine writes reaches
+    /// the editor like any change from outside (``OpenNote/diskDidChange(_:)``). The model follows the lock of the
+    /// vault: when it is locked, what was decrypted for the window is dropped (docs/16).
+    public func makeConflictsModel() -> ConflictsModel? {
+        guard let sync else { return nil }
+        let environment = conflictEnvironment()
+        let model = ConflictsModel(
+            access: ServiceConflictAccess(service: sync), environment: environment,
+            didChange: { [weak sync] count in sync?.conflictsDidChange(open: count) })
+        Self.followLock(
+            of: locks, isAlive: { [weak model] in model != nil },
+            react: { [weak model] in await model?.vaultLockDidChange() })
+        return model
+    }
+
+    /// What the conflict model needs from the vault: the lock, the keys, the editors, the files.
+    func conflictEnvironment() -> ConflictEnvironment {
+        let root = vault.rootURL
+        return ConflictEnvironment(
+            // By the name alone, so that it stays true (safe) whatever happens to the session.
+            isLocked: { path in LockedNoteName.isLocked(VaultPath.name(of: path)) },
+            decrypt: { [weak self] in
+                guard let session = self?.locks.currentSession else { return nil }
+                return { data in try session.decrypt(data) }
+            },
+            noteState: { [weak self] path in
+                guard let editors = self?.editors(at: path), !editors.isEmpty else { return .closed }
+                if editors.contains(where: { $0.conflict != nil }) { return .blocked }
+                return editors.contains(where: \.isDirty) ? .dirty : .clean
+            },
+            saveNote: { [weak self] path in
+                guard let editors = self?.editors(at: path) else { return true }
+                for editor in editors { editor.flushNow() }
+                return editors.allSatisfy { !$0.isDirty }
+            },
+            fileInfo: { path in
+                let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+                guard let values = try? root.appendingPathComponent(path).resourceValues(forKeys: keys),
+                    let size = values.fileSize
+                else { return nil }
+                return ConflictFileInfo(size: Int64(size), modified: values.contentModificationDate)
+            })
+    }
+
+    /// The editors of the note at `path`: the open one and those that were closed with a failed write and still
+    /// try to save (`unsavedClosedNotes`); each of them can overwrite the file when it finally succeeds.
+    private func editors(at path: String) -> [OpenNote] {
+        let key = VaultPath.normalized(path)
+        return ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
+            .filter { VaultPath.normalized($0.path) == key }
+    }
+
+    /// Calls `react` whenever the vault is locked or unlocked, for as long as `isAlive` says so. The observation is
+    /// registered again before `react` runs, so there is no moment (while `react` is busy) in which a change of the
+    /// lock goes unnoticed.
+    static func followLock(
+        of locks: VaultLockModel, isAlive: @escaping @MainActor () -> Bool,
+        react: @escaping @MainActor () async -> Void
+    ) {
+        withObservationTracking {
+            _ = locks.state
+        } onChange: { [weak locks] in
+            // The change is reported before it is made: this runs after the current turn has ended.
+            Task { @MainActor in
+                guard let locks, isAlive() else { return }
+                followLock(of: locks, isAlive: isAlive, react: react)
+                await react()
+            }
+        }
+    }
+}

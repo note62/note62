@@ -82,7 +82,7 @@ public final class SyncService {
     /// When the next run starts by itself (after a failure: when the retry comes), `nil` when none is planned.
     public private(set) var nextRun: Date?
     /// How many conflicts wait for the user (``SyncEngine/conflicts(includeResolved:)``).
-    public private(set) var openConflicts = 0
+    public internal(set) var openConflicts = 0
     /// How many failures in a row (the exponent of the pause).
     public private(set) var consecutiveFailures = 0
     /// How many runs started (tests).
@@ -93,7 +93,7 @@ public final class SyncService {
     @ObservationIgnored private let backend: any SyncBackend
     @ObservationIgnored private let schedule: SyncSchedule
     @ObservationIgnored private let clock: @Sendable () -> Date
-    @ObservationIgnored private var engine: SyncEngine?
+    @ObservationIgnored var engine: SyncEngine?
     @ObservationIgnored private var engineAllowsMassDeletion = false
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var runTask: Task<Void, Never>?
@@ -102,22 +102,24 @@ public final class SyncService {
     /// When the first change that no run has taken yet arrived (for ``SyncSchedule/maxDebounce``).
     @ObservationIgnored private var firstPendingChange: ContinuousClock.Instant?
     /// Grows whenever the service stops or the account changes; a run of an older generation drops its result.
-    @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var started = false
+    @ObservationIgnored var generation = 0
+    @ObservationIgnored var started = false
     /// How many sessions of the vault (windows) use the service: it stops with the last one.
     @ObservationIgnored private var attachments = 0
     /// Greater than zero while the account or the secrets are being replaced: no run starts meanwhile.
-    @ObservationIgnored private var reconfiguring = 0
+    @ObservationIgnored var reconfiguring = 0
     /// A failed save could not put the old secrets back: they may not belong to the account, so nothing runs until
     /// the next save that writes secrets.
-    @ObservationIgnored private var secretsUntrusted = false
+    @ObservationIgnored var secretsUntrusted = false
     /// The changes of the account and the secrets run one after another (``exclusive(_:)``).
     @ObservationIgnored private var changing = false
     @ObservationIgnored private var changeWaiters: [CheckedContinuation<Void, Never>] = []
+    /// The actions of the conflict window, serialized with the runs (`SyncService+Conflicts.swift`).
+    @ObservationIgnored var conflictQueue = ConflictQueue()
     /// The latest run of each vault, also of a service that was stopped: a cancelled run ends only when the
     /// engine notices it, and a new run of the same vault (a restart, a changed account, the vault opened again)
     /// must not work on the same state and the same files at the same time.
-    private static var lastRuns: [UUID: Task<Void, Never>] = [:]
+    static var lastRuns: [UUID: Task<Void, Never>] = [:]
     /// The services alive now, one per vault: all windows of a vault share its synchronization.
     private static var shared: [UUID: WeakService] = [:]
 
@@ -267,7 +269,13 @@ public final class SyncService {
         }
     }
 
-    private func startRun(allowMassDeletion: Bool = false) {
+    func startRun(allowMassDeletion: Bool = false) {
+        if conflictQueue.actions > 0, started, account.isEnabled, !isRunning {
+            // What was asked for waits, with the confirmation of the user if there was one.
+            conflictQueue.runDeferred = true
+            conflictQueue.deferredMassDeletion = conflictQueue.deferredMassDeletion || allowMassDeletion
+            return
+        }
         guard started, account.isEnabled, !isRunning, reconfiguring == 0, !secretsUntrusted else { return }
         timer?.cancel()
         timer = nil
@@ -346,7 +354,7 @@ public final class SyncService {
         return remaining
     }
 
-    private func engine(allowMassDeletion: Bool, generation current: Int) async throws -> SyncEngine {
+    func engine(allowMassDeletion: Bool, generation current: Int) async throws -> SyncEngine {
         if let engine, engineAllowsMassDeletion == allowMassDeletion { return engine }
         let account = account
         let secret: SyncSecret?
@@ -503,6 +511,7 @@ public final class SyncService {
         reconfiguring += 1
         resetAfterAccountChange()
         await Self.lastRuns[vault.id]?.value
+        await waitForConflictActions()
     }
 
     /// The account and the secrets are settled: the run that belongs to them starts (when it is on).

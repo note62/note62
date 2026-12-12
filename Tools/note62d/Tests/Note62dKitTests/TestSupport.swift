@@ -21,10 +21,11 @@ final class Env: @unchecked Sendable {
         var configuration = ServerConfiguration(vaultPath: root.path)
         configuration.indexDirectory = index.path
         configuration.excludedFolders = ["Private"]
+        configuration.davEnabled = true
         configuration.timeZone = TimeZone(identifier: "Europe/Prague") ?? .gmt
         configuration.tokens = [
-            AccessToken(name: "reader", secret: readSecret, permission: .read),
-            AccessToken(name: "writer", secret: writeSecret, permission: .write),
+            AccessToken(name: "reader", secret: readSecret, permission: .read, scopes: [.mcp, .dav]),
+            AccessToken(name: "writer", secret: writeSecret, permission: .write, scopes: [.mcp, .dav]),
         ]
         var work = CalendarFeed(name: "Work", secret: feedSecret)
         work.completedDays = 7
@@ -32,7 +33,10 @@ final class Env: @unchecked Sendable {
         return configuration
     }
 
-    init(ready: Bool = true, adjust: (inout ServerConfiguration) -> Void = { _ in }) async throws {
+    init(
+        ready: Bool = true, adjust: (inout ServerConfiguration) -> Void = { _ in },
+        log: @escaping @Sendable (String) -> Void = { _ in }
+    ) async throws {
         base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
             .appendingPathComponent("note62d-\(UUID().uuidString)", isDirectory: true)
         root = base.appendingPathComponent("vault", isDirectory: true)
@@ -50,7 +54,7 @@ final class Env: @unchecked Sendable {
             name: "create_note", title: "Create", description: "A write tool for the tests.",
             inputSchema: ["type": "object"], readOnly: false
         ) { _ in ToolOutput(["created": true]) }
-        server = try NoteServer(configuration: configuration, extraTools: [fake], log: { _ in })
+        server = try NoteServer(configuration: configuration, extraTools: [fake], log: log)
         if ready { try await server.synchronize() }
     }
 

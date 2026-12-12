@@ -81,16 +81,16 @@ private final class FixedOnDeviceModel: OnDeviceModel, @unchecked Sendable {
         setup.panel.runQuickAction(.fixSpelling, on: .selection)
         #expect(await eventually { !setup.panel.isRunning && proposal(in: setup.panel) != nil })
 
-        let proposal = try #require(proposal(in: setup.panel))
-        #expect(proposal.status == .pending)
-        #expect(proposal.proposedText == "# Garden\n\n- [ ] Water\n- [ ] Buy seeds\n")
-        #expect(proposal.summary == QuickActionText.title(.fixSpelling, .selection))
+        let found = try #require(proposal(in: setup.panel))
+        #expect(found.status == .pending)
+        #expect(found.proposedText == "# Garden\n\n- [ ] Water\n- [ ] Buy seeds\n")
+        #expect(found.summary == QuickActionText.title(.fixSpelling, .selection))
         #expect(model.calls == 1)
         #expect(notices(in: setup.panel).isEmpty)
         // Never a direct write.
         #expect(try setup.folder.text("Garden.md") == "# Garden\n\n- [ ] Water\n- [ ] Buy sedds\n")
 
-        await setup.panel.approve(proposal.id)
+        await setup.panel.approve(found.id)
         #expect(try setup.folder.text("Garden.md") == "# Garden\n\n- [ ] Water\n- [ ] Buy seeds\n")
     }
 
