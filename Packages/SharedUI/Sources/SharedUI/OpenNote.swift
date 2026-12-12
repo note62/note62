@@ -42,15 +42,23 @@ public final class OpenNote {
     public struct Access: Sendable {
         let writer: GuardedWriter
         let reader: DiskReader
+        let copy: CopyWriter?
 
-        public init(writer: @escaping GuardedWriter, reader: @escaping DiskReader) {
+        public init(writer: @escaping GuardedWriter, reader: @escaping DiskReader, copy: CopyWriter? = nil) {
             self.writer = writer
             self.reader = reader
+            self.copy = copy
         }
     }
 
+    /// Stores the text beside the note under the name `copyPath` and never replaces a file (the kind of the note
+    /// decides how: a locked note gets an encrypted copy). Throws ``VaultError/alreadyExists(_:)`` when the name is taken.
+    public typealias CopyWriter = @Sendable (_ text: String, _ copyPath: String) throws -> Void
+
     @ObservationIgnored private var writer: GuardedWriter
     @ObservationIgnored private var diskReader: DiskReader
+    /// How a copy of the text is stored when the note is closed with a conflict; `nil` for a note that cannot get one.
+    @ObservationIgnored private var copyWriter: CopyWriter?
     /// What the file is expected to have for the next write of the queue: the text the newest write stored. A write
     /// that follows another one that has not finished starts from this, not from the baseline of the editor.
     @ObservationIgnored private let expectation = DiskExpectation()
@@ -82,12 +90,14 @@ public final class OpenNote {
         if let access {
             self.writer = access.writer
             diskReader = access.reader
+            copyWriter = access.copy
         } else if let writer {
             self.writer = { text, _ in try writer(text) }
             diskReader = { try vault.readNote(at: path) }
         } else {
             self.writer = { text, expected in try vault.writeNote(text, to: path, ifUnchangedFrom: expected) }
             diskReader = { try vault.readNote(at: path) }
+            copyWriter = { text, copyPath in try vault.createFile(Data(text.utf8), at: copyPath) }
         }
         self.vault = vault
         isPlain = writer == nil && access == nil
@@ -219,14 +229,17 @@ public final class OpenNote {
         }
     }
 
-    /// Writes the text of the editor to `Name (local copy).md` (a number is added when it exists).
+    /// Writes the text of the editor to `Name (local copy).md` (a number is added when it exists). A locked note
+    /// gets `Name (local copy).md.n62lock`, encrypted, never a readable copy.
     private func saveLocalCopy() -> Bool {
-        let stem = (path as NSString).deletingPathExtension
-        let data = Data(NoteText.normalized(editor.text).utf8)
+        guard let copyWriter else { return false }
+        let suffix = path.hasSuffix(Vault.lockedSuffix) ? Vault.lockedSuffix : ""
+        let stem = ((String(path.dropLast(suffix.count))) as NSString).deletingPathExtension
+        let text = NoteText.normalized(editor.text)
         for number in 1..<100 {
-            let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + ".md"
+            let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + ".md" + suffix
             do {
-                try vault.createFile(data, at: copy)
+                try copyWriter(text, copy)
                 return true
             } catch VaultError.alreadyExists {
                 continue
@@ -299,7 +312,7 @@ public final class OpenNote {
         if editor.isDirty, editor.conflict != nil {
             // The text of the editor and the file disagree and nobody settled it: the file stays as it is and what
             // was typed goes to a copy beside it.
-            guard isPlain, saveLocalCopy() else { return false }
+            guard saveLocalCopy() else { return false }
         } else if case .failed = status, editor.isDirty {
             return false
         }
@@ -313,8 +326,12 @@ public final class OpenNote {
 
     /// The file was read again after the watcher reported a change. `readStartedAt` is when that read began: a read
     /// that began before the last own write finished can show the file as an older write left it.
-    public func diskDidChange(_ disk: String, readStartedAt: Date = Date()) {
-        guard !closed else { return }
+    ///
+    /// - Returns: `true` when the file is a state of its own that the editor took in or asked about (not the echo
+    ///   of a write of this editor, and not a read that may predate one).
+    @discardableResult
+    public func diskDidChange(_ disk: String, readStartedAt: Date = Date()) -> Bool {
+        guard !closed else { return false }
         let bytes = Array(NoteText.normalized(disk).utf8)
         let mayBeOlder = activeWrites > 0 || readStartedAt < lastWriteFinished
         let isOwnSave = pendingSaves.contains(bytes) || saves.contains(disk, at: path)
@@ -325,9 +342,10 @@ public final class OpenNote {
             if editor.conflict == nil, disk != editor.text, disk == NoteText.normalized(editor.text) {
                 editor.acknowledgeDisk(disk)
             }
-            return
+            return false
         }
         settleChangedDisk(disk)
+        return !mayBeOlder
     }
 
     /// The file has content that is not a write of this editor: the editor takes it, merges it or asks the user.
@@ -346,8 +364,8 @@ public final class OpenNote {
         conflict = editor.conflict
     }
 
-    /// Another way to write and read the same note (a locked note is read again with a new key state): only the
-    /// editor-side checks stay.
+    /// Another way to write and read the same note: a locked note decrypted again remembers the file it read. It is
+    /// used only when that read is a state of its own, not the echo of a write of this editor (which has set it).
     func use(_ access: Access) {
         writer = access.writer
         diskReader = access.reader

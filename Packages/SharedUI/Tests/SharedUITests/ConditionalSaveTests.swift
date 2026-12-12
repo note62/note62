@@ -277,4 +277,41 @@ import VaultKit
         #expect(await eventually { note.conflict != nil })
         #expect(try folder.readText("A.md") == "one\n two\n")
     }
+
+    // MARK: - A late result of an older write
+
+    /// An autosave is out, the note is closed or flushed by a write of its own, and then the result of the autosave
+    /// comes back: it must not make the baseline the older text, or the next save conflicts with the editor itself.
+    @Test(.timeLimit(.minutes(1)))
+    func theLateResultOfAnOlderWriteDoesNotMakeTheNextSaveConflict() async throws {
+        let folder = try TempFolder()
+        let opened = try await open(folder, text: "one\n")
+        let (session, note, buffer) = (opened.session, opened.note, opened.buffer)
+        defer { session.stop() }
+        buffer.type(" two", in: note)
+        note.saveNow()  // queued, its result comes back to the main thread after the next line
+        buffer.type(" three", in: note)
+        note.flushNow()  // writes everything, synchronously, behind the first write
+        #expect(try folder.readText("A.md") == "one\n two three\n")
+        #expect(await eventually { note.status == .saved })
+        buffer.type(" four", in: note)
+        note.saveNow()
+        #expect(await eventually { note.status == .saved && !note.isDirty })
+        #expect(note.conflict == nil)
+        #expect(try folder.readText("A.md") == "one\n two three four\n")
+    }
+
+    /// The file a read shows is the editor's own write (reported late) or a state of its own: only the second is a
+    /// new state for the locked note to remember.
+    @Test(.timeLimit(.minutes(1)))
+    func aReportOfTheEditorsOwnWriteIsNotANewStateOfTheFile() async throws {
+        let folder = try TempFolder()
+        let opened = try await open(folder, text: "one\n")
+        let (session, note, buffer) = (opened.session, opened.note, opened.buffer)
+        defer { session.stop() }
+        buffer.type(" two", in: note)
+        note.flushNow()
+        #expect(note.diskDidChange("one\n two\n") == false)
+        #expect(note.diskDidChange("one\n somebody else\n", readStartedAt: Date().addingTimeInterval(60)))
+    }
 }

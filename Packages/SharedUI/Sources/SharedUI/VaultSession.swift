@@ -549,9 +549,7 @@ public final class VaultSession {
     func present(_ text: String, at path: String, access: OpenNote.Access?, readStartedAt: Date = Date()) {
         note = .loaded(path: path, text: text)
         if let current = openNote, current.path == path {
-            // A locked note was decrypted again: the file it remembers is the one that was just read.
-            if let access { current.use(access) }
-            current.diskDidChange(text, readStartedAt: readStartedAt)
+            if current.diskDidChange(text, readStartedAt: readStartedAt), let access { current.use(access) }
         } else {
             closeOpenNote()
             let opened = OpenNote(
