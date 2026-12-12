@@ -53,8 +53,10 @@ struct BlockState: Equatable, Sendable {
 struct Overrides: Equatable, Sendable {
     var ignoredMarkers = Set<[Int]>()
     var noFrontmatter = false
+    /// Lines of a `$$` that opens a display math block that is never closed (plain text, docs/02).
+    var ignoredMath = Set<Int>()
 
-    var isEmpty: Bool { ignoredMarkers.isEmpty && !noFrontmatter }
+    var isEmpty: Bool { ignoredMarkers.isEmpty && !noFrontmatter && ignoredMath.isEmpty }
 }
 
 enum LineKind {
@@ -90,6 +92,8 @@ struct LineScan {
     var insideFence = false
     /// The line is a line of a display math block that was opened on an earlier line.
     var insideMath = false
+    /// The container of an open display math block ended before the block was closed.
+    var mathAborted = false
     /// How many of the containers that were open before this line it continues.
     var matched = 0
     /// 1 or 2 for a `.setextUnderline` line.

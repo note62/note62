@@ -167,9 +167,10 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
 
 @Test func displayMathBlocks() {
     let note = MarkdownDocument("Text\n\n$$\na^2\n\nb\n$$\nafter #tag\n\n$$ x $$\n\n$$\nnever closed\n")
-    #expect(note.mathBlocks.map(\.content) == ["$$\na^2\n\nb\n$$", "$$ x $$", "$$\nnever closed"])
-    #expect(note.mathBlocks.map(\.isClosed) == [true, true, false])
-    #expect(note.mathBlocks.map(\.location.lines) == [2...6, 9...9, 11...12])
+    // A block that is never closed is plain text (docs/02).
+    #expect(note.mathBlocks.map(\.content) == ["$$\na^2\n\nb\n$$", "$$ x $$"])
+    #expect(note.mathBlocks.map(\.isClosed) == [true, true])
+    #expect(note.mathBlocks.map(\.location.lines) == [2...6, 9...9])
     #expect(note.tags.map(\.name) == ["tag"])
     // Inside the block nothing else is recognised.
     #expect(MarkdownDocument("$$\n#tag [[link]] **b**\n$$\n").tags.isEmpty)
@@ -177,10 +178,35 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     // Two `$$` in the first line are inline math, in a quote or a list item the block ends with its container.
     #expect(MarkdownDocument("$$a$$ and $$b$$\n").mathBlocks.isEmpty)
     #expect(texts("$$a$$ and $$b$$\n", .math) == ["$$a$$", "$$b$$"])
-    let quoted = MarkdownDocument("> $$\n> a\n\n#tag\n")
-    #expect(quoted.mathBlocks.map(\.location.lines) == [0...1])
-    #expect(quoted.tags.map(\.name) == ["tag"])
+    // In a quote or a list item a block ends with its container; without a closing `$$` it was never a block.
+    let quoted = MarkdownDocument("> $$\n> a #in\n\n#tag\n")
+    #expect(quoted.mathBlocks.isEmpty)
+    #expect(quoted.tags.map(\.name) == ["in", "tag"])
+    #expect(MarkdownDocument("> $$\n> a\n> $$\n\n#tag\n").mathBlocks.map(\.location.lines) == [0...2])
     checkConsistency("$$\na\n$$\n- $$\n  b\n  $$\n> $$\n> c\n> $$\ntext $$x$$ more\n$$ y $$\n", "math")
+}
+
+@Test func unclosedDisplayMathIsPlainText() {
+    // `$$$` does not open a block, and an unclosed `$$` takes nothing from the rest of the note.
+    let note = MarkdownDocument("$$$ ušetřeno #finance\n- [ ] zaplatit #byt\n[[Rozpočet]]\n")
+    #expect(note.mathBlocks.isEmpty)
+    #expect(note.tags.map(\.name) == ["finance", "byt"])
+    #expect(note.links.count == 1)
+    let open = MarkdownDocument("$$ ušetřeno #finance\n- [ ] zaplatit #byt\n[[Rozpočet]]\n")
+    #expect(open.mathBlocks.isEmpty)
+    #expect(open.tags.map(\.name) == ["finance", "byt"])
+    #expect(open.links.count == 1)
+    // A later `$$` closes the block again, so the rest is math until there.
+    let closed = MarkdownDocument("$$ a\n#in\n$$\n#out\n")
+    #expect(closed.mathBlocks.count == 1)
+    #expect(closed.tags.map(\.name) == ["out"])
+    // Typing the closing `$$` and deleting it again.
+    var tokenizer = MarkdownTokenizer("$$\n#in\ntext #out\n")
+    #expect(texts(tokenizer.text, .tag) == ["#in", "#out"])
+    tokenizer.replace(("$$\n#in\ntext #out\n").utf16.count..<("$$\n#in\ntext #out\n").utf16.count, with: "$$\n#after\n")
+    #expect(texts(tokenizer.text, .tag) == ["#after"])
+    #expect(tokenizer.tokens == MarkdownTokenizer(tokenizer.text).tokens)
+    checkConsistency("$$ a\n- [ ] x #t\n\n> $$ q\n> b\n\n$$$ c\n#end\n", "unclosed math")
 }
 
 // MARK: Raw HTML and autolinks
@@ -235,4 +261,59 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     // An empty item still cannot interrupt a paragraph that it continues.
     #expect(texts("foo\n-\n", .listMarker).isEmpty)
     #expect(texts("> foo\n> *\n", .listMarker).isEmpty)
+}
+
+// MARK: A changed label scans only the lines that look it up
+
+@Test func changingALabelScansOnlyTheLinesThatUseIt() {
+    let filler = String(repeating: "plain text #t\n", count: 300)
+    let text = filler + "\nsee [foo] and [a [b] c][r]\n\n" + filler + "\n[foo]: /u\n[r]: /u\n"
+    var tokenizer = MarkdownTokenizer(text)
+    let user = filler.utf16.count + 1
+    // A new definition of `b`: the outer reference is not a link any more (links do not contain links).
+    let end = tokenizer.utf16Count
+    let before = tokenizer.scannedLines
+    let update = tokenizer.replace(end..<end, with: "\n[b]: /x\n")
+    #expect(update.isComplete)
+    #expect(tokenizer.scannedLines - before < 12, "only the line that uses the label is scanned again")
+    #expect(update.range.contains(user + 3))
+    let expected = MarkdownTokenizer(tokenizer.text)
+    #expect(tokenizer.tokens == expected.tokens)
+    // `[b]` is a link now, so the brackets around it are not one, and `[r]` is a shortcut reference of its own.
+    #expect(texts(tokenizer.text, .linkReference) == ["[foo]", "[b]", "[r]"])
+    // Editing the label of a definition (`[foo]: /u` becomes `[fo2o]: /u`): `[foo]` stops being a link.
+    var edited = MarkdownTokenizer(text + "\n[b]: /x\n")
+    let at = (text.utf16.count - "[foo]: /u\n[r]: /u\n".utf16.count) + 3
+    let beforeEdit = edited.scannedLines
+    _ = edited.replace(at..<(at + 1), with: "o2", budget: 0)
+    var guardCount = 0
+    while edited.needsRecompute, guardCount < 10 {
+        _ = edited.continueRecompute(maxLines: 1)
+        guardCount += 1
+    }
+    #expect(edited.scannedLines - beforeEdit < 12)
+    #expect(edited.tokens == MarkdownTokenizer(edited.text).tokens)
+}
+
+// MARK: Definitions and the syntax of Note62
+
+@Test func aDefinitionLineKeepsTheSyntaxOfNote62() {
+    // A task state in a list item is a task state, not the label of a definition.
+    for marker in ["x", "X", " ", "@", "-"] {
+        let text = "- [\(marker)]: done #tag\n"
+        #expect(texts(text, .linkDefinition).isEmpty, "\(marker)")
+        #expect(texts(text, .tag) == ["#tag"], "\(marker)")
+    }
+    // Another label in a list item and the same label in a quote or outside a list are definitions.
+    #expect(texts("- [y]: /u\n", .linkDefinition) == ["[y]:"])
+    #expect(texts("> [x]: /u\n", .linkDefinition) == ["[x]:"])
+    #expect(texts("[x]: /u\n", .linkDefinition) == ["[x]:"])
+    // A wikilink as the target of a definition is still a wikilink (a back link must not go away).
+    let note = MarkdownDocument("[Zdroj]: [[Kniha]]\n")
+    #expect(note.links.map(\.target) == ["Kniha"])
+    #expect(texts("[Zdroj]: [[Kniha]]\n", .linkDefinition).isEmpty)
+    // `#project` as the destination of a definition is a destination (CommonMark), not a tag.
+    #expect(texts("[x]: #projekt\n", .tag).isEmpty)
+    #expect(texts("[x]: #projekt\n", .linkDefinition) == ["[x]:"])
+    checkConsistency("[Zdroj]: [[Kniha]]\n\n[x]: #projekt\n- [x]: done #t\n- [ ] a\n[y]: /u\n", "definitions")
 }

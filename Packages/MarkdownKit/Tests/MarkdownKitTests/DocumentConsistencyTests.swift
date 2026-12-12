@@ -38,7 +38,8 @@ private func checkAgreement(_ document: MarkdownDocument, _ name: String) {
         switch link.kind {
         case .wikilink: #expect(piece.hasPrefix("[["), "\(name): \(piece)")
         case .embed: #expect(piece.hasPrefix("![["), "\(name): \(piece)")
-        case .markdown: #expect(piece.hasPrefix("[") && !piece.hasPrefix("[["), "\(name): \(piece)")
+        // The text of a link may start with a bracket (`[[a] b](c)`), a wikilink has no `(`.
+        case .markdown: #expect(piece.hasPrefix("[") && (!piece.hasPrefix("[[") || piece.hasSuffix(")")), "\(name): \(piece)")
         case .image: #expect(piece.hasPrefix("!["), "\(name): \(piece)")
         }
     }

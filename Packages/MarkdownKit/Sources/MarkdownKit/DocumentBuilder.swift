@@ -379,7 +379,7 @@ struct DocumentBuilder {
         let s = decoded.scalars
         let open = isImage ? 1 : 0
         guard open < s.count, s[open] == "[",
-            let close = labelEnd(s, open, s.count, CodeSpans(s)), close + 1 < s.count, s[close + 1] == "(",
+            let close = labelEnd(s, open, s.count, CodeSpans(s), LineMemo()), close + 1 < s.count, s[close + 1] == "(",
             let destination = linkDestination(s, close + 1, s.count)
         else { return nil }
         func absolute(_ range: Range<Int>) -> Range<Int> {

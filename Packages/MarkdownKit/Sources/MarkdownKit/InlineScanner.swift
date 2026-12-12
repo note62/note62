@@ -13,11 +13,12 @@ struct InlineScanner {
     let s: Scalars
     let isTask: Bool
     let spans: CodeSpans
+    let memo = LineMemo()
     /// The keys of the link labels that are defined in the note (see `LinkReferences`).
     let references: Set<String>
     /// The keys of the references that this line tried to resolve, for the lines to scan again when a definition
     /// appears or goes away.
-    var candidates: [String] = []
+    var candidates: [String] { memo.queried }
     /// What the line has at all, so the scan for bare links and addresses is skipped when it cannot find one.
     let hasAt: Bool
     let hasColon: Bool
@@ -123,7 +124,7 @@ struct InlineScanner {
     /// What starts with a `<` at `i`: raw HTML (what is inside the tag, `<a href="*">`, is not Markdown) or an
     /// autolink. Returns the index after it.
     private mutating func angleBracket(at i: Int, _ hi: Int, links: Bool) -> Int {
-        if let end = htmlCommentEnd(s, i, hi) ?? htmlTagEnd(s, i, hi) {
+        if let end = htmlCommentEnd(s, i, hi, memo) ?? htmlTagEnd(s, i, hi, memo) {
             protect(i, end)
             return end
         }
@@ -136,7 +137,7 @@ struct InlineScanner {
     /// Inline math at the `$` at `i`; a `${toc}` inside a sentence is text, not a formula (docs/02).
     private mutating func dollar(at i: Int, _ hi: Int) -> Int {
         if hasTocPlaceholder(at: i, hi) { return i + 6 }
-        guard let end = mathEnd(s, i, hi) else { return i + 1 }
+        guard let end = mathEnd(s, i, hi, memo) else { return i + 1 }
         add(.math, i, end)
         protect(i, end)
         return end
@@ -148,14 +149,14 @@ struct InlineScanner {
         guard i + 1 < hi, s[i + 1] == "[" else { return nil }
         if !insideLink, i + 2 < hi, s[i + 2] == "[", let end = wikilink(at: i + 1, bang: i, hi) { return end }
         if let end = markdownLink(at: i + 1, bang: i, hi) { return end }
-        guard let close = labelEnd(s, i + 1, hi, spans) else { return nil }
+        guard let close = labelEnd(s, i + 1, hi, spans, memo) else { return nil }
         return referenceLink(open: i + 1, close: close, bang: i, hi)
     }
 
     /// A link, badge or wikilink starting with the `[` at `i`.
     private mutating func bracket(at i: Int, _ hi: Int) -> Int? {
         if i + 1 < hi, s[i + 1] == "[", let end = wikilink(at: i, bang: nil, hi) { return end }
-        guard let close = labelEnd(s, i, hi, spans) else { return nil }
+        guard let close = labelEnd(s, i, hi, spans, memo) else { return nil }
         if close + 1 < hi, s[close + 1] == "{", let end = badgeEnd(close + 1, hi) {
             add(.badge, i, end)
             add(.badgeAttributes, close + 1, end)
@@ -214,7 +215,7 @@ struct InlineScanner {
 
     /// `[text](url)` or `![alt](url)` with the `[` at `open`.
     private mutating func markdownLink(at open: Int, bang: Int?, _ hi: Int) -> Int? {
-        guard let close = labelEnd(s, open, hi, spans), close + 1 < hi, s[close + 1] == "(",
+        guard let close = labelEnd(s, open, hi, spans, memo), close + 1 < hi, s[close + 1] == "(",
             let destination = linkDestination(s, close + 1, hi)
         else { return nil }
         let start = bang ?? open
@@ -234,7 +235,7 @@ struct InlineScanner {
 
     /// End of `{...}` at `open` when it holds the class `.badge`.
     private func badgeEnd(_ open: Int, _ hi: Int) -> Int? {
-        guard let close = (open..<hi).first(where: { s[$0] == "}" }) else { return nil }
+        guard let close = memo.nextBrace(s, from: open), close < hi else { return nil }
         let words = s[(open + 1)..<close].split(whereSeparator: isSpace)
         return words.contains(where: { $0.elementsEqual(".badge".unicodeScalars) }) ? close + 1 : nil
     }
@@ -467,41 +468,19 @@ private func isHexColor(_ name: ArraySlice<Unicode.Scalar>) -> Bool {
     return hasDigit
 }
 
-/// End (exclusive) of the `]` that closes the `[` at `open`: nested brackets, escapes and code spans are skipped.
-func labelEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ spans: CodeSpans) -> Int? {
-    var depth = 1
-    var i = open + 1
-    while i < hi {
-        if s[i] == "\\" {
-            i += 2
-            continue
-        }
-        if s[i] == "`" {
-            // The whole run is skipped, also when it opens no code span (its tail is not another opener).
-            i = spans.end(s, at: i, hi) ?? i + runLength(s, i, hi)
-            continue
-        }
-        if s[i] == "<", let end = htmlCommentEnd(s, i, hi) ?? autolinkEnd(s, i, hi) ?? htmlTagEnd(s, i, hi) {
-            // An autolink or a raw HTML tag binds tighter than a link: its brackets do not count.
-            i = end
-            continue
-        }
-        if s[i] == "[" {
-            depth += 1
-        } else if s[i] == "]" {
-            depth -= 1
-            if depth == 0 { return i }
-        }
-        i += 1
-    }
-    return nil
+/// End (exclusive) of the `]` that closes the `[` at `open`: nested brackets, escapes, code spans and tags are
+/// skipped. The brackets of the line are paired once (`LineMemo`), so asking for each `[` is not a scan of the line.
+func labelEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ spans: CodeSpans, _ memo: LineMemo) -> Int? {
+    guard let close = memo.closingBracket(s, open, spans), close < hi else { return nil }
+    return close
 }
 
 /// End (exclusive) of inline math `$...$` starting at `open`, or nil. The opening `$` is followed and the
 /// closing one preceded by a non-space, and the closing one is not followed by a digit (so `$5 and $6` is text).
-func mathEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+func mathEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = nil) -> Int? {
     // `$$ x $$` in the text of a paragraph is display math too.
     if open + 3 < hi, s[open + 1] == "$" {
+        guard open < (memo?.displayMathFrom ?? Int.max) else { return nil }
         var k = open + 2
         while k + 1 < hi {
             if s[k] == "\\" {
@@ -512,9 +491,10 @@ func mathEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
                 k += 1
             }
         }
+        if hi == s.count { memo?.displayMathFrom = open }
         return nil
     }
-    guard open + 1 < hi, !isSpace(s[open + 1]), s[open + 1] != "$" else { return nil }
+    guard open + 1 < hi, !isSpace(s[open + 1]), s[open + 1] != "$", open < (memo?.mathFrom ?? Int.max) else { return nil }
     var j = open + 2
     while j < hi {
         if s[j] == "\\" {
@@ -524,6 +504,7 @@ func mathEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
         if s[j] == "$", !isSpace(s[j - 1]), j + 1 >= hi || !isASCIIDigit(s[j + 1]) { return j + 1 }
         j += 1
     }
+    if hi == s.count { memo?.mathFrom = open }
     return nil
 }
 

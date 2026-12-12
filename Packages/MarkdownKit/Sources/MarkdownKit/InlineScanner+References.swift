@@ -20,14 +20,13 @@ extension InlineScanner {
     mutating func referenceLink(open: Int, close: Int, bang: Int?, _ hi: Int) -> Int? {
         if bang == nil, let note = LinkReferences.footnoteEnd(s, open, hi), note == close {
             let key = LinkReferences.footnoteKey(s[(open + 2)..<close])
-            candidates.append(key)
+            memo.queried.append(key)
             guard references.contains(key) else { return nil }
             add(.footnoteReference, open, close + 1)
             protect(open, close + 1)
             return close + 1
         }
         guard let target = referenceTarget(open: open, close: close, hi) else { return nil }
-        candidates.append(target.key)
         // Links cannot contain links: when the text holds one, the outer brackets are plain text.
         guard references.contains(target.key), bang != nil || !containsLink(open + 1, close) else { return nil }
         let start = bang ?? open
@@ -61,6 +60,8 @@ extension InlineScanner {
             key = LinkReferences.key(s[(open + 1)..<close])
         }
         guard let key, !key.isEmpty else { return nil }
+        memo.queried.append(key)
+        if textIsLabel { memo.queried.append(LinkReferences.key(s[(open + 1)..<close])) }
         return ReferenceTarget(key: key, end: end, label: label)
     }
 
@@ -80,7 +81,7 @@ extension InlineScanner {
                     i += 2
                     continue
                 }
-                guard let close = labelEnd(s, i, hi, spans) else {
+                guard let close = labelEnd(s, i, hi, spans, memo) else {
                     i += 1
                     continue
                 }

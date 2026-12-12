@@ -5,19 +5,26 @@ extension TaskItem {
     /// in fenced or indented code blocks or `%% %%` comments. Sets the structure: subtasks (`parentIndex`,
     /// subtask counts) and `attachedText`.
     ///
-    /// Blocks are recognized by a small CommonMark subset (see `DocumentScan`). Not supported: lazy continuation
-    /// lines, setext headings, HTML blocks, multi-line `<!-- -->` and `$$`, and a task that is not the first
-    /// thing in its list item (`- - [ ] a`).
+    /// Blocks are recognized by a small CommonMark subset (see `DocumentScan`), the same as `MarkdownKit` uses for
+    /// the editor (`$$` display math blocks are skipped like code). Not supported: lazy continuation lines, HTML
+    /// blocks, multi-line `<!-- -->`, and a task that is not the first thing in its list item (`- - [ ] a`).
     public static func parseAll(in text: String) -> [TaskItem] {
         let lines = splitLines(text)
         let markers = lines.map { commentMarkers($0.content) }
         // A `%%` that is never closed is plain text (docs/02): ignore the last opener and scan again.
+        // The same holds for a `$$` block that is never closed.
         var ignored = Set<[Int]>()
+        var ignoredMath = Set<Int>()
         while true {
-            var scan = DocumentScan(lines: lines, markers: markers, ignored: ignored)
+            var scan = DocumentScan(lines: lines, markers: markers, ignored: ignored, ignoredMath: ignoredMath)
             scan.run()
-            guard let unclosed = scan.unclosedOpener else { return scan.tasks }
-            ignored.insert(unclosed)
+            if !scan.unclosedMath.isEmpty {
+                ignoredMath.formUnion(scan.unclosedMath)
+            } else if let unclosed = scan.unclosedOpener {
+                ignored.insert(unclosed)
+            } else {
+                return scan.tasks
+            }
         }
     }
 
@@ -119,6 +126,37 @@ private func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Curso
     return result
 }
 
+/// A `$$` at `i` (not followed by another `$`) that opens a display math block: whether the block is closed on the
+/// same line (`$$x$$`), nil when the line is not the start of a block (text after a closing `$$` makes it inline
+/// math). Mirrors `MarkdownKit`.
+private func mathOpening(_ s: Scalars, at i: Int) -> Bool? {
+    guard i + 1 < s.count, s[i] == "$", s[i + 1] == "$" else { return nil }
+    if i + 2 < s.count, s[i + 2] == "$" { return nil }
+    var count = 0
+    var lastStart = 0
+    var j = i + 2
+    while j + 1 < s.count {
+        if s[j] == "$", s[j + 1] == "$" {
+            count += 1
+            lastStart = j
+            j += 2
+        } else {
+            j += 1
+        }
+    }
+    if count == 0 { return false }
+    return count == 1 && s[(lastStart + 2)...].allSatisfy(isSpace) ? true : nil
+}
+
+private func closesMath(_ s: Scalars, from: Int) -> Bool {
+    var j = from
+    while j + 1 < s.count {
+        if s[j] == "$", s[j + 1] == "$" { return true }
+        j += 1
+    }
+    return false
+}
+
 /// Container blocks (blockquote, list item) are kept on a stack, as in CommonMark: every line first has to match
 /// the open containers from the outside in; the unmatched ones end, then new ones may start. Leaf blocks are
 /// fenced code (which ends together with its container), indented code, comments and paragraphs.
@@ -134,8 +172,11 @@ private struct DocumentScan {
     let lines: [SourceLine]
     let markers: [[Int]]
     let ignored: Set<[Int]>
+    let ignoredMath: Set<Int>
     var tasks: [TaskItem] = []
     var unclosedOpener: [Int]?
+    /// Lines of a `$$` that opens a display math block that does not get closed.
+    var unclosedMath = Set<Int>()
 
     private var stack: [Container] = []
     private struct Fence {
@@ -146,18 +187,23 @@ private struct DocumentScan {
     }
 
     private var fence: Fence?
+    /// Number of open containers when a `$$` block started, and its first line.
+    private var mathDepth: Int?
+    private var mathOpener: Int?
     private var inComment = false
     private var opener: [Int]?
     private var previousParagraph = false
 
-    init(lines: [SourceLine], markers: [[Int]], ignored: Set<[Int]>) {
+    init(lines: [SourceLine], markers: [[Int]], ignored: Set<[Int]>, ignoredMath: Set<Int>) {
         self.lines = lines
         self.markers = markers
         self.ignored = ignored
+        self.ignoredMath = ignoredMath
     }
 
     mutating func run() {
         for number in lines.indices { process(number) }
+        if mathDepth != nil, let opener = mathOpener { unclosedMath.insert(opener) }
         unclosedOpener = inComment ? opener : nil
     }
 
@@ -174,6 +220,22 @@ private struct DocumentScan {
                 let next = skipSpaces(s, cursor)
                 if next.column - cursor.column < 4, closesFence(s, from: next.index, (open.char, open.length)) {
                     fence = nil
+                }
+                attach(number)
+                previousParagraph = false
+                return
+            }
+        }
+        // Inside a display math block: it ends with a `$$` or with its container (then it was never closed).
+        if let depth = mathDepth {
+            if matched < depth {
+                mathDepth = nil
+                if let opener = mathOpener { unclosedMath.insert(opener) }
+                mathOpener = nil
+            } else {
+                if closesMath(s, from: cursor.index) {
+                    mathDepth = nil
+                    mathOpener = nil
                 }
                 attach(number)
                 previousParagraph = false
@@ -227,6 +289,15 @@ private struct DocumentScan {
         }
         if indent < 4, let opened = opensFence(s, from: first.index) {
             fence = Fence(char: opened.char, length: opened.length, depth: stack.count)
+            attach(number)
+            previousParagraph = false
+            return
+        }
+        if indent < 4, !ignoredMath.contains(number), let closed = mathOpening(s, at: first.index) {
+            if !closed {
+                mathDepth = stack.count
+                mathOpener = number
+            }
             attach(number)
             previousParagraph = false
             return

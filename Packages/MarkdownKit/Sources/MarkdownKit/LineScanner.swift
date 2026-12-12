@@ -70,6 +70,7 @@ struct LineScanner {
         if let depth = state.mathDepth {
             if matched < depth {
                 state.mathDepth = nil
+                out.mathAborted = true
             } else {
                 mathLine(cursor)
                 return finish()
@@ -250,7 +251,7 @@ struct LineScanner {
             openFence(opened, at: first.index, cursor)
             return
         }
-        if indent < 4, let closed = mathOpening(at: first.index) {
+        if indent < 4, !overrides.ignoredMath.contains(number), let closed = mathOpening(at: first.index) {
             state.table = false
             state.paragraph = false
             out.kind = .math
@@ -309,7 +310,7 @@ struct LineScanner {
             return
         }
         // A link reference definition starts a block (it cannot interrupt a paragraph, a footnote can).
-        if task == nil, items.lists <= 1, let kind = definition(at: first.index, paragraphOpen: state.paragraph) {
+        if task == nil, items.lists <= 1, let kind = definition(at: first.index, paragraphOpen: state.paragraph, startsItem: items.lists == 1) {
             state.table = false
             out.kind = .definition
             if kind == .footnote { state.paragraph = true }

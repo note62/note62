@@ -57,11 +57,17 @@ public struct MarkdownTokenizer: Sendable {
     /// UTF-16 offset of the start of each line.
     private var starts: [Int] = []
     private var overrides = Overrides()
+    /// A display math block was ended by its container without a closing `$$` since the last full pass.
+    private var mathAbortSeen = false
     /// How many lines define each link label (`LinkReferences`), and the labels the lines were scanned with.
     private var labelCounts: [String: Int] = [:]
     private var references = Set<String>()
     /// First line whose stored start state may not match the end of the line before it.
     private var pending: Int?
+    /// Lines (ascending) that look up a link label that was added or removed since they were scanned.
+    private var staleLines: [Int] = []
+    /// How many lines were scanned so far (for the tests that check that an edit scans few of them).
+    private(set) var scannedLines = 0
 
     /// Tokenizes `text`.
     public init(_ text: String) {
@@ -76,7 +82,7 @@ public struct MarkdownTokenizer: Sendable {
     public var utf16Count: Int { units.count }
 
     /// True when the lines from some point on have old tokens and `continueRecompute` is needed.
-    public var needsRecompute: Bool { pending != nil }
+    public var needsRecompute: Bool { hasOpenWork }
 
     /// All tokens of the text, ordered by start, outer before inner.
     public var tokens: [Token] { absoluteTokens(of: lines.indices) }
@@ -139,7 +145,7 @@ public struct MarkdownTokenizer: Sendable {
     @discardableResult
     public mutating func replace(_ range: Range<Int>, with replacement: String, budget: Int? = nil) -> Update {
         // Work that is still open from an earlier `replace` is finished first and reported in this update.
-        let carried = pending != nil ? continueRecompute(maxLines: nil)?.range : nil
+        let carried = hasOpenWork ? continueRecompute(maxLines: nil)?.range : nil
         let lower = min(max(range.lowerBound, 0), units.count)
         let upper = min(max(range.upperBound, lower), units.count)
         let newLength = replacement.utf16.count
@@ -188,30 +194,48 @@ public struct MarkdownTokenizer: Sendable {
         guard !lines.isEmpty else { return Update(range: 0..<0, tokens: [], contextChanged: false, isComplete: true) }
         let from = geometry.isEmpty ? max(first - 1, 0) : first
         let end = process(from: from, regionEnd: first + geometry.count, budget: budget)
-        if labelsChanged { return refreshedAfterLabelChange() }
-        return finishUpdate(from: from, end: end, contextChanged: end > first + geometry.count)
+        return finishUpdate(from: from, end: end, contextChanged: end > first + geometry.count, budget: budget)
     }
 
-    /// Scans on after a `replace` whose `budget` ran out. Returns nil when nothing is pending.
+    /// Scans on after a `replace` whose `budget` ran out (lines whose block context has not settled, and lines that
+    /// look up a link label that was added or removed). Returns nil when nothing is pending.
     @discardableResult
     public mutating func continueRecompute(maxLines: Int?) -> Update? {
-        guard let from = pending else { return nil }
-        let end = process(from: from, regionEnd: from, budget: maxLines)
-        if labelsChanged { return refreshedAfterLabelChange() }
-        return finishUpdate(from: from, end: end, contextChanged: true)
+        if let from = pending {
+            let end = process(from: from, regionEnd: from, budget: maxLines)
+            return finishUpdate(from: from, end: end, contextChanged: true, budget: maxLines)
+        }
+        guard !staleLines.isEmpty, let done = rescanStale(budget: maxLines, near: 0) else { return nil }
+        return Update(
+            range: starts[done.lowerBound]..<(done.upperBound < lines.count ? starts[done.upperBound] : units.count),
+            tokens: absoluteTokens(of: done), contextChanged: true, isComplete: staleLines.isEmpty)
     }
 
-    private mutating func finishUpdate(from: Int, end: Int, contextChanged: Bool) -> Update {
-        // The end of the document decides about an unclosed comment or frontmatter: do the full pass.
-        if pending == nil, let last = lines.last, last.endState.comment || last.endState.frontmatter {
+    private var hasOpenWork: Bool { pending != nil || !staleLines.isEmpty }
+
+    private mutating func finishUpdate(from: Int, end: Int, contextChanged: Bool, budget: Int?) -> Update {
+        // The end of the document decides about an unclosed comment, frontmatter or `$$` block: do the full pass.
+        if pending == nil, let last = lines.last,
+            last.endState.comment || last.endState.frontmatter || last.endState.mathDepth != nil || mathAbortSeen
+        {
             fullPass()
             return Update(range: 0..<units.count, tokens: tokens, contextChanged: true, isComplete: true)
         }
-        let lower = starts[from]
-        let upper = end < lines.count ? starts[end] : units.count
+        settleLabels()
+        var lines = from..<end
+        var complete = pending == nil
+        var changed = contextChanged
+        if !staleLines.isEmpty, let done = rescanStale(budget: budget, near: from) {
+            lines = min(lines.lowerBound, done.lowerBound)..<max(lines.upperBound, done.upperBound)
+            changed = true
+            complete = complete && staleLines.isEmpty
+        } else {
+            complete = complete && staleLines.isEmpty
+        }
+        let lower = starts[lines.lowerBound]
+        let upper = lines.upperBound < self.lines.count ? starts[lines.upperBound] : units.count
         return Update(
-            range: lower..<upper, tokens: absoluteTokens(of: from..<end), contextChanged: contextChanged,
-            isComplete: pending == nil)
+            range: lower..<upper, tokens: absoluteTokens(of: lines), contextChanged: changed, isComplete: complete)
     }
 
     // MARK: Scanning
@@ -241,7 +265,15 @@ public struct MarkdownTokenizer: Sendable {
         return i
     }
 
-    private mutating func scan(line i: Int, from incoming: BlockState) -> (state: BlockState, openComment: Int?) {
+    private struct ScanResult {
+        var state: BlockState
+        var openComment: Int?
+        var insideMath: Bool
+        var mathAborted: Bool
+    }
+
+    private mutating func scan(line i: Int, from incoming: BlockState) -> ScanResult {
+        scannedLines += 1
         let decoded = DecodedLine(units[starts[i]..<(starts[i] + lines[i].contentLength)])
         let nextRange = i + 1 < lines.count ? starts[i + 1]..<(starts[i + 1] + lines[i + 1].contentLength) : nil
         let source = units
@@ -283,7 +315,10 @@ public struct MarkdownTokenizer: Sendable {
         countLabels(removing: lines[i].defined, adding: result.defined)
         lines[i].defined = result.defined
         lines[i].candidates = result.candidates
-        return (scanner.state, result.openComment)
+        if result.mathAborted { mathAbortSeen = true }
+        return ScanResult(
+            state: scanner.state, openComment: result.openComment, insideMath: result.insideMath,
+            mathAborted: result.mathAborted)
     }
 
     /// Scans the whole text. A `%%` or a frontmatter that is open at the end of the text is plain text: scan
@@ -293,11 +328,15 @@ public struct MarkdownTokenizer: Sendable {
         rebuildStarts()
         overrides = Overrides()
         pending = nil
+        staleLines = []
+        mathAbortSeen = false
         labelCounts = [:]
         references = []
         while true {
             var state = BlockState()
             var unclosed: [Int]?
+            var mathOpener: Int?
+            var unclosedMath = Set<Int>()
             for i in lines.indices {
                 let result = scan(line: i, from: state)
                 state = result.state
@@ -306,13 +345,23 @@ public struct MarkdownTokenizer: Sendable {
                 } else if let marker = result.openComment {
                     unclosed = [i, marker]
                 }
+                if result.mathAborted, let opener = mathOpener { unclosedMath.insert(opener) }
+                if result.insideMath {
+                    if state.mathDepth == nil { mathOpener = nil }
+                } else {
+                    mathOpener = state.mathDepth == nil ? nil : i
+                }
             }
-            if state.comment, let marker = unclosed {
+            if state.mathDepth != nil, let opener = mathOpener { unclosedMath.insert(opener) }
+            if !unclosedMath.isEmpty {
+                overrides.ignoredMath.formUnion(unclosedMath)
+            } else if state.comment, let marker = unclosed {
                 overrides.ignoredMarkers.insert(marker)
             } else if state.frontmatter {
                 overrides.noFrontmatter = true
             } else {
                 resolveReferences()
+                mathAbortSeen = false
                 return
             }
         }
@@ -338,12 +387,34 @@ public struct MarkdownTokenizer: Sendable {
         for key in new { labelCounts[key, default: 0] += 1 }
     }
 
-    /// The definitions changed (a label appeared or went away): scan all again.
-    private var labelsChanged: Bool { Set(labelCounts.keys) != references }
+    /// The set of defined labels changed since the lines were scanned: the lines that looked up a label that
+    /// appeared or went away are stale (the others cannot change), see `rescanStale`.
+    private mutating func settleLabels() {
+        let current = Set(labelCounts.keys)
+        guard current != references else { return }
+        let changed = current.symmetricDifference(references)
+        references = current
+        var stale = Set(staleLines)
+        for i in lines.indices where lines[i].candidates.contains(where: changed.contains) { stale.insert(i) }
+        staleLines = stale.sorted()
+    }
 
-    private mutating func refreshedAfterLabelChange() -> Update {
-        fullPass()
-        return Update(range: 0..<units.count, tokens: tokens, contextChanged: true, isComplete: true)
+    /// Scans again at most `budget` of the stale lines, the nearest to `near` first (all without a budget).
+    /// Returns the lines from the first to the last one that was scanned.
+    private mutating func rescanStale(budget: Int?, near: Int) -> Range<Int>? {
+        guard !staleLines.isEmpty else { return nil }
+        var chosen = staleLines
+        if let budget, budget < chosen.count {
+            chosen.sort { abs($0 - near) < abs($1 - near) }
+            chosen = Array(chosen.prefix(max(budget, 1)))
+            let taken = Set(chosen)
+            staleLines.removeAll(where: taken.contains)
+        } else {
+            staleLines = []
+        }
+        for i in chosen { _ = scan(line: i, from: lines[i].startState) }
+        guard let low = chosen.min(), let high = chosen.max() else { return nil }
+        return low..<(high + 1)
     }
 
     // MARK: Geometry

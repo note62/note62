@@ -111,34 +111,43 @@ enum LinkReferences {
 
 /// End (exclusive) of an inline HTML tag (open tag with attributes, closing tag, processing instruction,
 /// declaration, CDATA) starting at `open`, or nil. Comments are `htmlCommentEnd`. A tag stays on one line.
-func htmlTagEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+func htmlTagEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = nil) -> Int? {
     guard open + 2 < hi, s[open] == "<" else { return nil }
     let first = s[open + 1]
     if first == "/" { return closingTagEnd(s, open, hi) }
     if first == "?" {
+        guard open < (memo?.instructionFrom ?? Int.max) else { return nil }
         var j = open + 2
         while j + 1 < hi {
             if s[j] == "?", s[j + 1] == ">" { return j + 2 }
             j += 1
         }
+        if hi == s.count { memo?.instructionFrom = open }
         return nil
     }
-    if first == "!" {
-        let cdata: Scalars = ["[", "C", "D", "A", "T", "A", "["]
-        if open + 2 + cdata.count <= hi, Array(s[(open + 2)..<(open + 2 + cdata.count)]) == cdata {
-            var j = open + 2 + cdata.count
-            while j + 2 < hi {
-                if s[j] == "]", s[j + 1] == "]", s[j + 2] == ">" { return j + 3 }
-                j += 1
-            }
-            return nil
-        }
-        guard s[open + 2].value >= 65, s[open + 2].value <= 90 else { return nil }
-        var j = open + 3
-        while j < hi, s[j] != ">" { j += 1 }
-        return j < hi ? j + 1 : nil
-    }
+    if first == "!" { return declarationEnd(s, open, hi, memo) }
     return openTagEnd(s, open, hi)
+}
+
+/// `<![CDATA[ ... ]]>` or `<!NAME ... >`.
+private func declarationEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo?) -> Int? {
+    let cdata: Scalars = ["[", "C", "D", "A", "T", "A", "["]
+    if open + 2 + cdata.count <= hi, Array(s[(open + 2)..<(open + 2 + cdata.count)]) == cdata {
+        guard open < (memo?.cdataFrom ?? Int.max) else { return nil }
+        var j = open + 2 + cdata.count
+        while j + 2 < hi {
+            if s[j] == "]", s[j + 1] == "]", s[j + 2] == ">" { return j + 3 }
+            j += 1
+        }
+        if hi == s.count { memo?.cdataFrom = open }
+        return nil
+    }
+    guard s[open + 2].value >= 65, s[open + 2].value <= 90, open < (memo?.declarationFrom ?? Int.max) else { return nil }
+    var j = open + 3
+    while j < hi, s[j] != ">" { j += 1 }
+    if j < hi { return j + 1 }
+    if hi == s.count { memo?.declarationFrom = open }
+    return nil
 }
 
 private func isTagNameStart(_ c: Unicode.Scalar) -> Bool { isASCIILetter(c) }

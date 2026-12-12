@@ -15,10 +15,13 @@ extension LineScanner {
         return (s[i] == "=" ? 1 : 2, end)
     }
 
-    /// A `$$` at `i` that opens a display math block: returns whether the block is closed on the same line
-    /// (`$$x$$`), nil when the line is not the start of a block (two `$$` after the first one are inline math).
+    /// A `$$` at `i` (not followed by another `$`) that opens a display math block: returns whether the block is
+    /// closed on the same line (`$$x$$`), nil when the line is not the start of a block (a `$$` that is followed by
+    /// text after the second one is inline math). A block that is never closed is plain text (docs/02), which the
+    /// tokenizer decides in a full pass, see `Overrides.ignoredMath`.
     func mathOpening(at i: Int) -> Bool? {
         guard i + 1 < s.count, s[i] == "$", s[i + 1] == "$" else { return nil }
+        if i + 2 < s.count, s[i + 2] == "$" { return nil }
         var count = 0
         var lastStart = 0
         var j = i + 2
@@ -31,8 +34,8 @@ extension LineScanner {
                 j += 1
             }
         }
-        if count > 1 { return nil }
-        return count == 1 && lastStart == s.count - 2
+        if count == 0 { return false }
+        return count == 1 && s[(lastStart + 2)...].allSatisfy(isSpace) ? true : nil
     }
 
     /// A line inside a display math block.
@@ -54,7 +57,7 @@ extension LineScanner {
     enum DefinitionKind { case link, footnote }
 
     /// Records a definition that fills the line from `i` on (`[label]: /url "title"`, `[^1]: text`).
-    mutating func definition(at i: Int, paragraphOpen: Bool) -> DefinitionKind? {
+    mutating func definition(at i: Int, paragraphOpen: Bool, startsItem: Bool) -> DefinitionKind? {
         if let note = LinkReferences.footnoteDefinition(s, from: i) {
             out.defined = [note.key]
             out.tokens.append(RawToken(kind: .linkDefinition, lo: i, hi: note.end))
@@ -62,7 +65,8 @@ extension LineScanner {
             return .footnote
         }
         // A `%%` in the line may open a comment: leave such a line to the text scanner.
-        guard !paragraphOpen, let link = LinkReferences.definition(s, from: i), commentMarkers(s, CodeSpans(s)).isEmpty
+        guard !paragraphOpen, let link = LinkReferences.definition(s, from: i), !isNote62Syntax(link, startsItem: startsItem),
+            commentMarkers(s, CodeSpans(s)).isEmpty
         else {
             return nil
         }
@@ -74,6 +78,15 @@ extension LineScanner {
         }
         state.paragraph = false
         return .link
+    }
+
+    /// What Note62 reads differently from a definition: `[Source]: [[Note]]` keeps its wikilink (a back link must
+    /// not go away), and in a list item `- [x]: done` is a task state with text and not the label `x` (docs/02).
+    private func isNote62Syntax(_ link: LinkReferences.Definition, startsItem: Bool) -> Bool {
+        let target = link.destination
+        if target.count >= 4, s[target.lowerBound] == "[", s[target.lowerBound + 1] == "[" { return true }
+        guard startsItem, link.label.count == 1 else { return false }
+        return " @xX-".unicodeScalars.contains(s[link.label.lowerBound])
     }
 
     /// The level of the setext heading that the next line underlines, nil when it is not an underline.

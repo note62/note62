@@ -1,0 +1,168 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import IndexKit
+@testable import MarkdownKit
+@testable import TasksKit
+
+/// The editor (MarkdownKit) and the task list (TasksKit) have separate block scanners. They must find the same
+/// tasks in every text, or a task the editor shows would be missing in the list (and the other way round).
+private let fixtures = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures")
+
+/// The 0-based line of each checkbox of the editor.
+private func editorTaskLines(_ text: String) -> [Int] {
+    var lineStarts = [0]
+    let units = Array(text.utf16)
+    var i = 0
+    while i < units.count {
+        if units[i] == 0x0A || units[i] == 0x0D {
+            if units[i] == 0x0D, i + 1 < units.count, units[i + 1] == 0x0A { i += 1 }
+            lineStarts.append(i + 1)
+        }
+        i += 1
+    }
+    return MarkdownTokenizer(text).tokens.compactMap { token in
+        guard case .taskCheckbox = token.kind else { return nil }
+        var low = 0
+        var high = lineStarts.count
+        while low + 1 < high {
+            let mid = (low + high) / 2
+            if lineStarts[mid] <= token.range.lowerBound { low = mid } else { high = mid }
+        }
+        return low
+    }
+}
+
+private func listTaskLines(_ text: String) -> [Int] { TaskItem.parseAll(in: text).map(\.lineNumber) }
+
+private func expectSameTasks(_ text: String, _ name: String) {
+    let editor = editorTaskLines(text)
+    let list = listTaskLines(text)
+    #expect(editor == list, "\(name): editor \(editor), list \(list) in \(text.debugDescription.prefix(200))")
+}
+
+private func sampleNotes() -> [(String, String)] {
+    let root = fixtures.appendingPathComponent("SampleVault")
+    guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return [] }
+    return walker.compactMap { $0 as? URL }.filter { $0.pathExtension == "md" }.sorted { $0.path < $1.path }
+        .compactMap { url in (try? String(contentsOf: url, encoding: .utf8)).map { (url.lastPathComponent, $0) } }
+}
+
+private func specExamples() -> [(String, String)] {
+    ["commonmark-0.31.2-spec.json", "gfm-0.29-extensions.json", "note62-extras.json"].flatMap { file -> [(String, String)] in
+        let url = fixtures.appendingPathComponent("Conformance").appendingPathComponent(file)
+        guard let data = try? Data(contentsOf: url),
+            let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+        else { return [] }
+        return list.compactMap { entry in
+            guard let markdown = entry["markdown"] as? String, let number = entry["example"] as? Int else { return nil }
+            return ("\(file) \(number)", markdown)
+        }
+    }
+}
+
+@Test func sampleVaultNotesHaveTheSameTasksInEditorAndList() {
+    let notes = sampleNotes()
+    #expect(notes.count > 20)
+    for (name, text) in notes { expectSameTasks(text, name) }
+}
+
+@Test func specExamplesHaveTheSameTasksInEditorAndList() {
+    let examples = specExamples()
+    #expect(examples.count == 696)
+    for (name, text) in examples {
+        expectSameTasks(text, name)
+        // A task in front of, after and inside what the example opens (a list, a quote, a block that is still open).
+        expectSameTasks("- [ ] before\n\n" + text, name + " (after a task)")
+        expectSameTasks(text + "\n- [ ] after #t\n", name + " (task after)")
+        expectSameTasks(text + "\n\n- [x] after\n- [ ] more\n", name + " (tasks after a blank line)")
+        expectSameTasks("> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n- [ ] out\n", name + " (quoted)")
+    }
+}
+
+@Test func edgesHaveTheSameTasksInEditorAndList() {
+    let edges = [
+        "$$\n- [ ] inside\n$$\n- [ ] outside\n",
+        "$$ ušetřeno #finance\n- [ ] zaplatit #byt\n[[Rozpočet]]\n",
+        "$$$ ušetřeno #finance\n- [ ] zaplatit #byt\n",
+        "$$\n- [ ] a\n\n- [ ] b\n$$\n- [ ] c\n",
+        "$$ a $$\n- [ ] after one line\n$$ a $$ text\n- [ ] after inline\n",
+        "> $$\n> - [ ] inside\n\n- [ ] after quote\n",
+        "> $$\n> - [ ] inside\n> $$\n- [ ] after\n",
+        "- $$\n  - [ ] inside\n  $$\n- [ ] after\n",
+        "- $$ open\n\n- [ ] after the item\n",
+        "$$\nopen\n\n```\n$$\n- [ ] a\n```\n- [ ] b\n",
+        "```\n$$\n```\n- [ ] a\n$$\nx\n$$\n- [ ] b\n",
+        "%% $$ %%\n- [ ] a\n$$\nx\n$$\n- [ ] b\n",
+        "$$\n%%\n$$\n- [ ] a\n%%\n- [ ] b\n",
+        "Title\n=====\n- [ ] a\n\nTitle\n---\n- [ ] b\n",
+        "- [ ] a\n---\n- [ ] b\n- [ ] c\n===\n",
+        "Text\n- [ ] a\n  ---\n  more\n",
+        "[x]: /url\n- [ ] a\n[y]: /url \"t\"\n- [x]: hotovo\n- [ ]: no\n- [@]: x\n",
+        "[Zdroj]: [[Kniha]]\n- [ ] a #t\n",
+        "[^1]: Note\n\n- [ ] a [^1]\n[^2]: - [ ] b\n",
+        "[a]: /u\n- [ ] [a] and [a][a] and [^x]\n",
+        "- [ ] a\n  [x]: /url\n  - [ ] b\n",
+    ]
+    for (index, text) in edges.enumerated() { expectSameTasks(text, "edge \(index)") }
+}
+
+// MARK: What the index takes from a note with definitions, math and Note62 syntax
+
+struct DefinitionIndexTests {
+    let env: TestVault
+    let index: VaultIndex
+    let indexer: VaultIndexer
+
+    init() throws {
+        env = try TestVault()
+        index = try env.openIndex()
+        indexer = VaultIndexer(vault: env.vault, index: index)
+    }
+
+    private func write(_ path: String, _ text: String) async throws {
+        try env.write(path, text)
+        try await indexer.apply([.changed(path)])
+    }
+
+    @Test func aDefinitionDoesNotTakeLinksTagsAndTasksOfTheNote() async throws {
+        try await write("kniha.md", "# Kniha\n")
+        try await write(
+            "a.md",
+            """
+            # Poznámka
+
+            [Zdroj]: [[kniha]]
+
+            [x]: #projekt
+            - [x]: hotovo #hotovo
+            - [ ] úkol #byt
+            $$$ ušetřeno #finance
+            - [ ] druhý úkol
+            [[kniha]]
+            """)
+        let note = try #require(await index.note(atPath: "a.md"))
+        let target = try #require(await index.note(atPath: "kniha.md"))
+        // The wikilink in the target of a definition stays a link (a back link must not go away).
+        let backlinks = try await index.backlinks(to: target.id)
+        #expect(backlinks.count == 2)
+        // `[x]: #projekt` is a definition with the destination `#projekt` (CommonMark), not a tag.
+        let tags = try await index.tags().map(\.tag).sorted()
+        #expect(tags == ["byt", "finance", "hotovo"])
+        let tasks = try await index.tasks(inNote: note.id)
+        #expect(tasks.count == 2)
+    }
+
+    @Test func anUnclosedMathLineKeepsTheEditorAndTheIndexTogether() async throws {
+        let text = "$$ ušetřeno #finance\n- [ ] zaplatit #byt\n[[Rozpočet]]\n"
+        try await write("b.md", text)
+        let note = try #require(await index.note(atPath: "b.md"))
+        #expect(try await index.tags().map(\.tag).sorted() == ["byt", "finance"])
+        #expect(try await index.links(fromNote: note.id).count == 1)
+        #expect(try await index.tasks(inNote: note.id).count == 1)
+        expectSameTasks(text, "unclosed")
+    }
+}
