@@ -153,9 +153,16 @@ public final class PreviewHost: PreviewControllerDelegate {
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).
         environment.viewBlocks = hasContent ? controller.environment.viewBlocks : [:]
-        return PreviewExporter(
+        let exporter = PreviewExporter(
             vaultRoot: session.vault.rootURL, environment: environment, theme: PreviewTheme(css: css),
             colorScheme: theme.appearance == .dark ? .dark : .light)
+        // The same authorized loading as in the window: a protected image is exported only while the preview may
+        // show it (an unlocked session), a locked one gives the placeholder (PDF, print) or nothing (HTML).
+        exporter.controller.protectedResourceLoader = { [weak session] path in
+            guard let session else { return .failed }
+            return await session.previewResource(forProtectedAttachment: path)
+        }
+        return exporter
     }
 
     /// The variables of the theme (colors, fonts, options) for the page.

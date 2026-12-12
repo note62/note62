@@ -56,15 +56,7 @@ extension SyncEngine {
             seen = LockJournalAcks.processed(in: data, device: lock.deviceID)
         }
         var processed = Set<String>()
-        for record in records where record.device == lock.deviceID {
-            // A lock this device started: its readable file is gone here, and a version the other devices changed
-            // meanwhile must not come back readable next to the encrypted file.
-            guard record.kind == .transition, record.direction == .lock else { continue }
-            for item in record.items where item.mode == .inPlace {
-                guard !cancelled.contains(Self.cancelKey(record.id, item.from)) else { continue }
-                try await applyOwnLock(item, support: lock)
-            }
-        }
+        try await applyOwnLocks(in: records, cancelled: cancelled, support: lock)
         for record in records where record.device != lock.deviceID {
             // Applied once: a record this device has acknowledged is not looked at again.
             guard !seen.contains(record.id) else { continue }
@@ -99,6 +91,20 @@ extension SyncEngine {
             for item in cancel.items { result.insert(cancelKey(cancel.cancels, item.from)) }
         }
         return result
+    }
+
+    /// The locks this device started: its readable file is gone here, and a version the other devices changed
+    /// meanwhile must not come back readable next to the encrypted file.
+    private func applyOwnLocks(
+        in records: [LockJournalRecord], cancelled: Set<String>, support: SyncLockSupport
+    ) async throws {
+        for record in records where record.device == support.deviceID {
+            guard record.kind == .transition, record.direction == .lock else { continue }
+            for item in record.items where item.mode == .inPlace {
+                guard !cancelled.contains(Self.cancelKey(record.id, item.from)) else { continue }
+                try await applyOwnLock(item, support: support)
+            }
+        }
     }
 
     /// The newest in-place unlock per encrypted path (`X.n62lock`), not withdrawn: `(time, id)` of its record.

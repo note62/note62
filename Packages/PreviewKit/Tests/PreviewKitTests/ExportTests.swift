@@ -106,6 +106,31 @@ import PDFKit
         #expect(!html.contains("@font-face"))
     }
 
+    @Test func htmlHasAProtectedImageOnlyWhileTheHostDecryptsIt() async throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("note62-export-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: vault) }
+        try FileManager.default.createDirectory(
+            at: vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+        try Data("ciphertext".utf8).write(to: vault.appendingPathComponent("attachments/pic.png.n62lock"))
+        let text = "![](attachments/pic.png)\n"
+        let png = PageHarness.png
+        let encoded = png.base64EncodedString()
+
+        let unlocked = exporter(vault: vault)
+        unlocked.controller.protectedResourceLoader = { _ in .data(png) }
+        try await unlocked.load(text: text, notePath: "N.md")
+        let shown = try await unlocked.html(title: "t")
+        #expect(shown.contains("data:image/png;base64," + encoded))
+
+        // A locked session gives no content: nothing is inlined.
+        let locked = exporter(vault: vault)
+        locked.controller.protectedResourceLoader = { _ in .locked }
+        try await locked.load(text: text, notePath: "N.md")
+        let hidden = try await locked.html(title: "t")
+        #expect(!hidden.contains(encoded))
+        #expect(!hidden.contains("data:image/png"))
+    }
+
     @Test func htmlHasAViewBlockAsStaticTextOrAPlaceholder() async throws {
         let body = "type: table"
         let table = PreviewViewBlock.Table(

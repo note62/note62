@@ -73,10 +73,12 @@ public final class PreviewExporter {
             throw PreviewExportError.noContent
         }
         let css = Self.stylesheet(root: controller.schemeHandler.appRoot, usesMath: content.contains("class=\"katex"))
+        let protectedFiles = await protectedImages(in: content)
         let parts = PageParts(
             title: title,
             content: Self.withoutVaultLinks(
-                Self.withoutViewButtons(Self.inlineImages(in: content, vaultRoot: controller.vaultRoot))),
+                Self.withoutViewButtons(
+                    Self.inlineImages(in: content, vaultRoot: controller.vaultRoot, protectedFiles: protectedFiles))),
             css: css, rootStyle: page["style"] as? String ?? "", theme: page["theme"] as? String ?? "",
             language: page["lang"] as? String ?? "")
         return Self.standalone(parts)
@@ -168,7 +170,11 @@ public final class PreviewExporter {
 
     /// Images of the vault (`note62://vault/…`) become `data:` URIs. Only files the preview itself would serve
     /// are read (nothing outside the vault, nothing hidden); an image that cannot be read keeps its address.
-    nonisolated static func inlineImages(in html: String, vaultRoot: URL?, limit: Int = 25_000_000) -> String {
+    /// `protectedFiles` holds what the host decrypted for the protected attachments of the page (by address).
+    nonisolated static func inlineImages(
+        in html: String, vaultRoot: URL?, limit: Int = 25_000_000,
+        protectedFiles: [String: (bytes: Data, mime: String)] = [:]
+    ) -> String {
         guard let vaultRoot,
             let pattern = try? NSRegularExpression(pattern: #"(\ssrc=)"(note62://vault/[^"]*)""#)
         else { return html }
@@ -182,13 +188,36 @@ public final class PreviewExporter {
             else { continue }
             let text = String(result[address]).replacingOccurrences(of: "&amp;", with: "&")
             var uri = cache[text]
-            if uri == nil, let data = vaultFile(text, root: vaultRoot), total + data.bytes.count <= limit {
+            let file = uri == nil ? vaultFile(text, root: vaultRoot) ?? protectedFiles[text] : nil
+            if let data = file, total + data.bytes.count <= limit {
                 total += data.bytes.count
                 uri = "data:\(data.mime);base64,\(data.bytes.base64EncodedString())"
                 cache[text] = uri
             }
             guard let uri else { continue }
             result.replaceSubrange(whole, with: "\(result[attribute])\"\(uri)\"")
+        }
+        return result
+    }
+
+    /// The protected attachments (`photo.jpg` stored as `photo.jpg.n62lock`) the page shows, decrypted by the host in
+    /// memory: only what the preview itself may show (a locked session gives nothing, and the address stays).
+    private func protectedImages(in html: String) async -> [String: (bytes: Data, mime: String)] {
+        guard let vaultRoot = controller.vaultRoot, let loader = controller.protectedResourceLoader,
+            let pattern = try? NSRegularExpression(pattern: #"\ssrc="(note62://vault/[^"]*)""#)
+        else { return [:] }
+        var result: [String: (bytes: Data, mime: String)] = [:]
+        let appRoot = controller.schemeHandler.appRoot
+        for match in pattern.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+            guard let range = Range(match.range(at: 1), in: html) else { continue }
+            let address = String(html[range]).replacingOccurrences(of: "&amp;", with: "&")
+            guard result[address] == nil, let url = URL(string: address),
+                case .protected(let path) = PreviewSchemeHandler.resolve(
+                    url: url, appRoot: appRoot, vaultRoot: vaultRoot),
+                case .data(let bytes) = await loader(path)
+            else { continue }
+            let plain = String(path.dropLast(protectedAttachmentSuffix.count))
+            result[address] = (bytes, PreviewSchemeHandler.mimeType(for: URL(fileURLWithPath: "/" + plain)))
         }
         return result
     }

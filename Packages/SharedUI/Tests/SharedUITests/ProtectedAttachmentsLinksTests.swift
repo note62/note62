@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 @_spi(Testing) import LockKit
 import Testing
@@ -218,5 +219,43 @@ extension ProtectedAttachmentsTests {
             vault: vault, tree: tree, note: "Ref.md", renames: ["attachments/pic.png": "pic-2.png"])
         #expect(done)
         #expect(try folder.readText("Ref.md").contains("attachments/pic-2.png"))
+    }
+
+    // MARK: - Completion of `![[`
+
+    @Test func embedCompletionOffersTheNameAProtectedAttachmentIsLinkedBy() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        try await session.lockNote("Secret.md")
+        #expect(folder.exists("attachments/pic.png.n62lock"))
+        let context = LinkCompletionContext(
+            stage: .note, isEmbed: true, query: "pic", range: NSRange(location: 0, length: 3), trailing: .closing)
+        let found = session.linkSuggestions(for: context, from: "Other.md").filter { $0.kind == .attachment }
+        #expect(found.map(\.insertText) == ["pic.png"])
+        #expect(found.first?.title == "pic.png")
+        let target = NoteLinkIndex(root: session.root).resolveAttachment(linkTarget: "pic.png", from: "Other.md")
+        #expect(target?.path == "attachments/pic.png.n62lock")
+    }
+
+    // MARK: - Export
+
+    @Test func theExporterOpensProtectedImagesOnlyWhileTheVaultIsUnlocked() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")
+        let host = PreviewHost()
+        host.attach(session)
+        let theme = ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:])
+        let exporter = try #require(host.makeExporter(session: session, note: "Other.md", theme: theme))
+        let loader = try #require(exporter.controller.protectedResourceLoader)
+        guard case .data = await loader("attachments/pic.png.n62lock") else {
+            Issue.record("the unlocked session gives the image")
+            return
+        }
+        #expect(session.locks.lock())
+        #expect(await loader("attachments/pic.png.n62lock") == .locked)
     }
 }
