@@ -72,7 +72,7 @@ public enum LoginShellPath {
     /// The directories of `fallbackDirectories` and `~/.local/bin` as a PATH: where agents are looked for until (or
     /// unless) the login shell tells the real PATH.
     public static var fallbackSearchPath: String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let home = NSHomeDirectory()  // `homeDirectoryForCurrentUser` is not on iOS
         return (fallbackDirectories + ["\(home)/.local/bin"]).joined(separator: ":")
     }
 }
