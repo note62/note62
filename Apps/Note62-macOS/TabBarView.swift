@@ -18,7 +18,7 @@ struct TabBarView: View {
                 let isActive = tab.id == session.activeTabID
                 let nextIsActive = index + 1 < session.tabs.count && session.tabs[index + 1].id == session.activeTabID
                 TabItemView(
-                    tab: tab, isActive: isActive,
+                    tab: tab, session: session, isActive: isActive,
                     // A thin line separates the tabs that are not active; none touches the active one.
                     showsSeparator: !isActive && !nextIsActive && index + 1 < session.tabs.count,
                     activate: { session.activateTab(tab.id) },
@@ -94,9 +94,9 @@ struct TabBarView: View {
                     session.activateTab(tab.id)
                 } label: {
                     if tab.id == session.activeTabID {
-                        Label(TabItemView.title(of: tab, limit: 40), systemImage: "checkmark")
+                        Label(TabItemView.title(of: tab, session: session, limit: 40), systemImage: "checkmark")
                     } else {
-                        Text(TabItemView.title(of: tab, limit: 40))
+                        Text(TabItemView.title(of: tab, session: session, limit: 40))
                     }
                 }
             }
@@ -115,6 +115,7 @@ struct TabBarView: View {
 
 private struct TabItemView: View {
     let tab: NoteTab
+    let session: VaultSession
     let isActive: Bool
     let showsSeparator: Bool
     let activate: () -> Void
@@ -128,16 +129,19 @@ private struct TabItemView: View {
     private var viewSymbol: String? {
         switch tab.view {
         case .tasks(let kind): TaskViewTitle.symbol(kind)
-        case .saved, .draft: "tablecells"
+        case .saved: "tablecells"
+        case .draft(let id)?: session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? "tablecells"
         case nil: nil
         }
     }
 
-    static func title(of tab: NoteTab, limit: Int = 24) -> String {
+    static func title(of tab: NoteTab, session: VaultSession, limit: Int = 24) -> String {
         switch tab.view {
         case .tasks(let kind): return shortened(TaskViewTitle.string(kind), limit: limit)
         case .saved(let name): return shortened(name, limit: limit)
-        case .draft: return shortened(String(localized: "New View"), limit: limit)
+        case .draft(let id):
+            return shortened(
+                session.draftModel(id).map { ViewText.title(of: $0) } ?? String(localized: "New View"), limit: limit)
         case nil: break
         }
         guard let path = tab.path else { return String(localized: "New Tab") }
@@ -160,7 +164,7 @@ private struct TabItemView: View {
             if let viewSymbol {
                 Image(systemName: viewSymbol).font(.system(size: 11, weight: .regular)).accessibilityHidden(true)
             }
-            Text(Self.title(of: tab, limit: 200))
+            Text(Self.title(of: tab, session: session, limit: 200))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -117,6 +117,23 @@ extension VaultSession {
         openInTab(.saved(name.precomposedStringWithCanonicalMapping))
     }
 
+    /// The model of a view that is open in a tab and was not saved (the board and the calendar of the ribbon).
+    public func draftModel(_ id: UUID) -> ViewPanelModel? { draftViews[id] }
+
+    /// Shows the board or the calendar of tasks of the ribbon: the one that is already open in a tab is shown
+    /// again, otherwise a new one is made (the views are not saved, docs/09).
+    public func openFixedView(_ kind: NewViewKind) {
+        if let tab = tabs.first(where: {
+            if case .draft(let id)? = $0.view { return fixedViewDrafts[id] == kind && draftViews[id] != nil }
+            return false
+        }) {
+            activateTab(tab.id)
+            return
+        }
+        openNewView(kind)
+        if case .draft(let id)? = activeTab?.view { fixedViewDrafts[id] = kind }
+    }
+
     /// Shows a new view made from `kind`.
     public func openNewView(_ kind: NewViewKind) {
         openNewView(definition: kind.template)

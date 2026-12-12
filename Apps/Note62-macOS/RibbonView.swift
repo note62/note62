@@ -6,7 +6,6 @@ import SwiftUI
 enum SidebarSection: String, CaseIterable, Identifiable {
     case files
     case tasks
-    case views
     case tags
 
     var id: String { rawValue }
@@ -15,7 +14,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: "folder"
         case .tasks: "checklist"
-        case .views: "rectangle.split.3x1"
         case .tags: "tag"
         }
     }
@@ -24,7 +22,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: "Files"
         case .tasks: "Tasks"
-        case .views: "Views"
         case .tags: "Tags"
         }
     }
@@ -52,8 +49,13 @@ struct RibbonView: View {
                     overlay = .search
                 }
                 sectionButton(.tasks, help: "Tasks")
-                sectionButton(.views, help: "Views")
-                RibbonButton(symbol: "calendar", label: "Daily Note", help: "Open today’s daily note (⌘D)") {
+                RibbonButton(symbol: "rectangle.split.3x1", label: "Kanban", help: "Kanban board of tasks") {
+                    session.openFixedView(.taskBoard)
+                }
+                RibbonButton(symbol: "calendar", label: "Calendar", help: "Calendar of tasks") {
+                    session.openFixedView(.calendar)
+                }
+                RibbonButton(symbol: "sun.max", label: "Daily Note", help: "Open today’s daily note (⌘D)") {
                     Task { await session.openDailyNote() }
                 }
                 sectionButton(.tags, help: "Tags")
