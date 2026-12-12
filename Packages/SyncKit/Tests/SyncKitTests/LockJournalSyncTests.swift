@@ -113,6 +113,13 @@ import VaultKit
         #expect(report.conflicts.count == 1)
         let copy = try #require(report.conflicts.first?.copyPath)
         #expect(copy.hasSuffix(".md.n62lock"))
+        // It is in the persistent conflict list too (the badge and the window read it), with encrypted versions only.
+        let open = try await mac.engine.conflicts()
+        #expect(open.count == 1 && open.first?.path == copy && open.first?.copyPath == "Secret.md.n62lock")
+        let conflictID = try #require(open.first).id
+        let detail = try await mac.engine.detail(of: conflictID)
+        let cipherEdit = Data("ENC:".utf8) + Data(Data("edited on the Mac\n".utf8).reversed())
+        #expect(detail.local == cipherEdit && detail.remote == cipher)
         #expect(await mac.local.text(copy) == "ENC:" + String("edited on the Mac\n".reversed()))
         // Nothing readable reached the server.
         for path in await server.paths() { #expect(await server.text(path)?.contains("edited on the Mac") != true) }

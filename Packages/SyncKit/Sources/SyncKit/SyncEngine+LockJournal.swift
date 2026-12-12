@@ -152,7 +152,7 @@ extension SyncEngine {
             return false
         }
         if hash == base.hash { return try await eraseWithBackup(from, hash: hash, support: support) }
-        return try await keepEditedCopy(of: from, locked: to, hash: hash, support: support)
+        return try await keepEditedCopy(of: from, locked: (to, encryptedFile), hash: hash, support: support)
     }
 
     /// The readable file waits (while the record is young) and the record stays unacknowledged.
@@ -191,8 +191,9 @@ extension SyncEngine {
     /// `from` was edited here after it was locked on the other device: the edit is kept, encrypted, as a conflict
     /// copy next to the locked note. It is never uploaded readable.
     private func keepEditedCopy(
-        of from: String, locked to: String, hash: String, support: SyncLockSupport
+        of from: String, locked: (path: String, data: Data), hash: String, support: SyncLockSupport
     ) async throws -> Bool {
+        let to = locked.path
         guard let data = try? await local.read(localName(from)) else {
             holdLocalFile(from)
             return false
@@ -214,11 +215,28 @@ extension SyncEngine {
             finishLocalFile(from)
             localInfos[copy] = try await local.stat(copy)
             order.append(copy)
+            try await registerConflict(edit: (copy, encrypted), locked: locked)
             report.conflicts.append(.init(path: to, copyPath: copy))
             return true
         }
         holdLocalFile(from)
         return false
+    }
+
+    /// The encrypted copy of the edit and the locked note of the other device go to the conflict list, like any
+    /// other conflict (the badge and the conflict window show it). Both versions are encrypted: nothing readable
+    /// is stored. The copy is the local version (the edit), the locked note the remote one.
+    private func registerConflict(
+        edit: (path: String, data: Data), locked: (path: String, data: Data)
+    ) async throws {
+        let editHash = ContentHash.sha256Hex(edit.data)
+        let lockedHash = ContentHash.sha256Hex(locked.data)
+        try await storage.saveBaseContent(edit.data, hash: editHash)
+        try await storage.saveBaseContent(locked.data, hash: lockedHash)
+        state.conflicts.append(
+            SyncConflict(
+                id: UUID().uuidString.lowercased(), path: edit.path, copyPath: locked.path, baseHash: nil,
+                localHash: editHash, remoteHash: lockedHash, createdAt: clock(), device: options.deviceName))
     }
 
     /// The readable file stays as it is this run: it is neither uploaded nor deleted.
