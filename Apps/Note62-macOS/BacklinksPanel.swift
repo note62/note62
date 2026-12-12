@@ -22,8 +22,8 @@ struct BacklinksPanel: View {
                 }
             }
             Group {
-                if notePath == nil {
-                    PanelEmpty(symbol: "doc.text", title: "No note selected", text: "Pick a note in the sidebar.")
+                if notePath == nil || session.showsNonNote {
+                    PanelNoNote(session: session)
                 } else if session.indexState == .building && !loaded {
                     ProgressView("Indexing…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if session.index == nil {

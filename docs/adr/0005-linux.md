@@ -31,8 +31,8 @@ Měření běželo ve workflow `.github/workflows/linux-prototype.yml` (běhy 48
 - **Tokenizer `unicode61 remove_diacritics 2` funguje**: dotazy `ukol`, `úkol` i `ÚKOL` vrátí stejných 20 výsledků (limit), snippet zvýrazní „úkolu“.
 - **Hummingbird** na Linuxu bez problémů, endpoint odpovídá.
 - **inotify**: nově vytvořená poznámka je do ~2 s dohledatelná (test čekal 2 s, skutečná prodleva je jistě kratší, neměřeno přesněji), po smazání souboru z výsledků zmizí.
-- **Paměť**: vault s 10 000 poznámkami se do cíle 100 MB RAM z [13 – Headless](../13-headless.md) vejde s velkou rezervou (do 55 MB včetně HTTP serveru). Platí pro tento zjednodušený index (bez `links`, `tags`, `tasks`) a pro soubory, které se čtou celé; plný `IndexKit` bude paměťově o něco náročnější (neověřeno). Ověření na Raspberry Pi stále chybí.
-- **Čas**: „do pár sekund“ z [01 – Architektura](../01-architektura.md) vychází (2–5 s). Hodnoty z arm64 runneru Actions (sdílený virtualizovaný stroj, studená cache disku) je třeba brát orientačně; není to Raspberry Pi. Čas mezi dvěma běhy kolísal (x86_64 2,3 vs. 5,5 s), takže rozdíl arm64 vs. x86_64 nelze z těchto měření vyvozovat (sdílené runnery, málo běhů).
+- **Paměť**: vault s 10 000 poznámkami se do cíle 100 MB RAM z [13 – Headless](../13-headless.md) vejde s velkou rezervou (do 55 MB včetně HTTP serveru). Platí pro tento zjednodušený index (bez `links`, `tags`, `tasks`) a pro soubory, které se čtou celé; plný `IndexKit` bude paměťově o něco náročnější (neověřeno). Měření v kontejneru v CI je popsané v [13 – Headless](../13-headless.md).
+- **Čas**: „do pár sekund“ z [01 – Architektura](../01-architektura.md) vychází (2–5 s). Hodnoty z arm64 runneru Actions (sdílený virtualizovaný stroj, studená cache disku) je třeba brát orientačně. Čas mezi dvěma běhy kolísal (x86_64 2,3 vs. 5,5 s), takže rozdíl arm64 vs. x86_64 nelze z těchto měření vyvozovat (sdílené runnery, málo běhů).
 - **Velikost image**: neměřeno (lokální build neproběhl). Odhad pro runtime image `ubuntu:24.04` + `libsqlite3-0` + binárka se statickými Swift knihovnami: desítky MB (neověřeno).
 
 ## Problémy
@@ -52,7 +52,7 @@ Měření běželo ve workflow `.github/workflows/linux-prototype.yml` (běhy 48
 4. **Balíčky jádra bez Apple-only závislostí**: `VaultKit`, `MarkdownKit`, `IndexKit`, `TasksKit` a `SyncKit` nesmí importovat `AppKit`, `UIKit`, `os` (`os.Logger`), `CryptoKit` apod. bez `#if canImport`. Neověřeno pro balíčky, které ještě nevznikly; v CI přidat Linux build jejich testů (`swift test` v kontejneru `swift:6.x`).
 5. **Logování** přes `swift-log` nebo vlastní tenký protokol místo přímého `os.Logger` v sdílených balíčcích (v architektuře je `os.Logger` s podsystémy; na Linuxu neexistuje).
 6. **Distribuce**: statické linkování Swift stdlib (`--static-swift-stdlib`) a runtime image jen s `libsqlite3-0`; alternativně přibalit vlastní SQLite (GRDB umí buildovat s vlastním SQLite), aby chování FTS5 nezáviselo na distribuci. **Rozhodnuto vlastníkem:** přibalí se vlastní SQLite ([11](../11-distribuce.md), [13](../13-headless.md)).
-7. **Dál ověřit**: Raspberry Pi (RAM, doba indexace na SD/NVMe), velikost image a build `Containerfile` mimo slabou VM, plný `IndexKit` (`links`, `tags`, `tasks`), souběh indexace a dotazů, `max_user_watches`.
+7. **Dál ověřit**: paměť a doba indexace v kontejneru (workflow `note62d measure`), velikost image a build `Containerfile` mimo slabou VM, plný `IndexKit` (`links`, `tags`, `tasks`), souběh indexace a dotazů, `max_user_watches`.
 
 ## Dodatek: opravy po revizi
 
