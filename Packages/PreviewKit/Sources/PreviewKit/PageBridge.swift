@@ -38,6 +38,16 @@ final class PageBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         return allowed ? .allow : .cancel
     }
 
+    func webView(
+        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error
+    ) {
+        controller?.pageLoadFailed(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        controller?.pageLoadFailed(error)
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         controller?.pageProcessTerminated()
     }

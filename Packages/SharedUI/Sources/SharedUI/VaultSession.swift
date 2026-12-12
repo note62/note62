@@ -283,7 +283,7 @@ public final class VaultSession {
         let watcher = vault.makeWatcher(backend: backend)
         do {
             // Off the main actor: a polling watcher takes its first snapshot of the whole vault while it starts.
-            stream = try await Task.detached { try watcher.startStream() }.value
+            stream = try await OffMain.job { try watcher.startStream() }.value
             self.watcher = watcher
         } catch {
             watcherFailed = true
