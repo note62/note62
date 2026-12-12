@@ -60,9 +60,12 @@ public struct NoteWorkspace: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
-            .onChange(of: split, initial: true) { setScrollSync(split) }
+            .onChange(of: split, initial: true) {
+                host.editorScrollListenerDidChange = { [self] in installEditorScroll(sync: split) }
+                setScrollSync(split)
+            }
         }
-        .onDisappear { setScrollSync(false) }
+        .onDisappear { stopScrollSync() }
         .onAppear { refreshPreview() }
         .onChange(of: mode) {
             #if canImport(UIKit)
@@ -100,17 +103,36 @@ public struct NoteWorkspace: View {
     /// same text is next to each other); the editor does not report the scroll it was told to make, and the
     /// preview does not either, so the two do not chase each other.
     private func setScrollSync(_ on: Bool) {
+        let editor = note.editor
+        let controller = host.controller
+        installEditorScroll(sync: on)
         guard on else {
-            note.editor.onScroll = nil
             host.onScrollLine = nil
             return
         }
-        let controller = host.controller
-        let editor = note.editor
-        editor.onScroll = { line in controller.scroll(toLine: line) }
         host.onScrollLine = { line in editor.scroll(toTopLine: line) }
         // The preview starts where the editor is: it is scrolled with its next render, before it is shown.
         controller.scrollWithNextRender(toLine: editor.topLine())
+    }
+
+    /// The editor reports its scroll (it works out the top line each time, so only when it is needed): side by side
+    /// the preview follows it, and the outline listens through `PreviewHost.onEditorScroll`.
+    private func installEditorScroll(sync: Bool) {
+        let controller = host.controller
+        guard sync || host.onEditorScroll != nil else {
+            note.editor.onScroll = nil
+            return
+        }
+        note.editor.onScroll = { [weak host] line in
+            if sync { controller.scroll(toLine: line) }
+            host?.onEditorScroll?(line)
+        }
+    }
+
+    private func stopScrollSync() {
+        host.editorScrollListenerDidChange = nil
+        note.editor.onScroll = nil
+        host.onScrollLine = nil
     }
 
     private func refreshPreview() {

@@ -87,7 +87,10 @@ struct MainWindowView: View {
                     .frame(width: clampedAgentWidth)
                 }
             }
-            WindowStatusBar(session: session, model: model)
+            WindowStatusBar(session: session, model: model, agent: agent) { card in
+                inspectorTab = card
+                agentPanelVisible = true
+            }
         }
         .background { WindowChrome(isFullScreen: $isFullScreen).allowsHitTesting(false) }
         .background(chrome.background)

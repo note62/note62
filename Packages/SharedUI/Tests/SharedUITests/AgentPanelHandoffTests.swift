@@ -120,6 +120,22 @@ extension AgentPanelACPTests {
         #expect(setup.panel.entries.last?.kind == .notice(.foldersChanged))
     }
 
+    @Test func theActivityOfTheAgentPutsTheWaitingForTheUserBeforeTheRunning() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        #expect(setup.panel.activity == .idle)
+        setup.panel.isRunning = true
+        #expect(setup.panel.activity == .running)
+        let card = AgentPermissionCard(
+            id: UUID(), title: "Run", kind: .execute, options: [], state: .pending)
+        setup.panel.append(.permission(card))
+        #expect(setup.panel.activity == .waitingForApproval)
+        setup.panel.isRunning = false
+        #expect(setup.panel.activity == .waitingForApproval)
+        setup.panel.selectBackend(.api)
+        #expect(setup.panel.activity == .idle)
+    }
+
     @Test func aPendingQuestionOfTheOldAgentIsCancelledWhenTheAgentIsSwitched() async throws {
         let setup = try await setup([])
         defer { finish(setup) }
