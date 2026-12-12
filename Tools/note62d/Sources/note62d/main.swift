@@ -12,11 +12,13 @@ import Glibc
 
 let usage = """
     Usage: note62d [--config <file>]
+           note62d --check-sqlite
            note62d history <path> [--vault <name>] [--config <file>]
            note62d restore <path> [--version <id>] [--vault <name>] [--config <file>]
 
       --config <file>   the configuration file (default: $NOTE62D_CONFIG, else ./note62d.toml when it exists)
       --version         print the version
+      --check-sqlite    print the SQLite in use and check it (FTS5, tokenizer, version); exit code 2 when it fails
       --help            this text
 
     history lists the saved versions of a note (what the writes of agents replaced), newest first; restore puts
@@ -42,6 +44,7 @@ var command: String?
 var commandPath: String?
 var vaultName: String?
 var versionID: String?
+var checkSQLite = false
 while let argument = arguments.popFirst() {
     switch argument {
     case "history", "restore":
@@ -63,11 +66,23 @@ while let argument = arguments.popFirst() {
     case "--version":
         print("note62d \(NoteServer.version)")
         exit(0)
+    case "--check-sqlite":
+        checkSQLite = true
     case "--help", "-h":
         print(usage)
         exit(0)
     default:
         fail("Unknown argument: \(argument)\n\n\(usage)")
+    }
+}
+
+if checkSQLite {
+    do {
+        let capabilities = try SQLiteCapabilities.check()
+        print("\(capabilities)\nFTS5 and \(SQLiteCapabilities.tokenizer): ok")
+        exit(0)
+    } catch {
+        fail("SQLite is not usable: \(error)")
     }
 }
 
@@ -100,12 +115,17 @@ do {
         }
         exit(0)
     }
+    // The search index needs FTS5 and a tokenizer; a SQLite without them must stop the start with a clear message.
+    let sqlite = try SQLiteCapabilities.check()
+    FileHandle.standardError.write(Data("note62d: \(sqlite)\n".utf8))
     if configuration.tokens.isEmpty && configuration.feeds.isEmpty {
         FileHandle.standardError.write(
             Data("note62d: no tokens and no calendar feeds are configured, every request will be refused\n".utf8))
     }
     let server = try NoteServer(configuration: configuration)
     try await server.run()
+} catch let error as SQLiteCapabilityError {
+    fail("SQLite is not usable: \(error)")
 } catch let error as ConfigurationError {
     fail("Configuration error: \(error)")
 } catch {
