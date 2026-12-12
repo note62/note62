@@ -546,4 +546,23 @@ extension AgentStepTests {
         #expect(AgentStepDescriber.isSafeInput(words(AgentStepDescriber.keptItems), visibility: visibility))
         #expect(!AgentStepDescriber.isSafeInput(words(AgentStepDescriber.keptItems + 1), visibility: visibility))
     }
+
+    @Test func theVaultRootIsComparedWithTheCaseRulesOfItsVolume() {
+        let root = URL(fileURLWithPath: "/vaults/Main")
+        let sensitive = AgentStepVisibility(root: root, isCaseSensitive: true)
+        let insensitive = AgentStepVisibility(root: root, isCaseSensitive: false)
+        // `main` is another folder on a volume that tells the cases apart, the same one on a volume that does not.
+        #expect(AgentStepDescriber.target(path: "/vaults/main/Plan.md", folder: false, sensitive) == .outsideVault)
+        #expect(AgentStepDescriber.target(path: "/vaults/main/Plan.md", folder: false, insensitive) == .note("Plan"))
+        #expect(AgentStepDescriber.target(path: "/vaults/Main/Plan.md", folder: false, sensitive) == .note("Plan"))
+    }
+
+    @Test func theCaseRulesAreReadFromTheVolumeOfTheVault() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let expected = try folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            .volumeSupportsCaseSensitiveNames ?? true
+        #expect(AgentStepVisibility(root: folder).isCaseSensitive == expected)
+    }
 }
