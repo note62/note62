@@ -1,4 +1,5 @@
 import AppKit
+import SharedUI
 import SwiftUI
 import ThemeKit
 
@@ -30,12 +31,12 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 
     /// The localization of the app that "Follow System" resolves to: the preferred languages of the system matched
-    /// against the localizations the app has, falling back to English (a system in German runs the app in English).
+    /// against the localizations the app has, else its development localization (a system in German runs it in English).
     static var systemLocalization: String {
         let global = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)
         let preferred = (global?["AppleLanguages"] as? [String]) ?? Locale.preferredLanguages
-        let available = Bundle.main.localizations.filter { $0 != "Base" }
-        return Bundle.preferredLocalizations(from: available, forPreferences: preferred).first ?? "en"
+        return SystemLanguage.localization(
+            preferred: preferred, available: Bundle.main.localizations, development: Bundle.main.developmentLocalization)
     }
 
     /// Remembers the choice and gives it to macOS for the next start.
