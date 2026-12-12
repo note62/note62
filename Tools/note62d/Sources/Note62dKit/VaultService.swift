@@ -184,6 +184,7 @@ final class VaultService: Sendable {
             } catch {
                 log("indexing failed: \(error)")
                 await state.markFailed("\(error)")
+                await changes.stopMonitoring()  // the watcher stops below: the log of changes is incomplete from now
             }
         } onCancel: {
             watcher.stop()

@@ -167,7 +167,9 @@ struct DAVEndpoint: Sendable {
         }
         let overwrite = (request.headers[.overwrite] ?? "T").uppercased() != "F"
         let destinationPath = target.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
-        let created = try await store.move(from: path, to: destinationPath, overwrite: overwrite)
+        let created = try await store.move(
+            from: path, to: destinationPath, overwrite: overwrite,
+            condition: Self.condition(request, createOnly: false))
         await changes.recordOwn([
             (path: path, etag: try await store.lookup(path)?.etag),
             (path: destinationPath, etag: try await store.lookup(destinationPath)?.etag),
