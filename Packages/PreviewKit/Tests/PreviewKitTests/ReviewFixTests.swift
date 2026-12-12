@@ -20,10 +20,17 @@ import WebKit
         harness.controller.allowsRemoteImages = true
         await harness.sleep(0.2)
         await harness.controller.waitUntilReady()
-        await harness.sleep(1.0)  // the document is shown again and the scroll position restored
+        // The document is shown again and the scroll position restored: how long that takes depends on the
+        // machine, so the state is waited for, not a fixed time.
+        var line = Double.nan
+        for _ in 0..<150 {
+            let headings = harness.number(await harness.js("return document.querySelectorAll('h1').length"))
+            line = await harness.controller.firstVisibleLine() ?? .nan
+            if headings == 2, abs(line - 250) <= 3 { break }
+            await harness.sleep(0.1)
+        }
         #expect((await harness.js(policy) as? String)?.contains("img-src note62: data: https:") == true)
         #expect(harness.number(await harness.js("return document.querySelectorAll('h1').length")) == 2)
-        let line = await harness.controller.firstVisibleLine() ?? .nan
         #expect(abs(line - 250) <= 3, "scroll position kept: \(line)")
         harness.controller.allowsRemoteImages = false
         await harness.sleep(0.2)
