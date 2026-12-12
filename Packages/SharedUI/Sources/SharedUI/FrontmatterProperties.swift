@@ -39,10 +39,20 @@ public enum PropertiesState: Equatable, Sendable {
     /// The YAML cannot be read: the panel shows the message and leaves the text alone.
     case invalid(message: String, line: Int)
     case properties([Property])
+    /// The properties are shown but cannot be changed without damaging the text (a flow mapping such as
+    /// `{a: 1, b: 2}` as the frontmatter): the panel disables the fields and says so.
+    case readOnly([Property])
 
     public var properties: [Property] {
-        if case .properties(let list) = self { return list }
-        return []
+        switch self {
+        case .properties(let list), .readOnly(let list): list
+        default: []
+        }
+    }
+
+    public var isReadOnly: Bool {
+        if case .readOnly = self { return true }
+        return false
     }
 }
 
@@ -56,7 +66,8 @@ public enum FrontmatterEditing {
     public static func state(of text: String) -> PropertiesState {
         guard let frontmatter = MarkdownDocument(text).frontmatter else { return .none }
         if let error = frontmatter.error { return .invalid(message: error.message, line: error.line + 1) }
-        return .properties(frontmatter.entries.map { Property(key: $0.key, value: value(of: $0)) })
+        let list = frontmatter.entries.map { Property(key: $0.key, value: value(of: $0)) }
+        return Layout(text).isSafeToEdit ? .properties(list) : .readOnly(list)
     }
 
     static func value(of entry: FrontmatterEntry) -> PropertyValue {
@@ -134,7 +145,11 @@ public enum FrontmatterEditing {
             let closing = layout.closing
         else { return nil }
         var lines = layout.lines
-        if layout.entries.count == 1, range.lowerBound == 1, range.upperBound == closing {
+        let others = (1..<closing).filter { !range.contains($0) }
+        let onlyBlankLinesAround = others.allSatisfy {
+            lines[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        if layout.entries.count == 1, onlyBlankLinesAround {
             lines.removeSubrange(0...closing)
         } else {
             lines.removeSubrange(range)
@@ -147,9 +162,23 @@ public enum FrontmatterEditing {
     private static func verified(_ edited: String, against layout: Layout, changing key: String) -> String? {
         guard let frontmatter = MarkdownDocument(edited).frontmatter else { return edited }
         guard frontmatter.error == nil else { return nil }
-        let before = layout.entries.filter { $0.key != key }.map { [$0.key: $0.value] }
-        let after = frontmatter.entries.filter { $0.key != key }.map { [$0.key: $0.value] }
-        return before == after ? edited : nil
+        let before = layout.entries.filter { $0.key != key }
+        let after = frontmatter.entries.filter { $0.key != key }
+        guard before.count == after.count,
+            zip(before, after).allSatisfy({ $0.key == $1.key && identical($0.value, $1.value) })
+        else { return nil }
+        return edited
+    }
+
+    /// Equal values, where `NaN` (`.nan` in YAML) equals itself: `==` would make every edit of such a note fail.
+    private static func identical(_ left: FrontmatterValue, _ right: FrontmatterValue) -> Bool {
+        switch (left, right) {
+        case (.double(let a), .double(let b)): a.bitPattern == b.bitPattern
+        case (.list(let a), .list(let b)): a.count == b.count && zip(a, b).allSatisfy { identical($0, $1) }
+        case (.map(let a), .map(let b)):
+            a.count == b.count && a.allSatisfy { key, value in b[key].map { identical(value, $0) } ?? false }
+        default: left == right
+        }
     }
 
     /// A key that can be written as a plain YAML key.
@@ -200,7 +229,11 @@ public enum FrontmatterEditing {
             guard let index = entries.lastIndex(where: { $0.key == key }), let closing else { return nil }
             let start = entries[index].line
             let limit = min(index + 1 < entries.count ? entries[index + 1].line : closing, lines.count)
-            let header = lines[start].drop { $0 != ":" }.dropFirst().trimmingCharacters(in: .whitespaces)
+            // The header of a block scalar follows the key, after an optional tag and anchor (`!!str |`, `&a >`).
+            let afterKey = lines[start].drop { $0 != ":" }.dropFirst()
+            let header =
+                afterKey.split(separator: " ", omittingEmptySubsequences: true)
+                .drop { $0.hasPrefix("!") || $0.hasPrefix("&") }.first.map(String.init) ?? ""
             let isBlockScalar = header.hasPrefix("|") || header.hasPrefix(">")
             var end = start + 1
             var line = start + 1

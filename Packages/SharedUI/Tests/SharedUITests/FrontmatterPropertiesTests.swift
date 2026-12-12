@@ -156,6 +156,37 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(FrontmatterEditing.setting(.number("4"), for: "count", in: multiline) == nil)
     }
 
+    @Test func aFlowMappingIsShownReadOnly() {
+        let state = FrontmatterEditing.state(of: "---\n{title: A, count: 3}\n---\nBody\n")
+        #expect(state.isReadOnly)
+        #expect(state.properties.map(\.key) == ["title", "count"])
+        #expect(!FrontmatterEditing.state(of: note).isReadOnly)
+    }
+
+    @Test func nanDoesNotBlockEditingTheOtherProperties() throws {
+        let text = "---\nx: .nan\ntitle: A\n---\n"
+        let updated = try #require(FrontmatterEditing.setting(.text("B"), for: "title", in: text))
+        #expect(updated == "---\nx: .nan\ntitle: B\n---\n")
+        #expect(FrontmatterEditing.removing("title", from: text) == "---\nx: .nan\n---\n")
+    }
+
+    @Test(arguments: ["!!str |", "&a |", "!!str &a >-"])
+    func aBlockScalarAfterATagOrAnchorIsReplacedWhole(header: String) throws {
+        let text = "---\nbody: \(header)\n  first\n  # still text\ntags: [x]\n---\n"
+        let updated = try #require(FrontmatterEditing.setting(.text("short"), for: "body", in: text))
+        #expect(updated == "---\nbody: short\ntags: [x]\n---\n")
+    }
+
+    @Test func aChangeThatBreaksAnAliasIsRefused() {
+        let text = "---\na: &x 1\nb: *x\n---\n"
+        #expect(FrontmatterEditing.setting(.number("2"), for: "a", in: text) == nil)
+    }
+
+    @Test func removingTheOnlyPropertyOfAFrontmatterWithBlankLinesRemovesIt() throws {
+        let removed = try #require(FrontmatterEditing.removing("a", from: "---\n\na: 1\n\n---\nB\n"))
+        #expect(removed == "B\n")
+    }
+
     @Test func aMultilineValueIsReplacedWholeAndNothingElse() throws {
         let text = """
             ---

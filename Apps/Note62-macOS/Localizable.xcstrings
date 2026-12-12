@@ -13741,6 +13741,38 @@
         }
       }
     },
+    "The frontmatter is written as a flow mapping ({…}), so it is shown here but not edited. Edit it in the editor.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frontmatter je zapsaný jako flow mapování ({…}), proto se tu jen zobrazuje a needituje. Uprav ho v editoru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frontmatter is written as a flow mapping ({…}), so it is shown here but not edited. Edit it in the editor."
+          }
+        }
+      }
+    },
+    "The change was not saved: it would have damaged other properties. Edit the frontmatter in the editor.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna se neuložila: poškodila by jiné vlastnosti. Uprav frontmatter v editoru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change was not saved: it would have damaged other properties. Edit the frontmatter in the editor."
+          }
+        }
+      }
+    },
     "The properties cannot be read": {
       "localizations": {
         "cs": {
