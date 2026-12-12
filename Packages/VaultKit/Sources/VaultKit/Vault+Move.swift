@@ -47,6 +47,7 @@ extension Vault {
         } catch let failure as POSIXFailure {
             throw mapMoveFailure(failure, source: source, destination: destination)
         }
+        followFolderRoles(from: source, to: destination)
     }
 
     var moveLockPath: String { rootURL.path + "/" + Self.metadataFolderName + "/move.lock" }
@@ -86,6 +87,7 @@ extension Vault {
                     from: from,
                     to: AtomicMove.Location(directory: toDirectory, name: targetParts[targetParts.count - 1]),
                     isDirectory: isDirectory, lockPath: moveLockPath)
+                followFolderRoles(from: path, to: nil)
                 return target
             } catch let failure as POSIXFailure where failure.code == EEXIST || failure.code == ENOTEMPTY {
                 continue  // someone took this name meanwhile: look for the next free one
