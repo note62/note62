@@ -142,6 +142,16 @@ import Testing
         #expect(run(.indent, "> | ‹a› | b |", kind: .table) == "> | a | ‹b› |")
     }
 
+    @Test func tabStopsAtTheEndOfTheQuoteOfTheTable() {
+        // The line after the quote is prose, not a row of the table.
+        #expect(
+            run(.indent, "> | a | b |\n> | --- | --- |\n> | c | ‹d› |\noutside | prose", kind: .table)
+                == "> | a | b |\n> | --- | --- |\n> | c | ‹d› |\noutside | prose")
+        #expect(
+            run(.outdent, "before | prose\n> | ‹a› | b |\n> | --- | --- |\n> | c | d |", kind: .table)
+                == "before | prose\n> | ‹a› | b |\n> | --- | --- |\n> | c | d |")
+    }
+
     @Test func tabInATableInAListItemOrIndented() {
         #expect(run(.indent, "  | ‹a› | b |", kind: .table) == "  | a | ‹b› |")
         #expect(run(.indent, "> > | ‹a› | b |", kind: .table) == "> > | a | ‹b› |")
@@ -182,6 +192,16 @@ import Testing
 
     @Test func crlfIsKept() {
         #expect(run(.moveDown, "a|\r\nb\r\nc") == "b\r\na|\r\nc")
+    }
+
+    @Test func listItemMovesWithAQuoteInsideIt() {
+        #expect(
+            run(.moveUp, "- previous\n- parent|\n  > child\n- next")
+                == "- parent|\n  > child\n- previous\n- next")
+        #expect(
+            run(.moveDown, "- parent|\n  > child\n- next") == "- next\n- parent|\n  > child")
+        // A quote at the level of the list is not part of the item.
+        #expect(run(.moveDown, "- a|\n> q\n- b") == nil)
     }
 
     @Test func listItemMovesWithItsSubItems() {
