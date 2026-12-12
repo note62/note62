@@ -1,0 +1,128 @@
+import AgentKit
+import Foundation
+
+/// What the tools of Note62 let an agent do (docs/08, docs/09 "Úroveň oprávnění"). A change applies at once.
+public enum AgentPermissionLevel: String, Sendable, Codable, CaseIterable {
+    /// The agent reads and searches notes; it changes nothing.
+    case read
+    /// The agent reads, and it may write drafts: proposals of changes that only the person can apply.
+    case drafts
+    /// The agent proposes changes to the notes and the person confirms each one.
+    case write
+
+    /// Whether a tool that proposes a change to a note may be offered to the agent.
+    public var allowsProposals: Bool { self != .read }
+}
+
+/// The basic instructions of the agent: the system prompt it gets from a new conversation on (docs/08).
+public enum AgentInstructions {
+    /// The most characters the person may write; a longer text is cut.
+    public static let characterLimit = 4_000
+
+    /// The text used when the person wrote none: what Note62 is, how the agent works with notes, and the style.
+    public static let defaultText = """
+        You are the assistant of Note62, a note-taking app. The notes are Markdown files in a folder (the vault). \
+        Tasks are list items such as `- [ ] Call the plumber @2026-12-24`; notes link to each other with \
+        `[[Note name]]` and carry tags such as `#garden`.
+
+        Use the tools to read, search and list notes before you answer a question about them, and say which notes \
+        you used. Propose a change to a note only when asked; the person confirms every change, so never claim that \
+        something was changed before it was applied.
+
+        Answer in the language the person writes in, briefly and to the point. Do not state anything you did not \
+        verify in the notes as certain: say that you are not sure instead.
+        """
+
+    /// The text of the settings as it is stored: empty text (or the default itself) means the default, a longer text
+    /// than the limit is cut, white space at the ends goes.
+    public static func stored(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != defaultText else { return nil }
+        return String(trimmed.prefix(characterLimit))
+    }
+
+    /// The instructions a conversation starts with: the person's text, or the default one.
+    public static func effective(_ settings: AgentSettings) -> String { settings.instructions ?? defaultText }
+}
+
+/// The keys that name an agent of the panel in the settings (`AgentSettings.disabledAgents`).
+public enum AgentChoiceKey {
+    /// An ACP agent of the settings.
+    public static func acp(_ id: String) -> String { "acp:\(id)" }
+    /// A provider of the direct API.
+    public static func api(_ choice: ProviderChoice) -> String { "api:\(choice.rawValue)" }
+    /// The model of the device.
+    public static let device = "device"
+}
+
+extension AgentSettings {
+    /// Whether the agent is on in the panel (every agent is, until the person switches it off).
+    public func isAgentEnabled(_ key: String) -> Bool { !disabledAgents.contains(key) }
+}
+
+/// The settings of the agents are kept per device (not in the vault, so they are not synchronized): the global ones
+/// and, for a vault that asked for them, settings of its own (docs/09, "Nastavení > Agent"). A vault without its own
+/// settings uses the global ones.
+extension AgentSettingsModel {
+    /// The settings that apply to a vault: its own when it has them, otherwise the global ones.
+    public func settings(for vault: UUID?) -> AgentSettings {
+        guard let vault, let own = override(for: vault) else { return settings }
+        return own
+    }
+
+    /// The settings a vault has of its own, `nil` when it uses the global ones.
+    public func override(for vault: UUID) -> AgentSettings? {
+        if let cached = overrideCache[vault] { return cached }
+        let loaded = store.loadOverride(for: vault)
+        overrideCache[vault] = .some(loaded)
+        return loaded
+    }
+
+    /// Whether the vault has settings of its own ("Pro tento vault: Vlastní").
+    public func usesOwnSettings(_ vault: UUID) -> Bool { override(for: vault) != nil }
+
+    /// Switches a vault to settings of its own (they start as a copy of the global ones) or back to the global ones
+    /// (the settings of its own are dropped).
+    public func setUsesOwnSettings(_ own: Bool, for vault: UUID) {
+        guard own != usesOwnSettings(vault) else { return }
+        if own {
+            store.saveOverride(settings, for: vault)
+            overrideCache[vault] = .some(settings)
+        } else {
+            store.removeOverride(for: vault)
+            overrideCache[vault] = .some(nil)
+        }
+        overrideRevision += 1
+    }
+
+    /// Changes the settings that apply to a vault: its own when it has them, otherwise the global ones.
+    public func updateSettings(for vault: UUID?, _ change: (inout AgentSettings) -> Void) {
+        guard let vault, var own = override(for: vault) else { return update(change) }
+        let before = own
+        change(&own)
+        guard own != before else { return }
+        store.saveOverride(own, for: vault)
+        overrideCache[vault] = .some(own)
+        overrideRevision += 1
+    }
+
+    // MARK: Instructions, permission and the agents of the panel
+
+    /// Sets the basic instructions (`nil`, empty text or the default text bring the default back).
+    public func setInstructions(_ text: String?, for vault: UUID? = nil) {
+        let stored = text.flatMap { AgentInstructions.stored($0) }
+        updateSettings(for: vault) { $0.instructions = stored }
+    }
+
+    public func setPermission(_ level: AgentPermissionLevel, for vault: UUID? = nil) {
+        updateSettings(for: vault) { $0.permission = level }
+    }
+
+    /// Switches an agent on or off for the panel (`AgentChoiceKey`).
+    public func setAgent(_ key: String, enabled: Bool, for vault: UUID? = nil) {
+        updateSettings(for: vault) { settings in
+            settings.disabledAgents.removeAll { $0 == key }
+            if !enabled { settings.disabledAgents.append(key) }
+        }
+    }
+}

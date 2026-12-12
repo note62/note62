@@ -20,6 +20,12 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var providerModels: [String: String] = [:]
     /// The address of Ollama; `nil` is the default one. Only a loopback address is stored.
     public var ollamaURL: URL?
+    /// The basic instructions of the agent (the system prompt); `nil` is the default text (`AgentInstructions`).
+    public var instructions: String?
+    /// What the tools of Note62 let the agent do (`AgentPermissionLevel`).
+    public var permission = AgentPermissionLevel.write
+    /// Agents the person switched off for the panel, by `AgentChoiceKey` (`acp:<id>`, `api:<provider>`, `device`).
+    public var disabledAgents: [String] = []
 
     public init() {}
 
@@ -35,13 +41,30 @@ public struct AgentSettings: Sendable, Codable, Equatable {
             (try? container.decodeIfPresent([String: String].self, forKey: .providerModels)) ?? [:]
         ollamaURL = (try? container.decodeIfPresent(URL.self, forKey: .ollamaURL))
             .flatMap { ProviderCatalog.isValidOllamaEndpoint($0) ? $0 : nil }
+        // Settings of an older version have none of these: the defaults apply.
+        instructions = (try? container.decodeIfPresent(String.self, forKey: .instructions))
+            .flatMap { AgentInstructions.stored($0) }
+        permission = (try? container.decodeIfPresent(AgentPermissionLevel.self, forKey: .permission)) ?? .write
+        disabledAgents = (try? container.decodeIfPresent([String].self, forKey: .disabledAgents)) ?? []
     }
 }
 
 /// Where the settings live.
 public protocol AgentSettingsStore: Sendable {
+    /// The global settings of this device.
     func load() -> AgentSettings
     func save(_ settings: AgentSettings)
+    /// The settings a vault has of its own (docs/09): `nil` when it uses the global ones. They stay on this device
+    /// (they are not in the vault, so they are not synchronized).
+    func loadOverride(for vault: UUID) -> AgentSettings?
+    func saveOverride(_ settings: AgentSettings, for vault: UUID)
+    func removeOverride(for vault: UUID)
+}
+
+extension AgentSettingsStore {
+    public func loadOverride(for vault: UUID) -> AgentSettings? { nil }
+    public func saveOverride(_ settings: AgentSettings, for vault: UUID) {}
+    public func removeOverride(for vault: UUID) {}
 }
 
 /// Settings in `UserDefaults` as one JSON value.
@@ -64,17 +87,35 @@ public struct UserDefaultsAgentSettingsStore: AgentSettingsStore, @unchecked Sen
     public func save(_ settings: AgentSettings) {
         if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: key) }
     }
+
+    private func overrideKey(_ vault: UUID) -> String { "\(key).vault.\(vault.uuidString.lowercased())" }
+
+    public func loadOverride(for vault: UUID) -> AgentSettings? {
+        defaults.data(forKey: overrideKey(vault)).flatMap { try? JSONDecoder().decode(AgentSettings.self, from: $0) }
+    }
+
+    public func saveOverride(_ settings: AgentSettings, for vault: UUID) {
+        if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: overrideKey(vault)) }
+    }
+
+    public func removeOverride(for vault: UUID) { defaults.removeObject(forKey: overrideKey(vault)) }
 }
 
 /// Settings kept in memory (tests, previews).
 public final class MemoryAgentSettingsStore: AgentSettingsStore, @unchecked Sendable {
     private let lock = NSLock()
     private var settings: AgentSettings
+    private var overrides: [UUID: AgentSettings] = [:]
 
     public init(_ settings: AgentSettings = AgentSettings()) { self.settings = settings }
 
     public func load() -> AgentSettings { lock.withLock { settings } }
     public func save(_ settings: AgentSettings) { lock.withLock { self.settings = settings } }
+    public func loadOverride(for vault: UUID) -> AgentSettings? { lock.withLock { overrides[vault] } }
+    public func saveOverride(_ settings: AgentSettings, for vault: UUID) {
+        lock.withLock { overrides[vault] = settings }
+    }
+    public func removeOverride(for vault: UUID) { lock.withLock { overrides[vault] = nil } }
 }
 
 /// Whether an API key is stored.
@@ -102,8 +143,12 @@ public final class AgentSettingsModel {
     }
     /// Accounts of the secret variables of ACP agents that have a stored value.
     public internal(set) var acpSecretsStored: Set<String> = []
+    /// Grows when the settings of a vault were set or removed, so that views that show them are redrawn.
+    public internal(set) var overrideRevision = 0
     @ObservationIgnored public let secrets: any SecretStore
-    @ObservationIgnored private let store: any AgentSettingsStore
+    @ObservationIgnored let store: any AgentSettingsStore
+    /// The settings of the vaults read so far (`nil`: the vault has none).
+    @ObservationIgnored var overrideCache: [UUID: AgentSettings?] = [:]
     @ObservationIgnored private let account: String
 
     /// The models the settings offer (any other ID can be typed).
