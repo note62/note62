@@ -93,6 +93,11 @@ public final class SyncSettingsModel {
         testState = account.protection.map { .passed($0) } ?? .idle
     }
 
+    /// Whether the Keychain already holds a value for a header of this name (the form never shows it).
+    public func hasStoredHeaderValue(_ name: String) -> Bool {
+        service.account.customHeaderNames.contains(name.trimmingCharacters(in: .whitespaces))
+    }
+
     /// Adds an empty row for a header.
     public func addHeader() {
         headers.append(HeaderRow())

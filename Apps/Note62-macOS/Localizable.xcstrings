@@ -15128,6 +15128,198 @@
           }
         }
       }
+    },
+    "Header name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název hlavičky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Header name"
+          }
+        }
+      }
+    },
+    "Header value": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hodnota hlavičky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Header value"
+          }
+        }
+      }
+    },
+    "Remove": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "Add Header": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat hlavičku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Header"
+          }
+        }
+      }
+    },
+    "Custom Headers": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastní hlavičky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Headers"
+          }
+        }
+      }
+    },
+    "For a reverse proxy that asks for its own header. The values are kept in the Keychain of this Mac, never in a file or in a log.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro reverzní proxy, která vyžaduje vlastní hlavičku. Hodnoty jsou uložené v Klíčence tohoto Macu, nikdy v souboru ani v logu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For a reverse proxy that asks for its own header. The values are kept in the Keychain of this Mac, never in a file or in a log."
+          }
+        }
+      }
+    },
+    "A header needs a name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hlavička potřebuje název."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A header needs a name."
+          }
+        }
+      }
+    },
+    "A header name may contain only letters, digits and - _ . characters.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název hlavičky smí obsahovat jen písmena, číslice a znaky - _ ."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A header name may contain only letters, digits and - _ . characters."
+          }
+        }
+      }
+    },
+    "This header is set by the app itself and cannot be replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto hlavičku nastavuje aplikace sama a nelze ji nahradit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This header is set by the app itself and cannot be replaced."
+          }
+        }
+      }
+    },
+    "A header name is used twice.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název hlavičky je použitý dvakrát."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A header name is used twice."
+          }
+        }
+      }
+    },
+    "A header needs a value without line breaks.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hlavička potřebuje hodnotu bez zalomení řádků."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A header needs a value without line breaks."
+          }
+        }
+      }
+    },
+    "There are too many headers.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hlaviček je příliš mnoho."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are too many headers."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
