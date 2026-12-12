@@ -183,7 +183,7 @@ private struct TabItemView: View {
         }
         .chromeFont(12.5, isActive ? .medium : .regular)
         .foregroundStyle(isActive ? chrome.text : chrome.muted)
-        .padding(.leading, 10)
+        .padding(.leading, 16)
         .padding(.trailing, 6)
         .padding(.bottom, 1)
         .frame(width: Self.width, height: WindowChrome.barHeight - 5)
