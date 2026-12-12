@@ -1,82 +1,62 @@
+import EditorKit
+import SharedUI
 import SwiftUI
 import TasksKit
+import ThemeKit
 
-/// The popover that changes the due date of a task in a view (docs/07, "Výběr data a času", design: quick choices
-/// Today, Tomorrow, Next Week, No Time, then the calendar and the time). A quick choice applies at once, the calendar
-/// with the time applies with "Set".
+/// The popover that changes the due date of a task in a view (docs/07, "Výběr data a času"). It is the date picker
+/// of the editor (`DatePickerPanel`): quick choices, the calendar, the time, and the buttons "Remove date", "Cancel"
+/// and "Set". A quick choice of a day applies at once. The window is as wide as the calendar, on a solid background
+/// (no translucent material).
 struct DuePopover: View {
     let due: TaskDue?
     let apply: (TaskDue?) -> Void
     @Environment(\.chrome) private var chrome
-    @State private var date: Date
-    @State private var hasTime: Bool
-    @State private var time: Date
+    @Environment(\.dismiss) private var dismiss
+    @State private var model: DatePopupModel
 
     init(due: TaskDue?, apply: @escaping (TaskDue?) -> Void) {
         self.due = due
         self.apply = apply
-        let day = due?.date ?? TaskDates.day(Date())
-        _date = State(initialValue: day.flatMap(TaskDates.date) ?? Date())
-        _hasTime = State(initialValue: due?.time != nil)
-        let time = due?.time
-        _time = State(
-            initialValue: TaskDates.calendar.date(
-                bySettingHour: time?.hour ?? 9, minute: time?.minute ?? 0, second: 0, of: Date()) ?? Date())
+        let today = TaskDates.day(Date()) ?? due?.date ?? TaskDate(year: 1970, month: 1, day: 1)!
+        let model = DatePopupModel(
+            value: DatePickerValue(date: due?.date ?? today, time: due?.time), allowsRecurrence: false, today: today,
+            mode: .edit(canRemove: due != nil))
+        model.onAccept = { value in apply(TaskDue(date: value.date, time: value.time)) }
+        model.onRemove = { apply(nil) }
+        _model = State(initialValue: model)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                chip("Today") { quick(days: 0) }
-                chip("Tomorrow") { quick(days: 1) }
-                chip("Next Week") { quick(days: 7) }
-                if due?.time != nil { chip("No Time") { apply(due.map { TaskDue(date: $0.date) }) } }
-            }
-            DatePicker("Date", selection: $date, displayedComponents: .date)
-                .datePickerStyle(.graphical)
-                .labelsHidden()
-            Divider()
-            HStack(spacing: 8) {
-                Toggle("Time", isOn: $hasTime)
-                if hasTime {
-                    DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute).labelsHidden()
-                }
-                Spacer(minLength: 0)
-            }
-            HStack {
-                if due != nil { Button("Remove Date", role: .destructive) { apply(nil) } }
-                Spacer(minLength: 0)
-                Button("Set") { apply(chosen) }.keyboardShortcut(.defaultAction)
-            }
-        }
-        .chromeFont(12.5)
-        .padding(14)
-        .frame(width: 292)
+        DatePickerPanel(model: model, palette: Self.palette(chrome), capturesKeys: true)
+            .solidPopover()
+            .onAppear { model.onCancel = { dismiss() } }
     }
 
-    private var chosen: TaskDue? {
-        guard let day = TaskDates.day(date) else { return nil }
-        guard hasTime else { return TaskDue(date: day) }
-        let parts = TaskDates.calendar.dateComponents([.hour, .minute], from: time)
-        return TaskDue(date: day, time: TaskTime(hour: parts.hour ?? 0, minute: parts.minute ?? 0))
+    /// The colors of the date picker from the palette of the window.
+    static func palette(_ chrome: ChromePalette) -> DatePanelPalette {
+        DatePanelPalette(
+            background: chrome.chrome, text: chrome.text, muted: chrome.muted, faint: chrome.faint,
+            accent: chrome.accent, border: chrome.border, field: chrome.control, danger: chrome.dangerText,
+            buttons: AppButtonColors(chrome))
     }
+}
 
-    /// A quick choice keeps the time of the task.
-    private func quick(days: Int) {
-        guard let today = TaskDates.day(Date()), let day = today.adding(days: days) else { return }
-        apply(TaskDue(date: day, time: due?.time))
+// MARK: - Solid popovers
+
+extension View {
+    /// The window of a popover is the solid color of the chrome, not the translucent material of the system.
+    func solidPopover() -> some View {
+        modifier(SolidPopover())
     }
+}
 
-    private func chip(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .chromeFont(12, .medium)
-                .foregroundStyle(chrome.text)
-                .padding(.horizontal, 10)
-                .frame(height: 26)
-                .overlay(Capsule().strokeBorder(chrome.border))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+private struct SolidPopover: ViewModifier {
+    @Environment(\.chrome) private var chrome
+
+    func body(content: Content) -> some View {
+        content
+            .background(chrome.chrome)
+            .presentationBackground(chrome.chrome)
     }
 }

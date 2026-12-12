@@ -59,7 +59,7 @@ struct SyncPill: View {
         .accessibilityLabel(Text(title))
         .accessibilityAddTraits(.isButton)
         .popover(isPresented: $showsPopover, arrowEdge: .top) {
-            if let service { SyncPopover(service: service, dismiss: { showsPopover = false }) }
+            if let service { SyncPopover(service: service, dismiss: { showsPopover = false }).solidPopover() }
         }
         .task {
             #if DEBUG
