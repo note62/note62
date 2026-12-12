@@ -178,7 +178,7 @@ import VaultKit
         defer { session.stop() }
         let access = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
-            unlocked: try #require(session.locks.currentSession),
+            sessions: session.locks.sessionHolder,
             seen: try fileBytes(folder, "Secret.md.n62lock"))
         let target = folder.url.appendingPathComponent("Secret.md.n62lock")
 
@@ -207,12 +207,29 @@ import VaultKit
         try folder.write("Z.md", "# Z\n")
         let access = VaultSession.lockedAccess(
             vault: session.vault, path: "Z.md.N62LOCK", key: try session.locks.publicKey(),
-            unlocked: try #require(session.locks.currentSession), seen: Data())
+            sessions: session.locks.sessionHolder, seen: Data())
         #expect(throws: VaultError.conflict("Z.md.N62LOCK")) { try access.writer("text\n", "") }
         #expect(!folder.exists("Z.md.N62LOCK"))
         #expect(OpenNote.lockedSuffix(of: "A/X.md.N62LOCK") == ".N62LOCK")
         #expect(OpenNote.lockedSuffix(of: "A/X.md.n62lock") == ".n62lock")
         #expect(OpenNote.lockedSuffix(of: "A/X.md").isEmpty)
+    }
+
+    /// An editor kept for later (its closing write failed) must not keep the keys: after the lock its reader
+    /// decrypts nothing, whatever it captured.
+    @Test(.timeLimit(.minutes(1)))
+    func aKeptEditorCannotDecryptAfterTheVaultIsLocked() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await unlockedSession(folder, lockFirst: true)
+        defer { session.stop() }
+        let access = VaultSession.lockedAccess(
+            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, seen: try fileBytes(folder, "Secret.md.n62lock"))
+        #expect(try access.reader().isEmpty == false)
+        #expect(session.locks.lock())
+        #expect(session.locks.sessionHolder.current == nil)
+        #expect(throws: LockError.self) { try access.reader() }
+        #expect(session.conflictEnvironment().decrypt() == nil)
     }
 
     // MARK: - A locked note that was unlocked or replaced elsewhere

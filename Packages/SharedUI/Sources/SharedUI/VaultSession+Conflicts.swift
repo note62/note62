@@ -40,8 +40,12 @@ extension VaultSession {
             // By the name alone, so that it stays true (safe) whatever happens to the session.
             isLocked: { path in LockedNoteName.isLocked(VaultPath.name(of: path)) },
             decrypt: { [weak self] in
-                guard let session = self?.locks.currentSession else { return nil }
-                return { data in try session.decrypt(data) }
+                guard let holder = self?.locks.sessionHolder, holder.current != nil else { return nil }
+                // Asks the holder at the time of use: a closure kept past `lock()` decrypts nothing.
+                return { data in
+                    guard let session = holder.current else { throw LockError.io("the notes are locked") }
+                    return try session.decrypt(data)
+                }
             },
             noteState: { [weak self] path in
                 guard let editors = self?.editors(at: path), !editors.isEmpty else { return .closed }

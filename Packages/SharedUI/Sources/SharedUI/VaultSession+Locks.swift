@@ -66,13 +66,14 @@ extension VaultSession {
         }
         let vault = vault
         let key = unlocked.encryptionKey
+        let sessions = locks.sessionHolder
         noteTask = Task { [weak self] in
             let result = await OffMain.job { () -> Result<(String, OpenNote.Access), NoteFailure> in
                 do {
                     let data = try Data(contentsOf: try vault.url(for: path))
                     guard let text = NoteText.decode(try unlocked.decrypt(data)) else { return .failure(.notUTF8) }
                     let access = Self.lockedAccess(
-                        vault: vault, path: path, key: key, unlocked: unlocked, seen: data)
+                        vault: vault, path: path, key: key, sessions: sessions, seen: data)
                     return .success((text, access))
                 } catch let error as LockError {
                     return .failure(.other(String(describing: error)))
@@ -98,7 +99,7 @@ extension VaultSession {
     /// before the atomic replacement; unlike a plain note there is no exchange, so the window between the two is the
     /// time of one write (docs/16).
     nonisolated static func lockedAccess(
-        vault: Vault, path: String, key: LockPublicKey, unlocked: LockSession, seen: Data
+        vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, seen: Data
     ) -> OpenNote.Access {
         let state = LockedFileState(seen)
         let writer: OpenNote.GuardedWriter = { text, _ in
@@ -130,6 +131,8 @@ extension VaultSession {
                 return try vault.readNote(at: String(path.dropLast(Vault.lockedSuffix.count)))
             }
             let data = try Data(contentsOf: url)
+            // The session is asked for now and not kept: an editor that outlives the lock holds no private key.
+            guard let unlocked = sessions.current else { throw LockError.io("the notes are locked") }
             guard let text = NoteText.decode(try unlocked.decrypt(data)) else { throw VaultError.notUTF8(path) }
             // The user decides about this version now, so the next write is checked against it.
             state.set(data)

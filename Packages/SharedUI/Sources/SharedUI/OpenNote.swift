@@ -88,6 +88,10 @@ public final class OpenNote {
     @ObservationIgnored private var blockedRequest: SaveRequest?
     /// The file as the last refused save found it.
     @ObservationIgnored private var lastConflictDisk: String?
+    /// Counts the changes of what is known about the file (a write that stored text, a version of the file that was
+    /// taken in, a conflict that was settled). A read of the file that was started before such a change describes
+    /// something that is gone and is dropped.
+    @ObservationIgnored private var stateGeneration = 0
 
     public init(
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
@@ -164,6 +168,7 @@ public final class OpenNote {
         let start = activeWrites > 0 ? nil : editor.baseline
         writeStarted(predicted)
         let (writer, expectation) = (writer, expectation)
+        let generation = stateGeneration
         // The write is queued right here, not from a task that starts later: a closing write (`flushNow`) waits
         // for the queue and must find every older write in it, or the older text would land after the newer one.
         queue.async { [weak self] in
@@ -174,13 +179,23 @@ public final class OpenNote {
                 result = .failure(WriteFailure(error))
             }
             // Back on the main thread without the task pool: it may be busy when the writes are not.
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.saved(request, result) } }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.saved(request, generation: generation, result) }
+            }
         }
     }
 
-    private func saved(_ request: SaveRequest, _ result: Result<String, WriteFailure>) {
+    /// What is known about the file changed: reads that are on their way are out of date, and the version that a
+    /// refused save found is not the last one any more.
+    private func stateChanged() {
+        stateGeneration += 1
+        lastConflictDisk = nil
+    }
+
+    private func saved(_ request: SaveRequest, generation: Int, _ result: Result<String, WriteFailure>) {
         switch result {
         case .success(let written):
+            stateChanged()
             // Already expected (see `save`); only a writer that stores something else adds an entry.
             if written != NoteText.normalized(request.text) { expectEcho(of: written) }
             writeFinished(NoteText.normalized(request.text), stored: true)
@@ -190,8 +205,14 @@ public final class OpenNote {
             // The file is not what the editor knew: somebody else changed it and the watcher has not said so yet.
             // Nothing was written. The request stays out until the file is read, so no other save slips in.
             writeFinished(NoteText.normalized(request.text), stored: false)
-            status = .unsaved
-            readDiskAfterConflict(of: request)
+            if generation == stateGeneration {
+                status = .unsaved
+                readDiskAfterConflict(of: request)
+            } else {
+                // A write stored text (or the file was taken in) after this one started: what it found is old.
+                editor.saveFailed(request)
+                status = editor.isDirty ? .unsaved : .saved
+            }
         case .failure(let failure):
             // Nothing was stored; an echo that is reported anyway is a read of the file as it was.
             writeFinished(NoteText.normalized(request.text), stored: false)
@@ -216,16 +237,24 @@ public final class OpenNote {
     /// is not used: a write was refused, so what is on the disk is not a write of this editor.
     private func readDiskAfterConflict(of request: SaveRequest) {
         let reader = diskReader
+        let generation = stateGeneration
         Task { [weak self] in
             let result = await OffMain.job { () -> Result<String, WriteFailure> in
                 do { return .success(try reader()) } catch { return .failure(WriteFailure(error)) }
             }.value
-            self?.diskRead(after: request, result)
+            self?.diskRead(after: request, generation: generation, result)
         }
     }
 
-    private func diskRead(after request: SaveRequest, _ result: Result<String, WriteFailure>) {
+    private func diskRead(after request: SaveRequest, generation: Int, _ result: Result<String, WriteFailure>) {
         guard !closed else { return }
+        guard generation == stateGeneration else {
+            // A write stored text or a newer version of the file was taken in while the file was being read: what
+            // was read is old. The save is tried again if text is still unsaved.
+            editor.saveFailed(request)
+            status = editor.isDirty ? .unsaved : .saved
+            return
+        }
         switch result {
         case .success(let disk):
             if editor.conflict == nil, disk == lastConflictDisk {
@@ -233,8 +262,8 @@ public final class OpenNote {
                 block(request)
                 return
             }
-            lastConflictDisk = disk
             if editor.conflict == nil { settleChangedDisk(disk) }
+            lastConflictDisk = disk
             editor.saveFailed(request)
             status = editor.isDirty ? .unsaved : .saved
         case .failure:
@@ -316,14 +345,25 @@ public final class OpenNote {
     }
 
     /// Writes unsaved changes on the calling thread (closing a note, quitting the app): nothing may be lost
-    /// when the process ends right after. A conflict that is not settled keeps the file as it is.
+    /// when the process ends right after. A conflict that is not settled keeps the file as it is. When the file was
+    /// changed by another part of the app and the change was merged into the text, the write is tried again with
+    /// the merged text (a few times); what is still unsaved after that is left dirty, never reported as saved.
     public func flushNow() {
-        guard editor.isDirty, editor.conflict == nil else { return }
+        for _ in 0..<3 {
+            guard editor.isDirty, editor.conflict == nil else { return }
+            guard flushOnce() else { return }
+        }
+    }
+
+    /// One synchronous write. Returns `true` when the file was changed by somebody else and the editor took that in
+    /// without a question (merged), so that the text is to be written again.
+    private func flushOnce() -> Bool {
         let text = editor.text
         let start = activeWrites > 0 ? nil : editor.baseline
         let (writer, expectation, reader) = (writer, expectation, diskReader)
         do {
             let written = try queue.sync { try Self.write(text, with: writer, expectation, startingFrom: start) }
+            stateChanged()
             expectEcho(of: written)
             lastWriteFinished = Date()
             status = .saved
@@ -341,6 +381,7 @@ public final class OpenNote {
                 }
                 lastConflictDisk = disk
                 status = .unsaved
+                return editor.conflict == nil && editor.isDirty && !writeBlocked
             } catch {
                 writeBlocked = true
                 status = .failed(NoteFailure(error).message)
@@ -348,22 +389,28 @@ public final class OpenNote {
         } catch {
             status = .failed(NoteFailure(error).message)
         }
+        return false
     }
 
     /// The note is closed: unsaved changes are written (with an unsettled conflict they go to a local copy), the
     /// session lets go of the callbacks. Returns `false` when the write failed (the disk is full, the file is not
     /// writable): nothing is closed then, the text is
     /// still here and the saving goes on, so the owner has to keep the note until it is saved.
+    ///
+    /// With `finally` (the session ends, nothing will retry) text that could not be written for any other reason
+    /// goes to a copy beside the note too.
     @discardableResult
-    public func close() -> Bool {
+    public func close(finally: Bool = false) -> Bool {
         guard !closed else { return true }
         flushNow()
         if editor.isDirty, editor.conflict != nil || writeBlocked {
             // The text of the editor and the file disagree and nobody settled it: the file stays as it is and what
             // was typed goes to a copy beside it.
             guard saveLocalCopy() else { return false }
-        } else if case .failed = status, editor.isDirty {
-            return false
+        } else if editor.isDirty {
+            // Not written (a failed write, a merge that was not written yet): the note stays open and keeps trying,
+            // unless this is the end.
+            guard finally, saveLocalCopy() else { return false }
         }
         closed = true
         editor.onEvent = nil
@@ -400,6 +447,7 @@ public final class OpenNote {
 
     /// The file has content that is not a write of this editor: the editor takes it, merges it or asks the user.
     private func settleChangedDisk(_ disk: String) {
+        stateChanged()
         if editor.conflict == nil, disk != editor.text, disk == NoteText.normalized(editor.text) {
             editor.acknowledgeDisk(disk)
             return
@@ -443,6 +491,7 @@ public final class OpenNote {
 
     /// The user chose in the conflict dialog.
     public func resolveConflict(_ resolution: ConflictResolution) {
+        stateChanged()
         editor.resolveConflict(resolution)
         conflict = editor.conflict
     }

@@ -322,8 +322,8 @@ public final class VaultSession {
         isStopped = true
         recordCaret()
         persistWorkspace()
-        openNote?.close()
-        for kept in unsavedClosedNotes { kept.close() }
+        openNote?.close(finally: true)
+        for kept in unsavedClosedNotes { kept.close(finally: true) }
         unsavedClosedNotes = []
         locks.lock()
         if syncAttached { sync?.detach() }
