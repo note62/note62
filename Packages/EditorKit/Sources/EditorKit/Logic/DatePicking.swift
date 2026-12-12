@@ -151,13 +151,17 @@ public enum DatePicking {
         return CharacterSet.letters.contains(scalar) || CharacterSet.decimalDigits.contains(scalar) || scalar == "-"
     }
 
-    /// Whether `index` lies in a `%% comment %%`, which may have been opened on a line above. Only a text with a
-    /// `%%` in it is tokenized as a whole (a comment is the one thing the line itself cannot tell).
-    private static func isInComment(in text: NSString, at index: Int) -> Bool {
-        guard text.range(of: "%%").location != NSNotFound else { return false }
-        return MarkdownTokenizer(text as String).tokens.contains { token in
-            if case .comment = token.kind { return token.range.contains(index) }
+    /// Whether `index` lies in a `%% comment %%` or in a display math block, which may have been opened on a line
+    /// above (a line alone cannot tell). Only a text with a `%%` or `$$` in it is tokenized as a whole.
+    private static func isInMultilineBlock(in text: NSString, at index: Int) -> Bool {
+        guard text.range(of: "%%").location != NSNotFound || text.range(of: "$$").location != NSNotFound else {
             return false
+        }
+        return MarkdownTokenizer(text as String).tokens.contains { token in
+            switch token.kind {
+            case .comment, .mathBlock: token.range.contains(index)
+            default: false
+            }
         }
     }
 
@@ -166,7 +170,7 @@ public enum DatePicking {
     static func isLiteral(in text: NSString, at index: Int) -> Bool {
         let parts = text.lineParts(at: index)
         guard index >= parts.content.location, index < NSMaxRange(parts.content) else { return false }
-        if isInComment(in: text, at: index) { return true }
+        if isInMultilineBlock(in: text, at: index) { return true }
         let line = text.substring(with: parts.content)
         let skip = ListLine.parse(line)?.markerStart ?? line.prefix { $0 == " " || $0 == "\t" }.utf16.count
         let local = index - parts.content.location - skip
@@ -174,7 +178,7 @@ public enum DatePicking {
         return MarkdownTokenizer((line as NSString).substring(from: skip)).tokens.contains { token in
             switch token.kind {
             case .inlineCode, .wikilink, .embed, .link, .image, .url, .math, .linkReference, .imageReference,
-                .footnoteReference, .mathBlock, .linkDefinition, .linkTarget:
+                .footnoteReference, .linkDefinition, .linkTarget:
                 token.range.contains(local)
             default: false
             }

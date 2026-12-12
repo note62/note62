@@ -156,6 +156,21 @@ private func style(of piece: String, in text: String) -> TextStyle? {
         #expect(model.lineKind(in: 0..<0) == .plain)
     }
 
+    @Test func theLinesOfAMathBlockAreNotText() {
+        let text = "a\n\n$$\n- [ ] x @2026-12-11\n$$\n\n- [ ] y\n\n$$ open\n- [ ] z\n"
+        let model = SyntaxModel(text)
+        let string = text as NSString
+        func kind(_ needle: String) -> LineKind {
+            let line = string.lineRange(for: NSRange(location: string.range(of: needle).location, length: 0))
+            return model.lineKind(in: line.location..<(line.location + line.length))
+        }
+        #expect(kind("- [ ] x") == .code)
+        #expect(kind("- [ ] y") == .plain)
+        // A block that is never closed is text.
+        #expect(kind("- [ ] z") == .plain)
+        #expect(kind("$$ open") == .plain)
+    }
+
     @Test func theEmptyLastLineBelongsToTheOpenBlock() {
         func kind(_ text: String) -> LineKind {
             let length = text.utf16.count

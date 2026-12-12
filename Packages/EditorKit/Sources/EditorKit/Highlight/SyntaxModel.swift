@@ -53,7 +53,8 @@ public struct SyntaxModel: Sendable {
             switch token.kind {
             case .frontmatter, .frontmatterDelimiter, .frontmatterKey:
                 return .frontmatter
-            case .codeBlock, .codeFence, .codeLanguage, .indentedCode:
+            // The lines of a display math block are formula, not text: no list, task or pair command applies.
+            case .codeBlock, .codeFence, .codeLanguage, .indentedCode, .mathBlock:
                 return .code
             case .tableHeader, .tableDelimiter, .tableRow, .tableSeparator:
                 kind = .table

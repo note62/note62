@@ -88,6 +88,20 @@ private func edgeSplit(_ marked: String) -> (NSString, Int) {
         #expect(EditorCommands.doneToken(in: "$$ a done:2026-12-11 $$") == nil)
     }
 
+    @Test func aMultilineFormulaIsLiteralInEveryLine() {
+        for marked in ["$$\na @zí‸\n$$\n", "$$ a\n  b @zí‸\n$$\n", "$$\n- [ ] a @zí‸\n$$\n"] {
+            let (text, caret) = edgeSplit(marked)
+            #expect(DatePicking.isLiteral(in: text, at: caret - 1), "\(marked.debugDescription)")
+            #expect(DatePicking.typingContext(in: text, caret: caret) == nil, "\(marked.debugDescription)")
+        }
+        // A `$$` that is never closed is text (docs/02), a closed block ends with its line.
+        for marked in ["$$ a\n- [ ] b @zí‸\n", "$$\na\n$$\n- [ ] b @zí‸\n"] {
+            let (text, caret) = edgeSplit(marked)
+            #expect(!DatePicking.isLiteral(in: text, at: caret - 1), "\(marked.debugDescription)")
+            #expect(DatePicking.typingContext(in: text, caret: caret) != nil, "\(marked.debugDescription)")
+        }
+    }
+
     @Test func tagIndexIsReusableAndOrderedByCount() {
         let index = TagIndex([
             EditorTag(name: "a/b", count: 1), EditorTag(name: "ab", count: 5), EditorTag(name: "x/ab", count: 2),
