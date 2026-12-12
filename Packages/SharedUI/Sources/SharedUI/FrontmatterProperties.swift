@@ -110,7 +110,9 @@ public enum FrontmatterEditing {
     /// note without a frontmatter gets one. `nil` when the frontmatter is not valid YAML (it is not touched) or the
     /// key cannot be written.
     public static func setting(_ value: PropertyValue, for key: String, in text: String) -> String? {
-        guard isValidKey(key), case let layout = Layout(text), !layout.isInvalid, layout.isSafeToEdit else { return nil }
+        guard isValidKey(key), case let layout = Layout(text), !layout.isInvalid, layout.isSafeToEdit else {
+            return nil
+        }
         var lines = layout.lines
         let new = yamlLines(key: key, value: value).map { $0 + layout.terminator }
         if let range = layout.span(ofKey: key) {
@@ -184,10 +186,8 @@ public enum FrontmatterEditing {
             let yamlLines = frontmatter.yaml.isEmpty ? 0 : Self.split(frontmatter.yaml).count
             closing = frontmatter.yamlStartLine + yamlLines
             entries = frontmatter.entries
-            let first = lines[frontmatter.yamlStartLine..<min(frontmatter.yamlStartLine + yamlLines, lines.count)].first {
-                let text = $0.trimmingCharacters(in: .whitespacesAndNewlines)
-                return !text.isEmpty && !text.hasPrefix("#")
-            }
+            let yamlEnd = min(frontmatter.yamlStartLine + yamlLines, lines.count)
+            let first = lines[frontmatter.yamlStartLine..<yamlEnd].first(where: Self.isContentLine)
             let isFlow = first?.trimmingCharacters(in: .whitespaces).hasPrefix("{") == true
             let lineNumbers = entries.map(\.line)
             isSafeToEdit = !isFlow && Set(lineNumbers).count == lineNumbers.count
@@ -211,6 +211,11 @@ public enum FrontmatterEditing {
                 line += 1
             }
             return start..<end
+        }
+
+        private static func isContentLine(_ line: String) -> Bool {
+            let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !text.isEmpty && !text.hasPrefix("#")
         }
 
         /// Splits after every line terminator (`\n`, `\r\n`), keeping them.

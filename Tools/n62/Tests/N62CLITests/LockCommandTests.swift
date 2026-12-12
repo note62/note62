@@ -250,7 +250,8 @@ struct LockCommandTests {
         try FileManager.default.createDirectory(at: linkFolder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: linkFolder) }
         let link = linkFolder.appendingPathComponent("v")
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: workspace.vaultPath))
+        try FileManager.default.createSymbolicLink(
+            at: link, withDestinationURL: URL(fileURLWithPath: workspace.vaultPath))
 
         let lock = await n62(["lock", link.path + "/Tajne/Hesla.md"] + index, variables: password)
         #expect(lock.code == 0, "\(lock.err)")
