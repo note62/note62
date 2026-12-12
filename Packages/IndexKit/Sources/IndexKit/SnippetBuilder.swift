@@ -71,10 +71,14 @@ struct SnippetBuilder {
         scan: while let range = scanner.next() {
             let number = starts.count
             starts.append(range.lowerBound)
-            if let found = matchLength(at: range, in: &scanner, cache: &cache) {
-                matches.append((number, found.term))
-                if counts[found.term] == 0 { distinct += 1 }
-                counts[found.term] += 1
+            // Every term that matches at this word counts, so that a word term does not hide a phrase starting there.
+            let found = matchAll(at: range, in: &scanner, cache: &cache)
+            if !found.isEmpty {
+                for match in found {
+                    matches.append((number, match.term))
+                    if counts[match.term] == 0 { distinct += 1 }
+                    counts[match.term] += 1
+                }
                 while matches[oldest].token <= number - Self.windowTokens {
                     counts[matches[oldest].term] -= 1
                     if counts[matches[oldest].term] == 0 { distinct -= 1 }
@@ -159,15 +163,34 @@ struct SnippetBuilder {
 
     // MARK: Matching
 
-    /// The end of the match of a term that starts with the token `first`, or nil. Reads on from `scanner`'s state,
-    /// which is put back.
+    /// A match of a term: where it ends, which term it is and how many words it spans.
+    private struct Match {
+        let end: String.Index
+        let term: Int
+        let words: Int
+    }
+
+    /// The longest match of a term that starts with the token `first`, or nil.
     private func matchLength(
         at first: Range<String.Index>, in scanner: inout Scanner, cache: inout [String: String]
-    ) -> (end: String.Index, term: Int)? {
+    ) -> Match? {
+        var best: Match?
+        for match in matchAll(at: first, in: &scanner, cache: &cache) where best == nil || match.end > best!.end {
+            best = match
+        }
+        return best
+    }
+
+    /// The matches of all terms that start with the token `first`: the end of each, the term and the words it spans.
+    /// Reads on from `scanner`'s state, which is put back.
+    private func matchAll(
+        at first: Range<String.Index>, in scanner: inout Scanner, cache: inout [String: String]
+    ) -> [Match] {
         let head = scanner.scalars[first.lowerBound]
         if head.isASCII, !startsWith[Int(head.value | (head.value >= 0x41 && head.value <= 0x5A ? 0x20 : 0))] {
-            return nil
+            return []
         }
+        var found: [Match] = []
         let token = Self.fold(scanner.string(first), cache: &cache)
         for (index, sequence) in sequences.enumerated() {
             let isLastTerm = index == lastSequence
@@ -178,7 +201,9 @@ struct SnippetBuilder {
                     : text.unicodeScalars.elementsEqual(expected.unicodeScalars)
             }
             if sequence.count == 1 {
-                if accepts(token, sequence[0], last: true) { return (first.upperBound, index) }
+                if accepts(token, sequence[0], last: true) {
+                    found.append(Match(end: first.upperBound, term: index, words: 1))
+                }
                 continue
             }
             guard accepts(token, sequence[0], last: false) else { continue }
@@ -198,9 +223,9 @@ struct SnippetBuilder {
                 }
                 end = range.upperBound
             }
-            if matched { return (end, index) }
+            if matched { found.append(Match(end: end, term: index, words: sequence.count)) }
         }
-        return nil
+        return found
     }
 
     private func window(
@@ -214,7 +239,8 @@ struct SnippetBuilder {
         while tokens < Self.windowTokens, let range = scanner.next() {
             tokens += 1
             end = max(end, range.upperBound)
-            if let matchEnd = matchLength(at: range, in: &scanner, cache: &cache)?.end {
+            if let found = matchLength(at: range, in: &scanner, cache: &cache) {
+                let matchEnd = found.end
                 out += scanner.slice(cursor..<range.lowerBound) + "\u{2}"
                 out += scanner.slice(range.lowerBound..<matchEnd) + "\u{3}"
                 cursor = matchEnd
@@ -222,6 +248,8 @@ struct SnippetBuilder {
                 end = max(end, matchEnd)
                 // The words of the phrase are part of this highlight, the next match starts after it.
                 scanner.position = matchEnd
+                // The words the match spans use up the window like any other words.
+                tokens += found.words - 1
             }
         }
         out += scanner.slice(cursor..<end)

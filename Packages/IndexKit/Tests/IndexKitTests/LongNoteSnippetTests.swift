@@ -120,6 +120,25 @@ import VaultKit
         #expect(overlapping.snippet(in: "a a a a a") == "\u{2}a a\u{3} \u{2}a a\u{3} a")
     }
 
+    @Test func aWordTermDoesNotHideAPhraseStartingAtTheSameWord() throws {
+        let builder = try #require(SnippetBuilder(query: "alpha \"alpha beta\"", prefixLast: false))
+        let text = "alpha " + String(repeating: "x ", count: 40) + "alpha beta end"
+        let marked = try #require(builder.snippet(in: text))
+        #expect(marked.contains("\u{2}alpha beta\u{3}"))
+        #expect(!marked.hasPrefix("\u{2}alpha\u{3}"))
+    }
+
+    @Test func theWordsOfAPhraseUseUpTheWindow() throws {
+        let phrase = "a b c d e f g h i j"
+        let builder = try #require(SnippetBuilder(query: "\"\(phrase)\"", prefixLast: false))
+        let text = String(repeating: phrase + " ", count: 20)
+        let marked = try #require(builder.snippet(in: text))
+        let plain = marked.replacingOccurrences(of: "\u{2}", with: "").replacingOccurrences(of: "\u{3}", with: "")
+        let words = plain.split(separator: " ").filter { $0 != "…" }.count
+        // Two phrases: the window is full after the second one, and it is not cut inside it.
+        #expect(words == 20)
+    }
+
     @Test func aDateWithoutQuotesInALongNoteHasASnippet() async throws {
         let day = String(repeating: "Zápis ze dne 2024-05-11 a 2024-05-12 a 2024-05-12 a 2024-05-12.\n", count: 3)
         try env.write("Long/Diary.md", "# Deník\n\n" + Self.filler + day)
