@@ -66,9 +66,9 @@ struct ClientAddressTests {
         let none = ClientAddress(trustedProxies: [])
         #expect(none.resolve(peer: "203.0.113.9", forwardedFor: []) == "203.0.113.9")
         let proxy = ClientAddress(trustedProxies: ["10.0.0.0/8"])
-        // A header from anyone else is no client: the connection is a proxy that is not in the list.
-        #expect(none.resolve(peer: "203.0.113.9", forwardedFor: ["198.51.100.1"]) == nil)
-        #expect(proxy.resolve(peer: "203.0.113.9", forwardedFor: ["198.51.100.1"]) == nil)
+        // A header from anyone else is ignored: the connection is the client.
+        #expect(none.resolve(peer: "203.0.113.9", forwardedFor: ["198.51.100.1"]) == "203.0.113.9")
+        #expect(proxy.resolve(peer: "203.0.113.9", forwardedFor: ["198.51.100.1"]) == "203.0.113.9")
         #expect(proxy.resolve(peer: "10.1.2.3", forwardedFor: ["198.51.100.1"]) == "198.51.100.1")
         #expect(proxy.resolve(peer: "10.1.2.3", forwardedFor: []) == "10.1.2.3")
         #expect(proxy.resolve(peer: nil, forwardedFor: ["198.51.100.1"]) == "unknown")
@@ -79,15 +79,15 @@ struct ClientAddressTests {
         // The client wrote 1.1.1.1; the proxy added the address it saw (the real client) at the end.
         #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["1.1.1.1, 198.51.100.7"]) == "198.51.100.7")
         #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["1.1.1.1", "198.51.100.7, 10.0.0.2"]) == "198.51.100.7")
-        // An entry that is not an address leaves the client unknown, it is not put on the proxy.
-        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["198.51.100.7, garbage"]) == nil)
-        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["198.51.100.7, unknown"]) == nil)
+        // An entry that is not an address leaves the proxy as the client (counted, never skipped).
+        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["198.51.100.7, garbage"]) == "10.0.0.1")
+        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["198.51.100.7, unknown"]) == "10.0.0.1")
         // Ports are cut off, as proxies write them.
         #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["198.51.100.7:51234"]) == "198.51.100.7")
         let v6 = ClientAddress(trustedProxies: []).resolve(peer: "2001:db8::5", forwardedFor: [])
         #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["[2001:db8::5]:443"]) == v6)
         #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["[2001:db8::5]"]) == v6)
-        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["1.2.3.4:port"]) == nil)
+        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["1.2.3.4:port"]) == "10.0.0.1")
         #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["10.0.0.2"]) == "10.0.0.1")
     }
 
@@ -219,28 +219,27 @@ struct RateLimitHTTPTests {
         }
     }
 
-    @Test func aForwardedForHeaderFromAnUnlistedSenderIsNotCountedAndReportedOnce() async throws {
+    @Test func aForwardedForHeaderFromAnUnlistedSenderDoesNotDodgeTheLockout() async throws {
         let box = OpsLog()
         let env = try await Env(adjust: { $0.rateLimit.failedLogins = 3 }, log: { box.add($0) }, hooks: testPeer)
+        let wrong = "wrong-wrong-wrong-wrong-0"
         try await env.run { client in
-            // The connection is a proxy that is not in trusted_proxies: its address would stand for every client, so
-            // nobody is locked out by it, however many wrong secrets come through it.
-            for _ in 0..<10 {
+            // A new address in the header each time changes nothing: the connection is the client.
+            for number in 0..<3 {
                 let response = try await mcpCall(
-                    client, secret: "wrong-wrong-wrong-wrong-0", from: "10.0.0.5", forwarded: "198.51.100.1")
+                    client, secret: wrong, from: "10.0.0.5", forwarded: "198.51.100.\(number)")
                 #expect(response.status == .unauthorized)
             }
             try #expect(
-                await mcpCall(client, secret: readSecret, from: "10.0.0.5", forwarded: "198.51.100.1").status == .ok)
-            // Without the header the same address is counted as before.
-            for _ in 0..<3 {
-                _ = try await mcpCall(client, secret: "wrong-wrong-wrong-wrong-0", from: "10.0.0.5")
-            }
-            try #expect(
-                await mcpCall(client, secret: "wrong-wrong-wrong-wrong-0", from: "10.0.0.5").status
+                await mcpCall(client, secret: wrong, from: "10.0.0.5", forwarded: "198.51.100.77").status
                     == .tooManyRequests)
+            try #expect(await mcpCall(client, secret: wrong, from: "10.0.0.5").status == .tooManyRequests)
+            // Those who share the address are not shut out: a valid secret goes through.
+            try #expect(
+                await mcpCall(client, secret: readSecret, from: "10.0.0.5", forwarded: "198.51.100.77").status == .ok)
+            try #expect(await mcpCall(client, secret: wrong, from: "10.0.0.6").status == .unauthorized)
         }
-        #expect(box.all.filter { $0.contains("X-Forwarded-For that cannot be used") }.count == 1)
+        #expect(box.all.filter { $0.contains("X-Forwarded-For from a sender") }.count == 1)
     }
 
     @Test func behindATrustedProxyEveryClientHasItsOwnCount() async throws {
@@ -268,12 +267,15 @@ struct RateLimitHTTPTests {
             try #expect(
                 await mcpCall(client, secret: wrong, from: "10.0.0.5", forwarded: "1.1.1.1, 198.51.100.1, 10.0.0.9")
                     .status == .tooManyRequests)
-            // An entry that is no address leaves the client unknown: not counted.
-            for _ in 0..<5 {
+            // An entry that is no address leaves the proxy as the client: it is counted against the proxy.
+            for _ in 0..<3 {
                 try #expect(
                     await mcpCall(client, secret: wrong, from: "10.0.0.5", forwarded: "198.51.100.3, unknown").status
                         == .unauthorized)
             }
+            try #expect(
+                await mcpCall(client, secret: wrong, from: "10.0.0.5", forwarded: "198.51.100.3, unknown").status
+                    == .tooManyRequests)
         }
     }
 

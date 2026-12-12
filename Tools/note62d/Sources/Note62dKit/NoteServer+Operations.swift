@@ -11,19 +11,18 @@ extension NoteServer {
     // MARK: Limits
 
     /// The client the limits count: the address of the connection, or behind a trusted reverse proxy the one it
-    /// forwarded. Nil when it cannot be told (see ``ClientAddress/resolve(peer:forwardedFor:)``): such a request is
-    /// not counted and not locked out, since the address of the connection would be the proxy's, shared by everyone.
-    func clientKey(_ request: Request, _ context: Context) -> String? {
+    /// forwarded. A header from a sender that is not a trusted proxy is ignored (and reported once): the connection
+    /// is the client, so the header cannot be used to dodge the lockout.
+    func clientKey(_ request: Request, _ context: Context) -> String {
         let peer = peerAddress(request, context)
         let forwarded = request.headers[values: .xForwardedFor]
-        let key = clientAddress.resolve(peer: peer, forwardedFor: forwarded)
-        if key == nil, !forwarded.isEmpty, forwardedWarning.first() {
+        if !forwarded.isEmpty, !clientAddress.isTrustedProxy(peer: peer), forwardedWarning.first() {
             log(
-                "a request carries an X-Forwarded-For that cannot be used (the sender is not in [rate_limit] "
-                    + "trusted_proxies, or an entry is not an address): such requests are not counted for the limit "
-                    + "of failed logins; name the reverse proxy in trusted_proxies")
+                "a request carries X-Forwarded-For from a sender that is not in [rate_limit] trusted_proxies: the "
+                    + "header is ignored and the address of the connection counts as the client; behind a reverse "
+                    + "proxy, name it in trusted_proxies")
         }
-        return key
+        return clientAddress.resolve(peer: peer, forwardedFor: forwarded)
     }
 
     /// Whether the request carries a secret that is valid for what it asks for (to let it through a lockout).
@@ -48,9 +47,9 @@ extension NoteServer {
         return limiter.lockedOut(client)
     }
 
-    func recordFailure(_ client: String?, _ kind: EndpointKind) {
+    func recordFailure(_ client: String, _ kind: EndpointKind) {
         metrics.authFailure(kind)
-        if let client, limiter.recordFailure(client) {
+        if limiter.recordFailure(client) {
             metrics.lockedOut()
             log("a client sent too many wrong secrets and is refused for \(configuration.rateLimit.lockoutSeconds) s")
         }
@@ -76,7 +75,7 @@ extension NoteServer {
     }
 
     func feed(
-        _ request: Request, _ route: Route, secret: String, file: String, client: String?
+        _ request: Request, _ route: Route, secret: String, file: String, client: String
     ) async throws -> Response {
         // An unknown vault, feed or token is a 404, so the URL does not say whether a feed exists.
         let variant: ICalVariant

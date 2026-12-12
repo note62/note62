@@ -71,23 +71,30 @@ struct ClientAddress: Sendable {
         proxies = trustedProxies.compactMap(IPNetwork.init(parsing:))
     }
 
-    /// The client behind the connection `peer`, or nil when it cannot be told and the request must not be counted
-    /// against anyone. `X-Forwarded-For` is believed only when the connection comes from a trusted proxy, and then
-    /// read from its right end: every proxy appends the address it saw, so the entries on the left are whatever the
-    /// client wrote. The first address from the right that is not a trusted proxy is the client; an entry that is
-    /// not an address (`unknown`) leaves the client unknown. A header from anyone else means a proxy that is not in the
-    /// list (the connection would be the proxy, not the client), so the client is unknown as well.
-    func resolve(peer: String?, forwardedFor values: [String]) -> String? {
+    /// The client behind the connection `peer`. `X-Forwarded-For` is believed only when the connection comes from a
+    /// trusted proxy, and then read from its right end: every proxy appends the address it saw, so the entries on the
+    /// left are whatever the client wrote. The first address from the right that is not a trusted proxy is the client.
+    /// From anyone else the header is ignored and the client is the connection, so the header cannot be used to dodge
+    /// the limits; likewise an entry that is not an address (`unknown`) leaves the proxy as the client. Clients that
+    /// share a key are not shut out by it: a valid secret passes a lockout.
+    func resolve(peer: String?, forwardedFor values: [String]) -> String {
         guard let peer, let peerBytes = IPNetwork.address(peer) else { return "unknown" }
         let entries = values.flatMap { $0.split(separator: ",") }.map { $0.trimmingCharacters(in: .whitespaces) }
-        guard !entries.isEmpty else { return Self.key(peerBytes) }
-        guard proxies.contains(where: { $0.contains(peerBytes) }) else { return nil }
+        guard !entries.isEmpty, isTrustedProxy(peerBytes) else { return Self.key(peerBytes) }
         for entry in entries.reversed() {
-            guard let bytes = Self.forwardedAddress(entry) else { return nil }
+            guard let bytes = Self.forwardedAddress(entry) else { return Self.key(peerBytes) }
             if proxies.contains(where: { $0.contains(bytes) }) { continue }
             return Self.key(bytes)
         }
         return Self.key(peerBytes)
+    }
+
+    func isTrustedProxy(_ address: [UInt8]) -> Bool {
+        proxies.contains { $0.contains(address) }
+    }
+
+    func isTrustedProxy(peer: String?) -> Bool {
+        peer.flatMap(IPNetwork.address).map(isTrustedProxy) ?? false
     }
 
     /// An address as proxies write it: `1.2.3.4`, `1.2.3.4:5678`, `2001:db8::1`, `[2001:db8::1]` or `[2001:db8::1]:5678`.

@@ -308,6 +308,22 @@ struct TokenStoreTests {
         try #expect(FileManager.default.attributesOfItem(atPath: first.path)[.posixPermissions] as? Int == 0o600)
     }
 
+    @Test func aStoreThatCannotBeWrittenTakesTheFirstTokenFileWithIt() throws {
+        let directory = try folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // The name is as long as a file name may be, so the lock file still fits but the temporary file of the store
+        // does not: the write of the store fails after the secret was written.
+        let path = directory.appendingPathComponent(String(repeating: "t", count: 250))
+        var empty = ServerConfiguration(vaultPath: "/unused")
+        empty.tokenStore = path.path
+        let store = TokenStore(path: path.path)
+        #expect(throws: ConfigurationError.self) {
+            try TokenCommands.createFirstToken(store: store, configuration: empty)
+        }
+        #expect(store.firstTokenFile == nil)
+        #expect(!store.exists)
+    }
+
     @Test func aTokenOfTheStoreOpensOnlyItsVaultsAndItsScopes() async throws {
         let directory = try folder()
         defer { try? FileManager.default.removeItem(at: directory) }

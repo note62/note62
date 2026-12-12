@@ -221,7 +221,7 @@ public final class NoteServer: Sendable {
         var response: Response
         // A locked-out client is refused, unless the request carries a valid secret: nobody can try secrets, and a
         // client that shares the address with an attacker (behind a proxy) is not shut out.
-        if let client, let wait = lockedOut(client, kind), !(await secretIsValid(request, route, kind)) {
+        if let wait = lockedOut(client, kind), !(await secretIsValid(request, route, kind)) {
             metrics.rateLimited("lockout")
             response = tooManyRequests(wait)
         } else {
@@ -263,7 +263,7 @@ public final class NoteServer: Sendable {
 
     private func handle(
         _ request: Request, route: Route, prefix: (announced: [String], configured: [String]), kind: EndpointKind,
-        client: String?
+        client: String
     ) async throws -> Response {
         let method = request.method
         switch kind {
