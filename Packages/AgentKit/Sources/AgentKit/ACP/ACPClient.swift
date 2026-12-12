@@ -69,6 +69,8 @@ public actor ACPClient {
     private var appliedTexts: [String: String] = [:]
     private var ownProposals: [UUID: String] = [:]
     private var closed = false
+    /// The end of the connection in progress (`connectionEnded`), for a second caller to wait for.
+    private var endTask: Task<Void, Never>?
     /// Test hook: runs right after a proposal of `fs/write_text_file` is made.
     var afterProposalCreated: (@Sendable () async -> Void)?
 
@@ -467,7 +469,11 @@ public actor ACPClient {
     // MARK: - Ending
 
     private func connectionEnded(_ reason: ACPError) async {
-        guard !closed else { return }
+        // A second caller waits until the first has rejected the proposals and announced the end.
+        guard !closed else {
+            await endTask?.value
+            return
+        }
         closed = true
         let waiting = sessions
         var rejected: [UUID] = []
@@ -480,9 +486,14 @@ public actor ACPClient {
             sessions[id]?.proposals = []
         }
         // The proposals are rejected before the end is announced, so whoever sees `.disconnected` sees them settled.
-        for proposal in rejected { try? await proposals.reject(id: proposal) }
-        eventSink.yield(.disconnected(reason))
-        eventSink.finish()
+        let ids = rejected
+        let task = Task { [proposals, eventSink] in
+            for proposal in ids { try? await proposals.reject(id: proposal) }
+            eventSink.yield(.disconnected(reason))
+            eventSink.finish()
+        }
+        endTask = task
+        await task.value
     }
 
     /// Hands the messages of the connection to the client without a retain cycle.
