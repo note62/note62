@@ -14,6 +14,9 @@ struct SnippetBuilder {
     /// Whether the last token of the last term only has to be a prefix.
     private let prefixLast: Bool
     private let lastSequence: Int
+    /// Which ASCII letters (lowercased) a token may start with; a token that starts with another ASCII character is
+    /// skipped without making a `String` of it.
+    private let startsWith: [Bool]
 
     static let windowTokens = 16
     /// How many words before the first match are shown.
@@ -34,6 +37,11 @@ struct SnippetBuilder {
         // Only an unquoted last term is a prefix (see `FTSQuery.match`).
         self.prefixLast = prefixLast && terms.last.map { !$0.phrase } == true
         self.lastSequence = sequences.count - 1
+        var starts = [Bool](repeating: false, count: 128)
+        for sequence in sequences {
+            if let first = sequence[0].unicodeScalars.first, first.isASCII { starts[Int(first.value)] = true }
+        }
+        self.startsWith = starts
     }
 
     /// The marked snippet of `text`, or nil when no term is in it.
@@ -78,6 +86,10 @@ struct SnippetBuilder {
     private func matchLength(
         at first: Range<String.Index>, in scanner: inout Scanner, cache: inout [String: String]
     ) -> String.Index? {
+        let head = scanner.scalars[first.lowerBound]
+        if head.isASCII, !startsWith[Int(head.value | (head.value >= 0x41 && head.value <= 0x5A ? 0x20 : 0))] {
+            return nil
+        }
         let token = Self.fold(scanner.string(first), cache: &cache)
         for (index, sequence) in sequences.enumerated() {
             let isLastTerm = index == lastSequence
@@ -116,19 +128,19 @@ struct SnippetBuilder {
         var out = start > scanner.scalars.startIndex ? "…" : ""
         var cursor = start
         var tokens = 0
-        var highlightEnd = start
         var end = start
         scanner.position = start
         while tokens < Self.windowTokens, let range = scanner.next() {
             tokens += 1
-            end = range.upperBound
-            if range.lowerBound >= highlightEnd, let matchEnd = matchLength(at: range, in: &scanner, cache: &cache) {
+            end = max(end, range.upperBound)
+            if let matchEnd = matchLength(at: range, in: &scanner, cache: &cache) {
                 out += scanner.slice(cursor..<range.lowerBound) + "\u{2}"
                 out += scanner.slice(range.lowerBound..<matchEnd) + "\u{3}"
                 cursor = matchEnd
-                highlightEnd = matchEnd
                 // A phrase may reach beyond the window; the window grows to hold all of it.
                 end = max(end, matchEnd)
+                // The words of the phrase are part of this highlight, the next match starts after it.
+                scanner.position = matchEnd
             }
         }
         out += scanner.slice(cursor..<end)
@@ -139,15 +151,31 @@ struct SnippetBuilder {
 
     // MARK: Tokens
 
-    /// Case and diacritics folded, like `unicode61 remove_diacritics 2`. ASCII, the most of any text, is done by hand;
-    /// the other words are folded once each (the cache), because a text repeats its words.
+    /// Case and diacritics folded like `unicode61 remove_diacritics 2`: letters are lowercased and the accents are
+    /// taken off Latin letters only (`ů` is `u`, `İ` is `i`), those of other scripts stay (`й` is not `и`), and `ß` is
+    /// not `ss`. ASCII, the most of any text, is done by hand; the other words are folded once each (the cache),
+    /// because a text repeats its words. SQLite limits the accents it removes to its own table of Latin ranges;
+    /// letters outside it that the system decomposes (rare) can be marked here when FTS5 did not match them.
     private static func fold(_ token: String, cache: inout [String: String]) -> String {
         if token.utf8.allSatisfy({ $0 < 0x80 }) { return token.lowercased() }
         if let known = cache[token] { return known }
-        let folded = token.precomposedStringWithCanonicalMapping.folding(
-            options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-        cache[token] = folded
-        return folded
+        var folded = String.UnicodeScalarView()
+        var latinBase = false
+        for scalar in token.decomposedStringWithCanonicalMapping.unicodeScalars {
+            if scalar.properties.generalCategory == .nonspacingMark, latinBase { continue }
+            latinBase = isLatin(scalar) || (latinBase && scalar.properties.generalCategory == .nonspacingMark)
+            folded.append(contentsOf: scalar.properties.lowercaseMapping.unicodeScalars)
+        }
+        let result = String(folded)
+        cache[token] = result
+        return result
+    }
+
+    private static func isLatin(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x41...0x5A, 0x61...0x7A, 0xC0...0x24F, 0x1E00...0x1EFF: return true
+        default: return false
+        }
     }
 
     /// Walks over the words of a text: runs of letters, digits and the marks that belong to them.
