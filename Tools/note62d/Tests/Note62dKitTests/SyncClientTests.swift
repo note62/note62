@@ -51,7 +51,7 @@ struct SyncClientTests {
             let profile = try await WebDAVAdapter.probe(
                 baseURL: url, credentials: StaticCredentialProvider(.basic(user: "me", password: writeSecret)),
                 transport: transport, sleep: { _ in })
-            #expect(profile.note62d?.features == ["changes"])
+            #expect(profile.note62d?.features == ["changes", "notify"])
             #expect(profile.note62d?.version == NoteServer.version)
             #expect(profile.usableETags)
             #expect(profile.conditionalMatch)

@@ -214,9 +214,36 @@ public struct VaultLocalStore: SyncLocalStore {
         }
     }
 
+    /// A folder with no file anywhere below it (what the deletion of its files leaves behind) is removed, so that a
+    /// file of the same name can take its place; nothing is lost with it. The folders go bottom-up with `rmdir`,
+    /// which refuses a folder that is not empty: a file saved there after the listing is never deleted (it was not
+    /// synchronized or put into the history), and the replacement waits for the next run (`false`).
+    static func removeFolderWithoutFiles(at url: URL, beforeRemoving: () -> Void = {}) -> Bool {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue,
+            let walker = FileManager.default.enumerator(
+                at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [])
+        else { return false }
+        var folders = [url]
+        for case let entry as URL in walker {
+            let isFolder = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            if !isFolder { return false }
+            folders.append(entry)
+        }
+        beforeRemoving()
+        // Children have longer paths than their parents, so the longest paths come first.
+        for folder in folders.sorted(by: { $0.path.count > $1.path.count }) where rmdir(folder.path) != 0 {
+            return false
+        }
+        return true
+    }
+
     public func write(_ data: Data, to path: String, expectedHash: String?) async throws -> Bool {
         let url = isJournal(path) ? try journalURL(path) : try vault.url(for: path)
-        let exists = FileManager.default.fileExists(atPath: url.path)
+        var exists = FileManager.default.fileExists(atPath: url.path)
+        if exists && expectedHash == nil && !isJournal(path) && Self.removeFolderWithoutFiles(at: url) {
+            exists = false
+        }
         switch (expectedHash, exists) {
         case (nil, true): return false
         case (let expected?, false):
