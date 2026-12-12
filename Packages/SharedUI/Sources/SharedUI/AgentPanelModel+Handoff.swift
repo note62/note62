@@ -25,6 +25,13 @@ extension AgentPanelModel {
     /// Switches to another agent: what runs ends and the sessions are dropped, but the conversation stays on screen
     /// with a divider, and the new agent gets it as context with its first message.
     func handOver() {
+        // A conversation that is only shown (the excluded folders changed since it was saved) is not handed on.
+        if viewingOnly {
+            resetConversation(notice: nil)
+            return
+        }
+        conversation?.acpSessionID = nil
+        conversation?.acpResume = nil
         let stores = [built?.proposals, acp.run?.proposals ?? acp.lastProposals].compactMap { $0 }
         let hasMessages = entries.contains {
             switch $0.kind {
@@ -48,6 +55,7 @@ extension AgentPanelModel {
         handoff = Self.handoffTurns(
             of: entries, limit: Self.handoffLimit(backend: backend, provider: provider))
         append(.notice(.switchedTo(currentAgentName)))
+        scheduleHistorySave()
         Task { await settleProposals(in: stores) }
     }
 

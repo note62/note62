@@ -23,3 +23,22 @@ extension VaultSession {
         changeObservers = [:]
     }
 }
+
+extension VaultSession {
+    /// Runs `handler` with the paths of the notes that are about to be protected with a password, before the first file is
+    /// encrypted (docs/16: what saved elsewhere holds their text has to be protected first). Returns the function that
+    /// removes the observer.
+    public func observeProtection(_ handler: @escaping @MainActor ([String]) -> Void) -> () -> Void {
+        let id = UUID()
+        protectionObservers[id] = handler
+        return { [weak self] in self?.protectionObservers[id] = nil }
+    }
+
+    /// Runs `handler` when notes or folders were moved or renamed in the app, with the old and the new paths. Returns
+    /// the function that removes the observer.
+    public func observeMoves(_ handler: @escaping @MainActor ([(from: String, to: String)]) -> Void) -> () -> Void {
+        let id = UUID()
+        moveObservers[id] = handler
+        return { [weak self] in self?.moveObservers[id] = nil }
+    }
+}

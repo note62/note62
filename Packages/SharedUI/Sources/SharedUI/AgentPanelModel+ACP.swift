@@ -17,6 +17,8 @@ final class ACPRun {
     let excludedFolders: [String]
     /// Whether the agent was started with the right to propose changes (the permission level then).
     let allowsWrites: Bool
+    /// The session was loaded again (`session/load`): the agent has the conversation, so it is not sent as text.
+    let isRestored: Bool
     var eventTask: Task<Void, Never>?
     /// The failure of this agent was shown (the turn and the event of the connection both report it).
     var failureShown = false
@@ -27,7 +29,7 @@ final class ACPRun {
 
     init(
         id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
-        excludedFolders: [String], allowsWrites: Bool
+        excludedFolders: [String], allowsWrites: Bool, isRestored: Bool = false
     ) {
         self.id = id
         self.client = client
@@ -36,6 +38,7 @@ final class ACPRun {
         self.proposals = proposals
         self.excludedFolders = excludedFolders
         self.allowsWrites = allowsWrites
+        self.isRestored = isRestored
     }
 }
 
@@ -172,6 +175,7 @@ extension AgentPanelModel {
         append(
             .user(
                 text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
+        recordContext(attached)
         isRunning = true
         let turn = generation
         runTask = Task { [weak self] in
@@ -200,9 +204,12 @@ extension AgentPanelModel {
                 interruptUnfinishedSteps()
                 isRunning = false
                 runTask = nil
+                saveConversation()
                 return
             }
             var prompt = run.client.promptBlocks(text: text, context: context)
+            // An agent that loaded its session has the conversation: it is sent as text only to a new session.
+            if run.isRestored { handoff = [] }
             if let earlier = handoffPrompt {
                 prompt.blocks.insert(.text(earlier), at: 0)
                 sentHandoff = handoff
@@ -227,6 +234,7 @@ extension AgentPanelModel {
             interruptUnfinishedSteps()
             isRunning = false
             runTask = nil
+            saveConversation()
         }
     }
 
@@ -280,12 +288,21 @@ extension AgentPanelModel {
         var restart = false
         do {
             let capabilities = try await client.initialize().capabilities
-            let session: ACPSessionID
-            do {
-                session = try await client.newSession(mcpServers: acpMCPServers(capabilities))
-            } catch ACPError.unsupported {
-                // The agent cannot connect to this kind of MCP server: it works without it.
-                session = try await client.newSession(mcpServers: [])
+            var session: ACPSessionID
+            var isRestored = false
+            if let earlier = conversation?.acpResume, capabilities.loadSession,
+                await loadACPSession(earlier, client: client, capabilities: capabilities)
+            {
+                // The agent kept the conversation (docs/08, "Historie konverzací").
+                session = earlier
+                isRestored = true
+            } else {
+                do {
+                    session = try await client.newSession(mcpServers: acpMCPServers(capabilities))
+                } catch ACPError.unsupported {
+                    // The agent cannot connect to this kind of MCP server: it works without it.
+                    session = try await client.newSession(mcpServers: [])
+                }
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
             guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals else {
@@ -296,7 +313,9 @@ extension AgentPanelModel {
             }
             let run = ACPRun(
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
-                excludedFolders: excluded, allowsWrites: allowsWrites)
+                excludedFolders: excluded, allowsWrites: allowsWrites, isRestored: isRestored)
+            conversation?.acpSessionID = session
+            conversation?.acpResume = nil
             run.eventTask = Task { [weak self, weak run] in
                 defer { run?.eventsFinished = true }
                 for await event in events {
@@ -312,6 +331,21 @@ extension AgentPanelModel {
             await launched.terminate()
             if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn) }
             throw error
+        }
+    }
+
+    /// `session/load` of a session the agent kept; `false` when it does not know it any more (then a new session starts and
+    /// gets the conversation as text).
+    private func loadACPSession(
+        _ id: ACPSessionID, client: ACPClient, capabilities: ACPAgentCapabilities
+    ) async -> Bool {
+        do {
+            try await client.loadSession(id, mcpServers: acpMCPServers(capabilities))
+            return true
+        } catch ACPError.unsupported {
+            return (try? await client.loadSession(id, mcpServers: [])) != nil
+        } catch {
+            return false
         }
     }
 
@@ -374,8 +408,11 @@ extension AgentPanelModel {
         switch event {
         case .update(_, let update):
             handleUpdate(update)
+        case .noteRead(_, let path):
+            recordEvidence([path])
         case .proposalCreated(_, let proposal):
             flushText()
+            recordProposal(proposal)
             acp.agentWrites.insert(proposal.id)
             append(.proposal(proposal, problem: nil, isBusy: false))
         case .externalChange(let change):
@@ -442,6 +479,9 @@ extension AgentPanelModel {
         }
         let step = refreshedStep(of: card, known: known, wasUnsafe: wasUnsafe, visibility: visibility)
         card.step = step
+        let touched = evidence(of: card, input: card.rawInput ?? call.rawInput, step: step)
+        card.evidenceUnknown = touched.unknown
+        recordEvidence(touched.named)
         if card.rawUnsafe || step.isProtected { card.rawInput = nil }
         card.input = step.showsInput ? Self.inputDetail(of: card, root: vault.rootURL) : nil
         if !step.showsOutput {

@@ -214,6 +214,10 @@ public final class VaultSession {
     @ObservationIgnored var indexEvents: AsyncStream<[VaultChange]>.Continuation?
     /// Subscribers to the watcher events (`changes()`).
     @ObservationIgnored var changeObservers: [UUID: AsyncStream<[VaultChange]>.Continuation] = [:]
+    /// Notified right before notes are encrypted (`observeProtection`).
+    @ObservationIgnored var protectionObservers: [UUID: @MainActor ([String]) -> Void] = [:]
+    /// Notified when notes or folders were moved or renamed in the app (`observeMoves`).
+    @ObservationIgnored var moveObservers: [UUID: @MainActor ([(from: String, to: String)]) -> Void] = [:]
     /// The indexer of the open index (renames tell it about their moves).
     @ObservationIgnored var indexer: VaultIndexer?
     /// What the links of the editors are resolved with, built from the tree and the index on demand.

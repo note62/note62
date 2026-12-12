@@ -7,8 +7,8 @@ import VaultKit
 // A step never carries the content of a note: only the name the agent gave, and only when the agent may see it.
 
 /// One step of the agent as the panel describes it.
-public struct AgentStep: Equatable, Sendable {
-    public enum Action: Equatable, Sendable {
+public struct AgentStep: Equatable, Sendable, Codable {
+    public enum Action: String, Equatable, Sendable, Codable {
         case readNote, listFolder, searchNotes, listTasks, listTags, backlinks
         case proposeEdit, editNote, createNote, deleteNote, moveNote
         case runCommand, fetch, think, other
@@ -22,7 +22,7 @@ public struct AgentStep: Equatable, Sendable {
         }
     }
 
-    public enum Target: Equatable, Sendable {
+    public enum Target: Equatable, Sendable, Codable {
         /// A Markdown note: the vault-relative path without `.md`.
         case note(String)
         /// A folder of the vault (`""` is the vault itself).

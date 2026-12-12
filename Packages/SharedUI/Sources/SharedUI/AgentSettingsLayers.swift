@@ -121,6 +121,11 @@ extension AgentSettingsModel {
         updateSettings(for: vault) { $0.permission = level }
     }
 
+    /// After how many days the saved conversations are deleted (`0`: never).
+    public func setHistoryRetention(days: Int, for vault: UUID? = nil) {
+        updateSettings(for: vault) { $0.historyRetentionDays = max(0, days) }
+    }
+
     /// Switches an agent on or off for the panel (`AgentChoiceKey`).
     public func setAgent(_ key: String, enabled: Bool, for vault: UUID? = nil) {
         updateSettings(for: vault) { settings in

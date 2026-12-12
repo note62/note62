@@ -29,6 +29,9 @@ public final class AgentPanelModel {
     /// The open note and its selection as last read.
     public private(set) var context = AgentComposerContext()
 
+    /// The conversations of the history (the open one is not in it), newest first; `refreshHistory()` reads them.
+    public internal(set) var historyItems: [AgentHistoryItem] = []
+
     /// Which agent the conversation talks to: the direct API or an ACP agent of the settings.
     public internal(set) var backend: AgentBackend
     /// The provider of the direct API (used while `backend` is `.api`). It starts as the one of the settings.
@@ -59,6 +62,20 @@ public final class AgentPanelModel {
     /// The user picked a provider in this panel, so a change of the default in the settings does not move it.
     @ObservationIgnored var providerChosenHere = false
 
+    @ObservationIgnored let historyConfig: AgentHistoryConfiguration?
+    /// The files of the history; `nil` without a history or when its folder cannot be made.
+    @ObservationIgnored var historyStore: AgentHistoryStore?
+    /// The record of the open conversation: made with its first message, `nil` for a conversation opened for reading only.
+    @ObservationIgnored var conversation: ConversationState?
+    /// A conversation of the history that is shown but not continued (the excluded folders changed since it was saved):
+    /// the next message starts a new conversation.
+    @ObservationIgnored var viewingOnly = false
+    @ObservationIgnored var historySaveTask: Task<Void, Never>?
+    /// What was protected when the history was last checked for conversations that hold the text of a protected note.
+    @ObservationIgnored var lastReconciled: Set<String>?
+    @ObservationIgnored var historyObservers: [() -> Void] = []
+    static let historySaveInterval: Duration = .seconds(2)
+
     @ObservationIgnored var built: Built?
     /// What was said before the person switched to another agent: the new agent gets it as context with its first
     /// message and it is cleared then.
@@ -75,7 +92,7 @@ public final class AgentPanelModel {
     @ObservationIgnored var generation = 0
     @ObservationIgnored var cancelRequested = false
     @ObservationIgnored var isShutDown = false
-    @ObservationIgnored private var nextID = 0
+    @ObservationIgnored var nextID = 0
     /// Text that arrived and is not in `entries` yet: the answer is shown at most every `flushInterval`, not for
     /// every piece the stream delivers (each change redraws the transcript).
     @ObservationIgnored var pendingText = ""
@@ -125,9 +142,12 @@ public final class AgentPanelModel {
         isSandboxed: Bool = ACPSupport.isSandboxed,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] },
         vaultChanges: AsyncStream<[VaultChange]>? = nil,
-        protectedPaths: @escaping @MainActor () -> Set<String> = { [] }
+        protectedPaths: @escaping @MainActor () -> Set<String> = { [] },
+        history: AgentHistoryConfiguration? = nil
     ) {
         self.protectedPaths = protectedPaths
+        historyConfig = history
+        historyStore = history.map { AgentHistoryStore(directory: $0.directory) }
         self.onDevice = onDevice
         self.vault = vault
         self.settings = settings
@@ -150,6 +170,7 @@ public final class AgentPanelModel {
         backend = AgentBackend.initial(start)
         watchSettings()
         if let vaultChanges { forwardVaultChanges(vaultChanges) }
+        startHistory()
     }
 
     /// Applies a change of the settings whenever it happens, whether or not the panel is on screen: a turn that
@@ -160,6 +181,7 @@ public final class AgentPanelModel {
             _ = settings.settings
             _ = settings.overrideRevision
             _ = protectedPaths()
+            _ = historyConfig?.lockState()
         } onChange: { [weak self] in
             // `onChange` runs before the value is set, so the change is applied right after it.
             Task { @MainActor [weak self] in
@@ -172,6 +194,7 @@ public final class AgentPanelModel {
 
     /// Cancels the running turn (the model is dropped with its window).
     public func shutdown() {
+        stopHistory()
         isShutDown = true
         generation += 1
         discardPendingText()
@@ -239,6 +262,8 @@ public final class AgentPanelModel {
         guard canSend else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         applySettings()
+        // A conversation that was opened for reading only is not continued: this message starts a new one.
+        if viewingOnly { resetConversation(notice: nil) }
         refreshContext()
         guard willSend(nil) else {
             append(.notice(.noteNotSaved))
@@ -260,6 +285,7 @@ public final class AgentPanelModel {
         append(
             .user(
                 text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
+        recordContext(attached)
         isRunning = true
         let turn = generation
         runTask = Task { [weak self] in
@@ -286,6 +312,8 @@ public final class AgentPanelModel {
     /// Makes the settings take effect: a changed list of excluded folders starts a new conversation, because the
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
+        reconcileHistory()
+        closeLockedConversationIfLocked()
         if !providerChosenHere, provider != effective.provider, backend == .api || backend == .onDevice {
             // The default changed in the settings and nobody chose here: the panel follows it.
             resetConversation(notice: nil)
@@ -347,6 +375,10 @@ public final class AgentPanelModel {
 
     func resetConversation(notice: AgentNotice?) {
         stopConversation()
+        // What was said stays in the history (nothing is deleted); the next message starts a new record.
+        saveConversation()
+        conversation = nil
+        viewingOnly = false
         handoff = []
         transcriptExcluded = nil
         transcriptProtected = nil
@@ -380,6 +412,7 @@ public final class AgentPanelModel {
             interruptUnfinishedSteps()
             isRunning = false
             runTask = nil
+            saveConversation()
         }
     }
 
@@ -410,7 +443,10 @@ public final class AgentPanelModel {
                 entries[index].kind = .tool(name: name, isFinished: true, isError: isError)
             }
         case .proposal(let proposal):
+            recordProposal(proposal)
             append(.proposal(proposal, problem: nil, isBusy: false))
+        case .contentEntered(let paths):
+            recordEvidence(paths)
         case .contextSkipped(let path):
             let known = entries.contains { if case .skipped(path) = $0.kind { true } else { false } }
             if !known { append(.skipped(path: path)) }
@@ -448,6 +484,7 @@ public final class AgentPanelModel {
         let delta = pendingText
         pendingText = ""
         textUpdates += 1
+        scheduleHistorySave()
         if let last = entries.indices.last, case .assistant(let text) = entries[last].kind {
             entries[last].kind = .assistant(text: text + delta)
         } else {
@@ -465,6 +502,8 @@ public final class AgentPanelModel {
         if transcriptExcluded == nil { noteTranscriptStart(kind) }
         nextID += 1
         entries.append(AgentChatEntry(id: nextID, kind: kind))
+        if case .user = kind { startRecord() }
+        scheduleHistorySave()
     }
 
     // MARK: Proposals
@@ -513,6 +552,9 @@ public final class AgentPanelModel {
             let position = proposalIndex(id)
         else { return }
         entries[position].kind = .proposal(fresh, problem: problem, isBusy: false)
+        // A note the agent created exists now, and its text is in the conversation.
+        if fresh.status == .applied { recordProposal(fresh) }
+        scheduleHistorySave()
     }
 
     func proposalIndex(_ id: UUID) -> Int? {
@@ -565,7 +607,8 @@ extension AgentPanelModel {
         providerBuilder: ProviderBuilder? = nil,
         onDevice: any OnDeviceModel = SystemOnDeviceModel.make(),
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system, isSandboxed: Bool = ACPSupport.isSandboxed,
-        mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] }
+        mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] },
+        historyDirectory: URL? = nil
     ) {
         self.init(
             vault: session.vault, settings: settings,

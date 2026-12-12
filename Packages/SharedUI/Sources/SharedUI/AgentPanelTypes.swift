@@ -75,6 +75,9 @@ public enum AgentNotice: Equatable, Sendable {
     case turnLimit
     /// A quick action did not run on the device; the provider of the settings did (docs/17).
     case onDeviceFallback(QuickActionFallback)
+    /// A conversation of the history was opened for reading only: the excluded folders changed since it was saved, so
+    /// the agent does not get it. The next message starts a new conversation.
+    case readOnlyHistory
 }
 
 /// What goes wrong when a proposal is approved, apart from a conflict (that is the status of the proposal).
