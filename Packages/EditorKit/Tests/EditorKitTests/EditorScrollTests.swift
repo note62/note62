@@ -48,7 +48,7 @@ import ThemeKit
         controller.scrollView.reflectScrolledClipView(clip)
     }
 
-    /// 60 short lines, and a long one that wraps into several visual lines in the narrow window.
+    /// 59 short lines and one long line (line 30) that wraps into several visual lines in the narrow window: 60 source lines.
     private var text: String {
         let wrapped = String(repeating: "word ", count: 80)
         return (0..<30).map { "line \($0)" }.joined(separator: "\n") + "\n\(wrapped)\n"
@@ -79,7 +79,8 @@ import ThemeKit
         let clip = controller.scrollView.contentView
         let maximum = max(0, controller.textView.frame.height - clip.bounds.height)
         #expect(clip.bounds.origin.y <= maximum + 0.5)
-        #expect(controller.topLine() <= 59.99 + 1)
+        // Stopped at the end: the top is in the last third, not wrapped back to the start.
+        #expect(controller.topLine() >= 40 && controller.topLine() < 60, "\(controller.topLine())")
     }
 
     @Test func invalidLinesAreIgnored() {

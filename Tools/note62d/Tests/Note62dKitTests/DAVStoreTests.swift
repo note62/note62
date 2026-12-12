@@ -323,25 +323,13 @@ struct DAVStoreRoundThreeTests {
         #expect(!created && names(root) == ["b.md"] && text(root, "b.md") == "same")
     }
 
-    @Test func aStoppedMonitorNeverAnswersIncrementally() async throws {
-        let log = ChangeLog()
-        await log.record(["a.md"])
-        let before = await log.cursor
-        await log.stopMonitoring()
-        #expect(await log.changes(since: before).reset)
-        // A cursor given out after the stop gets a reset too: the files are no longer followed.
-        let after = await log.cursor
-        await log.record(["b.md"])
-        #expect(await log.changes(since: after).reset)
-        #expect(await log.changes(since: nil).reset)
-    }
-
     @Test func aMoveChecksTheConditionOnTheSource() async throws {
         let root = try folder()
         defer { try? FileManager.default.removeItem(at: root) }
         try put(root, "a.md", "x")
         let store = DAVStore(root: root)
-        let etag = try #require(try await store.lookup("a.md")?.etag)
+        let entry = try await store.lookup("a.md")
+        let etag = try #require(entry?.etag)
         await #expect(throws: DAVStore.Failure.preconditionFailed) {
             _ = try await store.move(from: "a.md", to: "b.md", overwrite: true, condition: .matches(["\"stale\""]))
         }

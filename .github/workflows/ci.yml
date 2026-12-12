@@ -54,7 +54,7 @@ jobs:
         run: |
           set -eu
           if [ "$EVENT" = pull_request ]; then
-            git diff --name-only "origin/$BASE_REF...HEAD" | sed 's/^/changed: /' || true
+            git diff --name-only --no-renames "origin/$BASE_REF...HEAD" | sed 's/^/changed: /' || true
             python3 scripts/packages.py plan --base "origin/$BASE_REF" > plan.txt
           else
             python3 scripts/packages.py plan --all > plan.txt
@@ -212,6 +212,7 @@ jobs:
           swift --version
           scripts/test-packages.sh $LINUX_PACKAGES
           scripts/test-release-lib.sh
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-packages-changed.py
 
       - name: Save cache
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'

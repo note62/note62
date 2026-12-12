@@ -13,7 +13,8 @@ import packages  # noqa: E402
 
 class ChangedFilesTests(unittest.TestCase):
     def git(self, root, *args):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=root,
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+                        "-c", "core.hooksPath=/dev/null", *args], cwd=root,
                        check=True, capture_output=True)
 
     def test_rename_reports_source_and_destination(self):
@@ -30,10 +31,18 @@ class ChangedFilesTests(unittest.TestCase):
             self.git(root, "commit", "-q", "-m", "move")
             original = packages.ROOT
             packages.ROOT = root
+            # Renames detected whatever the configuration of the developer says (`diff.renames`).
+            saved = {k: os.environ.get(k) for k in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0")}
+            os.environ.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="diff.renames", GIT_CONFIG_VALUE_0="true")
             try:
                 files = packages.changed_files(argparse.Namespace(files=None, base="HEAD~1"))
             finally:
                 packages.ROOT = original
+                for key, value in saved.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
             self.assertEqual(sorted(files), ["Packages/VaultKit/Move.swift", "Prototypes/Archive/Move.swift"])
 
 

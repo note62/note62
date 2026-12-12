@@ -213,7 +213,8 @@ struct DAVMethodTests {
             let auth = { (more: [(HTTPField.Name, String)]) in headers(writeSecret, more) }
             let created = try await put(client, "src.md", "one")
             let stale = try #require(created.headers[.eTag])
-            let current = try #require(try await put(client, "src.md", "two", [(.ifMatch, stale)]).headers[.eTag])
+            let replaced = try await put(client, "src.md", "two", [(.ifMatch, stale)])
+            let current = try #require(replaced.headers[.eTag])
             let destination = "http://public.example/dav/moved.md"
             // The version the client saw has been replaced: refused, nothing moves.
             try await client.execute(
