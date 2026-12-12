@@ -16573,226 +16573,266 @@
         }
       }
     },
-    "Attachments used only by these notes (%lld) are encrypted together with them.": {
+    "%lld backlinks": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přílohy, které používají jen tyto poznámky (%lld), se zašifrují spolu s nimi."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zpětný odkaz"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zpětné odkazy"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zpětného odkazu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zpětných odkazů"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attachments used only by these notes (%lld) are encrypted together with them."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld backlink"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld backlinks"
+                }
+              }
+            }
           }
         }
       }
     },
-    "Attachments used by other notes too (%lld): %@": {
+    "%lld characters": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přílohy, které používají i jiné poznámky (%lld): %@"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld znak"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld znaky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld znaku"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld znaků"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attachments used by other notes too (%lld): %@"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld character"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld characters"
+                }
+              }
+            }
           }
         }
       }
     },
-    "Shared attachments": {
+    "Show the backlinks of the note": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sdílené přílohy"
+            "value": "Zobrazit zpětné odkazy poznámky"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shared attachments"
+            "value": "Show the backlinks of the note"
           }
         }
       }
     },
-    "Encrypt a copy for the protected notes": {
+    "Preparing search…": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zašifrovat kopii pro chráněné poznámky"
+            "value": "Připravuji hledání…"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Encrypt a copy for the protected notes"
+            "value": "Preparing search…"
           }
         }
       }
     },
-    "Keep them readable": {
+    "The vault is being indexed": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ponechat čitelné"
+            "value": "Vault se indexuje"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep them readable"
+            "value": "The vault is being indexed"
           }
         }
       }
     },
-    "These attachments are over 50 MB and stay readable: %@": {
+    "Notes and attachments are being prepared for the search": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tyto přílohy mají přes 50 MB a zůstanou čitelné: %@"
+            "value": "Poznámky a přílohy se připravují pro hledání"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These attachments are over 50 MB and stay readable: %@"
+            "value": "Notes and attachments are being prepared for the search"
           }
         }
       }
     },
-    "Attachments that could not be processed stay as they were (%lld). First: %@": {
+    "Agent: idle": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Přílohy, které se nepodařilo zpracovat, zůstaly beze změny (%lld). První: %@"
+            "value": "Agent: nečinný"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Attachments that could not be processed stay as they were (%lld). First: %@"
+            "value": "Agent: idle"
           }
         }
       }
     },
-    "Unlock the notes to see this attachment.": {
+    "Agent: working": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pro zobrazení přílohy odemkněte poznámky."
+            "value": "Agent: pracuje"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unlock the notes to see this attachment."
+            "value": "Agent: working"
           }
         }
       }
     },
-    "The attachment cannot be read.": {
+    "Agent: waiting for your approval": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Přílohu se nepodařilo přečíst."
+            "value": "Agent: čeká na vaše schválení"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The attachment cannot be read."
+            "value": "Agent: waiting for your approval"
           }
         }
       }
     },
-    "The keys of the protected notes cannot be read.": {
+    "Only for notes": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klíče chráněných poznámek se nepodařilo přečíst."
+            "value": "Platí jen pro poznámky"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The keys of the protected notes cannot be read."
+            "value": "Only for notes"
           }
         }
       }
     },
-    "The file could not be encrypted.": {
+    "This card describes a note. A view, a list of tasks or an attachment has none.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Soubor se nepodařilo zašifrovat."
+            "value": "Tato karta popisuje poznámku. Pohled, seznam úkolů ani příloha žádnou nemá."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file could not be encrypted."
+            "value": "This card describes a note. A view, a list of tasks or an attachment has none."
           }
         }
       }
     },
-    "A protected attachment can be at most 50 MB.": {
+    "Editor (⌘E, ⇧⌘E)": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chráněná příloha může mít nejvýše 50 MB."
+            "value": "Editor (⌘E, ⇧⌘E)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A protected attachment can be at most 50 MB."
-          }
-        }
-      }
-    },
-    "A change that was interrupted left this file next to its counterpart. It was kept as it is.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přerušená změna nechala tento soubor vedle jeho protějšku. Zůstal beze změny."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A change that was interrupted left this file next to its counterpart. It was kept as it is."
-          }
-        }
-      }
-    },
-    "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tento druh chráněného souboru nejde zobrazit v Note62. Pro otevření v jiné aplikaci zrušte ochranu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app."
+            "value": "Editor (⌘E, ⇧⌘E)"
           }
         }
       }

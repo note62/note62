@@ -12,7 +12,7 @@ struct InfoPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             PanelHeader(title: "Info")
-            if let note = session.openNote, let info {
+            if let note = session.openNote, !session.showsNonNote, let info {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         row("Path", Text(verbatim: info.path))
@@ -33,7 +33,7 @@ struct InfoPanel: View {
                     counts = await Task.detached(priority: .utility) { Self.counts(of: text) }.value
                 }
             } else {
-                PanelEmpty(symbol: "doc.text", title: "No note selected", text: "Pick a note in the sidebar.")
+                PanelNoNote(session: session)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
