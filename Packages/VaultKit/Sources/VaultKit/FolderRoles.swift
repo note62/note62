@@ -103,10 +103,16 @@ public struct FolderRoles: Sendable, Equatable {
         return entries.values.contains { VaultPath.normalized($0) == wanted }
     }
 
-    /// A folder path a role can have: relative, not the root, without `.`, `..` and hidden components.
+    /// A folder path a role can have: relative, not the root, without `.`, `..` and hidden components. The
+    /// spelling is kept as it is (a folder name may begin or end with a space), only empty components and a
+    /// trailing slash are dropped.
     static func usable(_ path: String) -> String? {
-        guard let safe = VaultSettings.safeFolder(path), !safe.isEmpty else { return nil }
-        return safe
+        guard !path.hasPrefix("/"), !path.unicodeScalars.contains("\0") else { return nil }
+        let parts = VaultPath.components(path)
+        guard !parts.isEmpty, !parts.contains(where: { $0 == "." || $0 == ".." || $0.hasPrefix(".") }) else {
+            return nil
+        }
+        return parts.joined(separator: "/")
     }
 }
 
@@ -114,12 +120,19 @@ public struct FolderRoles: Sendable, Equatable {
 final class FolderRoleStore: @unchecked Sendable {
     private let lock = NSLock()
     private var roles: FolderRoles
+    private var pendingMoves: [(source: String, destination: String?)] = []
 
     init(_ roles: FolderRoles) { self.roles = roles }
 
     var value: FolderRoles {
         get { lock.withLock { roles } }
         set { lock.withLock { roles = newValue } }
+    }
+
+    /// Moves that happened but could not be written to `vault.json` yet; they are replayed by the next write.
+    var pending: [(source: String, destination: String?)] {
+        get { lock.withLock { pendingMoves } }
+        set { lock.withLock { pendingMoves = newValue } }
     }
 }
 
@@ -163,36 +176,45 @@ extension Vault {
         try updateFolderRoles { try $0.set(role, to: path) }
     }
 
-    /// Reads the roles from `vault.json` (another device may have changed them), applies `change` and writes the
-    /// file atomically under a lock, so a concurrent change of the roles is never lost and the rest of the file
-    /// stays as it is.
+    /// Reads the roles from `vault.json` (another device or opener may have changed them), replays the moves that
+    /// could not be written before, applies `change` and writes the file atomically under a lock, so a concurrent
+    /// change of the roles is never lost and the rest of the file stays as it is. Nothing is written when the roles
+    /// stay as they are.
     func updateFolderRoles(_ change: (inout FolderRoles) throws -> Void) throws {
         let lockPath = rootURL.path + "/" + Self.metadataFolderName + "/vault.json.lock"
         try AtomicFile.withLock(at: lockPath) {
             let manifestURL = rootURL.appendingPathComponent(Self.metadataFolderName)
                 .appendingPathComponent("vault.json")
             var current = try Self.readManifest(at: manifestURL)
-            var roles = FolderRoles(stored: current.folderRoles)
+            let before = FolderRoles(stored: current.folderRoles)
+            var roles = before
+            let pending = folderRoleStore.pending
+            for move in pending { roles.follow(from: move.source, to: move.destination) }
             try change(&roles)
-            current.folderRoles = roles.stored
-            let data = try Self.encodeManifest(current)
-            let directory = try openDirectory([Self.metadataFolderName], create: false, path: manifestURL.path)
-            defer { close(directory) }
-            try AtomicFile.write(data, inDirectory: directory, name: "vault.json", path: manifestURL.path)
+            if roles != before {
+                current.folderRoles = roles.stored
+                let data = try Self.encodeManifest(current)
+                let directory = try openDirectory([Self.metadataFolderName], create: false, path: manifestURL.path)
+                defer { close(directory) }
+                try AtomicFile.write(data, inDirectory: directory, name: "vault.json", path: manifestURL.path)
+            }
+            folderRoleStore.pending = []
             folderRoleStore.value = roles
         }
     }
 
-    /// Called after a folder was moved (`destination`) or trashed (`nil`): the roles follow it. The move itself
-    /// has happened, so a failure to write `vault.json` is not an error of the move; the roles are then right in
-    /// memory and are written with the next change.
+    /// Called after a folder was moved (`destination`) or trashed (`nil`): the roles follow it. The decision is
+    /// made on the roles in `vault.json`, not on this value's snapshot, because another opener may have assigned
+    /// a role since. The move itself has happened, so a failure to write the file is not an error of the move: the
+    /// roles are then right in memory and the move is replayed by the next write.
     func followFolderRoles(from source: String, to destination: String?) {
-        var preview = folderRoles
-        guard preview.follow(from: source, to: destination) else { return }
         do {
             try updateFolderRoles { $0.follow(from: source, to: destination) }
         } catch {
-            folderRoleStore.value = preview
+            var local = folderRoles
+            local.follow(from: source, to: destination)
+            folderRoleStore.value = local
+            folderRoleStore.pending.append((source, destination))
         }
     }
 }

@@ -233,6 +233,60 @@ import Testing
         }
     }
 
+    @Test func moveFollowsARoleAssignedByAnotherOpenerSinceThisOneOpened() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Areas")
+            let other = try Vault.open(at: folder.url)
+            try other.setFolderRole(.areas, to: "Areas")
+            #expect(vault.folderRoles.isEmpty)  // this value has not seen it
+            try vault.move(from: "Areas", to: "Oblasti")
+            #expect(try Vault.open(at: folder.url).folderRoles[.areas] == "Oblasti")
+            #expect(vault.folderRoles[.areas] == "Oblasti")
+        }
+    }
+
+    @Test func trashFollowsARoleAssignedByAnotherOpener() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Areas")
+            try Vault.open(at: folder.url).setFolderRole(.areas, to: "Areas")
+            try vault.moveToTrash("Areas")
+            #expect(try Vault.open(at: folder.url).folderRoles[.areas] == nil)
+        }
+    }
+
+    @Test func moveThatCouldNotBeWrittenIsReplayedByTheNextWrite() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Areas")
+            try folder.mkdir("Other")
+            try vault.setFolderRole(.areas, to: "Areas")
+            let metadata = folder.path(".note62")
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: metadata)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: metadata) }
+            guard (try? Data().write(to: URL(fileURLWithPath: metadata + "/probe"))) == nil else {
+                try? FileManager.default.removeItem(atPath: metadata + "/probe")
+                return  // running with privileges that ignore the permissions: nothing to simulate
+            }
+            try vault.move(from: "Areas", to: "Oblasti")  // the move works, writing vault.json does not
+            #expect(vault.folderRoles[.areas] == "Oblasti")
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: metadata)
+            try vault.setFolderRole(.inbox, to: "Other")
+            let roles = try Vault.open(at: folder.url).folderRoles
+            #expect(roles[.areas] == "Oblasti")
+            #expect(roles[.inbox] == "Other")
+        }
+    }
+
+    @Test func folderNamesWithSurroundingSpacesKeepTheirSpelling() throws {
+        try withVault { vault, folder in
+            try folder.mkdir(" Work ")
+            try vault.setFolderRole(.projects, to: " Work ")
+            #expect(vault.folderRoles[.projects] == " Work ")
+            #expect(vault.folder(for: .projects) == " Work ")
+            try folder.mkdir("Work")
+            #expect(vault.folder(for: .projects) == " Work ")
+        }
+    }
+
     // MARK: PARA template
 
     @Test func templateCreatesFoldersWithRolesInBothLanguages() throws {
