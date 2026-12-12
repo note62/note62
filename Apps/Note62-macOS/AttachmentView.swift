@@ -108,6 +108,11 @@ private struct ProtectedAttachmentPreview: View {
 
     @State private var content: ProtectedAttachmentContent?
 
+    private struct LoadKey: Equatable {
+        let state: VaultLockState
+        let path: String
+    }
+
     var body: some View {
         Group {
             switch content {
@@ -129,8 +134,9 @@ private struct ProtectedAttachmentPreview: View {
                     "The attachment cannot be read.", systemImage: "exclamationmark.triangle")
             }
         }
-        // Reloaded when the session locks or unlocks; a locked session drops the bytes at once.
-        .task(id: session.locks.state) {
+        // Reloaded when the session locks or unlocks and when another attachment is selected (the view is reused);
+        // a locked session drops the bytes at once.
+        .task(id: LoadKey(state: session.locks.state, path: path)) {
             content = nil
             content = await session.protectedAttachmentContent(at: path)
         }
@@ -164,5 +170,12 @@ private struct ProtectedContentView: NSViewRepresentable {
         }
     }
 
-    func updateNSView(_ view: NSView, context: Context) {}
+    func updateNSView(_ view: NSView, context: Context) {
+        // The view is reused for the next attachment: it must show the new bytes, not the first ones.
+        if let view = view as? PDFView {
+            view.document = PDFDocument(data: data)
+        } else if let view = view as? NSImageView {
+            view.image = NSImage(data: data)
+        }
+    }
 }

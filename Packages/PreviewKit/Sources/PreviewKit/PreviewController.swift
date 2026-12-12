@@ -221,7 +221,15 @@ public final class PreviewController {
         }
     }
 
+    /// How many times the page was loaded (a reload throws away everything it had rendered).
+    public private(set) var loadCount = 0
+
+    /// Drops what the page has rendered and shows the document again: protected attachments that were shown while
+    /// the vault was unlocked (decrypted images and PDFs) must not stay on the screen after it was locked.
+    public func discardRenderedResources() { reloadPage() }
+
     private func load() {
+        loadCount += 1
         loadStarted = Date()
         isReady = false
         page = nil
