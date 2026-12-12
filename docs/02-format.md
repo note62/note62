@@ -13,7 +13,7 @@ aliases: [Note 62]
 ---
 ```
 
-- Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu) a `cssclasses` (třída pro náhled).
+- Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu), `cssclasses` (třída pro náhled) a `task_area` (oblast úkolů poznámky, viz [07](07-ukoly.md)).
 - V editoru je frontmatter zvýrazněný jako YAML. V náhledu se zobrazí jako sbalitelná tabulka vlastností, výchozí stav je sbalený (návrh).
 
 ## Odkazy

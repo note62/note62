@@ -129,6 +129,17 @@ Pevné pohledy místo dotazovacího jazyka:
 - Úpravy přímo v pohledu: stav, termín (popover), priorita, text. Vždy se zapisuje do zdrojového souboru.
 - **Implementace (SharedUI, Mac):** `VaultSession.editTask(inNote:line:source:change:)` je jediná cesta zápisu. Otevřená poznámka se mění v editoru (`applyTextChange`, jedna úprava s možností zpět, neuložený text zůstane a uloží se hned, aby index a pohled změnu viděly), jiná zápisem přes `ViewEditor`. Řádek se hledá podle `source`, který pohled viděl; když ho nejde najít jednoznačně, nic se nezapíše a pohled se načte znovu. Dokončení opakovaného úkolu funguje jako ⌘Enter. Změna textu (`TaskChange.setText`) mění jen text: datum, prioritu a opakování text obsahovat nesmí (změna se odmítne), `#tag` v novém textu přidá tag. Text úkolu s tokenem uprostřed (`Koupit @2026-12-24 mléko`) se v pohledu upravit nedá. Zamčené poznámky se nezobrazují a nezapisuje se do nich.
 
+### Oblasti, projekty a seskupení
+
+Struktura vaultu se nevynucuje; seskupení funguje bez nastavení a s nastavením se zpřesní.
+
+- **Seskupit podle** v pohledech úkolů: **složka nejvyšší úrovně** (funguje bez nastavení), **oblast**, **projekt**. Pohled **Úkoly → Podle oblastí** seskupí podle oblastí a uvnitř podle projektů.
+- **Role složek** ([01](01-architektura.md), „Role složek“): oblastí je každá **podsložka** složky s rolí `areas`, projektem každá podsložka složky s rolí `projects`. Poznámka přímo ve složce s rolí (ne v podsložce) do žádné oblasti ani projektu nepatří. Hlubší vnoření se počítá k podsložce první úrovně (`Oblasti/Zdraví/Běh/a.md` je oblast „Zdraví“).
+- **Vlastnost `task_area`** ve frontmatteru poznámky přiřadí poznámku (a všechny její úkoly) k oblasti nezávisle na složce a **má přednost před složkou**. Hodnota je název oblasti (text; prázdná hodnota, seznam a jiné typy se ignorují). Název se porovnává s názvy podsložek oblastí bez ohledu na velikost písmen a NFC; při shodě se použije název složky. Neexistující oblast (překlep, složka zatím není) se **nezahodí**: úkoly se seskupí pod zapsaným názvem a skupina je označená jako „bez složky“, aby šlo překlep opravit.
+- **Projekt** se bere jen ze složky (role `projects`); samostatná vlastnost pro projekt zatím není. Oblast úkolu v projektu tedy určí `task_area`, nebo složka, pokud projekt leží i v oblasti.
+- **Pořadí a prázdné skupiny:** skupiny jsou podle názvu (bez ohledu na velikost písmen, NFC), skupina „Bez oblasti“ (resp. „Bez projektu“, „Mimo složky“ pro poznámky v kořeni) je vždy poslední. Prázdné skupiny se netvoří, pořadí úkolů ve skupině je pořadí pohledu. Texty skupin jdou přes lokalizaci rozhraní.
+- **Implementace (TasksKit):** `TaskAreaResolver` (čisté funkce, žádné I/O) dostane složky rolí `areas` a `projects` a názvy existujících oblastí (`Vault.subfolderNames(of:)`). `placement(ofNote:taskArea:)` určí oblast, projekt a složku nejvyšší úrovně poznámky, `group(_:by:projectsWithinAreas:taskArea:)` seskupí úkoly (`TaskGrouping`: `.topLevelFolder`, `.area`, `.project`) a vrátí `TaskBucket` (klíč, úkoly, podskupiny podle projektu, příznak „oblast má složku“). `task_area` poznámky se předává closure. Názvy oblastí, které se liší jen velikostí písmen, tvoří jednu skupinu (platí první zápis).
+
 ### Blok `tasks` v poznámce
 
 ````markdown
