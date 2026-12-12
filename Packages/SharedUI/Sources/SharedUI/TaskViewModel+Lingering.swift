@@ -75,7 +75,13 @@ extension TaskViewModel {
     /// The task leaves the view.
     func expire(_ id: String) {
         guard let entry = lingering.removeValue(forKey: id) else { return }
-        if !entry.isReverted { departed.insert(id) }
+        // A task that someone else reopened (sync, another editor) meanwhile is not on its way out: the index shows
+        // it open for good, so it must not be hidden until the view is left.
+        if !entry.isReverted,
+            session.noteHoldsTask(inNote: entry.shown.notePath, source: entry.shown.task.source)
+        {
+            departed.insert(id)
+        }
         rebuild()
     }
 

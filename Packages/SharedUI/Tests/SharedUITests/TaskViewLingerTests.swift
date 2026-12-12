@@ -90,6 +90,21 @@ private func settle(_ model: TaskViewModel, until condition: () -> Bool) async -
         #expect(names(model) == ["two"] && !model.hasPendingRemovals)
     }
 
+    @Test func aTaskReopenedElsewhereStaysAfterTheTimeIsUp() async throws {
+        let day = try today()
+        let fixture = try await setUp("- [ ] one @\(day)\n- [ ] two @\(day)\n")
+        let (session, model, manual) = (fixture.session, fixture.model, fixture.manual)
+        defer { session.stop(); withExtendedLifetime(fixture) {} }
+        model.toggle(try #require(model.sections.first?.rows.first))
+        // Another editor (or the sync) reopens it during the lingering.
+        try fixture.folder.write("A.md", "- [ ] one @\(day)\n- [ ] two @\(day)\n")
+        manual.fire(0)
+        #expect(await settle(model) { names(model) == ["one", "two"] && states(model) == [.open, .open] })
+        try? await Task.sleep(for: .milliseconds(300))
+        await model.reload()
+        #expect(names(model) == ["one", "two"] && states(model) == [.open, .open])
+    }
+
     @Test func aSecondClickBringsTheTaskBack() async throws {
         let day = try today()
         let fixture = try await setUp("- [ ] one @\(day)\n- [ ] two @\(day)\n")

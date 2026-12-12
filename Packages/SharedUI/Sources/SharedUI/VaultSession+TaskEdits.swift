@@ -27,4 +27,15 @@ extension VaultSession {
         }
         return try ViewEditor(vault: vault).apply(edit)
     }
+
+    /// Whether the note still holds a task with exactly this source line, as the editor or the file has it now.
+    /// A note that cannot be read counts as holding it (nothing says the task changed).
+    func noteHoldsTask(inNote path: String, source: String) -> Bool {
+        let key = VaultPath.normalized(path)
+        let editors = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
+            .filter { VaultPath.normalized($0.path) == key }
+        let text = editors.first?.editor.text ?? (try? vault.readNote(at: path))
+        guard let text else { return true }
+        return TaskItem.parseAll(in: text).contains { $0.source == source }
+    }
 }
