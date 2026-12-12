@@ -26,7 +26,13 @@ actor CalendarEndpoint {
     private let state: ServerState
     private let clock: @Sendable () -> Date
     private let access: NoteAccess
-    private var cache: [CacheKey: (stamp: Date, visible: Set<String>, rendered: Rendered)] = [:]
+    private struct CacheEntry {
+        var stamp: Date
+        var visible: Set<String>
+        var rendered: Rendered
+    }
+
+    private var cache: [CacheKey: CacheEntry] = [:]
 
     init(
         feeds: [CalendarFeed], index: VaultIndex, vaultName: String, timeZone: TimeZone, excludedFolders: [String],
@@ -71,7 +77,7 @@ actor CalendarEndpoint {
             includeCompletedDays: feed.completedDays)
         let data = ICalExport.data(tasks, configuration: configuration, generatedAt: stamp)
         let rendered = Rendered(data: data, etag: "\"\(Self.fingerprint(data))\"", modified: stamp)
-        cache[key] = (stamp, shown, rendered)
+        cache[key] = CacheEntry(stamp: stamp, visible: shown, rendered: rendered)
         return rendered
     }
 
