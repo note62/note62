@@ -466,6 +466,29 @@ extension AgentPanelHistoryTests {
         #expect(files(first).count == 1)
     }
 
+    /// The same window, before its next message: it drops what its agent holds and writes the conversation encrypted.
+    @Test func aWindowWithNewerEvidenceThanTheDiskDropsItsContextBeforeTheNextMessage() async throws {
+        let first = try await setup([[.text("Nothing yet.")]], lock: true)
+        defer { finish(first) }
+        let second = try await setup(
+            [[.text("Hello.")]], hooks: false, history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        second.protectedPaths.override = []
+        second.note.path = nil
+        #expect(await ask(second, "Hello"))
+        second.panel.recordEvidence(["Secret.md"])
+        second.panel.append(.assistant(text: "It says \(secret)."))
+        try await first.session.lockNote("Secret.md")
+
+        second.panel.adoptSealingByAnotherWindow()
+        #expect(second.panel.entries.contains { $0.kind == .notice(.freshAgentContext) })
+        #expect(second.panel.conversation?.isSealed == true)
+        #expect(filesContaining(secret, below: first.history).isEmpty)
+    }
+
     /// Every window over the same folder shares one queue, whatever way the folder is spelled.
     @Test func windowsOverTheSameFolderShareTheQueueOfTheHistory() async throws {
         let setup = try await setup([[.text("x")]])

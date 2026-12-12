@@ -407,4 +407,28 @@ import VaultKit
         let result = evidence(panel, locations: ["Alias/Note.md"])
         #expect(Set(result.named) == ["Alias/Note.md", "Real/Note.md"])
     }
+
+    /// An agent that cannot load the session starts a new one: its tools are new cards, whatever IDs they have, and do not
+    /// overwrite the restored ones.
+    @Test func aNewSessionDoesNotOverwriteTheCardsRestoredFromTheHistory() async throws {
+        let setup = try await setup()
+        let steps: [ScriptedACPAgent.Step] = [
+            .toolCall(id: "t1", title: "Fetch A", kind: "fetch", status: "completed"), .text("Done A."),
+        ]
+        #expect(await firstConversation(setup, steps))
+        let agent = ScriptedACPAgent([
+            [.toolCall(id: "t1", title: "Fetch B", kind: "fetch", status: "completed"), .text("Done B.")]
+        ])
+        let second = panel(setup, agent)
+        defer { finish(setup, second) }
+        await second.refreshHistory()
+        #expect(second.openConversation(try #require(second.historyItems.first?.id)) == .opened)
+        #expect(await ask(second, "Again"))
+        let titles = second.entries.compactMap { entry -> String? in
+            if case .toolCall(let card) = entry.kind { card.title } else { nil }
+        }
+        // The title of a restored card is not kept (the step describes it), the new one is a card of its own.
+        #expect(titles.count == 2)
+        #expect(titles.last == "Fetch B")
+    }
 }

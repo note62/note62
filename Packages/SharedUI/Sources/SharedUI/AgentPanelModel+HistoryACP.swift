@@ -5,6 +5,8 @@ extension AgentPanelModel {
     /// The session the conversation had with this agent when the agent can take it up again (`session/load`); `nil`
     /// otherwise, and then a new session starts and gets the conversation as text.
     func resumedACPSession(client: ACPClient, capabilities: ACPAgentCapabilities) async -> ACPSessionID? {
+        // The agent was launched meanwhile: another window may have encrypted the conversation since the message was sent.
+        adoptSealingByAnotherWindow(endingTurn: false)
         guard let earlier = conversation?.acpResume, capabilities.loadSession else { return nil }
         let loaded = await loadACPSession(earlier, client: client, capabilities: capabilities)
         return loaded ? earlier : nil

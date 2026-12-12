@@ -113,7 +113,7 @@ extension AgentPanelModel {
             let target = AgentStepDescriber.target(path: real, folder: false, visibility)
             if target != .outsideVault { return .placed(target) }
         }
-        if let remainder = relativeByIdentity(url, root: visibility.root) {
+        if let remainder = relativeByIdentity(url, root: visibility.resolvedRoot) {
             let target = AgentStepDescriber.target(path: remainder, folder: false, visibility)
             if target != .outsideVault { return .placed(target) }
         }

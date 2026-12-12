@@ -87,4 +87,14 @@ extension AgentHistoryStoreTests {
         #expect(store.purge(before: Date()) == 0)
         #expect(FileManager.default.fileExists(atPath: url.path))
     }
+
+    /// A note that was protected a while ago is not newly protected any more (it was unlocked for good, or renamed).
+    @Test func theRegistryOfNewlyProtectedNotesForgetsWithTime() throws {
+        let (store, folder) = try makeStore()
+        defer { withExtendedLifetime(folder) {} }
+        let now = Date()
+        AgentHistoryStore.noteProtected(["Old.md.n62lock"], for: store.directory, at: now.addingTimeInterval(-120))
+        AgentHistoryStore.noteProtected(["New.md.n62lock"], for: store.directory, at: now)
+        #expect(AgentHistoryStore.newlyProtected(for: store.directory, now: now) == ["New.md.n62lock"])
+    }
 }

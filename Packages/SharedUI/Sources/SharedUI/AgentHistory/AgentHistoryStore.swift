@@ -27,7 +27,12 @@ struct AgentHistoryStore: Sendable {
 
     /// The queue every use of the folder runs on, shared by all windows (models) of the same folder: a write of one
     /// window can then never run between the check and the sealing of another, so no readable copy is left behind.
-    static func queue(for directory: URL) -> DispatchQueue {
+    /// A window that uses the queue also tells which conversations it shows (`registering`), so no retention purge of
+    /// another window removes them.
+    /// Without a folder (no history) the window has a queue of its own.
+    static func queue(for directory: URL?, registering shown: ShownConversationIDs? = nil) -> DispatchQueue {
+        guard let directory else { return DispatchQueue(label: "note62.agent-history") }
+        if let shown { register(shown, for: directory) }
         let key = Self.key(of: directory)
         return queues.withLock {
             if let queue = queueByFolder[key] { return queue }
@@ -37,21 +42,53 @@ struct AgentHistoryStore: Sendable {
         }
     }
 
-    private nonisolated(unsafe) static var protectedByFolder: [String: Set<String>] = [:]
+    private nonisolated(unsafe) static var protectedByFolder: [String: [String: Date]] = [:]
+    private nonisolated(unsafe) static var shownByFolder: [String: [WeakShown]] = [:]
+
+    /// How long a note protected in this process counts as newly protected for the windows that have evidence the disk does
+    /// not show yet (a conversation is written at the latest a few seconds after it changes).
+    static let protectionMemory: TimeInterval = 60
+
+    private final class WeakShown {
+        weak var ids: ShownConversationIDs?
+        init(_ ids: ShownConversationIDs) { self.ids = ids }
+    }
 
     private static func key(of directory: URL) -> String {
         directory.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
     /// Notes that were protected in this process while the folder was in use, whichever window did it. A window that has
-    /// not written its newest evidence to the disk yet checks it against these before it writes the conversation
-    /// readable: the sealing of the other window could only see the headers that were on the disk.
-    static func noteProtected(_ paths: Set<String>, for directory: URL) {
-        queues.withLock { protectedByFolder[key(of: directory), default: []].formUnion(paths) }
+    /// not written its newest evidence to the disk yet checks it against these before it writes the conversation readable:
+    /// the sealing of the other window could only see the headers that were on the disk. They are forgotten after
+    /// `protectionMemory`: a note unlocked for good or renamed afterwards does not seal conversations for ever.
+    static func noteProtected(_ paths: Set<String>, for directory: URL, at date: Date = Date()) {
+        queues.withLock {
+            for path in paths { protectedByFolder[key(of: directory), default: [:]][path] = date }
+        }
     }
 
-    static func newlyProtected(for directory: URL) -> Set<String> {
-        queues.withLock { protectedByFolder[key(of: directory)] ?? [] }
+    static func newlyProtected(for directory: URL, now: Date = Date()) -> Set<String> {
+        queues.withLock {
+            let folder = key(of: directory)
+            let fresh = (protectedByFolder[folder] ?? [:]).filter { now.timeIntervalSince($0.value) < protectionMemory }
+            protectedByFolder[folder] = fresh
+            return Set(fresh.keys)
+        }
+    }
+
+    /// The conversations that any window over the folder shows, so no window purges what another one has open.
+    static func register(_ ids: ShownConversationIDs, for directory: URL) {
+        queues.withLock { shownByFolder[key(of: directory), default: []].append(WeakShown(ids)) }
+    }
+
+    static func shownIDs(for directory: URL) -> Set<UUID> {
+        queues.withLock {
+            let folder = key(of: directory)
+            let live = (shownByFolder[folder] ?? []).filter { $0.ids != nil }
+            shownByFolder[folder] = live
+            return live.reduce(into: Set<UUID>()) { $0.formUnion($1.ids?.all ?? []) }
+        }
     }
 
     static let plainSuffix = ".json"

@@ -233,6 +233,9 @@ extension AgentPanelModel {
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
                 excludedFolders: excluded, allowsWrites: allowsWrites, isRestored: isRestored)
             conversation?.acpSessionID = session
+            // Cards that were restored from the history belong to another session unless this one is that session: the
+            // IDs of the tools of a new session are not theirs.
+            cardScopeStart = isRestored ? 0 : entries.count
             conversation?.acpResume = nil
             run.eventTask = Task { [weak self, weak run] in
                 defer { run?.eventsFinished = true }
@@ -353,7 +356,7 @@ extension AgentPanelModel {
 
     private func upsertToolCard(_ call: ACPToolCall) {
         // Only the cards of this agent: another one (before the divider of a switch) may use the same IDs.
-        let start = currentAgentStart
+        let start = max(currentAgentStart, cardScopeStart)
         let existing = entries.indices.last { index in
             index >= start
                 && { if case .toolCall(let card) = entries[index].kind { card.id == call.id } else { false } }()

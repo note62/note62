@@ -114,32 +114,45 @@ extension AgentPanelModel {
     }
 
     /// A conversation that is encrypted goes on without anything the agent holds of it.
-    func dropAgentContext(of state: ConversationState, protected: Set<String>) {
+    func dropAgentContext(of state: ConversationState, protected: Set<String>, endingTurn: Bool = true) {
         state.isSealed = true
         // The agent must not go on with what it holds of the protected notes: the sessions end, nothing is resumed or
         // handed over, and the next message starts a fresh context (as when an encrypted conversation is opened).
         state.acpSessionID = nil
         state.acpResume = nil
         handoff = []
-        stopConversation()
+        if endingTurn { stopConversation() }
         // What is being protected counts as known from here, so the sealed conversation is not ended once more for it.
         transcriptProtected = protected
         if !entries.isEmpty { append(.notice(.freshAgentContext)) }
     }
 
-    /// Another window encrypted the open conversation: this window drops what its agent holds of it before it sends the
-    /// next message (a stale history or a session to load would carry the text of the protected note on).
-    func adoptSealingByAnotherWindow() {
-        guard let store = historyStore, let state = conversation, !state.isSealed, store.isLocked(state.id) else {
+    /// Another window encrypted the open conversation (or protected a note it holds, which this window has not written to the
+    /// disk yet): this window drops what its agent holds of it before it sends the next message (a stale history or a
+    /// session to load would carry the text of the protected note on). `endingTurn` is `false` for a turn that is being
+    /// started (the agent is launched): it goes on, with a fresh context.
+    func adoptSealingByAnotherWindow(endingTurn: Bool = true) {
+        guard let store = historyStore, let config = historyConfig, let state = conversation, !state.isSealed else {
             return
         }
-        dropAgentContext(of: state, protected: protectedPaths())
+        if store.isLocked(state.id) {
+            dropAgentContext(of: state, protected: protectedPaths(), endingTurn: endingTurn)
+            return
+        }
+        let registered = AgentHistoryStore.newlyProtected(for: store.directory)
+        guard !registered.isEmpty,
+            currentEvidence(state).isAffected(
+                protected: registered, started: state.started, exists: Self.existence(in: vault))
+        else { return }
+        sealOpenConversation(
+            state, protected: protectedPaths().union(registered), store: store, config: config, endingTurn: endingTurn)
     }
 
     private func sealOpenConversation(
-        _ state: ConversationState, protected: Set<String>, store: AgentHistoryStore, config: AgentHistoryConfiguration
+        _ state: ConversationState, protected: Set<String>, store: AgentHistoryStore, config: AgentHistoryConfiguration,
+        endingTurn: Bool = true
     ) {
-        dropAgentContext(of: state, protected: protected)
+        dropAgentContext(of: state, protected: protected, endingTurn: endingTurn)
         let key = config.publicKey()
         let snapshot = makeSnapshot(state)
         let written = historyQueue.sync { () -> Bool in

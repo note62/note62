@@ -26,6 +26,8 @@ public final class AgentPanelModel {
         didSet { if !isRestoringHistory { scheduleHistorySave() } }
     }
     @ObservationIgnored var isRestoringHistory = false
+    /// Where the cards of the tools of the running ACP session begin (earlier ones were restored from the history).
+    @ObservationIgnored var cardScopeStart = 0
     /// What is typed in the composer.
     public var draft = ""
     public internal(set) var isRunning = false
@@ -167,8 +169,7 @@ public final class AgentPanelModel {
         self.protectedPaths = protectedPaths
         historyConfig = history
         historyStore = history.map { AgentHistoryStore(directory: $0.directory) }
-        historyQueue =
-            history.map { AgentHistoryStore.queue(for: $0.directory) } ?? DispatchQueue(label: "note62.agent-history")
+        historyQueue = AgentHistoryStore.queue(for: history?.directory, registering: shownIDs)
         self.onDevice = onDevice
         self.vault = vault
         self.settings = settings

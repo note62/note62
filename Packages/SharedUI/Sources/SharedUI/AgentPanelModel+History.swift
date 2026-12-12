@@ -104,6 +104,10 @@ extension AgentPanelModel {
         guard historyStore != nil, !isShutDown, let state = conversation else { return }
         state.updatedAt = historyConfig?.now() ?? Date()
         state.isDirty = true
+        armHistorySave()
+    }
+
+    private func armHistorySave() {
         guard historySaveTask == nil else { return }
         historySaveTask = Task { [weak self] in
             try? await Task.sleep(for: Self.historySaveInterval)
@@ -111,6 +115,14 @@ extension AgentPanelModel {
             self?.historySaveTask = nil
             self?.saveConversation()
         }
+    }
+
+    /// A write that failed (a full disk): the conversation is changed again as far as the disk is concerned, so the next
+    /// save (also the one of `saveHistoryNow()` and of the end of the window) writes it again.
+    private func writeFailed(_ id: UUID) {
+        guard let state = conversation, state.id == id else { return }
+        state.isDirty = true
+        if !isShutDown { armHistorySave() }
     }
 
     /// Hands the conversation to the disk: plain, or encrypted when it holds the text of a protected note (then it is
@@ -123,40 +135,46 @@ extension AgentPanelModel {
         reconcileHistory()
         adoptSealingByAnotherWindow()
         guard let snapshot = makeSnapshot(state) else { return }
+        let id = snapshot.record.id
+        let key = historyConfig?.publicKey()
         if state.isSealed {
             // Nothing is written when the key cannot be read: the plain text must not be.
-            guard let key = historyConfig?.publicKey() else { return }
+            guard let key else { return }
             state.isDirty = false
-            historyQueue.async { try? store.writeLocked(snapshot.record, key: key) }
-        } else {
-            state.isDirty = false
-            // A note that another window protects while this conversation holds newer evidence than the disk shows is
-            // found here, when the file is written (on the queue the other window seals on).
-            let directory = store.directory
-            let key = AgentHistoryStore.newlyProtected(for: directory).isEmpty ? nil : historyConfig?.publicKey()
-            let exists = Self.existence(in: vault)
             historyQueue.async { [weak self] in
-                // Sealed by another window in the meantime: the plain text stays off the disk.
-                guard !store.isLocked(snapshot.record.id) else { return }
-                let protected = AgentHistoryStore.newlyProtected(for: directory)
-                let affected =
-                    !protected.isEmpty
-                    && snapshot.evidence.isAffected(protected: protected, started: snapshot.started, exists: exists)
-                if affected {
-                    if let key {
-                        try? store.writeLocked(snapshot.record, key: key)
-                    } else {
-                        // It cannot be encrypted: nothing readable is written, and the save is tried again.
-                        let id = snapshot.record.id
-                        Task { @MainActor in
-                            guard let self, self.conversation?.id == id else { return }
-                            self.scheduleHistorySave()
-                        }
-                    }
-                    return
+                if (try? store.writeLocked(snapshot.record, key: key)) == nil {
+                    Task { @MainActor in self?.writeFailed(id) }
                 }
-                try? store.writePlain(snapshot.record, evidence: snapshot.evidence, started: snapshot.started)
             }
+            return
+        }
+        state.isDirty = false
+        // A note that another window protects while this conversation holds newer evidence than the disk shows is found
+        // here, when the file is written (on the queue the other window seals on). A conversation that the other window
+        // encrypted meanwhile gets its newest changes written encrypted too.
+        let directory = store.directory
+        let exists = Self.existence(in: vault)
+        historyQueue.async { [weak self] in
+            let protected = AgentHistoryStore.newlyProtected(for: directory)
+            let affected =
+                !protected.isEmpty
+                && snapshot.evidence.isAffected(protected: protected, started: snapshot.started, exists: exists)
+            var failed = false
+            if store.isLocked(id) || affected {
+                if let key {
+                    failed = (try? store.writeLocked(snapshot.record, key: key)) == nil
+                } else {
+                    // It cannot be encrypted: nothing readable is written, and the save is tried again.
+                    failed = true
+                }
+            } else {
+                do {
+                    try store.writePlain(snapshot.record, evidence: snapshot.evidence, started: snapshot.started)
+                } catch {
+                    failed = true
+                }
+            }
+            if failed { Task { @MainActor in self?.writeFailed(id) } }
         }
     }
 
@@ -180,6 +198,7 @@ extension AgentPanelModel {
         historyRefreshes += 1
         let refresh = historyRefreshes
         let shown = shownIDs
+        let directory = store.directory
         // What is shown is read when the work runs, so a conversation opened after this was queued is not purged.
         shown.retentionDays = days
         let found = await onHistoryQueue { () -> (items: [AgentHistoryStore.Item], keeping: Set<UUID>) in
@@ -187,9 +206,11 @@ extension AgentPanelModel {
             // with the old one.
             let days = shown.retentionDays
             if days > 0 {
-                store.purge(before: now.addingTimeInterval(-Double(days) * 86_400), keeping: shown.all)
+                store.purge(
+                    before: now.addingTimeInterval(-Double(days) * 86_400),
+                    keeping: AgentHistoryStore.shownIDs(for: directory))
             }
-            return (store.list(), shown.all)
+            return (store.list(), AgentHistoryStore.shownIDs(for: directory))
         }
         // A newer read was shown in the meantime: this result is older than what is on the screen.
         guard refresh > historyShownRefresh else { return }

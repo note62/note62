@@ -222,6 +222,52 @@ private struct FixedAnswerModel: OnDeviceModel {
         #expect(finished)
     }
 
+    /// The retention of one window never removes what another window over the same folder has open.
+    @Test func aWindowDoesNotPurgeTheConversationAnotherWindowHasOpen() async throws {
+        let first = try await setup([[.text("x")]])
+        defer { finish(first) }
+        let second = try await setup([[.text("y")]], history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        let old = Date().addingTimeInterval(-100 * 86_400)
+        let id = UUID()
+        let record = ConversationRecord(
+            id: id, createdAt: old, updatedAt: old, title: "Open elsewhere",
+            agent: StoredAgent(backend: "api", provider: "anthropic", acpID: nil, name: "Claude"),
+            excludedFolders: [], acpSessionID: nil,
+            entries: [Lossy(.user(text: "Open elsewhere", note: nil, selectionCharacters: nil))])
+        try first.panel.historyQueue.sync {
+            try store(first).writePlain(record, evidence: ConversationEvidence(), started: [])
+        }
+        #expect(second.panel.openConversation(id) == .opened)
+        await first.panel.refreshHistory()
+        #expect(files(first).count == 1)
+        // Once the other window leaves it, it goes with the next purge.
+        second.panel.newConversation()
+        await first.panel.refreshHistory()
+        #expect(files(first).isEmpty)
+    }
+
+    /// A write that fails (a full disk) leaves the conversation changed, so the next save writes it again.
+    @Test func aFailedWriteIsTriedAgain() async throws {
+        let setup = try await setup([[.text("Answer.")]])
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: setup.history.path)
+            finish(setup)
+        }
+        #expect(await ask(setup, "Question"))
+        setup.panel.append(.assistant(text: "late words"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: setup.history.path)
+        setup.panel.saveHistoryNow()
+        #expect(await eventually { setup.panel.conversation?.isDirty == true })
+        #expect(filesContaining("late words", below: setup.history).isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: setup.history.path)
+        setup.panel.saveHistoryNow()
+        #expect(!filesContaining("late words", below: setup.history).isEmpty)
+    }
+
     @Test func aConversationCanBeDeletedOneByOneAndAllAtOnce() async throws {
         let setup = try await setup([[.text("A.")], [.text("B.")], [.text("C.")]])
         defer { finish(setup) }
