@@ -5,12 +5,12 @@ import SwiftUI
 import SyncKit
 
 /// The synchronization of the vault whose window is in front, for the Settings window (a scene of its own that
-/// does not know the windows of the vaults). Each window tells it when its vault opens.
+/// does not know the windows of the vaults). Each window tells it when its vault opens and when it comes to the front.
 @MainActor
 @Observable
 final class ActiveSync {
     var service: SyncService?
-    /// The session of the vault opened last: the Security settings (docs/16) work on its lock keys.
+    /// The session of the window the user was in last (`ActiveVaultPolicy`): the Security settings (docs/16) work on its lock keys.
     var session: VaultSession?
     /// The vault whose conflicts the conflict window shows: the one it was opened from, whatever is opened later.
     /// Cleared when that vault is closed.
@@ -260,12 +260,17 @@ private struct CollisionRows: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("\(groups.count) names differ only in letter case", systemImage: "exclamationmark.triangle")
-                .fontWeight(.medium)
-                .foregroundStyle(.orange)
-            Text("These notes are skipped because a Mac volume treats them as one file. Rename one of each pair.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            Label(
+                "\(groups.reduce(0) { $0 + $1.count }) notes have names that differ only in letter case",
+                systemImage: "exclamationmark.triangle"
+            )
+            .fontWeight(.medium)
+            .foregroundStyle(.orange)
+            Text(
+                "These notes are skipped: a Mac treats names that differ only in letter case as one file. Rename all but one in each group."
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
             ForEach(groups, id: \.self) { group in
                 Text(group.joined(separator: " · "))
                     .font(.caption.monospaced())

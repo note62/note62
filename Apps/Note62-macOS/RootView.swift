@@ -66,8 +66,8 @@ struct RootView: View {
         content
             // The Settings window works on the vault of the window the user is in: it follows a vault that opens or
             // closes in a window and a window that comes to the front (`ActiveVaultPolicy`).
-            .onChange(of: model.session?.vault.id, initial: true) { old, _ in
-                updateActiveVault(.vaultChanged(previous: old))
+            .onChange(of: model.session.map(ObjectIdentifier.init), initial: true) { old, _ in
+                updateActiveVault(.sessionChanged(previous: old))
             }
             .onChange(of: controlActiveState) {
                 if controlActiveState == .key { updateActiveVault(.windowBecameKey) }
@@ -76,7 +76,8 @@ struct RootView: View {
 
     private func updateActiveVault(_ event: ActiveVaultPolicy.Event) {
         let action = ActiveVaultPolicy.action(
-            for: event, window: model.session?.vault.id, active: activeSync.session?.vault.id)
+            for: event, window: model.session.map(ObjectIdentifier.init),
+            active: activeSync.session.map(ObjectIdentifier.init), isKey: controlActiveState == .key)
         switch action {
         case .adopt:
             activeSync.service = model.session?.sync
