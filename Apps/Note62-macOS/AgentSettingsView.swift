@@ -350,6 +350,7 @@ private struct ProviderDetails: View {
     @State private var keyField = ""
     @State private var modelField = ""
     @State private var addressField = ""
+    @FocusState private var addressFocused: Bool
     @State private var addressInvalid = false
     @State private var saving = false
 
@@ -402,7 +403,10 @@ private struct ProviderDetails: View {
                 )
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
+                .focused($addressFocused)
                 .onSubmit(saveAddress)
+                // Leaving the field (another field, another provider, closing Settings) saves it as Return does.
+                .onChange(of: addressFocused) { if !addressFocused { saveAddress() } }
                 .onChange(of: addressField) { addressInvalid = false }
             }
             if addressInvalid {
