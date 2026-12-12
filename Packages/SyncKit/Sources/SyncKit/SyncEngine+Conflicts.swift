@@ -125,7 +125,7 @@ extension SyncEngine {
                 // Saved here, inside the step, so that a failure of the save is rolled back as well.
                 try await storage.saveState(state)
             } catch {
-                if let changed = await rollBack(conflict, original: original, progress: progress) { throw changed }
+                if let changed = await undo(conflict, original, progress) { throw changed }
                 throw error
             }
         }
@@ -226,18 +226,16 @@ extension SyncEngine {
         progress.trashedCopy = copy
     }
 
-    /// Takes back what `progress` says was done: the copy comes back from where it went, the file gets its old
+    /// Takes back what `done` says was done: the copy comes back from where it went, the file gets its old
     /// content. Returns the error to report instead of the original one when something else changed the place in
     /// the meantime (then nothing is overwritten there); other failures of the rollback leave the original error.
-    private func rollBack(_ conflict: SyncConflict, original: Data?, progress: ResolutionProgress) async
-        -> ConflictError?
-    {
+    private func undo(_ conflict: SyncConflict, _ original: Data?, _ done: ResolutionProgress) async -> ConflictError? {
         var changed: ConflictError?
-        if let copy = progress.trashedCopy {
+        if let copy = done.trashedCopy {
             let restored = try? await local.write(copy, to: conflict.copyPath, expectedHash: nil)
             if restored == false { changed = .changedMeanwhile(conflict.copyPath) }
         }
-        if let wrote = progress.wroteHash {
+        if let wrote = done.wroteHash {
             let now = (try? await current(conflict.path)) ?? nil
             if now.map(ContentHash.sha256Hex) != wrote {
                 changed = .changedMeanwhile(conflict.path)
