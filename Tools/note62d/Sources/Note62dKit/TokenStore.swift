@@ -55,8 +55,9 @@ public struct TokenStore: Sendable {
     }
 
     /// Removes the temporary files that a crash left next to the store (of the store or of the first secret).
-    public func removeOrphans() {
-        SecretFile.removeOrphans(in: url.deletingLastPathComponent())
+    public func removeOrphans(now: Date = Date()) {
+        SecretFile.removeOrphans(
+            in: url.deletingLastPathComponent(), targets: [url.lastPathComponent, "first-token.txt"], now: now)
     }
 
     /// Where the secret of the first token is left (next to the store); nil when it is not there.

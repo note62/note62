@@ -285,6 +285,32 @@ struct TokenStoreTests {
         #expect(tokens.filter { $0.revoked != nil }.count == 4)
     }
 
+    @Test func orphanCleanupRemovesOnlyOwnOldTemporaryFiles() throws {
+        let directory = try folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = TokenStore(path: directory.appendingPathComponent("tokens.json").path)
+        let old = Date().addingTimeInterval(-3600)
+        func make(_ name: String, modified: Date) throws {
+            let file = directory.appendingPathComponent(name)
+            try Data("x".utf8).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: file.path)
+        }
+        let ownStore = ".tokens.json.\(UUID().uuidString).tmp"
+        let ownFirst = ".first-token.txt.\(UUID().uuidString).tmp"
+        let young = ".tokens.json.\(UUID().uuidString).tmp"
+        let foreign = ".something.tmp"
+        let otherTarget = ".other.json.\(UUID().uuidString).tmp"
+        let badUUID = ".tokens.json.not-a-uuid.tmp"
+        let lowercase = ".tokens.json.\(UUID().uuidString.lowercased()).tmp"
+        for name in [ownStore, ownFirst, foreign, otherTarget, badUUID, lowercase] { try make(name, modified: old) }
+        try make(young, modified: Date())
+        store.removeOrphans()
+        let left = Set(try FileManager.default.contentsOfDirectory(atPath: directory.path))
+        #expect(!left.contains(ownStore))
+        #expect(!left.contains(ownFirst))
+        #expect(left.isSuperset(of: [young, foreign, otherTarget, badUUID, lowercase]))
+    }
+
     @Test func aFirstTokenFileThatExistsIsNeverOverwrittenAndLeavesNoStore() throws {
         let directory = try folder()
         defer { try? FileManager.default.removeItem(at: directory) }

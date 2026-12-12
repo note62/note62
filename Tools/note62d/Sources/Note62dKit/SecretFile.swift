@@ -84,11 +84,25 @@ enum SecretFile {
         }
     }
 
-    /// Removes the temporary files of `SecretFile.write` that a crash left in `directory` (older than a minute, so
-    /// the file of a run that is writing now stays). They hold what the final file would: a secret or its digests.
-    static func removeOrphans(in directory: URL, now: Date = Date()) {
+    /// Whether `name` is a temporary file that `write` makes for the file `target`: exactly
+    /// `.<target>.<UUID>.tmp`, with a canonical (uppercase) UUID.
+    static func isTemporaryName(_ name: String, for target: String) -> Bool {
+        let prefix = ".\(target)."
+        let suffix = ".tmp"
+        guard name.hasPrefix(prefix), name.hasSuffix(suffix), name.count > prefix.count + suffix.count else {
+            return false
+        }
+        let middle = String(name.dropFirst(prefix.count).dropLast(suffix.count))
+        guard let uuid = UUID(uuidString: middle) else { return false }
+        return uuid.uuidString == middle
+    }
+
+    /// Removes the temporary files of `SecretFile.write` for the files named in `targets` that a crash left in
+    /// `directory` (older than a minute, so the file of a run that is writing now stays). They hold what the final
+    /// file would: a secret or its digests. Any other file, even `.*.tmp`, is not touched: the folder may be shared.
+    static func removeOrphans(in directory: URL, targets: [String], now: Date = Date()) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        for name in names where name.hasPrefix(".") && name.hasSuffix(".tmp") {
+        for name in names where targets.contains(where: { isTemporaryName(name, for: $0) }) {
             let path = directory.appendingPathComponent(name).path
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
                 attributes[.type] as? FileAttributeType == .typeRegular,
