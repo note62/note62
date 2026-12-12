@@ -44,4 +44,24 @@ import Testing
         _ = try await harness.render(text + "\n", note: "B.md")
         #expect(harness.number(await harness.js("return Math.round(window.scrollY)")) < 100)
     }
+
+    @Test func scrollingBeforeTheFirstRenderQueuesTheNewestLine() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        harness.controller.scrollWithNextRender(toLine: 10)
+        harness.controller.scroll(toLine: 60)
+        #expect(harness.controller.pendingScrollLine == 60)
+    }
+
+    @Test func aScrollOfTheReaderDropsTheQueuedLine() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let chapters = (1...40).map { PagePreviewTests.chapter($0) }.joined(separator: "\n")
+        _ = try await harness.render(chapters, note: "B.md")
+        harness.controller.scrollWithNextRender(toLine: 60)
+        #expect(harness.controller.pendingScrollLine == 60)
+        await harness.sleep(PreviewController.scrollEchoWindow + 0.1)
+        harness.controller.handle(.scrolled(line: 3))
+        #expect(harness.controller.pendingScrollLine == nil)
+    }
 }
