@@ -124,7 +124,11 @@ extension VaultSession {
                 let plain = Data(NoteText.normalized(text).utf8)
                 if let dailyKey {
                     if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { return .existed }
-                    try vault.createFile(try LockedFile.encrypt(plain, to: dailyKey), at: lockedPath)
+                    do {
+                        try vault.createFile(try LockedFile.encrypt(plain, to: dailyKey), at: lockedPath)
+                    } catch VaultError.alreadyExists {
+                        return .existedLocked  // another window created it a moment ago
+                    }
                     return .createdLocked(line)
                 }
                 try vault.createFile(plain, at: path)

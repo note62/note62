@@ -120,6 +120,9 @@ public final class VaultSession {
     public let locks: VaultLockModel
     /// The folders marked as locked (docs/16): notes created in or moved into them are locked right away.
     public internal(set) var lockedFolders: Set<String> = []
+    /// Notes that were moved into a locked folder and could not be locked: they are plain files. The app tells
+    /// the user and clears it.
+    public var unprotectedMovedNotes: [String] = []
     /// The synchronization of the vault (docs/06); `nil` when the app has none (tests, tools).
     public let sync: SyncService?
     /// This session uses ``sync`` (several windows of a vault share it; it stops with the last one).

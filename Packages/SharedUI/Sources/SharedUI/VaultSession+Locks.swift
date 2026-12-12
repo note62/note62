@@ -158,9 +158,10 @@ extension VaultSession {
     }
 
     /// Notes moved into a locked folder get locked (the plain file was moved, so it is still plain).
-    func lockMovedNotes(_ moves: [(from: String, to: String)]) async {
+    /// Returns what was locked and the notes that could not be (they stay plain, the user is told).
+    func lockMovedNotes(_ moves: [(from: String, to: String)]) async -> (locked: Int, failed: [String]) {
         refreshLockedFolders()
-        guard !lockedFolders.isEmpty else { return }
+        guard !lockedFolders.isEmpty else { return (0, []) }
         var paths: [String] = []
         for move in moves {
             guard let item = root.item(at: move.to) else { continue }
@@ -170,8 +171,13 @@ extension VaultSession {
                 paths.append(move.to)
             }
         }
-        guard !paths.isEmpty else { return }
-        _ = try? await lockNotes(at: paths, lockSession: false)
+        guard !paths.isEmpty else { return (0, []) }
+        do {
+            let result = try await lockNotes(at: paths, lockSession: false)
+            return (result.succeeded.count, result.failures.map(\.path))
+        } catch {
+            return (0, paths)
+        }
     }
 
     /// The marks follow a renamed or moved folder.
@@ -333,7 +339,8 @@ extension VaultSession {
         mergeDuplicateTabs()
         await reload()
         // Before the note is opened again: it shows the lock screen, not its text.
-        if lockSession && !result.succeeded.isEmpty { locks.lock() }
+        // Also when nothing needed converting (the folder held only locked notes, one of them open).
+        if lockSession { locks.lock() }
         if let reopen {
             // The note that was open: its new file (or the old one when it failed) is shown again.
             startOpening(renamed[VaultPath.normalized(reopen)] ?? reopen)

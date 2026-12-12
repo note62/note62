@@ -139,6 +139,50 @@ import VaultKit
         #expect(session.lockedFolders == ["Elsewhere/Private"])
     }
 
+    @Test func aMoveIntoALockedFolderOffersNoUndoAndFailuresAreReported() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Private")
+        let model = try #require(session.moveModel(for: "Public.md", into: "Private"))
+        await model.submit()
+        await model.confirm()
+        #expect(await eventually { folder.exists("Private/Public.md.n62lock") })
+        #expect(session.lastRefactor == nil)
+        #expect(session.unprotectedMovedNotes.isEmpty)
+
+        // The keys vanish: the next move leaves a plain note, and the session says so.
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent(".note62/locked.json"))
+        let second = try #require(session.moveModel(for: "Secret.md", into: "Private"))
+        await second.submit()
+        await second.confirm()
+        #expect(await eventually { session.unprotectedMovedNotes == ["Private/Secret.md"] })
+    }
+
+    @Test func aLinkedNoteBesideALockedNoteIsLocked() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Private")
+        session.createLinkedNote(named: "Dalsi", besides: "Private/One.md.n62lock")
+        #expect(await eventually { folder.exists("Private/Dalsi.md.n62lock") })
+        #expect(!folder.exists("Private/Dalsi.md"))
+    }
+
+    @Test func lockingAFolderOfLockedNotesStillLocksTheSession() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Private")
+        try await session.locks.unlock(password: "pw")
+        let again = try await session.lockFolder("Private")
+        #expect(again.succeeded.isEmpty && again.failures.isEmpty)
+        #expect(session.locks.state == .locked)
+    }
+
     // MARK: - The Keychain failure is reported
 
     @Test func aFailedKeychainWriteIsReportedAndThePasswordStillWorks() async throws {

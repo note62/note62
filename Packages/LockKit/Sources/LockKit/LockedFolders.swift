@@ -73,10 +73,19 @@ public struct LockedFolderStorage: Sendable {
         }
     }
 
+    /// The spelling that is compared: macOS volumes are usually case-insensitive and keep Unicode in either
+    /// normalization, so `private` and `Private` are the same folder (an over-match only locks more).
+    static func comparable(_ path: String) -> String {
+        normalized(path).precomposedStringWithCanonicalMapping.lowercased()
+    }
+
     /// Whether notes created in `folder` are locked: the folder or one of its parents is marked.
     public static func isLocked(folder: String, among marked: some Collection<String>) -> Bool {
-        let folder = normalized(folder)
+        let folder = comparable(folder)
         guard !folder.isEmpty else { return false }
-        return marked.contains { folder == $0 || folder.hasPrefix($0 + "/") }
+        return marked.contains {
+            let mark = comparable($0)
+            return !mark.isEmpty && (folder == mark || folder.hasPrefix(mark + "/"))
+        }
     }
 }

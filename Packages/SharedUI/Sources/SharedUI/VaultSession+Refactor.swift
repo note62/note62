@@ -158,13 +158,14 @@ extension VaultSession {
         } catch {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
-        await didChangeFiles(
+        let autoLocked = await didChangeFiles(
             moves: receipt.moves.map { ($0.from, $0.to) }, edited: receipt.editedPaths, indexer: indexer,
             rewrites: receipt, shown: shown)
         let outcome = RefactorOutcome(
             request: preview.request, receipt: receipt, changedNoteCount: preview.changedNoteCount,
             rewrittenLinkCount: preview.rewrittenLinkCount, destination: preview.destination)
-        lastRefactor = outcome
+        // A note that was locked on arrival is no longer the file the receipt describes: no undo is offered.
+        lastRefactor = autoLocked > 0 ? nil : outcome
         return outcome
     }
 
@@ -199,10 +200,11 @@ extension VaultSession {
 
     /// The files moved and notes were rewritten: the index learns it, the paths of the tabs and the selection
     /// follow, and the tree is rescanned.
+    @discardableResult
     private func didChangeFiles(
         moves: [(from: String, to: String)], edited: [String], indexer: VaultIndexer, rewrites: LinkChangeReceipt?,
         shown: (selection: String?, attachment: String?)
-    ) async {
+    ) async -> Int {
         if let rewrites { try? await indexer.recordRewrites(rewrites) }
         for move in moves { _ = try? await indexer.recordMove(from: move.from, to: move.to) }
         _ = try? await indexer.apply(edited.map { .changed($0) })
@@ -222,8 +224,10 @@ extension VaultSession {
         }
         await handle(changes)
         remapLockedFolders(moves)
-        await lockMovedNotes(moves)
+        let autoLock = await lockMovedNotes(moves)
+        if !autoLock.failed.isEmpty { unprotectedMovedNotes = autoLock.failed }
         indexRevision += 1
+        return autoLock.locked
     }
 
     // MARK: - Paths follow the moves
