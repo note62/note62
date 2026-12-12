@@ -18,6 +18,9 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
         /// A rename or move of a plain note or attachment that protected notes could not follow (their text was
         /// not readable): their links are rewritten at the next unlock.
         case rewrite
+        /// Withdraws items of an earlier transition record that this device could not finish (the target existed, the
+        /// source changed): the other devices must not remove the readable file for it.
+        case cancel
     }
 
     public enum Direction: String, Codable, Sendable {
@@ -81,10 +84,12 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
     public var items: [Item]
     /// Rewrites only.
     public var rewrites: [Rewrite]
+    /// Cancellations only: the id of the transition record whose `items` are withdrawn.
+    public var cancels: String?
 
     public init(
         id: String = UUID().uuidString.lowercased(), kind: Kind, time: Date, device: String,
-        direction: Direction? = nil, items: [Item] = [], rewrites: [Rewrite] = []
+        direction: Direction? = nil, items: [Item] = [], rewrites: [Rewrite] = [], cancels: String? = nil
     ) throws {
         self.version = Self.currentVersion
         self.id = id
@@ -94,6 +99,7 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
         self.direction = direction
         self.items = items
         self.rewrites = rewrites
+        self.cancels = cancels
         try validate()
     }
 
@@ -111,6 +117,13 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
         try LockJournalRecord(kind: .rewrite, time: time, device: device, rewrites: rewrites)
     }
 
+    /// Withdraws `items` of the transition record `record` (they were not finished on this device).
+    public static func cancel(
+        _ items: [Item], of record: String, device: String, time: Date = Date()
+    ) throws -> LockJournalRecord {
+        try LockJournalRecord(kind: .cancel, time: time, device: device, items: items, cancels: record)
+    }
+
     /// Decoding validates everything: a damaged or foreign file never becomes a record.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -122,11 +135,12 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
         direction = try container.decodeIfPresent(Direction.self, forKey: .direction)
         items = try container.decodeIfPresent([Item].self, forKey: .items) ?? []
         rewrites = try container.decodeIfPresent([Rewrite].self, forKey: .rewrites) ?? []
+        cancels = try container.decodeIfPresent(String.self, forKey: .cancels)
         try validate()
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, id, kind, time, device, direction, items, rewrites
+        case version, id, kind, time, device, direction, items, rewrites, cancels
     }
 
     /// The file name and the stored time have a resolution of one second.
@@ -141,7 +155,7 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
         }
         switch kind {
         case .transition:
-            guard direction != nil, !items.isEmpty, items.count <= Self.maximumItems, rewrites.isEmpty,
+            guard direction != nil, !items.isEmpty, items.count <= Self.maximumItems, rewrites.isEmpty, cancels == nil,
                 items.allSatisfy({
                     Self.isSafe($0.from) && Self.isSafe($0.to) && $0.from != $0.to
                         && $0.isConsistent(with: direction ?? .lock)
@@ -149,8 +163,14 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
             else { throw LockError.invalidKeyFile("journal transition") }
         case .rewrite:
             guard direction == nil, items.isEmpty, !rewrites.isEmpty, rewrites.count <= Self.maximumItems,
+                cancels == nil,
                 rewrites.allSatisfy({ Self.isSafe($0.from) && Self.isSafe($0.to) && $0.from != $0.to })
             else { throw LockError.invalidKeyFile("journal rewrite") }
+        case .cancel:
+            guard direction == nil, !items.isEmpty, items.count <= Self.maximumItems, rewrites.isEmpty,
+                let target = cancels, UUID(uuidString: target) != nil, target == target.lowercased(),
+                items.allSatisfy({ Self.isSafe($0.from) && Self.isSafe($0.to) && $0.from != $0.to })
+            else { throw LockError.invalidKeyFile("journal cancellation") }
         }
     }
 
@@ -285,6 +305,11 @@ public struct LockJournalStorage: Sendable {
             result.append(record)
         }
         return result.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
+    }
+
+    /// Removes a record this device wrote and that did not take effect (a transition that could not begin whole).
+    public func discard(_ record: LockJournalRecord) {
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent(Self.fileName(for: record)))
     }
 
     public func record(id: String) -> LockJournalRecord? {

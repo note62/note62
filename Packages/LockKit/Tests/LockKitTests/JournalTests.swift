@@ -42,6 +42,28 @@ import Testing
         #expect(Set(storage.records().map(\.id)) == [first.id, rewrite.id])
     }
 
+    @Test func aCancellationNamesTheRecordAndItemsItWithdrawsAndADiscardedRecordIsGone() throws {
+        let root = try Fixtures.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = LockJournalStorage(vaultRoot: root)
+        let transition = try record()
+        try storage.append(transition)
+        let cancel = try LockJournalRecord.cancel(transition.items, of: transition.id, device: "mac-1", time: base)
+        try storage.append(cancel)
+        let read = storage.records().first { $0.kind == .cancel }
+        #expect(read == cancel)
+        #expect(read?.cancels == transition.id)
+        // A cancellation without a valid target, or with a direction, is not a record.
+        expectLockError(try LockJournalRecord(kind: .cancel, time: base, device: "mac-1", items: transition.items))
+        expectLockError(
+            try LockJournalRecord(
+                kind: .cancel, time: base, device: "mac-1", direction: .lock, items: transition.items,
+                cancels: transition.id))
+        expectLockError(try LockJournalRecord.cancel(transition.items, of: "not-a-uuid", device: "mac-1"))
+        storage.discard(transition)
+        #expect(storage.records() == [cancel])
+    }
+
     @Test func aRecordIsNeverReplaced() throws {
         let root = try Fixtures.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
