@@ -141,6 +141,17 @@ do {
     try await Task.sleep(for: .seconds(2))
     recordMemory("idle, 2 s after indexing")
 
+    // Searches come first, on the index as the first indexing left it (nothing changed it yet).
+    // Typical queries, then the ones that match most of the vault (`viz` is in every generated note, `s` is a prefix
+    // of most words) and one that matches nothing.
+    let typical = ["ukol", "zahrada kolo", "servis", "\"plán\""]
+    let worst = ["viz", "souhrn do na", "s", "se", "ser", "nenalezeno"]
+    for (group, queries) in [("typical", typical), ("worst", worst)] {
+        for query in queries {
+            let median = try await medianMilliseconds(20) { _ = try await index.search(query) }
+            record("search \(group) \"\(query)\" (median of 20)", median, "ms")
+        }
+    }
     _ = try await measure("no changes (scan and compare)") { try await indexer.sync() }
     _ = try await measure("no changes, deep (reads and hashes all)") { try await indexer.sync(deep: true) }
 
@@ -159,16 +170,6 @@ do {
     }
     record("one note changed (median of 9)", changeTimes.sorted()[4], "ms")
 
-    // Typical queries, then the ones that match most of the vault (`viz` is in every generated note, `s` is a prefix
-    // of most words) and one that matches nothing.
-    let typical = ["ukol", "zahrada kolo", "servis", "\"plán\""]
-    let worst = ["viz", "souhrn do na", "s", "se", "ser", "nenalezeno"]
-    for (group, queries) in [("typical", typical), ("worst", worst)] {
-        for query in queries {
-            let median = try await medianMilliseconds(20) { _ = try await index.search(query) }
-            record("search \(group) \"\(query)\" (median of 20)", median, "ms")
-        }
-    }
     guard let target = try await index.notes().dropFirst(100).first else { fatalError("too few notes") }
     record(
         "backlinks of one note", try await medianMilliseconds(20) { _ = try await index.backlinks(to: target.id) }, "ms"

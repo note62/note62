@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Measures Note62 on big generated vaults (docs/21-overeni-pred-zkusebnim-provozem.md): start until the tree is shown, the
 # first indexing, search, switching notes, memory. Release builds, every measurement in a process of its own, repeated
 # RUNS times; the table has the median of the runs.
@@ -9,8 +9,9 @@
 #
 # Options: --sizes "N N", --runs N, --seed N (default 1), --work DIR (default $TMPDIR/note62-bench; the generated
 # vaults live there and are never inside the repository), --with-editor.
-# Nothing is written to the repository; a run needs a few GB of free disk space per 20 000 notes.
-set -eu
+# Nothing is written to the repository; a run needs a few GB of free disk space per 20 000 notes. The table is put
+# together by python3 (part of the command line tools of macOS).
+set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
@@ -31,6 +32,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+case "$WORK" in
+  /?*) ;;
+  *) echo "--work must be an absolute path, got '$WORK'" >&2; exit 2 ;;
+esac
+[ "$WORK" != "/" ] || { echo "--work must not be /" >&2; exit 2; }
 SCRATCH="$ROOT/.build/bench"
 echo "== build (release)"
 swift build -c release --package-path "$ROOT/Tools/gen-vault" --scratch-path "$SCRATCH" >/dev/null
@@ -40,19 +46,23 @@ BIN="$SCRATCH/out/Products/Release"
 [ -x "$BIN/gen-vault" ] || BIN=$(dirname "$(find "$SCRATCH" -name gen-vault -type f -perm -u+x | head -1)")
 
 mkdir -p "$WORK/out"
-rm -f "$WORK"/out/*.tsv "$WORK"/out/*.txt  # results of an earlier invocation must not mix into this one
+rm -f "$WORK"/out/*.tsv "$WORK"/out/*.txt "$WORK"/out/*.log  # results of an earlier invocation must not mix into this one
 echo "== machine"
 CHIP=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m)
 MEMORY_GB=$(($(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824))
 echo "$CHIP, $MEMORY_GB GB RAM, $(sw_vers -productName 2>/dev/null || uname -s) $(sw_vers -productVersion 2>/dev/null || uname -r), $(swift --version 2>&1 | head -1)"
 
 for N in $SIZES; do
-  BASE="$WORK/base-$N"
-  if [ ! -d "$BASE/Bench" ]; then
+  # The vault of one size and seed; it is built beside it and moved here only when it is complete.
+  BASE="$WORK/base-$N-seed$SEED"
+  if [ ! -f "$BASE/.complete" ]; then
     echo "== generate $N notes (seed $SEED)"
-    rm -rf "$BASE"
-    "$BIN/gen-vault" --count "$N" --seed "$SEED" "$BASE" | tail -3
-    "$BIN/index-bench" "$BASE" --prepare
+    rm -rf "$BASE" "$BASE.part"
+    "$BIN/gen-vault" --count "$N" --seed "$SEED" "$BASE.part" >"$WORK/gen-$N.log"
+    tail -3 "$WORK/gen-$N.log"
+    "$BIN/index-bench" "$BASE.part" --prepare
+    touch "$BASE.part/.complete"
+    mv "$BASE.part" "$BASE"
   fi
   RUN=1
   while [ "$RUN" -le "$RUNS" ]; do
@@ -76,7 +86,7 @@ if [ "$EDITOR_BENCH" = 1 ]; then
   RUN=1
   while [ "$RUN" -le "$RUNS" ]; do
     swift test -c release -Xswiftc -enable-testing --package-path "$ROOT/Packages/EditorKit" --scratch-path "$SCRATCH" \
-      --filter LatencyTests 2>&1 | grep -E "EditorKit (latency|plan)" >"$WORK/out/editor-$RUN.txt" || true
+      --filter LatencyTests 2>&1 | tee "$WORK/out/editor-$RUN.log" | grep -E "EditorKit (latency|plan)" >"$WORK/out/editor-$RUN.txt"
     RUN=$((RUN + 1))
   done
 fi

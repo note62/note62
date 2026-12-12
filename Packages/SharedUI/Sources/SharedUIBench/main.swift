@@ -84,7 +84,7 @@ func switchTo(_ path: String, in session: VaultSession) async -> Double {
 }
 
 let root = URL(fileURLWithPath: folder)
-record("memory at start", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
+record("model memory at start", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
 
 // Start: from the first call to the moment the tree is there (the window shows it when `isLoading` turns false).
 let startedAt = clock.now
@@ -102,7 +102,7 @@ record("start: open the vault", milliseconds(startedAt.duration(to: opened)), "m
 record("start: scan and show the tree", milliseconds(opened.duration(to: treeShown)), "ms")
 record("start: total until the tree is shown", milliseconds(startedAt.duration(to: treeShown)), "ms")
 print("tree rows \(session.rows.count), isLoading \(session.isLoading)")
-record("memory with the tree", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
+record("model memory with the tree", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
 // For comparison: the scan of the folder alone (VaultKit), now that the file system cache is warm.
 let scanStart = clock.now
 _ = try? vault.scan()
@@ -113,10 +113,10 @@ if indexDirectory != nil {
     await session.waitForIndex()
     record("index ready after the tree (this run's index)", milliseconds(indexStart.duration(to: clock.now)), "ms")
     print("index state \(session.indexState)")
-    record("memory peak up to index ready", ProcessMemory.megabytes(ProcessMemory.peakFootprint()), "MiB")
-    record("memory right after index ready", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
+    record("model memory peak up to index ready", ProcessMemory.megabytes(ProcessMemory.peakFootprint()), "MiB")
+    record("model memory right after index ready", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
     try await Task.sleep(for: .seconds(2))
-    record("memory idle, 2 s later", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
+    record("model memory idle, 2 s later", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
 }
 
 // Switching notes: small generated notes (every few hundred paths apart), alternating with the 1 MB note.
@@ -135,12 +135,12 @@ for (round, path) in sample.dropFirst().enumerated() {
     small.append(await switchTo(path, in: session))
     if round % 4 == 0 { large.append(await switchTo("Bench/Large note.md", in: session)) }
 }
-record("switch to a small note (median of \(small.count))", median(small), "ms")
-record("switch to a 1 MB note (median of \(large.count))", median(large), "ms")
-record("switch to a 1 MB note (slowest)", large.max() ?? 0, "ms")
-record("memory with the 1 MB note open", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
+record("load a small note into the model (median of \(small.count))", median(small), "ms")
+record("load a 1 MB note into the model (median of \(large.count))", median(large), "ms")
+record("load a 1 MB note into the model (slowest)", large.max() ?? 0, "ms")
+record("model memory with the 1 MB note loaded", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
 _ = await switchTo("Bench/Small note.md", in: session)
-record("memory at the end", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
+record("model memory at the end", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
 session.stop()
 
 if let tsvPath {
