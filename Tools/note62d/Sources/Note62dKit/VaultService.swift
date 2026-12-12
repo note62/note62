@@ -36,7 +36,6 @@ final class VaultService: Sendable {
         let prefix = server.vaults.count > 1 ? "[\(vaultConfiguration.name)] " : ""
         let log: @Sendable (String) -> Void = { log(prefix + $0) }
         self.log = log
-        let root = URL(fileURLWithPath: vaultConfiguration.path, isDirectory: true)
         self.vault = vault
         index = try VaultIndex.open(vault: vault, directory: indexDirectory)
         state = ServerState()
@@ -50,7 +49,8 @@ final class VaultService: Sendable {
             vault: vault, index: index, excludedFolders: vaultConfiguration.excludedFolders)
         notes.timeZone = server.timeZone
         changes = ChangeLog()
-        store = DAVStore(root: root, excludedFolders: vaultConfiguration.excludedFolders, log: log)
+        // The root the vault resolved when it was opened (a link in the configuration is followed once, here).
+        store = DAVStore(root: vault.rootURL, excludedFolders: vaultConfiguration.excludedFolders, log: log)
         let vaultState = VaultState(directory: stateDirectory)
         audit = AuditLog(
             vault: vaultConfiguration.name, directory: stateDirectory, maxBytes: server.auditMaxBytes,
@@ -85,12 +85,16 @@ final class VaultService: Sendable {
             // Temporary files a crash left behind; nothing is being written yet.
             store.removeOrphanedTemporaryFiles()
         }
-        dav =
-            server.davEnabled
-            ? DAVEndpoint(
+        if server.davEnabled {
+            let monitor = IgnoredPathsMonitor(vault: vault, store: store, changes: changes)
+            var endpoint = DAVEndpoint(
                 store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
                 features: ["changes"])
-            : nil
+            endpoint.beforeChanges = { await monitor.refresh() }
+            dav = endpoint
+        } else {
+            dav = nil
+        }
     }
 
     /// Indexes the vault, then follows its changes until the task is cancelled. The watcher is armed before the

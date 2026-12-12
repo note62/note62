@@ -519,3 +519,80 @@ private struct ChangesAnswer {
     var paths: [String]
     var reset: Bool
 }
+
+struct IgnoredPathsTests {
+    private func monitor(_ env: Env, interval: TimeInterval = 0) -> IgnoredPathsMonitor {
+        let service = env.server.services[0]
+        return IgnoredPathsMonitor(
+            vault: service.vault, store: service.store, changes: service.changes, interval: interval)
+    }
+
+    @Test func aChangeInAnIgnoredPathReachesTheLog() async throws {
+        // `.git` is ignored by the built-in rules, the watcher never reports it, yet WebDAV serves it.
+        let env = try await Env()
+        let log = env.server.services[0].changes
+        let monitor = monitor(env)
+        try Env.write(env.root, ".git/config", "one")
+        await monitor.refresh()  // the first look takes the picture
+        let cursor = await log.cursor
+        try Env.write(env.root, ".git/config", "two, longer")
+        try Env.write(env.root, ".git/new/file", "x")
+        await monitor.refresh()
+        let answer = await log.changes(since: cursor)
+        #expect(!answer.reset)
+        #expect(Set(answer.paths).isSuperset(of: [".git/config", ".git/new", ".git/new/file"]))
+        // Nothing changed: nothing new.
+        let again = await log.changes(since: answer.cursor)
+        await monitor.refresh()
+        let quiet = await log.changes(since: again.cursor)
+        #expect(quiet.paths.isEmpty && !quiet.reset)
+        // A deletion too.
+        try FileManager.default.removeItem(at: env.root.appendingPathComponent(".git/config"))
+        await monitor.refresh()
+        let gone = await log.changes(since: quiet.cursor)
+        #expect(gone.paths.contains(".git/config"))
+    }
+
+    @Test func theAnswerOfTheChangesRequestIsUpToDate() async throws {
+        let env = try await Env()
+        try Env.write(env.root, ".git/HEAD", "a")
+        try await env.run { client in
+            func ask(_ since: String?) async throws -> (String, [String]) {
+                let query =
+                    since.map { "?since=" + $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics)! } ?? ""
+                let response = try await send(client, .get, "/dav/.note62d/changes" + query)
+                let value = try #require(json(response))
+                let paths = (value["paths"]?.arrayValue ?? []).compactMap(\.stringValue)
+                return (value["cursor"]?.stringValue ?? "", paths)
+            }
+            let first = try await ask(nil)
+            try Env.write(env.root, ".git/HEAD", "changed for good")
+            try await Task.sleep(for: .seconds(1.2))
+            let second = try await ask(first.0)
+            #expect(second.1.contains(".git/HEAD"))
+        }
+    }
+}
+
+struct LinkedVaultTests {
+    @Test func aVaultGivenAsALinkIsServedAndItsRootIsChecked() async throws {
+        let env = try await Env {
+            let real = URL(fileURLWithPath: $0.vaults[0].path)
+            let link = real.deletingLastPathComponent().appendingPathComponent("link")
+            try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+            $0.vaults[0].path = link.path
+        }
+        try await env.run { client in
+            let listing = try await client.execute(
+                uri: "/dav/", method: propfind, headers: headers(readSecret, [(.depth, "1")])
+            ) { $0 }
+            #expect(listing.status.code == 207)
+            #expect(hrefs(listing).contains { $0.hasSuffix("/Ostatní.md") })
+            let written = try await send(client, .put, "/dav/new.md", body: "# New\n")
+            #expect(written.status == .created)
+            let again = try await send(client, .get, "/dav/new.md", secret: readSecret)
+            #expect(again.status == .ok)
+        }
+        #expect(exists(env, "new.md"))
+    }
+}

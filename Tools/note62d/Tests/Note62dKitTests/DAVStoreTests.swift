@@ -203,3 +203,166 @@ struct DAVStoreIdentityTests {
         #expect(text(root, "Elsewhere/y.md") == "y" && text(root, "Work/Private/s.md") == "secret")
     }
 }
+
+struct DAVStoreFailureTests {
+    @Test func aFolderThatCannotBeListedIsAnErrorNotAnEmptyListing() async throws {
+        try #require(geteuid() != 0, "root ignores the permissions")
+        let root = try folder()
+        defer {
+            chmod(root.appendingPathComponent("Closed").path, 0o755)
+            try? FileManager.default.removeItem(at: root)
+        }
+        try put(root, "Closed/a.md", "a")
+        let store = DAVStore(root: root)
+        chmod(root.appendingPathComponent("Closed").path, 0o000)
+        await #expect(throws: DAVStore.Failure.io("list")) { _ = try await store.children(of: "Closed") }
+        // Neither is a file below it "not there".
+        await #expect(throws: DAVStore.Failure.io("stat")) { _ = try await store.lookup("Closed/a.md") }
+        // A path that is really missing still is.
+        #expect(try await store.lookup("Nothing.md") == nil)
+    }
+
+    @Test func aVaultFolderReplacedByALinkIsRefused() async throws {
+        let base = try folder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("vault", isDirectory: true)
+        let other = base.appendingPathComponent("other", isDirectory: true)
+        try put(root, "a.md", "mine")
+        try put(other, "a.md", "somebody else's")
+        let logged = Counter()
+        let store = DAVStore(root: root, log: { logged.add($0) })
+        #expect(try await store.lookup("a.md")?.size == 4)
+        try FileManager.default.moveItem(at: root, to: base.appendingPathComponent("moved"))
+        try FileManager.default.createSymbolicLink(at: root, withDestinationURL: other)
+        await #expect(throws: DAVStore.Failure.io("the vault folder changed")) { _ = try await store.lookup("a.md") }
+        await #expect(throws: DAVStore.Failure.io("the vault folder changed")) {
+            _ = try await store.beginUpload("b.md")
+        }
+        await #expect(throws: DAVStore.Failure.io("the vault folder changed")) {
+            try await store.delete("a.md", condition: .none)
+        }
+        #expect(text(other, "a.md") == "somebody else's" && names(other) == ["a.md"])
+        #expect(!logged.log.isEmpty)
+    }
+
+    @Test func theFileBeingReceivedIsReadableByTheOwnerOnly() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, "secret.md", "old")
+        chmod(root.appendingPathComponent("secret.md").path, 0o600)
+        let store = DAVStore(root: root)
+        let upload = try await store.beginUpload("secret.md")
+        try await store.append(upload, Data("new".utf8), limit: 100)
+        let temporary = try #require(names(root).first { $0.hasPrefix(DAVStore.temporaryPrefix) })
+        func mode(_ name: String) -> Int {
+            let value = try? FileManager.default.attributesOfItem(atPath: root.appendingPathComponent(name).path)
+            return (value?[.posixPermissions] as? Int) ?? -1
+        }
+        #expect(mode(temporary) == 0o600)
+        _ = try await store.commit(upload, condition: .none)
+        #expect(mode("secret.md") == 0o600 && text(root, "secret.md") == "new")
+        // A new file gets the usual permissions of the process, not more.
+        let fresh = try await store.beginUpload("fresh.md")
+        _ = try await store.commit(fresh, condition: .none)
+        #expect(mode("fresh.md") == DAVStore.newFileMode)
+    }
+
+    @Test func aNoteOfAFolderThatCouldNotBePutBackSurvivesUntilItIs() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, DAVStore.asidePrefix + "x/kept.md", "kept")
+        try Data("Old".utf8).write(
+            to: root.appendingPathComponent(DAVStore.asidePrefix + "x" + DAVStore.asideNoteSuffix))
+        let logged = Counter()
+        DAVStore(root: root, renamer: { _, _ in -1 }, log: { logged.add($0) }).removeOrphanedTemporaryFiles()
+        #expect(logged.log.contains("Old"))
+        #expect(names(root).contains(DAVStore.asidePrefix + "x" + DAVStore.asideNoteSuffix))
+        // The next start has working renames and finds the note.
+        DAVStore(root: root).removeOrphanedTemporaryFiles()
+        #expect(text(root, "Old/kept.md") == "kept")
+        #expect(names(root) == ["Old"])
+    }
+}
+
+struct DAVStoreRoundThreeTests {
+    @Test func theNameOfTheExtensionsIsNotListedAtTheRoot() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, DAVStore.reservedName + "/x.md", "x")
+        try put(root, "Folder/" + DAVStore.reservedName + "/y.md", "y")
+        try put(root, "a.md", "a")
+        let store = DAVStore(root: root, excludedFolders: ["Private"])
+        try put(root, "Private/p.md", "p")
+        // What `lookup` refuses is not listed, and what is listed can be looked up.
+        let listed = try await store.children(of: "").map(\.path)
+        #expect(listed == ["Folder", "a.md"])
+        for path in listed { #expect(try await store.lookup(path) != nil) }
+        for refused in [DAVStore.reservedName, "Private", ".note62", DAVStore.temporaryPrefix + "x"] {
+            #expect(!listed.contains(refused))
+            _ = try? await store.lookup(refused).map { _ in Issue.record("\(refused) can be looked up") }
+        }
+        // Deeper down the name is an ordinary one.
+        #expect(try await store.children(of: "Folder").map(\.path) == ["Folder/" + DAVStore.reservedName])
+    }
+
+    @Test func twoHardLinksAreTwoItems() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, "a.md", "same")
+        try FileManager.default.linkItem(
+            at: root.appendingPathComponent("a.md"), to: root.appendingPathComponent("b.md"))
+        let store = DAVStore(root: root)
+        // Without Overwrite the existing target is a conflict of versions, and nothing is touched.
+        await #expect(throws: DAVStore.Failure.preconditionFailed) {
+            _ = try await store.move(from: "a.md", to: "b.md", overwrite: false)
+        }
+        #expect(names(root) == ["a.md", "b.md"])
+        // With it the move leaves one name.
+        let created = try await store.move(from: "a.md", to: "b.md", overwrite: true)
+        #expect(!created && names(root) == ["b.md"] && text(root, "b.md") == "same")
+    }
+
+    @Test func aRenameThatOnlyChangesTheSpellingIsStillARename() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, "note.md", "x")
+        let store = DAVStore(root: root)
+        _ = try await store.move(from: "note.md", to: "Note.md", overwrite: false)
+        #expect(names(root) == ["Note.md"])
+    }
+
+    /// Where the folder `Dir` can also be reached as `dir` (a Mac volume that ignores case): only there the
+    /// same item can have two spellings in the path above it.
+    private func caseInsensitive(_ root: URL) -> Bool {
+        FileManager.default.fileExists(atPath: root.appendingPathComponent("DIR").path)
+    }
+
+    @Test func aMoveToAnotherSpellingOfTheParentNeverDeletesTheOnlyFile() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, "Dir/x.md", "only copy")
+        try put(root, "Dir/Sub/y.md", "folder content")
+        guard caseInsensitive(root.appendingPathComponent("dir").deletingLastPathComponent()) else { return }
+        let store = DAVStore(root: root)
+        for (from, to) in [("Dir/x.md", "dir/x.md"), ("Dir/x.md", "dir/X.md"), ("Dir/x.md", "DIR/x.md")] {
+            for overwrite in [true, false] {
+                _ = try? await store.move(from: from, to: to, overwrite: overwrite)
+                let present = names(root, "Dir").filter { $0.lowercased() == "x.md" }
+                #expect(present.count == 1, "\(from) -> \(to) overwrite \(overwrite)")
+                #expect(text(root, "Dir/" + present[0]) == "only copy")
+            }
+        }
+        // The same for a folder.
+        for overwrite in [true, false] {
+            _ = try? await store.move(from: "Dir/Sub", to: "dir/sub", overwrite: overwrite)
+            let present = names(root, "Dir").filter { $0.lowercased() == "sub" }
+            #expect(present.count == 1)
+            #expect(text(root, "Dir/" + present[0] + "/y.md") == "folder content")
+        }
+        // Parents spelled in another Unicode normalization.
+        try put(root, "Café/z.md", "z")
+        let decomposed = "Cafe\u{301}/z.md"
+        _ = try? await store.move(from: "Café/z.md", to: decomposed, overwrite: true)
+        #expect(text(root, "Café/z.md") == "z")
+    }
+}
