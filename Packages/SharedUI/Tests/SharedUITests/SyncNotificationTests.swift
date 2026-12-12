@@ -63,7 +63,7 @@ private struct Notified {
     let connector = FakeConnector()
     let service: SyncService
 
-    init(enabled: Bool = true) async throws {
+    init(enabled: Bool = true, notifyDelay: Duration = .milliseconds(20)) async throws {
         rig = try await Rig(enabled: enabled)
         var backend = rig.backend
         var options = ChangeNotifier.Options()
@@ -77,7 +77,11 @@ private struct Notified {
         service = SyncService(
             vault: rig.vault,
             services: SyncServices(
-                accounts: rig.stores, credentials: rig.stores, backend: backend, schedule: notifySchedule))
+                accounts: rig.stores, credentials: rig.stores, backend: backend,
+                schedule: SyncSchedule(
+                    debounce: notifySchedule.debounce, maxDebounce: notifySchedule.maxDebounce,
+                    interval: notifySchedule.interval, backoffBase: notifySchedule.backoffBase,
+                    backoffMax: notifySchedule.backoffMax, notifyDelay: notifyDelay)))
     }
 
     func exists(_ path: String) -> Bool {
@@ -99,6 +103,24 @@ private struct Notified {
         #expect(setup.service.runCount == runs + 1)
         // The periodic run is five minutes away: only the notification can have started this one.
         #expect(await eventually { setup.service.nextRun.map { $0.timeIntervalSinceNow > 100 } == true })
+        setup.service.stop()
+    }
+
+    @Test func aSteadyStreamOfNotificationsDoesNotPostponeTheRunForEver() async throws {
+        // The server sends at most every 100 ms; the pause of the service is as long, so a pause that restarted with
+        // every notification would never end.
+        let setup = try await Notified(notifyDelay: .milliseconds(150))
+        setup.service.start()
+        #expect(await eventually { setup.service.indicator == .synced })
+        #expect(await eventually { !setup.connector.sockets.isEmpty })
+        let runs = setup.service.runCount
+        var sent = 0
+        while setup.service.runCount == runs && sent < 400 {
+            setup.connector.sockets[0].changed()
+            sent += 1
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(setup.service.runCount == runs + 1)
         setup.service.stop()
     }
 

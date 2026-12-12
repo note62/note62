@@ -71,6 +71,9 @@ public final class URLSessionChangeSocketConnector: ChangeSocketConnector, @unch
                 }
                 group.addTask {
                     try await Task.sleep(for: .seconds(self.pongTimeout))
+                    // The ping callback does not react to the cancellation of the task, only to the end of the
+                    // connection: without this the group would wait for a pong that never comes.
+                    self.task.cancel(with: .goingAway, reason: nil)
                     throw SyncAdapterError.network("no pong")
                 }
                 defer { group.cancelAll() }

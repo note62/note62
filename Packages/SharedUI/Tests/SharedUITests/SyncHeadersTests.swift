@@ -40,7 +40,7 @@ private struct Setup {
         let files = FileManager.default.enumerator(at: support.url, includingPropertiesForKeys: nil)
         var text = ""
         while let file = files?.nextObject() as? URL {
-            if let data = try? Data(contentsOf: file) { text += String(decoding: data, as: UTF8.self) }
+            if let data = try? Data(contentsOf: file) { text += (String(bytes: data, encoding: .utf8) ?? "") }
         }
         return text
     }

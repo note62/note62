@@ -3,6 +3,42 @@ import Testing
 
 @testable import SyncKit
 
+/// A socket that ends a read or a ping only when it is closed, as `URLSessionWebSocketTask` does: the cancellation of
+/// the task that waits on it changes nothing.
+private final class StubbornSocket: ChangeSocket, @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: [CheckedContinuation<String, any Error>] = []
+    private var closed = false
+    var pingFails = false
+    private(set) var pingCount = 0
+
+    var isClosed: Bool { lock.withLock { closed } }
+
+    func receive() async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            let closedNow = lock.withLock { () -> Bool in
+                if !closed { waiting.append(continuation) }
+                return closed
+            }
+            if closedNow { continuation.resume(throwing: SyncAdapterError.network("closed")) }
+        }
+    }
+
+    func ping() async throws {
+        lock.withLock { pingCount += 1 }
+        if lock.withLock({ pingFails }) { throw SyncAdapterError.network("no pong") }
+    }
+
+    func close() {
+        let reads = lock.withLock { () -> [CheckedContinuation<String, any Error>] in
+            closed = true
+            defer { waiting = [] }
+            return waiting
+        }
+        for read in reads { read.resume(throwing: SyncAdapterError.network("closed")) }
+    }
+}
+
 /// A socket the test drives: it says what `receive` returns and whether the pings are answered.
 private final class ScriptedSocket: ChangeSocket, @unchecked Sendable {
     private let messages: AsyncThrowingStream<String, any Error>
@@ -46,16 +82,16 @@ private final class ScriptedSocket: ChangeSocket, @unchecked Sendable {
 /// Hands out the sockets of a list, one per connection; a connection beyond the list fails.
 private final class ScriptedConnector: ChangeSocketConnector, @unchecked Sendable {
     private let lock = NSLock()
-    private var sockets: [ScriptedSocket]
+    private var sockets: [any ChangeSocket]
     private(set) var endpoints: [NotificationEndpoint] = []
     var attempts = 0
     private var arrivals: [CheckedContinuation<Void, Never>] = []
     private var arrived = 0
 
-    init(_ sockets: [ScriptedSocket]) { self.sockets = sockets }
+    init(_ sockets: [any ChangeSocket]) { self.sockets = sockets }
 
     func connect(_ endpoint: NotificationEndpoint) async throws -> any ChangeSocket {
-        let socket: ScriptedSocket? = lock.withLock {
+        let socket: (any ChangeSocket)? = lock.withLock {
             endpoints.append(endpoint)
             attempts += 1
             return sockets.isEmpty ? nil : sockets.removeFirst()
@@ -222,6 +258,73 @@ private actor Pauses {
         _ = stream
         #expect(await counter.value >= 3)
     }
+
+    @Test func stoppingClosesASocketThatIgnoresTheCancellation() async throws {
+        let socket = StubbornSocket()
+        var events: AsyncStream<ChangeNotifier.Event>? = notifier(ScriptedConnector([socket]), Pauses()).events()
+        var iterator = events?.makeAsyncIterator()
+        // The connection is open and the notifier waits in a read that only `close()` can end.
+        try await Task.sleep(for: .milliseconds(50))
+        iterator = nil
+        events = nil
+        for _ in 0..<1000 where !socket.isClosed { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(socket.isClosed)
+        _ = iterator
+    }
+
+    @Test func aFailedPingClosesASocketWhoseReadIgnoresTheCancellation() async throws {
+        let first = StubbornSocket()
+        first.pingFails = true
+        let second = ScriptedSocket()
+        let pauses = Pauses()
+        var options = ChangeNotifier.Options()
+        options.pingInterval = 5
+        let notifier = ChangeNotifier(
+            endpoint: { Self.endpoint }, connector: ScriptedConnector([first, second]), options: options,
+            sleep: { seconds in
+                if seconds == 5 { await Task.yield() } else { await pauses.record(seconds) }
+            }, random: { 0 })
+        var events = notifier.events().makeAsyncIterator()
+        // Without the early `close()` the group would wait for the read for ever and no pause would ever start.
+        await pauses.waitFor(1)
+        #expect(first.isClosed)
+        second.send(Self.hello)
+        #expect(await events.next() == .reconnected)
+    }
+
+    @Test func aConnectionThatEndsRightAfterTheGreetingKeepsTheBackoffGrowing() async throws {
+        let sockets = (0..<3).map { _ in ScriptedSocket() }
+        for socket in sockets {
+            socket.send(Self.hello)
+            socket.fail()
+        }
+        let pauses = Pauses()
+        // The clock does not move: no connection lives for a ping interval.
+        let notifier = ChangeNotifier(
+            endpoint: { Self.endpoint }, connector: ScriptedConnector(sockets), sleep: Self.sleeper(pauses),
+            random: { 0 }, now: { Date(timeIntervalSince1970: 1000) })
+        let stream = notifier.events()
+        await pauses.waitFor(3)
+        _ = stream
+        #expect(await pauses.values.prefix(3) == [1, 2, 4])
+    }
+
+    @Test func aConnectionThatLivedForAPingIntervalStartsTheBackoffOver() async throws {
+        let sockets = (0..<3).map { _ in ScriptedSocket() }
+        for socket in sockets {
+            socket.send(Self.hello)
+            socket.fail()
+        }
+        let pauses = Pauses()
+        let clock = Clock()
+        let notifier = ChangeNotifier(
+            endpoint: { Self.endpoint }, connector: ScriptedConnector(sockets), sleep: Self.sleeper(pauses),
+            random: { 0 }, now: { clock.tick(40) })
+        let stream = notifier.events()
+        await pauses.waitFor(3)
+        _ = stream
+        #expect(await pauses.values.prefix(3) == [1, 1, 1])
+    }
 }
 
 private actor CursorSource {
@@ -233,4 +336,16 @@ private actor CursorSource {
 private actor Counter {
     private(set) var value = 0
     func bump() { value += 1 }
+}
+
+/// A clock that moves by a step every time it is read.
+private final class Clock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seconds: TimeInterval = 1000
+    func tick(_ step: TimeInterval) -> Date {
+        lock.withLock {
+            seconds += step
+            return Date(timeIntervalSince1970: seconds)
+        }
+    }
 }

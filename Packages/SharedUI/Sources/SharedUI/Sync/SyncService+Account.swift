@@ -1,0 +1,171 @@
+import Foundation
+import SyncKit
+import VaultKit
+
+extension SyncService {
+    // MARK: Account
+
+    /// Tests the connection of `draft` with the capability probe (it needs about 15 requests and a second or two).
+    /// Nothing is stored. Without `secret` the one in the Keychain is used.
+    public func testConnection(
+        _ draft: SyncAccount, secret: SyncSecret?, headerValues: [String: String] = [:]
+    ) async throws -> SyncAccount {
+        let used: SyncSecret
+        if let secret {
+            used = secret
+        } else {
+            do {
+                guard let stored = try await credentials.secret(for: vault.id) else {
+                    throw SyncSetupError.missingCredentials
+                }
+                used = stored
+            } catch let error as SyncSetupError {
+                throw error
+            } catch {
+                throw Self.keychain(error)
+            }
+        }
+        let stored: [String: String]
+        do { stored = try await credentials.headerValues(for: vault.id) } catch { throw Self.keychain(error) }
+        let headers = try Self.effectiveHeaders(of: draft, typed: headerValues, stored: stored)
+        return try await backend.probe(draft, secret: used, headers: headers)
+    }
+
+    /// The values of the headers of `account`: what was typed, else what is stored. A name without a value, a name
+    /// that is not allowed and a value that is not valid are errors (the names only, never a value).
+    static func effectiveHeaders(
+        of account: SyncAccount, typed: [String: String], stored: [String: String]
+    ) throws -> [String: String] {
+        do { try CustomHeaders.validate(names: account.customHeaderNames) } catch let problem as CustomHeaders.Problem {
+            throw SyncSetupError.header(problem)
+        }
+        var result: [String: String] = [:]
+        for name in account.customHeaderNames {
+            let typedValue = typed[name].flatMap { $0.isEmpty ? nil : $0 }
+            let value = typedValue ?? stored[name] ?? ""
+            do {
+                try CustomHeaders.validate(name: name, value: value)
+            } catch let problem as CustomHeaders.Problem {
+                throw SyncSetupError.header(problem)
+            }
+            result[name] = typedValue ?? stored[name]
+        }
+        return result
+    }
+
+    /// What is in the Keychain for this vault: the kind of the account and the user name or access key ID (never
+    /// the secret part).
+    public func storedCredentials() async -> (kind: SyncAdapterKind, identity: String)? {
+        switch try? await credentials.secret(for: vault.id) {
+        case .webDAV(let user, _)?: (.webDAV, user)
+        case .s3(let key, _)?: (.s3, key)
+        case nil: nil
+        }
+    }
+
+    /// Stores the account and, when given, the secrets. A changed connection drops the test result and turns the
+    /// synchronization off: it has to be tested again before it runs. When the account cannot be written, the
+    /// secrets that were replaced for it are put back.
+    public func save(_ new: SyncAccount, secret: SyncSecret?, headerValues: [String: String] = [:]) async throws {
+        try await exclusive {
+            var updated = new
+            // Without the result of a test of this connection the synchronization cannot run.
+            if !updated.isTested { updated.isEnabled = false }
+            // The run that is going works with the old server: it has to be over before the secrets change, or it
+            // could send the new password there.
+            await quiesce()
+            defer { resume() }
+            let previous: SyncSecret?
+            do { previous = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
+            let previousHeaders: [String: String]
+            do { previousHeaders = try await credentials.headerValues(for: vault.id) } catch {
+                throw Self.keychain(error)
+            }
+            let headers = try Self.effectiveHeaders(of: updated, typed: headerValues, stored: previousHeaders)
+            if updated.isEnabled {
+                guard let effective = secret ?? previous, effective.kind == updated.kind else {
+                    throw SyncSetupError.missingCredentials
+                }
+            }
+            if let secret {
+                do { try await credentials.setSecret(secret, for: vault.id) } catch { throw Self.keychain(error) }
+            }
+            if headers != previousHeaders {
+                do { try await credentials.setHeaderValues(headers, for: vault.id) } catch {
+                    if secret != nil { await restore(previous) }
+                    throw Self.keychain(error)
+                }
+            }
+            do {
+                try accounts.save(updated, vault: vault.id)
+            } catch {
+                if secret != nil { await restore(previous) }
+                if headers != previousHeaders { await restoreHeaders(previousHeaders) }
+                throw error
+            }
+            if secret != nil { secretsUntrusted = false }
+            account = updated
+            // What the popover would show belongs to the old connection.
+            clearState()
+        }
+    }
+
+    /// Puts the secrets back after a failed save; when the Keychain refuses that too, nothing runs until the next
+    /// save, because the account and the secrets would not match.
+    private func restore(_ previous: SyncSecret?) async {
+        do {
+            if let previous {
+                try await credentials.setSecret(previous, for: vault.id)
+            } else {
+                try await credentials.removeSecret(for: vault.id)
+            }
+        } catch {
+            secretsUntrusted = true
+            failure = SyncFailure(kind: .other, detail: "secrets")
+        }
+    }
+
+    private func restoreHeaders(_ previous: [String: String]) async {
+        do {
+            try await credentials.setHeaderValues(previous, for: vault.id)
+        } catch {
+            secretsUntrusted = true
+            failure = SyncFailure(kind: .other, detail: "secrets")
+        }
+    }
+
+    /// Turns the synchronization of this vault on or off. Turning it on needs a tested connection and secrets.
+    public func setEnabled(_ on: Bool) async throws {
+        try await exclusive {
+            guard on != account.isEnabled else { return }
+            if on {
+                guard account.isTested else { throw SyncSetupError.notTested }
+                let stored: SyncSecret?
+                do { stored = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
+                guard let stored, stored.kind == account.kind else { throw SyncSetupError.missingCredentials }
+            }
+            await quiesce()
+            defer { resume() }
+            try applyEnabled(on)
+        }
+    }
+
+    /// Forgets the secrets of this vault in the Keychain and turns the synchronization off.
+    public func removeCredentials() async throws {
+        try await exclusive {
+            await quiesce()
+            defer { resume() }
+            if account.isEnabled { try applyEnabled(false) }
+            do { try await credentials.removeSecret(for: vault.id) } catch { throw Self.keychain(error) }
+            // The values of the extra headers are secrets as well, and a name without a value is of no use.
+            do { try await credentials.setHeaderValues([:], for: vault.id) } catch { throw Self.keychain(error) }
+            if !account.customHeaderNames.isEmpty {
+                var updated = account
+                updated.customHeaderNames = []
+                updated.forgetProbe()
+                try accounts.save(updated, vault: vault.id)
+                account = updated
+            }
+        }
+    }
+}

@@ -127,10 +127,9 @@ public struct ChangeNotifier: Sendable {
             set { lock.withLock { storedWasDown = newValue } }
         }
 
-        /// The server answered on this connection: the failures are over. True when it was down before.
-        func connectionWorks() -> Bool {
+        /// The server answered on this connection. True when the connection was down before (changes may be missed).
+        func serverAnswered() -> Bool {
             lock.withLock {
-                storedFailures = 0
                 defer { storedWasDown = false }
                 return storedWasDown
             }
@@ -141,40 +140,24 @@ public struct ChangeNotifier: Sendable {
         let state = State()
         var lastPoll = Date.distantPast
         while !Task.isCancelled {
+            var connectedAt: Date?
             do {
                 let socket = try await connector.connect(try await endpoint())
-                defer { socket.close() }
-                let sleep = sleep
-                let pingInterval = options.pingInterval
-                try await withThrowingTaskGroup(of: Void.self) { group in
-                    group.addTask {
-                        var received = false
-                        while true {
-                            let text = try await socket.receive()
-                            if !received {
-                                received = true
-                                if state.connectionWorks() { events.yield(.reconnected) }
-                            }
-                            if let message = ServerMessage(text) {
-                                state.cursor = message.cursor ?? state.cursor
-                                if message.event == "changed" { events.yield(.changed) }
-                            }
-                        }
-                    }
-                    group.addTask {
-                        while true {
-                            await sleep(pingInterval)
-                            try Task.checkCancellation()
-                            try await socket.ping()
-                        }
-                    }
-                    defer { group.cancelAll() }
-                    _ = try await group.next()
+                connectedAt = now()
+                // `close()` is the only thing that ends a read or a ping of some sockets, so it is called when this
+                // task is cancelled and before the group waits for its children, never only after them.
+                try await withTaskCancellationHandler {
+                    try await watch(socket, state: state, events: events)
+                } onCancel: {
+                    socket.close()
                 }
             } catch {
                 // The reason is not looked at: a refusal, a timeout and a cut connection are all "try again later".
             }
             if Task.isCancelled { break }
+            // A connection cut right after its greeting is not a working one: only one that lived for a whole ping
+            // interval ends the series of failures (else a server that closes at once is asked twice a second).
+            if let connectedAt, now().timeIntervalSince(connectedAt) >= options.pingInterval { state.failures = 0 }
             state.failures += 1
             state.wasDown = true
             if let poll, now().timeIntervalSince(lastPoll) >= options.pollInterval {
@@ -187,6 +170,42 @@ public struct ChangeNotifier: Sendable {
             await sleep(delay(afterFailures: state.failures))
         }
         events.finish()
+    }
+
+    /// Reads and pings one connection until either fails. The socket is closed before this returns or throws.
+    private func watch(_ socket: any ChangeSocket, state: State, events: AsyncStream<Event>.Continuation) async throws {
+        let sleep = sleep
+        let pingInterval = options.pingInterval
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            // Whatever ends the body, the socket is closed first: a read that ignores the cancellation of its task
+            // would keep the group waiting for ever.
+            defer {
+                socket.close()
+                group.cancelAll()
+            }
+            group.addTask {
+                var received = false
+                while true {
+                    let text = try await socket.receive()
+                    if !received {
+                        received = true
+                        if state.serverAnswered() { events.yield(.reconnected) }
+                    }
+                    if let message = ServerMessage(text) {
+                        state.cursor = message.cursor ?? state.cursor
+                        if message.event == "changed" { events.yield(.changed) }
+                    }
+                }
+            }
+            group.addTask {
+                while true {
+                    await sleep(pingInterval)
+                    try Task.checkCancellation()
+                    try await socket.ping()
+                }
+            }
+            _ = try await group.next()
+        }
     }
 }
 

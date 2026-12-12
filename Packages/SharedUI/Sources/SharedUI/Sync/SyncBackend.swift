@@ -97,9 +97,9 @@ public protocol SyncBackend: Sendable {
 }
 
 extension SyncBackend {
-    public func probe(_ account: SyncAccount, secret: SyncSecret, headers: [String: String]) async throws
-        -> SyncAccount
-    {
+    public func probe(
+        _ account: SyncAccount, secret: SyncSecret, headers: [String: String]
+    ) async throws -> SyncAccount {
         try await probe(account, secret: secret)
     }
 
@@ -123,9 +123,9 @@ public struct LiveSyncBackend: SyncBackend {
         try await probe(account, secret: secret, headers: [:])
     }
 
-    public func probe(_ account: SyncAccount, secret: SyncSecret, headers: [String: String]) async throws
-        -> SyncAccount
-    {
+    public func probe(
+        _ account: SyncAccount, secret: SyncSecret, headers: [String: String]
+    ) async throws -> SyncAccount {
         var result = account
         result.forgetProbe()
         switch (account.kind, secret) {
@@ -277,7 +277,7 @@ public struct MemorySyncBackend: SyncBackend {
     /// The notifications of this "server" (a test brings its own socket); `nil` for a server without them.
     public var notifier: ChangeNotifier?
     /// What the probe was given as headers, the last time (a test looks at it).
-    public let probedHeaders = RecordedHeaders()
+    let probedHeaders = RecordedHeaders()
 
     public init(
         server: InMemoryRemoteServer = InMemoryRemoteServer(), hooks: AdapterHooks = AdapterHooks(),
@@ -289,9 +289,9 @@ public struct MemorySyncBackend: SyncBackend {
         self.protection = protection
     }
 
-    public func probe(_ account: SyncAccount, secret: SyncSecret, headers: [String: String]) async throws
-        -> SyncAccount
-    {
+    public func probe(
+        _ account: SyncAccount, secret: SyncSecret, headers: [String: String]
+    ) async throws -> SyncAccount {
         probedHeaders.set(headers)
         return try await probe(account, secret: secret)
     }
@@ -329,11 +329,11 @@ public struct MemorySyncBackend: SyncBackend {
 }
 
 /// The headers a backend was last asked to probe with.
-public final class RecordedHeaders: @unchecked Sendable {
+final class RecordedHeaders: @unchecked Sendable {
     private let lock = NSLock()
     private var headers: [String: String] = [:]
-    public var value: [String: String] { lock.withLock { headers } }
-    fileprivate func set(_ new: [String: String]) { lock.withLock { headers = new } }
+    var value: [String: String] { lock.withLock { headers } }
+    func set(_ new: [String: String]) { lock.withLock { headers = new } }
 }
 
 /// The states of ``MemorySyncBackend``, one per principal like the folders of ``LiveSyncBackend``.
