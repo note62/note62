@@ -479,9 +479,11 @@ extension MainWindowView {
     }
 }
 
-/// Path to the open note in the top bar; a click on a folder opens it in the sidebar.
+/// Path to the open note in the top bar; a click on a folder opens it in the sidebar (the Files section, which is
+/// the only one that shows the tree).
 struct BreadcrumbView: View {
     let session: VaultSession
+    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -497,7 +499,10 @@ struct BreadcrumbView: View {
                 if index == crumbs.count - 1 {
                     Text(LockedNoteName.stem(crumb.name)).fontWeight(.semibold).foregroundStyle(chrome.text)
                 } else {
-                    Button(crumb.name) { session.revealFolder(crumb.path) }
+                    Button(crumb.name) {
+                        sidebarSection = .files
+                        session.revealFolder(crumb.path)
+                    }
                         .buttonStyle(.plain)
                         .foregroundStyle(chrome.muted)
                 }
