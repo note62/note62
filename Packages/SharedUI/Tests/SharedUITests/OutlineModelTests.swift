@@ -59,4 +59,35 @@ import Testing
         model.update(text: "plain\n")
         #expect(model.items.isEmpty)
     }
+
+    @Test func theLastMoveWinsBetweenTheCaretAndTheScroll() {
+        let model = OutlineModel()
+        model.update(text: "# One\n\ntext\n\n## Two\n\nmore\n\n## Three\n")
+        model.follow(caretLine: 0)
+        #expect(model.current?.title == "One")
+        // Scrolling the editor moves the section to the first visible line, whatever the caret says.
+        model.follow(topLine: 4.6)
+        #expect(model.current?.title == "Two")
+        model.follow(topLine: 8.0)
+        #expect(model.current?.title == "Three")
+        model.follow(topLine: 2.9)
+        #expect(model.current?.title == "One")
+        // A move of the caret takes over again.
+        model.follow(caretLine: 6)
+        #expect(model.current?.title == "Two")
+        model.follow(previewLine: 8)
+        #expect(model.current?.title == "Three")
+    }
+
+    @Test func aBadScrollOrCaretLineIsHarmless() {
+        let model = OutlineModel()
+        model.update(text: "# One\n\n## Two\n")
+        model.follow(topLine: 2)
+        model.follow(topLine: .nan)
+        #expect(model.current?.title == "Two")
+        model.follow(topLine: -3)
+        #expect(model.current?.title == "One")
+        model.follow(caretLine: -1)
+        #expect(model.current?.title == "One")
+    }
 }

@@ -13,12 +13,13 @@ public struct OutlineItem: Identifiable, Hashable, Sendable {
     public var id: Int { line }
 }
 
-/// The outline of the open note (docs/09): its headings, and the section the caret or the preview is in.
+/// The outline of the open note (docs/09): its headings, and the section the caret, the scrolled editor or the preview is in
+/// (whichever moved last).
 @MainActor
 @Observable
 public final class OutlineModel {
     public private(set) var items: [OutlineItem] = []
-    /// The line the caret (or the top of the preview) is on; it decides the current section.
+    /// The line the caret (or the top of the editor or of the preview) is on; it decides the current section.
     public var currentLine = 0
 
     public init() {}
@@ -27,6 +28,23 @@ public final class OutlineModel {
     public func update(text: String) {
         let found = Self.items(in: text)
         if found != items { items = found }
+    }
+
+    /// The caret moved to the 0-based `line`: the section of the caret is current until the editor is scrolled.
+    public func follow(caretLine line: Int) {
+        currentLine = max(0, line)
+    }
+
+    /// The editor was scrolled by the user: the section of the first visible line (`topLine` is fractional, the
+    /// part before the point is the line) is current until the caret moves.
+    public func follow(topLine: Double) {
+        guard topLine.isFinite else { return }
+        currentLine = max(0, Int(topLine.rounded(.down)))
+    }
+
+    /// The preview was scrolled to the 0-based `line`.
+    public func follow(previewLine line: Int) {
+        currentLine = max(0, line)
     }
 
     /// The section `currentLine` is in: the last heading at or above it.

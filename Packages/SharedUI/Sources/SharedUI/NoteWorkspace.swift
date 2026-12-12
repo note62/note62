@@ -62,7 +62,7 @@ public struct NoteWorkspace: View {
             }
             .onChange(of: split, initial: true) { setScrollSync(split) }
         }
-        .onDisappear { setScrollSync(false) }
+        .onDisappear { stopScrollSync() }
         .onAppear { refreshPreview() }
         .onChange(of: mode) {
             #if canImport(UIKit)
@@ -100,17 +100,26 @@ public struct NoteWorkspace: View {
     /// same text is next to each other); the editor does not report the scroll it was told to make, and the
     /// preview does not either, so the two do not chase each other.
     private func setScrollSync(_ on: Bool) {
+        let editor = note.editor
+        let controller = host.controller
+        // Every scroll of the editor is told to the outline (`PreviewHost.onEditorScroll`); side by side the
+        // preview follows it too.
+        editor.onScroll = { [weak host] line in
+            if on { controller.scroll(toLine: line) }
+            host?.onEditorScroll?(line)
+        }
         guard on else {
-            note.editor.onScroll = nil
             host.onScrollLine = nil
             return
         }
-        let controller = host.controller
-        let editor = note.editor
-        editor.onScroll = { line in controller.scroll(toLine: line) }
         host.onScrollLine = { line in editor.scroll(toTopLine: line) }
         // The preview starts where the editor is: it is scrolled with its next render, before it is shown.
         controller.scrollWithNextRender(toLine: editor.topLine())
+    }
+
+    private func stopScrollSync() {
+        note.editor.onScroll = nil
+        host.onScrollLine = nil
     }
 
     private func refreshPreview() {
