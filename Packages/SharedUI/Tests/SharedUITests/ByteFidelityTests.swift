@@ -220,8 +220,6 @@ func storedNormalized(_ data: Data) -> Data {
         let after = try folder.read("Note.md")
         #expect(after == storedNormalized(changed))
         assertNormalized(after)
-        // Nothing but the task line differs once the documented normalization is taken out.
-        #expect(storedNormalized(after) == after)
     }
 
     /// The same task in the note that is open: the editor takes the change and saves it as it saves everything.
@@ -230,11 +228,12 @@ func storedNormalized(_ data: Data) -> Data {
         let folder = try folder(with: fixture)
         let session = try await scenarioSession(folder)
         defer { session.stop() }
-        let (note, _) = try #require(await openForEditing(session, "Note.md"))
+        let (note, _) = try #require(await openLikeTheApp(session, "Note.md"))
         #expect(
             try session.toggleTask(
                 inNote: "Note.md", line: NoteFixture.taskLine, source: NoteFixture.taskSource, now: today))
-        note.editor.userDidEdit()
+        // The toggle marked the note unsaved by itself (no help from the test), then the user saves it.
+        #expect(note.status == .unsaved)
         note.saveNow()
         #expect(await eventually { note.status == .saved })
 

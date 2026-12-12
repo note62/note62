@@ -93,7 +93,9 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
 
         // Neither a save asked for by the user nor the one that closing the window does overwrites it.
         note.saveNow()
+        #expect(note.status != .saving, "an unsettled conflict starts no write")
         session.saveOpenNote()
+        try await session.settle(folder)
         #expect(try folder.readText("A.md") == "# A\ntheirs\n")
         #expect(note.conflict != nil)
     }

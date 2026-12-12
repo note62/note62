@@ -14,10 +14,7 @@ private func git(_ arguments: [String], in folder: URL) async throws -> String {
         process.arguments =
             ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
             + ["-c", "core.autocrlf=false", "-c", "init.defaultBranch=main"] + arguments
-        process.environment = [
-            "PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
-            "HOME": folder.path,
-        ]
+        process.environment = gitEnvironment(home: folder.path)
         let output = Pipe()
         process.standardOutput = output
         process.standardError = output
@@ -33,7 +30,30 @@ private func git(_ arguments: [String], in folder: URL) async throws -> String {
     }.value
 }
 
-private let gitIsInstalled = FileManager.default.isExecutableFile(atPath: "/usr/bin/git")
+/// The environment of `git`: no configuration of the user, but `DEVELOPER_DIR` stays (`/usr/bin/git` of a Mac is a
+/// shim that finds the real one through it).
+private func gitEnvironment(home: String) -> [String: String] {
+    var environment = [
+        "PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "HOME": home,
+    ]
+    if let developerDirectory = ProcessInfo.processInfo.environment["DEVELOPER_DIR"] {
+        environment["DEVELOPER_DIR"] = developerDirectory
+    }
+    return environment
+}
+
+/// Whether `git` really runs here (a Mac without the command line tools has the shim but no git).
+private let gitIsInstalled: Bool = {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+    process.arguments = ["--version"]
+    process.environment = gitEnvironment(home: NSTemporaryDirectory())
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    do { try process.run() } catch { return false }
+    process.waitUntilExit()
+    return process.terminationStatus == 0
+}()
 
 /// Several files change at once, as `git checkout` or a sync client does it, while a note is open (issue 182).
 @MainActor
@@ -110,7 +130,9 @@ private let gitIsInstalled = FileManager.default.isExecutableFile(atPath: "/usr/
         #expect(buffer.text == "# Open\nmain version\ntyped on main", "the typed text is still in the editor")
         #expect(try folder.readText("Open.md") == "# Open\nother version\n", "the branch's file is not overwritten")
         note.saveNow()
+        #expect(note.status != .saving, "an unsettled conflict starts no write")
         session.saveOpenNote()
+        try await session.settle(folder)
         #expect(try folder.readText("Open.md") == "# Open\nother version\n")
         #expect(try folder.readText("Changed.md") == "# Changed\nother version\n")
         let status = try await git(["status", "--porcelain", "--", ".", ":!.note62"], in: folder.url)

@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import Testing
 import VaultKit
@@ -124,6 +125,36 @@ func openForEditing(_ session: VaultSession, _ path: String) async -> (OpenNote,
     session.select(path)
     guard await eventually({ session.openNote?.path == path }), let note = session.openNote else { return nil }
     let buffer = FakeBuffer()
+    note.editor.attach(buffer)
+    return (note, buffer)
+}
+
+/// A text view stand-in that behaves like the real one when the app changes the text (a task toggled in a view, a
+/// command): the edit lands in the text and the session is told, as `textDidChange` of the text view does.
+@MainActor
+final class ViewLikeBuffer: EditorBuffer {
+    var text = ""
+    weak var session: EditorSession?
+
+    func replace(_ range: NSRange, with replacement: String) {
+        text = (text as NSString).replacingCharacters(in: range, with: replacement)
+    }
+
+    func load(_ text: String) { self.text = text }
+
+    func applyUserEdit(_ edit: TextEdit) {
+        replace(edit.range, with: edit.replacement)
+        session?.userDidEdit()
+    }
+}
+
+/// Like `openForEditing`, with a buffer that tells the session about the edits the app makes.
+@MainActor
+func openLikeTheApp(_ session: VaultSession, _ path: String) async -> (OpenNote, ViewLikeBuffer)? {
+    session.select(path)
+    guard await eventually({ session.openNote?.path == path }), let note = session.openNote else { return nil }
+    let buffer = ViewLikeBuffer()
+    buffer.session = note.editor
     note.editor.attach(buffer)
     return (note, buffer)
 }

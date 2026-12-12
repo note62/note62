@@ -16,8 +16,12 @@ import VaultKit
     func aCleanNoteThatIsRenamedLeavesTheEditorAndTheNewNameOpensNormally() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\ntext\n")
+        try folder.write("Other.md", "# Other\n")
         let session = try await scenarioSession(folder)
         defer { session.stop() }
+        // The history of the tab is Other, A.
+        session.open("Other.md")
+        #expect(await eventually { session.openNote?.path == "Other.md" })
         _ = try #require(await openForEditing(session, "A.md"))
 
         try folder.move("A.md", "Renamed.md")
@@ -25,14 +29,17 @@ import VaultKit
         #expect(await eventually { session.note == .failed(path: "A.md", .notFound) })
         #expect(session.openNote == nil)
         #expect(await eventually { session.root.item(at: "Renamed.md") != nil && session.root.item(at: "A.md") == nil })
-        // The tab still points at the old name: going back to it is not offered, the new name opens.
-        #expect(!session.canGoBack)
+        // The new name opens. Going back skips the old name (it is gone) and lands on the note before it.
         session.select("Renamed.md")
         #expect(await eventually { session.openNote?.path == "Renamed.md" })
         #expect(session.note == .loaded(path: "Renamed.md", text: "# A\ntext\n"))
-        #expect(session.canGoBack == false, "the old name is not in the history any more")
+        #expect(session.canGoBack)
+        session.goBack()
+        #expect(await eventually { session.openNote?.path == "Other.md" })
+        session.goForward()
+        #expect(await eventually { session.openNote?.path == "Renamed.md" })
         try await session.settle(folder)
-        #expect(session.notePaths() == ["Renamed.md"])
+        #expect(session.notePaths() == ["Other.md", "Renamed.md"])
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -149,6 +156,7 @@ import VaultKit
         let index = try #require(session.index)
         let before = try #require(try await index.note(atPath: "Target.md"))
         let beforeTasks = try await index.tasks(inNote: before.id).map(\.task.source)
+        #expect(beforeTasks.count == 1, "the note has its task in the index")
         #expect(try await index.backlinks(to: before.id).count == 2)
 
         try folder.makeFolder("Elsewhere")
@@ -164,6 +172,7 @@ import VaultKit
         #expect(try folder.readText("Linker.md") == linker)
         // The tasks of the note are still its tasks.
         #expect(try await index.tasks(inNote: before.id).map(\.task.source) == beforeTasks)
+        #expect(beforeTasks.count == 1)
 
         // The name comes back: the links work again.
         try folder.move("Elsewhere/Moved.md", "Target.md")
