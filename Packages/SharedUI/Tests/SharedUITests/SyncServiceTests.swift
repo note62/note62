@@ -88,20 +88,26 @@ struct Rig {
 
     @Test func aRunStartsEvenWhenTheChangesNeverPause() async throws {
         let rig = try await Rig()
-        let service = rig.service()
+        // The pause after a change is a minute, so only the maximum of 300 ms can start the run.
+        var services = rig.services
+        services.schedule = SyncSchedule(
+            debounce: .seconds(60), maxDebounce: .milliseconds(300), interval: .seconds(30),
+            backoffBase: .milliseconds(80), backoffMax: .milliseconds(320))
+        let service = SyncService(vault: rig.vault, services: services)
         service.start()
         #expect(await eventually { service.indicator == .synced })
+        let runsBefore = service.runCount
         try rig.folder.write("B.md", "# B\n")
-        // A change every 30 ms for about 4.5 s: the pause of 60 ms is never reached, the maximum of 300 ms is. The
-        // generous timeout only absorbs a loaded machine; the run must still start long before the changes stop.
+        // Changes keep coming every 30 ms until the run has started (or the test gives up).
         let typing = Task { @MainActor in
-            for _ in 0..<150 {
+            for _ in 0..<300 where !Task.isCancelled {
                 service.vaultDidChange([.changed("B.md")])
                 try? await Task.sleep(for: .milliseconds(30))
             }
         }
-        #expect(await eventually(timeout: 4) { service.runCount >= 2 })
-        await typing.value
+        let started = await eventually(timeout: 4) { service.runCount > runsBefore }
+        typing.cancel()
+        #expect(started, "a run started although the changes never paused")
         service.stop()
     }
 
