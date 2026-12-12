@@ -29,6 +29,11 @@ private func checkAgreement(_ document: MarkdownDocument, _ name: String) {
         document.links.filter { !definitionStarts.contains($0.location.range.lowerBound) }.map(\.location.range)
             == ranges { linkKinds.contains($0) }, "\(name): links")
     #expect(definitionLinks.count <= definitionStarts.count, "\(name): definitions")
+    // Every link that is not made of a link token starts on a `linkDefinition` token.
+    let linkTokenStarts = Set(ranges { linkKinds.contains($0) }.map(\.lowerBound))
+    for link in document.links where !linkTokenStarts.contains(link.location.range.lowerBound) {
+        #expect(definitionStarts.contains(link.location.range.lowerBound), "\(name): link without a token")
+    }
     #expect(document.tags.map(\.location.range) == ranges { $0 == .tag }, "\(name): tags")
     #expect(document.blockIDs.map(\.location.range) == ranges { $0 == .blockID }, "\(name): block IDs")
     #expect(document.callouts.count == ranges { $0 == .calloutMarker }.count, "\(name): callouts")
