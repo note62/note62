@@ -72,6 +72,9 @@ extension AgentSettingsModel {
 
     /// The settings a vault has of its own, `nil` when it uses the global ones.
     public func override(for vault: UUID) -> AgentSettings? {
+        // The cache is not observed; the revision is, so a view that reads the settings of a vault is redrawn when
+        // they change.
+        _ = overrideRevision
         if let cached = overrideCache[vault] { return cached }
         let loaded = store.loadOverride(for: vault)
         overrideCache[vault] = .some(loaded)

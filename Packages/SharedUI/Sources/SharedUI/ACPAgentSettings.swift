@@ -138,7 +138,7 @@ extension AgentSettingsModel {
     @discardableResult
     public func addACPAgent(preset: ACPAgentCommand, for vault: UUID? = nil) -> String {
         var agent = ACPAgentSetting(preset: preset)
-        agent.id = Self.uniqueAgentID(preset.id, taken: settings(for: vault).acpAgents.map(\.id))
+        agent.id = Self.uniqueAgentID(preset.id, taken: takenAgentIDs(for: vault))
         updateSettings(for: vault) { $0.acpAgents.append(agent) }
         return agent.id
     }
@@ -146,9 +146,18 @@ extension AgentSettingsModel {
     /// Adds an empty agent for the user to fill in. Returns its ID.
     @discardableResult
     public func addACPAgent(named name: String, for vault: UUID? = nil) -> String {
-        let id = Self.uniqueAgentID("custom", taken: settings(for: vault).acpAgents.map(\.id))
+        let id = Self.uniqueAgentID("custom", taken: takenAgentIDs(for: vault))
         updateSettings(for: vault) { $0.acpAgents.append(ACPAgentSetting(id: id, name: name, executable: "")) }
         return id
+    }
+
+    /// The IDs a new agent must not take: the secrets are kept under the ID of the agent, so agents made on their own
+    /// in different scopes (the global settings, the vaults with settings of their own) get different IDs. Only a
+    /// copy of the global list (made by "Custom") shares them.
+    private func takenAgentIDs(for vault: UUID?) -> [String] {
+        var ids = settings(for: vault).acpAgents.map(\.id) + settings.acpAgents.map(\.id)
+        for other in store.overrideVaults() { ids += override(for: other)?.acpAgents.map(\.id) ?? [] }
+        return ids
     }
 
     private static func uniqueAgentID(_ base: String, taken ids: [String]) -> String {

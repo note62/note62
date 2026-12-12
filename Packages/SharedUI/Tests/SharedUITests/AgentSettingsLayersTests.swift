@@ -213,4 +213,13 @@ import Testing
         await model.removeACPAgent(id, for: vault)
         #expect(!model.hasACPSecret(agent: id, variable: "KEY"))
     }
+
+    @Test func agentsMadeInDifferentScopesNeverShareAnID() {
+        let model = model()
+        let vault = UUID()
+        model.setUsesOwnSettings(true, for: vault)
+        let own = model.addACPAgent(named: "Mine", for: vault)
+        let global = model.addACPAgent(named: "Other")
+        #expect(own != global)
+    }
 }
