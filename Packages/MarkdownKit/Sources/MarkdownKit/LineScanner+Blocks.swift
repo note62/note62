@@ -83,9 +83,8 @@ extension LineScanner {
         let target = link.destination
         if target.count >= 4, s[target.lowerBound] == "[", s[target.lowerBound + 1] == "[" { return true }
         // An embed, `![[image.png]]`.
-        if target.count >= 5, s[target.lowerBound] == "!", s[target.lowerBound + 1] == "[", s[target.lowerBound + 2] == "[" {
-            return true
-        }
+        let embed: Scalars = ["!", "[", "["]
+        if target.count >= 5, Array(s[target.lowerBound..<(target.lowerBound + 3)]) == embed { return true }
         guard startsItem, link.label.count == 1 else { return false }
         return " @xX-".unicodeScalars.contains(s[link.label.lowerBound])
     }

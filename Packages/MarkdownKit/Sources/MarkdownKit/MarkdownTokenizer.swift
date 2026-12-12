@@ -14,8 +14,9 @@ import Foundation
 /// textStorage.apply(update.tokens, in: update.range)
 /// ```
 ///
-/// A `%%` that is never closed and a frontmatter that is never closed are plain text (docs/02). That depends on
-/// the end of the document, so a document with such an element is tokenized in full after each edit.
+/// A `%%`, a frontmatter or a display math block `$$` that is never closed is plain text (docs/02). That depends
+/// on the end of the document (of the note, the quote or the list item for `$$`), so a document with such an
+/// element is tokenized in full after each edit.
 ///
 /// Elements of the text itself (emphasis, code spans, links) never cross a line. Block recognition is the
 /// subset of CommonMark that `TasksKit` uses; unsupported: lazy continuation lines, HTML
@@ -141,11 +142,12 @@ public struct MarkdownTokenizer: Sendable {
     /// affects. With a `budget`, at most that many lines after the edited ones are scanned; if the block
     /// context has not settled by then `isComplete` is false and `continueRecompute` has to be called (the
     /// editor does that for the invisible part of the document in the background). Another `replace` first
-    /// finishes the open work.
+    /// finishes the open work on the block context; lines that wait for a link label stay stale, their numbers
+    /// move with the edit.
     @discardableResult
     public mutating func replace(_ range: Range<Int>, with replacement: String, budget: Int? = nil) -> Update {
         // Work that is still open from an earlier `replace` is finished first and reported in this update.
-        let carried = hasOpenWork ? continueRecompute(maxLines: nil)?.range : nil
+        let carried = pending != nil ? continueRecompute(maxLines: nil)?.range : nil
         let lower = min(max(range.lowerBound, 0), units.count)
         let upper = min(max(range.upperBound, lower), units.count)
         let newLength = replacement.utf16.count
@@ -189,6 +191,7 @@ public struct MarkdownTokenizer: Sendable {
         let geometry = Self.geometry(of: region[...])
         units.replaceSubrange(lower..<upper, with: newUnits)
         for line in lines[first...last] { countLabels(removing: line.defined, adding: []) }
+        shiftStale(replacing: first...last, with: geometry.count)
         lines.replaceSubrange(first...last, with: geometry.map { Line(length: $0.length, contentLength: $0.content) })
         rebuildStarts()
         guard !lines.isEmpty else { return Update(range: 0..<0, tokens: [], contextChanged: false, isComplete: true) }
@@ -205,7 +208,9 @@ public struct MarkdownTokenizer: Sendable {
             let end = process(from: from, regionEnd: from, budget: maxLines)
             return finishUpdate(from: from, end: end, contextChanged: true, budget: maxLines)
         }
-        guard !staleLines.isEmpty, let done = rescanStale(budget: maxLines, near: 0) else { return nil }
+        guard !staleLines.isEmpty else { return nil }
+        let done = maxLines == nil ? rescanAllStale() : rescanStale(around: nil, limit: maxLines)
+        guard let done else { return nil }
         return Update(
             range: starts[done.lowerBound]..<(done.upperBound < lines.count ? starts[done.upperBound] : units.count),
             tokens: absoluteTokens(of: done), contextChanged: true, isComplete: staleLines.isEmpty)
@@ -226,15 +231,17 @@ public struct MarkdownTokenizer: Sendable {
         }
         settleLabels()
         var lines = from..<end
-        var complete = pending == nil
         var changed = contextChanged
-        if !staleLines.isEmpty, let done = rescanStale(budget: budget, near: from) {
-            lines = min(lines.lowerBound, done.lowerBound)..<max(lines.upperBound, done.upperBound)
-            changed = true
-            complete = complete && staleLines.isEmpty
-        } else {
-            complete = complete && staleLines.isEmpty
+        if !staleLines.isEmpty {
+            // With a budget only the stale lines next to the edit are scanned now (one contiguous range, so the
+            // editor does not paint a stretch of the note that did not change); `continueRecompute` takes the rest.
+            let done = budget == nil ? rescanAllStale() : rescanStale(around: lines, limit: budget)
+            if let done {
+                lines = min(lines.lowerBound, done.lowerBound)..<max(lines.upperBound, done.upperBound)
+                changed = true
+            }
         }
+        let complete = pending == nil && staleLines.isEmpty
         let lower = starts[lines.lowerBound]
         let upper = lines.upperBound < self.lines.count ? starts[lines.upperBound] : units.count
         return Update(
@@ -375,7 +382,8 @@ public struct MarkdownTokenizer: Sendable {
 
     /// A reference `[label]` is a link only when a definition `[label]: /url` is somewhere in the note, so the
     /// lines that look a label up are scanned again once the definitions are known (the other lines do not
-    /// change). A later edit that adds or removes a label starts a full pass again.
+    /// change). A later edit that adds or removes a label does not start a full pass: only the lines that looked
+    /// the label up are stale, see `settleLabels` and `rescanStale`.
     private mutating func resolveReferences() {
         references = Set(labelCounts.keys)
         guard !references.isEmpty else { return }
@@ -403,22 +411,74 @@ public struct MarkdownTokenizer: Sendable {
         staleLines = stale.sorted()
     }
 
-    /// Scans again at most `budget` of the stale lines, the nearest to `near` first (all without a budget).
-    /// Returns the lines from the first to the last one that was scanned.
-    private mutating func rescanStale(budget: Int?, near: Int) -> Range<Int>? {
-        guard !staleLines.isEmpty else { return nil }
-        var chosen = staleLines
-        if let budget, budget < chosen.count {
-            chosen.sort { abs($0 - near) < abs($1 - near) }
-            chosen = Array(chosen.prefix(max(budget, 1)))
-            let taken = Set(chosen)
-            staleLines.removeAll(where: taken.contains)
-        } else {
-            staleLines = []
-        }
+    /// Scans again every stale line. Returns the lines from the first to the last one that was scanned.
+    private mutating func rescanAllStale() -> Range<Int>? {
+        let chosen = staleLines
+        staleLines = []
         for i in chosen { _ = scan(line: i, from: lines[i].startState) }
-        guard let low = chosen.min(), let high = chosen.max() else { return nil }
+        guard let low = chosen.first, let high = chosen.last else { return nil }
         return low..<(high + 1)
+    }
+
+    /// Stale lines this close to a run of lines (at most this many lines in between) are scanned with it: a
+    /// few lines more cost less than one update for each.
+    private static let staleGap = 8
+
+    /// Scans again one contiguous range of lines that holds stale lines, at most `limit` lines beyond `region`:
+    /// the stale lines in `region` and next to it, or (without a region) from the first stale line on. Lines
+    /// of the region are scanned already, except those that are stale. Returns the range, nil when there is none.
+    private mutating func rescanStale(around region: Range<Int>?, limit: Int?) -> Range<Int>? {
+        guard !staleLines.isEmpty else { return nil }
+        var low: Int
+        var high: Int
+        if let region, !region.isEmpty {
+            low = region.lowerBound
+            high = region.upperBound - 1
+        } else {
+            low = staleLines[0]
+            high = low
+        }
+        let base = (low, high)
+        func fits(_ a: Int, _ b: Int) -> Bool { limit.map { (b - a + 1) - (base.1 - base.0 + 1) <= $0 } ?? true }
+        var up = firstStale(after: high)
+        while up < staleLines.count, staleLines[up] - high <= Self.staleGap + 1, fits(low, staleLines[up]) {
+            high = staleLines[up]
+            up += 1
+        }
+        var down = firstStale(after: base.0 - 1) - 1
+        while down >= 0, low - staleLines[down] <= Self.staleGap + 1, fits(staleLines[down], high) {
+            low = staleLines[down]
+            down -= 1
+        }
+        let stale = Set(staleLines[firstStale(after: low - 1)..<firstStale(after: high)])
+        let scanned = region ?? 0..<0
+        guard !stale.isEmpty else { return nil }
+        for i in low...high where !scanned.contains(i) || stale.contains(i) {
+            _ = scan(line: i, from: lines[i].startState)
+        }
+        staleLines.removeAll { low <= $0 && $0 <= high }
+        return low..<(high + 1)
+    }
+
+    /// The index in `staleLines` of the first line after `line`.
+    private func firstStale(after line: Int) -> Int {
+        var (low, high) = (0, staleLines.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if staleLines[middle] <= line { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
+    /// The lines `range` are replaced by `count` lines: stale lines in it go (they are scanned as part of the
+    /// edit), the ones after it move.
+    private mutating func shiftStale(replacing range: ClosedRange<Int>, with count: Int) {
+        guard !staleLines.isEmpty else { return }
+        let delta = count - range.count
+        staleLines = staleLines.compactMap { line in
+            if line < range.lowerBound { return line }
+            return line > range.upperBound ? line + delta : nil
+        }
     }
 
     // MARK: Geometry

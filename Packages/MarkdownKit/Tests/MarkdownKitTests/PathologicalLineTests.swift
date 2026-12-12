@@ -54,6 +54,7 @@ func pathologicalLineStaysFast(_ index: Int) {
     #expect(time < .seconds(10))
 }
 
+#if DEBUG
 /// The time ceiling above only catches a cubic scan. The steps of the scanners (`tick`, counted in debug builds
 /// only) are a measure that does not depend on the machine: a linear scan takes a few dozen steps per scalar at
 /// most (the highest today is 21), a quadratic one hundreds, and a line four times as long takes about four times
@@ -67,7 +68,9 @@ func pathologicalLineStepsStayLinear(_ index: Int) {
         let short = ScanSteps.measure { _ = MarkdownTokenizer(prefix + quarter) }
         let scalars = (prefix + line).unicodeScalars.count
         #expect(full <= 40 * scalars, "line \(index): \(full) steps for \(scalars) scalars: \(line.prefix(30))")
-        #expect(full <= 6 * max(short, 1000), "line \(index): \(short) steps for a quarter, \(full) for all: \(line.prefix(30))")
+        #expect(
+            full <= 6 * max(short, 1000),
+            "line \(index): \(short) steps for a quarter, \(full) for all: \(line.prefix(30))")
     }
 }
 
@@ -76,3 +79,4 @@ func pathologicalLineStepsStayLinear(_ index: Int) {
     #expect(steps > 20)
     #expect(ScanSteps.measure {} == 0)
 }
+#endif

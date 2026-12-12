@@ -82,3 +82,5 @@ final class LinkScanIndex {
         return Int(positions[from])
     }
 }
+
+// swiftlint:enable identifier_name

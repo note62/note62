@@ -35,9 +35,11 @@ extension InlineScanner {
     /// A footnote reference `[^name]` at `open` whose note is defined. The name is read as the preview does (up to
     /// the first `]`, even when it has a bracket or a backslash in it). Returns the index after it.
     mutating func footnoteReference(at open: Int, _ hi: Int) -> Int? {
-        guard open + 1 < hi, s[open + 1] == "^", let close = LinkReferences.footnoteEnd(s, open, hi, memo) else { return nil }
+        guard open + 1 < hi, s[open + 1] == "^", let close = LinkReferences.footnoteEnd(s, open, hi, memo) else {
+            return nil
+        }
         let key = LinkReferences.footnoteKey(s[(open + 2)..<close])
-        memo.queried.append(key)
+        memo.record(key)
         guard references.contains(key) else { return nil }
         add(.footnoteReference, open, close + 1)
         protect(open, close + 1)
@@ -47,30 +49,32 @@ extension InlineScanner {
     /// The key of the label a reference at `open`...`close` points to, where the reference ends and the range of
     /// the second label of `[text][label]`. Nil when it cannot be a reference (the text has brackets and no label
     /// follows, or the label is blank).
-    func referenceTarget(open: Int, close: Int, _ hi: Int) -> ReferenceTarget? {
+    mutating func referenceTarget(open: Int, close: Int, _ hi: Int) -> ReferenceTarget? {
         let textIsLabel = LinkReferences.labelEnd(s, open, hi) == close
+        let textKey = textIsLabel ? LinkReferences.key(s[(open + 1)..<close]) : nil
         var key: String?
         var end = close + 1
         var label: Range<Int>?
         if close + 2 < hi, s[close + 1] == "[", s[close + 2] == "]" {
             // `[text][]`
             end = close + 3
-            if textIsLabel { key = LinkReferences.key(s[(open + 1)..<close]) }
+            key = textKey
         } else if close + 1 < hi, s[close + 1] == "[", let close2 = LinkReferences.labelEnd(s, close + 1, hi) {
             end = close2 + 1
             label = (close + 2)..<close2
             key = LinkReferences.key(s[close + 2..<close2])
-        } else if textIsLabel {
-            key = LinkReferences.key(s[(open + 1)..<close])
+        } else {
+            key = textKey
         }
         guard let key, !key.isEmpty else { return nil }
-        memo.queried.append(key)
-        if textIsLabel, label != nil { memo.queried.append(LinkReferences.key(s[(open + 1)..<close])) }
+        memo.record(key)
+        // `[a][b]` may also be the text `[a]` followed by the label `[b]`: both can change what the line is.
+        if label != nil, let textKey { memo.record(textKey) }
         return ReferenceTarget(key: key, end: end, label: label)
     }
 
     /// Whether `s[lo..<hi]` holds a link of its own (an inline link or a reference that is defined).
-    func containsLink(_ lo: Int, _ hi: Int) -> Bool {
+    mutating func containsLink(_ lo: Int, _ hi: Int) -> Bool {
         var i = lo
         while i < hi {
             tick()
@@ -105,14 +109,15 @@ extension InlineScanner {
     // MARK: Bare links
 
     /// End of a bare link at `i` (GFM extended autolinks): `https://...`, `www....`, `mailto:`
-    /// addresses, and plain e-mail addresses. `xmpp:` is not a scheme of the preview (linkify), only the address in it.
-    func bareLinkEnd(at i: Int, lo: Int, _ hi: Int) -> Int? {
+    /// addresses, and plain e-mail addresses. `xmpp:` is not a scheme of the preview (linkify) and its address is not linked either.
+    mutating func bareLinkEnd(at i: Int, lo: Int, _ hi: Int) -> Int? {
         let c = s[i]
         let isLetter = isASCIILetter(c)
         guard isLetter || isASCIIDigit(c) else { return nil }
         let before: Unicode.Scalar? = i > lo ? s[i - 1] : nil
         let startsWord = before.map { !(isASCIILetter($0) || isASCIIDigit($0)) } ?? true
-        let mayStartAddress = isLetter && (hasColon || c == "w" || c == "W") && startsWord
+        let mayHaveScheme = hasColon && (hasSchemeSeparator || (hasAt && (c == "m" || c == "M")))
+        let mayStartAddress = isLetter && (mayHaveScheme || c == "w" || c == "W") && startsWord
         if mayStartAddress, let end = urlEnd(at: i, hi) ?? prefixedAddressEnd(at: i, hi) { return end }
         // linkify starts an address only after a boundary: not after `:` (`xmpp:foo@bar.baz`, `a:b@c.de`) and not
         // after `/` (`foo@bar.baz/txt@bin.com` is one address followed by text).
@@ -122,7 +127,7 @@ extension InlineScanner {
     }
 
     /// `mailto:foo@bar.baz`.
-    func prefixedAddressEnd(at i: Int, _ hi: Int) -> Int? {
+    mutating func prefixedAddressEnd(at i: Int, _ hi: Int) -> Int? {
         guard hasAt, lowerASCII(s[i]) == "m" else { return nil }
         let scheme: Scalars = Array("mailto:".unicodeScalars)
         guard i + scheme.count < hi, (0..<scheme.count).allSatisfy({ lowerASCII(s[i + $0]) == scheme[$0] }) else {

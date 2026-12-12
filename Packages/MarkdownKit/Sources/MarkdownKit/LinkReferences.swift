@@ -45,7 +45,7 @@ enum LinkReferences {
                 bytes.append(c.value >= 65 && c.value <= 90 ? UInt8(c.value + 32) : UInt8(c.value))
             }
         }
-        return String(decoding: bytes, as: UTF8.self)
+        return String(bytes: bytes, encoding: .utf8) ?? ""
     }
 
     /// The UTF-8 bytes of `text` as scalars of U+0000...U+00FF. Swift compares strings by canonical equivalence
@@ -125,7 +125,9 @@ enum LinkReferences {
 
     /// A footnote definition `[^name]: text` at `from`: the end of `[^name]:` and the key.
     static func footnoteDefinition(_ s: Scalars, from: Int) -> (end: Int, key: String)? {
-        guard let close = footnoteEnd(s, from, s.count, nil), close + 1 < s.count, s[close + 1] == ":" else { return nil }
+        guard let close = footnoteEnd(s, from, s.count, nil), close + 1 < s.count, s[close + 1] == ":" else {
+            return nil
+        }
         return (close + 2, footnoteKey(s[(from + 2)..<close]))
     }
 
@@ -260,7 +262,9 @@ private func isAttributeNameScalar(_ c: Unicode.Scalar) -> Bool {
 func autolinkEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
     var j = open + 1
     guard j < hi, isASCIILetter(s[j]) else { return nil }
-    while j < hi, isASCIILetter(s[j]) || isASCIIDigit(s[j]) || s[j] == "+" || s[j] == "." || s[j] == "-" { tick(); j += 1 }
+    while j < hi, isASCIILetter(s[j]) || isASCIIDigit(s[j]) || s[j] == "+" || s[j] == "." || s[j] == "-" {
+        tick(); j += 1
+    }
     if j < hi, s[j] == ":", (2...32).contains(j - open - 1) {
         j += 1
         while j < hi, s[j].value > 32, s[j].value != 127, s[j] != "<", s[j] != ">" { tick(); j += 1 }
@@ -310,7 +314,9 @@ func emailEnd(_ s: Scalars, _ start: Int, _ hi: Int, strictDomain: Bool) -> Int?
         }
         return j > domainStart && labelLength > 0 && !lastDash ? j : nil
     }
-    while j < hi, isASCIILetter(s[j]) || isASCIIDigit(s[j]) || s[j] == "-" || s[j] == "_" || s[j] == "." { tick(); j += 1 }
+    while j < hi, isASCIILetter(s[j]) || isASCIIDigit(s[j]) || s[j] == "-" || s[j] == "_" || s[j] == "." {
+        tick(); j += 1
+    }
     while j > domainStart, s[j - 1] == "." { tick(); j -= 1 }
     guard j > domainStart, s[j - 1] != "-", s[j - 1] != "_" else { return nil }
     guard s[domainStart..<j].contains(".") else { return nil }

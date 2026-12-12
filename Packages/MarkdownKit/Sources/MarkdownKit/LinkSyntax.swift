@@ -16,7 +16,8 @@ struct LinkDestination {
 func linkDestination(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = nil) -> LinkDestination? {
     var j = open + 1
     while j < hi, isSpace(s[j]) { tick(); j += 1 }
-    guard let target = j < hi && s[j] == "<" ? angleDestination(s, j, hi, memo) : plainDestination(s, j, hi, memo) else {
+    guard let target = j < hi && s[j] == "<" ? angleDestination(s, j, hi, memo) : plainDestination(s, j, hi, memo)
+    else {
         return nil
     }
     j = target.end
@@ -50,8 +51,10 @@ func angleDestination(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = 
     return (open + 1..<j, j + 1)
 }
 
+typealias PlainDestination = (range: Range<Int>, end: Int)
+
 /// A destination without brackets: no spaces, parentheses balanced or escaped.
-func plainDestination(_ s: Scalars, _ start: Int, _ hi: Int, _ memo: LineMemo? = nil) -> (range: Range<Int>, end: Int)? {
+func plainDestination(_ s: Scalars, _ start: Int, _ hi: Int, _ memo: LineMemo? = nil) -> PlainDestination? {
     if let index = memo?.linkIndex(s), hi == s.count {
         guard let end = index.plainDestinationEnd(s, start) else { return nil }
         return (start..<end, end)
@@ -118,7 +121,12 @@ final class LineMemo {
         return linkScan
     }
     /// The keys of the link labels that were looked up (see `InlineScanner.candidates`).
-    var queried: [String] = []
+    private(set) var queried: [String] = []
+    private var queriedSet: Set<String> = []
+
+    func record(_ key: String) {
+        if queriedSet.insert(key).inserted { queried.append(key) }
+    }
     private var pairs: [Int32]?
     private var finders: [Unicode.Scalar: ForwardFind] = [:]
 

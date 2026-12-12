@@ -217,3 +217,75 @@ private struct NSStringLike {
     #expect(mirror.tokens == Set(tokenizer.tokens))
     #expect(!mirror.tokens.contains { $0.kind == .tag })
 }
+
+// MARK: Lines that wait for a link label
+
+@Test func aDefinitionRepaintsOnlyTheLinesNextToItFirst() {
+    let see = String(repeating: "see [a] and more\n", count: 10)
+    let text = see + String(repeating: "plain line\n", count: 80) + see
+    var tokenizer = MarkdownTokenizer(text)
+    var mirror = TokenMirror(tokenizer)
+    let at = see.utf16.count + 40 * "plain line\n".utf16.count
+    let definition = "\n[a]: /u\n\n"
+    let update = tokenizer.replace(at..<at, with: definition, budget: 3)
+    mirror.apply(edit: at..<at, replacementLength: definition.utf16.count, update)
+    // The lines at both ends of the note changed, but they are not what was asked for: the update stays next to
+    // the edit, and the rest follows in ranges of its own.
+    #expect(!update.isComplete)
+    #expect(update.range.contains(at) && update.range.count < text.utf16.count / 2)
+    var ranges: [Range<Int>] = []
+    while let next = tokenizer.continueRecompute(maxLines: 4) {
+        mirror.apply(next)
+        ranges.append(next.range)
+        #expect(next.range.count < text.utf16.count / 2)
+        if next.isComplete { break }
+    }
+    #expect(ranges.count >= 2)
+    #expect(!tokenizer.needsRecompute)
+    let edited = text.prefix(at) + definition + text.dropFirst(at)
+    check(tokenizer, equals: String(edited), "after a definition")
+    #expect(mirror.tokens == Set(tokenizer.tokens))
+    #expect(tokenizer.tokens.filter { $0.kind == .linkReference }.count == 20)
+}
+
+@Test func editsWhileLinesAreStaleMoveThemWithTheText() {
+    var rng = SplitMix64(state: 2026)
+    let labels = ["[a]", "[b]", "[a][b]", "[b][]", "[Foo]", "![a]", "[a]: /u", "[b]: /v", "[foo]: /f", "[Foo]: /g"]
+    func piece(_ rng: inout SplitMix64) -> String {
+        Int.random(in: 0..<3, using: &rng) == 0
+            ? pieces.randomElement(using: &rng) ?? "" : labels.randomElement(using: &rng) ?? ""
+    }
+    for document in 0..<120 {
+        var text = ""
+        for _ in 0..<Int.random(in: 10...40, using: &rng) {
+            text += piece(&rng) + (Bool.random(using: &rng) ? "\n" : " ")
+        }
+        var tokenizer = MarkdownTokenizer(text)
+        var mirror = TokenMirror(tokenizer)
+        for step in 0..<40 {
+            var edit = randomEdit(in: text, &rng)
+            edit.replacement =
+                Int.random(in: 0..<3, using: &rng) == 0 ? "" : piece(&rng) + (Bool.random(using: &rng) ? "\n" : "")
+            let update = tokenizer.replace(
+                edit.range, with: edit.replacement, budget: Int.random(in: 0...3, using: &rng))
+            mirror.apply(edit: edit.range, replacementLength: edit.replacement.utf16.count, update)
+            text = applying(edit, to: text)
+            // The tokens that the editor holds are always those of the tokenizer, finished or not.
+            #expect(mirror.tokens == Set(tokenizer.tokens), "document \(document) step \(step): mirror")
+            #expect(update.range.upperBound <= text.utf16.count)
+            if step % 6 == 5 || Bool.random(using: &rng) && tokenizer.needsRecompute && step % 3 == 0 {
+                var guardCount = 0
+                while let next = tokenizer.continueRecompute(maxLines: Int.random(in: 1...3, using: &rng)) {
+                    mirror.apply(next)
+                    guardCount += 1
+                    #expect(guardCount < 1000)
+                }
+                #expect(!tokenizer.needsRecompute)
+                check(tokenizer, equals: text, "document \(document) step \(step) finished")
+                #expect(mirror.tokens == Set(tokenizer.tokens), "document \(document) step \(step): mirror finished")
+            }
+        }
+        while let next = tokenizer.continueRecompute(maxLines: nil) { mirror.apply(next) }
+        check(tokenizer, equals: text, "document \(document) end")
+    }
+}

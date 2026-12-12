@@ -347,7 +347,9 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
 /// A long line answers from an index (`LinkScanIndex`), a short one by scanning; both must say the same.
 @Test func theIndexOfALongLineFindsTheSameDestinationsAndTitles() {
     var random = SplitMix64(state: 181)
-    let alphabet: [Unicode.Scalar] = ["(", ")", "(", ")", "\\", "\"", "'", "<", ">", "[", "]", "a", "b", " ", " ", "\t", "\u{A0}"]
+    let alphabet: [Unicode.Scalar] = [
+        "(", ")", "(", ")", "\\", "\"", "'", "<", ">", "[", "]", "a", "b", " ", " ", "\t", "\u{A0}",
+    ]
     for _ in 0..<300 {
         let length = 300 + Int(random.next() % 200)
         let s: Scalars = (0..<length).map { _ in alphabet[Int(random.next() % UInt64(alphabet.count))] }

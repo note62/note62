@@ -13,15 +13,28 @@ struct InlineScanner {
     let s: Scalars
     let isTask: Bool
     let spans: CodeSpans
-    let memo = LineMemo()
+    /// Created at the first use: most lines of a note need none.
+    private var storedMemo: LineMemo?
+    var memo: LineMemo {
+        mutating get {
+            if let storedMemo { return storedMemo }
+            let created = LineMemo()
+            storedMemo = created
+            return created
+        }
+    }
     /// The keys of the link labels that are defined in the note (see `LinkReferences`).
     let references: Set<String>
     /// The keys of the references that this line tried to resolve, for the lines to scan again when a definition
     /// appears or goes away.
-    var candidates: [String] { memo.queried }
+    var candidates: [String] { storedMemo?.queried ?? [] }
     /// What the line has at all, so the scan for bare links and addresses is skipped when it cannot find one.
     let hasAt: Bool
     let hasColon: Bool
+    /// The line has a `://` (a bare link with a scheme needs one).
+    let hasSchemeSeparator: Bool
+    /// The line may hold a bare link at all (`://`, `www.` or `@`); most lines do not and skip the search for one.
+    let mayHoldBareLink: Bool
     /// Marks scalars where tags, dates and priorities must not be recognized.
     private(set) var mask: [Bool]
     private(set) var tokens: [RawToken] = []
@@ -33,8 +46,29 @@ struct InlineScanner {
         self.isTask = isTask
         self.spans = spans
         self.references = references
-        hasAt = s.contains("@")
-        hasColon = s.contains(":")
+        var at = false
+        var colon = false
+        var separator = false
+        var www = false
+        s.withUnsafeBufferPointer { p in
+            let n = p.count
+            for k in 0..<n {
+                let v = p[k].value
+                guard v == 0x40 || v == 0x3A || v == 0x77 || v == 0x57 else { continue }
+                if v == 0x40 {
+                    at = true
+                } else if v == 0x3A {
+                    colon = true
+                    if k + 2 < n, p[k + 1] == "/", p[k + 2] == "/" { separator = true }
+                } else if k + 4 < n, lowerASCII(p[k + 1]) == "w", lowerASCII(p[k + 2]) == "w", p[k + 3] == "." {
+                    www = true
+                }
+            }
+        }
+        hasAt = at
+        hasColon = colon
+        hasSchemeSeparator = separator
+        mayHoldBareLink = at || separator || www
         mask = [Bool](repeating: false, count: s.count)
     }
 
@@ -66,7 +100,7 @@ struct InlineScanner {
 
     // MARK: Spans, links and emphasis
 
-    private struct Delimiter {
+    struct Delimiter {
         var char: Unicode.Scalar
         var pos: Int
         var remaining: Int
@@ -110,7 +144,10 @@ struct InlineScanner {
                 }
                 i += n
             default:
-                if links, let end = bareLinkEnd(at: i, lo: lo, hi) {
+                // Inside a word nothing starts a bare link: skip the call for most of the text.
+                let insideWord = i > lo && (isASCIILetter(s[i - 1]) || isASCIIDigit(s[i - 1]))
+                let mayStart = links && mayHoldBareLink && !insideWord && (isASCIILetter(c) || isASCIIDigit(c))
+                if mayStart, let end = bareLinkEnd(at: i, lo: lo, hi) {
                     add(.url, i, end)
                     protect(i, end)
                     i = end
@@ -149,8 +186,8 @@ struct InlineScanner {
     private mutating func embedOrImage(at i: Int, _ hi: Int, insideLink: Bool) -> Int? {
         guard i + 1 < hi, s[i + 1] == "[" else { return nil }
         if !insideLink, i + 2 < hi, s[i + 2] == "[", let end = wikilink(at: i + 1, bang: i, hi) { return end }
-        if let end = markdownLink(at: i + 1, bang: i, hi) { return end }
         guard let close = labelEnd(s, i + 1, hi, spans, memo) else { return nil }
+        if let end = markdownLink(at: i + 1, close: close, bang: i, hi) { return end }
         return referenceLink(open: i + 1, close: close, bang: i, hi)
     }
 
@@ -165,7 +202,7 @@ struct InlineScanner {
             protect(i, end)
             return end
         }
-        if let end = markdownLink(at: i, bang: nil, hi) { return end }
+        if let end = markdownLink(at: i, close: close, bang: nil, hi) { return end }
         return referenceLink(open: i, close: close, bang: nil, hi)
     }
 
@@ -218,10 +255,10 @@ struct InlineScanner {
     }
 
     /// `[text](url)` or `![alt](url)` with the `[` at `open`.
-    private mutating func markdownLink(at open: Int, bang: Int?, _ hi: Int) -> Int? {
-        guard let close = labelEnd(s, open, hi, spans, memo), close + 1 < hi, s[close + 1] == "(",
-            let destination = linkDestination(s, close + 1, hi, memo)
-        else { return nil }
+    private mutating func markdownLink(at open: Int, close: Int, bang: Int?, _ hi: Int) -> Int? {
+        guard close + 1 < hi, s[close + 1] == "(", let destination = linkDestination(s, close + 1, hi, memo) else {
+            return nil
+        }
         let start = bang ?? open
         let end = destination.end
         add(bang == nil ? .link : .image, start, end)
@@ -238,7 +275,7 @@ struct InlineScanner {
     }
 
     /// End of `{...}` at `open` when it holds the class `.badge`.
-    private func badgeEnd(_ open: Int, _ hi: Int) -> Int? {
+    private mutating func badgeEnd(_ open: Int, _ hi: Int) -> Int? {
         guard let close = memo.nextBrace(s, from: open), close < hi else { return nil }
         let words = s[(open + 1)..<close].split(whereSeparator: isSpace)
         return words.contains(where: { $0.elementsEqual(".badge".unicodeScalars) }) ? close + 1 : nil
@@ -250,7 +287,7 @@ struct InlineScanner {
     }
 
     /// End of a bare URL (`scheme://...` or `www.`) starting at `i`, trailing punctuation excluded.
-    func urlEnd(at i: Int, _ hi: Int) -> Int? {
+    mutating func urlEnd(at i: Int, _ hi: Int) -> Int? {
         var j = i
         if hasWWWPrefix(at: i, hi) {
             j = i + 4
@@ -289,104 +326,17 @@ struct InlineScanner {
 
     /// The schemes that the preview (linkify) makes a link of: `http`, `https` and `ftp`, in any case.
     private func isLinkedScheme(_ scheme: ArraySlice<Unicode.Scalar>) -> Bool {
-        let name = String(String.UnicodeScalarView(scheme.map(lowerASCII)))
-        return name == "http" || name == "https" || name == "ftp"
+        func matches(_ name: StaticString) -> Bool {
+            scheme.count == name.utf8CodeUnitCount
+                && zip(scheme, UnsafeBufferPointer(start: name.utf8Start, count: name.utf8CodeUnitCount))
+                    .allSatisfy { lowerASCII($0) == Unicode.Scalar($1) }
+        }
+        return matches("http") || matches("https") || matches("ftp")
     }
 
     private func hasWWWPrefix(at i: Int, _ hi: Int) -> Bool {
         let www: Scalars = ["w", "w", "w", "."]
         return i + 5 <= hi && (0..<4).allSatisfy { lowerASCII(s[i + $0]) == www[$0] }
-    }
-
-    // MARK: Emphasis
-
-    private func delimiter(_ c: Unicode.Scalar, at i: Int, count n: Int, lo: Int, hi: Int) -> Delimiter {
-        let before: Unicode.Scalar = i > lo ? s[i - 1] : " "
-        let after: Unicode.Scalar = i + n < hi ? s[i + n] : " "
-        let beforeSpace = isUnicodeWhitespace(before)
-        let afterSpace = isUnicodeWhitespace(after)
-        let beforePunct = isPunctuationOrSymbol(before)
-        let afterPunct = isPunctuationOrSymbol(after)
-        let left = !afterSpace && (!afterPunct || beforeSpace || beforePunct)
-        let right = !beforeSpace && (!beforePunct || afterSpace || afterPunct)
-        if c == "_" {
-            return Delimiter(
-                char: c, pos: i, remaining: n, original: n, canOpen: left && (!right || beforePunct),
-                canClose: right && (!left || afterPunct))
-        }
-        return Delimiter(char: c, pos: i, remaining: n, original: n, canOpen: left, canClose: right)
-    }
-
-    /// The delimiter-stack algorithm of CommonMark for `*`, `_` and, with exactly two characters, `~~` and `==`.
-    /// The live delimiters are a linked list and a closer that found no opener remembers where the next search of
-    /// its kind may stop (`openers_bottom`), so a line of `*a*a*a...` is scanned in linear time.
-    private mutating func processEmphasis(_ d: inout [Delimiter]) {
-        var prev = Array(-1..<(d.count - 1))
-        var next = Array(1...(d.count + 1))
-        var floors: [Int: Int] = [:]
-        func remove(_ i: Int) {
-            if prev[i] >= 0 { next[prev[i]] = next[i] }
-            if next[i] < d.count { prev[next[i]] = prev[i] }
-        }
-        var closer = 0
-        while closer < d.count {
-            tick()
-            guard d[closer].canClose, d[closer].remaining > 0 else {
-                closer += 1
-                continue
-            }
-            let kind = Int(d[closer].char.value) * 6 + (d[closer].canOpen ? 3 : 0) + d[closer].original % 3
-            let floor = floors[kind] ?? 0
-            var opener = prev[closer]
-            while opener >= floor, !canPair(d[opener], d[closer]) {
-                tick()
-                opener = prev[opener]
-            }
-            guard opener >= floor else {
-                floors[kind] = closer
-                closer += 1
-                continue
-            }
-            let isDouble = d[closer].char == "~" || d[closer].char == "="
-            let use = isDouble || (d[opener].remaining >= 2 && d[closer].remaining >= 2) ? 2 : 1
-            let openStart = d[opener].pos + d[opener].remaining - use
-            let closeEnd = d[closer].pos + use
-            let tokenKind: TokenKind =
-                switch d[closer].char {
-                case "~": .strikethrough
-                case "=": .highlight
-                default: use == 2 ? .strong : .emphasis
-                }
-            add(tokenKind, openStart, closeEnd)
-            add(.syntaxMarker, openStart, openStart + use)
-            add(.syntaxMarker, closeEnd - use, closeEnd)
-            d[opener].remaining -= use
-            d[closer].remaining -= use
-            d[closer].pos += use
-            var between = next[opener]
-            while between < closer {
-                tick()
-                d[between].remaining = 0
-                let following = next[between]
-                remove(between)
-                between = following
-            }
-            if d[opener].remaining == 0 { remove(opener) }
-            if d[closer].remaining == 0 {
-                remove(closer)
-                closer += 1
-            }
-        }
-    }
-
-    private func canPair(_ o: Delimiter, _ c: Delimiter) -> Bool {
-        guard o.char == c.char, o.canOpen, o.remaining > 0 else { return false }
-        if o.char == "~" || o.char == "=" { return true }
-        // "Rule of three": a delimiter that can both open and close only matches when the lengths allow it.
-        let eitherBoth = o.canClose || c.canOpen
-        let sumMultipleOfThree = (o.original + c.original) % 3 == 0
-        let bothMultiplesOfThree = o.original % 3 == 0 && c.original % 3 == 0
-        return !(eitherBoth && sumMultipleOfThree && !bothMultiplesOfThree)
     }
 
     // MARK: Tags, dates, priorities
