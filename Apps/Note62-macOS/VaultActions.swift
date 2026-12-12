@@ -61,20 +61,23 @@ struct Note62Commands: Commands {
     @FocusedValue(\.inspectorTab) private var inspectorTab
     @FocusedValue(\.noteActions) private var noteActions
     @FocusedValue(\.lockFlow) private var lockFlow
-    @AppStorage(LockServices.idleMinutesKey) private var idleMinutes = 5
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     @Environment(\.openWindow) private var openWindow
 
-    private var canLockOpenNote: Bool {
-        guard lockFlow != nil, let path = model?.session?.openNotePath else { return false }
-        return !LockedNoteName.isLocked(VaultPath.name(of: path))
+    /// What the protection items of the File menu act on: the selected folder, otherwise the open note.
+    private struct LockTarget {
+        let path: String
+        let isFolder: Bool
+        let isProtected: Bool
     }
 
-    private var canUnlockOpenNote: Bool {
-        guard lockFlow != nil, model?.session?.locks.state == .unlocked, let path = model?.session?.openNotePath else {
-            return false
+    private var lockTarget: LockTarget? {
+        guard lockFlow != nil, let session = model?.session else { return nil }
+        if let selection = session.selection, !selection.isEmpty, session.root.item(at: selection)?.isFolder == true {
+            return LockTarget(path: selection, isFolder: true, isProtected: false)
         }
-        return LockedNoteName.isLocked(VaultPath.name(of: path))
+        guard let path = session.openNotePath else { return nil }
+        return LockTarget(path: path, isFolder: false, isProtected: LockedNoteName.isLocked(VaultPath.name(of: path)))
     }
 
     var body: some Commands {
@@ -144,6 +147,36 @@ struct Note62Commands: Commands {
                 .disabled(noteActions == nil)
             Button("Export as PDF…") { noteActions?.exportPDF() }
                 .disabled(noteActions == nil)
+        }
+        CommandGroup(after: .saveItem) {
+            Divider()
+            if let target = lockTarget {
+                if target.isFolder {
+                    Button("Protect Folder with Password…") {
+                        lockFlow?.wrappedValue = .lock(path: target.path, isFolder: true)
+                    }
+                    Button("Remove Folder Password Protection…") {
+                        lockFlow?.wrappedValue = .unlockForGood(path: target.path, isFolder: true)
+                    }
+                    .disabled(model?.session?.locks.state != .unlocked)
+                } else if target.isProtected {
+                    Button("Remove Password Protection…") {
+                        lockFlow?.wrappedValue = .unlockForGood(path: target.path, isFolder: false)
+                    }
+                    .disabled(model?.session?.locks.state != .unlocked)
+                } else {
+                    Button("Protect with Password…") {
+                        lockFlow?.wrappedValue = .lock(path: target.path, isFolder: false)
+                    }
+                }
+            } else {
+                Button("Protect with Password…") {}.disabled(true)
+            }
+            Button("Lock All") { model?.session?.lockNotes() }
+                .keyboardShortcut("l")
+                .disabled(model?.session?.locks.state != .unlocked)
+            Button("Unlock All…") { lockFlow?.wrappedValue = .unlockAll }
+                .disabled(model?.session?.locks.state != .locked)
         }
         CommandGroup(replacing: .printItem) {
             Button("Print…") { noteActions?.printNote() }
@@ -215,34 +248,6 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .option])
             .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
-        }
-        CommandMenu("Locked Notes") {
-            Button("Lock Notes") { model?.session?.lockNotes() }
-                .keyboardShortcut("l")
-                .disabled(model?.session?.locks.state != .unlocked)
-            Divider()
-            Button("Lock Note…") {
-                if let path = model?.session?.openNotePath {
-                    lockFlow?.wrappedValue = .lock(path: path, isFolder: false)
-                }
-            }
-            .disabled(!canLockOpenNote)
-            Button("Unlock Note Permanently…") {
-                if let path = model?.session?.openNotePath {
-                    lockFlow?.wrappedValue = .unlockForGood(path: path, isFolder: false)
-                }
-            }
-            .disabled(!canUnlockOpenNote)
-            Divider()
-            Picker("Lock After Inactivity", selection: $idleMinutes) {
-                Text("1 Minute").tag(1)
-                Text("5 Minutes").tag(5)
-                Text("15 Minutes").tag(15)
-                Text("30 Minutes").tag(30)
-                Text("Never").tag(0)
-            }
-            Button("Create Recovery Key…") { lockFlow?.wrappedValue = .recoveryKey }
-                .disabled(model?.session?.locks.state != .unlocked || model?.session?.locks.hasRecoveryKey == true)
         }
         CommandMenu("Go") {
             Button("Today") {

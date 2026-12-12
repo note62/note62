@@ -10,6 +10,8 @@ import SyncKit
 @Observable
 final class ActiveSync {
     var service: SyncService?
+    /// The session of the vault opened last: the Security settings (docs/16) work on its lock keys.
+    var session: VaultSession?
 }
 
 /// Where the Settings window opens: the tab is remembered, and the top bar sets it to Synchronization before it
@@ -23,6 +25,7 @@ enum SettingsTab {
     static let agent = "agent"
     static let editor = "editor"
     static let vault = "vault"
+    static let security = "security"
 }
 
 // MARK: - Sync status
