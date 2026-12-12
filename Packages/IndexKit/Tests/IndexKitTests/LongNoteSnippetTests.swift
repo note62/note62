@@ -180,4 +180,29 @@ import VaultKit
         let single = try #require(builder.snippet(in: "beta " + String(repeating: "x ", count: 40) + "alfa"))
         #expect(single.hasPrefix("\u{2}beta\u{3} x"))
     }
+
+    @Test func theWindowWithTheMostTermsIsChosen() throws {
+        func marked(_ query: String, _ text: String) throws -> String {
+            let builder = try #require(SnippetBuilder(query: query, prefixLast: false))
+            return try #require(builder.snippet(in: text))
+        }
+        let gap = String(repeating: "x ", count: 30)
+        // Both terms at the start: the first window.
+        #expect(try marked("a b", "a b " + gap + "a b").hasPrefix("\u{2}a\u{3} \u{2}b\u{3} x"))
+        // Two of three first, all three later: the later window.
+        #expect(try marked("a b c", "a b " + gap + "a b c " + gap).contains("\u{2}a\u{3} \u{2}b\u{3} \u{2}c\u{3}"))
+        // Two and two: the first of them.
+        #expect(try marked("a b c", "a b " + gap + "b c " + gap).hasPrefix("\u{2}a\u{3} \u{2}b\u{3} x"))
+        // Many matches of one term, then both within a window.
+        let many = String(repeating: "a ", count: 50) + gap + "a b"
+        #expect(try marked("a b", many).hasSuffix("\u{2}a\u{3} \u{2}b\u{3}"))
+    }
+
+    @Test func manyMatchesOfOneTermWithoutTheOtherStayCheap() throws {
+        let builder = try #require(SnippetBuilder(query: "alpha beta", prefixLast: false))
+        let text = String(repeating: "alpha ", count: 12_000)
+        let marked = try #require(builder.snippet(in: text))
+        #expect(marked.hasPrefix("\u{2}alpha\u{3}"))
+        #expect(marked.count < 300)
+    }
 }

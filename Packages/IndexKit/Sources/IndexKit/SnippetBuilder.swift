@@ -63,40 +63,64 @@ struct SnippetBuilder {
         var cache: [String: String] = [:]
         var starts: [String.Index] = []
         var matches: [(token: Int, term: Int)] = []
+        // The matches inside the last `windowTokens` words, counted by term; the work is proportional to the
+        // number of matches, not to its square.
+        var counts = [Int](repeating: 0, count: sequences.count)
+        var distinct = 0
+        var oldest = 0
         scan: while let range = scanner.next() {
             let number = starts.count
             starts.append(range.lowerBound)
             if let found = matchLength(at: range, in: &scanner, cache: &cache) {
                 matches.append((number, found.term))
-                var seen = Set<Int>()
-                for match in matches.reversed() where match.token > number - Self.windowTokens {
-                    seen.insert(match.term)
+                if counts[found.term] == 0 { distinct += 1 }
+                counts[found.term] += 1
+                while matches[oldest].token <= number - Self.windowTokens {
+                    counts[matches[oldest].term] -= 1
+                    if counts[matches[oldest].term] == 0 { distinct -= 1 }
+                    oldest += 1
                 }
-                if seen.count == sequences.count { break scan }
+                if distinct == sequences.count { break scan }
             }
             if number >= Self.searchTokens, !matches.isEmpty { break scan }
         }
         guard !matches.isEmpty else { return nil }
-        var best = 0
-        var bestCount = 0
-        for (index, match) in matches.enumerated() {
-            var seen = Set<Int>()
-            for other in matches[index...] where other.token < match.token + Self.windowTokens {
-                seen.insert(other.term)
-            }
-            if seen.count > bestCount {
-                best = index
-                bestCount = seen.count
-                if bestCount == sequences.count { break }
-            }
-        }
-        let first = matches[best].token
-        var last = first
-        for other in matches[best...] where other.token < first + Self.windowTokens { last = other.token }
+        let (first, last) = bestWindow(of: matches)
         let lead = max(0, min(Self.leadTokens, Self.windowTokens - (last - first + 1)))
         let startToken = max(0, first - lead)
         let start = startToken == 0 ? scanner.scalars.startIndex : starts[startToken]
         return window(from: start, scanner: &scanner, cache: &cache)
+    }
+
+    /// The first window (starting at a match) with the most terms, by two pointers over the matches: the numbers of
+    /// the first and of the last word of the matches inside it.
+    private func bestWindow(of matches: [(token: Int, term: Int)]) -> (first: Int, last: Int) {
+        var best = 0
+        var bestCount = 0
+        var counts = [Int](repeating: 0, count: sequences.count)
+        var distinct = 0
+        var end = 0
+        for (index, match) in matches.enumerated() {
+            while end < matches.count, matches[end].token < match.token + Self.windowTokens {
+                if counts[matches[end].term] == 0 { distinct += 1 }
+                counts[matches[end].term] += 1
+                end += 1
+            }
+            if distinct > bestCount {
+                best = index
+                bestCount = distinct
+                if bestCount == sequences.count { break }
+            }
+            counts[match.term] -= 1
+            if counts[match.term] == 0 { distinct -= 1 }
+        }
+        let first = matches[best].token
+        var last = first
+        for other in matches[best...] {
+            if other.token >= first + Self.windowTokens { break }
+            last = other.token
+        }
+        return (first, last)
     }
 
     private func firstMatchSnippet(in text: String) -> String? {
