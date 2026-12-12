@@ -5,7 +5,7 @@ import Testing
 
 /// Switching to another note: the page never shows the old note next to the new one.
 @MainActor
-@Suite(.serialized) struct NoteSwitchTests {
+@Suite(.serialized, .timeLimit(.minutes(3))) struct NoteSwitchTests {
     private func visible(_ controller: PreviewController) -> Bool {
         #if os(macOS)
         controller.webView.alphaValue > 0

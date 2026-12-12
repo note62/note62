@@ -7,7 +7,7 @@ import Testing
 import PDFKit
 #endif
 
-@Suite struct ExportDocumentTests {
+@Suite(.timeLimit(.minutes(3))) struct ExportDocumentTests {
     @Test func standaloneEscapesTitleAndRootAttributes() {
         let html = PreviewExporter.standalone(
             .init(
@@ -79,7 +79,7 @@ import PDFKit
 }
 
 #if os(macOS)
-@Suite(.serialized) @MainActor struct ExportPageTests {
+@Suite(.serialized, .timeLimit(.minutes(3))) @MainActor struct ExportPageTests {
     private func exporter(vault: URL?) -> PreviewExporter {
         let theme = PreviewTheme(css: ":root { --n62-background: #112233; --n62-text: #eeeeee; color-scheme: dark; }")
         return PreviewExporter(vaultRoot: vault, environment: PreviewEnvironment(), theme: theme, colorScheme: .dark)
