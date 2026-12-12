@@ -58,7 +58,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `append_to_note` | write | připojení textu (`text`) na konec poznámky nebo do sekce (`heading`) |
 | `edit_note` | write | nahrazení přesného úseku textu (`old_text` → `new_text`, `replace_all`); úsek se musí v poznámce najít právě jednou, jinak chyba |
 | `add_task` | write | nový úkol (`text`, `due`, `priority`, `tags`, `path`, `heading`) přes `TasksKit`; bez `path` do `Inbox/Tasks.md` |
-| `update_task` | write | změna úkolu (`id` z `list_tasks`, nebo `path` + `line` + `expected_text`; `state`, `due`, `priority`); opakující se úkol se dokončí správně (další výskyt, `done:`) |
+| `update_task` | write | změna úkolu (`id` z `list_tasks`, nebo `path` + `line` + `expected_text`; `state`, `due`, `priority`); opakující se úkol se dokončí správně (další výskyt, `done:`); `state: done` spolu s `due` nebo `priority` u opakujícího se úkolu se odmítne (další výskyt dostane datum ze série), a opakování téhož `id` po dokončení skončí konfliktem místo dokončení dalšího výskytu |
 | `move_note` | write | přesun / přejmenování (`from`, `to`, `update_links`) s úpravou odkazů |
 
 - MCP resources: `note62://note/<cesta>` pro poznámky, aby je klient mohl připojit jako kontext.

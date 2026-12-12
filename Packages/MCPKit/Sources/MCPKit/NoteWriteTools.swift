@@ -434,7 +434,8 @@ extension NoteWriter {
             // The old text of each rewritten note goes to the history before anything changes.
             let saved: String?
             do {
-                let data = Data(edit.originalText.utf8)
+                // The bytes the note had, with the BOM that the plan keeps apart (a restore must give them back).
+                let data = Data(((edit.hadBOM ? "\u{FEFF}" : "") + edit.originalText).utf8)
                 saved = try await configuration.history.preserve(
                     path: edit.path, data: data, tool: "move_note", protecting: versions)
             } catch {
@@ -447,13 +448,15 @@ extension NoteWriter {
         }
         try Task.checkCancellation()
         let planned = plan
+        let receipt: LinkChangeReceipt
         do {
-            _ = try await configuration.serializer.exclusively { try refactor.apply(planned) }
+            receipt = try await configuration.serializer.exclusively { try refactor.apply(planned) }
         } catch let error as LinkRefactorError {
             throw Self.describe(error)
         } catch let error as VaultError {
             throw Self.describe(error)
         }
+        await configuration.moved?(receipt, from, to)
         // Every rewritten note has a version in the history (its text before the move), listed here and in the audit
         // log, so the whole move can be taken back: restore each version, then move the note back.
         if !versions.isEmpty { extra["versions"] = .array(versions.map { .string($0) }) }

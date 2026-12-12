@@ -114,7 +114,8 @@ func updateTaskTool(_ writer: NoteWriter) -> MCPTool {
             "Changes a task found with list_tasks: its state, due date or priority. Name it by 'id', or by 'path' "
             + "and 'line' (1-based); 'expected_text' (the 'text' of list_tasks) is then required, so a task that "
             + "moved is not mixed up with another. Completing a repeating task writes 'done:' and opens the next "
-            + "occurrence, like the app does. If the task is not where it was, the call fails: list the tasks again.",
+            + "occurrence, like the app does ('state' done cannot be combined with 'due' or 'priority' then). "
+            + "If the task is not where it was, the call fails: list the tasks again.",
         inputSchema: objectSchema([
             "id": ["type": "string", "description": "The 'id' of the task from list_tasks."],
             "path": pathProperty,
@@ -142,7 +143,8 @@ func updateTaskTool(_ writer: NoteWriter) -> MCPTool {
                 }
                 target = TaskTarget(
                     path: indexed.notePath, line: indexed.line,
-                    expectedText: try arguments.string("expected_text") ?? indexed.task.text)
+                    expectedText: try arguments.string("expected_text") ?? indexed.task.text,
+                    expectedDue: .some(indexed.task.due))
             } else {
                 guard let path = try arguments.string("path"), let line = try arguments.int("line", in: 1...Int.max),
                     let expected = try arguments.string("expected_text")
@@ -161,6 +163,10 @@ private struct TaskTarget {
     /// 0-based.
     var line: Int
     var expectedText: String
+    /// The due date the indexed task had (only when the task was found by its ID). A recurring task that was
+    /// completed by an earlier call has the next occurrence on the same line with the same text; only the due date
+    /// tells them apart, so a retry with the same ID is refused instead of completing the next occurrence.
+    var expectedDue: TaskDue??
 }
 
 private struct TaskChange {
@@ -198,11 +204,22 @@ private struct TaskChange {
                 message: "The task is not at that line of the note any more. Nothing was changed: list the tasks again."
             )
         }
+        if let expectedDue = target.expectedDue, item.due != expectedDue {
+            throw WriteConflict(
+                message: "The task has changed since it was listed (for example a repeating task was already completed"
+                    + " and its next occurrence is here). Nothing was changed: list the tasks again.")
+        }
         var text = current
         var parts: [String] = []
         var extra: [String: JSONValue] = [:]
         // A repeating task that is completed is not just ticked: the next occurrence appears (docs/07).
         let completes = state == .done && item.recurrence != nil && (item.state == .open || item.state == .inProgress)
+        if completes && (due != nil || priority != nil) {
+            throw ToolError(
+                "A repeating task cannot be completed and given a new 'due' or 'priority' in one call: the next"
+                    + " occurrence gets its date from the series. Nothing was changed. Complete it first, then update"
+                    + " the next occurrence.")
+        }
         let recurring = completes ? TaskItem.completeRecurring(in: current, line: target.line, today: today) : nil
         if let completion = recurring {
             text = completion.text

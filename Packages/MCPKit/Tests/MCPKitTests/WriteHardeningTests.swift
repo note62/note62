@@ -395,19 +395,22 @@ struct WriteHardeningTests {
     }
 
     private struct LockingSerializer: WriteSerializer {
-        let root: URL
+        // A box, not the URL: the vault folder is only known after the environment has been made.
+        let root: RootBox
         func exclusively<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
             // The owner locks the note just before the file is created.
-            try Data("N62LOCK 1\n{}\nAAAA\n".utf8).write(to: root.appendingPathComponent("Nova.md.n62lock"))
+            try Data("N62LOCK 1\n{}\nAAAA\n".utf8).write(to: root.url.appendingPathComponent("Nova.md.n62lock"))
             return try work()
         }
     }
 
     @Test func aLockedTwinThatAppearsBeforeTheFileIsCreatedStopsTheCreate() async throws {
         let holder = RootBox()
-        let env = try await WriteEnv(serializer: LockingSerializer(root: holder.url))
+        let env = try await WriteEnv(serializer: LockingSerializer(root: holder))
         holder.url = env.root
         let result = await env.call("create_note", ["path": "Nova.md", "content": "x"])
+        #expect(holder.url != URL(fileURLWithPath: "/"))
+        #expect(env.exists("Nova.md.n62lock"))
         #expect(result.isError)
         #expect(!env.exists("Nova.md"))
     }

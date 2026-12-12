@@ -22,6 +22,8 @@ private func call(
     }
 }
 
+private func structured(_ result: JSONValue?) -> JSONValue? { result?["structuredContent"] }
+
 private extension Env {
     var state: VaultState { VaultState(directory: base.appendingPathComponent("index-state", isDirectory: true)) }
 }
@@ -375,4 +377,47 @@ private final class Box2: @unchecked Sendable {
     private var stored: String?
     var value: String? { lock.withLock { stored } }
     func set(_ text: String) { lock.withLock { stored = text } }
+}
+
+private func taskIDs(_ client: any TestClientProtocol) async throws -> [String] {
+    let listed = try await call(client, "list_tasks", ["view": "no-date", "limit": 100])
+    let items = structured(listed.result)?["items"]?.arrayValue ?? []
+    let mine = items.filter { ($0["text"]?.stringValue ?? "").contains("Přečíst") }
+    return mine.sorted { ($0["text"]?.stringValue ?? "") < ($1["text"]?.stringValue ?? "") }.compactMap {
+        $0["id"]?.stringValue
+    }
+}
+
+struct ReviewFollowUpTests {
+    @Test func aRestoreThatCannotBeLoggedChangesNothing() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            _ = try await call(client, "append_to_note", ["path": "Plán.md", "text": "- x"])
+        }
+        let changed = try String(contentsOf: env.root.appendingPathComponent("Plán.md"), encoding: .utf8)
+        // The audit log cannot be opened for writing (a folder is in its place).
+        let log = env.state.directory.appendingPathComponent("audit.log")
+        try FileManager.default.removeItem(at: log)
+        try FileManager.default.createDirectory(at: log, withIntermediateDirectories: false)
+        let history = try VaultHistory(configuration: env.server.configuration)
+        await #expect(throws: HistoryRestoreError.self) { try await history.restore("Plán.md") }
+        #expect(try String(contentsOf: env.root.appendingPathComponent("Plán.md"), encoding: .utf8) == changed)
+    }
+
+    @Test func aTaskKeepsItsIdWhenAMoveRewritesItsLink() async throws {
+        let env = try await Env()
+        try Env.write(env.root, "Odkazy.md", "- [ ] Přečíst [[Ostatní]]\n- [ ] Přečíst znovu [[Ostatní]] a [[Plán]]\n")
+        try await env.server.synchronize()
+        try await env.run { client in
+            let before = try await taskIDs(client)
+            #expect(before.count == 2)
+            let moved = try await call(client, "move_note", ["from": "Ostatní.md", "to": "Jiné/Ostatní 2.md"])
+            #expect(structured(moved.result)?["outcome"]?.stringValue == "applied")
+            try await env.server.synchronize()
+            #expect(
+                try String(contentsOf: env.root.appendingPathComponent("Odkazy.md"), encoding: .utf8)
+                    .contains("[[Ostatní 2]]"))
+            #expect(try await taskIDs(client) == before)
+        }
+    }
 }

@@ -191,6 +191,9 @@ public struct NoteWriteConfiguration: Sendable {
     /// The write calls one token may make in a minute (0 = no limit). The calls over it are refused, and logged.
     public var writesPerMinute = 60
     let limiter = WriteRateLimiter()
+    /// Told after `move_note` moved files and rewrote links, with what was done and the path before and after: the
+    /// index keeps the identity (the id) of the tasks that were rewritten (`- [ ] [[Old]]` became `[[New]]`).
+    public var moved: (@Sendable (LinkChangeReceipt, String, String) async -> Void)?
     /// Told about what goes wrong that the caller cannot be told (a failed log of an already made change).
     public var log: @Sendable (String) -> Void = { _ in }
 

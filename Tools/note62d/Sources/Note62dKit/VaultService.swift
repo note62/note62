@@ -10,6 +10,8 @@ final class VaultService: Sendable {
     let name: String
     let vault: Vault
     let index: VaultIndex
+    /// The one indexer of the vault: it keeps the identities of tasks that a move rewrote until the watcher indexes them.
+    let indexer: VaultIndexer
     let state: ServerState
     /// The tokens that may use MCP / WebDAV of this vault (a token opens the vaults and scopes it names, no others).
     let mcpAuthenticator: TokenAuthenticator
@@ -42,6 +44,7 @@ final class VaultService: Sendable {
         self.log = log
         self.vault = vault
         index = try VaultIndex.open(vault: vault, directory: indexDirectory)
+        indexer = VaultIndexer(vault: vault, index: index)
         state = ServerState()
         // Only the tokens of this vault: a secret of another vault is just a wrong secret here.
         let name = vaultConfiguration.name
@@ -78,6 +81,7 @@ final class VaultService: Sendable {
             notes: notes, serializer: DAVWriteSerializer(store: store),
             history: agentHistory, audit: audit)
         writes.log = log
+        writes.moved = Self.indexHook(indexer)
         writes.writesPerMinute = server.limits.writesPerMinute
         writes.maxPendingProposals = server.limits.maxPendingProposals
         writes.maxPendingProposalBytes = server.limits.maxPendingProposalBytes
@@ -119,10 +123,21 @@ final class VaultService: Sendable {
         }
     }
 
+    typealias MovedHook = @Sendable (LinkChangeReceipt, String, String) async -> Void
+
+    /// What the index is told after `move_note`: the identities of tasks first, so that the watcher finds them when it
+    /// indexes the rewritten notes (as the app does).
+    private static func indexHook(_ indexer: VaultIndexer) -> MovedHook {
+        { receipt, from, to in
+            try? await indexer.recordRewrites(receipt)
+            _ = try? await indexer.recordMove(from: from, to: to)
+        }
+    }
+
     /// Indexes the vault, then follows its changes until the task is cancelled. The watcher is armed before the
     /// first scan, so a change made during the scan is not lost (a `rescan` or the slow safety sync catches the rest).
     func indexAndWatch() async {
-        let indexer = VaultIndexer(vault: vault, index: index)
+        let indexer = indexer
         let watcher = vault.makeWatcher()
         let state = state
         let log = log
@@ -275,7 +290,7 @@ final class VaultService: Sendable {
     }
 
     func synchronize() async throws {
-        _ = try await VaultIndexer(vault: vault, index: index).sync()
+        _ = try await indexer.sync()
         await state.markReady()
     }
 }

@@ -232,8 +232,15 @@ public struct VaultHistory: Sendable {
         do {
             try WriteGuard(vault: vault, excludedFolders: excluded).check(clean)
         } catch let error as ToolError {
-            await record(clean, .refused, "restore refused", nil)
+            try? await record(clean, .refused, "restore refused", nil)
             throw HistoryRestoreError(message: error.message)
+        }
+        // Like a tool: no change that cannot be logged.
+        do {
+            try await audit.prepare()
+        } catch {
+            throw HistoryRestoreError(
+                message: "The audit log cannot be written, so nothing was restored: \(error)")
         }
         let restored: HistoryVersion
         do {
@@ -241,13 +248,19 @@ public struct VaultHistory: Sendable {
                 try await ProcessLock.exclusive(at: state.historyLock) { try await restoreLocked(clean, versionID) }
             }
         } catch let error as HistoryRestoreError {
-            await record(clean, .refused, "restore refused", nil)
+            try? await record(clean, .refused, "restore refused", nil)
             throw error
         } catch {
-            await record(clean, .failed, "restore failed", versionID)
+            try? await record(clean, .failed, "restore failed", versionID)
             throw error
         }
-        await record(clean, .applied, "restored a version", restored.id)
+        do {
+            try await record(clean, .applied, "restored a version", restored.id)
+        } catch {
+            throw HistoryRestoreError(
+                message: "The version \(restored.id) was restored (the note HAS been changed), but the audit log "
+                    + "could not be written: \(error)")
+        }
         return restored
     }
 
@@ -269,11 +282,13 @@ public struct VaultHistory: Sendable {
         return version
     }
 
-    private func record(_ path: String, _ outcome: WriteOutcome, _ summary: String, _ version: String?) async {
+    private func record(
+        _ path: String, _ outcome: WriteOutcome, _ summary: String, _ version: String?
+    ) async throws {
         let entry = WriteAuditEntry(
             time: Date(), token: "cli", tool: "restore", path: path, outcome: outcome, summary: summary,
             version: version)
-        try? await audit.append(entry)
+        try await audit.append(entry)
     }
 }
 
