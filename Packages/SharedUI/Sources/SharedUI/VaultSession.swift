@@ -534,7 +534,7 @@ public final class VaultSession {
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
             switch result {
-            case .success(let text): self.present(text, at: path, writer: nil, readStartedAt: started)
+            case .success(let text): self.present(text, at: path, access: nil, readStartedAt: started)
             case .failure(let failure):
                 self.note = .failed(path: path, failure)
                 self.pendingReveal = nil
@@ -544,14 +544,16 @@ public final class VaultSession {
     }
 
     /// Shows the text of a note that was read (or decrypted) in the editor.
-    func present(_ text: String, at path: String, writer: OpenNote.Writer?, readStartedAt: Date = Date()) {
+    func present(_ text: String, at path: String, access: OpenNote.Access?, readStartedAt: Date = Date()) {
         note = .loaded(path: path, text: text)
         if let current = openNote, current.path == path {
+            // A locked note was decrypted again: the file it remembers is the one that was just read.
+            if let access { current.use(access) }
             current.diskDidChange(text, readStartedAt: readStartedAt)
         } else {
             closeOpenNote()
             let opened = OpenNote(
-                vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, writer: writer)
+                vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, access: access)
             openNote = opened
             // Attachments of a locked note would have to be encrypted too (docs/16): not yet, so none is stored.
             if !isLockedPath(path) { connectAttachments(of: opened) }

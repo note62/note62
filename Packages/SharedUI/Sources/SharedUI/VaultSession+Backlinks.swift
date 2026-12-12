@@ -177,6 +177,8 @@ extension VaultSession {
         // The note may be open: its unsaved text goes to disk first, and it is read again afterwards.
         if let open = openNote, VaultPath.normalized(open.path) == VaultPath.normalized(source) {
             open.flushNow()
+            // The save found the file changed by somebody else: the editor asks the user first.
+            if open.conflict != nil { return false }
         }
         let done = await OffMain.job { () -> Bool in
             guard let text = try? vault.readNote(at: source) else { return false }

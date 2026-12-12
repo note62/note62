@@ -189,8 +189,9 @@ import VaultKit
         session.select("Public.md")
         #expect(await eventually { session.openNote?.path == "Public.md" })
         #expect(session.unsavedClosedNotes.count == 1)
+        // What was in the way is gone and the note is as it was when the editor read it.
         try folder.remove("Private")
-        try folder.write("Private/One.md", "# One\n")
+        try folder.write("Private/One.md", "# One\n\n\(secret)\n")
         #expect(await eventually { session.root.item(at: "Private/One.md")?.kind == .note })
         try await session.lockNote("Private/One.md")
         #expect(session.unsavedClosedNotes.isEmpty)
