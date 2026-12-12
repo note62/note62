@@ -48,6 +48,7 @@ enum AgentDemo {
     /// The scripted ACP agent for `-N62AgentDemoACP`; the panel starts it instead of a process.
     static func makeACP(vault: Vault) -> ScriptedACPAgent? {
         guard let mode = acpMode else { return nil }
+        if mode == "steps" { return ScriptedACPAgent([stepsScript]) }
         let path = "Projects/Zahrada/Plan.md"
         let old = "- [ ] Prořezat jabloň @2027-02-20 !"
         let text = (try? vault.readNote(at: path)) ?? ""
@@ -89,6 +90,32 @@ enum AgentDemo {
                     ]))
         }
         return ScriptedACPAgent([steps])
+    }
+
+    /// `-N62AgentDemoACP steps`: shell reads, a search, a listing, a read outside the vault, a failed command and a
+    /// read that is still running (`-N62AgentStepsOpen YES` opens the details of the lines).
+    private static var stepsScript: [ScriptedACPAgent.Step] {
+        func shell(_ id: String, _ command: String, _ status: String = "completed") -> ScriptedACPAgent.Step {
+            .toolCall(id: id, title: command, kind: "execute", status: status, rawInput: ["command": .string(command)])
+        }
+        let output = czech ? "# Plán zahrady\n\n- [ ] Prořezat jabloň" : "# Garden plan\n\n- [ ] Prune the apple tree"
+        return [
+            .text(czech ? "Podívám se na poznámky o zahradě." : "I will look at the notes about the garden."),
+            shell("s1", #"cat "Projects/Zahrada/Plan.md""#),
+            .toolUpdate(id: "s1", status: "completed", text: output),
+            shell("s2", "head -n 30 Projects/Zahrada/Poznamky.md"),
+            .toolCall(
+                id: "s3", title: "Read", kind: "read", status: "completed",
+                rawInput: ["file_path": "Journal/2026-12-12.md"]),
+            shell("s4", "sed -n '1,40p' Inbox.md"),
+            shell("s5", #"rg -n "jabloň" ."#),
+            shell("s6", "ls Projects"),
+            shell("s7", "cat /etc/hosts"),
+            shell("s8", "git status", "failed"),
+            .pause(.milliseconds(400)),
+            shell("s9", "cat Projects/Zahrada/Plan.md", "in_progress"),
+            .hang,
+        ]
     }
 
     /// With `changes`, the "agent" writes a file by itself while its turn runs (outside ACP).

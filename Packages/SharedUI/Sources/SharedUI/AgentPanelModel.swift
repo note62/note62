@@ -51,6 +51,8 @@ public final class AgentPanelModel {
     @ObservationIgnored let isSandboxed: Bool
     @ObservationIgnored let acpMCPServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
     @ObservationIgnored var acp = ACPState()
+    /// What the lines of the steps keep between two drawings (see `AgentPanelModel+Steps`).
+    @ObservationIgnored var stepCache = StepCache()
     @ObservationIgnored var changesTask: Task<Void, Never>?
     @ObservationIgnored let makeProvider: ProviderBuilder
     @ObservationIgnored let selectionBox: SelectionBox
@@ -326,6 +328,7 @@ public final class AgentPanelModel {
         endACPConversation()
         runTask?.cancel()
         runTask = nil
+        interruptUnfinishedSteps()
         isRunning = false
         cancelRequested = false
         if let old = built {
@@ -350,6 +353,7 @@ public final class AgentPanelModel {
         dismissedNote = nil
         dismissedSelection = nil
         entries = []
+        stepCache = StepCache()
         usage = TokenUsage()
         if let notice { append(.notice(notice)) }
     }
@@ -373,6 +377,7 @@ public final class AgentPanelModel {
         // tool may still wait for the index): another message is refused until then.
         await session.waitUntilIdle()
         if turn == generation {
+            interruptUnfinishedSteps()
             isRunning = false
             runTask = nil
         }
@@ -398,10 +403,10 @@ public final class AgentPanelModel {
         case .textDelta: break
         case .toolCallStarted(let name):
             append(.tool(name: name, isFinished: false, isError: false))
+        case .toolCallInput(let name, let input):
+            noteToolInput(name: name, input: input)
         case .toolCallFinished(let name, let isError):
-            if let index = entries.lastIndex(where: {
-                if case .tool(let toolName, false, _) = $0.kind { toolName == name } else { false }
-            }) {
+            if let index = firstUnfinishedTool(name, withoutStep: false) {
                 entries[index].kind = .tool(name: name, isFinished: true, isError: isError)
             }
         case .proposal(let proposal):

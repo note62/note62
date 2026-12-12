@@ -128,7 +128,8 @@ import VaultKit
         #expect(card.title == "Read Garden.md")
         #expect(card.kind == .read)
         #expect(card.status == .completed)
-        #expect(card.detail == "2 tasks")
+        // The call names no file, so its result is not kept.
+        #expect(card.detail == nil)
         #expect(kinds[3] == .assistant(text: "Two tasks are open."))
     }
 
