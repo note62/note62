@@ -226,3 +226,49 @@ private func ids(_ query: String, lineStart: Bool = true, templates: [SlashTempl
         #expect(result(text, BadgeCommands.remove(found, in: text as NSString)) == "a done‸ b")
     }
 }
+
+#if canImport(AppKit)
+import AppKit
+
+@MainActor @Suite struct SlashCompletionInCodeTests {
+    @MainActor private func controller(_ text: String) -> EditorController {
+        let session = EditorSession(text: text, clock: ManualClock())
+        let controller = EditorController(session: session, configuration: EditorConfiguration(), appearance: .light)
+        controller.textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = controller.scrollView
+        keepAlive.append(window)
+        return controller
+    }
+
+    @MainActor private func type(_ controller: EditorController, _ text: String) async {
+        controller.textView.insertText(text, replacementRange: controller.textView.selectedRange())
+        for _ in 0..<3 { await Task.yield() }
+    }
+
+    @Test func aSlashInPlainTextOpensTheMenu() async {
+        let controller = controller("text ")
+        await type(controller, "/")
+        #expect(controller.popup != nil)
+    }
+
+    @Test func aSlashInAClosedCommentDoesNot() async {
+        let controller = controller("%% note  %%")
+        controller.textView.setSelectedRange(NSRange(location: 8, length: 0))
+        await type(controller, "/")
+        #expect(controller.popup == nil)
+    }
+
+    @Test func aSlashInInlineCodeDoesNot() async {
+        let controller = controller("`a  b`")
+        controller.textView.setSelectedRange(NSRange(location: 3, length: 0))
+        await type(controller, "/")
+        #expect(controller.popup == nil)
+    }
+}
+
+@MainActor private var keepAlive: [NSWindow] = []
+#endif
