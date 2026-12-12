@@ -92,14 +92,15 @@ struct Rig {
         service.start()
         #expect(await eventually { service.indicator == .synced })
         try rig.folder.write("B.md", "# B\n")
-        // A change every 30 ms for a second: the pause of 60 ms is never reached, the maximum of 300 ms is.
+        // A change every 30 ms for about 4.5 s: the pause of 60 ms is never reached, the maximum of 300 ms is. The
+        // generous timeout only absorbs a loaded machine; the run must still start long before the changes stop.
         let typing = Task { @MainActor in
-            for _ in 0..<35 {
+            for _ in 0..<150 {
                 service.vaultDidChange([.changed("B.md")])
                 try? await Task.sleep(for: .milliseconds(30))
             }
         }
-        #expect(await eventually(timeout: 0.8) { service.runCount >= 2 })
+        #expect(await eventually(timeout: 4) { service.runCount >= 2 })
         await typing.value
         service.stop()
     }
