@@ -77,7 +77,7 @@ struct ViewModeSwitch: View {
 
     private func help(_ item: ViewMode) -> LocalizedStringKey {
         switch item {
-        case .editor: "Editor"
+        case .editor: "Editor (⌘E, ⇧⌘E)"
         case .split: "Side by Side (⇧⌘E)"
         case .preview: "Preview (⌘E)"
         }

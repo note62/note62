@@ -213,6 +213,28 @@ extension View {
     func panelRow(isSelected: Bool = false) -> some View { modifier(PanelRowStyle(isSelected: isSelected)) }
 }
 
+extension VaultSession {
+    /// A view, a list of tasks or an attachment is shown, not a note. The editor of the last note can still be
+    /// alive under a list of tasks, but the cards that describe a note have nothing to say then.
+    var showsNonNote: Bool { openAttachmentPath != nil || taskView != nil || openView != nil }
+}
+
+/// What a card of a note says when it has no note: "Only for notes" while something else than a note is shown,
+/// the pick-a-note hint when nothing is open.
+struct PanelNoNote: View {
+    let session: VaultSession
+
+    var body: some View {
+        if session.showsNonNote {
+            PanelEmpty(
+                symbol: "doc.text", title: "Only for notes",
+                text: "This card describes a note. A view, a list of tasks or an attachment has none.")
+        } else {
+            PanelEmpty(symbol: "doc.text", title: "No note selected", text: "Pick a note in the sidebar.")
+        }
+    }
+}
+
 /// What a tab says when it has nothing to show.
 struct PanelEmpty: View {
     let symbol: String

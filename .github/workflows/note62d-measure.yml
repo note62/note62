@@ -1,0 +1,115 @@
+name: note62d measure
+
+# Measures the memory and the time of the first indexing of the note62d image over generated vaults, on amd64 and
+# arm64 (docs/13-headless.md, "Měření paměti a doby indexace"). It runs only by hand (Actions -> "note62d measure" ->
+# Run workflow), never on a push or a pull request, builds the image like ci.yml does (job `note62d-image`) and
+# publishes nothing. The vaults come from Tools/gen-vault with a fixed seed, so the content is the same every time.
+# The result is the job summary (a table) and the artifact `note62d-measure-<arch>`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sizes:
+        description: "Numbers of notes, comma separated"
+        required: false
+        type: string
+        default: "5000,20000"
+      settle:
+        description: "Seconds of idle time before the steady-state memory is read"
+        required: false
+        type: string
+        default: "60"
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: note62d measure (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      SIZES: ${{ inputs.sizes }}
+      SETTLE: ${{ inputs.settle }}
+      SWIFT_IMAGE: docker.io/library/swift:6.2-noble
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the inputs
+        run: |
+          case "$SIZES" in
+            "" | *[!0-9,]* | ,* | *,, | *,,*) echo "::error::sizes must be numbers separated by commas"; exit 1 ;;
+          esac
+          case "$SETTLE" in
+            "" | *[!0-9]*) echo "::error::settle must be a number of seconds"; exit 1 ;;
+          esac
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Layers come from the cache that the publication on main writes (same scope as ci.yml); nothing is pushed.
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Tools/note62d/Dockerfile
+          push: false
+          load: true
+          provenance: false
+          tags: note62d:measure
+          cache-from: type=gha,scope=note62d-${{ matrix.arch }}
+
+      - name: Machine
+        run: |
+          {
+            echo "## note62d measure, ${{ matrix.arch }}"
+            echo
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo "- runner: $(nproc) CPUs, $(awk '/MemTotal/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo) GiB RAM, $(uname -m), kernel $(uname -r), $(. /etc/os-release && echo "$PRETTY_NAME")"
+            echo "- image: \`$(docker image inspect --format '{{.Id}}' note62d:measure)\`"
+            echo "- $(docker run --rm note62d:measure --check-sqlite | head -1)"
+            echo "- idle time before the steady-state reading: ${SETTLE} s"
+            echo
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/results"
+
+      # The generator is a small Swift package without dependencies; it is built in the Swift image of the build.
+      - name: Measure
+        run: |
+          set -o pipefail
+          results="$RUNNER_TEMP/results"
+          rows="$results/rows.md"
+          for n in ${SIZES//,/ }; do
+            vault="$RUNNER_TEMP/vault-$n"
+            # The server writes into the vault as its own user, so the runner removes it with sudo.
+            sudo rm -rf "$vault"; mkdir -p "$vault"
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              -v "$PWD/Tools/gen-vault:/src:ro" -v "$vault:/vault" "$SWIFT_IMAGE" \
+              swift run -c release --package-path /src --scratch-path /tmp/gen-vault-build gen-vault --count "$n" --seed 1 /vault \
+              | tee "$results/gen-$n.txt"
+            scripts/note62d-measure.sh note62d:measure "$vault" "$results" "${{ matrix.arch }}-$n" | tee -a "$rows"
+            sudo rm -rf "$vault"
+          done
+          {
+            echo "| Notes | Vault MiB | Index MiB | Cold start s | Warm start s | Peak, cgroup MiB (to ready / whole run) | Peak, process MiB (VmHWM) | Steady, cgroup MiB | Steady, anonymous MiB | Steady, process MiB (VmRSS) | docker stats (steady) | Peak of the warm start, cgroup MiB |"
+            echo "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+            cat "$rows"
+            echo
+            echo "Cold start: empty index, the time from \`docker run\` until \`GET /healthz\` answers 200 (every vault indexed). Warm start: \`docker restart\` over the kept index. The cgroup values include the page cache of the files that were read."
+          } | tee -a "$GITHUB_STEP_SUMMARY" "$results/summary.md"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: note62d-measure-${{ matrix.arch }}
+          path: ${{ runner.temp }}/results
+          retention-days: 30
