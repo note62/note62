@@ -107,4 +107,45 @@ import VaultKit
         let exact = try #require(SnippetBuilder(query: "serv", prefixLast: false))
         #expect(exact.snippet(in: "Servis kola") == nil)
     }
+
+    @Test func aPhraseThatReachesBeyondTheWindowDoesNotBreakTheSnippet() throws {
+        let builder = try #require(SnippetBuilder(query: "\"a b c\"", prefixLast: true))
+        for gap in 8...16 {
+            let text = "a b c " + String(repeating: "x ", count: gap) + "a b c a b c x y z q w e r t"
+            let marked = try #require(builder.snippet(in: text), "gap \(gap)")
+            #expect(marked.hasPrefix("\u{2}a b c\u{3}"))
+            #expect(!marked.contains("\u{2}\u{2}"))
+        }
+        let overlapping = try #require(SnippetBuilder(query: "\"a a\"", prefixLast: true))
+        #expect(overlapping.snippet(in: "a a a a a") == "\u{2}a a\u{3} \u{2}a a\u{3} a")
+    }
+
+    @Test func aDateWithoutQuotesInALongNoteHasASnippet() async throws {
+        let day = String(repeating: "Zápis ze dne 2024-05-11 a 2024-05-12 a 2024-05-12 a 2024-05-12.\n", count: 3)
+        try env.write("Long/Diary.md", "# Deník\n\n" + Self.filler + day)
+        try await VaultIndexer(vault: env.vault, index: index).sync()
+        let hit = try #require(try await index.search("2024-05-12").first { $0.note.path == "Long/Diary.md" })
+        #expect(hit.snippet.text.count < 300)
+        #expect(hit.snippet.highlights.map { text(hit.snippet, $0) }.contains("2024-05-12"))
+    }
+
+    @Test func foldingFollowsTheTokenizerOfTheIndex() throws {
+        func found(_ query: String, in text: String) throws -> Bool {
+            try #require(SnippetBuilder(query: query, prefixLast: false)).snippet(in: text) != nil
+        }
+        #expect(try found("kun", in: "Žlutý KŮŇ"))
+        #expect(try found("istanbul", in: "İstanbul"))
+        #expect(try !found("и", in: "й"))  // accents of other scripts stay, like in SQLite
+        #expect(try found("й", in: "Й"))
+        #expect(try !found("strasse", in: "Straße"))
+        #expect(try found("straße", in: "STRASSE ve Straße"))
+    }
+
+    @Test func aWordOnlyInTheTitleOfALongNoteShowsTheTitle() async throws {
+        try env.write("Long/Titulek.md", "---\ntitle: Vzácnýtitulek\n---\n# Vzácnýtitulek\n\n" + Self.filler)
+        try await VaultIndexer(vault: env.vault, index: index).sync()
+        let hits = try await index.search("vzacnytitulek")
+        let hit = try #require(hits.first { $0.note.path == "Long/Titulek.md" })
+        #expect(hit.snippet.text.count < 300)
+    }
 }
