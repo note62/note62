@@ -229,10 +229,14 @@ function alignMathBlock(md) {
         firstLine = rest.trim().slice(0, -2);
       } else {
         let closed = false;
+        // The closing `$$` has to lie in the container of the line that opens the block. A line that is only a
+        // lazy continuation of a list item (`- $$` and then `$$` at the left margin) belongs to the container
+        // outside the item, where the block is read again from this line on (and is closed by its own `$$`).
+        const container = Math.min(state.blkIndent, state.sCount[start]);
         for (next = start + 1; next < end; next++) {
           const from = state.bMarks[next] + state.tShift[next];
           const to = state.eMarks[next];
-          if (from < to && state.sCount[next] < state.blkIndent) break;
+          if (from < to && state.sCount[next] < container) break;
           const at = state.src.slice(from, to).indexOf("$$");
           if (at >= 0) {
             lastLine = state.src.slice(from, from + at);

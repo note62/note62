@@ -392,6 +392,17 @@ describe("what the editor reads the same way, part two (#181 second review)", ()
     expect(render("- $$ x\n\n  $$\n")).toContain("katex-display");
     expect(render("> $$ x\n\ny $$\n")).not.toContain("katex-display");
   });
+  it("closes display math in the container of its opening line", () => {
+    // `$$` at the left margin after `- $$` is no lazy line of the item: it opens a block of its own, which the
+    // next `$$` closes, so the task in between is math and only the one after it is a task (as in the editor).
+    const html = render("- $$\n$$\n- [ ] inner\n  $$\n- [ ] outside\n");
+    expect(count(html, /katex-display/g)).toBe(1);
+    expect(count(html, /class="task task-open"/g)).toBe(1);
+    expect(html).toContain("outside");
+    expect(html).toMatch(/<li data-line="0" data-line-end="1">\$\$<\/li>/);
+    // a closing `$$` of the same item still closes
+    expect(count(render("- $$\n  x\n  $$\n- [ ] t\n"), /katex-display/g)).toBe(1);
+  });
   it("keeps Note62 syntax out of the link definitions", () => {
     expect(render("[Zdroj]: [[Kniha]]\n")).toContain("wikilink");
     expect(render("[Zdroj]: ![[obr.png]]\n")).toMatch(/obr\.png/);

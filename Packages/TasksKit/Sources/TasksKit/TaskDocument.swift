@@ -8,24 +8,38 @@ extension TaskItem {
     /// Blocks are recognized by a small CommonMark subset (see `DocumentScan`), the same as `MarkdownKit` uses for
     /// the editor (`$$` display math blocks are skipped like code). Not supported: lazy continuation lines, HTML
     /// blocks, multi-line `<!-- -->`, and a task that is not the first thing in its list item (`- - [ ] a`).
-    public static func parseAll(in text: String) -> [TaskItem] {
+    public static func parseAll(in text: String) -> [TaskItem] { parseAllWithLabels(in: text).tasks }
+
+    /// `parseAll` and the link labels the note defines (`ReferenceLabels`).
+    static func parseAllWithLabels(in text: String) -> (tasks: [TaskItem], labels: ReferenceLabels) {
         let lines = splitLines(text)
         let markers = lines.map { commentMarkers($0.content) }
         // A `%%` that is never closed is plain text (docs/02): ignore the last opener and scan again.
         // The same holds for a `$$` block that is never closed.
         var ignored = Set<[Int]>()
         var ignoredMath = Set<Int>()
+        var references = ReferenceContext()
         while true {
-            var scan = DocumentScan(lines: lines, markers: markers, ignored: ignored, ignoredMath: ignoredMath)
+            var scan = DocumentScan(
+                lines: lines, markers: markers, ignored: ignored, ignoredMath: ignoredMath, references: references)
             scan.run()
             if !scan.unclosedMath.isEmpty {
                 ignoredMath.formUnion(scan.unclosedMath)
             } else if let unclosed = scan.unclosedOpener {
                 ignored.insert(unclosed)
+            } else if references.labels != scan.definedLabels, scan.tasks.contains(where: mayHaveReference) {
+                // A reference link is a link only when its label is defined anywhere in the note (see
+                // `ReferenceLabels`): the lines are read again, once, with the labels the first pass found.
+                references.labels = scan.definedLabels
             } else {
-                return scan.tasks
+                return (scan.tasks, scan.definedLabels)
             }
         }
+    }
+
+    /// Whether the text of the task has a bracket that may open a reference link.
+    private static func mayHaveReference(_ task: TaskItem) -> Bool {
+        task.source.unicodeScalars.reduce(0) { $0 + ($1 == "[" ? 1 : 0) } > 1
     }
 
     /// Edits the task on `line` (0-based) of `text` and returns the whole new text; every other character is
@@ -175,6 +189,9 @@ private struct DocumentScan {
     let ignoredMath: Set<Int>
     var tasks: [TaskItem] = []
     var unclosedOpener: [Int]?
+    /// The link labels that the definitions of the note define (see `ReferenceLabels`).
+    var definedLabels = ReferenceLabels()
+    let references: ReferenceContext
     /// Lines of a `$$` that opens a display math block that does not get closed.
     var unclosedMath = Set<Int>()
 
@@ -194,7 +211,11 @@ private struct DocumentScan {
     private var opener: [Int]?
     private var previousParagraph = false
 
-    init(lines: [SourceLine], markers: [[Int]], ignored: Set<[Int]>, ignoredMath: Set<Int>) {
+    init(
+        lines: [SourceLine], markers: [[Int]], ignored: Set<[Int]>, ignoredMath: Set<Int>,
+        references: ReferenceContext
+    ) {
+        self.references = references
         self.lines = lines
         self.markers = markers
         self.ignored = ignored
@@ -280,7 +301,7 @@ private struct DocumentScan {
         }
         if indent < 4, opensMath(number, at: first.index) { return }
         toggleComments(number)
-        finishTextLine(number, itemBullet: itemBullet, headingAt: indent < 4 ? first.index : nil)
+        finishTextLine(number, itemBullet: itemBullet, textAt: indent < 4 ? first.index : nil)
     }
 
     /// Inside a display math block: it ends with a `$$` or with its container (then it was never closed). Returns
@@ -350,11 +371,12 @@ private struct DocumentScan {
 
     private var openCommentColumn: Int?
 
-    private mutating func finishTextLine(_ number: Int, itemBullet: Int?, headingAt: Int?) {
+    private mutating func finishTextLine(_ number: Int, itemBullet: Int?, textAt: Int?) {
         let line = lines[number]
         let s = line.content
         let parsed = itemBullet.flatMap { bullet -> TaskItem? in
-            let task = TaskItem.parse(s, ending: line.ending, openComment: inComment ? openCommentColumn : nil)
+            let task = TaskItem.parse(
+                s, ending: line.ending, openComment: inComment ? openCommentColumn : nil, references: references)
             return task?.prefix.unicodeScalars.count == bullet ? task : nil
         }
         if var task = parsed {
@@ -369,8 +391,16 @@ private struct DocumentScan {
         } else {
             attach(number)
         }
+        let key = textAt.flatMap { at in
+            previousParagraph ? nil : referenceDefinitionKey(s, from: at, startsItem: itemBullet != nil)
+        }
+        if let key {
+            definedLabels.insert(key)
+            previousParagraph = false
+            return
+        }
         var heading = false
-        if let at = headingAt, s[at] == "#" {
+        if let at = textAt, s[at] == "#" {
             var end = at
             while end < s.count, s[end] == "#" { end += 1 }
             heading = end - at <= 6 && (end == s.count || isSpace(s[end]))

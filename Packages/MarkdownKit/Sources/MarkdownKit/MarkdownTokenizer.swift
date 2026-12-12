@@ -63,6 +63,10 @@ public struct MarkdownTokenizer: Sendable {
     /// How many lines define each link label (`LinkReferences`), and the labels the lines were scanned with.
     private var labelCounts: [String: Int] = [:]
     private var references = Set<String>()
+
+    /// The keys of the link labels that the definitions of the note define (footnotes excluded), for the tests
+    /// that compare this with what the task parser (`TasksKit`) reads.
+    var definedLinkLabels: Set<String> { Set(labelCounts.keys.filter { !$0.hasPrefix(LinkReferences.footnotePrefix) }) }
     /// First line whose stored start state may not match the end of the line before it.
     private var pending: Int?
     /// Lines (ascending) that look up a link label that was added or removed since they were scanned.

@@ -44,6 +44,16 @@ private func expectSameTasks(_ text: String, _ name: String) {
     #expect(editor == list, "\(name): editor \(editor), list \(list) in \(text.debugDescription.prefix(200))")
 }
 
+/// The link labels a text defines: the editor and the task parser must agree, or a reference link is a link in one
+/// and text in the other (a date in its text is a due date in the list and not in the editor).
+private func expectSameLabels(_ text: String, _ name: String) {
+    let editor = MarkdownTokenizer(text).definedLinkLabels
+    let list = TaskItem.parseAllWithLabels(in: text).labels
+    #expect(
+        editor == list,
+        "\(name): editor \(editor.sorted()), list \(list.sorted()) in \(text.debugDescription.prefix(200))")
+}
+
 private func sampleNotes() -> [(String, String)] {
     let root = fixtures.appendingPathComponent("SampleVault")
     guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return [] }
@@ -68,14 +78,20 @@ private func specExamples() -> [(String, String)] {
 @Test func sampleVaultNotesHaveTheSameTasksInEditorAndList() {
     let notes = sampleNotes()
     #expect(notes.count > 20)
-    for (name, text) in notes { expectSameTasks(text, name) }
+    for (name, text) in notes {
+        expectSameTasks(text, name)
+        expectSameLabels(text, name)
+    }
 }
 
 @Test func specExamplesHaveTheSameTasksInEditorAndList() {
     let examples = specExamples()
-    #expect(examples.count == 704)
+    #expect(examples.count == 705)
     for (name, text) in examples {
         expectSameTasks(text, name)
+        expectSameLabels(text, name)
+        expectSameLabels("> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n", name + " (quoted)")
+        expectSameLabels("- [ ] a\n" + text, name + " (after a task)")
         // A task in front of, after and inside what the example opens (a list, a quote, a block that is still open).
         expectSameTasks("- [ ] before\n\n" + text, name + " (after a task)")
         expectSameTasks(text + "\n- [ ] after #t\n", name + " (task after)")
@@ -108,7 +124,25 @@ private func specExamples() -> [(String, String)] {
         "[a]: /u\n- [ ] [a] and [a][a] and [^x]\n",
         "- [ ] a\n  [x]: /url\n  - [ ] b\n",
     ]
-    for (index, text) in edges.enumerated() { expectSameTasks(text, "edge \(index)") }
+    for (index, text) in edges.enumerated() {
+        expectSameTasks(text, "edge \(index)")
+        expectSameLabels(text, "edge \(index)")
+    }
+}
+
+@Test func referenceLabelsAreTheSameInEditorAndList() {
+    let texts = [
+        "[Foo  Bar]: /u\n[ÉCOLE]: /u\n[straße]: /u \"t\"\n[e\u{301}]: /u\n",
+        "[a]: <b c> 'x'\n[b]: /u (t)\n[c]:\n/u\n[d]: /u \"t\" x\n[e]: <>\n",
+        "[a\\]b]: /u\n[a[b]: /u\n[ ]: /u\n[]: /u\n",
+        "[^a]: note\n[^a b]: /u\n[^a]: /u\n",
+        "[a]: [[Note]]\n[b]: ![[img.png]]\n[c]: [x](y)\n[d]: [[\n",
+        "- [x]: done\n- [ ]: no\n- [@]: x\n- [-]: y\n- [ab]: /u\n  [q]: /u\n> [x]: /u\n",
+        "Text\n[a]: /u\n\n```\n[b]: /u\n```\n    [c]: /u\n[d]: /u %% c\n",
+        "- [ ] t [a][b]\n\n[b]: /u\n- item\n  [c]: /u\n",
+    ]
+    #expect(texts.filter { !MarkdownTokenizer($0).definedLinkLabels.isEmpty }.count >= 5)
+    for (index, text) in texts.enumerated() { expectSameLabels(text, "labels \(index)") }
 }
 
 // MARK: What the index takes from a note with definitions, math and Note62 syntax
