@@ -120,24 +120,8 @@ extension VaultSession {
             }
             // The tree may not show a note that was just locked: the disk says.
             if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + lockedPath) { return .existedLocked }
-            do {
-                let plain = Data(NoteText.normalized(text).utf8)
-                if let dailyKey {
-                    if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { return .existed }
-                    do {
-                        try vault.createFile(try LockedFile.encrypt(plain, to: dailyKey), at: lockedPath)
-                    } catch VaultError.alreadyExists {
-                        return .existedLocked  // another window created it a moment ago
-                    }
-                    return .createdLocked(line)
-                }
-                try vault.createFile(plain, at: path)
-                return .created(line)
-            } catch VaultError.alreadyExists {
-                return .existed
-            } catch {
-                return .failed
-            }
+            return Self.writeDaily(
+                Data(NoteText.normalized(text).utf8), vault: vault, path: path, key: dailyKey, line: line)
         }.value
         switch outcome {
         case .created(let line):
@@ -158,6 +142,30 @@ extension VaultSession {
             return nil
         }
         return path
+    }
+
+    /// Creates the daily note exclusively, encrypted when the folder is locked (`key`).
+    private nonisolated static func writeDaily(
+        _ plain: Data, vault: Vault, path: String, key: LockPublicKey?, line: Int?
+    ) -> DailyOutcome {
+        do {
+            let lockedPath = path + "." + LockedFile.pathExtension
+            guard let key else {
+                try vault.createFile(plain, at: path)
+                return .created(line)
+            }
+            if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { return .existed }
+            do {
+                try vault.createFile(try LockedFile.encrypt(plain, to: key), at: lockedPath)
+            } catch VaultError.alreadyExists {
+                return .existedLocked  // another window created it a moment ago
+            }
+            return .createdLocked(line)
+        } catch VaultError.alreadyExists {
+            return .existed
+        } catch {
+            return .failed
+        }
     }
 
     /// The day a step away from the day of the open note goes from: the day of the open daily note, otherwise today.

@@ -83,11 +83,11 @@ struct RibbonView: View {
         case .notConfigured:
             EmptyView()
         case .unlocked:
-            RibbonButton(symbol: "lock.open", label: "Lock All", help: "Lock all locked notes (⌘L)") {
+            RibbonButton(symbol: "lock.open", label: "Lock All", help: "Lock All (⌘L)") {
                 session.lockNotes()
             }
         case .locked:
-            RibbonButton(symbol: "lock", label: "Unlock All", help: "Unlock all locked notes…") {
+            RibbonButton(symbol: "lock", label: "Unlock All", help: "Unlock All…") {
                 lockFlow = .unlockAll
             }
         }

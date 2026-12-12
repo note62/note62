@@ -857,6 +857,22 @@
         }
       }
     },
+    "After this time without activity the key leaves the memory and protected notes are hidden.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po této době bez aktivity klíč zmizí z paměti a chráněné poznámky se skryjí."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After this time without activity the key leaves the memory and protected notes are hidden."
+          }
+        }
+      }
+    },
     "Agents": {
       "localizations": {
         "cs": {
@@ -4617,22 +4633,6 @@
         }
       }
     },
-    "Lock": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamknout"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lock"
-          }
-        }
-      }
-    },
     "Lock After Inactivity": {
       "localizations": {
         "cs": {
@@ -4665,98 +4665,34 @@
         }
       }
     },
-    "Lock all locked notes (⌘L)": {
+    "Lock All (⌘L)": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zamknout všechny zamčené poznámky (⌘L)"
+            "value": "Zamknout vše (⌘L)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lock all locked notes (⌘L)"
+            "value": "Lock All (⌘L)"
           }
         }
       }
     },
-    "Lock Folder…": {
+    "Locked": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zamknout složku…"
+            "value": "Zamčeno"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lock Folder…"
-          }
-        }
-      }
-    },
-    "Lock Notes": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamknout poznámky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lock Notes"
-          }
-        }
-      }
-    },
-    "Lock Note…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamknout poznámku…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lock Note…"
-          }
-        }
-      }
-    },
-    "Lock the folder “%@”?": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamknout složku „%@“?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lock the folder “%@”?"
-          }
-        }
-      }
-    },
-    "Lock “%@”?": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamknout „%@“?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lock “%@”?"
+            "value": "Locked"
           }
         }
       }
@@ -4773,22 +4709,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Locked folder"
-          }
-        }
-      }
-    },
-    "Locked Notes": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamčené poznámky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Locked Notes"
           }
         }
       }
@@ -4837,22 +4757,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Locked notes were set up in this vault in the meantime. Unlock with that password."
-          }
-        }
-      }
-    },
-    "Lock…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamknout…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lock…"
           }
         }
       }
@@ -5753,6 +5657,22 @@
         }
       }
     },
+    "No recovery key was created. Without the password the protected notes cannot be opened.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení nebyl vytvořen. Bez hesla se chráněné poznámky nedají otevřít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recovery key was created. Without the password the protected notes cannot be opened."
+          }
+        }
+      }
+    },
     "No saved views": {
       "localizations": {
         "cs": {
@@ -6537,6 +6457,22 @@
         }
       }
     },
+    "Open a vault to set up the protection of its notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřete vault, abyste mohli nastavit ochranu jeho poznámek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault to set up the protection of its notes."
+          }
+        }
+      }
+    },
     "Open Existing Folder…": {
       "localizations": {
         "cs": {
@@ -6901,6 +6837,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Password"
+          }
+        }
+      }
+    },
+    "Password protected note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka chráněná heslem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password protected note"
           }
         }
       }
@@ -7273,6 +7225,118 @@
         }
       }
     },
+    "Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect"
+          }
+        }
+      }
+    },
+    "Protect a note with a password first. The settings of the protection appear here then.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív ochraňte poznámku heslem. Nastavení ochrany se pak objeví tady."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect a note with a password first. The settings of the protection appear here then."
+          }
+        }
+      }
+    },
+    "Protect Folder with Password…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit složku heslem…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect Folder with Password…"
+          }
+        }
+      }
+    },
+    "Protect the folder “%@” with a password?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit složku „%@“ heslem?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect the folder “%@” with a password?"
+          }
+        }
+      }
+    },
+    "Protect with Password…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit heslem…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect with Password…"
+          }
+        }
+      }
+    },
+    "Protect “%@” with a password?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit „%@“ heslem?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect “%@” with a password?"
+          }
+        }
+      }
+    },
+    "Protected with a password": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněno heslem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected with a password"
+          }
+        }
+      }
+    },
     "Protection against concurrent writes: no. Changes are checked before every overwrite.": {
       "localizations": {
         "cs": {
@@ -7465,6 +7529,22 @@
         }
       }
     },
+    "Recovery Key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery Key"
+          }
+        }
+      }
+    },
     "Recovery key (24 words)": {
       "localizations": {
         "cs": {
@@ -7625,6 +7705,22 @@
         }
       }
     },
+    "Remove Folder Password Protection…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu složky heslem…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Folder Password Protection…"
+          }
+        }
+      }
+    },
     "Remove Key": {
       "localizations": {
         "cs": {
@@ -7641,6 +7737,22 @@
         }
       }
     },
+    "Remove Password Protection…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu heslem…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Password Protection…"
+          }
+        }
+      }
+    },
     "Remove Property": {
       "localizations": {
         "cs": {
@@ -7653,6 +7765,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove Property"
+          }
+        }
+      }
+    },
+    "Remove Protection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Protection"
+          }
+        }
+      }
+    },
+    "Remove the password protection of the folder “%@”?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu složky „%@“ heslem?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the password protection of the folder “%@”?"
+          }
+        }
+      }
+    },
+    "Remove the password protection of “%@”?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu „%@“ heslem?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the password protection of “%@”?"
           }
         }
       }
@@ -7877,6 +8037,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset Password and Unlock"
+          }
+        }
+      }
+    },
+    "Reset Password with Recovery Key…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit heslo klíčem pro obnovení…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Password with Recovery Key…"
+          }
+        }
+      }
+    },
+    "Reset the password with the recovery key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit heslo klíčem pro obnovení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset the password with the recovery key"
           }
         }
       }
@@ -8261,6 +8453,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Secret variables"
+          }
+        }
+      }
+    },
+    "Security": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zabezpečení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Security"
           }
         }
       }
@@ -8885,6 +9093,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Snooze for %@"
+          }
+        }
+      }
+    },
+    "Some notes are not protected": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé poznámky nejsou chráněné"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some notes are not protected"
           }
         }
       }
@@ -11529,6 +11753,22 @@
         }
       }
     },
+    "These notes were moved into a protected folder but could not be encrypted, so they are plain files: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto poznámky se přesunuly do chráněné složky, ale nepodařilo se je zašifrovat, takže zůstaly prostými soubory: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These notes were moved into a protected folder but could not be encrypted, so they are plain files: %@"
+          }
+        }
+      }
+    },
     "Think": {
       "localizations": {
         "cs": {
@@ -11753,6 +11993,22 @@
         }
       }
     },
+    "This vault has a recovery key.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault má klíč pro obnovení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault has a recovery key."
+          }
+        }
+      }
+    },
     "This vault has no keys for locked notes on this device. Sync the vault or check again.": {
       "localizations": {
         "cs": {
@@ -11961,18 +12217,18 @@
         }
       }
     },
-    "Touch ID or the password unlocks all locked notes of this vault until they lock again.": {
+    "Touch ID or the password unlocks all password protected notes of this vault until they lock again.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touch ID nebo heslo odemkne všechny zamčené poznámky ve vaultu, dokud se znovu nezamknou."
+            "value": "Touch ID nebo heslo odemkne všechny chráněné poznámky ve vaultu, dokud se znovu nezamknou."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touch ID or the password unlocks all locked notes of this vault until they lock again."
+            "value": "Touch ID or the password unlocks all password protected notes of this vault until they lock again."
           }
         }
       }
@@ -12169,114 +12425,50 @@
         }
       }
     },
-    "Unlock all locked notes": {
+    "Unlock all password protected notes": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Odemknout všechny zamčené poznámky"
+            "value": "Odemknout všechny chráněné poznámky"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unlock all locked notes"
+            "value": "Unlock all password protected notes"
           }
         }
       }
     },
-    "Unlock all locked notes…": {
+    "Unlock All…": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Odemknout všechny zamčené poznámky…"
+            "value": "Odemknout vše…"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unlock all locked notes…"
+            "value": "Unlock All…"
           }
         }
       }
     },
-    "Unlock Folder Permanently…": {
+    "Unlock the notes first to create a recovery key.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Odemknout složku natrvalo…"
+            "value": "Klíč pro obnovení jde vytvořit, až když jsou poznámky odemčené."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unlock Folder Permanently…"
-          }
-        }
-      }
-    },
-    "Unlock Note Permanently…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odemknout poznámku natrvalo…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlock Note Permanently…"
-          }
-        }
-      }
-    },
-    "Unlock Permanently…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odemknout natrvalo…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlock Permanently…"
-          }
-        }
-      }
-    },
-    "Unlock for Good": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odemknout natrvalo"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlock for Good"
-          }
-        }
-      }
-    },
-    "Unlock the folder “%@” for good?": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odemknout složku „%@“ natrvalo?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlock the folder “%@” for good?"
+            "value": "Unlock the notes first to create a recovery key."
           }
         }
       }
@@ -12329,18 +12521,18 @@
         }
       }
     },
-    "Unlock “%@” for good?": {
+    "Unlocked for this session": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Odemknout „%@“ natrvalo?"
+            "value": "Odemčeno pro tuto relaci"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unlock “%@” for good?"
+            "value": "Unlocked for this session"
           }
         }
       }

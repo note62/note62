@@ -13,8 +13,10 @@ enum LockFlow: Identifiable, Equatable {
     case lock(path: String, isFolder: Bool)
     case unlockForGood(path: String, isFolder: Bool)
     case recoveryKey
-    /// Unlocks all locked notes of the vault (the lock in the ribbon).
+    /// Unlocks all password protected notes of the vault (the lock in the ribbon, File menu).
     case unlockAll
+    /// The way back with the recovery key (Settings): the unlock dialog with that part opened.
+    case resetPassword
 
     var id: String {
         switch self {
@@ -22,12 +24,18 @@ enum LockFlow: Identifiable, Equatable {
         case .unlockForGood(let path, _): "unlock:" + path
         case .recoveryKey: "recovery"
         case .unlockAll: "unlockAll"
+        case .resetPassword: "resetPassword"
         }
     }
 }
 
 extension FocusedValues {
     @Entry var lockFlow: Binding<LockFlow?>?
+}
+
+extension EnvironmentValues {
+    /// The dialog of locking and protection of the window (the bar of the note opens it).
+    @Entry var lockFlowBinding: Binding<LockFlow?>?
 }
 
 /// Texts of lock failures. They never contain a password or a key.
@@ -105,6 +113,11 @@ struct LockedNoteView: View {
 /// dialog of the ribbon that unlocks all locked notes.
 struct UnlockPanel: View {
     let session: VaultSession
+
+    init(session: VaultSession, startsWithRecovery: Bool = false) {
+        self.session = session
+        _showsRecovery = State(initialValue: startsWithRecovery)
+    }
 
     @State private var password = ""
     @State private var busy = false
@@ -245,7 +258,7 @@ struct LockFlowSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if case .unlockAll = flow {
+            if isUnlockAll {
                 unlockAll
             } else if let recovery {
                 RecoveryKeyView(key: recovery, summary: summary, onDone: onClose)
@@ -260,16 +273,23 @@ struct LockFlowSheet: View {
 
     @State private var needsSetUpWasShown = false
 
-    private var isUnlockAll: Bool {
-        if case .unlockAll = flow { return true }
+    private var startsWithRecovery: Bool {
+        if case .resetPassword = flow { return true }
         return false
+    }
+
+    private var isUnlockAll: Bool {
+        switch flow {
+        case .unlockAll, .resetPassword: return true
+        default: return false
+        }
     }
 
     @ViewBuilder private var unlockAll: some View {
         Text(title).font(.headline)
-        Text("Touch ID or the password unlocks all locked notes of this vault until they lock again.")
+        Text("Touch ID or the password unlocks all password protected notes of this vault until they lock again.")
             .fixedSize(horizontal: false, vertical: true)
-        UnlockPanel(session: session)
+        UnlockPanel(session: session, startsWithRecovery: startsWithRecovery)
         HStack {
             Spacer()
             Button("Cancel", role: .cancel) { onClose() }
@@ -317,13 +337,19 @@ struct LockFlowSheet: View {
     private var title: String {
         switch flow {
         case .lock(let path, let isFolder):
-            if isFolder { return String(localized: "Lock the folder “\(VaultPath.name(of: path))”?") }
-            return String(localized: "Lock “\(LockedNoteName.stem(VaultPath.name(of: path)))”?")
+            if isFolder {
+                return String(localized: "Protect the folder “\(VaultPath.name(of: path))” with a password?")
+            }
+            return String(localized: "Protect “\(LockedNoteName.stem(VaultPath.name(of: path)))” with a password?")
         case .unlockForGood(let path, let isFolder):
-            if isFolder { return String(localized: "Unlock the folder “\(VaultPath.name(of: path))” for good?") }
-            return String(localized: "Unlock “\(LockedNoteName.stem(VaultPath.name(of: path)))” for good?")
+            if isFolder {
+                return String(localized: "Remove the password protection of the folder “\(VaultPath.name(of: path))”?")
+            }
+            return String(
+                localized: "Remove the password protection of “\(LockedNoteName.stem(VaultPath.name(of: path)))”?")
         case .recoveryKey: return String(localized: "Create a recovery key")
-        case .unlockAll: return String(localized: "Unlock all locked notes")
+        case .unlockAll: return String(localized: "Unlock all password protected notes")
+        case .resetPassword: return String(localized: "Reset the password with the recovery key")
         }
     }
 
@@ -338,7 +364,7 @@ struct LockFlowSheet: View {
                     """)
         case .unlockForGood:
             String(localized: "The notes are decrypted and stored as plain Markdown files again.")
-        case .unlockAll: ""
+        case .unlockAll, .resetPassword: ""
         case .recoveryKey:
             String(
                 localized: """
@@ -350,10 +376,10 @@ struct LockFlowSheet: View {
 
     private var actionTitle: String {
         switch flow {
-        case .lock: String(localized: "Lock")
-        case .unlockForGood: String(localized: "Unlock for Good")
+        case .lock: String(localized: "Protect")
+        case .unlockForGood: String(localized: "Remove Protection")
         case .recoveryKey: String(localized: "Create")
-        case .unlockAll: String(localized: "Unlock")
+        case .unlockAll, .resetPassword: String(localized: "Unlock")
         }
     }
 
@@ -394,7 +420,7 @@ struct LockFlowSheet: View {
                 if summary == nil { onClose() }
             case .recoveryKey:
                 recovery = try locks.addRecoveryKey()
-            case .unlockAll:
+            case .unlockAll, .resetPassword:
                 break
             }
         } catch {
@@ -528,6 +554,21 @@ private struct LockLifecycle: ViewModifier {
                 Button("OK") {}
             } message: {
                 Text("The open note could not be saved, so it stays open. Fix the problem and lock again with ⌘L.")
+            }
+            .alert(
+                "Some notes are not protected",
+                isPresented: Binding(
+                    get: { !session.unprotectedMovedNotes.isEmpty },
+                    set: { if !$0 { session.unprotectedMovedNotes = [] } })
+            ) {
+                Button("OK") {}
+            } message: {
+                let names = session.unprotectedMovedNotes.joined(separator: ", ")
+                Text(
+                    """
+                    These notes were moved into a protected folder but could not be encrypted, \
+                    so they are plain files: \(names)
+                    """)
             }
     }
 }

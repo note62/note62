@@ -127,6 +127,7 @@ struct MainWindowView: View {
         .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, themes: themes))
         .focusedSceneValue(\.lockFlow, $lockFlow)
         .lockDialogs(session: session, flow: $lockFlow)
+        .environment(\.lockFlowBinding, $lockFlow)
         .sheet(item: $refactor) { item in
             RefactorSheet(session: session, model: item) { refactor = nil }
         }
@@ -438,7 +439,7 @@ struct MainWindowView: View {
                 InspectorTab.agent.toggle(visible: $agentPanelVisible, current: $inspectorTab)
             },
             PaletteCommand(
-                id: "lockNotes", title: String(localized: "Lock Notes"), shortcut: "⌘L",
+                id: "lockNotes", title: String(localized: "Lock All"), shortcut: "⌘L",
                 isEnabled: session.locks.state == .unlocked
             ) {
                 session.lockNotes()

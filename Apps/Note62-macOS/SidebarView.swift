@@ -207,10 +207,10 @@ private struct FilesSidebar: View {
             renameAndMove(row)
             Divider()
             if row.item.isLocked {
-                Button("Unlock Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: false) }
+                Button("Remove Password Protection…") { lockFlow = .unlockForGood(path: row.id, isFolder: false) }
                     .disabled(session.locks.state != .unlocked)
             } else {
-                Button("Lock…") { lockFlow = .lock(path: row.id, isFolder: false) }
+                Button("Protect with Password…") { lockFlow = .lock(path: row.id, isFolder: false) }
             }
         case .attachment:
             Button("Open") { AttachmentOpener.open(row.id, in: session) }
@@ -221,8 +221,8 @@ private struct FilesSidebar: View {
         case .folder:
             renameAndMove(row)
             Divider()
-            Button("Lock Folder…") { lockFlow = .lock(path: row.id, isFolder: true) }
-            Button("Unlock Folder Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: true) }
+            Button("Protect Folder with Password…") { lockFlow = .lock(path: row.id, isFolder: true) }
+            Button("Remove Folder Password Protection…") { lockFlow = .unlockForGood(path: row.id, isFolder: true) }
                 .disabled(session.locks.state != .unlocked)
         }
     }
