@@ -22,6 +22,10 @@ import Testing
         try storage.unmark("Private")
         #expect(storage.paths() == ["Work/Deep"])
         #expect(throws: LockError.self) { try storage.mark("") }
+
+        try storage.mark("Work/\u{301}Inner")
+        try storage.unmark("Work")
+        #expect(storage.paths().isEmpty, "all marks below Work are gone")
     }
 
     @Test func aDamagedFileIsSkipped() throws {

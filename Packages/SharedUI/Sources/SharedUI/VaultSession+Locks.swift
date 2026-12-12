@@ -187,6 +187,8 @@ extension VaultSession {
     func remapLockedFolders(_ moves: [(from: String, to: String)]) -> [String] {
         let storage = LockedFolderStorage(vaultRoot: vault.rootURL)
         var failed: [String] = []
+        // Marks another window or a synchronization added since the last refresh move too.
+        refreshLockedFolders()
         for folder in lockedFolders {
             let target = Self.moved(folder, by: moves)
             guard target != folder else { continue }

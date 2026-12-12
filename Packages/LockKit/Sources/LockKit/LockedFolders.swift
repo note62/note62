@@ -65,8 +65,9 @@ public struct LockedFolderStorage: Sendable {
     /// Removes the mark of the folder and of every folder below it.
     public func unmark(_ path: String) throws {
         let path = Self.normalized(path)
-        let prefix = path + "/"
-        for marked in paths() where marked == path || marked.hasPrefix(prefix) {
+        let prefix = (path + "/").unicodeScalars
+        // By Unicode scalars (see ``isLocked``): a name that starts with a combining character is below its parent.
+        for marked in paths() where marked == path || marked.unicodeScalars.starts(with: prefix) {
             do { try FileManager.default.removeItem(at: url(for: marked)) } catch {
                 throw LockError.io("cannot remove the mark of a locked folder")
             }

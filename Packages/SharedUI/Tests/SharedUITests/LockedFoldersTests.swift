@@ -195,6 +195,13 @@ import VaultKit
         #expect(
             await eventually { folder.exists("Private/Dropped.md.n62lock") && !folder.exists("Private/Dropped.md") })
         #expect(!dataContains(try fileBytes(folder, "Private/Dropped.md.n62lock"), secret))
+
+        // Without the keys the note is refused, never stored as plain text.
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent(".note62/locked.json"))
+        let refused = session.importFiles([outside.url.appendingPathComponent("Dropped.md")], intoFolder: "Private")
+        #expect(refused.isEmpty)
+        #expect(session.attachmentFailure != nil)
+        #expect(!folder.exists("Private/Dropped-2.md"))
     }
 
     @Test func aFailedMarkOfAMovedFolderKeepsTheOldMarkAndIsReported() async throws {
