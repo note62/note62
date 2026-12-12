@@ -28,14 +28,14 @@ public enum CustomHeaders {
         "authorization", "proxy-authorization", "host", "content-length", "content-type", "content-encoding",
         "transfer-encoding", "connection", "keep-alive", "upgrade", "te", "trailer", "expect", "if-match",
         "if-none-match", "if-modified-since", "if-unmodified-since", "if-range", "range", "depth", "destination",
-        "overwrite", "lock-token", "origin",
+        "overwrite", "lock-token", "origin", "if", "timeout", "forwarded", "x-http-method-override",
     ]
 
     /// Whether the name is one a gateway header must not use (case does not matter).
     public static func isForbidden(_ name: String) -> Bool {
         let lowercased = name.lowercased()
         return forbidden.contains(lowercased) || lowercased.hasPrefix("sec-websocket-")
-            || lowercased.hasPrefix("proxy-")
+            || lowercased.hasPrefix("proxy-") || lowercased.hasPrefix("x-forwarded-")
     }
 
     /// Checks a name (and a value when given). The name is trimmed by the caller.

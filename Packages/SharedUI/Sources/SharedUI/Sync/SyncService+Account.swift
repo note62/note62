@@ -168,4 +168,45 @@ extension SyncService {
             }
         }
     }
+
+    /// Starts ``refreshProbeIfStale()`` unless it is going on already.
+    func refreshProbeInBackground() {
+        guard started, account.isEnabled, account.kind == .webDAV, !reprobing, let tested = account.testedAt,
+            clock().timeIntervalSince(tested) >= schedule.reprobeAfter.seconds
+        else { return }
+        reprobing = true
+        Task { [weak self] in
+            await self?.refreshProbeIfStale()
+            self?.reprobing = false
+        }
+    }
+
+    /// Measures the server of a WebDAV account again when the last test is old (``SyncSchedule/reprobeAfter``), so a
+    /// server that learned something since (the notifications of `note62d`, folder ETags that follow every change)
+    /// is used as it is now. The test does not touch the account otherwise; a failure (offline, a refused login)
+    /// keeps the profile that is stored and tries again at the next start or return to the foreground.
+    func refreshProbeIfStale() async {
+        guard let tested = account.testedAt else { return }
+        let current = generation
+        let before = account
+        guard let secret = try? await credentials.secret(for: vault.id),
+            let stored = try? await credentials.headerValues(for: vault.id),
+            let headers = try? Self.effectiveHeaders(of: before, typed: [:], stored: stored),
+            let fresh = try? await backend.probe(before, secret: secret, headers: headers),
+            fresh.isTested
+        else { return }
+        try? await exclusive {
+            // Another change of the account or a stop came meanwhile: what was measured may not belong to it.
+            guard started, generation == current, account.sameConnection(as: before), account.testedAt == tested
+            else { return }
+            await quiesce()
+            defer { resume() }
+            var updated = account
+            updated.webDAVProfile = fresh.webDAVProfile
+            updated.protection = fresh.protection
+            updated.testedAt = fresh.testedAt
+            try accounts.save(updated, vault: vault.id)
+            account = updated
+        }
+    }
 }

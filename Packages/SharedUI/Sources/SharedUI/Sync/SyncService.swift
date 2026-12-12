@@ -18,13 +18,18 @@ public struct SyncSchedule: Sendable, Equatable {
     /// The pause between a notification of the server ("something changed") and the run it starts: what the server
     /// changes in a burst is fetched by one run.
     public var notifyDelay: Duration
+    /// How old the result of the capability probe of a WebDAV account may get before it is measured again: a server
+    /// is upgraded (it learns the extensions of `note62d`, or a proxy in front of it changes) while the account
+    /// stays as it was tested.
+    public var reprobeAfter: Duration
 
     public init(
         debounce: Duration = .seconds(3), maxDebounce: Duration = .seconds(30), interval: Duration = .seconds(300),
         backoffBase: Duration = .seconds(30), backoffMax: Duration = .seconds(900),
-        notifyDelay: Duration = .milliseconds(500)
+        notifyDelay: Duration = .milliseconds(500), reprobeAfter: Duration = .seconds(7 * 24 * 3600)
     ) {
         self.notifyDelay = notifyDelay
+        self.reprobeAfter = reprobeAfter
         self.debounce = debounce
         self.maxDebounce = maxDebounce
         self.interval = interval
@@ -102,6 +107,8 @@ public final class SyncService {
     @ObservationIgnored private var engineAllowsMassDeletion = false
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var runTask: Task<Void, Never>?
+    /// The capability probe is being measured again (``refreshProbeIfStale()``).
+    @ObservationIgnored var reprobing = false
     /// Listens to the notifications of the server and starts a run when it says something changed.
     @ObservationIgnored var notifierTask: Task<Void, Never>?
     /// Changes the service was told about while a run was going on: another run follows it.
@@ -200,6 +207,7 @@ public final class SyncService {
         started = true
         if account.isEnabled { startRun() }
         startNotifier()
+        refreshProbeInBackground()
     }
 
     /// Stops everything: a run in progress is cancelled (it leaves the state consistent, the next one continues),
@@ -241,6 +249,7 @@ public final class SyncService {
 
     /// The app came back to the foreground: a run follows after the pause (unless one is going or backing off).
     public func appDidBecomeActive() {
+        refreshProbeInBackground()
         guard started, account.isEnabled, !isRunning, failure == nil else { return }
         arm(after: schedule.debounce)
     }

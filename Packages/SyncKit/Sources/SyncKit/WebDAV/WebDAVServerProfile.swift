@@ -103,7 +103,8 @@ extension WebDAVAdapter {
     public static func probe(
         baseURL: URL, credentials: any WebDAVCredentialProvider, transport: any WebDAVTransport = URLSessionTransport(),
         extraHeaders: [String: String] = [:],
-        sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
+        sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
+        now: @escaping @Sendable () -> Date = { Date() }
     ) async throws -> WebDAVServerProfile {
         let session = WebDAVSession(
             baseURL: baseURL, credentials: credentials, transport: transport, extraHeaders: extraHeaders)
@@ -120,7 +121,7 @@ extension WebDAVAdapter {
         let file = folder + "/probe.txt"
         try await session.ensureFolder(folder)
         do {
-            try await measure(session: session, folder: folder, file: file, sleep: sleep, into: &profile)
+            try await measure(session: session, folder: folder, file: file, sleep: sleep, now: now, into: &profile)
         } catch {
             _ = try? await session.send("DELETE", folder, collection: true)
             throw error
@@ -131,7 +132,7 @@ extension WebDAVAdapter {
 
     private static func measure(
         session: WebDAVSession, folder: String, file: String, sleep: @Sendable (TimeInterval) async -> Void,
-        into profile: inout WebDAVServerProfile
+        now: @Sendable () -> Date, into profile: inout WebDAVServerProfile
     ) async throws {
         func put(_ text: String, _ headers: [String: String] = [:]) async throws -> WebDAVResponse {
             try await session.send("PUT", file, headers: headers, body: Data(text.utf8))
@@ -164,7 +165,9 @@ extension WebDAVAdapter {
         }
         guard try await putDeep("1") else { throw SyncAdapterError.server("probe: PUT to a subfolder failed") }
         func folderTags() async throws -> (top: String?, sub: String?) {
-            (try await etag(folder, collection: true), try await etag(subfolder, collection: true))
+            async let top = etag(folder, collection: true)
+            async let sub = etag(subfolder, collection: true)
+            return (try await top, try await sub)
         }
         let settled = try await folderTags()
         let again = try await folderTags()
@@ -177,7 +180,7 @@ extension WebDAVAdapter {
         let folderAfter = try await etag(folder, collection: true)
         profile.folderETags = folderBefore != nil && folderAfter != nil && folderBefore != folderAfter
         if stable {
-            profile.folderETagsDeep = try await foldersFollowChanges(folderTags) { change in
+            profile.folderETagsDeep = try await foldersFollowChanges(folderTags, now: now) { change in
                 switch change {
                 case .rewrite: return try await putDeep("22")
                 case .create:
@@ -202,16 +205,22 @@ extension WebDAVAdapter {
     private enum DeepChange: CaseIterable { case rewrite, create, delete }
 
     /// Does the ETag of every folder on the way change when a file below it is rewritten, created and deleted?
+    /// The three changes have to follow one another within a second: an ETag made of a time in seconds would change
+    /// for them too when they are spread over more, and a server that shows that proves nothing. Too slow a
+    /// connection to tell is "not proven", which only costs the optimization.
     private static func foldersFollowChanges(
         _ tags: () async throws -> (top: String?, sub: String?),
+        now: () -> Date,
         _ apply: (DeepChange) async throws -> Bool
     ) async throws -> Bool {
+        let start = now()
+        var before = try await tags()
         for change in DeepChange.allCases {
-            let before = try await tags()
             guard try await apply(change) else { return false }
             let after = try await tags()
             guard let top = after.top, let sub = after.sub, top != before.top, sub != before.sub else { return false }
+            before = after
         }
-        return true
+        return now().timeIntervalSince(start) < 1
     }
 }

@@ -12,6 +12,7 @@ import Testing
         for name in [
             "Authorization", "authorization", "Host", "Content-Length", "Content-Type", "If-Match", "Depth",
             "Destination", "Transfer-Encoding", "Upgrade", "Sec-WebSocket-Key", "Proxy-Authorization", "Origin",
+            "If", "Timeout", "Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-HTTP-Method-Override",
         ] {
             #expect(throws: CustomHeaders.Problem.forbiddenName(name), "\(name)") {
                 try CustomHeaders.validate(name: name)

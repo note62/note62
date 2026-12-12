@@ -38,6 +38,17 @@ import Testing
         #expect(!profile.capabilities.contains(.folderVersions))
     }
 
+    @Test func changesSpreadOverMoreThanASecondProveNothing() async throws {
+        // An ETag made of a time in seconds would follow changes that are that far apart as well.
+        let ticks = LockedCounter()
+        let profile = try await WebDAVAdapter.probe(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil),
+            transport: FakeWebDAVServer(quirks: .init(folderETags: true)), sleep: { _ in },
+            now: { Date(timeIntervalSince1970: 1_000_000 + Double(ticks.next())) })
+        #expect(profile.folderETags)
+        #expect(!profile.folderETagsDeep)
+    }
+
     @Test func aServerWithoutFolderETagsIsNotTrusted() async throws {
         let profile = try await adapter(FakeWebDAVServer()).profile
         #expect(!profile.folderETags && !profile.folderETagsDeep)
@@ -173,5 +184,17 @@ import Testing
         _ = try await adapter.list(since: nil)
         #expect(server.depthOneRequests() - before == 6)
         #expect(await adapter.listingIssues().isEmpty == false)
+    }
+}
+
+/// Counts the reads of a clock in a test.
+private final class LockedCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func next() -> Int {
+        lock.withLock {
+            value += 1
+            return value
+        }
     }
 }

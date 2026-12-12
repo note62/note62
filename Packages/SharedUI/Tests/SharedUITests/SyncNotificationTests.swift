@@ -195,3 +195,37 @@ private struct Notified {
         setup.service.stop()
     }
 }
+
+@MainActor
+@Suite struct SyncReprobeTests {
+    private func rig(testedDaysAgo days: Double) async throws -> Rig {
+        let rig = try await Rig()
+        var account = try #require(rig.stores.load(vault: rig.vault.id))
+        account.testedAt = Date(timeIntervalSinceNow: -days * 86400)
+        try rig.stores.save(account, vault: rig.vault.id)
+        return rig
+    }
+
+    @Test func anOldTestIsMeasuredAgain() async throws {
+        let rig = try await rig(testedDaysAgo: 10)
+        let service = rig.service()
+        let before = try #require(service.account.testedAt)
+        service.start()
+        #expect(await eventually { service.account.testedAt.map { $0 > before.addingTimeInterval(86400) } == true })
+        #expect(service.account.isEnabled)
+        // The stored account has the new result as well.
+        #expect(try #require(rig.stores.load(vault: rig.vault.id)?.testedAt) > before.addingTimeInterval(86400))
+        #expect(await eventually { service.indicator == .synced })
+        service.stop()
+    }
+
+    @Test func aRecentTestIsLeftAlone() async throws {
+        let rig = try await rig(testedDaysAgo: 1)
+        let service = rig.service()
+        let before = try #require(service.account.testedAt)
+        service.start()
+        #expect(await eventually { service.indicator == .synced })
+        #expect(service.account.testedAt == before)
+        service.stop()
+    }
+}
