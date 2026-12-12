@@ -85,6 +85,9 @@ public struct CalendarFeed: Sendable, Equatable {
     public var eventMinutes = 15
     public var alarmMinutesBefore: Int?
     public var completedDays: Int?
+    /// The feed is read with `Authorization: Basic` (the secret is the password) at `/ical/<name>/tasks.ics`, so the
+    /// secret is not in the address; the other feeds carry it in the address.
+    public var basicAuth = false
 
     public init(name: String, secret: String) {
         self.name = name
@@ -175,6 +178,12 @@ public struct ServerConfiguration: Sendable, Equatable {
     public var auditMaxBytes = 5 * 1_048_576
     public var auditKeep = 5
     public var limits = WriteLimits()
+    /// The metrics endpoint and the protection of `/healthz` (`[monitoring]`).
+    public var monitoring = MonitoringConfiguration()
+    /// Limits of requests and of failed logins (`[rate_limit]`).
+    public var rateLimit = RateLimitConfiguration()
+    /// The file with the tokens `note62d tokens` manages (only their digests); nil when there is none.
+    public var tokenStore: String?
 
     public init(vaultPath: String) {
         vaults = [VaultConfiguration(name: Self.defaultVaultName, path: vaultPath)]
@@ -217,11 +226,16 @@ public struct ServerConfiguration: Sendable, Equatable {
         try reject(unknown: vault, allowed: ["path", "index_dir", "state_dir", "exclude", "allow_init"], in: "[vault]")
         try reject(
             unknown: server,
-            allowed: ["host", "port", "timezone", "allowed_origins", "trust_forwarded_headers", "public_path"],
+            allowed: [
+                "host", "port", "timezone", "allowed_origins", "trust_forwarded_headers", "public_path", "token_store",
+            ],
             in: "[server]")
         try reject(unknown: dav, allowed: ["enabled", "max_request_bytes"], in: "[dav]")
         try reject(
-            unknown: file, allowed: ["vault", "vaults", "server", "dav", "audit", "limits", "tokens", "ical"],
+            unknown: file,
+            allowed: [
+                "vault", "vaults", "server", "dav", "audit", "limits", "tokens", "ical", "monitoring", "rate_limit",
+            ],
             in: "the file")
 
         func env(_ name: String) -> String? {
@@ -260,27 +274,13 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
         let publicPath = try env("PUBLIC_PATH") ?? string("public_path", in: server, "[server]") ?? ""
         result.publicPath = try normalizedPublicPath(publicPath)
-        if let text = env("DAV") {
-            result.davEnabled = try boolean(text, "NOTE62D_DAV")
-        } else {
-            result.davEnabled = try bool("enabled", in: dav, "[dav]") ?? false
-        }
-        if let text = env("DAV_MAX_REQUEST_BYTES") {
-            guard let number = Int(text) else {
-                throw ConfigurationError("NOTE62D_DAV_MAX_REQUEST_BYTES must be a number.")
-            }
-            result.maxRequestBytes = number
-        } else if let number = try int("max_request_bytes", in: dav, "[dav]") {
-            result.maxRequestBytes = number
-        }
-        guard result.maxRequestBytes >= 1024 else {
-            throw ConfigurationError("max_request_bytes must be at least 1024.")
-        }
+        try applyDAV(section: dav, env: env, to: &result)
 
         try applyAudit(file: file, maxBytes: env("AUDIT_MAX_BYTES"), to: &result)
         try applyLimits(
             file: file, writesPerMinute: env("WRITES_PER_MINUTE"), historyBytes: env("HISTORY_MAX_BYTES"), to: &result)
 
+        try applyOperations(file: file, server: server, env: env, to: &result)
         result.tokens = try tokens(file["tokens"], environment: env("TOKENS"))
         result.feeds = try feeds(file["ical"], environment: env("ICAL_FEEDS"))
         try result.validateVaultReferences()
@@ -395,137 +395,6 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
     }
 
-    // MARK: Tokens and feeds
-
-    private static func tokens(_ value: TOMLValue?, environment: String?) throws -> [AccessToken] {
-        var result: [AccessToken] = []
-        for item in try tables(value, "[[tokens]]") {
-            try reject(unknown: item, allowed: ["name", "token", "permission", "vaults", "scopes"], in: "[[tokens]]")
-            guard let name = try string("name", in: item, "[[tokens]]"),
-                let secret = try string("token", in: item, "[[tokens]]")
-            else { throw ConfigurationError("Every [[tokens]] entry needs name and token.") }
-            let permission = try string("permission", in: item, "[[tokens]]") ?? "read"
-            let (level, mode) = try parsePermission(permission, name)
-            let granted = try scopes(try strings("scopes", in: item, "[[tokens]]"), name)
-            try rejectProposalsWithDAV(mode, granted, name)
-            result.append(
-                AccessToken(
-                    name: name, secret: secret, permission: level,
-                    vaults: try strings("vaults", in: item, "[[tokens]]"), scopes: granted, writeMode: mode))
-        }
-        for entry in try environment.map(list) ?? [] {
-            let parts = entry.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-            guard parts.count == 3, !parts[0].isEmpty else {
-                throw ConfigurationError("NOTE62D_TOKENS entries are name:read|write|propose:secret.")
-            }
-            // `name@vault1+vault2#mcp+dav`: the vaults and the scopes of the token (both optional).
-            let scopeSplit = parts[0].split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
-            let owner = scopeSplit[0].split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).map(
-                String.init)
-            let vaults =
-                owner.count == 2
-                ? owner[1].split(separator: "+", omittingEmptySubsequences: false).map(String.init) : nil
-            let listed =
-                scopeSplit.count == 2
-                ? scopeSplit[1].split(separator: "+", omittingEmptySubsequences: false).map(String.init) : nil
-            guard !owner[0].isEmpty, vaults?.contains("") != true, listed?.contains("") != true else {
-                throw ConfigurationError(
-                    "NOTE62D_TOKENS entries are name[@vault+vault][#scope+scope]:read|write:secret.")
-            }
-            let (level, mode) = try parsePermission(parts[1], owner[0])
-            let granted = try scopes(listed, owner[0])
-            try rejectProposalsWithDAV(mode, granted, owner[0])
-            result.append(
-                AccessToken(
-                    name: owner[0], secret: parts[2], permission: level, vaults: vaults, scopes: granted,
-                    writeMode: mode))
-        }
-        return result
-    }
-
-    private static func scopes(_ names: [String]?, _ token: String) throws -> Set<AccessToken.Scope> {
-        guard let names else { return [.mcp] }
-        guard !names.isEmpty else { throw ConfigurationError("Token '\(token)' has an empty scopes list.") }
-        var result = Set<AccessToken.Scope>()
-        for name in names {
-            guard let scope = AccessToken.Scope(rawValue: name) else {
-                throw ConfigurationError("Token '\(token)': unknown scope '\(name)' (use mcp or dav).")
-            }
-            result.insert(scope)
-        }
-        return result
-    }
-
-    private static func feeds(_ value: TOMLValue?, environment: String?) throws -> [CalendarFeed] {
-        var result: [CalendarFeed] = []
-        let section =
-            try value.map { value -> [String: TOMLValue] in
-                guard let table = value.tableValue else { throw ConfigurationError("[ical] must be a table.") }
-                return table
-            } ?? [:]
-        try reject(unknown: section, allowed: ["feeds"], in: "[ical]")
-        for item in try tables(section["feeds"], "[[ical.feeds]]") {
-            try reject(
-                unknown: item,
-                allowed: [
-                    "name", "token", "vault", "folder", "tag", "event_minutes", "alarm_minutes", "completed_days",
-                ],
-                in: "[[ical.feeds]]")
-            guard let name = try string("name", in: item, "[[ical.feeds]]"),
-                let secret = try string("token", in: item, "[[ical.feeds]]")
-            else { throw ConfigurationError("Every [[ical.feeds]] entry needs name and token.") }
-            var feed = CalendarFeed(name: name, secret: secret)
-            feed.vault = try string("vault", in: item, "[[ical.feeds]]")
-            feed.folder = try string("folder", in: item, "[[ical.feeds]]")
-            feed.tag = try string("tag", in: item, "[[ical.feeds]]")
-            if let minutes = try int("event_minutes", in: item, "[[ical.feeds]]") {
-                guard (1...1440).contains(minutes) else {
-                    throw ConfigurationError("Feed '\(name)': event_minutes must be 1 to 1440.")
-                }
-                feed.eventMinutes = minutes
-            }
-            feed.alarmMinutesBefore = try int("alarm_minutes", in: item, "[[ical.feeds]]")
-            feed.completedDays = try int("completed_days", in: item, "[[ical.feeds]]")
-            result.append(feed)
-        }
-        for entry in try environment.map(list) ?? [] {
-            let parts = entry.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-            guard parts.count == 2, !parts[0].isEmpty else {
-                throw ConfigurationError("NOTE62D_ICAL_FEEDS entries are name:secret.")
-            }
-            result.append(CalendarFeed(name: parts[0], secret: parts[1]))
-        }
-        return result
-    }
-
-    /// Names are unique, secrets are long enough, not a placeholder and not shared (a calendar URL must not be
-    /// an MCP token as well).
-    private func validateSecrets() throws {
-        var names = Set<String>()
-        var secrets = Set<String>()
-        func check(_ kind: String, _ name: String, _ secret: String) throws {
-            guard names.insert(kind + ":" + name).inserted else {
-                throw ConfigurationError("Two \(kind)s are named '\(name)'.")
-            }
-            guard secret.count >= Self.minimumTokenLength else {
-                throw ConfigurationError(
-                    "The \(kind) '\(name)' is too short: use at least \(Self.minimumTokenLength) characters "
-                        + "(for example the output of `openssl rand -hex 24`).")
-            }
-            guard !secret.lowercased().hasPrefix("change-me") else {
-                throw ConfigurationError("The \(kind) '\(name)' is still the placeholder from the example.")
-            }
-            guard !secret.contains(where: { $0 == "/" || $0.isWhitespace }) else {
-                throw ConfigurationError("The \(kind) '\(name)' must not contain '/' or spaces.")
-            }
-            guard secrets.insert(secret).inserted else {
-                throw ConfigurationError("The \(kind) '\(name)' has the same secret as another token or feed.")
-            }
-        }
-        for token in tokens { try check("token", token.name, token.secret) }
-        for feed in feeds { try check("feed", feed.name, feed.secret) }
-    }
-
     // MARK: Typed access
 
     static func section(_ key: String, in table: [String: TOMLValue]) throws -> [String: TOMLValue] {
@@ -534,7 +403,7 @@ public struct ServerConfiguration: Sendable, Equatable {
         return section
     }
 
-    private static func tables(_ value: TOMLValue?, _ place: String) throws -> [[String: TOMLValue]] {
+    static func tables(_ value: TOMLValue?, _ place: String) throws -> [[String: TOMLValue]] {
         guard let value else { return [] }
         guard let items = value.arrayValue else { throw ConfigurationError("\(place) must be a list of tables.") }
         return try items.map { item in
@@ -549,7 +418,7 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
     }
 
-    private static func string(_ key: String, in table: [String: TOMLValue], _ place: String) throws -> String? {
+    static func string(_ key: String, in table: [String: TOMLValue], _ place: String) throws -> String? {
         guard let value = table[key] else { return nil }
         guard let text = value.stringValue else { throw ConfigurationError("\(key) in \(place) must be a string.") }
         return text
@@ -561,13 +430,13 @@ public struct ServerConfiguration: Sendable, Equatable {
         return number
     }
 
-    private static func bool(_ key: String, in table: [String: TOMLValue], _ place: String) throws -> Bool? {
+    static func bool(_ key: String, in table: [String: TOMLValue], _ place: String) throws -> Bool? {
         guard let value = table[key] else { return nil }
         guard let flag = value.boolValue else { throw ConfigurationError("\(key) in \(place) must be true or false.") }
         return flag
     }
 
-    private static func strings(_ key: String, in table: [String: TOMLValue], _ place: String) throws -> [String]? {
+    static func strings(_ key: String, in table: [String: TOMLValue], _ place: String) throws -> [String]? {
         guard let value = table[key] else { return nil }
         guard let items = value.arrayValue, items.allSatisfy({ $0.stringValue != nil }) else {
             throw ConfigurationError("\(key) in \(place) must be a list of strings.")
@@ -575,7 +444,7 @@ public struct ServerConfiguration: Sendable, Equatable {
         return items.compactMap(\.stringValue)
     }
 
-    private static func boolean(_ text: String, _ name: String) throws -> Bool {
+    static func boolean(_ text: String, _ name: String) throws -> Bool {
         switch text.lowercased() {
         case "1", "true", "yes": return true
         case "0", "false", "no": return false
@@ -583,7 +452,7 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
     }
 
-    private static func list(_ text: String) throws -> [String] {
+    static func list(_ text: String) throws -> [String] {
         text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 }

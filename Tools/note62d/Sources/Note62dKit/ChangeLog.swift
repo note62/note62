@@ -24,6 +24,9 @@ actor ChangeLog {
     private let limit: Int
     private var changes: [Change] = []
     private var last = 0
+    /// False once the vault is no longer followed (indexing failed and the watcher stopped): later changes of the
+    /// files are not recorded, so no answer may claim to be complete.
+    private var monitoring = true
     private var listeners: [UUID: AsyncStream<String>.Continuation] = [:]
     /// The version (ETag) a path had right after our own write. The watcher reports that write too; a report that
     /// arrives within seconds and finds the path as we left it is the echo of our write, not a change of its own.
@@ -69,6 +72,13 @@ actor ChangeLog {
         for continuation in listeners.values { continuation.yield(current) }
     }
 
+    /// The vault is not followed any more (the watcher was stopped after a failure): every cursor, also one given
+    /// out later, gets `reset` from now on, so a client lists the vault instead of trusting a log with gaps.
+    func stopMonitoring() {
+        monitoring = false
+        invalidate()
+    }
+
     /// Records that `paths` changed (a folder path stands for everything below it).
     func record(_ paths: [String]) {
         guard !paths.isEmpty else { return }
@@ -84,7 +94,7 @@ actor ChangeLog {
     /// What changed since `cursor` (nil: since the beginning, which cannot be told: a reset).
     func changes(since cursor: String?) -> Answer {
         let now = self.cursor
-        guard let cursor, let (theirEpoch, number) = Self.parse(cursor), theirEpoch == epoch,
+        guard monitoring, let cursor, let (theirEpoch, number) = Self.parse(cursor), theirEpoch == epoch,
             number <= last, number >= (changes.first?.number ?? last + 1) - 1
         else { return Answer(cursor: now, paths: [], reset: true) }
         var seen = Set<String>()

@@ -275,6 +275,9 @@ public final class EditorSession {
         var found: [LinkSuggestion]
         switch context.stage {
         case .recurrence:
+            // A valid recurrence that is typed already (`every mon`) is not offered anything: Return must keep it
+            // (and break the line), not replace it with the first longer match (`month`).
+            guard !TokenCompletion.isCompleteRecurrence(context.query) else { return nil }
             found = TokenCompletion.recurrenceSuggestions(query: context.query)
         case .tag:
             found = tagIndex().suggestions(query: context.query)
@@ -371,6 +374,8 @@ public final class EditorSession {
         cancelTimers()
         flushAfterSave = false
         baseline = saved
+        // A write that is still out is older than this one: its result must not become the baseline again.
+        overtakeWrite()
         setDirty(false)
     }
 

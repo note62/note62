@@ -1,5 +1,6 @@
 import Foundation
 import MarkdownKit
+import TasksKit
 import Testing
 
 @testable import EditorKit
@@ -241,6 +242,18 @@ private func style(of piece: String, in text: String) -> TextStyle? {
         #expect(DateChip.urgency(of: yesterday, now: now, calendar: calendar) == .overdue)
         #expect(DateChip.urgency(of: today, now: now, calendar: calendar) == .today)
         #expect(DateChip.urgency(of: tomorrow, now: now, calendar: calendar) == .later)
+    }
+
+    @Test func aTimeInTheSkippedHourIsClassifiedAsWritten() throws {
+        // 2026-03-29 02:30 does not exist in Prague (02:00 jumps to 03:00): at 03:15 the written time is past.
+        var prague = Calendar(identifier: .gregorian)
+        prague.timeZone = try #require(TimeZone(identifier: "Europe/Prague"))
+        let now = try #require(
+            prague.date(from: DateComponents(year: 2026, month: 3, day: 29, hour: 3, minute: 15)))
+        #expect(DateChip.urgency(ofText: "@2026-03-29 02:30", now: now, calendar: prague) == .overdue)
+        #expect(DateChip.urgency(ofText: "@2026-03-29 03:30", now: now, calendar: prague) == .today)
+        #expect(DateChip.due(ofText: "@2026-03-29 02:30")?.time == TaskTime(hour: 2, minute: 30))
+        #expect(DateChip.due(ofText: "@2026-12-11 25:00") == nil)
     }
 
     @Test func aTimeThatHasComeIsOverdueToday() throws {

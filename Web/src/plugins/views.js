@@ -88,6 +88,13 @@ function renderTable(data, link, label) {
   return html + `</table>`;
 }
 
+/** The chip of a due date `YYYY-MM-DD[THH:MM[:SS]]`: the page reads `data-date` and `data-time` to word it and to mark it overdue. */
+function dueChip(due) {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/.exec(String(due));
+  const attrs = m ? ` data-date="${m[1]}"${m[2] ? ` data-time="${m[2]}"` : ""}` : "";
+  return `<span class="chip chip-date"${attrs}>${esc(due)}</span>`;
+}
+
 function renderKanban(data, link, label, labels) {
   const lanes = arr(data.lanes);
   if (!lanes.length) return `<p class="view-empty">${label("view.empty", "No notes match")}</p>`;
@@ -102,7 +109,7 @@ function renderKanban(data, link, label, labels) {
       if (state) html += `<span class="task-circle" data-state="${state}" aria-label="${esc(own(labels, "task." + state) || state)}"></span>`;
       html += link(card.note, card.title, " view-card-title");
       const chips = [];
-      if (card.due) chips.push(`<span class="chip chip-date">${esc(card.due)}</span>`);
+      if (card.due) chips.push(dueChip(card.due));
       if (Number.isInteger(card.priority) && card.priority >= 1 && card.priority <= 3) {
         chips.push(`<span class="chip chip-priority p${card.priority}">${"!".repeat(card.priority)}</span>`);
       }

@@ -10,13 +10,17 @@ import Foundation
 public enum VaultPath {
     /// NFC form of a path, used as the canonical key for comparisons.
     public static func normalized(_ path: String) -> String {
-        path.precomposedStringWithCanonicalMapping
+        // ASCII is already in NFC; skipping Foundation's mapping is the common (and much cheaper) case.
+        if path.utf8.allSatisfy({ $0 < 0x80 }) { return path }
+        return path.precomposedStringWithCanonicalMapping
     }
 
     /// Case-folded NFC form, for names that must match regardless of letter case (reserved folders, built-in
     /// ignored names). Case-insensitive volumes (default APFS, HFS+, FAT) treat `.NOTE62` and `.note62` as
     /// one folder, so reserved names are compared this way on every platform.
     public static func folded(_ name: String) -> String {
+        // ASCII contains none of the ignored code points, and its case folding is plain lower casing.
+        if name.utf8.allSatisfy({ $0 < 0x80 }) { return name.lowercased() }
         var scalars = String.UnicodeScalarView()
         for scalar in normalized(name).unicodeScalars where !ignoredByFileSystems.contains(scalar.value) {
             scalars.append(scalar)

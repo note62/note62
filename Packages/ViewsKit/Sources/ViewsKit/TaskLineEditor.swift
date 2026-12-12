@@ -176,10 +176,14 @@ enum TaskLineEditor {
         }
     }
 
-    /// Removes the first `#name` that stands alone (a word of its own) together with the space before it.
+    /// Removes the first `#name` that is a tag of the task (a word of its own that TasksKit reads as a tag, so not
+    /// one in inline code, a link or a comment) together with the space before it.
     private static func removeTag(_ name: String, from source: String, path: String, line: Int) throws -> String {
         let scalars = Array(source.unicodeScalars)
         let wanted = name.precomposedStringWithCanonicalMapping
+        let tagsBefore = TaskItem.parse(line: source)?.tags ?? []
+        var expected = tagsBefore
+        if let first = expected.firstIndex(of: wanted) { expected.remove(at: first) }
         var index = 0
         while index < scalars.count {
             // TasksKit reads tags in NFC, so the name is compared with the source span in NFC, but the span of
@@ -197,7 +201,9 @@ enum TaskLineEditor {
                 while start > 0, scalars[start - 1].properties.isWhitespace { start -= 1 }
                 var result = scalars
                 result.removeSubrange(start..<end)
-                return String(String.UnicodeScalarView(result))
+                let candidate = String(String.UnicodeScalarView(result))
+                // Only the span that the scanner reads as a tag: taking it out leaves one tag less.
+                if TaskItem.parse(line: candidate)?.tags == expected { return candidate }
             }
             index = end
         }

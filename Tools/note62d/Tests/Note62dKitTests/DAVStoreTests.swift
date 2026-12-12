@@ -323,6 +323,21 @@ struct DAVStoreRoundThreeTests {
         #expect(!created && names(root) == ["b.md"] && text(root, "b.md") == "same")
     }
 
+    @Test func aMoveChecksTheConditionOnTheSource() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, "a.md", "x")
+        let store = DAVStore(root: root)
+        let entry = try await store.lookup("a.md")
+        let etag = try #require(entry?.etag)
+        await #expect(throws: DAVStore.Failure.preconditionFailed) {
+            _ = try await store.move(from: "a.md", to: "b.md", overwrite: true, condition: .matches(["\"stale\""]))
+        }
+        #expect(names(root) == ["a.md"])
+        _ = try await store.move(from: "a.md", to: "b.md", overwrite: true, condition: .matches([etag]))
+        #expect(names(root) == ["b.md"])
+    }
+
     @Test func aRenameThatOnlyChangesTheSpellingIsStillARename() async throws {
         let root = try folder()
         defer { try? FileManager.default.removeItem(at: root) }
