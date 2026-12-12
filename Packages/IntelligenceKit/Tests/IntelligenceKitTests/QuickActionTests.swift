@@ -16,6 +16,10 @@ final class FakeOnDeviceModel: OnDeviceModel, @unchecked Sendable {
     var failure: (any Error)?
     /// The stream never yields or finishes (until the consumer stops listening).
     var hangs = false
+    /// What guided generation returns; `nil` is a model without it.
+    var tasks: [GeneratedTask]?
+    var guidedFailure: (any Error)?
+    private var guidedCount = 0
 
     init(
         availability: OnDeviceAvailability = .available, answer: String = "", maxInputCharacters: Int = 4000,
@@ -30,6 +34,17 @@ final class FakeOnDeviceModel: OnDeviceModel, @unchecked Sendable {
     var requests: [(instructions: String, prompt: String)] { lock.withLock { recorded } }
 
     func supports(locale: Locale) -> Bool { supportsLocale }
+
+    var guidedCalls: Int { lock.withLock { guidedCount } }
+
+    func generateTasks(instructions: String, prompt: String) async throws -> [GeneratedTask]? {
+        lock.withLock {
+            guidedCount += 1
+            recorded.append((instructions, prompt))
+        }
+        if let guidedFailure { throw guidedFailure }
+        return tasks
+    }
 
     func respond(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
         lock.withLock { recorded.append((instructions, prompt)) }

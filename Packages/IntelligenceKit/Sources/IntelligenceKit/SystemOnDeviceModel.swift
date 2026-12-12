@@ -61,7 +61,7 @@ struct FoundationOnDeviceModel: OnDeviceModel {
 
     /// The cases of `GenerationError` are deprecated on the newest SDK (replaced by `LanguageModelError`), so the
     /// error is told by its name, which both generations share.
-    private static func map(_ error: any Error) -> OnDeviceError {
+    static func map(_ error: any Error) -> OnDeviceError {
         let name = String(describing: error)
         if name.hasPrefix("exceededContextWindowSize") || name.hasPrefix("contextSizeExceeded") {
             return .contextTooLarge
