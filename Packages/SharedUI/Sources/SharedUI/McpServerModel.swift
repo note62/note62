@@ -57,6 +57,8 @@ public final class McpServerModel {
         var session: ObjectIdentifier
         var index: ObjectIdentifier
         var excluded: [String]
+        /// The embedding model arrives after the index (it is loaded in the background).
+        var hasEmbedder: Bool
     }
 
     private struct WeakSession {
@@ -92,6 +94,24 @@ public final class McpServerModel {
             Task { @MainActor in
                 self?.applyVault()
                 self?.observeExcludedFolders()
+            }
+        }
+    }
+
+    /// The session of the embedder that is being followed (one observation at a time).
+    @ObservationIgnored private var observedEmbedder: ObjectIdentifier?
+
+    /// `search_notes` in the `semantic` mode needs the embedding model, which a session loads some time after its
+    /// index is open: the server gets the vault again when it is there.
+    private func observeEmbedder(of session: VaultSession) {
+        guard observedEmbedder != ObjectIdentifier(session), session.embedder == nil else { return }
+        observedEmbedder = ObjectIdentifier(session)
+        withObservationTracking {
+            _ = session.embedder
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.observedEmbedder = nil
+                self?.applyVault()
             }
         }
     }
@@ -207,11 +227,15 @@ public final class McpServerModel {
         guard let server else { return }
         if let session = attached?.session.value, let index = session.index {
             let excluded = excludedFolders(session)
+            observeEmbedder(of: session)
             let now = AppliedVault(
-                session: ObjectIdentifier(session), index: ObjectIdentifier(index), excluded: excluded)
+                session: ObjectIdentifier(session), index: ObjectIdentifier(index), excluded: excluded,
+                hasEmbedder: session.embedder != nil)
             guard now != applied else { return }
             applied = now
-            server.setVault(NoteToolsConfiguration(vault: session.vault, index: index, excludedFolders: excluded))
+            var configuration = NoteToolsConfiguration(vault: session.vault, index: index, excludedFolders: excluded)
+            configuration.embedder = session.embedder
+            server.setVault(configuration)
             servedVaultName = session.vault.name
         } else {
             guard applied != nil || servedVaultName != nil else { return }

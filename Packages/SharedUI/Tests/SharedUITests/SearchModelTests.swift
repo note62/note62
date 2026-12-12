@@ -1,4 +1,5 @@
 import Foundation
+import IndexKit
 import Testing
 import VaultKit
 
@@ -121,6 +122,52 @@ import VaultKit
         #expect(model.phase == .noResults)
     }
 
+    @Test func theMeaningFindsNotesWithoutTheWordsAndTheLineIsKept() async throws {
+        let folder = try TempFolder()
+        try folder.write("Bike.md", "# Bike\n\nIntro line.\n\n## Service\n\nReplace the chain and the brakes.\n")
+        try folder.write("Garden.md", "# Garden\n\nWater the tomatoes in the morning.\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let index = try #require(session.index)
+        let embedder = SearchTopicEmbedder()
+        try await IndexEnricher(vault: session.vault, index: index, embedder: embedder, extractor: nil).run()
+        // "bicycle" is in no note.
+        let words = try await VaultSearchModel.find(SearchQuery("bicycle repair"), index, limit: 5)
+        #expect(words.isEmpty)
+        let meaning = try await VaultSearchModel.find(
+            SearchQuery("bicycle repair"), index, limit: 5, embedder: embedder)
+        #expect(meaning.first?.path == "Bike.md")
+        #expect(meaning.first?.line == 6)
+        #expect(meaning.first?.highlights.isEmpty == true)
+        let exact = try await VaultSearchModel.find(
+            SearchQuery("bicycle repair"), index, limit: 5, embedder: embedder, mode: .exact)
+        #expect(exact.isEmpty)
+        // The filters of the query still apply to the notes found by their meaning.
+        let filtered = try await VaultSearchModel.find(
+            SearchQuery("bicycle repair path:Garden"), index, limit: 5, embedder: embedder)
+        #expect(filtered.allSatisfy { $0.path == "Garden.md" })
+    }
+
+    @Test func theRankingSwitchSearchesAgain() async throws {
+        let folder = try TempFolder()
+        try folder.write("Bike.md", "# Bike\n\nReplace the chain.\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = VaultSearchModel(session: session, debounce: .zero)
+        await search(model, "chain")
+        #expect(model.results.map(\.path) == ["Bike.md"])
+        // Without a model on the device the semantic mode says so instead of showing nothing.
+        model.ranking = .semantic
+        await model.settle()
+        guard case .failed = model.phase else {
+            Issue.record("expected a failure, got \(model.phase)")
+            return
+        }
+        model.ranking = .exact
+        await model.settle()
+        #expect(model.results.map(\.path) == ["Bike.md"])
+    }
+
     @Test func filtersApplyToMatchesBeyondTheFirstBatch() async throws {
         let folder = try TempFolder()
         for number in 1...9 { try folder.write("Other/N\(number).md", "---\ntags: [other]\n---\ncommon word\n") }
@@ -198,5 +245,28 @@ import VaultKit
         let buffer = RecordingBuffer()
         note.editor.attach(buffer)
         #expect(buffer.revealed.map(\.location) == [8])
+    }
+}
+
+/// Words of one topic add to one component (by prefix), the others to components of their own.
+struct SearchTopicEmbedder: TextEmbedder {
+    let modelID = "search-topics.1"
+    let dimension = 16
+    private static let topics = [
+        ["bicycl", "bike", "chain", "brake", "repair", "replace"], ["garden", "tomato", "water"],
+    ]
+
+    func embed(_ text: String) throws -> [Float] {
+        var vector = [Float](repeating: 0, count: dimension)
+        for word in text.lowercased().split(whereSeparator: { !$0.isLetter }) {
+            if let topic = Self.topics.firstIndex(where: { $0.contains { word.hasPrefix($0) } }) {
+                vector[topic] += 1
+            } else {
+                vector[2 + word.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 1_000_003 } % 14] += 0.3
+            }
+        }
+        let length = vector.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        guard length > 0 else { throw EmbeddingError("no words") }
+        return vector.map { $0 / length }
     }
 }

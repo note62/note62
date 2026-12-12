@@ -6,13 +6,11 @@ extension IndexWriter {
     /// editing one paragraph embeds that paragraph again and not the whole note.
     static func replaceChunks(_ chunks: [NoteChunk], noteID: Int64, db: Database) throws {
         var kept: [String: [Data]] = [:]
-        for row in try Row.fetchAll(
-            db,
-            sql: """
-                SELECT c.text_hash, v.vector FROM chunks c JOIN chunk_vectors v ON v.chunk_id = c.id
-                WHERE c.note_id = ? ORDER BY c.ordinal
-                """, arguments: [noteID])
-        {
+        let sql = """
+            SELECT c.text_hash, v.vector FROM chunks c JOIN chunk_vectors v ON v.chunk_id = c.id
+            WHERE c.note_id = ? ORDER BY c.ordinal
+            """
+        for row in try Row.fetchAll(db, sql: sql, arguments: [noteID]) {
             kept[row["text_hash"], default: []].append(row["vector"])
         }
         try db.run("DELETE FROM chunks WHERE note_id = ?", [noteID])
@@ -31,7 +29,9 @@ extension IndexWriter {
 
     /// Forgets the text found in an attachment (the file changed or is gone).
     static func removeAttachmentText(pathKey: String, db: Database) throws {
-        guard let id = try Int64.fetchOne(db, sql: "SELECT id FROM attachment_text WHERE path_key = ?", arguments: [pathKey])
+        guard
+            let id = try Int64.fetchOne(
+                db, sql: "SELECT id FROM attachment_text WHERE path_key = ?", arguments: [pathKey])
         else { return }
         try db.run("DELETE FROM attachment_fts WHERE rowid = ?", [id])
         try db.run("DELETE FROM attachment_text WHERE id = ?", [id])
@@ -39,16 +39,16 @@ extension IndexWriter {
 
     /// Stores the text of an attachment (an empty text says the file was looked at and has none).
     static func storeAttachmentText(
-        pathKey: String, mtime: Double, size: Int, source: String, text: String, db: Database
+        pathKey: String, version: (mtime: Double, size: Int), found: ExtractedText, db: Database
     ) throws {
         try removeAttachmentText(pathKey: pathKey, db: db)
         try db.run(
             "INSERT INTO attachment_text(path_key, mtime, size, source, text) VALUES (?,?,?,?,?)",
-            [pathKey, mtime, size, source, text])
-        if !text.isEmpty {
+            [pathKey, version.mtime, version.size, found.source, found.text])
+        if !found.text.isEmpty {
             try db.run(
                 "INSERT INTO attachment_fts(rowid, text) VALUES (?,?)",
-                [db.lastInsertedRowID, text.precomposedStringWithCanonicalMapping])
+                [db.lastInsertedRowID, found.text.precomposedStringWithCanonicalMapping])
         }
     }
 }

@@ -39,7 +39,9 @@ struct FakeExtractor: AttachmentTextExtractor {
     }
 
     @Test func textOfImagesAndPDFsIsFoundWithTheNotesThatUseThem() async throws {
-        let report = try await enricher(["scan.png": "Faktura číslo 4711 splatná v lednu", "doklad.pdf": "Záruční list kola"]).run()
+        let report = try await enricher([
+            "scan.png": "Faktura číslo 4711 splatná v lednu", "doklad.pdf": "Záruční list kola",
+        ]).run()
         #expect(report.attachmentsRead == 2)  // the audio file is not read
         let hits = try await index.searchAttachments("faktura 4711")
         let hit = try #require(hits.first)

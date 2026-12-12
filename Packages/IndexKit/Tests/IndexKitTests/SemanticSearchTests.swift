@@ -23,7 +23,8 @@ import VaultKit
     private func enricher(_ embedder: (any TextEmbedder)?, batch: Int = 32) -> IndexEnricher {
         var configuration = IndexEnricher.Configuration()
         configuration.embeddingBatchSize = batch
-        return IndexEnricher(vault: env.vault, index: index, embedder: embedder, extractor: nil, configuration: configuration)
+        return IndexEnricher(
+            vault: env.vault, index: index, embedder: embedder, extractor: nil, configuration: configuration)
     }
 
     // MARK: Embedding
@@ -47,7 +48,8 @@ import VaultKit
         try await enricher(embedder).run()
         let before = embedder.callCount
         var text = try String(contentsOfFile: env.path("Projects/Kolo/Servis kola.md"), encoding: .utf8)
-        text = text.replacingOccurrences(of: "Rám i vidlice mají pětiletou záruku", with: "Rám i vidlice mají desetiletou záruku")
+        text = text.replacingOccurrences(
+            of: "Rám i vidlice mají pětiletou záruku", with: "Rám i vidlice mají desetiletou záruku")
         try env.write("Projects/Kolo/Servis kola.md", text)
         try await indexer.apply([.changed("Projects/Kolo/Servis kola.md")])
         let pending = try await index.embeddingStatus()
@@ -120,7 +122,8 @@ import VaultKit
 
     @Test func theFolderLimitsTheSemanticSearch() async throws {
         try await enricher(embedder).run()
-        let hits = try await index.semanticSearch("oprava kola", embedder: embedder, limit: 50, folder: "Projects/Zahrada")
+        let hits = try await index.semanticSearch(
+            "oprava kola", embedder: embedder, limit: 50, folder: "Projects/Zahrada")
         #expect(!hits.isEmpty)
         #expect(hits.allSatisfy { $0.note.path.hasPrefix("Projects/Zahrada/") })
     }
@@ -188,7 +191,10 @@ import VaultKit
         try env.write("Secret.md", "# Plán\n\nOprava kola, \(secret).\n")
         try await indexer.apply([.changed("Secret.md")])
         try await enricher(embedder).run()
-        #expect(try await index.semanticSearch("oprava kola", embedder: embedder, limit: 100).contains { $0.note.path == "Secret.md" })
+        #expect(
+            try await index.semanticSearch("oprava kola", embedder: embedder, limit: 100).contains {
+                $0.note.path == "Secret.md"
+            })
         let withSecret = try await index.scalar("SELECT count(*) FROM chunk_vectors")
 
         // Locking turns the file into `Secret.md.n62lock`: the note is gone from the index, the lock file is not a note.
@@ -196,10 +202,15 @@ import VaultKit
         try env.write("Secret.md.n62lock", "N62LOCK 1\n{}\nAAAA\n")
         try await indexer.apply([.changed("Secret.md"), .changed("Secret.md.n62lock")])
         #expect(try await index.note(atPath: "Secret.md") == nil)
-        #expect(try await index.semanticSearch("oprava kola", embedder: embedder, limit: 100).allSatisfy { $0.note.path != "Secret.md" })
+        #expect(
+            try await index.semanticSearch("oprava kola", embedder: embedder, limit: 100).allSatisfy {
+                $0.note.path != "Secret.md"
+            })
         #expect(try await index.scalar("SELECT count(*) FROM chunk_vectors") < withSecret)
         #expect(try await index.scalar("SELECT count(*) FROM chunks WHERE text LIKE '%\(secret)%'") == 0)
-        #expect(try await index.scalar("SELECT count(*) FROM chunks c LEFT JOIN notes n ON n.id = c.note_id WHERE n.id IS NULL") == 0)
+        #expect(
+            try await index.scalar(
+                "SELECT count(*) FROM chunks c LEFT JOIN notes n ON n.id = c.note_id WHERE n.id IS NULL") == 0)
         try await index.scrub()
         for name in try FileManager.default.contentsOfDirectory(atPath: env.indexDirectory.path) {
             let data = try Data(contentsOf: env.indexDirectory.appendingPathComponent(name))
@@ -214,7 +225,10 @@ import VaultKit
         try await enricher(embedder).run()
         try env.remove("Projects/Zahrada/Plan.md")
         try await indexer.sync()
-        #expect(try await index.semanticSearch("zalévat rajčata", embedder: embedder, limit: 50).allSatisfy { $0.note.path != "Projects/Zahrada/Plan.md" })
+        #expect(
+            try await index.semanticSearch("zalévat rajčata", embedder: embedder, limit: 50).allSatisfy {
+                $0.note.path != "Projects/Zahrada/Plan.md"
+            })
         try await index.erase()
         let status = try await index.embeddingStatus()
         #expect(status.chunks == 0 && status.embedded == 0)

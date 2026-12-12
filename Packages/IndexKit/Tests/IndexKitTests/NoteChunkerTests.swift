@@ -9,7 +9,8 @@ import Testing
     }
 
     @Test func aNewChunkStartsAtEveryHeading() {
-        let result = chunks("# Plan\n\nUvod plan.\n\n## Fáze\n\nPrvní fáze.\n\n### Detail\n\nDetail fáze.\n\n## Konec\n\nHotovo.\n")
+        let result = chunks(
+            "# Plan\n\nUvod plan.\n\n## Fáze\n\nPrvní fáze.\n\n### Detail\n\nDetail fáze.\n\n## Konec\n\nHotovo.\n")
         #expect(result.map(\.heading) == ["Plan", "Plan › Fáze", "Plan › Fáze › Detail", "Plan › Konec"])
         #expect(result.map(\.text) == ["Uvod plan.", "První fáze.", "Detail fáze.", "Hotovo."])
         #expect(result.map(\.ordinal) == [0, 1, 2, 3])
@@ -25,7 +26,9 @@ import Testing
     }
 
     @Test func markdownSyntaxIsDropped() {
-        let result = chunks("- [ ] Koupit **řetěz** ve [[Servis kola|servisu]] a [obchodě](https://example.com) ![[foto.png]] %%skryté%%\n")
+        let result = chunks(
+            "- [ ] Koupit **řetěz** ve [[Servis kola|servisu]] a [obchodě](https://example.com) ![[foto.png]] %%skryté%%\n"
+        )
         #expect(result.first?.text == "Koupit řetěz ve servisu a obchodě")
     }
 

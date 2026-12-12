@@ -1,7 +1,7 @@
 import Foundation
 
 #if canImport(Accelerate)
-    import Accelerate
+import Accelerate
 #endif
 
 /// Turns text into a vector whose distance says how close the meanings are (docs/17, "Sémantické hledání").
@@ -71,13 +71,13 @@ struct VectorScorer {
         guard count > 0, bytes.count == count * 4, let base = bytes.baseAddress else { return 0 }
         scratch.withUnsafeMutableBytes { $0.copyMemory(from: UnsafeRawBufferPointer(start: base, count: count * 4)) }
         #if canImport(Accelerate)
-            var result: Float = 0
-            vDSP_dotpr(query, 1, scratch, 1, &result, vDSP_Length(count))
-            return result
+        var result: Float = 0
+        vDSP_dotpr(query, 1, scratch, 1, &result, vDSP_Length(count))
+        return result
         #else
-            var result: Float = 0
-            for index in 0..<count { result += query[index] * scratch[index] }
-            return result
+        var result: Float = 0
+        for index in 0..<count { result += query[index] * scratch[index] }
+        return result
         #endif
     }
 }

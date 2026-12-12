@@ -35,7 +35,7 @@ final class Env: @unchecked Sendable {
     /// - Parameter prepare: runs on the copy before the vault is opened and indexed.
     init(
         excluded: [String] = [], ignore: IgnoreRules? = nil, limits: MCPLimits = MCPLimits(),
-        prepare: (URL) throws -> Void = { _ in }
+        embedder: (any TextEmbedder)? = nil, prepare: (URL) throws -> Void = { _ in }
     ) async throws {
         base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
             .appendingPathComponent("mcpkit-\(UUID().uuidString)", isDirectory: true)
@@ -46,7 +46,11 @@ final class Env: @unchecked Sendable {
         vault = try Vault.open(at: root, ignore: ignore)
         index = try VaultIndex.open(vault: vault, directory: base.appendingPathComponent("index", isDirectory: true))
         _ = try await VaultIndexer(vault: vault, index: index).sync()
+        if let embedder {
+            _ = try await IndexEnricher(vault: vault, index: index, embedder: embedder, extractor: nil).run()
+        }
         configuration = NoteToolsConfiguration(vault: vault, index: index, excludedFolders: excluded)
+        configuration.embedder = embedder
         server = MCPServer(
             info: MCPServerInfo(name: "test", version: "0"), tools: readOnlyNoteTools(configuration), limits: limits)
     }
@@ -105,3 +109,26 @@ func stubServer(
 func line(_ object: JSONValue) -> Data { object.serialized() }
 
 func parse(_ data: Data?) -> JSONValue? { data.flatMap { JSONValue.parse($0) } }
+
+/// A tiny embedder for the tests: words of one topic (by prefix) add to the same component, other words to
+/// components of their own.
+struct TopicEmbedder: TextEmbedder {
+    let modelID = "topics.1"
+    let dimension = 16
+    private static let topics = [["kol", "bicykl", "retez", "brzd", "servis", "oprav"], ["zahrad", "rajc", "zaliv"]]
+
+    func embed(_ text: String) throws -> [Float] {
+        var vector = [Float](repeating: 0, count: dimension)
+        let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        for word in folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
+            if let topic = Self.topics.firstIndex(where: { $0.contains { word.hasPrefix($0) } }) {
+                vector[topic] += 1
+            } else {
+                vector[2 + word.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 1_000_003 } % 14] += 0.3
+            }
+        }
+        let length = vector.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        guard length > 0 else { throw EmbeddingError("no words") }
+        return vector.map { $0 / length }
+    }
+}

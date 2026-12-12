@@ -7,7 +7,7 @@ import VaultKit
 ///
 /// | Tool | Does |
 /// | --- | --- |
-/// | `search_notes` | full text search over the index |
+/// | `search_notes` | full text search over the index, or the meaning of the notes (`semantic`) |
 /// | `read_note` | the text of a note, whole or a range of lines or a section |
 /// | `list_notes` | a folder, or notes filtered by tag or frontmatter |
 /// | `get_backlinks` | notes that link to a note |
@@ -27,20 +27,29 @@ public func readOnlyNoteTools(_ configuration: NoteToolsConfiguration) -> [MCPTo
 
 // MARK: - search_notes
 
+private let modeDescription =
+    "'fulltext' (default) needs the words in the note; 'semantic' ranks by meaning as well. "
+    + "Semantic search is not available on every host: the call fails with a message when it is not."
+
 private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: NoteAccess) -> MCPTool {
     MCPTool(
         name: "search_notes", title: "Search notes",
         description:
-            "Full text search over the titles and bodies of the notes. Case and diacritics do not matter "
-            + "(\"ukol\" finds \"Úkol\"); all words must be in the note, \"quoted words\" are a phrase. "
-            + "Returns path, title and a snippet with the match in **bold**. Locked notes are never searched.",
+            "Search the notes. Mode 'fulltext' (the default): full text over the titles and bodies; case and "
+            + "diacritics do not matter (\"ukol\" finds \"Úkol\"), all words must be in the note, \"quoted "
+            + "words\" are a phrase. Mode 'semantic': finds notes by meaning, so the words of the query need not "
+            + "be in the note (\"co jsem psal o opravě kola\" finds a note about a bicycle service); it also "
+            + "uses the full text and the text recognized in images and PDFs the notes use, and works with the "
+            + "notes that are indexed so far. Returns path, title and a snippet (with the match in **bold** "
+            + "where the words matched); for a semantic match also the 1-based line the part starts on, and the "
+            + "attachment when the text of an image or PDF matched. Locked notes are never searched.",
         inputSchema: objectSchema(
             [
                 "query": ["type": "string", "description": "Words to look for.", "minLength": 1, "maxLength": 500],
                 "folder": ["type": "string", "description": "Only notes in this folder (vault-relative) and below."],
                 "mode": [
-                    "type": "string", "enum": ["fulltext"],
-                    "description": "Search mode. Only 'fulltext' exists so far (semantic search comes later).",
+                    "type": "string", "enum": ["fulltext", "semantic"],
+                    "description": .string(modeDescription),
                 ],
                 "limit": Paging.limitProperty(configuration),
                 "cursor": Paging.cursorProperty,
@@ -49,47 +58,77 @@ private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: 
         try arguments.requireOnly(["query", "folder", "mode", "limit", "cursor"])
         let query = try arguments.requiredString("query").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty, query.count <= 500 else { throw ToolError("The query must have 1 to 500 characters.") }
-        if let mode = try arguments.string("mode"), mode != "fulltext" {
-            throw ToolError("Search mode '\(mode)' is not available. Only 'fulltext' is supported.")
+        let semantic: Bool
+        switch try arguments.string("mode") {
+        case nil, "fulltext": semantic = false
+        case "semantic": semantic = true
+        case let mode?:
+            throw ToolError("Search mode '\(mode)' is not available. Use 'fulltext' or 'semantic'.")
+        }
+        if semantic && configuration.embedder == nil {
+            throw ToolError(
+                "Semantic search is not available on this server: it has no embedding model. Use mode 'fulltext'.")
         }
         let folder = try access.folder(try arguments.string("folder"))
         let paging = try Paging(arguments, configuration: configuration)
         if !folder.isEmpty && access.isHidden(folder, isDirectory: true) { return pageResult([], next: nil) }
 
-        // Hidden notes are removed after the query, so read the ranked hits in batches until the page (and one
-        // more hit, which tells whether a next page exists) is full or the hits are used up. There is no ceiling:
-        // the cursor stays valid however deep the page lies.
-        let batch = 200
-        var skipped = 0
-        var page: [SearchHit] = []
-        var hasMore = false
-        var position = 0
-        scan: while true {
+        // Hidden notes are removed after the query, so read the ranked hits in growing batches until the page (and
+        // one more hit, which tells whether a next page exists) is full or the hits are used up. There is no
+        // ceiling: the cursor stays valid however deep the page lies.
+        var found: [FoundNote] = []
+        var depth = 200
+        while true {
             try Task.checkCancellation()
-            let hits = try await configuration.index.search(
-                query, limit: batch, offset: position, folder: folder.isEmpty ? nil : folder)
-            for hit in hits where access.canReveal(hit.note.path) {
-                if skipped < paging.offset {
-                    skipped += 1
-                } else if page.count < paging.limit {
-                    page.append(hit)
-                } else {
-                    hasMore = true
-                    break scan
-                }
+            let hits: [FoundNote]
+            if semantic {
+                hits = try await configuration.index.hybridSearch(
+                    query, embedder: configuration.embedder, mode: .hybrid, limit: depth,
+                    folder: folder.isEmpty ? nil : folder
+                ).map(FoundNote.init)
+            } else {
+                hits = try await configuration.index.search(
+                    query, limit: depth, folder: folder.isEmpty ? nil : folder
+                ).map(FoundNote.init)
             }
-            if hits.count < batch { break }
-            position += hits.count
+            found = hits.filter { access.canReveal($0.note.path) }
+            if found.count > paging.offset + paging.limit || hits.count < depth { break }
+            depth *= 4
         }
+        let hasMore = found.count > paging.offset + paging.limit
+        let page = Array(found.dropFirst(paging.offset).prefix(paging.limit))
         let next = hasMore ? "o\(paging.offset + paging.limit)" : nil
         let items = page.map { hit -> JSONValue in
-            [
+            var item: [String: JSONValue] = [
                 "path": .string(hit.note.path), "title": .string(hit.note.title),
                 "snippet": .string(snippet(hit.snippet, limit: configuration.maxSnippetCharacters)),
                 "modified": .string(hit.note.modified.isoString),
             ]
+            if let line = hit.line { item["line"] = .int(line + 1) }
+            if let attachment = hit.attachment { item["attachment"] = .string(attachment) }
+            return .object(item)
         }
         return pageResult(items, next: next)
+    }
+}
+
+/// A hit of either search, as the tool lists it.
+private struct FoundNote {
+    var note: IndexedNote
+    var snippet: Snippet
+    var line: Int?
+    var attachment: String?
+
+    init(_ hit: SearchHit) {
+        note = hit.note
+        snippet = hit.snippet
+    }
+
+    init(_ hit: RankedHit) {
+        note = hit.note
+        snippet = hit.snippet
+        line = hit.line
+        attachment = hit.attachment
     }
 }
 

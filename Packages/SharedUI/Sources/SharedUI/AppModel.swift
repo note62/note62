@@ -23,6 +23,7 @@ public final class AppModel {
     @ObservationIgnored private let welcomeNote: @MainActor () -> WelcomeNote
     @ObservationIgnored private let watcherBackend: VaultWatchBackend
     @ObservationIgnored private let indexLocation: IndexLocation
+    @ObservationIgnored private let enrichment: IndexEnrichment
     @ObservationIgnored private let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private let workspaceStore: (any WorkspaceStore)?
     @ObservationIgnored private let lockServices: LockServices
@@ -37,6 +38,7 @@ public final class AppModel {
         welcomeNote: @escaping @MainActor () -> WelcomeNote,
         watcherBackend: VaultWatchBackend = .automatic,
         indexLocation: IndexLocation = .none,
+        enrichment: IndexEnrichment = .none,
         recentsStore: (any NoteRecentsStore)? = nil,
         workspaceStore: (any WorkspaceStore)? = nil,
         lockServices: LockServices = LockServices(),
@@ -48,6 +50,7 @@ public final class AppModel {
         self.welcomeNote = welcomeNote
         self.watcherBackend = watcherBackend
         self.indexLocation = indexLocation
+        self.enrichment = enrichment
         self.recentsStore = recentsStore
         self.workspaceStore = workspaceStore
         self.lockServices = lockServices
@@ -140,7 +143,7 @@ public final class AppModel {
             if let bookmark { remember(vault, bookmark: bookmark) }
             let session = VaultSession(
                 vault: vault, scope: scope, watcherBackend: watcherBackend, indexLocation: indexLocation,
-                recentsStore: recentsStore, workspaceStore: workspaceStore,
+                enrichment: enrichment, recentsStore: recentsStore, workspaceStore: workspaceStore,
                 lockServices: lockServices, sync: syncServices)
             phase = .vault(session)
             await session.start()

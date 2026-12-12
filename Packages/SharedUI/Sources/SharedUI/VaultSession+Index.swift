@@ -42,6 +42,7 @@ extension VaultSession {
                         Task { @MainActor in
                             if report.removed > 0 { session?.scrubAfterRemoval() }
                             session?.indexRevision += 1
+                            session?.scheduleEnrichment()
                         }
                     }
                 }
@@ -50,6 +51,7 @@ extension VaultSession {
                     if report.removed > 0 { scrubAfterRemoval() }
                     indexState = .ready
                     indexRevision += 1
+                    scheduleEnrichment()
                 } catch is CancellationError {
                     return
                 } catch {
@@ -57,6 +59,41 @@ extension VaultSession {
                 }
             }
         }
+    }
+
+    /// Starts the background work on top of the index (vectors for the semantic search, the text of images and
+    /// PDFs, docs/17) or tells the one that runs to look again. It runs at a low priority, never on the main thread,
+    /// and the search works with what is done meanwhile.
+    func scheduleEnrichment() {
+        guard enrichment == .system, !isStopped, let index else { return }
+        if let job = enrichmentJob {
+            job.again = true
+            return
+        }
+        let vault = vault
+        let job = EnrichmentJob()
+        enrichmentJob = job
+        isEnriching = true
+        job.task = Task(priority: .utility) { [weak self] in
+            // The models are loaded off the main thread; a device without them keeps the full text.
+            let (embedder, extractor) = await OffMain.job {
+                (SystemServices.makeEmbedder(), SystemServices.makeAttachmentExtractor())
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            self.embedder = embedder
+            let enricher = IndexEnricher(vault: vault, index: index, embedder: embedder, extractor: extractor)
+            repeat {
+                job.again = false
+                do { _ = try await enricher.run() } catch { break }
+            } while job.again && !Task.isCancelled
+            self.isEnriching = false
+            self.enrichmentJob = nil
+        }
+    }
+
+    func stopEnrichment() {
+        enrichmentJob?.task.cancel()
+        enrichmentJob = nil
     }
 
     /// A note left the index. When it may have been locked (the app locked one, or the vault has locked notes, which
@@ -301,4 +338,21 @@ public final class UserDefaultsNoteRecentsStore: NoteRecentsStore {
     }
 
     private func key(_ vault: UUID) -> String { "notes.recent.\(vault.uuidString)" }
+}
+
+/// The slow work on top of the index that runs in the background (docs/17): vectors for the semantic search and
+/// the text of images and PDFs.
+public enum IndexEnrichment: Sendable, Equatable {
+    /// Neither (tests, tools, platforms where it is not offered yet).
+    case none
+    /// With the models of the system, where there are any: everything stays on the device.
+    case system
+}
+
+/// The background job of ``VaultSession/scheduleEnrichment()``: its task, and whether another run was asked for
+/// while it works.
+@MainActor
+final class EnrichmentJob {
+    var task: Task<Void, Never> = Task {}
+    var again = false
 }

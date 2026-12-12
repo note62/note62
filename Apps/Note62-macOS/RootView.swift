@@ -7,6 +7,7 @@ import SwiftUI
 struct RootView: View {
     @State private var model = AppModel(
         store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
+        enrichment: SearchSettings.enrichment,
         recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore,
         lockServices: .app, syncServices: Self.syncServices)
     @State private var agentPanelVisible = false

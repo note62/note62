@@ -13,17 +13,40 @@ extension ParaFolderNames {
 /// Settings › Vault: the role of the folders of the open vault (docs/01, "Role složek") and the PARA structure.
 struct VaultSettingsView: View {
     @Environment(ActiveSync.self) private var active
+    @AppStorage(SearchSettings.enrichmentKey) private var enrichmentOn = true
 
     var body: some View {
-        if let vault = active.service?.vault {
-            VaultRolesForm(vault: vault) { active.session?.folderRolesDidChange() }.id(vault.id)
-        } else {
+        VStack(spacing: 0) {
+            if let vault = active.service?.vault {
+                VaultRolesForm(vault: vault) { active.session?.folderRolesDidChange() }.id(vault.id)
+            } else {
+                Form {
+                    Text("Open a vault to set the roles of its folders.").foregroundStyle(.secondary)
+                }
+                .formStyle(.grouped)
+                .frame(height: 220)
+            }
             Form {
-                Text("Open a vault to set the roles of its folders.").foregroundStyle(.secondary)
+                Section {
+                    Toggle("Search by meaning and in images and PDFs", isOn: $enrichmentOn)
+                } footer: {
+                    Text("Search by meaning hint")
+                }
             }
             .formStyle(.grouped)
-            .frame(height: 300)
         }
+    }
+}
+
+/// The settings of the search that the app and the settings window share.
+enum SearchSettings {
+    /// On by default: the key is stored only once the user changes it.
+    static let enrichmentKey = "searchByMeaning"
+
+    /// Whether the index also gets the vectors of the semantic search and the text of images and PDFs (docs/17). Read
+    /// when a vault is opened.
+    static var enrichment: IndexEnrichment {
+        (UserDefaults.standard.object(forKey: enrichmentKey) as? Bool ?? true) ? .system : .none
     }
 }
 

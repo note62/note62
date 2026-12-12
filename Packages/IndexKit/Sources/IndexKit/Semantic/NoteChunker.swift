@@ -169,16 +169,9 @@ enum NoteChunker {
                 index = close.upperBound
             } else if rest.hasPrefix("%%"), let close = rest.dropFirst(2).range(of: "%%") {
                 index = close.upperBound
-            } else if rest.hasPrefix("!["), let label = rest.range(of: "]("), let close = rest.range(of: ")"),
-                label.upperBound <= close.lowerBound
-            {
-                result += rest[rest.index(rest.startIndex, offsetBy: 2)..<label.lowerBound]
-                index = close.upperBound
-            } else if rest.hasPrefix("["), let label = rest.range(of: "]("), let close = rest.range(of: ")"),
-                label.upperBound <= close.lowerBound
-            {
-                result += rest[rest.index(after: rest.startIndex)..<label.lowerBound]
-                index = close.upperBound
+            } else if let link = markdownLink(in: rest) {
+                result += link.label
+                index = link.end
             } else if rest.hasPrefix("==") {
                 index = text.index(index, offsetBy: 2)
             } else if "*_`~".contains(text[index]) {
@@ -189,5 +182,14 @@ enum NoteChunker {
             }
         }
         return result.split(whereSeparator: { $0 == " " || $0 == "\t" }).joined(separator: " ")
+    }
+
+    /// `[label](url)` or `![alt](url)` at the start of `rest`: the label and where the link ends.
+    private static func markdownLink(in rest: Substring) -> (label: Substring, end: Substring.Index)? {
+        let opening = rest.hasPrefix("![") ? 2 : rest.hasPrefix("[") ? 1 : 0
+        guard opening > 0, let label = rest.range(of: "]("), let close = rest.range(of: ")"),
+            label.upperBound <= close.lowerBound
+        else { return nil }
+        return (rest[rest.index(rest.startIndex, offsetBy: opening)..<label.lowerBound], close.upperBound)
     }
 }

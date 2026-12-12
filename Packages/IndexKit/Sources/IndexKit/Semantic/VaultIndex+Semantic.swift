@@ -118,8 +118,10 @@ extension VaultIndex {
                 if let current = best[noteID], current.score >= score { continue }
                 best[noteID] = (score, chunkID)
             }
-            let top = best.sorted { $0.value.score != $1.value.score ? $0.value.score > $1.value.score : $0.key < $1.key }
-                .prefix(limit)
+            let top = best.sorted {
+                $0.value.score != $1.value.score ? $0.value.score > $1.value.score : $0.key < $1.key
+            }
+            .prefix(limit)
             var hits: [SemanticHit] = []
             for (_, entry) in top {
                 guard

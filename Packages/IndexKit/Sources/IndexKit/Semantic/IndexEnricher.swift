@@ -157,8 +157,10 @@ public actor IndexEnricher {
                 try await index.write { db in
                     for (chunk, vector) in toWrite {
                         try db.run(
-                            "INSERT OR REPLACE INTO chunk_vectors(chunk_id, vector) SELECT id, ? FROM chunks WHERE id = ? AND text_hash = ?",
-                            [vector, chunk.id, chunk.hash])
+                            """
+                            INSERT OR REPLACE INTO chunk_vectors(chunk_id, vector)
+                            SELECT id, ? FROM chunks WHERE id = ? AND text_hash = ?
+                            """, [vector, chunk.id, chunk.hash])
                     }
                 }
                 report.embeddedChunks += vectors.count
@@ -179,9 +181,9 @@ public actor IndexEnricher {
         var kind: String
     }
 
-    private func readAttachments(with extractor: any AttachmentTextExtractor, report: inout EnrichmentReport)
-        async throws
-    {
+    private func readAttachments(
+        with extractor: any AttachmentTextExtractor, report: inout EnrichmentReport
+    ) async throws {
         var after = ""
         while true {
             try Task.checkCancellation()
@@ -219,8 +221,7 @@ public actor IndexEnricher {
                     guard let current, (current["mtime"] as Double) == item.mtime, (current["size"] as Int) == item.size
                     else { continue }
                     try IndexWriter.storeAttachmentText(
-                        pathKey: item.pathKey, mtime: item.mtime, size: item.size, source: found.source,
-                        text: found.text, db: db)
+                        pathKey: item.pathKey, version: (item.mtime, item.size), found: found, db: db)
                 }
             }
             report.attachmentsRead += results.count

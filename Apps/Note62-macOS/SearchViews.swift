@@ -101,7 +101,8 @@ private struct QuickOpenRow: View {
     }
 }
 
-/// ⌘K: full text search in the vault. The result opens at the line of the first match.
+/// ⌘K: search in the vault. The full text and, where the device has a model, the meaning of the notes are one list;
+/// the switch in the footer limits it to one of them. The result opens at the line of the first match.
 struct VaultSearchView: View {
     let session: VaultSession
     let onClose: () -> Void
@@ -153,8 +154,19 @@ struct VaultSearchView: View {
         HStack {
             Text("↩ Open at the match   ↑↓ Choose   esc Close")
             Spacer()
+            if session.embedder != nil {
+                AppSegmentedControl(
+                    options: [
+                        (SearchMode.hybrid, Text("Combined")), (.exact, Text("Exact")),
+                        (.semantic, Text("By meaning")),
+                    ], selection: $model.ranking
+                )
+                .controlSize(.small)
+            }
             if session.indexState == .building {
                 Label("Indexing…", systemImage: "arrow.triangle.2.circlepath")
+            } else if session.isEnriching {
+                Label("Indexing meaning and attachments…", systemImage: "arrow.triangle.2.circlepath")
             } else if case .failed = session.indexState {
                 Label("The search index is not available.", systemImage: "exclamationmark.triangle")
             }
@@ -189,6 +201,12 @@ private struct SearchResultRow: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+            }
+            if let name = result.attachmentName {
+                Label(name, systemImage: "paperclip")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
     }
