@@ -5,8 +5,15 @@ struct WebDAVSession: Sendable {
     let baseURL: URL  // always ends with "/"
     let credentials: any WebDAVCredentialProvider
     let transport: any WebDAVTransport
+    /// Headers added to every request (an access gateway in front of the server may want its own); they never
+    /// replace `Authorization`.
+    let extraHeaders: [String: String]
 
-    init(baseURL: URL, credentials: any WebDAVCredentialProvider, transport: any WebDAVTransport) {
+    init(
+        baseURL: URL, credentials: any WebDAVCredentialProvider, transport: any WebDAVTransport,
+        extraHeaders: [String: String] = [:]
+    ) {
+        self.extraHeaders = extraHeaders
         var text = baseURL.absoluteString
         if !text.hasSuffix("/") { text += "/" }
         self.baseURL = URL(string: text) ?? baseURL
@@ -50,6 +57,10 @@ struct WebDAVSession: Sendable {
         body: Data? = nil
     ) async throws -> WebDAVResponse {
         var allHeaders = headers
+        // A gateway header never replaces one the request sets itself (`If-Match`, `Destination`, `Depth` ...), under
+        // whatever spelling of the name, and never the `Authorization` of the account.
+        let set = Set(headers.keys.map { $0.lowercased() } + ["authorization"])
+        for (name, value) in extraHeaders where !set.contains(name.lowercased()) { allHeaders[name] = value }
         if let credential = try await credentials.credential() { allHeaders["Authorization"] = credential.headerValue }
         let response = try await transport.send(
             WebDAVRequest(

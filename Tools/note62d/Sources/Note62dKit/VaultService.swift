@@ -1,0 +1,163 @@
+import Foundation
+import IndexKit
+import MCPKit
+import VaultKit
+
+/// Everything of one vault: the vault, its index, state, MCP sessions, calendar cache, WebDAV store and change log.
+/// Nothing in here is shared with another vault (docs/13, "Více vaultů"): a request of one vault can neither see
+/// nor change what belongs to another, and a vault that fails to index leaves the others running.
+final class VaultService: Sendable {
+    let name: String
+    let vault: Vault
+    let index: VaultIndex
+    let state: ServerState
+    /// The tokens that may use MCP / WebDAV of this vault (a token opens the vaults and scopes it names, no others).
+    let mcpAuthenticator: TokenAuthenticator
+    let davAuthenticator: TokenAuthenticator
+    let store: DAVStore
+    let mcp: MCPEndpoint
+    let calendar: CalendarEndpoint
+    let dav: DAVEndpoint?
+    let changes: ChangeLog
+    private let log: @Sendable (String) -> Void
+
+    /// - Parameters:
+    ///   - vault: the opened vault (``NoteServer`` opens all of them first, to check them against each other).
+    ///   - indexDirectory: where its index lives; no other vault may use the same one.
+    init(
+        configuration vaultConfiguration: VaultConfiguration, vault: Vault, indexDirectory: URL,
+        server: ServerConfiguration, extraTools: [MCPTool], log: @escaping @Sendable (String) -> Void
+    ) throws {
+        name = vaultConfiguration.name
+        let prefix = server.vaults.count > 1 ? "[\(vaultConfiguration.name)] " : ""
+        let log: @Sendable (String) -> Void = { log(prefix + $0) }
+        self.log = log
+        self.vault = vault
+        index = try VaultIndex.open(vault: vault, directory: indexDirectory)
+        state = ServerState()
+        // Only the tokens of this vault: a secret of another vault is just a wrong secret here.
+        let name = vaultConfiguration.name
+        mcpAuthenticator = TokenAuthenticator(
+            tokens: server.tokens.filter { $0.opens(name) && $0.scopes.contains(.mcp) })
+        davAuthenticator = TokenAuthenticator(
+            tokens: server.tokens.filter { $0.opens(name) && $0.scopes.contains(.dav) })
+        var notes = NoteToolsConfiguration(
+            vault: vault, index: index, excludedFolders: vaultConfiguration.excludedFolders)
+        notes.timeZone = server.timeZone
+        mcp = MCPEndpoint(
+            tools: readOnlyNoteTools(notes) + extraTools,
+            info: MCPServerInfo(name: "note62d", title: "Note62", version: NoteServer.version),
+            instructions: """
+                Access to a Note62 vault of Markdown notes. Use search_notes to find notes, read_note to read one \
+                (long notes come in parts), list_notes to browse folders, get_backlinks for links between notes and \
+                list_tasks for the tasks. Locked notes cannot be read.
+                """,
+            log: log)
+        calendar = CalendarEndpoint(
+            feeds: server.feeds.filter { $0.vault == name || ($0.vault == nil && server.vaults.count == 1) },
+            index: index, vaultName: vault.name,
+            timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
+            access: NoteAccess(configuration: notes))
+        changes = ChangeLog()
+        // The root the vault resolved when it was opened (a link in the configuration is followed once, here).
+        store = DAVStore(root: vault.rootURL, excludedFolders: vaultConfiguration.excludedFolders, log: log)
+        if server.davEnabled {
+            // Temporary files a crash left behind; nothing is being written yet.
+            store.removeOrphanedTemporaryFiles()
+        }
+        if server.davEnabled {
+            let monitor = IgnoredPathsMonitor(vault: vault, store: store, changes: changes)
+            var endpoint = DAVEndpoint(
+                store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
+                features: ["changes"])
+            endpoint.beforeChanges = { await monitor.refresh() }
+            dav = endpoint
+        } else {
+            dav = nil
+        }
+    }
+
+    /// Indexes the vault, then follows its changes until the task is cancelled. The watcher is armed before the
+    /// first scan, so a change made during the scan is not lost (a `rescan` or the slow safety sync catches the rest).
+    func indexAndWatch() async {
+        let indexer = VaultIndexer(vault: vault, index: index)
+        let watcher = vault.makeWatcher()
+        let state = state
+        let log = log
+        await withTaskCancellationHandler {
+            do {
+                let stream = changeFeed(of: try watcher.startStream())
+                let report = try await indexer.sync()
+                log("index ready: \(report.added) added, \(report.updated) updated, \(report.removed) removed")
+                await state.markReady()
+                // Events can still be lost (the inotify watch limit, a network file system): compare the whole
+                // vault now and then. A cheap run, it only looks at mtimes and sizes.
+                let safety = Task {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(600))
+                        if Task.isCancelled { break }
+                        if let report = try? await indexer.sync(), report.changedAnything { await state.noteChange() }
+                    }
+                }
+                defer { safety.cancel() }
+                await indexer.follow(stream) { result in
+                    switch result {
+                    case .success(let report):
+                        if report.changedAnything { Task { await state.noteChange() } }
+                    case .failure(let error):
+                        log("index update failed: \(error)")
+                    }
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                log("indexing failed: \(error)")
+                await state.markFailed("\(error)")
+            }
+        } onCancel: {
+            watcher.stop()
+        }
+        watcher.stop()
+    }
+
+    /// Passes the batches of the watcher on to the indexer and writes what they say into the log of changes
+    /// (what the clients of WebDAV ask for). Only visible paths go in; the echo of a write made through WebDAV is not
+    /// a change of its own; a `rescan` (events may have been lost) makes every cursor given out so far a `reset`.
+    private func changeFeed(of stream: AsyncStream<[VaultChange]>) -> AsyncStream<[VaultChange]> {
+        guard dav != nil else { return stream }
+        let (output, continuation) = AsyncStream<[VaultChange]>.makeStream(bufferingPolicy: .unbounded)
+        let changes = changes
+        let store = store
+        let task = Task {
+            for await batch in stream {
+                var paths: [String] = []
+                for change in batch {
+                    switch change {
+                    case .rescan:
+                        await changes.invalidate()
+                    case .subtreeChanged(let path):
+                        // A folder's version does not depend on what is below it: never an echo.
+                        if store.isVisible(path) { paths.append(path) }
+                    case .changed(let path):
+                        guard store.isVisible(path) else { continue }
+                        let entry = try? await store.lookup(path)
+                        if let entry, !entry.isDirectory, await changes.isEcho(path: path, etag: entry.etag) {
+                            continue
+                        }
+                        paths.append(path)
+                    }
+                }
+                if !paths.isEmpty { await changes.record(paths) }
+                continuation.yield(batch)
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return output
+    }
+
+    func synchronize() async throws {
+        _ = try await VaultIndexer(vault: vault, index: index).sync()
+        await state.markReady()
+    }
+}
