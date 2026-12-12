@@ -322,20 +322,36 @@ public final class TaskNotificationService {
             let (path, line) = (path, line)
             let outcome = await Task.detached(priority: .userInitiated) { () -> Result<Bool, any Error> in
                 Result {
-                    let text = try vault.readNote(at: path)
-                    guard
-                        let changed = action.apply(
-                            to: text, line: line, expectedSource: source, context: context)
-                    else { return false }
-                    try vault.replaceNote(changed, at: path)
-                    return true
+                    // Only the line of the task changes: the note is read as bytes (the BOM stays), changed as text
+                    // and replaced only while it is still what was read. A note that changed meanwhile is read and
+                    // changed again, so a change of somebody else is never overwritten.
+                    for _ in 0..<4 {
+                        let (text, hasBOM) = try vault.readNoteKeepingBOM(at: path)
+                        guard
+                            let changed = action.apply(
+                                to: text, line: line, expectedSource: source, context: context)
+                        else { return false }
+                        do {
+                            try vault.replaceNote((hasBOM ? "\u{FEFF}" : "") + changed, at: path, ifUnchangedFrom: text)
+                            return true
+                        } catch VaultError.conflict {
+                            continue
+                        }
+                    }
+                    throw ActionConflict()
                 }
             }.value
             switch outcome {
             case .success(true): await session.handle([.changed(path)])
             case .success(false): lastActionFailure = "The task is no longer where the notification says."
+            case .failure(let error as ActionConflict): lastActionFailure = error.message
             case .failure(let error): lastActionFailure = (error as NSError).localizedDescription
             }
         }
     }
+}
+
+/// The note kept changing under the action, so nothing was written.
+private struct ActionConflict: Error {
+    let message = "The note was changed by someone else while the task was being changed. Nothing was overwritten."
 }

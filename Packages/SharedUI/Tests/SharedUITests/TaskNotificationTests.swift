@@ -64,9 +64,13 @@ final class Harness {
         }
     }
 
-    init(_ notes: [String: String], now: String = "2026-12-11 09:00", zone: TimeZone = prague) async throws {
+    init(
+        _ notes: [String: String], bytes: [String: Data] = [:], now: String = "2026-12-11 09:00",
+        zone: TimeZone = prague
+    ) async throws {
         folder = try TempFolder()
         for (path, text) in notes { try folder.write(path, text) }
+        for (path, data) in bytes { try folder.writeBytes(path, Array(data)) }
         session = try await makeIndexedSession(folder)
         let box = ClockBox(now: moment(now, in: zone), zone: zone)
         clock = box
