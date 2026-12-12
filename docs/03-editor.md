@@ -63,6 +63,18 @@ Podrobnosti, které tabulka neříká (implementace v `EditorKit`, `Logic/`):
 
 Vim režim není v plánu pro první verzi (otevřená otázka).
 
+## Lomítkové menu
+
+`/` na začátku řádku nebo po mezeře otevře u kurzoru seznam příkazů ve stylu našeptávání (plné pozadí, bez Liquid Glass). Psaním za `/` se seznam filtruje podle názvu a klíčových slov česky i anglicky, bez ohledu na velikost písmen a diakritiku (`/stit`, `/štítek` i `/badge` najdou Štítek), ↑ ↓ vybírají, Return nebo Tab vloží, Esc zavře a `/` zůstane v textu. Seznam se neotevře uprostřed slova ani v cestě a adrese (`a/b`, `https://…`), v kódu, v komentáři ani ve frontmatteru; slovo za `/` má nejvýše 24 znaků a po mezeře se menu zavře.
+
+- **Bloky** (jen když před `/` na řádku nic není): Nadpis 1 až 3, Úkol, Seznam, Číslovaný seznam, Citace, Callout (poznámka, tip, varování, nebezpečí), Tabulka (2 sloupce, kurzor v hlavičce), Kódový blok, Mermaid, Matematika, Oddělovač, `${toc}` a Šablona: název (jeden příkaz na každou šablonu ze složky šablon vaultu, bez frontmatteru, s doplněnými proměnnými).
+- **Vnitřní příkazy** (i za textem): Dnešní datum (vloží `@` a otevře se výběr data), Štítek (vloží `[]{.badge .gray}` s kurzorem v závorkách a nabídne barvu), Odkaz na poznámku (vloží `[[]]` a otevře se našeptávání odkazů).
+- Logika (kdy se menu otevře, filtr, vložený text a poloha kurzoru) jsou čisté funkce `SlashMenu` v EditorKit s testy. Seznam kreslí stejné okno jako našeptávání odkazů (`CompletionPopup`), takže je zatím jen na Macu; iOS našeptávání vůbec nemá.
+
+## Štítek (badge)
+
+Příkaz **Vložit štítek** (lomítkové menu a paleta příkazů) vloží `[text]{.badge .barva}`; vybraný text na jednom řádku obalí, jinak vloží prázdný štítek s kurzorem v závorkách. Hned se otevře nabídka sedmi barev (šedá, modrá, zelená, žlutá, oranžová, červená, fialová) s náhledem chipu. Klik na hotový štítek (kurzor skončí v něm) otevře stejnou nabídku s aktuální barvou vybranou a s volbou **Odstranit štítek** (zůstane text). Změna barvy zachová další třídy v `{…}`, je jeden krok zpět. Čisté funkce jsou `BadgeCommands` (`span`, `insert`, `recolor`, `remove`).
+
 ## Našeptávání
 
 Jedno společné rozhraní (popover u kurzoru na Macu, lišta nad klávesnicí na iOS):
@@ -74,7 +86,7 @@ Jedno společné rozhraní (popover u kurzoru na Macu, lišta nad klávesnicí n
 | `#` | existující tagy podle četnosti |
 | `@` | výběr data a času (viz [07](07-ukoly.md)) |
 | `every ` | `day`, `week`, `month`, `year`, `2 weeks` … |
-| `/` na začátku prázdného řádku | příkazy: tabulka, callout, kódový blok, mermaid, úkol, `${toc}`, dnešní datum, šablona (návrh, otevřená otázka zda `/` nepřekáží) |
+| `/` na začátku řádku nebo po mezeře | lomítkové menu příkazů (viz „Lomítkové menu“ níže) |
 
 Fuzzy hledání pracuje bez diakritiky a podle začátků slov (`appn` najde „app Note62“).
 

@@ -24,11 +24,34 @@ extension VaultSession {
             self?.linkSuggestions(for: context, from: path) ?? []
         }
         editor.tagProvider = { [weak self] in self?.editorTags ?? [] }
+        // the slash menu offers the templates of the vault; their text is filled in like for a new note
+        editor.templateProvider = { [weak self] in
+            self?.templates.map { SlashTemplate(name: $0.name, path: $0.path) } ?? []
+        }
+        editor.templateText = { [weak self] templatePath in
+            self?.insertableTemplateText(at: templatePath, noteTitle: VaultPath.name(of: path))
+        }
         editor.suggestionAccepted = { [weak self] suggestion in
             guard suggestion.kind == .create else { return }
             self?.createLinkedNote(named: suggestion.insertText, besides: path)
         }
         editor.linkStatesDidChange()
+    }
+
+    /// The text of the template at `path` for pasting into a note: variables filled in, the frontmatter and the
+    /// `{{cursor}}` mark left out (the caret goes behind the text). `nil` when it cannot be read.
+    func insertableTemplateText(at path: String, noteTitle: String) -> String? {
+        guard let source = try? vault.readNote(at: path) else { return nil }
+        let moment = now()
+        var text = NoteTemplate.render(source, title: noteTitle, date: moment, now: moment, settings: settings).text
+        text = Self.withoutFrontmatter(text)
+        return text.trimmingCharacters(in: .newlines)
+    }
+
+    private static func withoutFrontmatter(_ text: String) -> String {
+        let lines = text.components(separatedBy: "\n")
+        guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") else { return text }
+        return lines[(end + 1)...].joined(separator: "\n")
     }
 
     /// The index has new content: aliases and titles are read again.
@@ -185,8 +208,8 @@ extension VaultSession {
             return headingSuggestions(of: name, query: context.query, from: note)
         case .block(let name):
             return blockSuggestions(of: name, query: context.query, from: note)
-        case .recurrence, .tag:
-            // suggested by the editor itself (`every …`, and tags from `tagProvider`)
+        case .recurrence, .tag, .slash:
+            // suggested by the editor itself (`every …`, tags from `tagProvider`, the commands of the slash menu)
             return []
         }
     }

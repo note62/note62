@@ -92,6 +92,10 @@ public final class EditorSession {
         tagCache = (tags, index)
         return index
     }
+    /// The templates of the vault for the slash menu (`SlashMenu`); without it there is no such command.
+    public var templateProvider: (() -> [SlashTemplate])?
+    /// The text of the template at `path` (the app fills in its variables) for the slash menu.
+    public var templateText: ((String) -> String?)?
     /// Called after a suggestion was put into the text (to create the note of a "create" suggestion).
     public var suggestionAccepted: ((LinkSuggestion) -> Void)?
 
@@ -258,6 +262,9 @@ public final class EditorSession {
         guard let buffer else { return nil }
         let text = buffer.text as NSString
         return LinkCompletion.context(in: text, caret: caret) ?? TokenCompletion.context(in: text, caret: caret)
+            ?? slashContext(in: text, caret: caret).map {
+                LinkCompletionContext(stage: .slash, isEmbed: false, query: $0.query, range: $0.range, trailing: .open)
+            }
     }
 
     /// The suggestions for the caret at `caret`, with the context they belong to; `nil` for none. Links need the
@@ -274,6 +281,11 @@ public final class EditorSession {
         case .note, .heading, .block:
             guard let provider = suggestionProvider else { return nil }
             found = provider(context)
+        case .slash:
+            guard let buffer, let slash = slashContext(in: buffer.text as NSString, caret: caret) else { return nil }
+            found = SlashMenu.items(
+                matching: slash.query, isLineStart: slash.isLineStart, templates: templateProvider?() ?? []
+            ).map { LinkSuggestion(kind: .command, title: $0.title(), insertText: $0.id, symbol: $0.symbol) }
         }
         if context.stage == .recurrence || context.stage == .tag {
             found.removeAll { $0.insertText == context.query }
@@ -303,6 +315,10 @@ public final class EditorSession {
     /// Puts a suggestion into the text like a typed edit (undoable); the caret goes behind the link.
     public func accept(_ suggestion: LinkSuggestion, in context: LinkCompletionContext) {
         guard let buffer else { return }
+        if suggestion.kind == .command {
+            acceptCommand(suggestion.insertText, in: context, buffer: buffer)
+            return
+        }
         buffer.applyCommand(LinkCompletion.edit(accepting: suggestion, in: context))
         suggestionAccepted?(suggestion)
     }

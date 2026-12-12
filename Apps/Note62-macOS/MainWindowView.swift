@@ -325,6 +325,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
                 Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
             },
+            insertBadgeCommand,
             PaletteCommand(id: "newWindow", title: String(localized: "New Window"), shortcut: "⇧⌘N") {
                 openWindow(id: WindowID.main)
             },

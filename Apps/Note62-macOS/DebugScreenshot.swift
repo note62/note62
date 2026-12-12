@@ -21,6 +21,8 @@ enum DebugScreenshot {
                         $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height
                     })
                 else { return }
+                // the keys of `osascript` (a test of the keyboard) go to the editor
+                window.makeFirstResponder(textView)
                 textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
                 textView.insertText(text, replacementRange: textView.selectedRange())
             }

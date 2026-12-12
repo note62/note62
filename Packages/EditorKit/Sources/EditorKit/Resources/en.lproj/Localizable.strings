@@ -20,3 +20,11 @@
 "date.nextMonth" = "Next month";
 "date.set" = "Set";
 "date.remove" = "Remove date";
+"badge.gray" = "Gray";
+"badge.blue" = "Blue";
+"badge.green" = "Green";
+"badge.yellow" = "Yellow";
+"badge.orange" = "Orange";
+"badge.red" = "Red";
+"badge.purple" = "Purple";
+"badge.remove" = "Remove badge";
