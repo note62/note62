@@ -77,7 +77,7 @@ import Testing
         ])
     #expect(
         texts("<https://e.com/#c> <a@b.cz> (https://e.com/a_b_c)", .url) == [
-            "<https://e.com/#c>", "https://e.com/a_b_c",
+            "<https://e.com/#c>", "<a@b.cz>", "https://e.com/a_b_c",
         ])
     #expect(texts("https://e.com/a#sec", .tag).isEmpty)
     #expect(texts("https://en.wikipedia.org/wiki/A_(b)", .url) == ["https://en.wikipedia.org/wiki/A_(b)"])

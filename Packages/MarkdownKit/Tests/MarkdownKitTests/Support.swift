@@ -48,6 +48,9 @@ let pieces: [String] = [
     "@2026-12-11", "@2026-12-11 09:30", "!!", "^id", " ^id", "\t", "    ", "  ", " ", "$", "${toc}", "[!note]",
     "[!tip]-",
     "{.badge .green}", "https://e.com/a#b", "<", ">", "\\", "😀", "é", "e\u{301}", "𝒜", "text", "word ", "x", "\u{FEFF}",
+    // Reference links, footnotes, setext headings, math blocks, raw HTML, bare addresses.
+    "[foo]", "[Foo]: /url", "[foo]: /url \"t\"", "[a][foo]", "![foo][]", "[^1]", "[^1]: note", "===", "$$", "$$x$$",
+    "<a href=\"", "\">", "www.e.org", "a@b.cz", "mailto:a@b.cz", "<https://e.com>", "<a@b.cz>",
 ]
 
 func randomText(_ rng: inout SplitMix64, count: Int) -> String {

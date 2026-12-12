@@ -121,8 +121,9 @@ struct ConformanceSignature: Equatable, CustomStringConvertible {
             case .emphasis: counts["em", default: 0] += 1
             case .strong: counts["strong", default: 0] += 1
             case .strikethrough: counts["del", default: 0] += 1
-            case .link, .url, .wikilink: counts["link", default: 0] += 1
-            case .image: counts["image", default: 0] += 1
+            case .link, .url, .wikilink, .linkReference: counts["link", default: 0] += 1
+            case .image, .imageReference: counts["image", default: 0] += 1
+            case .footnoteReference: counts["footnote", default: 0] += 1
             case .highlight: counts["mark", default: 0] += 1
             case .math: counts["math", default: 0] += 1
             default: break
@@ -133,6 +134,7 @@ struct ConformanceSignature: Equatable, CustomStringConvertible {
         let fenced = document.codeBlocks.filter { $0.kind != .tasks && $0.kind != .view }.count
         counts["codeBlock"] = fenced + Self.runs(of: indentedLines, in: document)
         counts["callout"] = document.callouts.count
+        counts["math"] = (counts["math"] ?? 0) + document.mathBlocks.count
         counts["image"] =
             (counts["image"] ?? 0) + document.links.filter { $0.kind == .embed && $0.targetKind == .image }.count
         self.init(counts)

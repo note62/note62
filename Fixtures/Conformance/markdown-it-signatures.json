@@ -1672,7 +1672,9 @@
  "commonmark:601": {
   "link": 1
  },
- "commonmark:602": {},
+ "commonmark:602": {
+  "link": 1
+ },
  "commonmark:603": {
   "link": 1
  },
@@ -1684,11 +1686,17 @@
  },
  "commonmark:606": {},
  "commonmark:607": {},
- "commonmark:608": {},
+ "commonmark:608": {
+  "link": 1
+ },
  "commonmark:609": {},
  "commonmark:610": {},
- "commonmark:611": {},
- "commonmark:612": {},
+ "commonmark:611": {
+  "link": 1
+ },
+ "commonmark:612": {
+  "link": 1
+ },
  "commonmark:613": {
   "link": 1
  },
@@ -1797,18 +1805,42 @@
  "gfm:493": {
   "del": 1
  },
- "gfm:622": {},
- "gfm:623": {},
- "gfm:624": {},
- "gfm:625": {},
- "gfm:626": {},
- "gfm:627": {},
- "gfm:628": {},
- "gfm:629": {},
- "gfm:630": {},
- "gfm:631": {},
- "gfm:632": {},
- "gfm:633": {},
+ "gfm:622": {
+  "link": 1
+ },
+ "gfm:623": {
+  "link": 1
+ },
+ "gfm:624": {
+  "link": 2
+ },
+ "gfm:625": {
+  "link": 4
+ },
+ "gfm:626": {
+  "link": 1
+ },
+ "gfm:627": {
+  "link": 2
+ },
+ "gfm:628": {
+  "link": 1
+ },
+ "gfm:629": {
+  "link": 2
+ },
+ "gfm:630": {
+  "link": 1
+ },
+ "gfm:631": {
+  "link": 2
+ },
+ "gfm:632": {
+  "link": 2
+ },
+ "gfm:633": {
+  "link": 4
+ },
  "gfm:634": {},
  "gfm:635": {},
  "gfm:657": {
@@ -1905,7 +1937,7 @@
   "em": 1,
   "strong": 3,
   "del": 1,
-  "link": 21,
+  "link": 22,
   "footnote": 2,
   "codeSpan": 3
  },
@@ -1996,7 +2028,7 @@
   "codeBlock": 1,
   "item": 16,
   "task": 2,
-  "link": 2,
+  "link": 3,
   "codeSpan": 5
  },
  "vault:format/Transkluze A.md": {
@@ -2041,7 +2073,7 @@
   "item": 26,
   "task": 26,
   "strong": 1,
-  "link": 2,
+  "link": 3,
   "codeSpan": 1
  },
  "vault:tasks/Opakovani.md": {
@@ -2069,6 +2101,7 @@
   "h2": 2,
   "item": 17,
   "task": 17,
+  "link": 1,
   "codeSpan": 2
  },
  "vault:tasks/Stavy.md": {
@@ -2083,7 +2116,7 @@
   "h2": 5,
   "item": 34,
   "task": 34,
-  "link": 1,
+  "link": 2,
   "image": 1,
   "codeSpan": 2
  }
