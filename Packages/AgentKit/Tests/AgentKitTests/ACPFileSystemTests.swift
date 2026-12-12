@@ -314,6 +314,22 @@ struct ACPWriteTests {
         request.cancel()
         #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
     }
+
+    @Test func theProposalIsRejectedBeforeTheDisconnectIsAnnounced() async throws {
+        let rig = try await harness()
+        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "agent\n") }
+        defer { request.cancel() }
+        let proposal = try await proposal(rig)
+        // Whoever sees the disconnect must already see the proposal settled.
+        let store = rig.env.proposals
+        let id = proposal.id
+        // The rejection is slow: an end that announced the disconnect first would show the proposal still pending.
+        await store.setBeforeReject { try? await Task.sleep(for: .milliseconds(200)) }
+        await rig.log.snapshotAtDisconnect { [await store.proposal(id: id)?.status] }
+        await rig.agent.crash()
+        await eventually("disconnected event") { await rig.log.disconnection() != nil }
+        #expect(await rig.log.statesAtDisconnect == [.rejected])
+    }
 }
 
 @Suite("ACP changes outside the protocol")
