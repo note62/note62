@@ -265,10 +265,21 @@ public actor SyncEngine {
         paths.formUnion(state.entries.keys)
         paths.formUnion(remoteView.entries.keys)
         paths.formUnion(remoteView.deleted)
-        var ordered = paths.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }.sorted()
-        // A path that is a file on the server and was a folder here: what lies below it goes first, so that the
-        // folder is empty when the file comes.
-        for parent in ordered where remoteView.entries[parent] != nil {
+        let sorted = paths.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }.sorted()
+        return Self.placingFilesAfterTheirContents(sorted) { remoteView.entries[$0] != nil }
+    }
+
+    /// `sorted` with every path that is a file on the server and has paths below it (it was a folder here) moved
+    /// behind the last of them, so that the folder is empty when the file comes.
+    static func placingFilesAfterTheirContents(_ sorted: [String], isRemoteFile: (String) -> Bool) -> [String] {
+        var ordered = sorted
+        // Only a path that has something below it can need that, so those are found in one pass over the paths
+        // (every folder prefix of every path) and the searching below is done for them alone, not for every file.
+        var folders = Set<String>()
+        for path in ordered {
+            for slash in path.indices where path[slash] == "/" { folders.insert(String(path[..<slash])) }
+        }
+        for parent in sorted where isRemoteFile(parent) && folders.contains(parent) {
             let prefix = parent + "/"
             guard let at = ordered.firstIndex(of: parent) else { continue }
             guard let last = ordered.lastIndex(where: { $0.hasPrefix(prefix) }), last > at else { continue }
