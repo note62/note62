@@ -90,6 +90,16 @@ public struct CodeBlock: Sendable, Hashable {
     public var isClosed: Bool
 }
 
+/// A display math block `$$ ... $$` (over lines, or `$$x$$` on one line).
+public struct MathBlock: Sendable, Hashable {
+    /// From the first `$$` line to the end of the last line (without terminator): the block ends with the line that
+    /// has a `$$`, or with its container or the note when it is not closed (as in the preview).
+    public var location: SourceSpan
+    /// The lines of the block, joined with `\n`, without the markers of enclosing quotes and list items.
+    public var content: String
+    public var isClosed: Bool
+}
+
 /// A callout, a blockquote starting with `[!type]`.
 public struct Callout: Sendable, Hashable {
     public enum Fold: Sendable, Hashable {

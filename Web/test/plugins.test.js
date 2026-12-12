@@ -324,3 +324,91 @@ describe("frontmatter and odd files", () => {
     expect(h).toContain('<a href="#" class="md-link outside">');
   });
 });
+
+describe("bare addresses (docs/02, GFM extended autolinks)", () => {
+  it("links http(s) addresses, www. and e-mail addresses", () => {
+    expect(render("see https://e.com/a?b=1 now")).toMatch(/<a href="https:\/\/e\.com\/a\?b=1"[^>]*>https:\/\/e\.com\/a\?b=1<\/a> now/);
+    expect(render("www.example.org/x.")).toMatch(/<a href="http:\/\/www\.example\.org\/x"[^>]*>www\.example\.org\/x<\/a>\./);
+    expect(render("write to a.b@example.cz.")).toMatch(/<a href="mailto:a\.b@example\.cz"[^>]*>a\.b@example\.cz<\/a>\./);
+  });
+  it("does not link file names, bare hosts or //host", () => {
+    expect(render("see README.md and example.com and //host.org/x")).not.toContain("<a ");
+  });
+  it("keeps the fragment of an address out of the tags and leaves code alone", () => {
+    const html = render("https://e.com/a#sec and `https://e.com` and [t](https://e.org)");
+    expect(count(html, /<a /g)).toBe(2);
+    expect(html).not.toContain("tag");
+    expect(html).toContain("<code>https://e.com</code>");
+  });
+});
+
+describe("what the editor (MarkdownKit) must read the same way", () => {
+  it("links only http, https and ftp schemes", () => {
+    const html = render("ftp://a.b/c FTP://d.e gopher://g.h ws://w.x file:///y");
+    expect(count(html, /<a /g)).toBe(2);
+  });
+  it("footnote names are literal and case sensitive", () => {
+    expect(render("a[^A]\n\n[^a]: n\n")).not.toContain("footnote-ref");
+    expect(render("a[^a\\b] [^a[b]\n\n[^a\\b]: n\n[^a[b]: m\n")).toMatch(/footnote-ref[\s\S]*footnote-ref/);
+    expect(render("a[^a b]\n\n[^a b]: n\n")).not.toContain("footnote-ref");
+  });
+  it("link labels fold case and white space but are not Unicode normalized", () => {
+    expect(render("[é]\n\n[É]: /u\n")).toContain("<a ");
+    expect(render("[a  b]\n\n[A B]: /u\n")).toContain("<a ");
+    expect(render("[é]\n\n[é]: /u\n")).not.toContain("<a ");
+  });
+  it("makes the heading of a setext heading from every line of the paragraph", () => {
+    expect(render("a\nb\n---\n")).toMatch(/<h2 id="a-b"[^>]*>a\s+b<\/h2>/);
+  });
+});
+
+describe("what the editor reads the same way, part two (#181 second review)", () => {
+  it("links the table of contents by the id of the heading and with its text", () => {
+    const html = render("${toc}\n\n## x\n\na\nb\n---\n\n## x\n");
+    expect(html).toMatch(/<h2 id="a-b"/);
+    expect(html).toContain('href="#a-b"');
+    expect(html).not.toContain('href="#ab"');
+    expect(html).toContain(">a b</a>");
+    expect(html).toContain('href="#x"');
+    expect(html).toContain('href="#x-1"');
+    // Headings of level 1 are not in the table (level: 2) but still shift nothing.
+    expect(render("${toc}\n\n# t\n\n## a\n")).toMatch(/<a href="#a">a<\/a>/);
+  });
+  it("makes display math only of a closed block that starts with exactly two dollars", () => {
+    expect(count(render("$$\nx\n$$\n"), /katex-display/g)).toBe(1);
+    expect(count(render("$$x$$\n"), /katex-display/g)).toBe(1);
+    expect(count(render("$$x$$  \n\ntext\n\n$$ y\n"), /katex-display/g)).toBe(1);
+    // unclosed: text, and the rest of the note stays what it is
+    const unclosed = render("$$ x\n\n# Nadpis\n\n- [ ] úkol\n");
+    expect(unclosed).not.toContain("katex");
+    expect(unclosed).toContain("<h1");
+    expect(unclosed).toContain("úkol");
+    // `$$$` is no opening, `$$x$$ y` is not a block (the formulas in it are inline)
+    expect(render("$$$\nx\n$$\n")).not.toContain("katex-display");
+    expect(render("$$x$$ y\n\nz\n\n$$\n")).toContain("katex");
+    expect(render("a\n$$ x\n")).not.toContain("katex");
+    // closed inside a list item and in a quote only
+    expect(count(render("- $$\n  x\n  $$\n"), /katex-display/g)).toBe(1);
+    expect(render("- $$ x\n\n  $$\n")).toContain("katex-display");
+    expect(render("> $$ x\n\ny $$\n")).not.toContain("katex-display");
+  });
+  it("closes display math in the container of its opening line", () => {
+    // `$$` at the left margin after `- $$` is no lazy line of the item: it opens a block of its own, which the
+    // next `$$` closes, so the task in between is math and only the one after it is a task (as in the editor).
+    const html = render("- $$\n$$\n- [ ] inner\n  $$\n- [ ] outside\n");
+    expect(count(html, /katex-display/g)).toBe(1);
+    expect(count(html, /class="task task-open"/g)).toBe(1);
+    expect(html).toContain("outside");
+    expect(html).toMatch(/<li data-line="0" data-line-end="1">\$\$<\/li>/);
+    // a closing `$$` of the same item still closes
+    expect(count(render("- $$\n  x\n  $$\n- [ ] t\n"), /katex-display/g)).toBe(1);
+  });
+  it("keeps Note62 syntax out of the link definitions", () => {
+    expect(render("[Zdroj]: [[Kniha]]\n")).toContain("wikilink");
+    expect(render("[Zdroj]: ![[obr.png]]\n")).toMatch(/obr\.png/);
+    expect(render("- [x]: hotovo\n")).toContain("hotovo");
+    expect(render("[x]: #projekt\n\n[x]\n")).toContain('href="#projekt"');
+    expect(render("[a]: /u %%x%%\n\n[a]\n")).not.toContain('data-path="u"');
+    expect(render("[a]: /u\n\n[a]\n")).toContain('data-path="u"');
+  });
+});

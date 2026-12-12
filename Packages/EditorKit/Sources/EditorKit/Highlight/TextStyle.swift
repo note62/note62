@@ -146,9 +146,10 @@ public struct TextStyle: Sendable, Hashable {
             }()
         case .inlineCode: TextStyle(foreground: .syntaxCode, background: .codeBG)
         case .wikilink, .embed: TextStyle(foreground: .syntaxLink, inWikilink: true)
-        case .link, .image, .linkText, .url: TextStyle(foreground: .syntaxLink)
+        case .link, .image, .linkText, .url, .linkReference, .imageReference, .footnoteReference, .linkDefinition:
+            TextStyle(foreground: .syntaxLink)
         case .linkTarget: TextStyle(foreground: .syntaxLinkTarget)
-        case .math: TextStyle(foreground: .syntaxMath)
+        case .math, .mathBlock: TextStyle(foreground: .syntaxMath)
         case .tag: TextStyle(foreground: .tagFG, chip: .tag)
         case .date: TextStyle(foreground: .dateFG, chip: .date)
         case .priority: TextStyle(foreground: .syntaxPriority, bold: true)
