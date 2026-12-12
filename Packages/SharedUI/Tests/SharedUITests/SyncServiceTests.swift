@@ -102,7 +102,7 @@ struct Rig {
         try rig.folder.write("B.md", "# B\n")
         // Changes keep coming every 30 ms until the run has started (or all of them were sent).
         let total = 300
-        let sent = Counter()
+        let sent = MainActorCounter()
         let typing = Task { @MainActor in
             for _ in 0..<total where !Task.isCancelled {
                 service.vaultDidChange([.changed("B.md")])
@@ -514,7 +514,7 @@ final class ListProbe: @unchecked Sendable {
 
 /// A counter for the main actor (the typing task of a test).
 @MainActor @Observable
-private final class Counter {
+private final class MainActorCounter {
     private(set) var value = 0
     func increment() { value += 1 }
 }
