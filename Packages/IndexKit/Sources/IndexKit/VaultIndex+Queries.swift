@@ -275,6 +275,20 @@ extension VaultIndex {
         }
     }
 
+    /// Every task of the vault in the order of the notes and lines, whatever its state. For exports (iCal) that
+    /// filter by themselves; views use ``tasks(_:context:)``.
+    public func allTasks() async throws -> [IndexedTask] {
+        try await read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT \(Self.taskColumns) FROM tasks t JOIN notes n ON n.id = t.note_id
+                    ORDER BY n.path_key, t.line, t.ordinal
+                    """
+            ).compactMap(Self.indexedTask)
+        }
+    }
+
     /// A task by its identity (docs/07).
     public func task(id: String) async throws -> IndexedTask? {
         try await read { db in

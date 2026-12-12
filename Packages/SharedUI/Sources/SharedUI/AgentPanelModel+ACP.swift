@@ -195,6 +195,7 @@ extension AgentPanelModel {
 
     private func runACP(_ text: String, context: AgentContext, generation turn: Int) async {
         var started: ACPRun?
+        var sentHandoff: [HandoffTurn] = []
         do {
             let run = try await ensureACPRun(turn: turn)
             started = run
@@ -210,6 +211,7 @@ extension AgentPanelModel {
             var prompt = run.client.promptBlocks(text: text, context: context)
             if let earlier = handoffPrompt {
                 prompt.blocks.insert(.text(earlier), at: 0)
+                sentHandoff = handoff
                 handoff = []
             }
             for path in prompt.skipped { append(.skipped(path: path)) }
@@ -221,6 +223,7 @@ extension AgentPanelModel {
             noteStop(reason)
         } catch {
             guard turn == generation else { return }
+            if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
             flushText()
             failACP(error, run: started)
         }

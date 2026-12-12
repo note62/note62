@@ -128,6 +128,81 @@ extension VaultSession {
     @discardableResult
     public func lockNotes() -> Bool { locks.lock() }
 
+    // MARK: - Locked folders
+
+    /// Reads the marks of the locked folders again (another device or `n62` may have changed them).
+    func refreshLockedFolders() {
+        let marked = Set(LockedFolderStorage(vaultRoot: vault.rootURL).paths())
+        if marked != lockedFolders { lockedFolders = marked }
+    }
+
+    /// The locked folders, read from the disk now.
+    var markedFolders: Set<String> {
+        refreshLockedFolders()
+        return lockedFolders
+    }
+
+    /// Whether notes created in `folder` are locked.
+    public func isInLockedFolder(_ folder: String) -> Bool {
+        LockedFolderStorage.isLocked(folder: folder, among: lockedFolders)
+    }
+
+    /// What a new note in `folder` needs: `.some(nil)` for a plain folder, the public key for a locked one, `nil`
+    /// when the folder is locked but the keys cannot be read (nothing may be written as plain text then).
+    func keyForNewNote(in folder: String) -> LockPublicKey?? {
+        refreshLockedFolders()
+        guard isInLockedFolder(folder) else { return .some(nil) }
+        locks.refresh()
+        guard let key = try? locks.publicKey() else { return nil }
+        return .some(key)
+    }
+
+    /// Notes moved into a locked folder get locked (the plain file was moved, so it is still plain).
+    /// Returns what was locked and the notes that could not be (they stay plain, the user is told).
+    func lockMovedNotes(_ moves: [(from: String, to: String)]) async -> (locked: Int, failed: [String]) {
+        refreshLockedFolders()
+        guard !lockedFolders.isEmpty else { return (0, []) }
+        var paths: [String] = []
+        for move in moves {
+            guard let item = root.item(at: move.to) else { continue }
+            if item.isFolder {
+                paths += Self.plainNotePaths(in: item).filter { isInLockedFolder(VaultPath.parent(of: $0)) }
+            } else if item.kind == .note, !item.isLocked, isInLockedFolder(VaultPath.parent(of: move.to)) {
+                paths.append(move.to)
+            }
+        }
+        guard !paths.isEmpty else { return (0, []) }
+        do {
+            let result = try await lockNotes(at: paths, lockSession: false)
+            return (result.succeeded.count, result.failures.map(\.path))
+        } catch {
+            return (0, paths)
+        }
+    }
+
+    /// The marks follow a renamed or moved folder.
+    /// The new mark is written first and the old one removed after it; a folder whose mark could not be written
+    /// keeps the old one and is returned (it is not protected at its new place).
+    @discardableResult
+    func remapLockedFolders(_ moves: [(from: String, to: String)]) -> [String] {
+        let storage = LockedFolderStorage(vaultRoot: vault.rootURL)
+        var failed: [String] = []
+        // Marks another window or a synchronization added since the last refresh move too.
+        refreshLockedFolders()
+        for folder in lockedFolders {
+            let target = Self.moved(folder, by: moves)
+            guard target != folder else { continue }
+            do {
+                try storage.mark(target)
+                try storage.unmark(folder)
+            } catch {
+                failed.append(target)
+            }
+        }
+        refreshLockedFolders()
+        return failed
+    }
+
     // MARK: - Locking notes
 
     /// Encrypts a note: `Note.md` becomes `Note.md.n62lock`. Needs no password (the public key is enough), but the
@@ -141,6 +216,13 @@ extension VaultSession {
     public func lockFolder(_ path: String) async throws -> FolderLockResult {
         guard let folder = root.item(at: path), folder.isFolder else { throw NoteLockFailure.notAvailable(path) }
         let notes = Self.plainNotePaths(in: folder)
+        locks.refresh()
+        guard locks.state != .notConfigured else { throw NoteLockFailure.notConfigured }
+        // The mark first: from now on a new note in the folder is locked, even when the folder was empty.
+        do { try LockedFolderStorage(vaultRoot: vault.rootURL).mark(path) } catch {
+            throw NoteLockFailure.failed("the folder cannot be marked as locked")
+        }
+        refreshLockedFolders()
         return try await lockNotes(at: notes)
     }
 
@@ -158,7 +240,9 @@ extension VaultSession {
         }
     }
 
-    private func lockNotes(at paths: [String]) async throws -> FolderLockResult {
+    /// `lockSession`: the whole session locks afterwards (docs/16): the text of the note that was just locked must
+    /// not stay on the screen because the session happened to be unlocked.
+    private func lockNotes(at paths: [String], lockSession: Bool = true) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.kind == .note, !item.isLocked else {
                 throw NoteLockFailure.notAvailable(path)
@@ -179,7 +263,7 @@ extension VaultSession {
         }.value
         pathsBeingLocked.subtract(locking)
         scrubWanted = true
-        return await finish(outcomes, reopen: reopened)
+        return await finish(outcomes, reopen: reopened, lockSession: lockSession)
     }
 
     /// Makes a locked note a plain note again: `Note.md.n62lock` becomes `Note.md`. Needs the unlocked key.
@@ -191,6 +275,14 @@ extension VaultSession {
     /// Unlocks every locked note in a folder for good.
     public func unlockFolderPermanently(_ path: String) async throws -> FolderLockResult {
         guard let folder = root.item(at: path), folder.isFolder else { throw NoteLockFailure.notAvailable(path) }
+        guard locks.currentSession != nil else {
+            throw locks.state == .notConfigured ? NoteLockFailure.notConfigured : NoteLockFailure.notUnlocked
+        }
+        // Unlocking for good removes the mark: new notes in the folder are plain again.
+        do { try LockedFolderStorage(vaultRoot: vault.rootURL).unmark(path) } catch {
+            throw NoteLockFailure.failed("the mark of the locked folder cannot be removed")
+        }
+        refreshLockedFolders()
         return try await unlockNotes(at: Self.lockedNotePaths(in: folder))
     }
 
@@ -237,7 +329,9 @@ extension VaultSession {
         unsavedClosedNotes.removeAll { !$0.isDirty }
     }
 
-    private func finish(_ outcomes: [(String, NoteLockOutcome)], reopen: String?) async -> FolderLockResult {
+    private func finish(
+        _ outcomes: [(String, NoteLockOutcome)], reopen: String?, lockSession: Bool = false
+    ) async -> FolderLockResult {
         var result = FolderLockResult()
         var renamed: [String: String] = [:]
         for (path, outcome) in outcomes {
@@ -255,6 +349,9 @@ extension VaultSession {
         }
         mergeDuplicateTabs()
         await reload()
+        // Before the note is opened again: it shows the lock screen, not its text.
+        // Also when nothing needed converting (the folder held only locked notes, one of them open).
+        if lockSession { locks.lock() }
         if let reopen {
             // The note that was open: its new file (or the old one when it failed) is shown again.
             startOpening(renamed[VaultPath.normalized(reopen)] ?? reopen)

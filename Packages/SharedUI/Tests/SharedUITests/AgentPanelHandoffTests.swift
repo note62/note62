@@ -25,6 +25,23 @@ extension AgentPanelACPTests {
         #expect(texts.contains("More"))
     }
 
+    @Test func theEarlierConversationIsSentAgainWhenTheFirstPromptFails() async throws {
+        let setup = try await setup([[.fail(code: -32000, message: "Authentication required")], [.text("Fine.")]])
+        defer { finish(setup) }
+        setup.panel.selectBackend(.api)
+        setup.panel.append(.user(text: "Hello", note: nil, selectionCharacters: nil))
+        setup.panel.append(.assistant(text: "First answer."))
+        setup.panel.selectBackend(.acp("fake"))
+        #expect(await ask(setup, "More"))
+        #expect(!setup.panel.handoff.isEmpty)
+        #expect(await ask(setup, "Again"))
+        #expect(setup.panel.handoff.isEmpty)
+        let prompts = setup.agent.messages.filter { $0["method"]?.stringValue == "session/prompt" }
+        let texts = (prompts.last?["params"]?["prompt"]?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }
+        #expect(texts.first?.contains("Assistant: First answer.") == true)
+        #expect(texts.contains("Again"))
+    }
+
     @Test func theEarlierConversationIsMergedAndCutToTheLimit() {
         let entries: [AgentChatEntry] = [
             AgentChatEntry(id: 1, kind: .user(text: "One", note: nil, selectionCharacters: nil)),

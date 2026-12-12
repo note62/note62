@@ -2,6 +2,7 @@ import AppKit
 import LockKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 // Locked notes in the window (docs/16): the screen of a locked note, the dialogs for locking and unlocking, and the
@@ -12,18 +13,29 @@ enum LockFlow: Identifiable, Equatable {
     case lock(path: String, isFolder: Bool)
     case unlockForGood(path: String, isFolder: Bool)
     case recoveryKey
+    /// Unlocks all password protected notes of the vault (the lock in the ribbon, File menu).
+    case unlockAll
+    /// The way back with the recovery key (Settings): the unlock dialog with that part opened.
+    case resetPassword
 
     var id: String {
         switch self {
         case .lock(let path, _): "lock:" + path
         case .unlockForGood(let path, _): "unlock:" + path
         case .recoveryKey: "recovery"
+        case .unlockAll: "unlockAll"
+        case .resetPassword: "resetPassword"
         }
     }
 }
 
 extension FocusedValues {
     @Entry var lockFlow: Binding<LockFlow?>?
+}
+
+extension EnvironmentValues {
+    /// The dialog of locking and protection of the window (the bar of the note opens it).
+    @Entry var lockFlowBinding: Binding<LockFlow?>?
 }
 
 /// Texts of lock failures. They never contain a password or a key.
@@ -74,122 +86,6 @@ enum LockText {
     }
 }
 
-// MARK: - Locked note screen
-
-/// The middle column for a locked note: the lock, Touch ID, the password and the way back with the recovery key.
-struct LockedNoteView: View {
-    let session: VaultSession
-    let path: String
-
-    @State private var password = ""
-    @State private var busy = false
-    @State private var error: String?
-    @State private var showsRecovery = false
-    @State private var phrase = ""
-    @State private var newPassword = ""
-
-    private var locks: VaultLockModel { session.locks }
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "lock.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(LockedNoteName.stem(VaultPath.name(of: path))).font(.title2.weight(.semibold))
-            Text("This note is locked.").foregroundStyle(.secondary)
-            content
-            if let error {
-                Text(error).font(.callout).foregroundStyle(.red).multilineTextAlignment(.center)
-            }
-        }
-        .padding(32)
-        .frame(maxWidth: 360)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { locks.refresh() }
-    }
-
-    @ViewBuilder private var content: some View {
-        if locks.state == .notConfigured {
-            Text("This vault has no keys for locked notes on this device. Sync the vault or check again.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Check Again") { locks.refresh() }
-        } else if locks.problem != nil {
-            Text("The keys of this vault cannot be read.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Check Again") { locks.refresh() }
-        } else {
-            if locks.biometricsAvailable {
-                Button {
-                    Task { await unlock { try await locks.unlockWithBiometrics() } }
-                } label: {
-                    Label("Unlock with Touch ID", systemImage: "touchid").frame(maxWidth: .infinity)
-                }
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-                .disabled(busy)
-            }
-            SecureField("Password", text: $password)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { unlockWithPassword() }
-                .disabled(busy)
-            Button("Unlock") { unlockWithPassword() }
-                .controlSize(.large)
-                .disabled(busy || password.isEmpty)
-            recoverySection
-        }
-    }
-
-    @ViewBuilder private var recoverySection: some View {
-        DisclosureGroup("Forgot the password?", isExpanded: $showsRecovery) {
-            if locks.hasRecoveryKey {
-                VStack(alignment: .leading, spacing: 8) {
-                    TextField("Recovery key (24 words)", text: $phrase, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .lineLimit(2...4)
-                        .autocorrectionDisabled()
-                    SecureField("New password", text: $newPassword).textFieldStyle(.roundedBorder)
-                    Button("Reset Password and Unlock") {
-                        let words = phrase
-                        let fresh = newPassword
-                        Task {
-                            await unlock { try await locks.resetPassword(recoveryPhrase: words, newPassword: fresh) }
-                            phrase = ""
-                            newPassword = ""
-                        }
-                    }
-                    .disabled(busy || phrase.isEmpty || newPassword.isEmpty)
-                }
-                .padding(.top, 6)
-            } else {
-                Text("No recovery key was created for this vault. Without the password the notes cannot be opened.")
-                    .font(.callout).foregroundStyle(.secondary).padding(.top, 6)
-            }
-        }
-        .padding(.top, 8)
-    }
-
-    private func unlockWithPassword() {
-        guard !password.isEmpty, !busy else { return }
-        let entered = password
-        Task {
-            await unlock { try await locks.unlock(password: entered) }
-            password = ""
-        }
-    }
-
-    private func unlock(_ action: () async throws -> Void) async {
-        busy = true
-        defer { busy = false }
-        do {
-            try await action()
-            error = nil
-        } catch {
-            self.error = LockText.message(error)
-        }
-    }
-}
-
 // MARK: - Dialog
 
 /// Confirmation (and the first set-up of the password) for locking and unlocking for good, and the recovery key.
@@ -205,7 +101,10 @@ struct LockFlowSheet: View {
     @State private var error: String?
     @State private var recovery: RecoveryKey?
     @State private var summary: String?
+    /// The lock was done and the dialog stays open only to tell about the Keychain.
+    @State private var finished = false
 
+    @Environment(\.chrome) private var chrome
     private var locks: VaultLockModel { session.locks }
     private var needsSetUp: Bool {
         if case .lock = flow { return locks.state == .notConfigured }
@@ -214,14 +113,45 @@ struct LockFlowSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let recovery {
+            if isUnlockAll {
+                unlockAll
+            } else if let recovery {
                 RecoveryKeyView(key: recovery, summary: summary, onDone: onClose)
             } else {
                 form
             }
+            if locks.deviceKeyStoreFailed, !isUnlockAll { DeviceKeyNotice() }
         }
         .padding(24)
         .frame(width: 440)
+    }
+
+    @State private var needsSetUpWasShown = false
+
+    private var startsWithRecovery: Bool {
+        if case .resetPassword = flow { return true }
+        return false
+    }
+
+    private var isUnlockAll: Bool {
+        switch flow {
+        case .unlockAll, .resetPassword: return true
+        default: return false
+        }
+    }
+
+    @ViewBuilder private var unlockAll: some View {
+        Text(title).font(.headline)
+        Text("Touch ID or the password unlocks all password protected notes of this vault until they lock again.")
+            .fixedSize(horizontal: false, vertical: true)
+        UnlockPanel(session: session, startsWithRecovery: startsWithRecovery)
+        HStack {
+            Spacer()
+            Button("Cancel", role: .cancel) { onClose() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+        }
+        .onChange(of: locks.state) { _, state in if state == .unlocked { onClose() } }
     }
 
     @ViewBuilder private var form: some View {
@@ -247,11 +177,13 @@ struct LockFlowSheet: View {
         }
         HStack {
             Spacer()
-            Button(summary == nil ? "Cancel" : "Done", role: .cancel) { onClose() }
+            Button(summary == nil && !finished ? "Cancel" : "Done", role: .cancel) { onClose() }
                 .keyboardShortcut(.cancelAction)
-            if summary == nil {
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+            if summary == nil && !finished {
                 Button(actionTitle) { Task { await perform() } }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                     .disabled(busy || (needsSetUp && (password.isEmpty || password != repeated)))
             }
         }
@@ -260,12 +192,19 @@ struct LockFlowSheet: View {
     private var title: String {
         switch flow {
         case .lock(let path, let isFolder):
-            if isFolder { return String(localized: "Lock the folder “\(VaultPath.name(of: path))”?") }
-            return String(localized: "Lock “\(LockedNoteName.stem(VaultPath.name(of: path)))”?")
+            if isFolder {
+                return String(localized: "Protect the folder “\(VaultPath.name(of: path))” with a password?")
+            }
+            return String(localized: "Protect “\(LockedNoteName.stem(VaultPath.name(of: path)))” with a password?")
         case .unlockForGood(let path, let isFolder):
-            if isFolder { return String(localized: "Unlock the folder “\(VaultPath.name(of: path))” for good?") }
-            return String(localized: "Unlock “\(LockedNoteName.stem(VaultPath.name(of: path)))” for good?")
+            if isFolder {
+                return String(localized: "Remove the password protection of the folder “\(VaultPath.name(of: path))”?")
+            }
+            return String(
+                localized: "Remove the password protection of “\(LockedNoteName.stem(VaultPath.name(of: path)))”?")
         case .recoveryKey: return String(localized: "Create a recovery key")
+        case .unlockAll: return String(localized: "Unlock all password protected notes")
+        case .resetPassword: return String(localized: "Reset the password with the recovery key")
         }
     }
 
@@ -280,6 +219,7 @@ struct LockFlowSheet: View {
                     """)
         case .unlockForGood:
             String(localized: "The notes are decrypted and stored as plain Markdown files again.")
+        case .unlockAll, .resetPassword: ""
         case .recoveryKey:
             String(
                 localized: """
@@ -291,9 +231,10 @@ struct LockFlowSheet: View {
 
     private var actionTitle: String {
         switch flow {
-        case .lock: String(localized: "Lock")
-        case .unlockForGood: String(localized: "Unlock for Good")
+        case .lock: String(localized: "Protect")
+        case .unlockForGood: String(localized: "Remove Protection")
         case .recoveryKey: String(localized: "Create")
+        case .unlockAll, .resetPassword: String(localized: "Unlock")
         }
     }
 
@@ -305,6 +246,7 @@ struct LockFlowSheet: View {
             switch flow {
             case .lock(let path, let isFolder):
                 var created: RecoveryKey?
+                needsSetUpWasShown = needsSetUp
                 if needsSetUp {
                     created = try await locks.setUp(password: password, withRecovery: withRecovery)
                     password = ""
@@ -318,7 +260,10 @@ struct LockFlowSheet: View {
                 }
                 summary = Self.summary(result)
                 recovery = created
-                if created == nil && summary == nil { onClose() }
+                if created == nil && summary == nil {
+                    // After the set-up the dialog tells that Touch ID is not available, instead of closing silently.
+                    if locks.deviceKeyStoreFailed && needsSetUpWasShown { finished = true } else { onClose() }
+                }
             case .unlockForGood(let path, let isFolder):
                 var result = FolderLockResult()
                 if isFolder {
@@ -330,6 +275,8 @@ struct LockFlowSheet: View {
                 if summary == nil { onClose() }
             case .recoveryKey:
                 recovery = try locks.addRecoveryKey()
+            case .unlockAll, .resetPassword:
+                break
             }
         } catch {
             self.error = LockText.message(error)
@@ -341,6 +288,30 @@ struct LockFlowSheet: View {
         guard !result.failures.isEmpty else { return nil }
         let first = LockText.message(result.failures[0].reason)
         return String(localized: "\(result.failures.count) notes could not be processed. First: \(first)")
+    }
+}
+
+/// Why Touch ID is not offered: the key could not be stored in the Keychain (for example a build without the
+/// Keychain entitlement). The password still unlocks.
+struct DeviceKeyNotice: View {
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(chrome.muted)
+                .accessibilityHidden(true)
+            Text(
+                """
+                Touch ID is not available: the key could not be stored in the Keychain on this Mac. \
+                Unlock the notes with the password.
+                """
+            )
+            .font(.callout)
+            .foregroundStyle(chrome.muted)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -438,6 +409,36 @@ private struct LockLifecycle: ViewModifier {
                 Button("OK") {}
             } message: {
                 Text("The open note could not be saved, so it stays open. Fix the problem and lock again with ⌘L.")
+            }
+            .alert(
+                "Some folders are not protected",
+                isPresented: Binding(
+                    get: { !session.unmarkedFolders.isEmpty },
+                    set: { if !$0 { session.unmarkedFolders = [] } })
+            ) {
+                Button("OK") {}
+            } message: {
+                let names = session.unmarkedFolders.joined(separator: ", ")
+                Text(
+                    """
+                    The protection of these folders could not be moved with them, so new notes in them are not \
+                    protected: \(names)
+                    """)
+            }
+            .alert(
+                "Some notes are not protected",
+                isPresented: Binding(
+                    get: { !session.unprotectedMovedNotes.isEmpty },
+                    set: { if !$0 { session.unprotectedMovedNotes = [] } })
+            ) {
+                Button("OK") {}
+            } message: {
+                let names = session.unprotectedMovedNotes.joined(separator: ", ")
+                Text(
+                    """
+                    These notes were moved into a protected folder but could not be encrypted, \
+                    so they are plain files: \(names)
+                    """)
             }
     }
 }

@@ -1,14 +1,16 @@
 import SharedUI
 import SwiftUI
+import VaultKit
 
 /// The bar of the note under the tabs (docs/09): the path of the note (no back and forward arrows, ⌘[ and ⌘] and
-/// the menu do that), and on the right the switch of the view mode (nothing else).
+/// the menu do that), and on the right the password protection of the note and the switch of the view mode.
 struct NoteBarView: View {
     static let height: CGFloat = 34
 
     let session: VaultSession
     @Binding var mode: ViewMode
     @Environment(\.chrome) private var chrome
+    @Environment(\.lockFlowBinding) private var lockFlow
 
     private var showsModes: Bool {
         session.openNote != nil && session.taskView == nil && session.openView == nil
@@ -21,13 +23,45 @@ struct NoteBarView: View {
                 .layoutPriority(-1)
             Spacer(minLength: 8)
             // Only a note has modes: not the tasks, a view, an attachment or an empty tab.
-            if showsModes { ViewModeSwitch(mode: $mode) }
+            if showsModes {
+                protectionMenu
+                ViewModeSwitch(mode: $mode)
+            }
         }
         .padding(.horizontal, 12)
         .frame(height: Self.height)
         .background { WindowDragArea() }
         .background(chrome.background)
         .accessibilityElement(children: .contain)
+    }
+
+    /// The password protection of the open note (docs/16): a plain note offers "Protect with Password…", a protected
+    /// one shows its state and offers to remove the protection.
+    @ViewBuilder private var protectionMenu: some View {
+        if let path = session.openNotePath, let flow = lockFlow {
+            let isProtected = LockedNoteName.isLocked(VaultPath.name(of: path))
+            Menu {
+                if isProtected {
+                    Text("Protected with a password")
+                    Text(session.locks.state == .unlocked ? "Unlocked for this session" : "Locked")
+                    Divider()
+                    Button("Remove Password Protection…") {
+                        flow.wrappedValue = .unlockForGood(path: path, isFolder: false)
+                    }
+                    .disabled(session.locks.state != .unlocked)
+                } else {
+                    Button("Protect with Password…") { flow.wrappedValue = .lock(path: path, isFolder: false) }
+                }
+            } label: {
+                HeaderIcon(symbol: isProtected ? "lock.fill" : "lock.open")
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help(isProtected ? "Password protected note" : "Protect with Password…")
+            .accessibilityLabel(Text(isProtected ? "Password protected note" : "Protect with Password…"))
+        }
     }
 }
 
