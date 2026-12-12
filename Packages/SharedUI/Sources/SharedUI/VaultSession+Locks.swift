@@ -109,8 +109,9 @@ extension VaultSession {
                 if !state.matches(try Data(contentsOf: url)) { throw VaultError.conflict(path) }
             case .missing:
                 // A note that is gone is written again, as a plain note is, unless an ordinary note took its place.
+                let isLockedName = !OpenNote.lockedSuffix(of: path).isEmpty
                 let plain = String(path.dropLast(Vault.lockedSuffix.count))
-                if path.hasSuffix(Vault.lockedSuffix), Self.kind(of: try vault.url(for: plain)) != .missing {
+                if isLockedName, Self.kind(of: try vault.url(for: plain)) != .missing {
                     throw VaultError.conflict(path)
                 }
             case .other:
@@ -123,7 +124,12 @@ extension VaultSession {
             return normalized
         }
         let reader: OpenNote.DiskReader = {
-            let data = try Data(contentsOf: try vault.url(for: path))
+            let url = try vault.url(for: path)
+            // The note was unlocked elsewhere: what is in its place now is the ordinary note.
+            if Self.kind(of: url) == .missing, !OpenNote.lockedSuffix(of: path).isEmpty {
+                return try vault.readNote(at: String(path.dropLast(Vault.lockedSuffix.count)))
+            }
+            let data = try Data(contentsOf: url)
             guard let text = NoteText.decode(try unlocked.decrypt(data)) else { throw VaultError.notUTF8(path) }
             // The user decides about this version now, so the next write is checked against it.
             state.set(data)
@@ -157,7 +163,7 @@ extension VaultSession {
             open.flushNow()
             if case .failed = open.status { return false }
             // The file was changed by somebody else: the typed text is not written and has to stay in the editor.
-            if open.isDirty, open.conflict != nil { return false }
+            if open.isDirty, open.conflict != nil || open.writeBlocked { return false }
             let path = open.path
             noteTask?.cancel()
             closeOpenNote()
@@ -310,8 +316,9 @@ extension VaultSession {
         guard locks.state != .notConfigured else { throw NoteLockFailure.notConfigured }
         let key: LockPublicKey
         do { key = try locks.publicKey() } catch { throw NoteLockFailure.failed("the lock keys cannot be read") }
-        let reopened = try closeOpenNote(in: paths)
+        // Before the open note is closed: a refusal must leave it open.
         try settleClosedNotes(in: paths)
+        let reopened = try closeOpenNote(in: paths)
         // Until the plain files are gone nothing may open or write them (a late autosave would bring one back).
         let locking = Set(paths.map(VaultPath.normalized))
         pathsBeingLocked.formUnion(locking)
@@ -365,12 +372,12 @@ extension VaultSession {
         guard let open = openNote,
             paths.contains(where: { VaultPath.normalized($0) == VaultPath.normalized(open.path) })
         else { return nil }
-        if open.isDirty && open.conflict != nil { throw NoteLockFailure.conflict(open.path) }
+        if open.isDirty && (open.conflict != nil || open.writeBlocked) { throw NoteLockFailure.conflict(open.path) }
         open.flushNow()
         if case .failed = open.status { throw NoteLockFailure.failed("the open note could not be saved") }
         // The save found the file changed by somebody else (the watcher has not reported it yet): the typed text is
         // not written, and no readable copy of it may be made while the note is being locked.
-        if open.isDirty && open.conflict != nil { throw NoteLockFailure.conflict(open.path) }
+        if open.isDirty && (open.conflict != nil || open.writeBlocked) { throw NoteLockFailure.conflict(open.path) }
         let path = open.path
         noteTask?.cancel()
         closeOpenNote()
@@ -385,7 +392,7 @@ extension VaultSession {
         let kept = unsavedClosedNotes.filter { keys.contains(VaultPath.normalized($0.path)) }
         for note in kept {
             note.flushNow()
-            if note.isDirty && note.conflict != nil { throw NoteLockFailure.conflict(note.path) }
+            if note.isDirty && (note.conflict != nil || note.writeBlocked) { throw NoteLockFailure.conflict(note.path) }
             if note.isDirty { throw NoteLockFailure.failed("the text of a closed note could not be saved") }
         }
         unsavedClosedNotes.removeAll { !$0.isDirty }

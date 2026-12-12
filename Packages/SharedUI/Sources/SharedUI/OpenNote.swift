@@ -80,6 +80,14 @@ public final class OpenNote {
     @ObservationIgnored private var pendingSaves: [[UInt8]] = []
     @ObservationIgnored private var lastWriteFinished = Date.distantPast
     @ObservationIgnored private var closed = false
+    /// A save was refused because the file is not what the editor knows, and the editor cannot ask the user about it
+    /// (what is there cannot be read, or it is the same version that was already offered). Saving is paused until
+    /// the file is reported again; `close()` keeps the text in a copy.
+    public private(set) var writeBlocked = false
+    /// The request that is held back while `writeBlocked`.
+    @ObservationIgnored private var blockedRequest: SaveRequest?
+    /// The file as the last refused save found it.
+    @ObservationIgnored private var lastConflictDisk: String?
 
     public init(
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
@@ -220,12 +228,39 @@ public final class OpenNote {
         guard !closed else { return }
         switch result {
         case .success(let disk):
+            if editor.conflict == nil, disk == lastConflictDisk {
+                // The same version again: asking again, or trying again, would only repeat itself.
+                block(request)
+                return
+            }
+            lastConflictDisk = disk
             if editor.conflict == nil { settleChangedDisk(disk) }
             editor.saveFailed(request)
             status = editor.isDirty ? .unsaved : .saved
-        case .failure(let failure):
+        case .failure:
+            block(request)
+        }
+    }
+
+    /// Holds the save back: the request stays out, so nothing writes (and nothing retries) until the file is reported
+    /// again. The text stays in the editor and goes to a copy when the note is closed.
+    private func block(_ request: SaveRequest) {
+        writeBlocked = true
+        blockedRequest = request
+        status = .failed(
+            String(
+                localized:
+                    "The note was replaced by something else, so it is not saved over. Your text is kept and saved beside it on closing."
+            ))
+    }
+
+    private func releaseBlock() {
+        guard writeBlocked else { return }
+        writeBlocked = false
+        lastConflictDisk = nil
+        if let request = blockedRequest {
+            blockedRequest = nil
             editor.saveFailed(request)
-            status = .failed(failure.message)
         }
     }
 
@@ -233,7 +268,7 @@ public final class OpenNote {
     /// gets `Name (local copy).md.n62lock`, encrypted, never a readable copy.
     private func saveLocalCopy() -> Bool {
         guard let copyWriter else { return false }
-        let suffix = path.hasSuffix(Vault.lockedSuffix) ? Vault.lockedSuffix : ""
+        let suffix = Self.lockedSuffix(of: path)
         let stem = ((String(path.dropLast(suffix.count))) as NSString).deletingPathExtension
         let text = NoteText.normalized(editor.text)
         for number in 1..<100 {
@@ -248,6 +283,12 @@ public final class OpenNote {
             }
         }
         return false
+    }
+
+    /// The `.n62lock` at the end of the path as it is written there (the check ignores case, like the tree does), or
+    /// an empty string for a note that is not locked.
+    nonisolated static func lockedSuffix(of path: String) -> String {
+        LockedNoteName.isLocked(VaultPath.name(of: path)) ? String(path.suffix(Vault.lockedSuffix.count)) : ""
     }
 
     private func expectEcho(of written: String) {
@@ -287,13 +328,21 @@ public final class OpenNote {
             lastWriteFinished = Date()
             status = .saved
             editor.didWriteDirectly(text)
+            releaseBlock()
         } catch VaultError.conflict {
             // Somebody else changed the file and nothing was written. The text must not be dropped: the editor
             // gets a conflict, and `close()` keeps what was typed in a copy beside the file.
             do {
-                settleChangedDisk(try reader())
+                let disk = try reader()
+                if editor.conflict == nil, disk == lastConflictDisk {
+                    writeBlocked = true
+                } else {
+                    settleChangedDisk(disk)
+                }
+                lastConflictDisk = disk
                 status = .unsaved
             } catch {
+                writeBlocked = true
                 status = .failed(NoteFailure(error).message)
             }
         } catch {
@@ -309,7 +358,7 @@ public final class OpenNote {
     public func close() -> Bool {
         guard !closed else { return true }
         flushNow()
-        if editor.isDirty, editor.conflict != nil {
+        if editor.isDirty, editor.conflict != nil || writeBlocked {
             // The text of the editor and the file disagree and nobody settled it: the file stays as it is and what
             // was typed goes to a copy beside it.
             guard saveLocalCopy() else { return false }
@@ -345,6 +394,7 @@ public final class OpenNote {
             return false
         }
         settleChangedDisk(disk)
+        releaseBlock()
         return !mayBeOlder
     }
 
