@@ -86,9 +86,9 @@ import VaultKit
         #expect(root.notePaths.contains(VaultPath.normalized(decomposed)))
     }
 
-    @Test func largeTreeBuildsAndSplices() throws {
+    @Test func largeTreeBuildsAndSplices() async throws {
         let folder = try TempFolder()
-        for index in 0..<3000 { try folder.write("f\(index % 30)/note \(index).md", "x") }
+        try await folder.writeMany(3000) { "f\($0 % 30)/note \($0).md" }
         let root = try tree(folder)
         #expect(root.noteCount == 3000)
         let spliced = try #require(root.replacing(path: "f1", with: nil))
