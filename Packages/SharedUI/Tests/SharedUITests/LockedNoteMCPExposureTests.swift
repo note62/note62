@@ -15,13 +15,14 @@ import VaultKit
         let server: MCPServer
         private var nextID = 1
 
-        @MainActor init(_ vault: ExposedVault) {
+        @MainActor init(_ vault: ExposedVault, proposalsOnly: Bool = false) {
             let notes = NoteToolsConfiguration(vault: vault.vault, index: vault.index, excludedFolders: [])
             let write = NoteWriteConfiguration(
                 notes: notes, serializer: LocalWriteSerializer(), history: NoHistory(), audit: NoAudit())
             server = MCPServer(
                 info: MCPServerInfo(name: "test", version: "0"),
-                tools: readOnlyNoteTools(notes) + noteWriteTools(write, actor: WriteActor(name: "test")))
+                tools: readOnlyNoteTools(notes)
+                    + noteWriteTools(write, actor: WriteActor(name: "test", proposalsOnly: proposalsOnly)))
         }
 
         /// The text of the answer (errors included).
@@ -63,27 +64,58 @@ import VaultKit
         func append(_ entry: WriteAuditEntry) async throws {}
     }
 
-    private func readCalls() -> [(String, [String: JSONValue])] {
-        [
-            ("search_notes", ["query": "\(Canary.stem)"]),
-            ("search_notes", ["query": "\"\(Canary.body)\""]),
-            ("search_notes", ["query": "tajny plan"]),
-            ("search_notes", ["query": "Tajny"]),
-            ("read_note", ["path": "Secret.md.n62lock"]),
-            ("read_note", ["path": "Secret.md"]),
-            ("read_note", ["path": "Secret.md.n62lock", "start_line": 1, "end_line": 5]),
-            ("list_notes", [:]),
-            ("list_notes", ["tag": "\(Canary.tag)"]),
-            ("list_notes", ["limit": 100]),
-            ("get_backlinks", ["path": "Public.md"]),
-            ("get_backlinks", ["path": "Secret.md.n62lock"]),
-            ("get_backlinks", ["path": "Secret.md"]),
-            ("list_tasks", [:]),
-            ("list_tasks", ["view": "upcoming"]),
-            ("list_tasks", ["view": "today"]),
-            ("list_tasks", ["view": "no_date"]),
-            ("list_tasks", ["tag": "\(Canary.tag)"]),
-            ("list_tags", [:]),
+    /// A read call, what it must do besides not leaking: `succeeds` (no error), and `shows` (a text of the public note
+    /// that the answer must contain, so an answer that is empty or an error proves nothing).
+    private struct ReadCall {
+        var tool: String
+        var arguments: [String: JSONValue] = [:]
+        var succeeds = false
+        var shows: String?
+    }
+
+    private func readCalls() -> [ReadCall] {
+        let today: JSONValue = .string(Canary.today)
+        return [
+            ReadCall(tool: "search_notes", arguments: ["query": "\(Canary.stem)"], succeeds: true),
+            ReadCall(tool: "search_notes", arguments: ["query": "\"\(Canary.body)\""], succeeds: true),
+            ReadCall(tool: "search_notes", arguments: ["query": "tajny plan"], succeeds: true),
+            ReadCall(tool: "search_notes", arguments: ["query": "Tajny"], succeeds: true),
+            ReadCall(tool: "search_notes", arguments: ["query": "Nothing special"], succeeds: true, shows: "Public.md"),
+            ReadCall(tool: "read_note", arguments: ["path": "Secret.md.n62lock"]),
+            ReadCall(tool: "read_note", arguments: ["path": "Secret.md"]),
+            ReadCall(tool: "read_note", arguments: ["path": "Secret.md.n62lock", "start_line": 1, "end_line": 5]),
+            ReadCall(tool: "list_notes", succeeds: true, shows: "Public.md"),
+            ReadCall(tool: "list_notes", arguments: ["tag": "\(Canary.tag)"], succeeds: true),
+            ReadCall(tool: "list_notes", arguments: ["limit": 100], succeeds: true, shows: "Public.md"),
+            ReadCall(tool: "get_backlinks", arguments: ["path": "Public.md"], succeeds: true),
+            ReadCall(tool: "get_backlinks", arguments: ["path": "Secret.md.n62lock"]),
+            ReadCall(tool: "get_backlinks", arguments: ["path": "Secret.md"]),
+            ReadCall(tool: "list_tasks", arguments: ["today": today], succeeds: true, shows: "public today"),
+            ReadCall(
+                tool: "list_tasks", arguments: ["view": "today", "today": today], succeeds: true, shows: "public today"),
+            ReadCall(
+                tool: "list_tasks", arguments: ["view": "overdue", "today": today], succeeds: true,
+                shows: "public overdue"),
+            ReadCall(
+                tool: "list_tasks", arguments: ["view": "upcoming", "today": today], succeeds: true,
+                shows: "public upcoming"),
+            ReadCall(
+                tool: "list_tasks", arguments: ["view": "in-progress", "today": today], succeeds: true,
+                shows: "public started"),
+            ReadCall(
+                tool: "list_tasks", arguments: ["view": "no-date", "today": today], succeeds: true,
+                shows: "public undated"),
+            ReadCall(
+                tool: "list_tasks", arguments: ["view": "done", "today": today], succeeds: true, shows: "public done"),
+            ReadCall(
+                tool: "list_tasks", arguments: ["view": "tag", "tag": "publictag", "today": today], succeeds: true,
+                shows: "public tagged"),
+            ReadCall(
+                tool: "list_tasks", arguments: ["view": "tag", "tag": "\(Canary.tag)", "today": today], succeeds: true),
+            ReadCall(
+                tool: "list_tasks", arguments: ["include": ["done", "cancelled"], "today": today], succeeds: true,
+                shows: "public today"),
+            ReadCall(tool: "list_tags", succeeds: true, shows: "publictag"),
         ]
     }
 
@@ -109,9 +141,12 @@ import VaultKit
         let vault = try await ExposedVault(unlocked: unlocked)
         defer { vault.stop() }
         let server = Server(vault)
-        for (tool, arguments) in readCalls() {
-            let answer = await server.call(tool, arguments)
-            #expect(Canary.leaks(in: answer.text).isEmpty, "\(tool) \(arguments): \(answer.text)")
+        for call in readCalls() {
+            let answer = await server.call(call.tool, call.arguments)
+            let name = "\(call.tool) \(call.arguments)"
+            #expect(Canary.leaks(in: answer.text).isEmpty, "\(name): \(answer.text)")
+            if call.succeeds { #expect(!answer.isError, "\(name) must work: \(answer.text)") }
+            if let shown = call.shows { #expect(answer.text.contains(shown), "\(name) must show \(shown)") }
         }
         // The note is listed by its name, as locked, and cannot be read.
         let listing = await server.call("list_notes", ["limit": 100])
@@ -126,13 +161,15 @@ import VaultKit
         #expect(!backlinks.text.contains("Secret"))
     }
 
-    @Test(.timeLimit(.minutes(2)), arguments: [false, true])
-    func noWriteToolChangesOrReplacesALockedNote(unlocked: Bool) async throws {
+    /// The write tools of an agent that writes (`proposalsOnly: false`) and of one that only proposes.
+    @Test(.timeLimit(.minutes(2)), arguments: [false, true], [false, true])
+    func noWriteToolChangesOrReplacesALockedNote(unlocked: Bool, proposalsOnly: Bool) async throws {
         let vault = try await ExposedVault(unlocked: unlocked)
         defer { vault.stop() }
-        let server = Server(vault)
+        let server = Server(vault, proposalsOnly: proposalsOnly)
         let before = try vault.lockedFile()
         let publicBefore = try fileBytes(vault.folder, "Public.md")
+        let filesBefore = try allFiles(below: vault.folder.url)
 
         for (tool, arguments) in writeCalls() {
             let answer = await server.call(tool, arguments)
@@ -144,5 +181,19 @@ import VaultKit
         #expect(!vault.folder.exists("Secret.md"), "no plain note under the name of the locked one")
         #expect(!vault.folder.exists("Elsewhere.md"))
         #expect(filesContaining(Canary.stem, below: vault.folder.url).isEmpty)
+        // Nothing was created either: a proposal for a locked note is not left in the inbox.
+        #expect(try allFiles(below: vault.folder.url) == filesBefore)
+    }
+
+    /// The relative paths of all files below `folder`, sorted.
+    private func allFiles(below folder: URL) throws -> [String] {
+        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])
+        var result: [String] = []
+        while let url = enumerator?.nextObject() as? URL {
+            if (try url.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true {
+                result.append(String(url.path.dropFirst(folder.path.count)))
+            }
+        }
+        return result.sorted()
     }
 }

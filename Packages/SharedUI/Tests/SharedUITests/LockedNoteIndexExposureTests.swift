@@ -25,7 +25,7 @@ import VaultKit
         #expect(Canary.leaks(in: tags).isEmpty)
         let tasks = try await index.allTasks().map(\.task.source).joined(separator: "\n")
         #expect(Canary.leaks(in: tasks).isEmpty)
-        #expect(tasks.contains("public task"), "the tasks of plain notes are there")
+        #expect(tasks.contains("public today"), "the tasks of plain notes are there")
         var headings: [String] = []
         for note in notes { headings += try await index.headings(ofNote: note.id).map(\.text) }
         #expect(Canary.leaks(in: headings.joined(separator: " ")).isEmpty)

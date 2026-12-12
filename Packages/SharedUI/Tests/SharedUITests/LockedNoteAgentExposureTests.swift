@@ -11,13 +11,32 @@ import VaultKit
 @Suite struct LockedNoteAgentExposureTests {
     private func tools(_ vault: ExposedVault) -> (tools: [AgentTool], proposals: ProposalStore) {
         let proposals = ProposalStore(vault: vault.vault, excludedFolders: [])
-        let configuration = VaultToolsConfiguration(
+        var configuration = VaultToolsConfiguration(
             vault: vault.vault, index: vault.index, proposals: proposals, excludedFolders: [])
+        // The task views are relative to a fixed day, not to the clock of the machine.
+        configuration.clock = { Canary.todayDate }
+        configuration.timeZone = TimeZone(identifier: "UTC") ?? .current
         return (vaultTools(configuration), proposals)
     }
 
+    /// A call of the agent, and the text of the public note that its answer must show (nil: refused or nothing to show).
+    private struct AgentCall {
+        var tool: String
+        var input: JSONValue
+        var shows: String?
+
+        init(_ tool: String, _ input: JSONValue, shows: String?) {
+            self.tool = tool
+            self.input = input
+            self.shows = shows
+        }
+    }
+
     private func run(_ tools: [AgentTool], _ name: String, _ input: JSONValue) async -> (isError: Bool, text: String) {
-        guard let tool = tools.first(where: { $0.spec.name == name }) else { return (true, "no tool \(name)") }
+        guard let tool = tools.first(where: { $0.spec.name == name }) else {
+            Issue.record("the agent has no tool \(name)")
+            return (true, "no tool \(name)")
+        }
         do {
             return (false, try await tool.run(input).text)
         } catch let error as ToolError {
@@ -32,20 +51,34 @@ import VaultKit
         let vault = try await ExposedVault(unlocked: unlocked)
         defer { vault.stop() }
         let (tools, _) = tools(vault)
-        let calls: [(String, JSONValue)] = [
-            ("search_notes", ["query": .string(Canary.stem)]),
-            ("search_notes", ["query": .string("\"\(Canary.body)\"")]),
-            ("search_notes", ["query": "Tajny plan"]),
-            ("read_note", ["path": "Secret.md.n62lock"]),
-            ("read_note", ["path": "Secret.md"]),
-            ("read_note", ["path": "Secret.md.n62lock", "start_line": 1, "end_line": 4]),
-            ("list_tasks", [:]),
-            ("list_tasks", ["view": "upcoming"]),
-            ("list_tasks", ["view": "no_date"]),
+        // (tool, input, text of the public note that the answer must show; nil = the call is refused or has nothing
+        // to show)
+        let calls: [AgentCall] = [
+            AgentCall("search_notes", ["query": .string(Canary.stem)], shows: nil),
+            AgentCall("search_notes", ["query": .string("\"\(Canary.body)\"")], shows: nil),
+            AgentCall("search_notes", ["query": "Tajny plan"], shows: nil),
+            AgentCall("search_notes", ["query": "Nothing special"], shows: "Public.md"),
+            AgentCall("read_note", ["path": "Secret.md.n62lock"], shows: nil),
+            AgentCall("read_note", ["path": "Secret.md"], shows: nil),
+            AgentCall("read_note", ["path": "Secret.md.n62lock", "start_line": 1, "end_line": 4], shows: nil),
+            AgentCall("list_tasks", [:], shows: "public today"),
+            AgentCall("list_tasks", ["view": "today"], shows: "public today"),
+            AgentCall("list_tasks", ["view": "overdue"], shows: "public overdue"),
+            AgentCall("list_tasks", ["view": "upcoming"], shows: "public upcoming"),
+            AgentCall("list_tasks", ["view": "in-progress"], shows: "public started"),
+            AgentCall("list_tasks", ["view": "no-date"], shows: "public undated"),
+            AgentCall("list_tasks", ["view": "done"], shows: "public done"),
+            AgentCall("list_tasks", ["view": "tag", "tag": "publictag"], shows: "public tagged"),
+            AgentCall("list_tasks", ["view": "tag", "tag": .string(Canary.tag)], shows: nil),
         ]
-        for (name, input) in calls {
+        for call in calls {
+            let (name, input, shows) = (call.tool, call.input, call.shows)
             let answer = await run(tools, name, input)
             #expect(Canary.leaks(in: answer.text).isEmpty, "\(name) \(input): \(answer.text)")
+            if let shows {
+                #expect(!answer.isError, "\(name) \(input) must work: \(answer.text)")
+                #expect(answer.text.contains(shows), "\(name) \(input) must show \(shows): \(answer.text)")
+            }
         }
         #expect(await run(tools, "read_note", ["path": "Secret.md.n62lock"]).isError)
         #expect(await run(tools, "read_note", ["path": "Secret.md"]).isError)
@@ -75,9 +108,9 @@ import VaultKit
         // A new plain note under the name of the locked one may be proposed (nothing reveals that it exists), but
         // approving it writes nothing: the locked twin keeps the name.
         let create = await run(tools, "create_note", ["path": "Secret.md", "content": "# T\n", "summary": "s"])
-        if !create.isError, let proposal = await proposals.pending.first {
-            await #expect(throws: (any Error).self) { try await proposals.approve(id: proposal.id) }
-        }
+        #expect(!create.isError, "a proposal for a plain note is allowed: \(create.text)")
+        let proposal = try #require(await proposals.pending.first, "the proposal was recorded")
+        await #expect(throws: (any Error).self) { try await proposals.approve(id: proposal.id) }
         #expect(try vault.lockedFile() == before)
         #expect(!vault.folder.exists("Secret.md"))
     }

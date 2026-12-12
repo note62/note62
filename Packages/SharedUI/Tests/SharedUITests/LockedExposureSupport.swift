@@ -6,23 +6,38 @@ import VaultKit
 
 @testable import SharedUI
 
-/// Words that exist only in the locked note of the exposure tests. Each sits in a different place of the note (body,
-/// heading, tag, task, property, text typed after unlocking), so a leak through any part of the index shows.
+/// Words that exist only in the locked note of the exposure tests. Each sits in a different place of the note (title,
+/// alias, tag, property, heading, body, every kind of task, text typed after unlocking), so a leak through any part
+/// of the index shows.
 enum Canary {
+    static let title = "kanarek-titulek"
+    static let alias = "kanarek-alias"
     static let body = "kanarek-telo"
     static let heading = "kanarek-nadpis"
     static let tag = "kanarek-tag"
     static let task = "kanarek-ukol"
+    static let taskToday = "kanarek-dnes"
+    static let taskOverdue = "kanarek-zpozdeny"
+    static let taskUndated = "kanarek-bezdatumu"
+    static let taskDone = "kanarek-hotovo"
     static let property = "kanarek-vlastnost"
     static let typed = "kanarek-psano"
-    static let all = [body, heading, tag, task, property, typed]
+    static let all = [
+        title, alias, body, heading, tag, task, taskToday, taskOverdue, taskUndated, taskDone, property, typed,
+    ]
 
     /// What every tokenizer finds in all of them.
     static let stem = "kanarek"
 
+    /// The day the task views of the tests are relative to (the tools take it as an argument or from their clock).
+    static let today = "2026-12-20"
+    /// The same day as a date (noon UTC), for the clock of the agent's tools.
+    static let todayDate = Date(timeIntervalSince1970: 1_797_768_000)
+
     static let note = """
         ---
-        title: Tajny plan
+        title: Tajny plan \(title)
+        aliases: [\(alias)]
         tags: [\(tag)]
         druh: \(property)
         ---
@@ -31,6 +46,26 @@ enum Canary {
         \(body) a odkaz na [[Public]]
 
         - [ ] \(task) @2026-12-24 #\(tag)
+        - [ ] \(taskToday) @\(today)
+        - [ ] \(taskOverdue) @2026-12-01
+        - [ ] \(taskUndated) #\(tag)
+        - [x] \(taskDone) done:\(today)
+
+        """
+
+    /// The public note has a task for every view, so that a view that answers with an error or with nothing shows.
+    static let publicNote = """
+        # Public
+
+        See [[Secret]]. Nothing special here.
+
+        - [ ] public upcoming @2026-12-24
+        - [ ] public today @\(today)
+        - [ ] public overdue @2026-12-01
+        - [ ] public undated
+        - [ ] public tagged #publictag
+        - [@] public started
+        - [x] public done done:\(today)
 
         """
 
@@ -54,13 +89,16 @@ struct ExposedVault {
     init(unlocked: Bool) async throws {
         folder = try TempFolder()
         try folder.write("Secret.md", Canary.note)
-        try folder.write(
-            "Public.md", "# Public\n\nSee [[Secret]]. Nothing special here.\n\n- [ ] public task @2026-12-24\n")
+        try folder.write("Public.md", Canary.publicNote)
         indexFolder = folder.url.deletingLastPathComponent().appendingPathComponent("index-" + UUID().uuidString)
         session = try await makeLockSession(folder, services: lockServices(), indexed: true, indexFolder: indexFolder)
         let index = try #require(session.index)
         // Sanity: before the lock the note is found, so an empty result later means something.
         #expect(try await index.search(Canary.stem).count == 1)
+        let tasksBefore = try await index.allTasks().map(\.task.source).joined(separator: "\n")
+        for word in [Canary.task, Canary.taskToday, Canary.taskOverdue, Canary.taskUndated, Canary.taskDone] {
+            #expect(tasksBefore.contains(word), "before the lock the task \(word) is in the index")
+        }
         _ = try await session.locks.setUp(password: Self.password, withRecovery: false)
         try await session.lockNote("Secret.md")
         let lockedBytes = try fileBytes(folder, "Secret.md.n62lock")
