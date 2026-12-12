@@ -11,5 +11,11 @@
 	<string>$(SPARKLE_PUBLIC_ED_KEY)</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
+	<!-- Verify the EdDSA signature of the update before it is extracted, and require a signed appcast
+	     (generate_appcast signs it because of these keys; SURequireSignedFeed needs SUVerifyUpdateBeforeExtraction). -->
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
 </dict>
 </plist>

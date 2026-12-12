@@ -41,7 +41,7 @@ packages:
   # Sparkle (updates of the direct version only): a dependency of Note62-macOS-Direct, never of the other targets.
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    from: 2.10.1
+    exactVersion: 2.10.1
 targets:
   Note62-macOS:
     type: application
