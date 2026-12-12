@@ -221,6 +221,8 @@ extension VaultSession {
             changes.append(.subtreeChanged(VaultPath.parent(of: move.to)))
         }
         await handle(changes)
+        remapLockedFolders(moves)
+        await lockMovedNotes(moves)
         indexRevision += 1
     }
 

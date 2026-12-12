@@ -53,12 +53,20 @@ extension VaultSession {
         let vault = vault
         let settings = settings
         let moment = now()
+        // The folder of the template is known only after it is rendered: the locked folders and the key come along.
+        let marked = markedFolders
+        let publicKey = marked.isEmpty ? nil : try? locks.publicKey()
         let result = await OffMain.job { () -> (path: String, line: Int?)? in
             guard let source = try? vault.readNote(at: template) else { return nil }
             let rendered = NoteTemplate.render(source, title: name, date: moment, now: moment, settings: settings)
+            let target = rendered.folder ?? folder
+            var key: LockPublicKey?
+            if LockedFolderStorage.isLocked(folder: target, among: marked) {
+                guard let publicKey else { return nil }
+                key = publicKey
+            }
             guard
-                let path = Self.writeNewNote(
-                    vault: vault, name: name, folder: rendered.folder ?? folder, text: rendered.text)
+                let path = Self.writeNewNote(vault: vault, name: name, folder: target, text: rendered.text, key: key)
             else { return nil }
             return (path, rendered.cursorLine)
         }.value
@@ -91,6 +99,16 @@ extension VaultSession {
         let vault = vault
         let settings = settings
         let template = settings.dailyTemplate.flatMap { resolveTemplate($0)?.path }
+        // A daily note in a locked folder is written encrypted (and never as plain text without the keys).
+        let dailyKey: LockPublicKey?
+        refreshLockedFolders()
+        if isInLockedFolder(VaultPath.parent(of: path)) {
+            locks.refresh()
+            guard let key = try? locks.publicKey() else { return nil }
+            dailyKey = key
+        } else {
+            dailyKey = nil
+        }
         let outcome = await OffMain.job { () -> DailyOutcome in
             let title = DailyNote.title(for: day, settings: settings)
             var text = "# \(title)\n"
@@ -103,7 +121,13 @@ extension VaultSession {
             // The tree may not show a note that was just locked: the disk says.
             if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + lockedPath) { return .existedLocked }
             do {
-                try vault.createFile(Data(NoteText.normalized(text).utf8), at: path)
+                let plain = Data(NoteText.normalized(text).utf8)
+                if let dailyKey {
+                    if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { return .existed }
+                    try vault.createFile(try LockedFile.encrypt(plain, to: dailyKey), at: lockedPath)
+                    return .createdLocked(line)
+                }
+                try vault.createFile(plain, at: path)
                 return .created(line)
             } catch VaultError.alreadyExists {
                 return .existed
@@ -115,6 +139,10 @@ extension VaultSession {
         case .created(let line):
             await handle([.changed(path)])
             open(path, line: line)
+        case .createdLocked(let line):
+            await handle([.changed(lockedPath)])
+            open(lockedPath, line: line)
+            return lockedPath
         case .existed:
             await handle([.changed(path)])
             open(path)
@@ -144,6 +172,7 @@ extension VaultSession {
 
 private enum DailyOutcome: Sendable {
     case created(Int?)
+    case createdLocked(Int?)
     case existed
     case existedLocked
     case failed
