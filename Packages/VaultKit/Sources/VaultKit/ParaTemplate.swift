@@ -57,8 +57,10 @@ extension Vault {
             }
             paths.append((role, path))
         }
-        for (_, path) in paths { try createDirectory(at: path) }
+        // Creating the folders and assigning the roles is one step under the lock of the roles, so a move that
+        // runs meanwhile cannot take a folder away between the two.
         try updateFolderRoles { roles in
+            for (_, path) in paths { try createDirectory(at: path) }
             for (role, path) in paths { try roles.assign(role, replacingOwnerOf: path) }
         }
         return folderRoles

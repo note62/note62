@@ -110,6 +110,12 @@ public struct FolderRoles: Sendable, Equatable {
         return !updates.isEmpty
     }
 
+    /// Equal including the spelling of the paths: `==` of `String` treats NFC and NFD as one, but on a file system
+    /// that tells them apart a changed spelling names another folder and has to be written.
+    func hasSameSpelling(as other: FolderRoles) -> Bool {
+        entries.mapValues { Array($0.unicodeScalars) } == other.entries.mapValues { Array($0.unicodeScalars) }
+    }
+
     /// The key of whichever role (known or not) has this folder.
     private func owner(of path: String) -> String? {
         let wanted = VaultPath.normalized(path)
@@ -231,7 +237,7 @@ extension Vault {
             let pending = folderRoleStore.pending
             for move in pending { roles.follow(from: move.source, to: move.destination) }
             try change(&roles)
-            if roles != before {
+            if !roles.hasSameSpelling(as: before) {
                 current.folderRoles = roles.stored
                 let data = try Self.encodeManifest(current)
                 let directory = try openDirectory([Self.metadataFolderName], create: false, path: manifestURL.path)
