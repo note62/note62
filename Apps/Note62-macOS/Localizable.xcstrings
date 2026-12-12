@@ -5261,6 +5261,22 @@
         }
       }
     },
+    "Kept readable, waiting for the lock": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponecháno čitelné, čeká se na zámek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept readable, waiting for the lock"
+          }
+        }
+      }
+    },
     "Kept remote": {
       "localizations": {
         "cs": {
@@ -5801,6 +5817,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lock All (⌘L)"
+          }
+        }
+      }
+    },
+    "Lock records not synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Záznamy o zámcích se nesynchronizovaly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock records not synchronized"
           }
         }
       }

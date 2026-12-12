@@ -255,8 +255,13 @@ struct SyncPopover: View {
 private struct ReportRows: View {
     let report: SyncReport
 
+    private var isIdle: Bool {
+        let lockIssues = report.lockDeferred.count + report.lockJournalFailures.count
+        return report.madeNoChanges && report.failed.isEmpty && report.skipped.isEmpty && lockIssues == 0
+    }
+
     var body: some View {
-        if report.madeNoChanges && report.failed.isEmpty && report.skipped.isEmpty {
+        if isIdle {
             Text("Nothing to synchronize.").foregroundStyle(.secondary)
         }
         count("Uploaded", report.uploaded.count)
@@ -264,6 +269,8 @@ private struct ReportRows: View {
         count("Deleted", report.deletedLocal.count + report.deletedRemote.count)
         count("Merged", report.merged.count)
         count("Skipped, too large", report.skipped.count)
+        count("Kept readable, waiting for the lock", report.lockDeferred.count)
+        count("Lock records not synchronized", report.lockJournalFailures.count)
         if !report.failed.isEmpty {
             Label("\(report.failed.count) files could not be synchronized.", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange)
