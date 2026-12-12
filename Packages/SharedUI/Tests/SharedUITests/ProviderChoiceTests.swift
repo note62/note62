@@ -213,16 +213,25 @@ private final class FakeDeviceModel: OnDeviceModel, @unchecked Sendable {
         #expect(setup.log.selections.last?.model == ProviderKind.gemini.defaultModel)
     }
 
-    @Test func choosingAnotherProviderStartsANewConversationWithIt() async throws {
+    @Test func choosingAnotherProviderKeepsTheConversationAndHandsItOver() async throws {
         let setup = try await setup()
         defer { finish(setup) }
         #expect(await ask(setup, "First"))
-        #expect(!setup.panel.entries.isEmpty)
+        let before = setup.panel.entries.count
+        #expect(before > 0)
         setup.panel.selectProvider(.openAI)
         #expect(setup.panel.provider == .openAI)
-        #expect(setup.panel.entries.isEmpty)
+        // The conversation stays, with a divider; only the + button starts a new one.
+        #expect(setup.panel.entries.count == before + 1)
+        #expect(setup.panel.entries.last?.kind == .notice(.switchedTo(ProviderChoice.openAI.displayName)))
         #expect(await ask(setup, "Second"))
         #expect(setup.providers[.openAI]?.requests.count == 1)
+        let messages = try #require(setup.providers[.openAI]?.requests.first?.messages)
+        #expect(messages.map(\.role) == [.user, .assistant, .user])
+        #expect(messages.first?.text == "First")
+        #expect(messages.last?.text.contains("Second") == true)
+        setup.panel.newConversation()
+        #expect(setup.panel.entries.isEmpty)
         #expect(setup.providers[.anthropic]?.requests.count == 1)
         #expect(setup.log.selections.last?.choice == .openAI)
     }

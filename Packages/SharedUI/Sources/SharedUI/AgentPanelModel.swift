@@ -38,6 +38,8 @@ public final class AgentPanelModel {
     @ObservationIgnored let indexProvider: @MainActor () -> VaultIndex?
     @ObservationIgnored private let contextSource: @MainActor () -> AgentComposerContext
     @ObservationIgnored let willSend: @MainActor (_ path: String?) -> Bool
+    /// The notes and folders protected by a password now (the session's `protectedPaths`).
+    @ObservationIgnored let protectedPaths: @MainActor () -> Set<String>
     /// The language model of this device (a fake in tests).
     @ObservationIgnored let onDevice: any OnDeviceModel
     /// Where the proposals of quick actions live (they need no index and no conversation with a model).
@@ -49,13 +51,23 @@ public final class AgentPanelModel {
     @ObservationIgnored let isSandboxed: Bool
     @ObservationIgnored let acpMCPServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
     @ObservationIgnored var acp = ACPState()
-    @ObservationIgnored private var changesTask: Task<Void, Never>?
+    @ObservationIgnored var changesTask: Task<Void, Never>?
     @ObservationIgnored let makeProvider: ProviderBuilder
     @ObservationIgnored let selectionBox: SelectionBox
     /// The user picked a provider in this panel, so a change of the default in the settings does not move it.
     @ObservationIgnored var providerChosenHere = false
 
     @ObservationIgnored var built: Built?
+    /// What was said before the person switched to another agent: the new agent gets it as context with its first
+    /// message and it is cleared then.
+    @ObservationIgnored var handoff: [HandoffTurn] = []
+    /// The excluded folders that applied when the agent first put something into the transcript: it holds text read
+    /// under them, so a change of the folders ends the conversation (the same protection a running session has), also
+    /// when no session is alive. `nil` until then (what the person typed is theirs).
+    @ObservationIgnored var transcriptExcluded: [String]?
+    /// What was protected by a password when the conversation began: a note protected since may have been read (and
+    /// quoted) before, so the conversation ends (docs/16).
+    @ObservationIgnored var transcriptProtected: Set<String>?
     @ObservationIgnored var runTask: Task<Void, Never>?
     /// Changes with every new conversation; a turn of an older one does not touch the entries any more.
     @ObservationIgnored var generation = 0
@@ -110,8 +122,10 @@ public final class AgentPanelModel {
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system,
         isSandboxed: Bool = ACPSupport.isSandboxed,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] },
-        vaultChanges: AsyncStream<[VaultChange]>? = nil
+        vaultChanges: AsyncStream<[VaultChange]>? = nil,
+        protectedPaths: @escaping @MainActor () -> Set<String> = { [] }
     ) {
+        self.protectedPaths = protectedPaths
         self.onDevice = onDevice
         self.vault = vault
         self.settings = settings
@@ -143,6 +157,7 @@ public final class AgentPanelModel {
         withObservationTracking {
             _ = settings.settings
             _ = settings.overrideRevision
+            _ = protectedPaths()
         } onChange: { [weak self] in
             // `onChange` runs before the value is set, so the change is applied right after it.
             Task { @MainActor [weak self] in
@@ -162,16 +177,6 @@ public final class AgentPanelModel {
         changesTask?.cancel()
         isRunning = false
         endACPConversation()
-    }
-
-    /// Passes the changes of the vault to the running ACP client.
-    private func forwardVaultChanges(_ stream: AsyncStream<[VaultChange]>) {
-        changesTask = Task { [weak self] in
-            for await batch in stream {
-                guard let self, !isShutDown else { return }
-                await acp.run?.client.vaultDidChange(batch)
-            }
-        }
     }
 
     // MARK: State
@@ -304,6 +309,7 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
+        if endStaleTranscript() { return }
         guard let built else { return }
         if built.excludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
@@ -312,7 +318,9 @@ public final class AgentPanelModel {
         }
     }
 
-    func resetConversation(notice: AgentNotice?) {
+    /// Ends what runs and drops the sessions, but keeps what is on screen.
+    func stopConversation() {
+        flushText()
         generation += 1
         discardPendingText()
         endACPConversation()
@@ -332,17 +340,18 @@ public final class AgentPanelModel {
             quickProposals = nil
             Task { for proposal in await quick.pending { try? await quick.reject(id: proposal.id) } }
         }
+    }
+
+    func resetConversation(notice: AgentNotice?) {
+        stopConversation()
+        handoff = []
+        transcriptExcluded = nil
+        transcriptProtected = nil
         dismissedNote = nil
         dismissedSelection = nil
         entries = []
         usage = TokenUsage()
         if let notice { append(.notice(notice)) }
-    }
-
-    /// The store the proposals of the running conversation live in (the API session's or the ACP client's).
-    var activeProposals: ProposalStore? {
-        if case .acp = backend { return acp.run?.proposals ?? acp.lastProposals }
-        return built?.proposals
     }
 
     private func run(_ text: String, context: AgentContext, session: AgentSession, generation turn: Int) async {
@@ -448,6 +457,7 @@ public final class AgentPanelModel {
     }
 
     func append(_ kind: AgentChatEntry.Kind) {
+        if transcriptExcluded == nil { noteTranscriptStart(kind) }
         nextID += 1
         entries.append(AgentChatEntry(id: nextID, kind: kind))
     }
@@ -570,6 +580,6 @@ extension AgentPanelModel {
                 return !note.isDirty
             }, providerFactory: providerFactory, providerBuilder: providerBuilder, onDevice: onDevice,
             acpLauncher: acpLauncher, isSandboxed: isSandboxed, mcpServers: mcpServers,
-            vaultChanges: session.changes())
+            vaultChanges: session.changes(), protectedPaths: { [weak session] in session?.protectedPaths ?? [] })
     }
 }

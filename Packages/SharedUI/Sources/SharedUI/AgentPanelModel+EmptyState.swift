@@ -1,0 +1,63 @@
+import Foundation
+
+/// What the empty panel says the agent can do, by what the backend and the permission level allow.
+public enum AgentEmptyIntro: Sendable, Equatable {
+    /// Ask about the notes, search them, or have a change drafted.
+    case askSearchDraft
+    /// Ask about the notes and search them (the permission level is "Read").
+    case askSearch
+    /// Ask about the open note (the model of the device has no tools to look further).
+    case askOpenNote
+}
+
+/// The note under the suggestions of the empty panel.
+public enum AgentEmptyNote: Sendable, Equatable {
+    /// The agent changes nothing (the permission level is "Read").
+    case readOnly
+    /// Each change the agent proposes is approved by the person.
+    case approval
+    /// An ACP agent may also write with its own tools; Note62 records such changes.
+    case ownTools
+    /// The model only answers.
+    case answersOnly
+}
+
+/// A suggested first question.
+public enum AgentSuggestion: Sendable, Equatable {
+    case today
+    case summarizeOpenNote
+    case overdueTasks
+}
+
+extension AgentPanelModel {
+    /// What the empty panel promises: only what the current backend can do. The model of the device has no tools, and
+    /// the level "Read" lets no change through.
+    public var emptyIntro: AgentEmptyIntro {
+        if backend == .onDevice { return .askOpenNote }
+        return effective.permission.allowsProposals ? .askSearchDraft : .askSearch
+    }
+
+    public var emptyNote: AgentEmptyNote {
+        if case .acp = backend { return .ownTools }
+        if backend == .onDevice { return .answersOnly }
+        return effective.permission.allowsProposals ? .approval : .readOnly
+    }
+
+    /// Questions that make sense for the backend: the ones about tasks need the tools to search the notes.
+    public var emptySuggestions: [AgentSuggestion] {
+        backend == .onDevice ? [.summarizeOpenNote] : [.today, .summarizeOpenNote, .overdueTasks]
+    }
+
+    /// Whether the provider can be used now: its key is stored, and the model of the device is available on this Mac.
+    /// Ollama needs no key, so it counts as set up when the person set something up for it (an address, a model, or
+    /// made it the default) or already talks to it; nothing is asked of the network.
+    public func isConfigured(_ choice: ProviderChoice) -> Bool {
+        guard let kind = choice.kind else { return onDevice.availability.isAvailable }
+        if kind == .ollama {
+            let current = effective
+            return provider == .ollama || current.provider == .ollama || current.ollamaURL != nil
+                || current.providerModels[ProviderChoice.ollama.rawValue].map { !$0.isEmpty } == true
+        }
+        return !kind.requiresAPIKey || settings.keyState(for: kind) == .stored
+    }
+}

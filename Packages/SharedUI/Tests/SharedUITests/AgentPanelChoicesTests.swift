@@ -96,4 +96,60 @@ import VaultKit
         _ = session
         #expect(setup.panel.built?.allowsProposals == false)
     }
+
+    @Test func theMenuOffersOnlyProvidersThatAreSetUp() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        // Nothing is set up: no key is stored, and Ollama was not set up either.
+        #expect(!setup.panel.providerChoices.contains(.anthropic))
+        #expect(!setup.panel.providerChoices.contains(.openAI))
+        #expect(!setup.panel.providerChoices.contains(.ollama))
+        // A stored key offers its provider.
+        #expect(await setup.settings.saveKey("sk-test", for: .openAI))
+        #expect(setup.panel.providerChoices.contains(.openAI))
+        // Ollama: a stored model, or an address, or being the default sets it up.
+        setup.settings.setModel("llama3", for: .ollama)
+        #expect(setup.panel.providerChoices.contains(.ollama))
+        setup.settings.setModel("", for: .ollama)
+        #expect(!setup.panel.providerChoices.contains(.ollama))
+        #expect(setup.settings.setOllamaURL("http://localhost:11500"))
+        #expect(setup.panel.providerChoices.contains(.ollama))
+        #expect(setup.settings.setOllamaURL(""))
+        setup.settings.setProvider(.ollama)
+        #expect(setup.panel.providerChoices.contains(.ollama))
+    }
+
+    @Test func theModelOfTheDeviceIsOfferedWhenItIsAvailable() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        #expect(setup.panel.isConfigured(.appleOnDevice) == setup.panel.onDevice.availability.isAvailable)
+    }
+
+    @Test func theEmptyPanelPromisesWhatTheBackendCanDo() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        // An ACP agent writes with its own tools, whatever the level says.
+        #expect(setup.panel.emptyNote == .ownTools)
+        #expect(setup.panel.emptySuggestions.count == 3)
+        setup.panel.selectBackend(.api)
+        #expect(setup.panel.emptyIntro == .askSearchDraft)
+        #expect(setup.panel.emptyNote == .approval)
+        setup.settings.setPermission(.read)
+        #expect(setup.panel.emptyIntro == .askSearch)
+        #expect(setup.panel.emptyNote == .readOnly)
+        // The model of the device has no tools: nothing about tasks and no promise to search.
+        setup.panel.selectBackend(.onDevice)
+        #expect(setup.panel.emptyIntro == .askOpenNote)
+        #expect(setup.panel.emptyNote == .answersOnly)
+        #expect(setup.panel.emptySuggestions == [.summarizeOpenNote])
+    }
+
+    @Test func aPathInTheCardOfAToolIsShownRelativeToTheVault() {
+        let root = URL(fileURLWithPath: "/Users/someone/Vault")
+        #expect(
+            AgentPanelModel.display("Read /Users/someone/Vault/Journal/2026-12-12.md", root: root)
+                == "Read Journal/2026-12-12.md")
+        let outside = AgentPanelModel.display("Read \(NSHomeDirectory())/Other/a.md", root: root)
+        #expect(outside == "Read ~/Other/a.md")
+    }
 }

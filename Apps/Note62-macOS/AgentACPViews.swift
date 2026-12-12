@@ -1,3 +1,4 @@
+import AgentKit
 import SharedUI
 import SwiftUI
 
@@ -54,14 +55,14 @@ struct AgentPlanCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Plan").chromeFont(12, .semibold).foregroundStyle(chrome.muted)
+            Text("Plan").chromeFont(11, .semibold).foregroundStyle(chrome.muted)
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: symbol(item.status))
                         .font(.system(size: 11))
                         .foregroundStyle(item.status == .completed ? chrome.addedText : chrome.accent)
                         .accessibilityHidden(true)
-                    Text(item.content).chromeFont(12.5)
+                    Text(item.content).chromeFont(11.5)
                         .foregroundStyle(item.status == .completed ? chrome.muted : chrome.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -108,9 +109,9 @@ struct AgentToolCallCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 // The agent's own words, shown as written.
                 Text(card.title.isEmpty ? card.kind.label : card.title)
-                    .chromeFont(12.5, .medium).foregroundStyle(chrome.text).lineLimit(2)
+                    .chromeFont(11.5, .medium).foregroundStyle(chrome.text).lineLimit(2)
                 if let detail = card.detail {
-                    Text(detail).chromeFont(11.5).foregroundStyle(chrome.muted).lineLimit(3)
+                    Text(detail).chromeFont(10.5).foregroundStyle(chrome.muted).lineLimit(3)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -158,10 +159,10 @@ struct AgentPermissionCardView: View {
             HStack(spacing: 8) {
                 Image(systemName: "hand.raised.fill").font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(chrome.accent).accessibilityHidden(true)
-                Text("The agent asks for permission").chromeFont(12.5, .semibold).foregroundStyle(chrome.text)
+                Text("The agent asks for permission").chromeFont(11.5, .semibold).foregroundStyle(chrome.text)
             }
             if !card.title.isEmpty {
-                Text(card.title).chromeFont(12.5).foregroundStyle(chrome.text)
+                Text(card.title).chromeFont(11.5).foregroundStyle(chrome.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             switch card.state {
@@ -171,7 +172,7 @@ struct AgentPermissionCardView: View {
                         Button {
                             model.answerPermission(card.id, option: option.id)
                         } label: {
-                            Text(option.name).chromeFont(12.5, .semibold).frame(maxWidth: .infinity, minHeight: 30)
+                            Text(option.name).chromeFont(11.5, .semibold).frame(maxWidth: .infinity, minHeight: 30)
                         }
                         .buttonStyle(AgentChoiceButtonStyle(prominent: option.allows))
                     }
@@ -182,10 +183,10 @@ struct AgentPermissionCardView: View {
                     String(localized: "Your answer: \(option?.name ?? id)"),
                     systemImage: option?.allows == true ? "checkmark.circle.fill" : "xmark.circle"
                 )
-                .chromeFont(12.5, .medium)
+                .chromeFont(11.5, .medium)
                 .foregroundStyle(option?.allows == true ? chrome.addedText : chrome.muted)
             case .cancelled:
-                Label("Not answered", systemImage: "minus.circle").chromeFont(12.5, .medium)
+                Label("Not answered", systemImage: "minus.circle").chromeFont(11.5, .medium)
                     .foregroundStyle(chrome.muted)
             }
         }
@@ -227,16 +228,16 @@ struct AgentExternalChangesCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Changed without your approval", systemImage: "exclamationmark.triangle.fill")
-                .chromeFont(12.5, .semibold).foregroundStyle(chrome.dangerText)
+                .chromeFont(11.5, .semibold).foregroundStyle(chrome.dangerText)
             Text(
                 "The agent changed these files with its own tools, not through Note62. Check them in the notes."
             )
-            .chromeFont(12).foregroundStyle(chrome.muted).fixedSize(horizontal: false, vertical: true)
+            .chromeFont(11).foregroundStyle(chrome.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(paths, id: \.self) { path in
                 HStack(spacing: 8) {
                     Image(systemName: isNote(path) ? "doc.text" : "folder").font(.system(size: 11))
                         .foregroundStyle(chrome.muted).accessibilityHidden(true)
-                    Text(path).chromeFont(12).foregroundStyle(chrome.text).lineLimit(2).truncationMode(.middle)
+                    Text(path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2).truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if isNote(path) {
                         Button("Open") { session.open(path) }.controlSize(.small)
@@ -245,7 +246,7 @@ struct AgentExternalChangesCard: View {
             }
             if rescan {
                 Text("The list may be incomplete: more files could have changed.")
-                    .chromeFont(12).foregroundStyle(chrome.muted)
+                    .chromeFont(11).foregroundStyle(chrome.muted)
             }
         }
         .padding(.horizontal, 12)
@@ -262,31 +263,47 @@ struct AgentExternalChangesCard: View {
 
 // MARK: - Choosing the agent
 
-/// The agent of the conversation, chosen in the header: the direct API or an ACP agent of the settings.
+/// The agent of the conversation, chosen in the header: the direct APIs that are set up and the ACP agents that are
+/// on and found on this Mac. Without any, the menu has only the way to the settings.
 struct AgentPicker: View {
     let model: AgentPanelModel
     let openSettings: () -> Void
-    @Environment(AgentSettingsModel.self) private var settings
     @Environment(\.chrome) private var chrome
+    @State private var searchPath: String?
+
+    private var providers: [ProviderChoice] { model.providerChoices }
+    private var agents: [AgentBackend] {
+        model.acpChoices.filter { choice in
+            guard case .acp(let id) = choice, let executable = model.acpExecutable(id) else { return false }
+            // The launcher's policy: the login shell's PATH, or the PATH of the app with the usual directories.
+            let path =
+                searchPath
+                ?? ([ProcessInfo.processInfo.environment["PATH"]].compactMap { $0 }
+                + LoginShellPath.fallbackDirectories).joined(separator: ":")
+            return LoginShellPath.resolve(executable, searchPath: path) != nil
+        }
+    }
 
     var body: some View {
         Menu {
-            Section("Direct API") {
-                ForEach(model.providerChoices, id: \.self) { choice in
-                    Button {
-                        model.selectProvider(choice)
-                    } label: {
-                        if model.isSelected(choice) {
-                            Label(ProviderTitle.text(choice), systemImage: "checkmark")
-                        } else {
-                            Text(ProviderTitle.text(choice))
+            if !providers.isEmpty {
+                Section("Direct API") {
+                    ForEach(providers, id: \.self) { choice in
+                        Button {
+                            model.selectProvider(choice)
+                        } label: {
+                            if model.isSelected(choice) {
+                                Label(ProviderTitle.text(choice), systemImage: "checkmark")
+                            } else {
+                                Text(ProviderTitle.text(choice))
+                            }
                         }
                     }
                 }
             }
-            if !model.acpChoices.isEmpty {
+            if !agents.isEmpty {
                 Section("Agents") {
-                    ForEach(model.acpChoices, id: \.self) { choice in
+                    ForEach(agents, id: \.self) { choice in
                         Button {
                             model.selectBackend(choice)
                         } label: {
@@ -299,17 +316,17 @@ struct AgentPicker: View {
                     }
                 }
             }
-            Divider()
+            if !providers.isEmpty || !agents.isEmpty { Divider() }
             Button("Agent Settings…", action: openSettings)
         } label: {
             HStack(spacing: 7) {
                 Circle().fill(chrome.accent).frame(width: 8, height: 8).accessibilityHidden(true)
-                Text(name(model.backend)).chromeFont(13, .semibold).foregroundStyle(chrome.text).lineLimit(1)
+                Text(model.currentAgentName).chromeFont(12, .semibold).foregroundStyle(chrome.text).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(chrome.muted).accessibilityHidden(true)
             }
             .padding(.horizontal, 10)
-            .frame(height: 30)
+            .frame(height: 28)
             .background(chrome.background, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border))
         }
@@ -317,29 +334,13 @@ struct AgentPicker: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel(Text("Agent \(title(model.backend))"))
+        .accessibilityLabel(Text("Agent \(model.currentAgentName)"))
         .help("Choose the Agent")
-    }
-
-    private func name(_ backend: AgentBackend) -> String {
-        switch backend {
-        case .api:
-            model.provider == .anthropic
-                ? AgentSettingsModel.displayName(ofModel: settings.settings.model) : model.provider.displayName
-        case .onDevice: QuickActionText.onDeviceName
-        case .acp(let id): settings.acpAgent(id)?.name ?? id
-        }
+        .task { if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() } }
     }
 
     private func title(_ backend: AgentBackend) -> String {
-        switch backend {
-        case .api:
-            if model.provider.isLocal { return String(localized: "\(name(backend)) · API · local") }
-            return String(localized: "\(name(backend)) · API")
-        case .onDevice:
-            return String(localized: "\(name(backend)) · offline")
-        case .acp:
-            return String(localized: "\(name(backend)) · ACP · local")
-        }
+        if case .acp(let id) = backend { return String(localized: "\(model.acpAgentTitle(id)) · ACP · local") }
+        return model.currentAgentName
     }
 }
