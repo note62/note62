@@ -128,4 +128,48 @@ import Testing
             #expect(try vault.readNote(at: note.path) == "x\n")
         }
     }
+
+    @Test func scanLeavesOutIgnoredItemsAtAnyDepthAndOnlyTheTopLevelMetadataFolder() throws {
+        try withVault(ignore: IgnoreRules(patterns: ["Drafts/old", "*.bak", "Skryt\u{FD}/"])) { vault, folder in
+            try folder.write("a.md")
+            try folder.write("Drafts/old/x.md")
+            try folder.write("Drafts/new.md")
+            try folder.write("deep/er/.GIT/config")
+            try folder.write("deep/er/n.bak")
+            try folder.write("deep/er/.DS_STORE")
+            try folder.write("Skryt\u{FD}/s.md")
+            // Only the root-level `.note62` is the vault's metadata; a nested folder of that name is content.
+            try folder.write("deep/.note62/n.md")
+            let tree = try vault.scan()
+            #expect(tree.files.map(\.path).sorted() == ["Drafts/new.md", "a.md", "deep/.note62/n.md"])
+            #expect(tree.issues.isEmpty)
+        }
+    }
+
+    @Test func scanReportsSizeAndModificationDateOfFilesAndFolders() throws {
+        try withVault { vault, folder in
+            try folder.write("sub/a.md", "12345")
+            let tree = try vault.scan()
+            let sub = try #require(tree.root?.children.first)
+            let note = try #require(sub.children.first)
+            #expect(note.size == 5)
+            let attributes = try FileManager.default.attributesOfItem(
+                atPath: folder.url.appendingPathComponent("sub/a.md").path)
+            #expect(note.modified == attributes[.modificationDate] as? Date)
+            #expect(sub.modified != nil)
+        }
+    }
+
+    @Test func foldedAndNormalizedKeepAsciiFastPathEquivalentToTheFullMapping() {
+        for name in [
+            ".DS_Store", "README.md", "A b/C", "", ".NOTE62", "x\u{200C}y", "Cafe\u{301}", "\u{17F}", "Stra\u{DF}e",
+        ] {
+            let ascii = name.utf8.allSatisfy { $0 < 0x80 }
+            guard ascii else { continue }
+            #expect(VaultPath.normalized(name) == name.precomposedStringWithCanonicalMapping)
+            #expect(VaultPath.folded(name) == name.lowercased().folding(options: .caseInsensitive, locale: nil))
+        }
+        #expect(VaultPath.folded("x\u{200C}y") == "xy")
+        #expect(VaultPath.folded("\u{17F}") == "s")
+    }
 }
