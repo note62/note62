@@ -95,12 +95,13 @@ public struct IgnoreRules: Sendable, Equatable {
         init(path: String) { self.path = path }
 
         mutating func scalars(fullPath: Bool, folded: Bool) -> [Unicode.Scalar] {
-            let text = fullPath ? path : VaultPath.name(of: path)
+            let path = path
+            func text() -> String { fullPath ? path : VaultPath.name(of: path) }
             switch (fullPath, folded) {
-            case (false, false): return cached(&name) { text }
-            case (true, false): return cached(&full) { text }
-            case (false, true): return cached(&foldedName) { VaultPath.folded(text) }
-            case (true, true): return cached(&foldedFull) { VaultPath.folded(text) }
+            case (false, false): return cached(&name) { text() }
+            case (true, false): return cached(&full) { text() }
+            case (false, true): return cached(&foldedName) { VaultPath.folded(text()) }
+            case (true, true): return cached(&foldedFull) { VaultPath.folded(text()) }
             }
         }
 

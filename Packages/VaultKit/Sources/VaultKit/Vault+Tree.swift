@@ -100,7 +100,7 @@ private struct TreeWalker {
     let vault: Vault
     let verifyNotes: Bool
     var issues: [VaultIssue] = []
-    private var visited = Set<String>()
+    private var visited = Set<FileIdentity>()
 
     init(vault: Vault, verifyNotes: Bool) {
         self.vault = vault
@@ -186,6 +186,12 @@ private struct TreeWalker {
     }
 }
 
+/// Device and inode of a file; two paths with the same value are the same folder.
+struct FileIdentity: Hashable {
+    let device: UInt64
+    let inode: UInt64
+}
+
 /// The few `lstat` fields a scan needs.
 struct FileStatus {
     enum Kind { case regular, directory, symbolicLink, other }
@@ -193,7 +199,7 @@ struct FileStatus {
     let kind: Kind
     let size: Int64
     let modified: Date
-    let identity: String
+    let identity: FileIdentity
 
     init?(path: String) {
         var info = stat()
@@ -214,6 +220,6 @@ struct FileStatus {
         modified = Date(
             timeIntervalSinceReferenceDate: TimeInterval(Int64(time.tv_sec) - 978_307_200) + TimeInterval(time.tv_nsec)
                 / 1e9)
-        identity = "\(info.st_dev):\(info.st_ino)"
+        identity = FileIdentity(device: UInt64(info.st_dev), inode: UInt64(info.st_ino))
     }
 }

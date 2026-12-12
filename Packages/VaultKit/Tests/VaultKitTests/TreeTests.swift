@@ -172,4 +172,26 @@ import Testing
         #expect(VaultPath.folded("x\u{200C}y") == "xy")
         #expect(VaultPath.folded("\u{17F}") == "s")
     }
+
+    @Test func scanModificationDatesEqualFoundationsForAnyTime() throws {
+        let times: [TimeInterval] = [
+            -86_400.123456789, -1.5, 0.000001, 1.25, 500_000_000.987654, 978_307_199.999999,
+            978_307_200.000001, 1_700_000_000.123456, 1_700_000_000.5,
+        ]
+        try withVault { vault, folder in
+            for (index, time) in times.enumerated() {
+                try folder.write("n\(index).md")
+                let url = folder.url.appendingPathComponent("n\(index).md")
+                try FileManager.default.setAttributes(
+                    [.modificationDate: Date(timeIntervalSince1970: time)], ofItemAtPath: url.path)
+            }
+            let tree = try vault.scan()
+            #expect(tree.notes.count == times.count)
+            for note in tree.notes {
+                let path = folder.url.appendingPathComponent(note.path).path
+                let attributes = try FileManager.default.attributesOfItem(atPath: path)
+                #expect(note.modified == attributes[.modificationDate] as? Date, "\(note.path)")
+            }
+        }
+    }
 }
