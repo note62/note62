@@ -148,19 +148,38 @@ public struct VaultLocalStore: SyncLocalStore {
         return url.appendingPathComponent(VaultPath.name(of: path))
     }
 
-    private func journalFiles() -> [LocalFileInfo] {
-        guard syncsLockJournal else { return [] }
-        var result: [LocalFileInfo] = []
+    /// The journal files, and the journal folders that exist but could not be listed. A folder that is not there
+    /// has no files; one that cannot be read must not look empty, or the engine would take its records for deleted
+    /// and delete them on the server.
+    private func journalFiles() -> (files: [LocalFileInfo], unreadable: [String]) {
+        guard syncsLockJournal else { return ([], []) }
+        var files: [LocalFileInfo] = []
+        var unreadable: [String] = []
         for folder in ["", "acks/"] {
             let relative = LockJournalPaths.folder + folder
-            guard let url = try? journalURL(relative + "x.json").deletingLastPathComponent(),
-                let names = try? FileManager.default.contentsOfDirectory(atPath: url.path)
-            else { continue }
+            guard let url = try? journalURL(relative + "x.json").deletingLastPathComponent() else {
+                unreadable.append(relative)
+                continue
+            }
+            let names: [String]
+            do {
+                names = try FileManager.default.contentsOfDirectory(atPath: url.path)
+            } catch {
+                if Self.isMissing(error) { continue }
+                unreadable.append(relative)
+                continue
+            }
             for name in names.sorted() where LockJournalPaths.isJournalFile(relative + name) {
-                if let info = journalInfo(relative + name) { result.append(info) }
+                if let info = journalInfo(relative + name) { files.append(info) }
             }
         }
-        return result
+        return (files, unreadable)
+    }
+
+    private static func isMissing(_ error: Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSCocoaErrorDomain { return error.code == NSFileReadNoSuchFileError }
+        return error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT)
     }
 
     private func journalInfo(_ path: String) -> LocalFileInfo? {
@@ -180,8 +199,10 @@ public struct VaultLocalStore: SyncLocalStore {
         let files = tree.files.map {
             LocalFileInfo(path: $0.path, size: $0.size, modified: $0.modified?.timeIntervalSince1970 ?? 0)
         }
+        let journal = journalFiles()
         return try Self.requireComplete(
-            files + journalFiles(), unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path))
+            files + journal.files,
+            unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path) + journal.unreadable)
     }
 
     /// The files of a scan, or ``LocalScanError/incomplete(unreadable:)`` when the scan could not read everything.

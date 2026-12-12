@@ -236,6 +236,34 @@ extension LockJournalSyncTests {
         try await mac.sync()
         #expect(await server.text("Secret.md") == nil)
     }
+
+    @Test(.enabled(if: getuid() != 0, "root ignores permissions"))
+    func aJournalFolderThatCannotBeReadFailsTheScanInsteadOfLookingEmpty() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("journal-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let journal = directory.appendingPathComponent(".note62/lock-journal")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: journal.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let vault = try Vault.open(at: directory)
+        let store = VaultLocalStore(vault: vault, syncsLockJournal: true)
+        let record = ".note62/lock-journal/20261212T101500Z-mac-\(UUID().uuidString.lowercased()).json"
+
+        // No journal folder yet: there is nothing to hand over and nothing is wrong.
+        let before = try await store.scan()
+        #expect(before.isEmpty)
+
+        let written = try await store.write(Data("{}".utf8), to: record, expectedHash: nil)
+        #expect(written)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: journal.path)
+        // The record is still there; a scan without it would make the engine delete it on the server.
+        await #expect(throws: LocalScanError.self) { _ = try await store.scan() }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: journal.path)
+        let after = try await store.scan()
+        #expect(after.map(\.path) == [record])
+    }
 }
 
 /// A server that refuses to hand out the encrypted files (a per-file error, not one of the run).
