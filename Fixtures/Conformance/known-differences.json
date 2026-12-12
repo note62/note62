@@ -1,7 +1,7 @@
 {
   "categories": {
     "autolinks": {
-      "description": "Extended autolinks of GFM for e-mail addresses (`mailto:`, `xmpp:`, a name with `+`): the preview uses linkify-it, whose rules for these addresses differ from the GFM spec (docs/02); MarkdownKit follows the spec.",
+      "description": "Extended autolinks of GFM for e-mail addresses (`xmpp:` with a path, a name with `+`): the preview uses linkify-it, whose rules for these addresses differ from the GFM spec (docs/02); MarkdownKit follows the spec.",
       "kind": "intentional"
     },
     "bareURL": {
@@ -373,6 +373,18 @@
         "category": "strikethrough",
         "difference": "del 2/1"
       },
+      "633": {
+        "category": "autolinks",
+        "difference": "link 6/4"
+      },
+      "634": {
+        "category": "autolinks",
+        "difference": "link 3/0"
+      },
+      "635": {
+        "category": "autolinks",
+        "difference": "link 1/0"
+      },
       "657": {
         "category": "rawHTML",
         "difference": "quote 1/0, em 1/0, strong 1/0"
@@ -666,18 +678,6 @@
       "gfm:631": {
         "category": "autolinks",
         "difference": "link 2/1"
-      },
-      "gfm:633": {
-        "category": "autolinks",
-        "difference": "link 4/6"
-      },
-      "gfm:634": {
-        "category": "autolinks",
-        "difference": "link 0/3"
-      },
-      "gfm:635": {
-        "category": "autolinks",
-        "difference": "link 0/1"
       },
       "gfm:657": {
         "category": "rawHTML",

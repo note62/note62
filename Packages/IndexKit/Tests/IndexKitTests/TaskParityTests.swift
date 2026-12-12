@@ -166,4 +166,11 @@ struct DefinitionIndexTests {
         #expect(try await index.tasks(inNote: note.id).count == 1)
         expectSameTasks(text, "unclosed")
     }
+
+    @Test func anEmbedInTheTargetOfADefinitionStaysInTheIndex() async throws {
+        try await write("a.md", "# Poznámka\n\n[Zdroj]: ![[obr.png]]\n\n[Jiný]: [[Kniha]]\n")
+        let note = try #require(await index.note(atPath: "a.md"))
+        let links = try await index.links(fromNote: note.id)
+        #expect(links.map(\.kind).sorted { "\($0)" < "\($1)" } == [.embed, .wikilink])
+    }
 }

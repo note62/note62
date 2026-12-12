@@ -27,6 +27,11 @@ private let pathologicalLines: [String] = [
     repeated("<"), repeated("<a"), repeated("\\"), repeated("[\\"), repeated("[`"), repeated("[*a"), repeated("[a "),
     repeated("[a [b](c) "), repeated("[a [b][c] "), repeated("[a [b] "), repeated("![a [b] "),
     repeated("%%"), repeated("#a "), repeated("@2026-12-11 "), repeated("^a "), repeated("{"), repeated("[x]: "),
+    // Destinations and titles that are never closed (the second review).
+    repeated("[a](b (x"), repeated("[a](<"), repeated("[a](b \"x"), repeated("[a](b 'x"), repeated("[a](b (x) \"y"),
+    "https://a.b/" + String(repeating: ")", count: 9_000), "https://a.b/" + String(repeating: "(", count: 9_000),
+    repeated("<a x=' ") + ">", repeated("<a x=\" ") + ">", repeated("<a b ") + ">", repeated("a@b.c@") + ">",
+    repeated("[a](b)(") + "\"", repeated("[a]: <b ") + ">", repeated("[a\\]("),
 ]
 
 private let definitions = "[a]: /u\n[b]: /u\n[c]: /u\n[^a]: n\n"
@@ -47,4 +52,27 @@ func pathologicalLineStaysFast(_ index: Int) {
     let clock = ContinuousClock()
     let time = clock.measure { for _ in 0..<5 { tokenizer.replace(100..<100, with: "x") } }
     #expect(time < .seconds(10))
+}
+
+/// The time ceiling above only catches a cubic scan. The steps of the scanners (`tick`, counted in debug builds
+/// only) are a measure that does not depend on the machine: a linear scan takes a few dozen steps per scalar at
+/// most (the highest today is 21), a quadratic one hundreds, and a line four times as long takes about four times
+/// as many steps, not sixteen.
+@Test(arguments: pathologicalLines.indices)
+func pathologicalLineStepsStayLinear(_ index: Int) {
+    let line = pathologicalLines[index]
+    let quarter = String(line.prefix(line.count / 4))
+    for prefix in ["", definitions, "- [ ] ", "> "] {
+        let full = ScanSteps.measure { _ = MarkdownTokenizer(prefix + line) }
+        let short = ScanSteps.measure { _ = MarkdownTokenizer(prefix + quarter) }
+        let scalars = (prefix + line).unicodeScalars.count
+        #expect(full <= 40 * scalars, "line \(index): \(full) steps for \(scalars) scalars: \(line.prefix(30))")
+        #expect(full <= 6 * max(short, 1000), "line \(index): \(short) steps for a quarter, \(full) for all: \(line.prefix(30))")
+    }
+}
+
+@Test func theStepCounterCountsWhatTheScannersDo() {
+    let steps = ScanSteps.measure { _ = MarkdownTokenizer("a [b](c) <d e='f'> https://g.h") }
+    #expect(steps > 20)
+    #expect(ScanSteps.measure {} == 0)
 }

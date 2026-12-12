@@ -35,7 +35,7 @@ extension InlineScanner {
     /// A footnote reference `[^name]` at `open` whose note is defined. The name is read as the preview does (up to
     /// the first `]`, even when it has a bracket or a backslash in it). Returns the index after it.
     mutating func footnoteReference(at open: Int, _ hi: Int) -> Int? {
-        guard open + 1 < hi, s[open + 1] == "^", let close = LinkReferences.footnoteEnd(s, open, hi) else { return nil }
+        guard open + 1 < hi, s[open + 1] == "^", let close = LinkReferences.footnoteEnd(s, open, hi, memo) else { return nil }
         let key = LinkReferences.footnoteKey(s[(open + 2)..<close])
         memo.queried.append(key)
         guard references.contains(key) else { return nil }
@@ -65,7 +65,7 @@ extension InlineScanner {
         }
         guard let key, !key.isEmpty else { return nil }
         memo.queried.append(key)
-        if textIsLabel { memo.queried.append(LinkReferences.key(s[(open + 1)..<close])) }
+        if textIsLabel, label != nil { memo.queried.append(LinkReferences.key(s[(open + 1)..<close])) }
         return ReferenceTarget(key: key, end: end, label: label)
     }
 
@@ -73,6 +73,7 @@ extension InlineScanner {
     func containsLink(_ lo: Int, _ hi: Int) -> Bool {
         var i = lo
         while i < hi {
+            tick()
             switch s[i] {
             case "\\":
                 i += 2
@@ -89,7 +90,7 @@ extension InlineScanner {
                     i += 1
                     continue
                 }
-                if close + 1 < hi, s[close + 1] == "(", linkDestination(s, close + 1, hi) != nil { return true }
+                if close + 1 < hi, s[close + 1] == "(", linkDestination(s, close + 1, hi, memo) != nil { return true }
                 if let target = referenceTarget(open: i, close: close, hi), references.contains(target.key) {
                     return true
                 }
@@ -103,8 +104,8 @@ extension InlineScanner {
 
     // MARK: Bare links
 
-    /// End of a bare link at `i` (GFM extended autolinks): `https://...`, `www....`, `mailto:` and `xmpp:`
-    /// addresses, and plain e-mail addresses.
+    /// End of a bare link at `i` (GFM extended autolinks): `https://...`, `www....`, `mailto:`
+    /// addresses, and plain e-mail addresses. `xmpp:` is not a scheme of the preview (linkify), only the address in it.
     func bareLinkEnd(at i: Int, lo: Int, _ hi: Int) -> Int? {
         let c = s[i]
         let isLetter = isASCIILetter(c)
@@ -113,36 +114,21 @@ extension InlineScanner {
         let startsWord = before.map { !(isASCIILetter($0) || isASCIIDigit($0)) } ?? true
         let mayStartAddress = isLetter && (hasColon || c == "w" || c == "W") && startsWord
         if mayStartAddress, let end = urlEnd(at: i, hi) ?? prefixedAddressEnd(at: i, hi) { return end }
-        if hasAt, before.map({ !isBareEmailScalar($0) }) ?? true { return emailEnd(s, i, hi, strictDomain: false) }
+        // linkify starts an address only after a boundary: not after `:` (`xmpp:foo@bar.baz`, `a:b@c.de`) and not
+        // after `/` (`foo@bar.baz/txt@bin.com` is one address followed by text).
+        let startsEmail = before.map { !isBareEmailScalar($0) && $0 != ":" && $0 != "/" } ?? true
+        if hasAt, startsEmail { return emailEnd(s, i, hi, strictDomain: false) }
         return nil
     }
 
-    static let addressPrefixes: [(scalars: Scalars, allowsPath: Bool)] = [
-        (Array("mailto:".unicodeScalars), false), (Array("xmpp:".unicodeScalars), true),
-    ]
-
-    /// `mailto:foo@bar.baz`, `xmpp:foo@bar.baz/path`.
+    /// `mailto:foo@bar.baz`.
     func prefixedAddressEnd(at i: Int, _ hi: Int) -> Int? {
-        guard hasAt else { return nil }
-        let first = lowerASCII(s[i])
-        guard first == "m" || first == "x" else { return nil }
-        for (scalars, allowsPath) in Self.addressPrefixes {
-            guard i + scalars.count < hi, (0..<scalars.count).allSatisfy({ lowerASCII(s[i + $0]) == scalars[$0] }),
-                var end = emailEnd(s, i + scalars.count, hi, strictDomain: false)
-            else { continue }
-            if allowsPath, end < hi, s[end] == "/" {
-                var path = end + 1
-                while path < hi {
-                    let c = s[path]
-                    guard isASCIILetter(c) || isASCIIDigit(c) || "@._-".unicodeScalars.contains(c) else { break }
-                    path += 1
-                }
-                while path > end + 1, s[path - 1] == "." { path -= 1 }
-                end = path
-            }
-            return end
+        guard hasAt, lowerASCII(s[i]) == "m" else { return nil }
+        let scheme: Scalars = Array("mailto:".unicodeScalars)
+        guard i + scheme.count < hi, (0..<scheme.count).allSatisfy({ lowerASCII(s[i + $0]) == scheme[$0] }) else {
+            return nil
         }
-        return nil
+        return emailEnd(s, i + scheme.count, hi, strictDomain: false)
     }
 }
 

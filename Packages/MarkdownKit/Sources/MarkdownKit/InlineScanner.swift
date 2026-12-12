@@ -47,9 +47,9 @@ struct InlineScanner {
     /// The `^id` at the end of `segment` (before trailing spaces), when it is not inside code or a link.
     func blockID(in segment: Range<Int>) -> Range<Int>? {
         var end = segment.upperBound
-        while end > segment.lowerBound, isSpace(s[end - 1]) { end -= 1 }
+        while end > segment.lowerBound, isSpace(s[end - 1]) { tick(); end -= 1 }
         var start = end
-        while start > segment.lowerBound, isBlockIDScalar(s[start - 1]) { start -= 1 }
+        while start > segment.lowerBound, isBlockIDScalar(s[start - 1]) { tick(); start -= 1 }
         guard start > segment.lowerBound, start < end, s[start - 1] == "^" else { return nil }
         let caret = start - 1
         guard caret == segment.lowerBound || isSpace(s[caret - 1]), !mask[caret] else { return nil }
@@ -79,6 +79,7 @@ struct InlineScanner {
         var delimiters: [Delimiter] = []
         var i = lo
         while i < hi {
+            tick()
             let c = s[i]
             switch c {
             case "\\":
@@ -173,6 +174,7 @@ struct InlineScanner {
         var j = open + 2
         var close: Int?
         while j + 1 < hi {
+            tick()
             if s[j] == "\\" {
                 j += 2
             } else if s[j] == "]", s[j + 1] == "]" {
@@ -193,6 +195,7 @@ struct InlineScanner {
         var bar = open + 2
         var targetEnd = end
         while bar < end {
+            tick()
             if s[bar] == "|" {
                 targetEnd = bar
                 break
@@ -217,7 +220,7 @@ struct InlineScanner {
     /// `[text](url)` or `![alt](url)` with the `[` at `open`.
     private mutating func markdownLink(at open: Int, bang: Int?, _ hi: Int) -> Int? {
         guard let close = labelEnd(s, open, hi, spans, memo), close + 1 < hi, s[close + 1] == "(",
-            let destination = linkDestination(s, close + 1, hi)
+            let destination = linkDestination(s, close + 1, hi, memo)
         else { return nil }
         let start = bang ?? open
         let end = destination.end
@@ -252,19 +255,35 @@ struct InlineScanner {
         if hasWWWPrefix(at: i, hi) {
             j = i + 4
         } else {
+            guard i >= memo.schemeRunFailedUntil else { return nil }
             while j < hi, isASCIILetter(s[j]) || isASCIIDigit(s[j]) || s[j] == "+" || s[j] == "." || s[j] == "-" {
+                tick()
                 j += 1
             }
-            guard j + 3 < hi, s[j] == ":", s[j + 1] == "/", s[j + 2] == "/", isLinkedScheme(s[i..<j]) else {
+            tick(j - i)
+            guard j + 3 < hi, s[j] == ":", s[j + 1] == "/", s[j + 2] == "/" else {
+                // No `://` after this run of scheme characters: no start inside the same run has one.
+                memo.schemeRunFailedUntil = j
                 return nil
             }
+            guard isLinkedScheme(s[i..<j]) else { return nil }
             j += 3
         }
         var end = j
-        while end < hi, !isUnicodeWhitespace(s[end]), s[end] != "<" { end += 1 }
-        while end > j, ".,;:!?'\"*_~".unicodeScalars.contains(s[end - 1]) { end -= 1 }
+        while end < hi, !isUnicodeWhitespace(s[end]), s[end] != "<" { tick(); end += 1 }
+        tick(end - j)
+        while end > j, ".,;:!?'\"*_~".unicodeScalars.contains(s[end - 1]) { tick(); end -= 1 }
         // A closing parenthesis belongs to the URL only when it has an opening one.
-        while end > j, s[end - 1] == ")", hasUnmatchedClosingParen(j..<end) { end -= 1 }
+        var opening = 0
+        var closing = 0
+        for c in s[j..<end] {
+            if c == "(" { opening += 1 } else if c == ")" { closing += 1 }
+        }
+        while end > j, s[end - 1] == ")", opening < closing {
+            tick()
+            end -= 1
+            closing -= 1
+        }
         return end > j ? end : nil
     }
 
@@ -277,10 +296,6 @@ struct InlineScanner {
     private func hasWWWPrefix(at i: Int, _ hi: Int) -> Bool {
         let www: Scalars = ["w", "w", "w", "."]
         return i + 5 <= hi && (0..<4).allSatisfy { lowerASCII(s[i + $0]) == www[$0] }
-    }
-
-    private func hasUnmatchedClosingParen(_ range: Range<Int>) -> Bool {
-        s[range].filter { $0 == "(" }.count < s[range].filter { $0 == ")" }.count
     }
 
     // MARK: Emphasis
@@ -303,16 +318,32 @@ struct InlineScanner {
     }
 
     /// The delimiter-stack algorithm of CommonMark for `*`, `_` and, with exactly two characters, `~~` and `==`.
+    /// The live delimiters are a linked list and a closer that found no opener remembers where the next search of
+    /// its kind may stop (`openers_bottom`), so a line of `*a*a*a...` is scanned in linear time.
     private mutating func processEmphasis(_ d: inout [Delimiter]) {
+        var prev = Array(-1..<(d.count - 1))
+        var next = Array(1...(d.count + 1))
+        var floors: [Int: Int] = [:]
+        func remove(_ i: Int) {
+            if prev[i] >= 0 { next[prev[i]] = next[i] }
+            if next[i] < d.count { prev[next[i]] = prev[i] }
+        }
         var closer = 0
         while closer < d.count {
+            tick()
             guard d[closer].canClose, d[closer].remaining > 0 else {
                 closer += 1
                 continue
             }
-            var opener = closer - 1
-            while opener >= 0, !canPair(d[opener], d[closer]) { opener -= 1 }
-            guard opener >= 0 else {
+            let kind = Int(d[closer].char.value) * 6 + (d[closer].canOpen ? 3 : 0) + d[closer].original % 3
+            let floor = floors[kind] ?? 0
+            var opener = prev[closer]
+            while opener >= floor, !canPair(d[opener], d[closer]) {
+                tick()
+                opener = prev[opener]
+            }
+            guard opener >= floor else {
+                floors[kind] = closer
                 closer += 1
                 continue
             }
@@ -320,20 +351,31 @@ struct InlineScanner {
             let use = isDouble || (d[opener].remaining >= 2 && d[closer].remaining >= 2) ? 2 : 1
             let openStart = d[opener].pos + d[opener].remaining - use
             let closeEnd = d[closer].pos + use
-            let kind: TokenKind =
+            let tokenKind: TokenKind =
                 switch d[closer].char {
                 case "~": .strikethrough
                 case "=": .highlight
                 default: use == 2 ? .strong : .emphasis
                 }
-            add(kind, openStart, closeEnd)
+            add(tokenKind, openStart, closeEnd)
             add(.syntaxMarker, openStart, openStart + use)
             add(.syntaxMarker, closeEnd - use, closeEnd)
             d[opener].remaining -= use
             d[closer].remaining -= use
             d[closer].pos += use
-            for between in (opener + 1)..<closer { d[between].remaining = 0 }
-            if d[closer].remaining == 0 { closer += 1 }
+            var between = next[opener]
+            while between < closer {
+                tick()
+                d[between].remaining = 0
+                let following = next[between]
+                remove(between)
+                between = following
+            }
+            if d[opener].remaining == 0 { remove(opener) }
+            if d[closer].remaining == 0 {
+                remove(closer)
+                closer += 1
+            }
         }
     }
 
@@ -358,6 +400,7 @@ struct InlineScanner {
     private mutating func scanWords(_ lo: Int, _ hi: Int) {
         var i = lo
         while i < hi {
+            tick()
             guard !isSpace(s[i]) else {
                 i += 1
                 continue
@@ -374,7 +417,7 @@ struct InlineScanner {
             if let end = tokenEnd {
                 i = end
             } else {
-                while i < hi, !isSpace(s[i]) { i += 1 }
+                while i < hi, !isSpace(s[i]) { tick(); i += 1 }
             }
         }
     }
@@ -418,7 +461,7 @@ struct InlineScanner {
 
     private func timeEnd(_ p: Int, _ hi: Int) -> Int? {
         var q = p
-        while q < hi, q - p < 2, isASCIIDigit(s[q]) { q += 1 }
+        while q < hi, q - p < 2, isASCIIDigit(s[q]) { tick(); q += 1 }
         guard q > p, q < hi, s[q] == ":", q + 3 <= hi, let hour = digitsValue(p, q - p, hi),
             let minute = digitsValue(q + 1, 2, hi), hour <= 23, minute <= 59
         else { return nil }
@@ -427,7 +470,7 @@ struct InlineScanner {
 
     private mutating func scanPriority(_ i: Int, _ hi: Int) -> Int? {
         var stop = i
-        while stop < hi, s[stop] == "!" { stop += 1 }
+        while stop < hi, s[stop] == "!" { tick(); stop += 1 }
         // A standalone word only: `Hurá!`, `!!!!` and `a!b` are not priorities.
         guard stop - i <= 3, stop >= hi || isSpace(s[stop]), isFree(i, stop), !sawPriority else { return nil }
         sawPriority = true
@@ -438,7 +481,7 @@ struct InlineScanner {
     private mutating func scanTag(_ i: Int, _ hi: Int) -> Int? {
         var stop = i + 1
         guard stop < hi, s[stop].properties.isAlphabetic else { return nil }
-        while stop < hi, isTagScalar(s[stop]) { stop += 1 }
+        while stop < hi, isTagScalar(s[stop]) { tick(); stop += 1 }
         guard isBoundary(stop, hi), isFree(i, stop), !isHexColor(s[(i + 1)..<stop]) else { return nil }
         add(.tag, i, stop)
         return stop
@@ -492,6 +535,7 @@ func mathEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = nil) -> I
         guard open < (memo?.displayMathFrom ?? Int.max) else { return nil }
         var k = open + 2
         while k + 1 < hi {
+            tick()
             if s[k] == "\\" {
                 k += 2
             } else if s[k] == "$", s[k + 1] == "$" {
@@ -508,6 +552,7 @@ func mathEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = nil) -> I
     }
     var j = open + 2
     while j < hi {
+        tick()
         if s[j] == "\\" {
             j += 2
             continue

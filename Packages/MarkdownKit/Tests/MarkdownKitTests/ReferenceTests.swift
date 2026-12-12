@@ -246,7 +246,7 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     #expect(urls("a.b-c_d@a.b. and foo@bar.baz\n") == ["a.b-c_d@a.b", "foo@bar.baz"])
     #expect(urls("a.b-c_d@a.b- a.b-c_d@a.b_ hello@mail+xyz.example\n").isEmpty)
     #expect(
-        urls("mailto:foo@bar.baz and xmpp:foo@bar.baz/txt/bin\n") == ["mailto:foo@bar.baz", "xmpp:foo@bar.baz/txt"])
+        urls("mailto:foo@bar.baz and xmpp:foo@bar.baz/txt/bin and a:b@c.de\n") == ["mailto:foo@bar.baz"])
     // Not in code, not in the text of a link, not in a link destination, and dates and tags are not addresses.
     #expect(urls("`a@b.cz` [a@b.cz](x) [t](mailto:a@b.cz) ![a@b.cz](i.png)\n").isEmpty)
     #expect(urls("mail@2026-12-11 and @2026-12-11 and a@b\n").isEmpty)
@@ -340,4 +340,39 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     #expect(texts("[é]\n\n[É]: /u\n", .linkReference) == ["[é]"])
     #expect(texts("[é]\n\n[e\u{301}]: /u\n", .linkReference).isEmpty)
     #expect(texts("[e\u{301}]\n\n[é]: /u\n", .linkReference).isEmpty)
+}
+
+// MARK: Destinations and titles of long lines
+
+/// A long line answers from an index (`LinkScanIndex`), a short one by scanning; both must say the same.
+@Test func theIndexOfALongLineFindsTheSameDestinationsAndTitles() {
+    var random = SplitMix64(state: 181)
+    let alphabet: [Unicode.Scalar] = ["(", ")", "(", ")", "\\", "\"", "'", "<", ">", "[", "]", "a", "b", " ", " ", "\t", "\u{A0}"]
+    for _ in 0..<300 {
+        let length = 300 + Int(random.next() % 200)
+        let s: Scalars = (0..<length).map { _ in alphabet[Int(random.next() % UInt64(alphabet.count))] }
+        let memo = LineMemo()
+        #expect(memo.linkIndex(s) != nil)
+        for open in s.indices where s[open] == "(" {
+            let direct = linkDestination(s, open, s.count)
+            let indexed = linkDestination(s, open, s.count, memo)
+            #expect(direct?.target == indexed?.target && direct?.title == indexed?.title && direct?.end == indexed?.end)
+            if open + 1 < s.count {
+                let plain = plainDestination(s, open + 1, s.count)
+                #expect(plain?.end == plainDestination(s, open + 1, s.count, memo)?.end)
+            }
+        }
+        for open in s.indices where s[open] == "\"" || s[open] == "'" || s[open] == "(" {
+            #expect(titleEnd(s, open, s.count) == titleEnd(s, open, s.count, memo))
+        }
+    }
+}
+
+@Test func aFootnoteNeverMeetsALinkLabel() {
+    let text = "a [^A] and [^a] and [a]\n\n[^a]: note\n"
+    #expect(texts(text, .linkReference).isEmpty)
+    #expect(texts(text, .footnoteReference) == ["[^a]"])
+    #expect(texts("a [^a]\n\n[^a]: n\n[a]: /u\n", .linkReference).isEmpty)
+    #expect(texts("[^a] [a]\n\n[a]: /u\n", .footnoteReference).isEmpty)
+    #expect(texts("[a] [^a]\n\n[a]: /u\n", .linkReference) == ["[a]"])
 }

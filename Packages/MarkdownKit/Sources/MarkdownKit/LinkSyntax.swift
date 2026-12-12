@@ -13,43 +13,54 @@ struct LinkDestination {
 /// The `(destination "title")` that starts at `open` (the `(`): the range of the destination without `<>`, the
 /// range of the title without its quotes (nil without a title) and the end (exclusive) after the `)`. Parentheses
 /// inside `<...>` and in quoted titles do not count, escaped ones and balanced ones in a plain destination do.
-func linkDestination(_ s: Scalars, _ open: Int, _ hi: Int) -> LinkDestination? {
+func linkDestination(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = nil) -> LinkDestination? {
     var j = open + 1
-    while j < hi, isSpace(s[j]) { j += 1 }
-    guard let target = j < hi && s[j] == "<" ? angleDestination(s, j, hi) : plainDestination(s, j, hi) else {
+    while j < hi, isSpace(s[j]) { tick(); j += 1 }
+    guard let target = j < hi && s[j] == "<" ? angleDestination(s, j, hi, memo) : plainDestination(s, j, hi, memo) else {
         return nil
     }
     j = target.end
     let afterTarget = j
-    while j < hi, isSpace(s[j]) { j += 1 }
+    while j < hi, isSpace(s[j]) { tick(); j += 1 }
     var title: Range<Int>?
     if j > afterTarget, j < hi, s[j] == "\"" || s[j] == "'" || s[j] == "(" {
-        guard let titleEnd = titleEnd(s, j, hi) else { return nil }
+        guard let titleEnd = titleEnd(s, j, hi, memo) else { return nil }
         title = (j + 1)..<(titleEnd - 1)
         j = titleEnd
-        while j < hi, isSpace(s[j]) { j += 1 }
+        while j < hi, isSpace(s[j]) { tick(); j += 1 }
     }
     guard j < hi, s[j] == ")" else { return nil }
     return LinkDestination(target: target.range, title: title, end: j + 1)
 }
 
 /// `<destination>` starting at `open`: the range inside the brackets and the index after `>`.
-func angleDestination(_ s: Scalars, _ open: Int, _ hi: Int) -> (range: Range<Int>, end: Int)? {
+func angleDestination(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = nil) -> (range: Range<Int>, end: Int)? {
+    guard open < (memo?.angleFrom ?? Int.max) else { return nil }
     var j = open + 1
     while j < hi, s[j] != ">" {
+        tick()
         if s[j] == "<" { return nil }
         j += s[j] == "\\" ? 2 : 1
     }
-    guard j < hi else { return nil }
+    guard j < hi else {
+        // No `>` up to the end of the line: no later `<` has one either.
+        if hi == s.count { memo?.angleFrom = open }
+        return nil
+    }
     return (open + 1..<j, j + 1)
 }
 
 /// A destination without brackets: no spaces, parentheses balanced or escaped.
-func plainDestination(_ s: Scalars, _ start: Int, _ hi: Int) -> (range: Range<Int>, end: Int)? {
+func plainDestination(_ s: Scalars, _ start: Int, _ hi: Int, _ memo: LineMemo? = nil) -> (range: Range<Int>, end: Int)? {
+    if let index = memo?.linkIndex(s), hi == s.count {
+        guard let end = index.plainDestinationEnd(s, start) else { return nil }
+        return (start..<end, end)
+    }
     var j = start
     var depth = 0
     // No space and no control character (a no-break space is part of the destination).
     while j < hi, s[j].value > 32, s[j].value != 127 {
+        tick()
         if s[j] == "\\" {
             j += 2
             continue
@@ -68,10 +79,16 @@ func plainDestination(_ s: Scalars, _ start: Int, _ hi: Int) -> (range: Range<In
 }
 
 /// End (exclusive) of the title `"..."`, `'...'` or `(...)` starting at `open`.
-func titleEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+func titleEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = nil) -> Int? {
     let close: Unicode.Scalar = s[open] == "(" ? ")" : s[open]
+    if let index = memo?.linkIndex(s), hi == s.count {
+        return index.next(s, close, from: open + 1).map { $0 + 1 }
+    }
     var j = open + 1
-    while j < hi, s[j] != close { j += s[j] == "\\" ? 2 : 1 }
+    while j < hi, s[j] != close {
+        tick()
+        j += s[j] == "\\" ? 2 : 1
+    }
     return j < hi ? j + 1 : nil
 }
 
@@ -87,21 +104,33 @@ final class LineMemo {
     /// The first position from which no inline math closes.
     var mathFrom = Int.max
     var displayMathFrom = Int.max
+    /// The first position from which no `<destination>` finds its `>` before the end of the line.
+    var angleFrom = Int.max
+    /// The end of the last run of scheme characters that has no `://` after it (a bare link cannot start in it).
+    var schemeRunFailedUntil = 0
+    private var linkScan: LinkScanIndex?
+
+    /// The index of the line for destinations and titles; only a long line gets one (a short line is scanned
+    /// directly, which is cheaper than building it).
+    func linkIndex(_ s: Scalars) -> LinkScanIndex? {
+        guard s.count > 256 else { return nil }
+        if linkScan == nil { linkScan = LinkScanIndex(s) }
+        return linkScan
+    }
     /// The keys of the link labels that were looked up (see `InlineScanner.candidates`).
     var queried: [String] = []
     private var pairs: [Int32]?
-    private var braces: [Int32]?
+    private var finders: [Unicode.Scalar: ForwardFind] = [:]
+
+    /// The first `target` at or after `from`, or nil. The scans of a line move forward, so the last answer is kept:
+    /// a later question from a position inside the same stretch costs nothing (a line of many `<a x='` finds
+    /// that no `'` follows once, not once per tag).
+    func next(_ target: Unicode.Scalar, in s: Scalars, from: Int) -> Int? {
+        finders[target, default: ForwardFind()].find(target, in: s, from: from)
+    }
 
     /// The first `}` at or after `from`.
-    func nextBrace(_ s: Scalars, from: Int) -> Int? {
-        if braces == nil {
-            var next = [Int32](repeating: -1, count: s.count + 1)
-            for i in stride(from: s.count - 1, through: 0, by: -1) { next[i] = s[i] == "}" ? Int32(i) : next[i + 1] }
-            braces = next
-        }
-        guard let braces, from < braces.count, braces[from] >= 0 else { return nil }
-        return Int(braces[from])
-    }
+    func nextBrace(_ s: Scalars, from: Int) -> Int? { next("}", in: s, from: from) }
 
     /// The `]` that closes the `[` at `open` (nested brackets, escapes, code spans and tags are skipped), or nil.
     /// A scan from the `[` is short for the lines of a note; when the scans of a line add up to more than a few
@@ -124,6 +153,7 @@ final class LineMemo {
         var depth = 1
         var i = open + 1
         while i < s.count {
+            tick()
             steps += 1
             switch s[i] {
             case "\\":
@@ -155,6 +185,7 @@ final class LineMemo {
         var stack: [Int] = []
         var i = 0
         while i < s.count {
+            tick()
             switch s[i] {
             case "\\":
                 i += 2
@@ -185,9 +216,29 @@ func htmlCommentEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = ni
     guard open + 4 <= hi, open < (memo?.commentFrom ?? Int.max), Array(s[open..<(open + 4)]) == head else { return nil }
     var j = open + 4
     while j + 2 < hi {
+        tick()
         if s[j] == "-", s[j + 1] == "-", s[j + 2] == ">" { return j + 3 }
         j += 1
     }
     if hi == s.count { memo?.commentFrom = open }
     return nil
+}
+
+/// The answer of the last search for one scalar: valid for every start between the start of that search and the
+/// position it found (or, when it found nothing, for every start after it).
+struct ForwardFind {
+    private var scannedFrom = Int.max
+    private var found: Int?
+
+    mutating func find(_ target: Unicode.Scalar, in s: Scalars, from: Int) -> Int? {
+        if from >= scannedFrom, found.map({ from <= $0 }) ?? true { return found }
+        var i = from
+        while i < s.count, s[i] != target {
+            tick()
+            i += 1
+        }
+        scannedFrom = from
+        found = i < s.count ? i : nil
+        return found
+    }
 }
