@@ -450,6 +450,32 @@ import VaultKit
         #expect(after.map(\.path) == ["Secret.md"])
     }
 
+    @Test func aReadableFileWaitsWhenItsEncryptedTwinCannotBeDownloaded() async throws {
+        let hooks = AdapterHooks()
+        let mac = TestDevice(
+            "Mac", clock: clock,
+            adapter: TwinRefusingAdapter(base: InMemorySyncAdapter(server: server, hooks: hooks)), hooks: hooks,
+            lock: support("mac"))
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        let entry = try record("Secret.md", "Secret.md.n62lock", by: "phone")
+        await server.put(entry.path, entry.data)
+        await server.put("Secret.md.n62lock", cipher)
+        await server.remove("Secret.md")
+
+        let report = try await mac.sync()
+        #expect(report.lockDeferred == ["Secret.md"] && report.lockErased.isEmpty)
+        #expect(await mac.local.text("Secret.md") == "one\n")
+        let trashed = await mac.local.trashed
+        let erased = await mac.local.erased
+        #expect(trashed.isEmpty && erased.isEmpty)
+        #expect(await mac.history.records.filter { $0.path == "Secret.md" }.allSatisfy { $0.reason == .saved })
+        // An edit made meanwhile is not uploaded readable either.
+        await mac.edit("Secret.md", "edited\n")
+        try await mac.sync()
+        #expect(await server.text("Secret.md") == nil)
+    }
+
     @Test func aServerThatRefusesTheJournalDoesNotFailTheRun() async throws {
         let hooks = AdapterHooks()
         let mac = TestDevice(
@@ -476,6 +502,29 @@ private struct RefusingAdapter: SyncAdapter {
     func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
         if path.hasPrefix(".note62/") { throw SyncAdapterError.rejected(path) }
         return try await base.write(path, data: data, condition: condition)
+    }
+    func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
+        try await base.move(from: source, to: destination)
+    }
+    func delete(_ path: String, ifVersion version: String?) async throws {
+        try await base.delete(path, ifVersion: version)
+    }
+}
+
+/// A server that refuses to hand out the encrypted files (a per-file error, not one of the run).
+private struct TwinRefusingAdapter: SyncAdapter {
+    let base: InMemorySyncAdapter
+    var identifier: String { base.identifier }
+    var capabilities: SyncCapabilities { base.capabilities }
+
+    func list(since token: String?) async throws -> RemoteListing { try await base.list(since: token) }
+    func stat(_ path: String) async throws -> RemoteFileInfo? { try await base.stat(path) }
+    func read(_ path: String) async throws -> RemoteFile {
+        if path.hasSuffix(".n62lock") { throw SyncAdapterError.rejected(path) }
+        return try await base.read(path)
+    }
+    func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
+        try await base.write(path, data: data, condition: condition)
     }
     func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
         try await base.move(from: source, to: destination)

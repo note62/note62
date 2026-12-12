@@ -136,7 +136,12 @@ extension SyncEngine {
         // file with the same name): it is not uploaded readable next to its encrypted twin, and it is not erased.
         guard let base = state.entries[from] else { return wait(for: from, recent) }
         // The encrypted file must really be a lock container of a key this device has.
-        guard let encryptedFile = try await fetchedLocalCopy(of: to) else { return false }
+        guard let encryptedFile = try await fetchedLocalCopy(of: to) else {
+            // The twin cannot be had now (the server refuses it, it is too large): the ordinary decision would
+            // treat the readable file as deleted on the server (trash, plain snapshot) or upload a change of it.
+            holdLocalFile(from)
+            return false
+        }
         guard LockedFile.looksLocked(encryptedFile), let kid = try? LockedFile.keyID(of: encryptedFile) else {
             return true  // not a container: a forged or damaged record, nothing is removed
         }
