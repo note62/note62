@@ -131,34 +131,35 @@ Editor, index a hledání parsují vlastním **MarkdownKitem**, náhled **markdo
 - **Známé rozdíly** jsou v `Fixtures/Conformance/known-differences.json` podle vstupu a kategorie. Test selže u rozdílu, který v seznamu není, u položky, která už neplatí, i u položky s jinou neshodou, takže seznam je vždy pravdivý. Nic z toho se v rámci #172 neopravuje: kategorie „chyba MarkdownKitu“ čeká na opravu, „záměrná odchylka“ je níže.
 - Testy jedou i na Linuxu (jádro), bez sítě.
 
-Úspěšnost (shodných příkladů) při zavedení testů:
+Úspěšnost (shodných příkladů) po opravách z #181 (při zavedení testů v #172 to bylo 490 / 652, 20 / 28, 13 / 16, 509 / 680 a 36 / 42):
 
 | Sada | Shodně |
 | --- | --- |
-| CommonMark 0.31.2 | 490 / 652 |
-| GFM 0.29 (rozšíření) | 20 / 28 |
-| Vlastní příklady Note62 | 13 / 16 |
-| markdown-it: příklady specifikací | 509 / 680 |
-| markdown-it: `Fixtures/SampleVault` | 36 / 42 |
+| CommonMark 0.31.2 | 574 / 652 |
+| GFM 0.29 (rozšíření) | 26 / 28 |
+| Vlastní příklady Note62 | 16 / 16 |
+| markdown-it: příklady specifikací | 604 / 680 |
+| markdown-it: `Fixtures/SampleVault` | 39 / 42 |
 
-CommonMark podle sekcí: ATX headings 18/18, Autolinks 12/19, Backslash escapes 11/13, Blank lines 1/1, Block quotes 24/25, Code spans 18/22, Emphasis and strong emphasis 125/132, Entity and numeric character references 15/17, Fenced code blocks 27/29, HTML blocks 17/44, Hard line breaks 9/15, Images 8/22, Indented code blocks 11/12, Inlines 1/1, Link reference definitions 10/27, Links 50/90, List items 39/48, Lists 23/26, Paragraphs 8/8, Precedence 1/1, Raw HTML 15/20, Setext headings 13/27, Soft line breaks 2/2, Tabs 11/11, Textual content 3/3, Thematic breaks 18/19. GFM: Autolinks 8/14, Disallowed Raw HTML 0/1, Strikethrough 2/3, Tables 8/8, Task list items 2/2. Vlastní: Alerts 5/5, Footnotes 0/2, Math 1/2, Obsidian syntax 3/3, Tasks 4/4.
+CommonMark podle sekcí: ATX headings 18/18, Autolinks 15/19, Backslash escapes 12/13, Blank lines 1/1, Block quotes 24/25, Code spans 18/22, Emphasis and strong emphasis 125/132, Entity and numeric character references 16/17, Fenced code blocks 28/29, HTML blocks 17/44, Hard line breaks 9/15, Images 21/22, Indented code blocks 12/12, Inlines 1/1, Link reference definitions 22/27, Links 86/90, List items 44/48, Lists 24/26, Paragraphs 8/8, Precedence 1/1, Raw HTML 15/20, Setext headings 22/27, Soft line breaks 2/2, Tabs 11/11, Textual content 3/3, Thematic breaks 19/19. GFM: Autolinks 14/14, Disallowed Raw HTML 0/1, Strikethrough 2/3, Tables 8/8, Task list items 2/2. Vlastní: Alerts 5/5, Footnotes 2/2, Math 2/2, Obsidian syntax 3/3, Tasks 4/4.
 
 Kategorie známých rozdílů (počet vstupů v CommonMark / GFM / vlastních / markdown-it; vstup se může objevit ve více sadách):
 
 | Kategorie | Druh | Počet |
 | --- | --- | --- |
-| `autolinks` | chyba MarkdownKitu | 7 / 6 / 0 / 15 |
-| `bareURL` | chyba MarkdownKitu | 0 / 0 / 0 / 2 |
-| `codeSpans` | chyba MarkdownKitu | 6 / 0 / 0 / 6 |
-| `containers` | chyba MarkdownKitu | 12 / 0 / 0 / 12 |
-| `emphasis` | chyba MarkdownKitu | 6 / 1 / 0 / 7 |
-| `footnotes` | chyba MarkdownKitu | 0 / 0 / 2 / 2 |
-| `inlineLinks` | chyba MarkdownKitu | 14 / 0 / 0 / 14 |
-| `math` | chyba MarkdownKitu | 0 / 0 / 1 / 0 |
+| `containers` | chyba MarkdownKitu | 8 / 0 / 0 / 8 |
+| `referenceLinks` | chyba MarkdownKitu | 6 / 0 / 0 / 6 |
 | `other` | chyba MarkdownKitu | 0 / 0 / 0 / 1 |
-| `referenceLinks` | chyba MarkdownKitu | 67 / 0 / 0 / 66 |
-| `setext` | chyba MarkdownKitu | 18 / 0 / 0 / 17 |
+| `autolinks` | záměrná odchylka | 0 / 0 / 0 / 4 |
+| `bareURL` | záměrná odchylka | 4 / 0 / 0 / 0 |
 | `embeds` | záměrná odchylka | 0 / 0 / 0 / 2 |
-| `rawHTML` | záměrná odchylka | 32 / 1 / 0 / 33 |
+| `footnotes` | záměrná odchylka | 0 / 0 / 0 / 1 |
+| `frontmatter` | záměrná odchylka | 2 / 0 / 0 / 0 |
+| `multilineInline` | záměrná odchylka | 15 / 0 / 0 / 15 |
+| `rawHTML` | záměrná odchylka | 40 / 1 / 0 / 41 |
+| `strikethrough` | záměrná odchylka | 0 / 1 / 0 / 1 |
+| `wikilinks` | záměrná odchylka | 3 / 0 / 0 / 0 |
 
-Popis každé kategorie je v `known-differences.json`. **Záměrné odchylky:** `rawHTML` (MarkdownKit netokenizuje HTML, jen Markdown, reference počítá i značky psané přímo) a `embeds` (náhled vykreslí embed podle toho, co najde ve vaultu, MarkdownKit soudí podle přípony). Ostatní kategorie jsou chyby k opravě, mimo jiné: Setext nadpisy se nepoznají (MarkdownKit má jen ATX), odkazy a definice odkazů přes referenci (`[a][b]`, `[b]: /url`) se nepoznají, poznámky pod čarou a blokový `$$` vzorec nejsou tokeny, bare URL je v editoru odkaz, v náhledu (linkify vypnuto) ne.
+Popis každé kategorie je v `known-differences.json`. **Záměrné odchylky:** `rawHTML` (MarkdownKit netokenizuje HTML, jen Markdown, reference počítá i značky psané přímo), `multilineInline` (inline prvek přes konec řádku se nepozná, tokenizér jede po řádcích), `embeds` (náhled vykreslí embed podle obsahu vaultu, MarkdownKit podle přípony), `frontmatter`, `wikilinks`, `strikethrough` (jen `~~`), `bareURL` (holá adresa je odkaz v editoru i v náhledu jako v GFM, čistý CommonMark ji odkazem nedělá), `autolinks` (e-maily `mailto:`/`xmpp:`/`+` v linkify-it) a `footnotes`. **Chyby k opravě:** `containers` (líné pokračování, oddělovač `)`, začátek číslovaného seznamu jinou číslicí než 1, odsazení položek v citaci; stejnou změnu potřebuje `TasksKit`, mimo #181) a `referenceLinks` (definice odkazu přes několik řádků).
+
+Co #181 opravil: setext nadpisy (`===`, `---`) jsou nadpisy (v editoru `headingMarker` na podtržení), odkazy a obrázky přes referenci (`[a][b]`, `[b][]`, `[b]`) jsou odkazy, jen když je štítek někde v poznámce definovaný (`[b]: /url "titul"`, tokeny `linkReference`, `imageReference`, `linkDefinition`; změna množiny štítků spustí celý průchod), poznámky pod čarou (`[^1]`, `[^1]: text`) a blokový `$$ … $$` (`mathBlock`, i přes řádky) jsou tokeny, holé adresy (`https://…`, `www.…`, e-mail) jsou odkazy v editoru i v náhledu (linkify v náhledu), rozšířené autolinky GFM a hranaté a lomené závorky v odkazech, HTML značky a `<…>` autolinky se nečtou jako Markdown.
