@@ -200,12 +200,20 @@ struct AgentHistoryStore: Sendable {
 
     /// Temporary files of writes that never finished. They may hold a conversation, so they go soon: a write takes
     /// milliseconds, so one older than `age` is not under way (the file of another window's write is not touched).
-    func removeStrayTemporaryFiles(olderThan age: TimeInterval = 30) {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
+    /// Returns how many files were left because they are younger than `age`: they are to be looked at again later.
+    @discardableResult
+    func removeStrayTemporaryFiles(olderThan age: TimeInterval = 30, now: Date = Date()) -> Int {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return 0 }
+        var skipped = 0
         for name in names where name.hasPrefix(".") && name.hasSuffix(".tmp") {
             let url = directory.appendingPathComponent(name)
-            if Date().timeIntervalSince(Self.modified(url)) >= age { Self.shred(url) }
+            if now.timeIntervalSince(Self.modified(url)) >= age {
+                Self.shred(url)
+            } else {
+                skipped += 1
+            }
         }
+        return skipped
     }
 
     private static func modified(_ url: URL) -> Date {
@@ -408,5 +416,50 @@ struct AgentHistoryStore: Sendable {
             try? handle.close()
         }
         try? manager.removeItem(at: url)
+    }
+}
+
+/// Looks again for temporary files that were too young to remove, until none is left. It runs on the queue of the
+/// history; `stop()` ends the repeating when the window goes.
+final class StrayTemporaryCleanup: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stopped = false
+    private var scheduled = false
+    private var age: TimeInterval
+    private var delay: TimeInterval
+
+    init(age: TimeInterval = 30, delay: TimeInterval = 31) {
+        self.age = age
+        self.delay = delay
+    }
+
+    /// Tests: a short age and delay instead of waiting half a minute.
+    func configure(age: TimeInterval, delay: TimeInterval) {
+        lock.withLock {
+            self.age = age
+            self.delay = delay
+        }
+    }
+
+    func start() { lock.withLock { stopped = false } }
+
+    func stop() { lock.withLock { stopped = true } }
+
+    /// One pass over the folder; when files were left, another one is queued for after the limit.
+    func run(_ store: AgentHistoryStore, on queue: DispatchQueue) {
+        let (age, delay) = lock.withLock { (self.age, self.delay) }
+        let skipped = store.removeStrayTemporaryFiles(olderThan: age)
+        guard skipped > 0 else { return }
+        let shouldSchedule = lock.withLock { () -> Bool in
+            guard !stopped, !scheduled else { return false }
+            scheduled = true
+            return true
+        }
+        guard shouldSchedule else { return }
+        queue.asyncAfter(deadline: .now() + delay) { [self] in
+            lock.withLock { scheduled = false }
+            guard !lock.withLock({ stopped }) else { return }
+            run(store, on: queue)
+        }
     }
 }

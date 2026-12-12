@@ -25,7 +25,7 @@ extension AgentPanelModel {
         transcriptProtected?.formIntersection(protected)
         guard lastReconciled != protected else { return }
         lastReconciled = protected
-        historyQueue.sync { store.removeStrayTemporaryFiles() }
+        cleanStrayTemporaryFiles(store)
         sealAffected(protected: protected)
     }
 

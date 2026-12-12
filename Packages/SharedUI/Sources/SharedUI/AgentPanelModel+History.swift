@@ -30,7 +30,7 @@ extension AgentPanelModel {
             historyStore = nil
             return
         }
-        historyQueue.sync { store.removeStrayTemporaryFiles() }
+        cleanStrayTemporaryFiles(store)
         historyObservers = [
             config.observeProtection { [weak self] paths in self?.willProtect(paths) },
             config.observeMoves { [weak self] moves in self?.followMoves(moves) },
@@ -41,9 +41,20 @@ extension AgentPanelModel {
 
     func stopHistory() {
         saveConversation()
+        strayCleanup.stop()
         historyQueue.sync {}
         for remove in historyObservers { remove() }
         historyObservers = []
+    }
+
+    /// Removes the temporary files of interrupted writes. A file younger than the limit may belong to a write under way,
+    /// so it is left, and the folder is looked at again once it is old enough: after a crash and a quick restart the
+    /// readable copy would otherwise stay on the disk until the next change of what is protected.
+    func cleanStrayTemporaryFiles(_ store: AgentHistoryStore) {
+        let cleanup = strayCleanup
+        let queue = historyQueue
+        cleanup.start()
+        queue.sync { cleanup.run(store, on: queue) }
     }
 
     /// Whether the history is on in this window.
@@ -367,6 +378,12 @@ extension AgentPanelModel {
         isRestoringHistory = true
         defer { isRestoringHistory = false }
         entries.append(AgentChatEntry(id: nextID, kind: .notice(notice)))
+    }
+
+    /// Whether there is something to delete: a conversation in the list, or the one that is open or shown (it is
+    /// saved, and `deleteAllConversations()` removes it even when the list is empty).
+    public var canDeleteHistory: Bool {
+        historyStore != nil && (!historyItems.isEmpty || conversation != nil || viewed != nil)
     }
 
     /// Deletes one conversation of the history (the open one too: the panel starts a new one).

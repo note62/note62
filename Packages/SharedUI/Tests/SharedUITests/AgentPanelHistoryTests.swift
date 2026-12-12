@@ -285,6 +285,37 @@ private struct FixedAnswerModel: OnDeviceModel {
         #expect(files(setup).isEmpty)
     }
 
+    @Test func deletingIsAvailableForAStoredConversationEvenWhenTheListIsEmpty() async throws {
+        let setup = try await setup([[.text("A.")]])
+        defer { finish(setup) }
+        #expect(!setup.panel.canDeleteHistory)
+        #expect(await ask(setup, "one"))
+        // The open conversation is on the disk, though the list (which leaves it out) is empty.
+        #expect(setup.panel.historyItems.isEmpty)
+        #expect(files(setup).count == 1)
+        #expect(setup.panel.canDeleteHistory)
+        setup.panel.deleteAllConversations()
+        #expect(files(setup).isEmpty)
+        #expect(!setup.panel.canDeleteHistory)
+    }
+
+    @Test func aTemporaryFileTooYoungToRemoveIsRemovedLaterWithoutAnotherChange() async throws {
+        let setup = try await setup([[.text("A.")]])
+        defer { finish(setup) }
+        let store = store(setup)
+        let stray = setup.history.appendingPathComponent(".\(UUID().uuidString).tmp")
+        try Data("readable".utf8).write(to: stray)
+        // A short age and delay stand for the 30 s of a real run.
+        setup.panel.strayCleanup.configure(age: 0.2, delay: 0.25)
+        setup.panel.cleanStrayTemporaryFiles(store)
+        #expect(FileManager.default.fileExists(atPath: stray.path))
+        let deadline = Date().addingTimeInterval(10)
+        while FileManager.default.fileExists(atPath: stray.path), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(!FileManager.default.fileExists(atPath: stray.path))
+    }
+
     @Test func theOpenConversationIsDeletedWithTheRestAndTheNextMessageStartsANewOne() async throws {
         let setup = try await setup([[.text("A.")], [.text("B.")]])
         defer { finish(setup) }

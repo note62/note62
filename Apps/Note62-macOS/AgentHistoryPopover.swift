@@ -57,7 +57,7 @@ private struct AgentHistoryPopover: View {
                 Spacer()
                 Button("Delete All") { confirmsClearing = true }
                     .buttonStyle(AppButtonStyle(.text, palette: chrome))
-                    .disabled(model.historyItems.isEmpty)
+                    .disabled(!model.canDeleteHistory)
             }
             .padding(.horizontal, 12)
             .frame(height: 32)

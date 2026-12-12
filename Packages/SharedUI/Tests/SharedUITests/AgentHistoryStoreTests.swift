@@ -316,6 +316,19 @@ extension AgentHistoryStore {
         #expect(FileManager.default.fileExists(atPath: fresh.path))
     }
 
+    @Test func aTemporaryFileLeftAloneForBeingYoungGoesWhenItIsOldEnough() throws {
+        let (store, folder) = try makeStore()
+        defer { withExtendedLifetime(folder) {} }
+        try store.prepare()
+        let young = store.directory.appendingPathComponent(".\(UUID().uuidString).tmp")
+        try Data(marker.utf8).write(to: young)
+        // The time is injected: no waiting for the limit.
+        #expect(store.removeStrayTemporaryFiles(olderThan: 30, now: Date()) == 1)
+        #expect(FileManager.default.fileExists(atPath: young.path))
+        #expect(store.removeStrayTemporaryFiles(olderThan: 30, now: Date().addingTimeInterval(31)) == 0)
+        #expect(filesContaining(marker, below: store.directory).isEmpty)
+    }
+
     @Test func aFileOfANewerVersionIsSealedAndNeverDeletedByTheStore() throws {
         let (store, folder) = try makeStore()
         defer { withExtendedLifetime(folder) {} }

@@ -95,6 +95,8 @@ public final class AgentPanelModel {
     /// What was protected when the history was last checked for conversations that hold the text of a protected note.
     @ObservationIgnored var lastReconciled: Set<String>?
     @ObservationIgnored var historyObservers: [() -> Void] = []
+    /// Looks again for the temporary files that were too young to remove (see `cleanStrayTemporaryFiles`).
+    @ObservationIgnored let strayCleanup = StrayTemporaryCleanup()
     static let historySaveInterval: Duration = .seconds(2)
 
     @ObservationIgnored var built: Built?
