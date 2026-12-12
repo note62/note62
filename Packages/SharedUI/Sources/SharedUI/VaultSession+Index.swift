@@ -116,7 +116,7 @@ extension VaultSession {
                 self.embedder = embedder
             }
             guard let enricher = job.enricher else { return }
-            let watcher = self?.watchEnrichmentProgress(index: index)
+            let watcher = await self?.watchEnrichmentProgress(index: index)
             repeat {
                 job.again = false
                 do { _ = try await enricher.run() } catch { break }
@@ -130,9 +130,10 @@ extension VaultSession {
     }
 
     /// Bumps ``searchRevision`` every `interval` while the work has added something since the last look.
-    func watchEnrichmentProgress(index: VaultIndex, interval: Duration = .seconds(3)) -> Task<Void, Never> {
-        Task { [weak self] in
-            var last = (try? await index.enrichmentStamp()) ?? 0
+    /// The first look is taken before the loop starts, so a change written meanwhile is not missed.
+    func watchEnrichmentProgress(index: VaultIndex, interval: Duration = .seconds(3)) async -> Task<Void, Never> {
+        var last = (try? await index.enrichmentStamp()) ?? 0
+        return Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
                 guard !Task.isCancelled, let self,
@@ -223,6 +224,11 @@ extension VaultSession {
     /// Waits until the first run of the indexer is done (tests, screenshots).
     public func waitForIndex() async {
         await indexTask?.value
+        // The aliases are read after the index announced a change; that read may itself be replaced meanwhile.
+        while let task = linkAliasesTask {
+            await task.value
+            if task == linkAliasesTask { break }
+        }
     }
 
     // MARK: Quick open
