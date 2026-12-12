@@ -122,6 +122,67 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(properties(updated).last?.value == .list(items))
     }
 
+    @Test func anAnchorOthersRefertoIsNotDroppedByAnEdit() {
+        let text = "---\ntitle: &t A\ncopy: *t\n---\nBody\n"
+        #expect(FrontmatterEditing.setting(.text("B"), for: "title", in: text) == nil)
+        #expect(FrontmatterEditing.removing("title", from: text) == nil)
+        // The alias itself can be replaced: nothing refers to it.
+        #expect(
+            FrontmatterEditing.setting(.text("C"), for: "copy", in: text) == "---\ntitle: &t A\ncopy: C\n---\nBody\n")
+    }
+
+    @Test func timestampsAreValidatedBeforeTheyAreWritten() throws {
+        #expect(FrontmatterEditing.isTimestamp("2026-12-10T09:30:00Z"))
+        #expect(FrontmatterEditing.isTimestamp("2026-12-10 09:30:00"))
+        for bad in ["[", "hello", "a: b", "", "2026-12-10T09:30:00Z # x", "42"] {
+            #expect(!FrontmatterEditing.isTimestamp(bad), "\(bad.debugDescription)")
+            #expect(
+                FrontmatterEditing.setting(.dateTime(bad), for: "at", in: "---\nat: 2026-12-10T09:30:00Z\n---\n")
+                    == nil,
+                "\(bad.debugDescription)")
+        }
+        let updated = try #require(
+            FrontmatterEditing.setting(
+                .dateTime("2026-12-11T10:00:00Z"), for: "at", in: "---\nat: 2026-12-10T09:30:00Z\n---\n"))
+        #expect(properties(updated).first?.value == .dateTime("2026-12-11T10:00:00Z"))
+    }
+
+    @Test func listsOfNonStringScalarsAreNotEditedAsText() throws {
+        let text = "---\nscores: [2, 10]\nflags: [true, no]\nnames: [a, b]\n---\n"
+        let found = properties(text)
+        #expect(!found[0].value.isEditable)
+        #expect(!found[1].value.isEditable)
+        #expect(found[2].value == .list(["a", "b"]))
+        // Editing another key leaves the numbers as numbers.
+        let updated = try #require(FrontmatterEditing.setting(.list(["a"]), for: "names", in: text))
+        #expect(updated == "---\nscores: [2, 10]\nflags: [true, no]\nnames: [a]\n---\n")
+    }
+
+    @Test func stringsThatYAMLReadsAsOtherTypesAreQuoted() throws {
+        let tricky = ["0b101", ".inf", "-.INF", ".nan", "1:20", "1_000", "+12", "0o17", "1e3", "~", "2026-12-10 09:30"]
+        for text in tricky {
+            let updated = try #require(FrontmatterEditing.setting(.text(text), for: "k", in: "---\na: 1\n---\n"))
+            #expect(properties(updated).last?.value == .text(text), "\(text)")
+            let list = try #require(FrontmatterEditing.setting(.list([text]), for: "k", in: "---\na: 1\n---\n"))
+            #expect(properties(list).last?.value == .list([text]), "\(text)")
+            // Tag names are split at spaces, so only the names without one are compared.
+            if text.contains(" ") { continue }
+            let tags = try #require(
+                FrontmatterEditing.setting(.tags(["x" + text]), for: "tags", in: "---\na: 1\n---\n"))
+            #expect(properties(tags).last?.value == .tags(["x" + text]), "\(text)")
+        }
+    }
+
+    @Test func aNumberIsOnlyWrittenPlainWhenYAMLReadsItAsANumber() throws {
+        #expect(
+            FrontmatterEditing.isNumber("3") && FrontmatterEditing.isNumber("2.5") && FrontmatterEditing.isNumber("-1"))
+        #expect(
+            !FrontmatterEditing.isNumber("inf") && !FrontmatterEditing.isNumber("abc")
+                && !FrontmatterEditing.isNumber(""))
+        let updated = try #require(FrontmatterEditing.setting(.number("0b101"), for: "k", in: "---\na: 1\n---\n"))
+        #expect(properties(updated).last?.value == .number("5"))
+    }
+
     @Test func crlfTextKeepsItsLineEndings() throws {
         let text = "---\r\ntitle: A\r\n---\r\nBody\r\n"
         let updated = try #require(FrontmatterEditing.setting(.text("B"), for: "title", in: text))

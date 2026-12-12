@@ -178,6 +178,24 @@ import VaultKit
         #expect(await eventually { session.openNote?.path == "Garden.md" })
     }
 
+    @Test func aLinkWrittenInAPropertyIsResolvedThroughAliases() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        session.open("Inbox.md")
+        #expect(await eventually { session.openNote?.path == "Inbox.md" })
+        await session.waitForIndex()
+        #expect(await eventually { !session.linkAliases.isEmpty })
+        #expect(session.openLink(written: "[[Sad]]"))
+        #expect(await eventually { session.openNote?.path == "Garden.md" })
+        #expect(session.openLink(written: "[[Inbox#Heading|shown]]"))
+        #expect(await eventually { session.openNote?.path == "Inbox.md" })
+        #expect(!session.openLink(written: "[[Nowhere]]"))
+    }
+
     @Test func theEditorOfAnOpenNoteIsWired() async throws {
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)

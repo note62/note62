@@ -176,8 +176,9 @@ extension VaultSession {
             inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
         let target =
             name.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-        guard !target.isEmpty, let found = linkIndex.resolve(target, from: from),
-            root.item(at: found.path)?.kind == .note
+        // The same resolver as the links in the text: file names, paths and then the aliases of the notes.
+        let link = EditorLink(kind: .wikilink, range: NSRange(location: 0, length: 0), target: target)
+        guard !target.isEmpty, let found = resolve(link, from: from), root.item(at: found.path)?.kind == .note
         else { return false }
         open(found.path, inNewTab: inNewTab)
         return true
