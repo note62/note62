@@ -138,6 +138,8 @@ for (round, path) in sample.dropFirst().enumerated() {
 record("load a small note into the model (median of \(small.count))", median(small), "ms")
 record("load a 1 MB note into the model (median of \(large.count))", median(large), "ms")
 record("load a 1 MB note into the model (slowest)", large.max() ?? 0, "ms")
+// The memory is read with the large note really open (the loop above may have ended on a small one).
+_ = await switchTo("Bench/Large note.md", in: session)
 record("model memory with the 1 MB note loaded", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")
 _ = await switchTo("Bench/Small note.md", in: session)
 record("model memory at the end", ProcessMemory.megabytes(ProcessMemory.footprint()), "MiB")

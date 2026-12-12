@@ -43,7 +43,8 @@ enum ProcessMemory {
     private static func procStatus(_ key: String) -> Int {
         guard let text = try? String(contentsOfFile: "/proc/self/status", encoding: .utf8) else { return 0 }
         for line in text.split(separator: "\n") where line.hasPrefix(key) {
-            let kilobytes = line.dropFirst(key.count).split(separator: " ").first.flatMap { Int($0) } ?? 0
+            let kilobytes =
+                line.dropFirst(key.count).split(whereSeparator: \.isWhitespace).first.flatMap { Int($0) } ?? 0
             return kilobytes * 1024
         }
         return 0
