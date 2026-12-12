@@ -76,14 +76,14 @@ private func content(_ folder: TempFolder, _ path: String) throws -> String {
         try folder.write("Sync.md", "mine\n")
         try folder.write("Sync 2.md.n62lock", "locked")
         let vault = try Vault.open(at: folder.url)
-        let path = VaultSession.writeNewNote(vault: vault, name: "Sync", folder: "", text: "new")
+        let path = VaultSession.writeNewNote(vault: vault, name: "Sync", folder: "", text: "new", key: nil)
         #expect(path == "Sync 3.md")
         #expect(try content(folder, "Sync.md") == "mine\n")
         #expect(try content(folder, "Sync 3.md") == "new\n")
         // Two creators at once get two notes.
         let names = await withTaskGroup(of: String?.self) { group in
             for _ in 0..<6 {
-                group.addTask { VaultSession.writeNewNote(vault: vault, name: "Race", folder: "", text: "x") }
+                group.addTask { VaultSession.writeNewNote(vault: vault, name: "Race", folder: "", text: "x", key: nil) }
             }
             var found: [String?] = []
             for await name in group { found.append(name) }

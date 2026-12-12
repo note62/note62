@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import LockKit
 import VaultKit
 
 /// Something that becomes an attachment of a note.
@@ -88,15 +89,27 @@ extension VaultSession {
     @discardableResult
     public func importFiles(_ urls: [URL], intoFolder folder: String) -> [String] {
         guard folder.isEmpty || root.item(at: folder)?.isFolder == true else { return [] }
+        refreshLockedFolders()
         var taken = Set((root.item(at: folder)?.children ?? []).map { VaultPath.folded($0.name) })
         var stored: [String] = []
         for url in urls where url.isFileURL {
-            guard let data = read(url) else { continue }
+            guard var data = read(url) else { continue }
             let name = url.lastPathComponent
             // The name of the copy follows the rules of attachments: no hidden file (a leading dot), no characters
             // that break links.
             let stem = AttachmentNaming.sanitized((name as NSString).deletingPathExtension)
-            let fileExtension = AttachmentNaming.sanitized((name as NSString).pathExtension, fallback: "")
+            var fileExtension = AttachmentNaming.sanitized((name as NSString).pathExtension, fallback: "")
+            // A note dropped into a protected folder is encrypted before it is written; without the keys it is
+            // refused (never stored as plain text).
+            if fileExtension.lowercased() == "md", isInLockedFolder(folder) {
+                guard let key = try? locks.publicKey(), let encrypted = try? LockedFile.encrypt(data, to: key) else {
+                    attachmentFailure = AttachmentFailure(
+                        name: name, message: String(localized: "The keys of the protected notes cannot be read."))
+                    continue
+                }
+                data = encrypted
+                fileExtension = "md." + LockedFile.pathExtension
+            }
             let path = create(data, inFolder: folder, failureName: name, taken: &taken) { isTaken in
                 AttachmentNaming.firstFree(stem: stem, fileExtension: fileExtension, isTaken: isTaken)
             }
@@ -171,7 +184,9 @@ extension VaultSession {
     private func addToTree(_ path: String) {
         let item = TreeItem(
             id: path, name: VaultPath.name(of: path),
-            kind: (path as NSString).pathExtension.lowercased() == "md" ? .note : .attachment)
+            kind: (path as NSString).pathExtension.lowercased() == "md"
+                || LockedNoteName.isLocked(VaultPath.name(of: path))
+                ? .note : .attachment)
         // The folders that do not exist yet in the tree (`attachments` of a note) come with the file.
         var current = VaultPath.parent(of: path)
         var wrapped = item

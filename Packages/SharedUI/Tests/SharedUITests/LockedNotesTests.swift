@@ -82,6 +82,7 @@ import VaultKit
         defer { session.stop() }
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")  // locking the note locked the session
         session.open("Secret.md.n62lock")
         #expect(await eventually { session.openNote != nil })
         let note = try #require(session.openNote)
@@ -117,6 +118,7 @@ import VaultKit
         defer { session.stop() }
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")  // locking the note locked the session
         session.open("Secret.md.n62lock")
         #expect(await eventually { session.openNote != nil })
         let note = try #require(session.openNote)
@@ -179,6 +181,8 @@ import VaultKit
         #expect(!folder.exists("Private/One.md"))
         #expect(folder.exists("Public.md"), "other folders stay as they are")
 
+        // Locking the notes locks the session: unlocking for good needs the password again.
+        try await session.locks.unlock(password: "pw")
         try await session.unlockNotePermanently("Private/One.md.n62lock")
         let all = try await session.unlockFolderPermanently("Private")
         // What is left is the file that only looks locked: it cannot be decrypted and stays as it is.
@@ -197,6 +201,8 @@ import VaultKit
 
         try await session.lockNote("Secret.md")
         #expect(session.tabs.first?.path == "Secret.md.n62lock")
+        #expect(await eventually { session.note == .locked(path: "Secret.md.n62lock") })
+        try await session.locks.unlock(password: "pw")
         #expect(await eventually { session.openNote?.path == "Secret.md.n62lock" })
         #expect(session.selection == nil || session.selection == "Secret.md.n62lock")
         // Unlocked: the note is open and editable.

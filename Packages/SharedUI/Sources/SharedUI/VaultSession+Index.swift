@@ -189,8 +189,10 @@ extension VaultSession {
     @discardableResult
     public func createNote(named name: String, in folder: String = "", text: String = "") async -> String? {
         let vault = vault
+        // A locked folder: the note is written encrypted, and never as plain text when the keys cannot be read.
+        guard let key = keyForNewNote(in: folder) else { return nil }
         let path = await OffMain.job {
-            Self.writeNewNote(vault: vault, name: name, folder: folder, text: text)
+            Self.writeNewNote(vault: vault, name: name, folder: folder, text: text, key: key)
         }.value
         guard let path else { return nil }
         await handle([.changed(path)])
@@ -231,16 +233,33 @@ extension VaultSession {
     /// Creates the note under the first free name (`Name.md`, `Name 2.md`, ...). The file is created exclusively, so
     /// a note that another window, app or sync put there in the meantime is never replaced: the next number is tried.
     /// A locked note of the name (`Name.md.n62lock`) takes the name too.
-    nonisolated static func writeNewNote(vault: Vault, name: String, folder: String, text: String) -> String? {
+    ///
+    /// With `key` the note is written encrypted as `Name.md.n62lock` (a locked folder, docs/16); the path of that
+    /// file is returned. A plain note of the name takes the name too.
+    nonisolated static func writeNewNote(
+        vault: Vault, name: String, folder: String, text: String, key: LockPublicKey?
+    ) -> String? {
         let base = fileName(forTitle: name)
         guard !base.isEmpty else { return nil }
-        let data = Data(NoteText.normalized(text).utf8)
+        let plain = Data(NoteText.normalized(text).utf8)
+        let data: Data
+        if let key {
+            guard let encrypted = try? LockedFile.encrypt(plain, to: key) else { return nil }
+            data = encrypted
+        } else {
+            data = plain
+        }
         for number in 1..<1000 {
             let file = number == 1 ? "\(base).md" : "\(base) \(number).md"
             let path = VaultPath.join(folder, file)
             let locked = vault.rootURL.path + "/" + path + "." + LockedFile.pathExtension
             if FileManager.default.fileExists(atPath: locked) { continue }
+            if key != nil, FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { continue }
             do {
+                if key != nil {
+                    try vault.createFile(data, at: path + "." + LockedFile.pathExtension)
+                    return path + "." + LockedFile.pathExtension
+                }
                 try vault.createFile(data, at: path)
                 return path
             } catch VaultError.alreadyExists {

@@ -16,6 +16,7 @@ import VaultKit
         defer { session.stop() }
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")  // locking the note locked the session
         session.open("Secret.md.n62lock")
         #expect(await eventually { session.openNote != nil })
 
@@ -58,6 +59,7 @@ import VaultKit
         defer { session.stop() }
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")  // locking the note locked the session
         session.open("Secret.md.n62lock")
         #expect(await eventually { session.openNote != nil })
         let note = try #require(session.openNote)
@@ -203,6 +205,7 @@ import VaultKit
         defer { session.stop() }
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")  // locking the note locked the session
         session.open("Secret.md.n62lock")
         #expect(await eventually { session.openNote != nil })
         let note = try #require(session.openNote)

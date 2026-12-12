@@ -60,7 +60,8 @@ struct MainWindowView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 RibbonView(
-                    session: session, section: $sidebarSection, sidebarVisible: $sidebarVisible, overlay: $overlay)
+                    session: session, section: $sidebarSection, sidebarVisible: $sidebarVisible, overlay: $overlay,
+                    lockFlow: $lockFlow)
                 if sidebarVisible {
                     SidebarView(
                         session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
@@ -126,6 +127,7 @@ struct MainWindowView: View {
         .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, themes: themes))
         .focusedSceneValue(\.lockFlow, $lockFlow)
         .lockDialogs(session: session, flow: $lockFlow)
+        .environment(\.lockFlowBinding, $lockFlow)
         .sheet(item: $refactor) { item in
             RefactorSheet(session: session, model: item) { refactor = nil }
         }
@@ -437,7 +439,7 @@ struct MainWindowView: View {
                 InspectorTab.agent.toggle(visible: $agentPanelVisible, current: $inspectorTab)
             },
             PaletteCommand(
-                id: "lockNotes", title: String(localized: "Lock Notes"), shortcut: "⌘L",
+                id: "lockNotes", title: String(localized: "Lock All"), shortcut: "⌘L",
                 isEnabled: session.locks.state == .unlocked
             ) {
                 session.lockNotes()
