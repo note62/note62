@@ -130,6 +130,8 @@ extension VaultSession {
         if let open = openNote {
             if open.conflict != nil { throw RefactorError.unsavedConflict }
             open.flushNow()
+            // The save found the file changed by somebody else: the editor asks the user first.
+            if open.conflict != nil { throw RefactorError.unsavedConflict }
         }
     }
 

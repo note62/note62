@@ -270,6 +270,19 @@ struct AgentContextTests {
         #expect(sent == "Explain")
     }
 
+    @Test func aSelectionOfANoteOverwrittenWithALockedPayloadIsNotSent() async throws {
+        let env = try await env()
+        try "\u{FEFF}N62LOCK 1\n{}\nAAAA\n".write(
+            to: env.root.appendingPathComponent("Plan.md"), atomically: true, encoding: .utf8)
+        let provider = ScriptedProvider([ScriptedProvider.reply("ok")])
+        let events = try await collect(
+            await env.session(provider: provider).send(
+                "Explain", context: AgentContext(selection: .init(path: "Plan.md", text: "the first draft"))))
+
+        #expect(events.contains(.contextSkipped(path: "Plan.md")))
+        #expect((provider.requests.first?.messages.first?.text ?? "") == "Explain")
+    }
+
     @Test func largeAttachmentsAreCut() async throws {
         let env = try await Env(files: ["Big.md": String(repeating: "abc ", count: 5000)])
         var limits = AgentLimits()

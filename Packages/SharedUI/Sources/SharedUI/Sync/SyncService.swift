@@ -51,6 +51,9 @@ public enum SyncIndicator: Equatable, Sendable {
     case syncing
     case error
     case conflicts
+    /// The run went through, but some files were left alone on purpose (names that differ only in letter case),
+    /// so the vault is not fully synchronized.
+    case incomplete
 }
 
 /// The synchronization of the open vault: one ``SyncEngine`` behind a view model that decides when to run (at
@@ -77,7 +80,9 @@ public enum SyncIndicator: Equatable, Sendable {
 @MainActor
 @Observable
 public final class SyncService {
-    public let vault: Vault
+    /// The vault the service works on. A stopped service takes the newly opened one (``shared(vault:services:)``),
+    /// whose ignore rules and root are current.
+    public private(set) var vault: Vault
     public internal(set) var account: SyncAccount
     /// A run is in progress.
     public private(set) var isRunning = false
@@ -89,6 +94,9 @@ public final class SyncService {
     public internal(set) var failure: SyncFailure?
     /// Files the last run could not transfer (the run itself went through): the notes in them are not synchronized.
     public private(set) var failedFiles: [SyncReport.Failure] = []
+    /// Groups of paths that differ only in letter case, as the last run saw them: they are left alone (neither
+    /// uploaded, downloaded nor deleted) until the user renames one of them, so they are not synchronized.
+    public private(set) var collisions: [[String]] = []
     /// When the next run starts by itself (after a failure: when the retry comes), `nil` when none is planned.
     public private(set) var nextRun: Date?
     /// How many conflicts wait for the user (``SyncEngine/conflicts(includeResolved:)``).
@@ -170,7 +178,12 @@ public final class SyncService {
     /// The service of `vault` that all its windows share: the same vault open in two windows must not run two
     /// engines, and turning the synchronization off in one window has to stop it in the other.
     public static func shared(vault: Vault, services: SyncServices) -> SyncService {
-        if let existing = shared[vault.id]?.service { return existing }
+        if let existing = shared[vault.id]?.service {
+            // Nobody uses it now: the vault was closed and opened again, maybe with other ignore rules. A service in
+            // use keeps the vault its windows share.
+            if existing.attachments == 0 { existing.vault = vault }
+            return existing
+        }
         let created = SyncService(vault: vault, services: services)
         shared[vault.id] = WeakService(created)
         shared = shared.filter { $0.value.service != nil }
@@ -198,6 +211,7 @@ public final class SyncService {
         if isRunning { return .syncing }
         if failure != nil || !failedFiles.isEmpty { return .error }
         if openConflicts > 0 { return .conflicts }
+        if !collisions.isEmpty { return .incomplete }
         // Before the first run ends the service is about to run (the start), which is "in progress" too.
         return lastRun == nil ? .syncing : .synced
     }
@@ -345,6 +359,7 @@ public final class SyncService {
             // A run with files that failed is never hidden by a later one that found nothing: the user must see it.
             if !report.madeNoChanges || !report.failed.isEmpty || lastReport == nil { lastReport = report }
             failedFiles = report.failed
+            collisions = report.collisions
             lastRun = clock()
             syncedCursor = cursor
             failure = nil
@@ -465,6 +480,7 @@ public final class SyncService {
     func clearState() {
         failure = nil
         failedFiles = []
+        collisions = []
         consecutiveFailures = 0
         openConflicts = 0
         lastRun = nil

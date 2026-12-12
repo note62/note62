@@ -4,7 +4,7 @@ Pohledy zobrazují poznámky a úkoly jinak než jako seznam. Zdrojem pravdy jso
 
 ## Kde pohledy žijí
 
-- **V okně (Mac)** jako Kanban úkolů a Kalendář úkolů z ribbonu (karta s pohledem; uložené pohledy a jejich editor v okně nejsou, viz [09](09-gui.md)).
+- **V okně (Mac)** jako Kanban úkolů a Kalendář úkolů z ribbonu (karta s pohledem a editorem definice; uložené pohledy v okně nejsou, viz [09](09-gui.md)).
 - **V poznámce** jako blok, který se v náhledu vykreslí jako pohled (stejně jako ` ```tasks ` v 07, viz „Blok `view` v náhledu“ níže):
 
 ````markdown
@@ -42,7 +42,7 @@ Blok se v náhledu poznámky (04) vyhodnotí nad indexem stejným kódem jako po
 | Klíč | Typy | Význam |
 | --- | --- | --- |
 | `type` | všechny | `table`, `kanban`, `calendar` |
-| `source` | všechny | `folder:<cesta>`, `tag:<tag>`, i obojí (`[folder:Projects, tag:kolo]`): poznámka musí splnit všechno. Bez `source` celý vault. Tag najde i podtagy (`#oblast` i `#oblast/dilna`). |
+| `source` | všechny | `folder:<cesta>`, `tag:<tag>`, i obojí (`[folder:Projects, tag:kolo]`): poznámka musí splnit všechno. Bez `source` celý vault. Tag najde i podtagy (`#oblast` i `#oblast/dilna`). Úvodní `#` se u tagu ignoruje (`tag:#kolo` je `tag:kolo`); tag, který sám začíná `#`, se píše `tag:##x`. |
 | `subfolders` | všechny | `yes` (výchozí) / `no`: jen poznámky přímo ve složce. Platí i `ano`/`ne`. |
 | `filter` | všechny | podmínky spojené `and` (nebo `a zároveň`); klíč jde opakovat, podmínky se sčítají |
 | `sort` | table, kanban | `sloupec [asc\|desc], …` |
