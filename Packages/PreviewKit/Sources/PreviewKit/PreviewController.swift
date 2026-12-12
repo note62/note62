@@ -382,8 +382,10 @@ public final class PreviewController {
     /// a document is scrolled at once as well.
     public func scrollWithNextRender(toLine line: Double) {
         guard line.isFinite, line >= 0, line <= Double(BridgeMessage.maxLine) else { return }
-        pendingScrollLine = line
+        // A page that shows a document is scrolled at once; the line stays queued only for a render that follows
+        // (it is dropped as soon as the reader or a later call moves the page, so it cannot move it back).
         if page != nil { scroll(toLine: line) }
+        pendingScrollLine = line
     }
 
     private func hide() { setRevealed(false) }
@@ -416,6 +418,7 @@ public final class PreviewController {
     /// Scrolls the preview so that this (fractional) source line is at the top.
     public func scroll(toLine line: Double) {
         guard line.isFinite, line >= 0, line <= Double(BridgeMessage.maxLine) else { return }
+        pendingScrollLine = nil
         scrollSuppressedUntil = Date().addingTimeInterval(Self.scrollEchoWindow)
         webView.evaluateJavaScript(
             String(format: "window.note62 && window.note62.scrollToLine(%.3f)", line), completionHandler: nil)
@@ -557,7 +560,11 @@ public final class PreviewController {
         case .openURL(let url):
             delegate?.preview(self, openURL: url)
         case .scrolled(let line):
-            if Date() >= scrollSuppressedUntil { delegate?.preview(self, didScrollToLine: line) }
+            if Date() >= scrollSuppressedUntil {
+                // The reader moved the page: a line queued for the next render is out of date.
+                pendingScrollLine = nil
+                delegate?.preview(self, didScrollToLine: line)
+            }
         default:
             break
         }
