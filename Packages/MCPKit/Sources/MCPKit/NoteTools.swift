@@ -78,32 +78,8 @@ private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: 
         let paging = try Paging(arguments, configuration: configuration)
         if !folder.isEmpty && access.isHidden(folder, isDirectory: true) { return pageResult([], next: nil) }
 
-        // Hidden notes are removed after the query, so read the ranked hits in growing batches until the page (and
-        // one more hit, which tells whether a next page exists) is full or the hits are used up. There is no
-        // ceiling: the cursor stays valid however deep the page lies. The semantic ranking has a fixed depth
-        // instead: its order depends on how many hits are asked for, so a page deeper than that would not
-        // continue the previous one.
-        var found: [FoundNote] = []
-        var depth = semantic ? semanticSearchDepth : 200
-        // Text of an attachment in a folder hidden from agents is hidden too, and must not lift the note either.
-        let allowAttachment: @Sendable (String) -> Bool = { !access.isHidden($0) }
-        while true {
-            try Task.checkCancellation()
-            let hits: [FoundNote]
-            if semantic {
-                hits = try await configuration.index.hybridSearch(
-                    query, embedder: configuration.embedder, mode: .hybrid, limit: depth,
-                    folder: folder.isEmpty ? nil : folder, allowAttachment: allowAttachment
-                ).map(FoundNote.init)
-            } else {
-                hits = try await configuration.index.search(
-                    query, limit: depth, folder: folder.isEmpty ? nil : folder
-                ).map(FoundNote.init)
-            }
-            found = hits.filter { access.canReveal($0.note.path) }
-            if semantic || found.count > paging.offset + paging.limit || hits.count < depth { break }
-            depth *= 4
-        }
+        let found = try await rankedNotes(
+            query, semantic: semantic, folder: folder, paging: paging, configuration: configuration)
         let hasMore = found.count > paging.offset + paging.limit
         let page = Array(found.dropFirst(paging.offset).prefix(paging.limit))
         let next = hasMore ? "o\(paging.offset + paging.limit)" : nil
@@ -119,6 +95,49 @@ private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: 
         }
         return pageResult(items, next: next)
     }
+}
+
+/// The notes a search finds that the agent may see, best first: read in growing batches until the page (and one more
+/// hit, which tells whether a next page exists) is full or the hits are used up.
+private func rankedNotes(
+    _ query: String, semantic: Bool, folder: String, paging: Paging, configuration: NoteToolsConfiguration
+) async throws -> [FoundNote] {
+    let access = NoteAccess(configuration: configuration)
+    // Hidden notes are removed after the query, so read the ranked hits in growing batches until the page (and
+    // one more hit, which tells whether a next page exists) is full or the hits are used up. There is no
+    // ceiling: the cursor stays valid however deep the page lies. The semantic ranking has a fixed depth
+    // instead: its order depends on how many hits are asked for, so a page deeper than that would not
+    // continue the previous one.
+    var found: [FoundNote] = []
+    var depth = semantic ? semanticSearchDepth : 200
+    // Text of an attachment in a folder hidden from agents is hidden too, and must not lift the note either.
+    let searchesAttachments = configuration.searchesAttachmentText
+    let allowAttachment: @Sendable (String) -> Bool = { searchesAttachments && !access.isHidden($0) }
+    // Hidden notes do not even take a place in the ranking; `canReveal` (the disk) is the last check.
+    let allowNote: @Sendable (String) -> Bool = { !access.isHidden($0) }
+    while true {
+        try Task.checkCancellation()
+        let hits: [FoundNote]
+        if semantic {
+            hits = try await configuration.index.hybridSearch(
+                query, embedder: configuration.embedder, mode: .hybrid, limit: depth,
+                folder: folder.isEmpty ? nil : folder, allowNote: allowNote, allowAttachment: allowAttachment
+            ).map(FoundNote.init)
+        } else {
+            hits = try await configuration.index.search(
+                query, limit: depth, folder: folder.isEmpty ? nil : folder
+            ).map(FoundNote.init)
+        }
+        // The page and one more hit are all that is needed: the disk is looked at no further than that.
+        found = []
+        for hit in hits where access.canReveal(hit.note.path) {
+            found.append(hit)
+            if found.count > paging.offset + paging.limit { break }
+        }
+        if semantic || found.count > paging.offset + paging.limit || hits.count < depth { break }
+        depth *= 4
+    }
+    return found
 }
 
 /// A hit of either search, as the tool lists it.
