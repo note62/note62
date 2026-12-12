@@ -151,9 +151,19 @@ public final class PreviewController {
     /// The day and the minute the page was last given (`yyyy-MM-dd HH:mm`).
     private var sentClock = ""
 
+    /// The gap above the first block of the page (points); the host gives it the value of the editor.
+    public var contentTopInset: CGFloat = 28 {
+        didSet { if isReady, contentTopInset != oldValue { applyTheme() } }
+    }
+
     private var theme = PreviewTheme()
     private var colorScheme = PreviewColorScheme.system
     private var scrollSuppressedUntil = Date.distantPast
+    /// The line the next render puts the page at (sent with the text, applied before the page is shown).
+    private var pendingScrollLine: Double?
+    /// Whether the web view has been shown: it stays invisible until the first document is rendered, so that it never
+    /// appears empty or at the wrong place.
+    private var isRevealed = false
     private var callCounter = 0
     private var resultWaiters: [Int: JSContinuation] = [:]
 
@@ -176,6 +186,7 @@ public final class PreviewController {
         #if DEBUG
         webView.isInspectable = true
         #endif
+        setWebViewVisible(false)
         bridge.controller = self
         webView.navigationDelegate = bridge
         load()
@@ -304,6 +315,11 @@ public final class PreviewController {
         ]
         let version = environmentVersion
         if version != sentEnvironmentVersion { payload["environment"] = environment.json }
+        if let line = pendingScrollLine {
+            pendingScrollLine = nil
+            payload["scrollLine"] = line
+            scrollSuppressedUntil = Date().addingTimeInterval(Self.scrollEchoWindow)
+        }
         var transport = PreviewRenderReport.Transport.text
         if allowPatch, let patch = patchPayload(for: update.units) {
             payload["patch"] = patch
@@ -314,6 +330,7 @@ public final class PreviewController {
         let value = try await callJS("return await window.note62.update(payload)", arguments: ["payload": payload])
         let result = value as? [String: Any] ?? [:]
         page = (update.units, update.revision)
+        reveal()
         sentEnvironmentVersion = version
         if let line = restoreLine {
             restoreLine = nil
@@ -335,6 +352,29 @@ public final class PreviewController {
     }
 
     // MARK: scrolling
+
+    /// The page is scrolled to this (fractional) source line together with the next render, before it is shown, so
+    /// that side by side it appears where the editor is and does not jump afterwards. A page that already shows
+    /// a document is scrolled at once as well.
+    public func scrollWithNextRender(toLine line: Double) {
+        guard line.isFinite, line >= 0, line <= Double(BridgeMessage.maxLine) else { return }
+        pendingScrollLine = line
+        if page != nil { scroll(toLine: line) }
+    }
+
+    private func reveal() {
+        guard !isRevealed else { return }
+        isRevealed = true
+        setWebViewVisible(true)
+    }
+
+    private func setWebViewVisible(_ visible: Bool) {
+        #if os(macOS)
+        webView.alphaValue = visible ? 1 : 0
+        #else
+        webView.alpha = visible ? 1 : 0
+        #endif
+    }
 
     /// Scrolls the preview so that this (fractional) source line is at the top.
     public func scroll(toLine line: Double) {
@@ -361,7 +401,8 @@ public final class PreviewController {
     }
 
     private func applyTheme() {
-        let variables = theme.variables
+        var variables = theme.variables
+        variables["--n62-content-top"] = "\(Int(contentTopInset))px"
         let scheme = colorScheme.rawValue
         Task { [weak self] in
             _ = try? await self?.callJS(
@@ -443,7 +484,9 @@ public final class PreviewController {
         let waiters = readyWaiters
         readyWaiters = []
         waiters.forEach { $0.resume() }
-        if !theme.variables.isEmpty || colorScheme != .system { applyTheme() }
+        // nothing to show (yet): there is no first render to wait for
+        if lastText == nil { reveal() }
+        applyTheme()
         // the page was reloaded: show the document again
         if let text = lastText, page == nil, pendingText == nil { setDocument(text: text, notePath: documentNote) }
     }
@@ -531,47 +574,5 @@ public final class PreviewController {
         calendar.timeZone = timeZone
         let parts = calendar.dateComponents([.year, .month, .day], from: now)
         return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
-    }
-}
-
-/// The page's side of the bridge: receives its messages and decides on navigation. A separate object, because
-/// `WKUserContentController` retains its handlers and the web view only weakly holds its delegate.
-@MainActor
-final class PageBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
-    static let name = "note62"
-    static let diagnosticsScript = """
-        (function () {
-          const post = (o) => window.webkit.messageHandlers.note62.postMessage(o);
-          const report = (text) => post({type: 'console', text: text});
-          window.addEventListener('error', (e) =>
-            report('error: ' + e.message + ' @' + (e.filename || '') + ':' + e.lineno));
-          window.addEventListener('unhandledrejection', (e) =>
-            report('rejection: ' + ((e.reason && e.reason.message) || e.reason)));
-          document.addEventListener('securitypolicyviolation', (e) =>
-            report('csp: ' + e.violatedDirective + ' ' + e.blockedURI));
-          const original = console.error;
-          console.error = function () {
-            report('console.error: ' + Array.from(arguments).join(' '));
-            original.apply(console, arguments);
-          };
-        })();
-        """
-
-    weak var controller: PreviewController?
-
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        // Only the preview page itself may talk to the host; a frame (e.g. an embedded vault file) may not.
-        guard let parsed = BridgeMessage.parse(message.body, isMainFrame: message.frameInfo.isMainFrame) else { return }
-        controller?.handle(parsed)
-    }
-
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        let allowed = PreviewController.allowsNavigation(
-            to: action.request.url, current: webView.url, isMainFrame: action.targetFrame?.isMainFrame ?? true)
-        return allowed ? .allow : .cancel
-    }
-
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        controller?.pageProcessTerminated()
     }
 }

@@ -1,6 +1,7 @@
 import SharedUI
 import SwiftUI
 import TasksKit
+import ThemeKit
 
 /// A view of tasks in the middle column (docs/07 "Pohledy", docs/09): Today, Overdue, Upcoming, In Progress, No
 /// Date, a tag and Done, with the filters folder, tag and priority over it. The tasks are edited right here (state,
@@ -70,7 +71,7 @@ struct TaskViewPanel: View {
             TaskFilterBar(model: model)
         }
         .padding(.horizontal, 20)
-        .padding(.top, 14)
+        .padding(.top, ContentMetrics.topInset)
         .padding(.bottom, 8)
     }
 

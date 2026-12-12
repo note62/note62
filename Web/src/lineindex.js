@@ -52,6 +52,11 @@ export class LineIndex {
   scrollToLine(line) {
     const item = this.find(Math.floor(line));
     if (!item) return null;
+    // before the first block (the frontmatter, which the preview does not show, or blank lines): the top
+    if (line < item.start) {
+      window.scrollTo(0, 0);
+      return 0;
+    }
     const rect = item.el.getBoundingClientRect();
     const span = Math.max(item.end - item.start, 1);
     const frac = Math.min(Math.max((line - item.start) / span, 0), 1);
@@ -65,6 +70,9 @@ export class LineIndex {
   lineAtTop() {
     const items = this.build();
     if (!items.length) return 0;
+    // at the very top the editor shows its first line (the frontmatter, when the note has one), whatever the
+    // first block is: this is the other half of `scrollToLine` mapping those lines to the top
+    if (window.scrollY <= 0.5) return 0;
     // first element whose bottom is below the top edge, innermost wins
     let lo = 0;
     let hi = items.length - 1;

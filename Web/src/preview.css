@@ -29,7 +29,8 @@
 html { background: var(--n62-background); overflow-anchor: none; }
 body {
   margin: 0;
-  padding: 18px 22px 80px;
+  /* the top inset is shared with the editor and the task views (ContentMetrics.topInset, set by the app) */
+  padding: var(--n62-content-top, 28px) 22px 80px;
   font: 16px/1.55 var(--n62-font-preview);
   color: var(--n62-text);
   background: var(--n62-background);
@@ -38,6 +39,8 @@ body {
   overflow-anchor: none; /* the app keeps the scroll anchor itself (app.js) */
 }
 #content { max-width: 52em; margin: 0; }
+/* the first block adds no margin of its own: the inset above is the whole gap */
+#content > :first-child { margin-top: 0; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.4em 0 0.5em; color: var(--n62-heading, var(--n62-text)); }
 h1 { font-size: 1.8em; } h2 { font-size: 1.45em; } h3 { font-size: 1.2em; }
 a { color: var(--n62-accent); text-decoration: none; }
