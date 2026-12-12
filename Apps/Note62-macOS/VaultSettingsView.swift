@@ -44,7 +44,7 @@ enum SearchSettings {
     static let enrichmentKey = "searchByMeaning"
 
     /// Whether the index also gets the vectors of the semantic search and the text of images and PDFs (docs/17). Read
-    /// when a vault is opened.
+    /// when a vault is opened and again when the setting changes (the open vault follows at once).
     static var enrichment: IndexEnrichment {
         (UserDefaults.standard.object(forKey: enrichmentKey) as? Bool ?? true) ? .system : .none
     }

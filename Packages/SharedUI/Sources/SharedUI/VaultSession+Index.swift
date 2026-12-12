@@ -61,39 +61,94 @@ extension VaultSession {
         }
     }
 
+    /// The embedding model of the semantic search (nil until it is loaded, where there is none and while the search by
+    /// meaning is switched off).
+    public internal(set) var embedder: (any TextEmbedder)? {
+        get { enrichmentJob.embedder }
+        set { enrichmentJob.embedder = newValue }
+    }
+
+    /// Whether the background job makes vectors and reads the text of attachments.
+    public internal(set) var isEnriching: Bool {
+        get { enrichmentJob.isEnriching }
+        set { enrichmentJob.isEnriching = newValue }
+    }
+
+    /// Whether the background work is on (the setting of the app).
+    public internal(set) var enrichment: IndexEnrichment {
+        get { enrichmentJob.mode }
+        set { enrichmentJob.mode = newValue }
+    }
+
     /// Starts the background work on top of the index (vectors for the semantic search, the text of images and
     /// PDFs, docs/17) or tells the one that runs to look again. It runs at a low priority, never on the main thread,
-    /// and the search works with what is done meanwhile.
+    /// and the search works with what is done meanwhile. The models are loaded once and kept while the session
+    /// lives (or until the work is switched off).
     func scheduleEnrichment() {
         guard enrichment == .system, !isStopped, let index else { return }
-        if let job = enrichmentJob {
+        let job = enrichmentJob
+        if job.isRunning {
             job.again = true
             return
         }
-        let vault = vault
-        let job = EnrichmentJob()
-        enrichmentJob = job
+        job.isRunning = true
         isEnriching = true
+        let vault = vault
+        let settled = job.settle
         job.task = Task(priority: .utility) { [weak self] in
-            // The models are loaded off the main thread; a device without them keeps the full text.
-            let (embedder, extractor) = await OffMain.job {
-                (SystemServices.makeEmbedder(), SystemServices.makeAttachmentExtractor())
-            }.value
-            guard let self, !Task.isCancelled else { return }
-            self.embedder = embedder
-            let enricher = IndexEnricher(vault: vault, index: index, embedder: embedder, extractor: extractor)
+            // What switching the work off left to clean up is done before anything new is written.
+            await settled?.value
+            if job.enricher == nil {
+                // The models are loaded off the main thread; a device without them keeps the full text.
+                let (embedder, extractor) = await OffMain.job {
+                    (SystemServices.makeEmbedder(), SystemServices.makeAttachmentExtractor())
+                }.value
+                guard let self, !Task.isCancelled else { return }
+                job.enricher = IndexEnricher(vault: vault, index: index, embedder: embedder, extractor: extractor)
+                self.embedder = embedder
+            }
+            guard let enricher = job.enricher else { return }
             repeat {
                 job.again = false
                 do { _ = try await enricher.run() } catch { break }
             } while job.again && !Task.isCancelled
+            guard let self, !Task.isCancelled else { return }
             self.isEnriching = false
-            self.enrichmentJob = nil
+            job.isRunning = false
         }
     }
 
     func stopEnrichment() {
-        enrichmentJob?.task.cancel()
-        enrichmentJob = nil
+        enrichmentJob.task?.cancel()
+        enrichmentJob.isRunning = false
+    }
+
+    /// Switches the background work on or off while the vault is open (the setting of the app). Off stops it at
+    /// once and removes what it made (the vectors and the text of attachments, also from the files of the index);
+    /// on makes everything again.
+    public func setEnrichment(_ new: IndexEnrichment) {
+        guard new != enrichment, !isStopped else { return }
+        enrichment = new
+        if new == .system {
+            scheduleEnrichment()
+            return
+        }
+        let job = enrichmentJob
+        let running = job.task
+        running?.cancel()
+        job.task = nil
+        job.isRunning = false
+        job.enricher = nil
+        embedder = nil
+        isEnriching = false
+        let previous = job.settle
+        guard let index else { return }
+        job.settle = Task {
+            await previous?.value
+            await running?.value
+            try? await index.clearEnrichment()
+            try? await index.scrub()
+        }
     }
 
     /// A note left the index. When it may have been locked (the app locked one, or the vault has locked notes, which
@@ -349,10 +404,17 @@ public enum IndexEnrichment: Sendable, Equatable {
     case system
 }
 
-/// The background job of ``VaultSession/scheduleEnrichment()``: its task, and whether another run was asked for
-/// while it works.
-@MainActor
+/// The state of the background work of ``VaultSession/scheduleEnrichment()``: what the views follow (the model, whether
+/// it works), and for the job its task, whether another run was asked for while it works, the enricher with the models
+/// it holds, and the clean-up that switching it off started.
+@MainActor @Observable
 final class EnrichmentJob {
-    var task: Task<Void, Never> = Task {}
-    var again = false
+    var embedder: (any TextEmbedder)?
+    var isEnriching = false
+    var mode = IndexEnrichment.none
+    @ObservationIgnored var task: Task<Void, Never>?
+    @ObservationIgnored var again = false
+    @ObservationIgnored var isRunning = false
+    @ObservationIgnored var enricher: IndexEnricher?
+    @ObservationIgnored var settle: Task<Void, Never>?
 }

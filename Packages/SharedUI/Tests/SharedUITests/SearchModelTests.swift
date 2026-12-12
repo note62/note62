@@ -148,6 +148,35 @@ import VaultKit
         #expect(filtered.allSatisfy { $0.path == "Garden.md" })
     }
 
+    @Test func switchingTheSearchByMeaningOffRemovesWhatItMadeAtOnce() async throws {
+        let folder = try TempFolder()
+        try folder.write("Bike.md", "# Bike\n\nReplace the chain. ![[scan.png]]\n")
+        try folder.writeBytes("scan.png", [1, 2, 3])
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let index = try #require(session.index)
+        let embedder = SearchTopicEmbedder()
+        let extractor = SearchTextExtractor(text: "tajnaslovokolibrik")
+        try await IndexEnricher(vault: session.vault, index: index, embedder: embedder, extractor: extractor).run()
+        session.enrichment = .system
+        session.embedder = embedder
+        #expect(try await index.embeddingStatus().embedded > 0)
+        #expect(try await index.searchAttachments("tajnaslovokolibrik").count == 1)
+
+        session.setEnrichment(.none)
+        // At once: the search has no model and the text of attachments is not used any more.
+        #expect(session.enrichment == .none && session.embedder == nil && !session.isEnriching)
+        let model = VaultSearchModel(session: session, debounce: .zero)
+        await search(model, "tajnaslovokolibrik")
+        #expect(model.results.isEmpty)
+        // Then it is removed from the index, and from its files.
+        await session.enrichmentJob.settle?.value
+        #expect(try await index.embeddingStatus().embedded == 0)
+        #expect(try await index.searchAttachments("tajnaslovokolibrik").isEmpty)
+        // Chunks of the notes stay: they are part of indexing, not of the work that was switched off.
+        #expect(try await index.embeddingStatus().chunks > 0)
+    }
+
     @Test func theRankingSwitchSearchesAgain() async throws {
         let folder = try TempFolder()
         try folder.write("Bike.md", "# Bike\n\nReplace the chain.\n")
@@ -268,5 +297,14 @@ struct SearchTopicEmbedder: TextEmbedder {
         let length = vector.reduce(0) { $0 + $1 * $1 }.squareRoot()
         guard length > 0 else { throw EmbeddingError("no words") }
         return vector.map { $0 / length }
+    }
+}
+
+/// Gives every image the same text, without Vision.
+struct SearchTextExtractor: AttachmentTextExtractor {
+    var text: String
+
+    func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
+        ExtractedText(source: "ocr", text: text)
     }
 }

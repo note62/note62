@@ -64,6 +64,10 @@ struct RootView: View {
                 }
             }
             .taskNotifications(for: model)
+            // The setting of the search by meaning takes effect in the open vault at once (Settings › Vault).
+            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+                model.setEnrichment(SearchSettings.enrichment)
+            }
             .focusedSceneValue(\.appModel, model)
             .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
             .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)

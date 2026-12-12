@@ -10530,13 +10530,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poznámky se v zařízení převedou na vektory významu a z obrázků a PDF se přečte text, aby šlo hledat i slova, která v poznámce nejsou. Všechno se děje v tomto počítači, nic se neposílá ven. Změna platí po dalším otevření vaultu."
+            "value": "Poznámky se v zařízení převedou na vektory významu a z obrázků a PDF se přečte text, aby šlo hledat i slova, která v poznámce nejsou. Všechno se děje v tomto počítači, nic se neposílá ven. Změna platí hned. Vypnutí smaže vektory i přečtený text příloh z indexu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notes are turned into vectors of meaning on this device and the text of images and PDFs is read, so that search also finds words that are not in the note. Everything happens on this computer, nothing is sent anywhere. A change applies when the vault is opened again."
+            "value": "Notes are turned into vectors of meaning on this device and the text of images and PDFs is read, so that search also finds words that are not in the note. Everything happens on this computer, nothing is sent anywhere. A change applies at once. Turning it off deletes the vectors and the text read from attachments from the index."
           }
         }
       }

@@ -135,9 +135,13 @@ public final class VaultSearchModel {
                 return
             }
             let embedder = self.session.embedder
+            // Switched off, the text of attachments is not used even before it is removed.
+            let attachments = self.session.enrichment == .system
             let outcome = await Task.detached(priority: .userInitiated) { () -> Result<[SearchResult], SearchFailure> in
                 do {
-                    return .success(try await Self.find(parsed, index, limit: limit, embedder: embedder, mode: ranking))
+                    return .success(
+                        try await Self.find(
+                            parsed, index, limit: limit, embedder: embedder, mode: ranking, attachments: attachments))
                 } catch {
                     return .failure(SearchFailure(message: (error as NSError).localizedDescription))
                 }
@@ -197,7 +201,7 @@ public final class VaultSearchModel {
     ///   are fetched until `limit` notes pass the filters or the matches run out).
     nonisolated static func find(
         _ query: SearchQuery, _ index: VaultIndex, limit: Int, batch: Int = 500, embedder: (any TextEmbedder)? = nil,
-        mode: SearchMode = .hybrid
+        mode: SearchMode = .hybrid, attachments: Bool = true
     ) async throws -> [SearchResult] {
         var allowed: Set<String>?
         for tag in query.tags {
@@ -217,8 +221,11 @@ public final class VaultSearchModel {
             // the first matches, so more are fetched until enough pass or the matches are exhausted.
             let filtered = allowed != nil || !query.paths.isEmpty
             var fetch = filtered ? max(batch, limit) : limit
+            var allowAttachment: (@Sendable (String) -> Bool)?
+            if !attachments { allowAttachment = { _ in false } }
             while true {
-                let hits = try await index.hybridSearch(query.text, embedder: embedder, mode: mode, limit: fetch)
+                let hits = try await index.hybridSearch(
+                    query.text, embedder: embedder, mode: mode, limit: fetch, allowAttachment: allowAttachment)
                 var results: [SearchResult] = []
                 for hit in hits where keep(hit.note) {
                     results.append(

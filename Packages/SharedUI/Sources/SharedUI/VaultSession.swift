@@ -190,7 +190,6 @@ public final class VaultSession {
     private let backend: VaultWatchBackend
     private let autosaveDelay: Duration
     let indexLocation: IndexLocation
-    let enrichment: IndexEnrichment
     let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
@@ -215,11 +214,7 @@ public final class VaultSession {
     @ObservationIgnored var indexEvents: AsyncStream<[VaultChange]>.Continuation?
     /// Subscribers to the watcher events (`changes()`).
     @ObservationIgnored var changeObservers: [UUID: AsyncStream<[VaultChange]>.Continuation] = [:]
-    /// The embedding model of the semantic search (nil until it is loaded and where there is none), and whether the
-    /// background job makes vectors and reads the text of attachments.
-    public internal(set) var embedder: (any TextEmbedder)?
-    public internal(set) var isEnriching = false
-    @ObservationIgnored var enrichmentJob: EnrichmentJob?
+    let enrichmentJob = EnrichmentJob()
     /// The indexer of the open index (renames tell it about their moves).
     @ObservationIgnored var indexer: VaultIndexer?
     /// What the links of the editors are resolved with, built from the tree and the index on demand.
@@ -255,7 +250,6 @@ public final class VaultSession {
     public init(
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
-        enrichment: IndexEnrichment = .none,
         recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
         lockServices: LockServices = LockServices(), sync: SyncServices? = nil,
         dayNotifications: NotificationCenter = .default
@@ -269,7 +263,6 @@ public final class VaultSession {
         self.backend = watcherBackend
         self.autosaveDelay = autosaveDelay
         self.indexLocation = indexLocation
-        self.enrichment = enrichment
         self.recentsStore = recentsStore
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
