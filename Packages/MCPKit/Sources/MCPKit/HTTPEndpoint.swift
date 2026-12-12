@@ -80,7 +80,13 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     private var token: String?
     private var factory: ServerFactory?
     private var scopes: [String: ServerFactory] = [:]
-    private var running: [UUID: (server: MCPServer, id: RequestID?, scope: String?)] = [:]
+    private struct Running {
+        var server: MCPServer
+        var id: RequestID?
+        var scope: String?
+    }
+
+    private var running: [UUID: Running] = [:]
     private var sessions: [String: Session] = [:]
     private var clock: UInt64 = 0
 
@@ -99,7 +105,8 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     public func setServerFactory(_ factory: ServerFactory?) {
         let old = lock.withLock { () -> [MCPServer] in
             self.factory = factory
-            let servers = sessions.values.filter { $0.scope == nil }.map(\.server)
+            let servers =
+                sessions.values.filter { $0.scope == nil }.map(\.server)
                 + running.values.filter { $0.scope == nil }.map(\.server)
             sessions = sessions.filter { $0.value.scope != nil }
             return servers
@@ -111,7 +118,8 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     public func setScope(token: String, factory: ServerFactory?) {
         let old = lock.withLock { () -> [MCPServer] in
             scopes[token] = factory
-            let servers = sessions.values.filter { $0.scope == token }.map(\.server)
+            let servers =
+                sessions.values.filter { $0.scope == token }.map(\.server)
                 + running.values.filter { $0.scope == token }.map(\.server)
             sessions = sessions.filter { $0.value.scope != token }
             return servers
@@ -209,7 +217,7 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
             guard let factory = factory(for: scope) else { return nil }
             guard running.count < Self.maxStatelessRequests else { return nil }
             let server = factory()
-            running[entry] = (server, id, scope)
+            running[entry] = Running(server: server, id: id, scope: scope)
             return server
         }
         guard let server = created else {

@@ -239,7 +239,9 @@ private final class LocalEnv: @unchecked Sendable {
         endpoint.setScope(token: "scoped", factory: make)
         let ping: JSONValue = ["jsonrpc": "2.0", "id": 1, "method": "ping", "params": ["_meta": Env.modernMeta]]
         func send(_ token: String) async -> Int {
-            let headers = ["Authorization": "Bearer \(token)", "Content-Type": "application/json", "Host": "127.0.0.1:4000"]
+            let headers = [
+                "Authorization": "Bearer \(token)", "Content-Type": "application/json", "Host": "127.0.0.1:4000",
+            ]
             return await endpoint.handle(
                 HTTPRequest(method: "POST", target: "/mcp", headers: headers, body: ping.serialized(), localPort: 4000)
             ).status
@@ -263,11 +265,14 @@ private final class LocalEnv: @unchecked Sendable {
         let endpoint = MCPHTTPEndpoint(token: "main", serverFactory: make)
         endpoint.setScope(token: "scoped", factory: make)
         func send(_ token: String, _ method: String, session: String? = nil) async -> HTTPResponse {
-            var headers = ["Authorization": "Bearer \(token)", "Content-Type": "application/json", "Host": "127.0.0.1:4000"]
+            var headers = [
+                "Authorization": "Bearer \(token)", "Content-Type": "application/json", "Host": "127.0.0.1:4000",
+            ]
             if let session { headers["Mcp-Session-Id"] = session }
             let message: JSONValue = ["jsonrpc": "2.0", "id": 1, "method": .string(method), "params": [:]]
             return await endpoint.handle(
-                HTTPRequest(method: "POST", target: "/mcp", headers: headers, body: message.serialized(), localPort: 4000))
+                HTTPRequest(
+                    method: "POST", target: "/mcp", headers: headers, body: message.serialized(), localPort: 4000))
         }
         let opened = await send("scoped", "initialize")
         let session = try #require(opened.headers["Mcp-Session-Id"])

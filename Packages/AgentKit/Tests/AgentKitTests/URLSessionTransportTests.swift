@@ -247,8 +247,7 @@ struct StreamingDelegateTests {
         let outcome = Locked<String?>(nil)
         Task {
             do {
-                _ = try await withCheckedThrowingContinuation {
-                    (head: CheckedContinuation<HTTPResponseHead, any Error>) in
+                _ = try await withCheckedThrowingContinuation { head in
                     delegate.setHeadContinuation(head)
                 }
                 outcome.set("resumed with a head")

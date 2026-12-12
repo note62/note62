@@ -410,9 +410,15 @@ struct NoteWriter: Sendable {
         guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
             let data = try? handle.read(upToCount: 2048)
         else { return nil }
-        // The cut may fall inside a multi-byte character: decode tolerantly (the broken tail is replaced), so that
-        // the complete frontmatter before it is still read and the proposal counts towards the quota.
-        return (String(decoding: data, as: UTF8.self), Int(info.st_size))
+        // The cut may fall inside a multi-byte character: drop the broken tail, so that the complete frontmatter
+        // before it is still read and the proposal counts towards the quota.
+        var head = data
+        var text = String(bytes: head, encoding: .utf8)
+        while text == nil, data.count - head.count < 3, !head.isEmpty {
+            head = head.dropLast()
+            text = String(bytes: head, encoding: .utf8)
+        }
+        return (text ?? "", Int(info.st_size))
     }
 
     /// What a failure of the vault means to the caller: never a path of the server, never the text of the system.

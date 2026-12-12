@@ -561,7 +561,8 @@ extension AgentStepTests {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let expected = try folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        let expected =
+            try folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
             .volumeSupportsCaseSensitiveNames ?? true
         #expect(AgentStepVisibility(root: folder).isCaseSensitive == expected)
     }
