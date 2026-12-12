@@ -34,13 +34,15 @@ import Testing
         let virtual = try #require(aws.target(key: "a.md", query: ""))
         #expect(virtual.url.absoluteString == "https://my-notes.s3.eu-central-1.amazonaws.com/a.md")
         #expect(virtual.host == "my-notes.s3.eu-central-1.amazonaws.com")
-        #expect(try #require(aws.target(key: nil, query: "")).path == "/")
+        let root = try #require(aws.target(key: nil, query: ""))
+        #expect(root.path == "/")
 
         // The default port is not part of the `Host` header; an endpoint with a path (a proxy) keeps it.
         let proxied = S3Configuration(
             endpoint: URL(string: "https://example.test:443/s3/")!, region: "auto", bucket: "b")
-        #expect(try #require(proxied.target(key: "k", query: "")).url.absoluteString == "https://example.test/s3/b/k")
-        #expect(try #require(proxied.target(key: "k", query: "")).host == "example.test")
+        let proxiedTarget = try #require(proxied.target(key: "k", query: ""))
+        #expect(proxiedTarget.url.absoluteString == "https://example.test/s3/b/k")
+        #expect(proxiedTarget.host == "example.test")
     }
 
     @Test func identifierHasNoCredentialsAndIgnoresAddressingStyle() async throws {

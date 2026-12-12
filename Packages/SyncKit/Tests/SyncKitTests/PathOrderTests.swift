@@ -29,8 +29,10 @@ import Testing
         // The files that were folders come behind everything below them.
         let folderA = try #require(actual.firstIndex(of: "a"))
         let folderC = try #require(actual.firstIndex(of: "c"))
-        #expect(folderA > (try #require(actual.firstIndex(of: "a/d.md"))))
-        #expect(folderC > (try #require(actual.firstIndex(of: "c/z.md"))))
+        let fileInA = try #require(actual.firstIndex(of: "a/d.md"))
+        let fileInC = try #require(actual.firstIndex(of: "c/z.md"))
+        #expect(folderA > fileInA)
+        #expect(folderC > fileInC)
     }
 
     @Test func manyPathsWithoutSwapsAreOrderedInLinearTime() {
