@@ -41,7 +41,7 @@ timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "tod
 # allowed_origins = ["https://notes.example.org"]   # NOTE62D_ALLOWED_ORIGINS; see docs/13
 # token_store = "/data/state/tokens.json"   # NOTE62D_TOKEN_STORE; tokens managed by `note62d tokens add|list|revoke`
 #   (only SHA-256 digests are kept; a revoked token stops working at once). With no tokens and no feeds in this
-#   file, the first start makes the token "first" and writes its secret to first-token.txt next to this file (0600).
+#   file, the first start makes the token "first" and writes its secret to first-token.txt next to the token store file (0600; read it, then delete it).
 # Behind a reverse proxy that serves note62d under a path and sets X-Forwarded-Prefix:
 # trust_forwarded_headers = true   # NOTE62D_TRUST_FORWARDED
 # public_path = "/notes"           # NOTE62D_PUBLIC_PATH; the prefix the proxy leaves in the path
@@ -67,7 +67,7 @@ timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "tod
 # failed_login_window_seconds = 600
 # lockout_seconds = 300            # ... lock the client out for this long (429)
 # trusted_proxies = ["127.0.0.1"]  # NOTE62D_TRUSTED_PROXIES; reverse proxies whose X-Forwarded-For is believed. Set it
-#                                  # behind a proxy, or all clients count as one.
+#                                  # behind a proxy, or requests that carry the header are not counted as failures.
 
 # Tokens of the MCP endpoint (POST /mcp, header "Authorization: Bearer <token>").
 # NOTE62D_TOKENS="claude:read:<secret>,codex:write:<secret>"
