@@ -1,6 +1,7 @@
 import AgentKit
 import Foundation
 import LockKit
+import OSLog
 import VaultKit
 
 // The history of the conversations of the panel (docs/08, "Historie konverzací"; docs/16 for the protected notes).
@@ -110,7 +111,9 @@ extension AgentPanelModel {
     private func armHistorySave() {
         guard historySaveTask == nil else { return }
         historySaveTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.historySaveInterval)
+            // A write that keeps failing is tried less and less often (the record is encoded every time).
+            let failures = self?.conversation?.failedWrites ?? 0
+            try? await Task.sleep(for: Self.historySaveInterval * (1 << min(failures, 7)))
             guard !Task.isCancelled else { return }
             self?.historySaveTask = nil
             self?.saveConversation()
@@ -120,8 +123,14 @@ extension AgentPanelModel {
     /// A write that failed (a full disk): the conversation is changed again as far as the disk is concerned, so the next
     /// save (also the one of `saveHistoryNow()` and of the end of the window) writes it again.
     private func writeFailed(_ id: UUID) {
-        guard let state = conversation, state.id == id else { return }
+        guard let state = conversation, state.id == id else {
+            // The window moved to another conversation meanwhile: the last changes of the old one are not on the disk.
+            Logger(subsystem: "app.note62", category: "agent-history").error(
+                "The history of a conversation was not written.")
+            return
+        }
         state.isDirty = true
+        state.failedWrites += 1
         if !isShutDown { armHistorySave() }
     }
 
@@ -154,6 +163,7 @@ extension AgentPanelModel {
         // encrypted meanwhile gets its newest changes written encrypted too.
         let directory = store.directory
         let exists = Self.existence(in: vault)
+        let retrying = state.failedWrites > 0
         historyQueue.async { [weak self] in
             let protected = AgentHistoryStore.newlyProtected(for: directory)
             let affected =
@@ -174,7 +184,11 @@ extension AgentPanelModel {
                     failed = true
                 }
             }
-            if failed { Task { @MainActor in self?.writeFailed(id) } }
+            if failed {
+                Task { @MainActor in self?.writeFailed(id) }
+            } else if retrying {
+                Task { @MainActor in self?.conversation?.failedWrites = 0 }
+            }
         }
     }
 

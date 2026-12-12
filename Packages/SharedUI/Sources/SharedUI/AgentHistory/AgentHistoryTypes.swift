@@ -77,6 +77,8 @@ final class ConversationState {
     var isSealed: Bool
     /// It changed since it was handed to the disk.
     var isDirty = true
+    /// Writes that failed one after the other (a full disk): the time to the next try grows with it.
+    var failedWrites = 0
 
     init(
         id: UUID = UUID(), createdAt: Date, updatedAt: Date? = nil,

@@ -65,6 +65,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private var servers: [JSONValue] = []
     private let loadableSessions: Set<String>?
     private let replay: [String]
+    private let loadDelay: Duration
     private var readTask: Task<Void, Never>?
 
     /// - Parameters:
@@ -72,7 +73,11 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     ///   - loadableSessions: the sessions `session/load` finds (it is advertised in `initialize`); `nil`: the agent cannot
     ///     load sessions.
     ///   - replay: what the agent replays as answer text before it answers `session/load` (the client drops it).
-    public init(_ prompts: [[Step]], loadableSessions: Set<String>? = nil, replay: [String] = []) {
+    ///   - loadDelay: how long `session/load` takes before it answers.
+    public init(
+        _ prompts: [[Step]], loadableSessions: Set<String>? = nil, replay: [String] = [], loadDelay: Duration = .zero
+    ) {
+        self.loadDelay = loadDelay
         self.prompts = prompts
         self.loadableSessions = loadableSessions
         self.replay = replay
@@ -168,6 +173,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                             ],
                         ])
                 }
+                if loadDelay > .zero { try? await Task.sleep(for: loadDelay) }
                 await reply(id, .null)
             }
         case "session/prompt":

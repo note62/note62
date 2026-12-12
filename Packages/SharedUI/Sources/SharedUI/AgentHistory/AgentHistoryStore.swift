@@ -42,12 +42,14 @@ struct AgentHistoryStore: Sendable {
         }
     }
 
-    private nonisolated(unsafe) static var protectedByFolder: [String: [String: Date]] = [:]
+    private nonisolated(unsafe) static var protectedByFolder: [String: [String: TimeInterval]] = [:]
     private nonisolated(unsafe) static var shownByFolder: [String: [WeakShown]] = [:]
 
     /// How long a note protected in this process counts as newly protected for the windows that have evidence the disk does
     /// not show yet (a conversation is written at the latest a few seconds after it changes).
     static let protectionMemory: TimeInterval = 60
+    /// A clock that stands still while the Mac sleeps (the memory of the registry is time the app was awake).
+    static func clock() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     private final class WeakShown {
         weak var ids: ShownConversationIDs?
@@ -62,16 +64,18 @@ struct AgentHistoryStore: Sendable {
     /// not written its newest evidence to the disk yet checks it against these before it writes the conversation readable:
     /// the sealing of the other window could only see the headers that were on the disk. They are forgotten after
     /// `protectionMemory`: a note unlocked for good or renamed afterwards does not seal conversations for ever.
-    static func noteProtected(_ paths: Set<String>, for directory: URL, at date: Date = Date()) {
+    static func noteProtected(
+        _ paths: Set<String>, for directory: URL, at time: TimeInterval = AgentHistoryStore.clock()
+    ) {
         queues.withLock {
-            for path in paths { protectedByFolder[key(of: directory), default: [:]][path] = date }
+            for path in paths { protectedByFolder[key(of: directory), default: [:]][path] = time }
         }
     }
 
-    static func newlyProtected(for directory: URL, now: Date = Date()) -> Set<String> {
+    static func newlyProtected(for directory: URL, now: TimeInterval = AgentHistoryStore.clock()) -> Set<String> {
         queues.withLock {
             let folder = key(of: directory)
-            let fresh = (protectedByFolder[folder] ?? [:]).filter { now.timeIntervalSince($0.value) < protectionMemory }
+            let fresh = (protectedByFolder[folder] ?? [:]).filter { now - $0.value < protectionMemory }
             protectedByFolder[folder] = fresh
             return Set(fresh.keys)
         }

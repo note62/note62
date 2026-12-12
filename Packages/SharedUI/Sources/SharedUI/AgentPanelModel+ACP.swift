@@ -210,16 +210,23 @@ extension AgentPanelModel {
             let capabilities = try await client.initialize().capabilities
             var session: ACPSessionID
             let resumed = await resumedACPSession(client: client, capabilities: capabilities)
-            let isRestored = resumed != nil
+            var isRestored = resumed != nil
             if let resumed {
                 // The agent kept the conversation (docs/08, "Historie konverzací").
                 session = resumed
             } else {
-                do {
-                    session = try await client.newSession(mcpServers: acpMCPServers(capabilities))
-                } catch ACPError.unsupported {
-                    // The agent cannot connect to this kind of MCP server: it works without it.
-                    session = try await client.newSession(mcpServers: [])
+                session = try await newACPSession(client: client, capabilities: capabilities)
+            }
+            guard turn == generation, !isShutDown else { throw CancellationError() }
+            if let resumed {
+                // `session/load` can take seconds: another window may have encrypted the conversation meanwhile. The loaded
+                // session holds its text, so it is not used; a new session of the same agent starts (a clean context)
+                // and the process, which only forgets the old session by its own rules, is not restarted.
+                adoptSealingByAnotherWindow(endingTurn: false)
+                if conversation?.acpResume != resumed {
+                    session = try await newACPSession(client: client, capabilities: capabilities)
+                    isRestored = false
+                    guard turn == generation, !isShutDown else { throw CancellationError() }
                 }
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
@@ -252,6 +259,15 @@ extension AgentPanelModel {
             await launched.terminate()
             if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn) }
             throw error
+        }
+    }
+
+    private func newACPSession(client: ACPClient, capabilities: ACPAgentCapabilities) async throws -> ACPSessionID {
+        do {
+            return try await client.newSession(mcpServers: acpMCPServers(capabilities))
+        } catch ACPError.unsupported {
+            // The agent cannot connect to this kind of MCP server: it works without it.
+            return try await client.newSession(mcpServers: [])
         }
     }
 

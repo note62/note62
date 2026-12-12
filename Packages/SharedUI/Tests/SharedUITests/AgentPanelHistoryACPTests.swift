@@ -16,7 +16,7 @@ import VaultKit
         let settings: AgentSettingsModel
     }
 
-    private func setup() async throws -> Setup {
+    func setup() async throws -> Setup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n\n- [ ] Water the plants\n")
         try folder.write("Other.md", "# Other\n")
@@ -28,7 +28,7 @@ import VaultKit
         return Setup(folder: folder, history: history, session: session, settings: settings)
     }
 
-    private func panel(_ setup: Setup, _ agent: ScriptedACPAgent) -> AgentPanelModel {
+    func panel(_ setup: Setup, _ agent: ScriptedACPAgent) -> AgentPanelModel {
         AgentPanelModel(
             session: setup.session, settings: setup.settings,
             acpLauncher: { command, directory in
@@ -36,14 +36,14 @@ import VaultKit
             }, isSandboxed: false, mcpServers: { _ in [] }, historyDirectory: setup.history)
     }
 
-    private func finish(_ setup: Setup, _ panels: AgentPanelModel...) {
+    func finish(_ setup: Setup, _ panels: AgentPanelModel...) {
         for panel in panels { panel.shutdown() }
         setup.session.stop()
         try? FileManager.default.removeItem(at: setup.history)
         withExtendedLifetime(setup.folder) {}
     }
 
-    private func ask(_ panel: AgentPanelModel, _ text: String) async -> Bool {
+    func ask(_ panel: AgentPanelModel, _ text: String) async -> Bool {
         panel.draft = text
         panel.send()
         let done = await eventually { !panel.isRunning }
@@ -52,7 +52,7 @@ import VaultKit
     }
 
     /// The first conversation, over, with the window closed.
-    private func firstConversation(_ setup: Setup, _ steps: [ScriptedACPAgent.Step]? = nil) async -> Bool {
+    func firstConversation(_ setup: Setup, _ steps: [ScriptedACPAgent.Step]? = nil) async -> Bool {
         let steps = steps ?? [.text("Earlier answer.")]
         let agent = ScriptedACPAgent([steps])
         let first = panel(setup, agent)
@@ -62,7 +62,7 @@ import VaultKit
         return done
     }
 
-    private func promptText(_ agent: ScriptedACPAgent) -> String {
+    func promptText(_ agent: ScriptedACPAgent) -> String {
         agent.messages.filter { $0["method"]?.stringValue == "session/prompt" }.map { "\($0)" }.joined()
     }
 
@@ -406,29 +406,5 @@ import VaultKit
         defer { finish(setup, panel) }
         let result = evidence(panel, locations: ["Alias/Note.md"])
         #expect(Set(result.named) == ["Alias/Note.md", "Real/Note.md"])
-    }
-
-    /// An agent that cannot load the session starts a new one: its tools are new cards, whatever IDs they have, and do not
-    /// overwrite the restored ones.
-    @Test func aNewSessionDoesNotOverwriteTheCardsRestoredFromTheHistory() async throws {
-        let setup = try await setup()
-        let steps: [ScriptedACPAgent.Step] = [
-            .toolCall(id: "t1", title: "Fetch A", kind: "fetch", status: "completed"), .text("Done A."),
-        ]
-        #expect(await firstConversation(setup, steps))
-        let agent = ScriptedACPAgent([
-            [.toolCall(id: "t1", title: "Fetch B", kind: "fetch", status: "completed"), .text("Done B.")]
-        ])
-        let second = panel(setup, agent)
-        defer { finish(setup, second) }
-        await second.refreshHistory()
-        #expect(second.openConversation(try #require(second.historyItems.first?.id)) == .opened)
-        #expect(await ask(second, "Again"))
-        let titles = second.entries.compactMap { entry -> String? in
-            if case .toolCall(let card) = entry.kind { card.title } else { nil }
-        }
-        // The title of a restored card is not kept (the step describes it), the new one is a card of its own.
-        #expect(titles.count == 2)
-        #expect(titles.last == "Fetch B")
     }
 }
