@@ -14,7 +14,9 @@ public enum RecurrenceLabel {
                 return bundle.localizedString(forKey: "date.repeat.\(unit.rawValue)", value: nil, table: nil)
             }
             let format = bundle.localizedString(forKey: "recurrence.interval.\(unit.rawValue)", value: nil, table: nil)
-            return String(format: format, locale: nil, count)
+            // The plural form follows the language the strings were taken from.
+            return String(
+                format: format, locale: Locale(identifier: bundle.preferredLocalizations.first ?? "en"), count)
         case .weekdays(let days):
             let names = days.map {
                 bundle.localizedString(forKey: "recurrence.weekday.\($0.rawValue)", value: nil, table: nil)

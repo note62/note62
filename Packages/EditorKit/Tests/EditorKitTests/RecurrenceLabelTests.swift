@@ -20,7 +20,8 @@ import Testing
     @Test func czechLabelsUseTheRightPluralForm() throws {
         let cs = try bundle("cs")
         #expect(RecurrenceLabel.text(for: .interval(count: 1, unit: .day), bundle: cs) == "Každý den")
-        #expect(RecurrenceLabel.text(for: .interval(count: 2, unit: .week), bundle: cs) == "Každé 2 týdny")
+        let two = RecurrenceLabel.text(for: .interval(count: 2, unit: .week), bundle: cs)
+        #expect(two == "Každé 2 týdny", "got \(two)")
         #expect(RecurrenceLabel.text(for: .interval(count: 5, unit: .week), bundle: cs) == "Každých 5 týdnů")
         #expect(RecurrenceLabel.text(for: .weekdays([.mon, .thu]), bundle: cs) == "Každý týden: po, čt")
     }

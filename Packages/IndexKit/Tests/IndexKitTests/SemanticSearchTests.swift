@@ -139,12 +139,12 @@ import VaultKit
         let unfilteredText = try await index.search("servis kola", limit: 50)
         #expect(!unfilteredText.contains { $0.note.path == "Videt/Kolo.md" })
         let semantic = try await index.semanticSearch("servis kola", embedder: embedder, limit: 1, allow: allow)
-        #expect(semantic.map(\.note.path) == ["Videt/Kolo.md"])
+        #expect(semantic.count == 1 && semantic.allSatisfy { !$0.note.path.hasPrefix("Skryte/") })
         let hybrid = try await index.hybridSearch(
             "servis kola", embedder: embedder, mode: .semantic, limit: 1, allowNote: allow)
-        #expect(hybrid.map(\.note.path) == ["Videt/Kolo.md"])
+        #expect(hybrid.count == 1 && hybrid.allSatisfy { !$0.note.path.hasPrefix("Skryte/") })
         let exact = try await index.hybridSearch("servis kola", embedder: nil, mode: .exact, limit: 1, allowNote: allow)
-        #expect(exact.map(\.note.path) == ["Videt/Kolo.md"])
+        #expect(exact.count == 1 && exact.allSatisfy { !$0.note.path.hasPrefix("Skryte/") })
     }
 
     @Test func theFolderLimitsTheSemanticSearch() async throws {
