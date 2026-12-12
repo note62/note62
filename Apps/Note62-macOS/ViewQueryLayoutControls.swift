@@ -17,7 +17,7 @@ struct TableControls: View {
                         Task { await query.edit { $0.removeColumn(named: column.name) } }
                     }
                 }
-                QueryTextField(placeholder: "Add column", value: "", width: 110) { text in
+                QueryTextField(placeholder: "Add column", value: "", width: 110, keepsRefused: true) { text in
                     guard !text.isBlank else { return false }
                     return await query.addColumn(named: text.trimmed)
                 }
@@ -109,11 +109,16 @@ struct KanbanControls: View {
                         selection: Binding(
                             get: { board.by == .tag ? Grouping.tag : Grouping.state },
                             set: { grouping in
-                                // The lanes of one grouping mean nothing in the other (docs/18), so they are cleared.
                                 Task {
-                                    await change {
-                                        $0.by = grouping == .tag ? .tag : .state
-                                        $0.lanes = []
+                                    if grouping == .tag {
+                                        // A board by tag needs lanes: they are made from the tags of the cards.
+                                        await query.groupBoardByTag()
+                                    } else {
+                                        // The lanes by tag mean nothing for the states (docs/18).
+                                        await change {
+                                            $0.by = .state
+                                            $0.lanes = []
+                                        }
                                     }
                                 }
                             })

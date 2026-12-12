@@ -189,6 +189,60 @@ private func titles(_ panel: ViewPanelModel) -> [String] {
         let accepted = await model.addColumn(named: "price")
         #expect(accepted && model.notice == nil && model.text == "type: table\ncolumns: [title, price]")
     }
+
+    @Test func aChangeOfTheControlsCancelsTheOlderTextThatWasWaiting() async throws {
+        let gate = PauseGate()
+        let (model, _) = try await editor("type: table\nsource: folder:P", gate: gate)
+        model.setText("type: table\nsource: folder:P\nlimit: 1")
+        let count = model.panel.reloadCount
+        await model.edit { $0.limit = 9 }
+        gate.open()
+        await model.settle()
+        // The text that waited was not applied over the change that came after it.
+        #expect(model.panel.definition.limit == 9 && model.text.hasSuffix("limit: 9"))
+        #expect(model.panel.reloadCount == count + 1)
+    }
+
+    @Test func rowsKeepTheirIdentityWhenAnotherOneIsRemoved() async throws {
+        let (model, _) = try await editor("type: table\nfilter: a = 1 and b = 2 and c = 3")
+        let ids = model.filterIDs
+        #expect(ids.count == 3 && Set(ids).count == 3)
+        await model.removeFilter(at: 1)
+        #expect(model.filterIDs == [ids[0], ids[2]])
+        await model.addFilter(ViewFilter(field: "d", condition: .isNotEmpty))
+        #expect(model.filterIDs.count == 3 && Array(model.filterIDs.prefix(2)) == [ids[0], ids[2]])
+    }
+
+    @Test func aTextOfABlockKeepsItsCommentsInTheModelOfTheView() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let session = try await makeIndexedSession(folder)
+        let text = "# mine\ntype: table\nlimit: 2"
+        #expect(session.openNewView(definition: text) == nil)
+        #expect(session.openView?.sourceText == text)
+    }
+
+    @Test func aBoardOfTasksByTagTakesItsLanesFromTheTagsOfTheCards() async throws {
+        let folder = try TempFolder()
+        try folder.write("T.md", "# T\n\n- [ ] One #alpha\n- [ ] Two #alpha #beta\n- [ ] Three\n")
+        let session = try await makeIndexedSession(folder)
+        guard case .success(let definition) = ViewDefinition.parse(block: "type: kanban\nitems: tasks\nby: state")
+        else { return }
+        let panel = ViewPanelModel(vault: session.vault, index: session.index, definition: definition, now: session.now)
+        await panel.reload()
+        let model = ViewQueryEditorModel(panel: panel, sleep: { _ in })
+        let accepted = await model.groupBoardByTag()
+        #expect(accepted && model.rejection == nil)
+        #expect(model.text == "type: kanban\nitems: tasks\nby: tag\nlanes: [alpha, beta]")
+        #expect(panel.definition.blockText == model.text)
+    }
+
+    @Test func aBoardWithoutTagsCannotBeGroupedByTagAndSaysSo() async throws {
+        let (model, _) = try await editor("type: kanban\nitems: tasks\nby: state")
+        let text = model.text
+        let accepted = await model.groupBoardByTag()
+        #expect(!accepted && model.notice == .noTagsForLanes && model.text == text)
+    }
 }
 
 @MainActor
@@ -233,5 +287,35 @@ private func titles(_ panel: ViewPanelModel) -> [String] {
             return true
         }
         #expect(calls == 0)
+    }
+
+    @Test func returnAndLosingFocusTogetherCommitOnce() async {
+        let field = CommittedFieldModel()
+        field.valueChanged("a")
+        field.draft = "b"
+        var calls = 0
+        let commit: (String) async -> Bool = { text in
+            calls += 1
+            // The answer comes later than the second trigger.
+            await Task.yield()
+            field.valueChanged(text)
+            return true
+        }
+        let first = Task { await field.commit(commit) }
+        let second = Task { await field.commit(commit) }
+        await first.value
+        await second.value
+        #expect(calls == 1 && field.draft == "b")
+    }
+
+    @Test func aFieldThatAddsKeepsTheRefusedText() async {
+        let field = CommittedFieldModel()
+        field.valueChanged("")
+        field.draft = "price:number"
+        await field.commit(keepsRefused: true) { _ in false }
+        #expect(field.draft == "price:number")
+        field.draft = "price"
+        await field.commit(keepsRefused: true) { _ in true }
+        #expect(field.draft == "")
     }
 }

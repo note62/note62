@@ -1,4 +1,5 @@
 import Foundation
+import SharedUI
 import SwiftUI
 import ViewsKit
 
@@ -19,6 +20,15 @@ extension ViewText {
         }
     }
 
+    static func message(_ notice: ViewQueryEditorModel.Notice) -> String {
+        switch notice {
+        case .columnNameHasColon:
+            String(localized: "A column name cannot contain a colon (it would be read as a type).")
+        case .noTagsForLanes:
+            String(localized: "The cards have no tags to make the lanes from. Write the lanes in the text.")
+        }
+    }
+
     /// Why a definition is edited as text only.
     static func message(_ reason: TextOnlyReason) -> String {
         switch reason {
@@ -31,7 +41,7 @@ extension ViewText {
         case .laneName:
             String(
                 localized:
-                    "A lane has an empty name, a comma or a space at its end in its name, which the editor cannot write."
+                    "A lane name is empty, has a space at its start or end, or contains a comma. The editor cannot write that."
             )
         case .notRoundTrippable:
             String(localized: "A name in the text would read differently when written by the editor.")

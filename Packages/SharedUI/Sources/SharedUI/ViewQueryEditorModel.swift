@@ -25,7 +25,13 @@ public final class ViewQueryEditorModel {
     public enum Notice: Sendable, Hashable {
         /// A column name with a `:` would read as a column with a type.
         case columnNameHasColon
+        /// A board of tasks by tag needs lanes, and the cards of the view have no tags to take them from.
+        case noTagsForLanes
     }
+
+    /// Stable identities of the rows of filters and sort, so a row keeps its field when another one is removed.
+    public private(set) var filterIDs: [UUID] = []
+    public private(set) var sortIDs: [UUID] = []
 
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private let pause: Duration
@@ -44,6 +50,7 @@ public final class ViewQueryEditorModel {
         let text = panel.sourceText
         self.text = text
         self.form = ViewQueryForm.analyze(text)
+        syncRowIDs()
     }
 
     /// The error in the text, if it is not valid; the view keeps the last valid definition meanwhile.
@@ -81,7 +88,8 @@ public final class ViewQueryEditorModel {
     /// The text field was edited. The text and what the controls can do with it change at once; a valid text is
     /// applied to the view after a pause in typing (a newer text replaces the one that waits), see ``settle()``.
     public func setText(_ newText: String) {
-        guard newText != text else { return }
+        // Byte by byte: `==` takes a text and its other Unicode normalization for the same.
+        guard !newText.utf8.elementsEqual(text.utf8) else { return }
         pending?.cancel()
         setSource(newText)
         rejection = nil
@@ -92,7 +100,7 @@ public final class ViewQueryEditorModel {
             pending = Task {
                 await sleep(pause)
                 guard !Task.isCancelled else { return }
-                await apply(definition)
+                await apply(definition, text: newText)
             }
         case .invalid:
             break
@@ -111,7 +119,7 @@ public final class ViewQueryEditorModel {
         setSource(definition.blockText)
         rejection = nil
         notice = nil
-        await apply(definition)
+        await apply(definition, text: definition.blockText)
     }
 
     /// A change of the controls. It is written to the text only when the definition it makes is valid; otherwise
@@ -131,7 +139,7 @@ public final class ViewQueryEditorModel {
             guard committed != editableDefinition else { return true }
             pending?.cancel()
             setSource(committed.blockText)
-            await apply(committed)
+            await apply(committed, text: committed.blockText)
             return true
         }
     }
@@ -152,14 +160,93 @@ public final class ViewQueryEditorModel {
         }
     }
 
+    /// Adds a filter row; the row has its identity from the start.
+    @discardableResult
+    public func addFilter(_ filter: ViewFilter) async -> Bool {
+        filterIDs.append(UUID())
+        let accepted = await edit { $0.filters.append(filter) }
+        if !accepted { syncRowIDs() }
+        return accepted
+    }
+
+    @discardableResult
+    public func removeFilter(at index: Int) async -> Bool {
+        guard filterIDs.indices.contains(index) else { return false }
+        let id = filterIDs.remove(at: index)
+        let accepted = await edit { if $0.filters.indices.contains(index) { $0.filters.remove(at: index) } }
+        if !accepted { filterIDs.insert(id, at: index) }
+        return accepted
+    }
+
+    @discardableResult
+    public func addSort(_ sort: ViewSort) async -> Bool {
+        sortIDs.append(UUID())
+        let accepted = await edit { $0.sort.append(sort) }
+        if !accepted { syncRowIDs() }
+        return accepted
+    }
+
+    @discardableResult
+    public func removeSort(at index: Int) async -> Bool {
+        guard sortIDs.indices.contains(index) else { return false }
+        let id = sortIDs.remove(at: index)
+        let accepted = await edit { if $0.sort.indices.contains(index) { $0.sort.remove(at: index) } }
+        if !accepted { sortIDs.insert(id, at: index) }
+        return accepted
+    }
+
+    /// Groups the cards of a board of tasks by tag. The lanes of a board by tag are required, so they are made in
+    /// the same change from the tags of the cards the view shows now (the most used first, at most six). The
+    /// lanes of the grouping by state mean nothing there, so they are not kept.
+    @discardableResult
+    public func groupBoardByTag() async -> Bool {
+        var counts: [String: Int] = [:]
+        var order: [String] = []
+        if case .kanban(let board)? = panel.result {
+            for card in board.lanes.flatMap(\.cards) {
+                for tag in card.tags {
+                    let name = (tag.hasPrefix("#") ? String(tag.dropFirst()) : tag)
+                        .precomposedStringWithCanonicalMapping
+                    guard !name.isEmpty else { continue }
+                    if counts[name] == nil { order.append(name) }
+                    counts[name, default: 0] += 1
+                }
+            }
+        }
+        var seen = Set<String>()
+        let lanes = order.enumerated().sorted {
+            (counts[$0.element] ?? 0, -$0.offset) > (counts[$1.element] ?? 0, -$1.offset)
+        }
+        .map(\.element).filter { seen.insert($0.lowercased()).inserted }.prefix(6)
+        guard !lanes.isEmpty else {
+            notice = .noTagsForLanes
+            return false
+        }
+        return await edit { definition in
+            guard case .kanban(var board) = definition.layout else { return }
+            board.by = .tag
+            board.lanes = Array(lanes)
+            definition.layout = .kanban(board)
+        }
+    }
+
     private func setSource(_ newText: String) {
         text = newText
         panel.sourceText = newText
         form = ViewQueryForm.analyze(newText)
+        syncRowIDs()
     }
 
-    private func apply(_ definition: ViewDefinition) async {
+    /// New identities for the rows when their number is not the number of the rows shown (the text was edited).
+    private func syncRowIDs() {
+        let definition = shownDefinition
+        if filterIDs.count != definition.filters.count { filterIDs = definition.filters.map { _ in UUID() } }
+        if sortIDs.count != definition.sort.count { sortIDs = definition.sort.map { _ in UUID() } }
+    }
+
+    /// Makes the view show `definition`, which `text` says. The panel is given that text, not a rewritten one.
+    private func apply(_ definition: ViewDefinition, text: String) async {
         guard definition != panel.definition else { return }
-        await panel.setDefinition(text: definition.blockText)
+        await panel.setDefinition(text: text)
     }
 }

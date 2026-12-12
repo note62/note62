@@ -13,11 +13,12 @@ struct ViewQueryEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            // The text first: the controls above it would push it around as rows of filters and sort come and go.
+            textField
+            status
             ViewQueryControlsView(query: query, definition: query.shownDefinition)
                 .disabled(query.editableDefinition == nil)
                 .opacity(query.editableDefinition == nil ? 0.5 : 1)
-            status
-            textField
             Text("Changes apply to this tab only and are not saved.").foregroundStyle(chrome.muted)
         }
         .padding(.horizontal, 16)
@@ -69,10 +70,8 @@ struct ViewQueryEditor: View {
                         "This change cannot be applied: \(ViewBlockTexts.definitionErrorText(rejection.kind))"),
                 symbol: "exclamationmark.triangle.fill", isError: true)
         }
-        if query.notice == .columnNameHasColon {
-            return Message(
-                text: String(localized: "A column name cannot contain a colon (it would be read as a type)."),
-                symbol: "exclamationmark.triangle.fill", isError: true)
+        if let notice = query.notice {
+            return Message(text: ViewText.message(notice), symbol: "exclamationmark.triangle.fill", isError: true)
         }
         if query.canConvert {
             return Message(
@@ -168,7 +167,7 @@ private struct ViewQueryControlsView: View {
                         edit { $0.source.tags.removeAll { $0 == tag } }
                     }
                 }
-                QueryTextField(placeholder: "Add tag", value: "", width: 110) { text in
+                QueryTextField(placeholder: "Add tag", value: "", width: 110, keepsRefused: true) { text in
                     let tag = text.trimmed.trimmingPrefix("#")
                     guard !tag.isEmpty else { return false }
                     return await query.edit {
@@ -183,11 +182,11 @@ private struct ViewQueryControlsView: View {
 
     @ViewBuilder private var filterRows: some View {
         QueryRow(title: "Filters") {
-            ForEach(Array(definition.filters.enumerated()), id: \.offset) { index, filter in
-                FilterRow(query: query, index: index, filter: filter)
+            ForEach(Array(zip(query.filterIDs, definition.filters).enumerated()), id: \.element.0) { index, row in
+                FilterRow(query: query, index: index, filter: row.1)
             }
             Button {
-                edit { $0.filters.append(ViewFilter(field: starterField, condition: .isNotEmpty)) }
+                Task { await query.addFilter(ViewFilter(field: starterField, condition: .isNotEmpty)) }
             } label: {
                 Label("Add Filter", systemImage: "plus")
             }
@@ -197,12 +196,12 @@ private struct ViewQueryControlsView: View {
 
     @ViewBuilder private var sortRows: some View {
         QueryRow(title: "Sort") {
-            ForEach(Array(definition.sort.enumerated()), id: \.offset) { index, sort in
-                SortRow(query: query, index: index, sort: sort)
+            ForEach(Array(zip(query.sortIDs, definition.sort).enumerated()), id: \.element.0) { index, row in
+                SortRow(query: query, index: index, sort: row.1)
             }
             HStack(spacing: 8) {
                 Button {
-                    edit { $0.sort.append(ViewSort(column: starterField)) }
+                    Task { await query.addSort(ViewSort(column: starterField)) }
                 } label: {
                     Label("Add Sort", systemImage: "plus")
                 }
@@ -259,7 +258,7 @@ private struct FilterRow: View {
                 }
             }
             QueryIconButton(symbol: "xmark", label: "Remove Filter") {
-                Task { await query.edit { if $0.filters.indices.contains(index) { $0.filters.remove(at: index) } } }
+                Task { await query.removeFilter(at: index) }
             }
         }
     }
@@ -293,7 +292,7 @@ private struct SortRow: View {
                     })
             )
             QueryIconButton(symbol: "xmark", label: "Remove Sort") {
-                Task { await query.edit { if $0.sort.indices.contains(index) { $0.sort.remove(at: index) } } }
+                Task { await query.removeSort(at: index) }
             }
         }
     }

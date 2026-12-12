@@ -44,7 +44,7 @@ public final class ViewPanelModel: Identifiable {
     @ObservationIgnored private(set) var reloadCount = 0
 
     public init(
-        vault: Vault, index: VaultIndex?, definition: ViewDefinition, name: String? = nil,
+        vault: Vault, index: VaultIndex?, definition: ViewDefinition, name: String? = nil, sourceText: String? = nil,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.vault = vault
@@ -52,7 +52,7 @@ public final class ViewPanelModel: Identifiable {
         self.definition = definition
         self.name = name
         self.savedText = name == nil ? nil : definition.blockText
-        self.sourceText = definition.blockText
+        self.sourceText = sourceText ?? definition.blockText
         self.now = now
         let today = ViewContext(now: now())?.today
         self.month =

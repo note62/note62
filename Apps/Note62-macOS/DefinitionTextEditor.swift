@@ -35,26 +35,42 @@ struct DefinitionTextEditor: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        context.coordinator.parent = self
+        let coordinator = context.coordinator
+        coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
-        view.textColor = NSColor(textColor)
-        view.insertionPointColor = NSColor(textColor)
-        // Only when the text was changed from outside (the controls): setting it moves the insertion point.
-        if view.string != text {
-            let range = view.selectedRange()
-            view.string = text
-            view.setSelectedRange(NSRange(location: min(range.location, (text as NSString).length), length: 0))
+        if coordinator.appliedColor != textColor {
+            coordinator.appliedColor = textColor
+            view.textColor = NSColor(textColor)
+            view.insertionPointColor = NSColor(textColor)
         }
+        // Not while an input method composes text: replacing it would end the composition.
+        guard !view.hasMarkedText() else { return }
+        // Byte by byte: `!=` takes a text and its other Unicode normalization for the same.
+        guard !view.string.utf8.elementsEqual(text.utf8) else { return }
+        // The text was changed from outside (the controls). It goes in as an edit of the text view, so that it is
+        // a step of undo and the undo stack does not keep ranges of the text that is gone.
+        let selection = view.selectedRange()
+        let whole = NSRange(location: 0, length: (view.string as NSString).length)
+        coordinator.isReplacing = true
+        defer { coordinator.isReplacing = false }
+        if view.shouldChangeText(in: whole, replacementString: text) {
+            view.textStorage?.replaceCharacters(in: whole, with: text)
+            view.didChangeText()
+        }
+        view.setSelectedRange(NSRange(location: min(selection.location, (text as NSString).length), length: 0))
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: DefinitionTextEditor
+        var appliedColor: Color?
+        /// The text is being replaced from outside: the change is not the user's typing and is not sent back.
+        var isReplacing = false
 
         init(_ parent: DefinitionTextEditor) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {
-            guard let view = notification.object as? NSTextView else { return }
-            if parent.text != view.string { parent.text = view.string }
+            guard !isReplacing, let view = notification.object as? NSTextView else { return }
+            if !parent.text.utf8.elementsEqual(view.string.utf8) { parent.text = view.string }
         }
     }
 }

@@ -130,6 +130,8 @@ public enum ViewQueryForm: Sendable, Hashable {
         case .calendar:
             break
         }
+        // A guard for what the parser may learn: no definition is known that reads back as another one (the random
+        // definitions of `RoundTripTests` all do), so there is no test input for it, only the check itself.
         // A definition that does not read back as itself (the writing of a name is lost) would change when written.
         if (try? ViewDefinition.parse(block: definition.blockText).get()) != definition {
             reasons.append(.notRoundTrippable)

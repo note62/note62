@@ -8,6 +8,8 @@ struct QueryTextField: View {
     let placeholder: LocalizedStringKey
     let value: String
     var width: CGFloat?
+    /// A field that adds something keeps the text that was refused, so that it can be corrected.
+    var keepsRefused = false
     /// Applies the text; returns whether it was accepted.
     let commit: @MainActor (String) async -> Bool
     @Environment(\.chrome) private var chrome
@@ -29,7 +31,7 @@ struct QueryTextField: View {
     }
 
     private func send() {
-        Task { await field.commit(commit) }
+        Task { await field.commit(keepsRefused: keepsRefused, commit) }
     }
 }
 

@@ -97,18 +97,18 @@
         }
       }
     },
-    "A lane has an empty name, a comma or a space at its end in its name, which the editor cannot write.": {
+    "A lane name is empty, has a space at its start or end, or contains a comma. The editor cannot write that.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Název sloupce je prázdný nebo má čárku či mezeru na kraji, což editor neumí zapsat."
+            "value": "Název sloupce je prázdný, má mezeru na začátku nebo na konci, nebo obsahuje čárku. Editor to neumí zapsat."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A lane has an empty name, a comma or a space at its end in its name, which the editor cannot write."
+            "value": "A lane name is empty, has a space at its start or end, or contains a comma. The editor cannot write that."
           }
         }
       }
@@ -749,6 +749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Text of the view"
+          }
+        }
+      }
+    },
+    "The cards have no tags to make the lanes from. Write the lanes in the text.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karty nemají tagy, ze kterých by šly udělat sloupce. Napiš sloupce do textu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cards have no tags to make the lanes from. Write the lanes in the text."
           }
         }
       }
