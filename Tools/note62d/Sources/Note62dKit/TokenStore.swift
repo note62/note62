@@ -54,6 +54,11 @@ public struct TokenStore: Sendable {
         try SecretFile.withLock(url.appendingPathExtension("lock"), body)
     }
 
+    /// Removes the temporary files that a crash left next to the store (of the store or of the first secret).
+    public func removeOrphans() {
+        SecretFile.removeOrphans(in: url.deletingLastPathComponent())
+    }
+
     /// Where the secret of the first token is left (next to the store); nil when it is not there.
     public var firstTokenFile: URL? {
         let file = url.deletingLastPathComponent().appendingPathComponent("first-token.txt")
@@ -141,6 +146,11 @@ public enum TokenCommands {
                 name: "first", permission: "read", vaults: configuration.vaults.map(\.name), scopes: ["mcp"])
             let (token, secret) = try prepare(request, existing: [], configuration: configuration, now: Date())
             let file = store.url.deletingLastPathComponent().appendingPathComponent("first-token.txt")
+            if FileManager.default.fileExists(atPath: file.path) {
+                throw ConfigurationError(
+                    "\(file.path) exists already and holds a secret nobody may have read: read it, keep it safe and "
+                        + "delete the file, then start again (it is never overwritten).")
+            }
             try SecretFile.write(Data((secret + "\n").utf8), to: file, replacing: false)
             do {
                 try store.save([token])

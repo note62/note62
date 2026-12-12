@@ -172,6 +172,8 @@ do {
     FileHandle.standardError.write(Data("note62d: \(sqlite)\n".utf8))
     if let path = configuration.tokenStore {
         let store = TokenStore(path: path)
+        // What a crash left of an unfinished write of the store or of the first secret.
+        store.removeOrphans()
         if let file = try TokenCommands.createFirstToken(store: store, configuration: configuration) {
             FileHandle.standardError.write(
                 Data(
