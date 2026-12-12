@@ -15,11 +15,21 @@ public struct SyncSchedule: Sendable, Equatable {
     /// The first pause after a failure; it doubles with every failure in a row up to ``backoffMax``.
     public var backoffBase: Duration
     public var backoffMax: Duration
+    /// The pause between a notification of the server ("something changed") and the run it starts: what the server
+    /// changes in a burst is fetched by one run.
+    public var notifyDelay: Duration
+    /// How old the result of the capability probe of a WebDAV account may get before it is measured again: a server
+    /// is upgraded (it learns the extensions of `note62d`, or a proxy in front of it changes) while the account
+    /// stays as it was tested.
+    public var reprobeAfter: Duration
 
     public init(
         debounce: Duration = .seconds(3), maxDebounce: Duration = .seconds(30), interval: Duration = .seconds(300),
-        backoffBase: Duration = .seconds(30), backoffMax: Duration = .seconds(900)
+        backoffBase: Duration = .seconds(30), backoffMax: Duration = .seconds(900),
+        notifyDelay: Duration = .milliseconds(500), reprobeAfter: Duration = .seconds(7 * 24 * 3600)
     ) {
+        self.notifyDelay = notifyDelay
+        self.reprobeAfter = reprobeAfter
         self.debounce = debounce
         self.maxDebounce = maxDebounce
         self.interval = interval
@@ -68,7 +78,7 @@ public enum SyncIndicator: Equatable, Sendable {
 @Observable
 public final class SyncService {
     public let vault: Vault
-    public private(set) var account: SyncAccount
+    public internal(set) var account: SyncAccount
     /// A run is in progress.
     public private(set) var isRunning = false
     /// When the last run that finished without a failure ended.
@@ -76,7 +86,7 @@ public final class SyncService {
     /// What the last run that changed something did (later runs that found nothing keep it).
     public private(set) var lastReport: SyncReport?
     /// Why the last run failed; cleared by a run that works.
-    public private(set) var failure: SyncFailure?
+    public internal(set) var failure: SyncFailure?
     /// Files the last run could not transfer (the run itself went through): the notes in them are not synchronized.
     public private(set) var failedFiles: [SyncReport.Failure] = []
     /// When the next run starts by itself (after a failure: when the retry comes), `nil` when none is planned.
@@ -88,19 +98,27 @@ public final class SyncService {
     /// How many runs started (tests).
     public private(set) var runCount = 0
 
-    @ObservationIgnored private let accounts: any SyncAccountStore
-    @ObservationIgnored private let credentials: any SyncCredentialStore
-    @ObservationIgnored private let backend: any SyncBackend
-    @ObservationIgnored private let schedule: SyncSchedule
-    @ObservationIgnored private let clock: @Sendable () -> Date
+    @ObservationIgnored let accounts: any SyncAccountStore
+    @ObservationIgnored let credentials: any SyncCredentialStore
+    @ObservationIgnored let backend: any SyncBackend
+    @ObservationIgnored let schedule: SyncSchedule
+    @ObservationIgnored let clock: @Sendable () -> Date
     @ObservationIgnored var engine: SyncEngine?
     @ObservationIgnored private var engineAllowsMassDeletion = false
     @ObservationIgnored private var timer: Task<Void, Never>?
-    @ObservationIgnored private var runTask: Task<Void, Never>?
+    @ObservationIgnored var runTask: Task<Void, Never>?
+    /// The capability probe is being measured again (``refreshProbeIfStale()``).
+    @ObservationIgnored var reprobing = false
+    /// A new measurement came out worse than the stored protection once: it is believed when it does so again.
+    @ObservationIgnored var reprobeDowngradeSeen = false
+    /// The change token the last successful run ended with: what the server was at when that run looked at it.
+    @ObservationIgnored var syncedCursor: String?
+    /// Listens to the notifications of the server and starts a run when it says something changed.
+    @ObservationIgnored var notifierTask: Task<Void, Never>?
     /// Changes the service was told about while a run was going on: another run follows it.
-    @ObservationIgnored private var rerunRequested = false
+    @ObservationIgnored var rerunRequested = false
     /// When the first change that no run has taken yet arrived (for ``SyncSchedule/maxDebounce``).
-    @ObservationIgnored private var firstPendingChange: ContinuousClock.Instant?
+    @ObservationIgnored var firstPendingChange: ContinuousClock.Instant?
     /// Grows whenever the service stops or the account changes; a run of an older generation drops its result.
     @ObservationIgnored var generation = 0
     @ObservationIgnored var started = false
@@ -192,6 +210,8 @@ public final class SyncService {
         guard !started else { return }
         started = true
         if account.isEnabled { startRun() }
+        startNotifier()
+        refreshProbeInBackground()
     }
 
     /// Stops everything: a run in progress is cancelled (it leaves the state consistent, the next one continues),
@@ -203,7 +223,10 @@ public final class SyncService {
         timer = nil
         runTask?.cancel()
         runTask = nil
+        notifierTask?.cancel()
+        notifierTask = nil
         engine = nil
+        syncedCursor = nil
         isRunning = false
         rerunRequested = false
         firstPendingChange = nil
@@ -231,6 +254,7 @@ public final class SyncService {
 
     /// The app came back to the foreground: a run follows after the pause (unless one is going or backing off).
     public func appDidBecomeActive() {
+        refreshProbeInBackground()
         guard started, account.isEnabled, !isRunning, failure == nil else { return }
         arm(after: schedule.debounce)
     }
@@ -258,7 +282,7 @@ public final class SyncService {
 
     // MARK: Scheduling
 
-    private func arm(after delay: Duration) {
+    func arm(after delay: Duration) {
         timer?.cancel()
         nextRun = clock().addingTimeInterval(delay.seconds)
         timer = Task { [weak self] in
@@ -299,11 +323,13 @@ public final class SyncService {
     private func perform(generation current: Int, allowMassDeletion: Bool) async {
         var outcome: Result<SyncReport, any Error>
         var conflicts: Int?
+        var cursor: String?
         // Stopped or reconfigured while it waited for the run before: nothing to do, and no engine to build.
         guard current == generation, !Task.isCancelled else { return }
         do {
             let engine = try await engine(allowMassDeletion: allowMassDeletion, generation: current)
             outcome = .success(try await engine.sync())
+            cursor = await engine.remoteToken
             conflicts = await openConflictCount(of: engine)
         } catch {
             outcome = .failure(error)
@@ -320,6 +346,7 @@ public final class SyncService {
             if !report.madeNoChanges || !report.failed.isEmpty || lastReport == nil { lastReport = report }
             failedFiles = report.failed
             lastRun = clock()
+            syncedCursor = cursor
             failure = nil
             consecutiveFailures = 0
             arm(after: rerunRequested ? schedule.debounce : schedule.interval)
@@ -371,116 +398,7 @@ public final class SyncService {
         return built
     }
 
-    // MARK: Account
-
-    /// Tests the connection of `draft` with the capability probe (it needs about 15 requests and a second or two).
-    /// Nothing is stored. Without `secret` the one in the Keychain is used.
-    public func testConnection(_ draft: SyncAccount, secret: SyncSecret?) async throws -> SyncAccount {
-        let used: SyncSecret
-        if let secret {
-            used = secret
-        } else {
-            do {
-                guard let stored = try await credentials.secret(for: vault.id) else {
-                    throw SyncSetupError.missingCredentials
-                }
-                used = stored
-            } catch let error as SyncSetupError {
-                throw error
-            } catch {
-                throw Self.keychain(error)
-            }
-        }
-        return try await backend.probe(draft, secret: used)
-    }
-
-    /// What is in the Keychain for this vault: the kind of the account and the user name or access key ID (never
-    /// the secret part).
-    public func storedCredentials() async -> (kind: SyncAdapterKind, identity: String)? {
-        switch try? await credentials.secret(for: vault.id) {
-        case .webDAV(let user, _)?: (.webDAV, user)
-        case .s3(let key, _)?: (.s3, key)
-        case nil: nil
-        }
-    }
-
-    /// Stores the account and, when given, the secrets. A changed connection drops the test result and turns the
-    /// synchronization off: it has to be tested again before it runs. When the account cannot be written, the
-    /// secrets that were replaced for it are put back.
-    public func save(_ new: SyncAccount, secret: SyncSecret?) async throws {
-        try await exclusive {
-            var updated = new
-            // Without the result of a test of this connection the synchronization cannot run.
-            if !updated.isTested { updated.isEnabled = false }
-            // The run that is going works with the old server: it has to be over before the secrets change, or it
-            // could send the new password there.
-            await quiesce()
-            defer { resume() }
-            let previous: SyncSecret?
-            do { previous = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
-            if updated.isEnabled {
-                guard let effective = secret ?? previous, effective.kind == updated.kind else {
-                    throw SyncSetupError.missingCredentials
-                }
-            }
-            if let secret {
-                do { try await credentials.setSecret(secret, for: vault.id) } catch { throw Self.keychain(error) }
-            }
-            do {
-                try accounts.save(updated, vault: vault.id)
-            } catch {
-                if secret != nil { await restore(previous) }
-                throw error
-            }
-            if secret != nil { secretsUntrusted = false }
-            account = updated
-            // What the popover would show belongs to the old connection.
-            clearState()
-        }
-    }
-
-    /// Puts the secrets back after a failed save; when the Keychain refuses that too, nothing runs until the next
-    /// save, because the account and the secrets would not match.
-    private func restore(_ previous: SyncSecret?) async {
-        do {
-            if let previous {
-                try await credentials.setSecret(previous, for: vault.id)
-            } else {
-                try await credentials.removeSecret(for: vault.id)
-            }
-        } catch {
-            secretsUntrusted = true
-            failure = SyncFailure(kind: .other, detail: "secrets")
-        }
-    }
-
-    /// Turns the synchronization of this vault on or off. Turning it on needs a tested connection and secrets.
-    public func setEnabled(_ on: Bool) async throws {
-        try await exclusive {
-            guard on != account.isEnabled else { return }
-            if on {
-                guard account.isTested else { throw SyncSetupError.notTested }
-                let stored: SyncSecret?
-                do { stored = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
-                guard let stored, stored.kind == account.kind else { throw SyncSetupError.missingCredentials }
-            }
-            await quiesce()
-            defer { resume() }
-            try applyEnabled(on)
-        }
-    }
-
-    /// Forgets the secrets of this vault in the Keychain and turns the synchronization off.
-    public func removeCredentials() async throws {
-        try await exclusive {
-            await quiesce()
-            defer { resume() }
-            if account.isEnabled { try applyEnabled(false) }
-            do { try await credentials.removeSecret(for: vault.id) } catch { throw Self.keychain(error) }
-        }
-    }
-
-    private func applyEnabled(_ on: Bool) throws {
+    func applyEnabled(_ on: Bool) throws {
         var updated = account
         updated.isEnabled = on
         try accounts.save(updated, vault: vault.id)
@@ -490,7 +408,7 @@ public final class SyncService {
 
     /// Runs `work` when no other change of the account or the secrets is going on: two of them interleaving at
     /// their awaits could leave the account of one with the secrets of the other.
-    private func exclusive<T>(_ work: () async throws -> T) async throws -> T {
+    func exclusive<T>(_ work: () async throws -> T) async throws -> T {
         if changing {
             await withCheckedContinuation { changeWaiters.append($0) }
         } else {
@@ -506,18 +424,25 @@ public final class SyncService {
         return try await work()
     }
 
-    /// Stops the run in progress and waits until it has really ended. No run starts until ``resume()``.
-    private func quiesce() async {
+    /// Stops the run in progress and the notifier and waits until both have really ended: until then something may
+    /// still be reading the credentials or talking to the server of the old account. No run starts until
+    /// ``resume()``.
+    func quiesce() async {
         reconfiguring += 1
+        let listening = notifierTask
         resetAfterAccountChange()
         await Self.lastRuns[vault.id]?.value
+        await listening?.value
         await waitForConflictActions()
     }
 
     /// The account and the secrets are settled: the run that belongs to them starts (when it is on).
-    private func resume() {
+    func resume() {
         reconfiguring -= 1
-        if started { startRun() }
+        if started {
+            startRun()
+            startNotifier()
+        }
     }
 
     private func resetAfterAccountChange() {
@@ -526,7 +451,10 @@ public final class SyncService {
         timer = nil
         runTask?.cancel()
         runTask = nil
+        notifierTask?.cancel()
+        notifierTask = nil
         engine = nil
+        syncedCursor = nil
         isRunning = false
         rerunRequested = false
         firstPendingChange = nil
@@ -534,7 +462,7 @@ public final class SyncService {
     }
 
     /// Off: what the popover would show about the last runs is no longer true.
-    private func clearState() {
+    func clearState() {
         failure = nil
         failedFiles = []
         consecutiveFailures = 0
@@ -543,13 +471,13 @@ public final class SyncService {
         lastReport = nil
     }
 
-    private static func keychain(_ error: any Error) -> SyncSetupError {
+    static func keychain(_ error: any Error) -> SyncSetupError {
         (error as? SyncSetupError) ?? .keychain((error as NSError).localizedDescription)
     }
 }
 
 extension Duration {
-    fileprivate var seconds: TimeInterval {
+    var seconds: TimeInterval {
         let parts = components
         return TimeInterval(parts.seconds) + TimeInterval(parts.attoseconds) / 1e18
     }

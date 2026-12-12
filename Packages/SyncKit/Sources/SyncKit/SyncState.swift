@@ -117,23 +117,28 @@ public struct SyncState: Codable, Sendable, Equatable {
     public var remoteIdentifier: String?
     /// Change token of the last complete or incremental listing.
     public var remoteToken: String?
+    /// The scope (filter and size limit) the token was taken under. A token is only used with the same scope: a
+    /// change that was left out of an earlier scope is never reported again by an incremental listing.
+    public var remoteTokenScope: String?
     public var entries: [String: SyncBaseEntry]
     /// Open and recently resolved conflicts, oldest first.
     public var conflicts: [SyncConflict]
 
     public init(
         formatVersion: Int = SyncState.currentFormatVersion, remoteIdentifier: String? = nil,
-        remoteToken: String? = nil, entries: [String: SyncBaseEntry] = [:], conflicts: [SyncConflict] = []
+        remoteToken: String? = nil, remoteTokenScope: String? = nil, entries: [String: SyncBaseEntry] = [:],
+        conflicts: [SyncConflict] = []
     ) {
         self.formatVersion = formatVersion
         self.remoteIdentifier = remoteIdentifier
         self.remoteToken = remoteToken
+        self.remoteTokenScope = remoteTokenScope
         self.entries = entries
         self.conflicts = conflicts
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, remoteIdentifier, remoteToken, entries, conflicts
+        case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts
     }
 
     public init(from decoder: any Decoder) throws {
@@ -141,6 +146,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         formatVersion = try container.decode(Int.self, forKey: .formatVersion)
         remoteIdentifier = try container.decodeIfPresent(String.self, forKey: .remoteIdentifier)
         remoteToken = try container.decodeIfPresent(String.self, forKey: .remoteToken)
+        remoteTokenScope = try container.decodeIfPresent(String.self, forKey: .remoteTokenScope)
         entries = try container.decode([String: SyncBaseEntry].self, forKey: .entries)
         conflicts = try container.decodeIfPresent([SyncConflict].self, forKey: .conflicts) ?? []
     }

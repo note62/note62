@@ -115,10 +115,11 @@ public final class NoteServer: Sendable {
         try await application.runService()
     }
 
-    /// The HTTP application over ``router()``, listening where the configuration says.
+    /// The HTTP application over ``router()``, listening where the configuration says. The notifications of changes
+    /// (`.note62d/notify`) are WebSockets, upgraded by ``webSocketRouter()`` before the request reaches the router.
     public func makeApplication() -> some ApplicationProtocol {
         Application(
-            router: router(),
+            router: router(), server: .http1WebSocketUpgrade(webSocketRouter: webSocketRouter()),
             configuration: .init(
                 address: .hostname(configuration.host, port: configuration.port), serverName: "note62d"))
     }
@@ -155,7 +156,7 @@ public final class NoteServer: Sendable {
 
     /// The prefix a reverse proxy announced (`X-Forwarded-Prefix`, only when the configuration trusts it) and the
     /// configured one (`public_path`, the prefix the proxy leaves in the path).
-    private func publicPrefix(of request: Request) -> (announced: [String], configured: [String]) {
+    func publicPrefix(of request: Request) -> (announced: [String], configured: [String]) {
         var announced: [String] = []
         if configuration.trustForwardedHeaders, let value = request.headers[.xForwardedPrefix] {
             announced = Self.segments(of: value)
