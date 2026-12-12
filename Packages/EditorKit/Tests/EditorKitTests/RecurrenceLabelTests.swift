@@ -13,16 +13,20 @@ import Testing
     @Test func englishLabels() throws {
         let en = try bundle("en")
         #expect(RecurrenceLabel.text(for: .interval(count: 1, unit: .week), bundle: en) == "Every week")
-        #expect(RecurrenceLabel.text(for: .interval(count: 2, unit: .month), bundle: en) == "Every 2 months")
+        #expect(
+            RecurrenceLabel.text(for: .interval(count: 2, unit: .month), bundle: en, language: "en") == "Every 2 months"
+        )
         #expect(RecurrenceLabel.text(for: .weekdays([.mon, .thu]), bundle: en) == "Every week: Mon, Thu")
     }
 
     @Test func czechLabelsUseTheRightPluralForm() throws {
         let cs = try bundle("cs")
         #expect(RecurrenceLabel.text(for: .interval(count: 1, unit: .day), bundle: cs) == "Každý den")
-        let two = RecurrenceLabel.text(for: .interval(count: 2, unit: .week), bundle: cs)
+        let two = RecurrenceLabel.text(for: .interval(count: 2, unit: .week), bundle: cs, language: "cs")
         #expect(two == "Každé 2 týdny", "got \(two)")
-        #expect(RecurrenceLabel.text(for: .interval(count: 5, unit: .week), bundle: cs) == "Každých 5 týdnů")
+        #expect(
+            RecurrenceLabel.text(for: .interval(count: 5, unit: .week), bundle: cs, language: "cs") == "Každých 5 týdnů"
+        )
         #expect(RecurrenceLabel.text(for: .weekdays([.mon, .thu]), bundle: cs) == "Každý týden: po, čt")
     }
 

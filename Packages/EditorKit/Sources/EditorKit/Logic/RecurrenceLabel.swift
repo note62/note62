@@ -7,7 +7,7 @@ import TasksKit
 public enum RecurrenceLabel {
     public static func text(for recurrence: TaskRecurrence) -> String { text(for: recurrence, bundle: .module) }
 
-    static func text(for recurrence: TaskRecurrence, bundle: Bundle) -> String {
+    static func text(for recurrence: TaskRecurrence, bundle: Bundle, language: String? = nil) -> String {
         switch recurrence {
         case .interval(let count, let unit):
             if count == 1 {
@@ -15,8 +15,8 @@ public enum RecurrenceLabel {
             }
             let format = bundle.localizedString(forKey: "recurrence.interval.\(unit.rawValue)", value: nil, table: nil)
             // The plural form follows the language the strings were taken from.
-            return String(
-                format: format, locale: Locale(identifier: bundle.preferredLocalizations.first ?? "en"), count)
+            let locale = Locale(identifier: language ?? bundle.preferredLocalizations.first ?? "en")
+            return String(format: format, locale: locale, count)
         case .weekdays(let days):
             let names = days.map {
                 bundle.localizedString(forKey: "recurrence.weekday.\($0.rawValue)", value: nil, table: nil)
