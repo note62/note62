@@ -206,6 +206,19 @@ import Testing
         #expect(partial.suggestions(at: 16) != nil)
     }
 
+    @Test func aListOfDaysKeepsOfferingTheNextDay() throws {
+        for (text, expected) in [("- [ ] a every mon,", "mon,tue"), ("- [ ] a every mon,t", "mon,tue")] {
+            let session = EditorSession(text: text)
+            let buffer = StringBuffer()
+            session.attach(buffer)
+            defer { withExtendedLifetime(buffer) {} }
+            let found = try #require(session.suggestions(at: text.utf16.count), "\(text)")
+            #expect(found.suggestions.map(\.insertText).contains(expected), "\(text)")
+        }
+        #expect(TokenCompletion.isCompleteRecurrence("mon,thu"))
+        #expect(!TokenCompletion.isCompleteRecurrence("mon,t"))
+    }
+
     @Test func noSuggestionsHidesTheList() {
         let session = EditorSession(text: "[[Zz]]")
         let buffer = StringBuffer()

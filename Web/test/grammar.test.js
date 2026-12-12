@@ -71,6 +71,13 @@ describe("due date text", () => {
     expect(root.querySelector(".chip-date").textContent).toBe("soon");
     expect(root.querySelector(".chip-date").classList.contains("overdue")).toBe(false);
   });
+  it("does not mark the due date of a done or cancelled board card as overdue", () => {
+    const root = document.createElement("div");
+    const chip = '<span class="chip chip-date" data-date="2026-12-01">2026-12-01</span>';
+    root.innerHTML = `<div class="view-card task-done">${chip}</div><div class="view-card task-cancelled">${chip}</div><div class="view-card task-open">${chip}</div>`;
+    markOverdue(root, "2026-12-10");
+    expect([...root.querySelectorAll(".chip-date")].map((el) => el.classList.contains("overdue"))).toEqual([false, false, true]);
+  });
   it("rewrites the chips of a note when the labels are known, not without them", () => {
     const root = document.createElement("div");
     root.innerHTML =
