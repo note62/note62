@@ -49,3 +49,11 @@
 "slash.badge" = "Badge";
 "slash.link" = "Link to a note";
 "slash.template" = "Template: %@";
+"recurrence.weekday.mon" = "Mon";
+"recurrence.weekday.tue" = "Tue";
+"recurrence.weekday.wed" = "Wed";
+"recurrence.weekday.thu" = "Thu";
+"recurrence.weekday.fri" = "Fri";
+"recurrence.weekday.sat" = "Sat";
+"recurrence.weekday.sun" = "Sun";
+"recurrence.weekdays" = "Every week: %@";

@@ -124,7 +124,8 @@ import VaultKit
         // Sixty notes about bicycles in a refused folder rank above the one in the allowed folder.
         for number in 0..<60 {
             try env.write(
-                "Skryte/K\(number).md", "# Servis kola \(number)\n\nServis kola, oprava kola, brzdy kola, servis kola.\n")
+                "Skryte/K\(number).md",
+                "# Servis kola \(number)\n\nServis kola, oprava kola, brzdy kola, servis kola.\n")
         }
         // The visible note matches worse by the words and by the meaning (another topic is mixed in).
         try env.write("Videt/Kolo.md", "# Poznamka\n\nServis kola. Zahrada rajcata okurky zalevat sazet zelenina.\n")

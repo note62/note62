@@ -36,7 +36,8 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         let global = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)
         let preferred = (global?["AppleLanguages"] as? [String]) ?? Locale.preferredLanguages
         return SystemLanguage.localization(
-            preferred: preferred, available: Bundle.main.localizations, development: Bundle.main.developmentLocalization)
+            preferred: preferred, available: Bundle.main.localizations, development: Bundle.main.developmentLocalization
+        )
     }
 
     /// Remembers the choice and gives it to macOS for the next start.

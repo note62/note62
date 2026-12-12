@@ -112,7 +112,8 @@ extension VaultIndex {
                         skipped += 1
                         continue
                     }
-                    hits.append(SearchHit(note: note, snippet: FTSQuery.snippet(row["snippet"] ?? ""), rank: row["rank"]))
+                    hits.append(
+                        SearchHit(note: note, snippet: FTSQuery.snippet(row["snippet"] ?? ""), rank: row["rank"]))
                 }
                 return hits
             }

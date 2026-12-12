@@ -49,3 +49,11 @@
 "slash.badge" = "Štítek";
 "slash.link" = "Odkaz na poznámku";
 "slash.template" = "Šablona: %@";
+"recurrence.weekday.mon" = "po";
+"recurrence.weekday.tue" = "út";
+"recurrence.weekday.wed" = "st";
+"recurrence.weekday.thu" = "čt";
+"recurrence.weekday.fri" = "pá";
+"recurrence.weekday.sat" = "so";
+"recurrence.weekday.sun" = "ne";
+"recurrence.weekdays" = "Každý týden: %@";
