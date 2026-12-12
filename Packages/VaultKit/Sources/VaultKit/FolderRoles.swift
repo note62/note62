@@ -42,7 +42,8 @@ public struct FolderRoles: Sendable, Equatable {
         for (key, value) in stored ?? [:] where FolderRole(rawValue: key) == nil && !contains(path: value) {
             entries[key] = value
         }
-        self.unused = Set((unused ?? []).filter { key in FolderRole(rawValue: key) != nil && entries[key] == nil })
+        // Unused roles of a newer version are kept as written too.
+        self.unused = Set((unused ?? []).filter { entries[$0] == nil })
     }
 
     /// True when the user chose not to use `role` (it has no folder then).
@@ -177,6 +178,26 @@ final class FolderRoleStore: @unchecked Sendable {
         set { lock.withLock { roles = newValue } }
     }
 
+    /// A folder moved but `vault.json` could not be written: the roles follow in memory and the move is replayed by the
+    /// next write. One step, so a concurrent ``commit(_:replayed:)`` cannot drop it.
+    func followWithoutWriting(from source: String, to destination: String?) {
+        lock.withLock {
+            roles.follow(from: source, to: destination)
+            pendingMoves.append((source, destination))
+        }
+    }
+
+    /// The roles as they are now in the file (`fresh`), after a write or a read that replayed the first `replayed`
+    /// pending moves. Moves that arrived since stay pending and apply to `fresh` in memory.
+    func commit(_ fresh: FolderRoles, replayed: Int) {
+        lock.withLock {
+            pendingMoves.removeFirst(min(replayed, pendingMoves.count))
+            var result = fresh
+            for move in pendingMoves { result.follow(from: move.source, to: move.destination) }
+            roles = result
+        }
+    }
+
     /// Moves that happened but could not be written to `vault.json` yet; they are replayed by the next write.
     var pending: [(source: String, destination: String?)] {
         get { lock.withLock { pendingMoves } }
@@ -211,8 +232,19 @@ extension Vault {
     /// Reads the roles from `vault.json` again (another opener or device may have changed them) and replays the
     /// moves that could not be written; ``folderRoles`` is current afterwards. A file that cannot be read or locked
     /// leaves the roles as they are.
-    public func refreshFolderRoles() {
-        try? updateFolderRoles { _ in }
+    ///
+    /// With `replayingMoves` false (the main thread) the file is only read, without the lock, which can wait: the
+    /// moves that wait for a write stay pending and apply to what was read in memory.
+    public func refreshFolderRoles(replayingMoves: Bool = true) {
+        if replayingMoves, !folderRoleStore.pending.isEmpty {
+            try? updateFolderRoles { _ in }
+            return
+        }
+        let url = rootURL.appendingPathComponent(Self.metadataFolderName).appendingPathComponent("vault.json")
+        guard let manifest = try? Self.readManifestAndBytesOnce(at: url).manifest else { return }
+        folderRoleStore.commit(
+            FolderRoles(stored: manifest.folderRoles, unused: manifest.unusedRoles),
+            replayed: 0)
     }
 
     /// Chooses not to use `role` (or uses it again) and writes `vault.json`. A role that is not used has no folder.
@@ -304,7 +336,7 @@ extension Vault {
         do {
             let manifestURL = rootURL.appendingPathComponent(Self.metadataFolderName)
                 .appendingPathComponent("vault.json")
-            var current = try Self.readManifest(at: manifestURL)
+            var (current, existing) = try Self.readManifestAndBytes(at: manifestURL)
             let before = FolderRoles(stored: current.folderRoles, unused: current.unusedRoles)
             var roles = before
             let pending = folderRoleStore.pending
@@ -313,14 +345,13 @@ extension Vault {
             if !roles.hasSameSpelling(as: before) {
                 current.folderRoles = roles.stored
                 current.unusedRoles = roles.storedUnused
-                let data = try Self.encodeManifest(
-                    current, keepingUnknownKeysOf: try? Data(contentsOf: manifestURL))
+                let data = try Self.encodeManifest(current, keepingUnknownKeysOf: existing)
                 let directory = try openDirectory([Self.metadataFolderName], create: false, path: manifestURL.path)
                 defer { close(directory) }
                 try AtomicFile.write(data, inDirectory: directory, name: "vault.json", path: manifestURL.path)
             }
-            folderRoleStore.pending = []
-            folderRoleStore.value = roles
+            // Only the moves this write replayed are done; one that came in meanwhile (without the lock) stays.
+            folderRoleStore.commit(roles, replayed: pending.count)
         }
     }
 
@@ -335,9 +366,6 @@ extension Vault {
                 return
             } catch {}
         }
-        var local = folderRoles
-        local.follow(from: source, to: destination)
-        folderRoleStore.value = local
-        folderRoleStore.pending.append((source, destination))
+        folderRoleStore.followWithoutWriting(from: source, to: destination)
     }
 }

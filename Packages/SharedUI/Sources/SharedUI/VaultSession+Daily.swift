@@ -81,7 +81,7 @@ extension VaultSession {
     /// The folder roles changed (Settings, a move of a folder, `vault.json` from outside): the daily folder and the
     /// switch of the daily notes follow them. The roles of the vault are the one source of truth.
     public func folderRolesDidChange() {
-        vault.refreshFolderRoles()
+        vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
     }
 
@@ -98,7 +98,7 @@ extension VaultSession {
     /// the path of the note, or `nil` when it cannot be created.
     @discardableResult
     public func openDailyNote(for date: Date? = nil) async -> String? {
-        vault.refreshFolderRoles()
+        vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
         guard dailyNotesEnabled else { return nil }
         let moment = now()

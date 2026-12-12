@@ -123,6 +123,12 @@ public struct Vault: Sendable {
     }
 
     private static func readManifestOnce(at url: URL) throws -> VaultManifest {
+        try readManifestAndBytesOnce(at: url).manifest
+    }
+
+    /// One read of the file, decoded and returned together with the bytes it was decoded from, so a caller that
+    /// needs both (the unknown keys) never mixes two versions of the file.
+    static func readManifestAndBytesOnce(at url: URL) throws -> (manifest: VaultManifest, data: Data) {
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -138,7 +144,20 @@ public struct Vault: Sendable {
         guard manifest.formatVersion <= VaultManifest.currentFormatVersion else {
             throw VaultError.unsupportedFormatVersion(manifest.formatVersion)
         }
-        return manifest
+        return (manifest, data)
+    }
+
+    /// Like ``readManifest(at:)`` with the bytes it was read from.
+    static func readManifestAndBytes(at url: URL) throws -> (manifest: VaultManifest, data: Data) {
+        var attempt = 0
+        while true {
+            do {
+                return try readManifestAndBytesOnce(at: url)
+            } catch VaultError.invalidManifest where attempt < 40 {
+                attempt += 1
+                Thread.sleep(forTimeInterval: 0.025)
+            }
+        }
     }
 
     static func encodeManifest(_ manifest: VaultManifest) throws -> Data {

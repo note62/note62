@@ -115,6 +115,35 @@ import Testing
         }
     }
 
+    @Test func unusedRolesOfANewerVersionSurviveAWrite() throws {
+        try withVault { vault, folder in
+            let url = folder.url.appendingPathComponent(".note62/vault.json")
+            var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            object["unusedRoles"] = ["someFutureRole"]
+            try JSONSerialization.data(withJSONObject: object).write(to: url)
+            vault.refreshFolderRoles()
+            try folder.mkdir("Diary")
+            try vault.setFolderRole(.journal, to: "Diary")
+            #expect((try manifestJSON(folder)["unusedRoles"] as? [String]) == ["someFutureRole"])
+            try vault.setFolderRole(.inbox, unused: true)
+            #expect((try manifestJSON(folder)["unusedRoles"] as? [String]) == ["inbox", "someFutureRole"])
+        }
+    }
+
+    @Test func aMoveThatCameInDuringAWriteStaysPending() {
+        var roles = FolderRoles()
+        try? roles.set(.journal, to: "Old")
+        let store = FolderRoleStore(roles)
+        store.followWithoutWriting(from: "Other", to: "Else")
+        // A write replays the one pending move...
+        let replayed = store.pending.count
+        // ...and while it runs another folder (the journal) moves without the lock.
+        store.followWithoutWriting(from: "Old", to: "New")
+        store.commit(roles, replayed: replayed)
+        #expect(store.pending.count == 1)
+        #expect(store.value[.journal] == "New")
+    }
+
     @Test func theTemplateKeepsTheFolderOfTheJournal() throws {
         try withVault { vault, folder in
             try folder.mkdir("Diary")
