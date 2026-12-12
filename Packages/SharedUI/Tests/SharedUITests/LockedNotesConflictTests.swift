@@ -277,6 +277,67 @@ import VaultKit
         #expect(try localCopies(folder).count == 1)
     }
 
+    // MARK: - A plain note that was locked elsewhere while it has unsaved text
+
+    /// Another device locked `Secret.md` (the file became `Secret.md.n62lock`) while the editor holds typed text. The
+    /// guarded write refuses to bring the readable note back, and the copy at the end of the session must not be
+    /// a readable file either: the text goes to an encrypted copy.
+    @Test(.timeLimit(.minutes(1)))
+    func aPlainNoteLockedElsewhereKeepsItsTextInAnEncryptedCopyOnly() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await unlockedSession(folder, lockFirst: false)
+        let (note, buffer) = try #require(await openForEditing(session, "Secret.md"))
+        buffer.type("zmena-z-editoru\n", in: note)
+        let theirs = try LockedFile.encrypt(Data("# Secret\n\nzamceno jinde\n".utf8), to: try session.locks.publicKey())
+        try folder.remove("Secret.md")
+        try theirs.write(to: folder.absolute("Secret.md.n62lock"), options: .atomic)
+        let key = try #require(session.locks.currentSession)
+
+        session.stop()
+        #expect(!folder.exists("Secret.md"))
+        #expect(try fileBytes(folder, "Secret.md.n62lock") == theirs)
+        #expect(try localCopies(folder) == ["Secret (local copy).md.n62lock"])
+        #expect(filesContaining("zmena-z-editoru", below: folder.url).isEmpty)
+        let plain = try key.decrypt(try fileBytes(folder, "Secret (local copy).md.n62lock"))
+        #expect(dataContains(plain, "zmena-z-editoru"))
+    }
+
+    /// The same without a key to encrypt with: nothing readable is created and the note is not reported as closed, so
+    /// the text stays in the editor.
+    @Test(.timeLimit(.minutes(1)))
+    func aPlainNoteLockedElsewhereWithoutAKeyWritesNoReadableCopy() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(
+            folder, services: lockServices(), pollInterval: 3600, autosave: .seconds(3600))
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openForEditing(session, "Secret.md"))
+        buffer.type("zmena-z-editoru\n", in: note)
+        try folder.remove("Secret.md")
+        try Data("encrypted elsewhere".utf8).write(to: folder.absolute("Secret.md.n62lock"))
+
+        #expect(!note.close(finally: true))
+        #expect(note.isDirty)
+        #expect(!folder.exists("Secret.md"))
+        #expect(try localCopies(folder).isEmpty)
+        #expect(filesContaining("zmena-z-editoru", below: folder.url).isEmpty)
+    }
+
+    /// A plain note with no locked twin still gets the readable copy it always had.
+    @Test(.timeLimit(.minutes(1)))
+    func aPlainNoteWithAConflictStillGetsAReadableCopy() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await unlockedSession(folder, lockFirst: false)
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openForEditing(session, "Public.md"))
+        buffer.type("zmena-z-editoru\n", in: note)
+        try folder.replaceByRename("Public.md", "# Public\n\nprepsano jinym programem\n")
+
+        note.saveNow()
+        #expect(await eventually { note.conflict != nil })
+        #expect(note.close())
+        #expect(try localCopies(folder) == ["Public (local copy).md"])
+    }
+
     // MARK: - A locked note that was unlocked or replaced elsewhere
 
     /// Another device unlocked the note for good: `Secret.md.n62lock` is gone and `Secret.md` is there. The user sees

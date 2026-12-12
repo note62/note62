@@ -59,6 +59,9 @@ public final class OpenNote {
     @ObservationIgnored private var diskReader: DiskReader
     /// How a copy of the text is stored when the note is closed with a conflict; `nil` for a note that cannot get one.
     @ObservationIgnored private var copyWriter: CopyWriter?
+    /// Gives the writer of an encrypted copy for a plain note whose file was replaced by a locked one (the key is
+    /// asked for when it is needed); `nil` or a `nil` result when there is no key to encrypt with.
+    @ObservationIgnored private let lockedCopy: (@MainActor () -> CopyWriter?)?
     /// What the file is expected to have for the next write of the queue: the text the newest write stored. A write
     /// that follows another one that has not finished starts from this, not from the baseline of the editor.
     @ObservationIgnored private let expectation = DiskExpectation()
@@ -98,8 +101,9 @@ public final class OpenNote {
     public init(
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
         maxDelay: Duration = .seconds(10), echoLifetime: TimeInterval = 10, writer: Writer? = nil,
-        access: Access? = nil
+        access: Access? = nil, lockedCopy: (@MainActor () -> CopyWriter?)? = nil
     ) {
+        self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
         if let access {
             self.writer = access.writer
@@ -305,16 +309,23 @@ public final class OpenNote {
     }
 
     /// Writes the text of the editor to `Name (local copy).md` (a number is added when it exists). A locked note
-    /// gets `Name (local copy).md.n62lock`, encrypted, never a readable copy.
+    /// gets `Name (local copy).md.n62lock`, encrypted, never a readable copy. A plain note whose file was locked
+    /// elsewhere meanwhile (a `.n62lock` twin exists) gets an encrypted copy too; without a key to encrypt with
+    /// nothing is written and the text stays in the editor.
     private func saveLocalCopy() -> Bool {
-        guard let copyWriter else { return false }
-        let suffix = Self.lockedSuffix(of: path)
-        let stem = ((String(path.dropLast(suffix.count))) as NSString).deletingPathExtension
+        var suffix = Self.lockedSuffix(of: path)
+        var writer = copyWriter
+        if suffix.isEmpty, hasLockedTwin {
+            guard let encrypting = lockedCopy?() else { return false }
+            (writer, suffix) = (encrypting, Vault.lockedSuffix)
+        }
+        guard let writer else { return false }
+        let stem = ((String(path.dropLast(Self.lockedSuffix(of: path).count))) as NSString).deletingPathExtension
         let text = NoteText.normalized(editor.text)
         for number in 1..<100 {
             let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + ".md" + suffix
             do {
-                try copyWriter(text, copy)
+                try writer(text, copy)
                 return true
             } catch VaultError.alreadyExists {
                 continue
@@ -323,6 +334,14 @@ public final class OpenNote {
             }
         }
         return false
+    }
+
+    /// The plain note has a locked file beside it now (another device or session locked it): its text must never
+    /// be written as a readable file again.
+    private var hasLockedTwin: Bool {
+        guard let twin = try? vault.url(for: path + Vault.lockedSuffix) else { return false }
+        var info = stat()
+        return lstat(twin.path, &info) == 0
     }
 
     /// The `.n62lock` at the end of the path as it is written there (the check ignores case, like the tree does), or
@@ -509,90 +528,5 @@ public final class OpenNote {
         adopt?()
         editor.resolveConflict(resolution)
         conflict = editor.conflict
-    }
-}
-
-struct WriteFailure: Error, Sendable {
-    let message: String
-    /// The write was refused because the file is not what the editor expected.
-    let isConflict: Bool
-
-    init(_ error: any Error) {
-        message = NoteFailure(error).message
-        if case VaultError.conflict = error { isConflict = true } else { isConflict = false }
-    }
-}
-
-/// The text the file is expected to have for the next write of a note (the writes of a note are one after another).
-final class DiskExpectation: @unchecked Sendable {
-    private let lock = NSLock()
-    private var text = ""
-
-    func set(_ value: String) {
-        lock.lock()
-        text = value
-        lock.unlock()
-    }
-
-    func get() -> String {
-        lock.lock()
-        defer { lock.unlock() }
-        return text
-    }
-}
-
-/// Runs the writes of a note one after another on a thread of its own (started when there is work, gone when
-/// there is none). Dispatch queues and Swift tasks share a pool of threads that is as wide as the machine has
-/// cores: when other work keeps all of them, a write that waits for one is late, and a save that was asked for
-/// must not wait for that.
-final class SerialWriter: @unchecked Sendable {
-    private let condition = NSCondition()
-    private var jobs: [@Sendable () -> Void] = []
-    private var isRunning = false
-
-    /// Queues `job`; it runs after the jobs that were queued before.
-    func async(_ job: @escaping @Sendable () -> Void) {
-        condition.lock()
-        jobs.append(job)
-        let start = !isRunning
-        isRunning = true
-        condition.unlock()
-        if start { Thread.detachNewThread { [self] in drain() } }
-    }
-
-    /// Runs `body` after the queued jobs and returns what it returned; the caller waits.
-    func sync<T>(_ body: @escaping @Sendable () throws -> T) throws -> T {
-        let box = ResultBox<T>()
-        async { box.finish(Result { try body() }) }
-        return try box.wait().get()
-    }
-
-    private func drain() {
-        while true {
-            condition.lock()
-            guard !jobs.isEmpty else {
-                isRunning = false
-                condition.unlock()
-                return
-            }
-            let job = jobs.removeFirst()
-            condition.unlock()
-            job()
-        }
-    }
-
-    private final class ResultBox<T>: @unchecked Sendable {
-        private let semaphore = DispatchSemaphore(value: 0)
-        private var result: Result<T, any Error>?
-
-        func finish(_ value: Result<T, any Error>) {
-            result = value
-            semaphore.signal()
-        }
-
-        func wait() -> Result<T, any Error> {
-            semaphore.wait()
-            return result ?? .failure(CancellationError())
-        }
     }
 }

@@ -148,8 +148,7 @@ public final class VaultSession {
     /// Notes that were closed in the editor while their last write failed: they keep trying to save (the text is
     /// not lost) until it is written; quitting and `saveOpenNote()` write them too.
     @ObservationIgnored var unsavedClosedNotes: [OpenNote] = []
-    /// Notes that are being locked right now (normalized paths): they cannot be opened, so no editor writes the
-    /// plain file again while it is replaced by the locked one.
+    /// Notes being locked right now (normalized paths): they cannot be opened, so no editor rewrites the plain file.
     @ObservationIgnored var pathsBeingLocked: Set<String> = []
     /// A note was locked by the app: the next removal from the index has to be scrubbed (docs/16).
     @ObservationIgnored var scrubWanted = false
@@ -553,9 +552,10 @@ public final class VaultSession {
         } else {
             closeOpenNote()
             let opened = OpenNote(
-                vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, access: access)
+                vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, access: access,
+                lockedCopy: { [weak self] in self?.lockedCopyWriter() })
             openNote = opened
-            // Attachments of a locked note would have to be encrypted too (docs/16): not yet, so none is stored.
+            // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
             if !isLockedPath(path) { connectAttachments(of: opened) }
             connectLinks(of: opened)
         }
