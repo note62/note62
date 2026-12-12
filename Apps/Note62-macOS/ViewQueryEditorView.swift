@@ -19,13 +19,28 @@ struct ViewQueryEditor: View {
             ViewQueryControlsView(query: query, definition: query.shownDefinition)
                 .disabled(query.editableDefinition == nil)
                 .opacity(query.editableDefinition == nil ? 0.5 : 1)
-            Text("Changes apply to this tab only and are not saved.").foregroundStyle(chrome.muted)
+            saveStatus
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .chromeFont(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(chrome.chrome)
+    }
+
+    /// Whether what is edited is saved, and under what name.
+    private var saveStatus: some View {
+        let model = query.panel
+        let text: String
+        if let name = model.name {
+            text =
+                model.hasUnsavedChanges
+                ? String(localized: "Unsaved changes of the view “\(name)”. Save them with Save in the header.")
+                : String(localized: "Saved as the view “\(name)”.")
+        } else {
+            text = String(localized: "This view is not saved. Save it with Save View… in the header.")
+        }
+        return Text(text).foregroundStyle(chrome.muted)
     }
 
     /// One line of a fixed height: why the controls are off, why a change was refused, or the error of the text.

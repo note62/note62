@@ -135,4 +135,17 @@ import Testing
         #expect(try store.list().map(\.name) == ["Projekty"])
         try store.save(SavedView(name: "Projekty", definition: definition))  // the same name is replaced
     }
+
+    @Test func renamingKeepsTheTextOfTheDefinition() throws {
+        let env = try TestVault(copyingFixture: false)
+        let store = SavedViewStore(vault: env.vault)
+        let text = "# comment\ntype: table\nlimit: 3"
+        try store.save(SavedView(name: "A", definitionText: text))
+        try store.save(SavedView(name: "B", definitionText: "type: calendar"))
+        #expect(throws: SavedViewError.exists("B")) { try store.rename(from: "A", to: "B") }
+        try store.rename(from: "A", to: "C")
+        #expect(try store.load(name: "C").definition == text)
+        #expect(try store.list().map(\.name) == ["B", "C"])
+        #expect(throws: SavedViewError.notFound("A")) { try store.rename(from: "A", to: "D") }
+    }
 }

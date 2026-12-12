@@ -76,6 +76,15 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
     }
 
     /// A note was renamed (locked or unlocked): its entries point to the new path.
+    /// A saved view was renamed: the entries that show it show it by its new name.
+    public mutating func renameView(_ old: String, to new: String) {
+        entries = entries.map { entry in
+            var entry = entry
+            if case .saved(let name)? = entry.view, name == old { entry.view = .saved(new) }
+            return entry
+        }
+    }
+
     public mutating func replacePath(_ old: String, with new: String) {
         let key = VaultPath.normalized(old)
         for position in entries.indices

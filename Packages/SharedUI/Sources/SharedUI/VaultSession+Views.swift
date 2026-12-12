@@ -14,6 +14,8 @@ public struct SavedViewItem: Identifiable, Hashable, Sendable {
 public enum ViewSaveError: Error, Sendable, Hashable {
     /// A view of that name is saved already (and is not the open one).
     case exists(String)
+    /// The text of the definition is not valid, so it is not saved.
+    case invalidDefinition(ViewDefinitionError)
 }
 
 /// The kinds of new views the app offers, with a definition to start from.
@@ -25,6 +27,12 @@ public enum NewViewKind: String, CaseIterable, Sendable {
 
     /// The body of the `view` block the new view starts with; the user edits it.
     public var template: String {
+        // In the writing of the editor of the view (`blockText`), so its controls work on a new view at once.
+        if case .success(let definition) = ViewDefinition.parse(block: source) { return definition.blockText }
+        return source
+    }
+
+    private var source: String {
         switch self {
         case .table: "type: table\ncolumns: [title, status, due]\nsort: modified desc"
         case .noteBoard: "type: kanban\nitems: notes\nby: status"
@@ -200,11 +208,16 @@ extension VaultSession {
                 throw ViewSaveError.exists(name)
             }
         }
-        try store.save(SavedView(name: name, definition: model.definition))
-        model.didSave(as: name)
+        // The text is saved as the user wrote it (comments, the order of the keys), and only when it is valid.
+        let text = model.sourceText
+        if case .failure(let error) = ViewDefinition.parse(block: text) { throw ViewSaveError.invalidDefinition(error) }
+        try store.save(SavedView(name: name, definitionText: text))
+        model.didSave(as: name, text: text)
         // The tab of a view that was just saved shows it by its name from now on.
         if let index = activeTabIndex, tabs[index].view != nil {
             tabs[index].history.setCurrentView(.saved(name))
+            // The tab keeps the model it has, now as a saved view, so what is edited next is not lost by switching tabs.
+            savedViewsWatch.models[tabs[index].id] = model
             mergeDuplicateTabs()
             pruneDrafts()
             persistWorkspace()
@@ -216,6 +229,32 @@ extension VaultSession {
         try SavedViewStore(vault: vault).delete(name: name)
         if Self.sameName(openView?.name, name) { openView?.didDelete() }
         refreshSavedViews()
+    }
+
+    /// Gives a saved view another name. The tabs that show it show it under the new name, and what was edited in them
+    /// stays. Notes that refer to the view by its name (`view: <name>`) are not rewritten (docs/18).
+    /// - Throws: ``ViewSaveError/exists(_:)`` when another view has the new name, ``SavedViewError`` (an invalid
+    ///   name, a view this version cannot read), or a `VaultError`.
+    public func renameSavedView(_ old: String, to new: String) throws {
+        let old = old.precomposedStringWithCanonicalMapping
+        let new = new.precomposedStringWithCanonicalMapping
+        guard old != new else { return }
+        do {
+            try SavedViewStore(vault: vault).rename(from: old, to: new)
+        } catch SavedViewError.exists(let name) {
+            throw ViewSaveError.exists(name)
+        }
+        for index in tabs.indices { tabs[index].history.renameView(old, to: new) }
+        for model in openViewModels where Self.sameName(model.name, old) { model.didRename(to: new) }
+        persistWorkspace()
+        refreshSavedViews()
+    }
+
+    /// The models of the views that are open in a tab (the one shown and the ones of the other tabs).
+    private var openViewModels: [ViewPanelModel] {
+        var models = Array(savedViewsWatch.models.values)
+        if let openView, !models.contains(where: { $0 === openView }) { models.append(openView) }
+        return models
     }
 
     private static func sameName(_ lhs: String?, _ rhs: String) -> Bool {

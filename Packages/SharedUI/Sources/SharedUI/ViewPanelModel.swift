@@ -16,8 +16,10 @@ public final class ViewPanelModel: Identifiable {
     /// The name of the saved view; `nil` for a view that was not saved.
     public internal(set) var name: String?
     public private(set) var definition: ViewDefinition
-    /// The definition as it is stored in the saved view (`nil` for a view that was not saved).
+    /// The text of the definition as it is stored in the saved view (`nil` for a view that was not saved).
     public private(set) var savedText: String?
+    /// The text the view was opened with, or saved with last; what it differs from is an edit.
+    @ObservationIgnored private var openedText: String
     /// The text of the definition as the user has it in the editor of the view: it keeps comments and an unfinished
     /// text that is not valid yet, so it survives closing the editor (the view shows the last valid ``definition``).
     public var sourceText: String
@@ -51,8 +53,10 @@ public final class ViewPanelModel: Identifiable {
         self.index = index
         self.definition = definition
         self.name = name
-        self.savedText = name == nil ? nil : definition.blockText
-        self.sourceText = sourceText ?? definition.blockText
+        let text = sourceText ?? definition.blockText
+        self.sourceText = text
+        self.savedText = name == nil ? nil : text
+        self.openedText = text
         self.now = now
         let today = ViewContext(now: now())?.today
         self.month =
@@ -60,8 +64,18 @@ public final class ViewPanelModel: Identifiable {
                 year: 2000, month: 1, day: 1)!
     }
 
-    /// Whether the definition differs from the saved one (a view that was not saved always does).
-    public var hasUnsavedChanges: Bool { savedText != definition.blockText }
+    /// Whether the text differs from the saved one (a view that was not saved always does).
+    public var hasUnsavedChanges: Bool { !(savedText?.utf8.elementsEqual(sourceText.utf8) ?? false) }
+
+    /// Whether the text was edited since the view was opened or saved. A view of the ribbon that was not saved is
+    /// not "changed" until it is edited, so the header does not say "not saved" about a view nobody touched.
+    public var hasEdits: Bool { !openedText.utf8.elementsEqual(sourceText.utf8) }
+
+    /// Whether the text is a definition that can be saved.
+    public var canSave: Bool {
+        if case .success = ViewDefinition.parse(block: sourceText) { return true }
+        return false
+    }
 
     private var context: ViewContext {
         ViewContext(now: now()) ?? ViewContext(today: month)
@@ -259,9 +273,15 @@ public final class ViewPanelModel: Identifiable {
 
     // MARK: Saving
 
-    func didSave(as name: String) {
+    func didSave(as name: String, text: String) {
         self.name = name
-        savedText = definition.blockText
+        savedText = text
+        openedText = text
+    }
+
+    /// The saved view got another name.
+    func didRename(to name: String) {
+        self.name = name
     }
 
     /// The saved view was deleted: what is open is a view that was not saved.

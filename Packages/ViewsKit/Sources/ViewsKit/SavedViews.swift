@@ -17,6 +17,14 @@ public struct SavedView: Sendable, Hashable, Codable {
         self.definition = definition.blockText
     }
 
+    /// A view with the text of its definition as the user wrote it (comments, the order of the keys). The text is
+    /// not checked here; ``parsedDefinition()`` says whether it can be read.
+    public init(name: String, definitionText: String) {
+        self.formatVersion = Self.formatVersion
+        self.name = name
+        self.definition = definitionText
+    }
+
     /// The definition, or why it cannot be read (a file written by hand or by a newer version).
     public func parsedDefinition() -> Result<ViewDefinition, ViewDefinitionError> {
         ViewDefinition.parse(block: definition)
@@ -33,6 +41,8 @@ public enum SavedViewError: Error, Sendable, Hashable {
     case unsafePath(String)
     /// Another view has the same name but for the case (the files of the two would be one on some systems).
     case nameConflict(String)
+    /// A view of that name exists already (a rename does not replace it).
+    case exists(String)
     /// The `name` inside the file is not the name of the file.
     case nameMismatch(file: String, name: String)
 }
@@ -124,6 +134,33 @@ public struct SavedViewStore: Sendable {
         guard FileManager.default.fileExists(atPath: url.path) else { throw SavedViewError.notFound(name) }
         try checkNotLink(url)
         try FileManager.default.removeItem(at: url)
+    }
+
+    /// Gives a view another name; its definition text stays as it is. A name that is the old one written in another
+    /// case is allowed, any other name of a view that exists is refused (``SavedViewError/exists(_:)``).
+    public func rename(from old: String, to new: String) throws {
+        let source = try load(name: old)
+        let oldKey = old.precomposedStringWithCanonicalMapping
+        let newKey = new.precomposedStringWithCanonicalMapping
+        guard oldKey != newKey else { return }
+        _ = try fileURL(new)
+        if oldKey.lowercased() != newKey.lowercased(), FileManager.default.fileExists(atPath: try fileURL(new).path) {
+            throw SavedViewError.exists(newKey)
+        }
+        let renamed = SavedView(name: newKey, definitionText: source.definition)
+        if oldKey.lowercased() == newKey.lowercased() {
+            // The same file on a case-insensitive file system: the old one goes first.
+            try delete(name: old)
+            do {
+                try save(renamed)
+            } catch {
+                try? save(source)
+                throw error
+            }
+        } else {
+            try save(renamed)
+            try delete(name: old)
+        }
     }
 
     private struct FormatHeader: Decodable { var formatVersion: Int }

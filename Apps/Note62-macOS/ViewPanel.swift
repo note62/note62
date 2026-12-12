@@ -71,7 +71,23 @@ enum ViewText {
         return id
     }
 
+    /// The message of a failure of saving or renaming a view, `nil` for another error.
+    private static func savingMessage(_ error: any Error) -> String? {
+        switch error {
+        case SavedViewError.exists: String(localized: "A view with this name exists.")
+        case SavedViewError.notFound: String(localized: "The view no longer exists.")
+        case ViewSaveError.invalidDefinition(let error):
+            String(
+                localized: """
+                    The text of the view is not valid (line \(error.line), column \(error.column)): \
+                    \(ViewBlockTexts.definitionErrorText(error.kind))
+                    """)
+        default: nil
+        }
+    }
+
     static func message(_ error: any Error) -> String {
+        if let text = savingMessage(error) { return text }
         switch error {
         case SavedViewError.unreadable:
             return String(localized: "The saved view was written by a newer version of Note62 and was not changed.")
@@ -103,6 +119,12 @@ enum ViewText {
         case .invalidKey, .cannotRepresent, .taskEditFailed, .unknownCard, .unknownLane:
             String(localized: "The change cannot be written to the note.")
         }
+    }
+
+    /// What the header says about the saving of a view: nothing for a view of the ribbon nobody touched.
+    static func saveState(of model: ViewPanelModel) -> String? {
+        if model.name == nil { return model.hasEdits ? String(localized: "Not saved") : nil }
+        return model.hasUnsavedChanges ? String(localized: "Unsaved changes") : nil
     }
 
     static func message(_ failure: ViewPanelModel.LoadFailure) -> String {
@@ -145,6 +167,7 @@ struct ViewPanel: View {
     let model: ViewPanelModel
     /// The editor of the definition, while it is shown above the view.
     @State private var query: ViewQueryEditorModel?
+    @State private var saving = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -174,6 +197,7 @@ struct ViewPanel: View {
         .chromeFont(13)
         .foregroundStyle(chrome.text)
         .background(chrome.background)
+        .sheet(isPresented: $saving) { SaveViewSheet(session: session) }
     }
 
     private var header: some View {
@@ -182,8 +206,31 @@ struct ViewPanel: View {
                 .foregroundStyle(chrome.accent)
                 .accessibilityHidden(true)
             Text(ViewText.title(of: model)).chromeFont(14, .semibold).lineLimit(1)
+            if let state = ViewText.saveState(of: model) {
+                Text(state)
+                    .chromeFont(11)
+                    .foregroundStyle(chrome.muted)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(chrome.control, in: Capsule())
+            }
             if model.isLoading { ProgressView().controlSize(.small) }
             Spacer(minLength: 0)
+            if model.name != nil, model.hasUnsavedChanges {
+                Button("Save") {
+                    do {
+                        try session.saveOpenView(as: model.name ?? "")
+                    } catch {
+                        model.report(error)
+                    }
+                }
+                .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+                .disabled(!model.canSave)
+                .help(model.canSave ? Text("Save the changes of the view") : Text("The text of the view is not valid."))
+            }
+            Button(model.name == nil ? "Save View…" : "Save As…") { saving = true }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                .disabled(!model.canSave)
             Button {
                 query = query == nil ? ViewQueryEditorModel(panel: model) : nil
             } label: {
