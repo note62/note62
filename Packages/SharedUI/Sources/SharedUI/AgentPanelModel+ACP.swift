@@ -108,13 +108,6 @@ extension AgentPanelModel {
         }
     }
 
-    /// Whether the provider can be used now: its key is stored (Ollama needs none), and the model of the device is
-    /// available on this Mac.
-    public func isConfigured(_ choice: ProviderChoice) -> Bool {
-        guard let kind = choice.kind else { return onDevice.availability.isAvailable }
-        return !kind.requiresAPIKey || settings.keyState(for: kind) == .stored
-    }
-
     /// Whether the conversation talks to this provider (not to an ACP agent).
     public func isSelected(_ choice: ProviderChoice) -> Bool {
         if case .acp = backend { return false }

@@ -112,7 +112,7 @@ private struct AgentEmptyState: View {
                 Button("Open Settings…", action: openSettings).controlSize(.regular)
             case .ready:
                 Text(readyTitle).chromeFont(14, .semibold).foregroundStyle(chrome.text)
-                Text("Ask about your notes, search them, or have the agent draft a change.")
+                Text(introText)
                     .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 VStack(spacing: 6) {
                     ForEach(suggestions, id: \.self) { suggestion in
@@ -134,18 +134,30 @@ private struct AgentEmptyState: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var introText: String {
+        switch model.emptyIntro {
+        case .askSearchDraft: String(localized: "Ask about your notes, search them, or have the agent draft a change.")
+        case .askSearch: String(localized: "Ask about your notes or search them.")
+        case .askOpenNote: String(localized: "Ask about the open note or the text you selected.")
+        }
+    }
+
     /// The promise of approval holds for the direct API; an ACP agent may also write with its own tools.
     private var writeNote: String {
-        if model.acpAgentName != nil {
-            return String(
+        switch model.emptyNote {
+        case .ownTools:
+            String(
                 localized:
                     "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them."
             )
+        case .approval:
+            String(
+                localized:
+                    "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
+            )
+        case .readOnly: String(localized: "The agent reads and searches your notes and changes nothing.")
+        case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
         }
-        return String(
-            localized:
-                "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
-        )
     }
 
     private var readyTitle: String {
@@ -155,11 +167,13 @@ private struct AgentEmptyState: View {
     }
 
     private var suggestions: [String] {
-        [
-            String(localized: "What do I have to do today?"),
-            String(localized: "Summarize the open note"),
-            String(localized: "Which tasks are overdue?"),
-        ]
+        model.emptySuggestions.map { suggestion in
+            switch suggestion {
+            case .today: String(localized: "What do I have to do today?")
+            case .summarizeOpenNote: String(localized: "Summarize the open note")
+            case .overdueTasks: String(localized: "Which tasks are overdue?")
+            }
+        }
     }
 }
 

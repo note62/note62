@@ -42,6 +42,51 @@ extension AgentPanelACPTests {
         #expect(texts.contains("Again"))
     }
 
+    @Test func aSwitchInAnEmptyPanelAddsNoDivider() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        setup.panel.selectBackend(.api)
+        #expect(setup.panel.entries.isEmpty)
+        #expect(setup.panel.handoff.isEmpty)
+        setup.panel.selectBackend(.acp("fake"))
+        #expect(setup.panel.entries.isEmpty)
+    }
+
+    @Test func aSmallModelGetsLessOfTheEarlierConversation() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        setup.panel.selectBackend(.api)
+        for index in 0..<20 {
+            setup.panel.append(
+                .user(
+                    text: "Question \(index) " + String(repeating: "q", count: 800), note: nil, selectionCharacters: nil
+                ))
+            setup.panel.append(.assistant(text: "Answer \(index) " + String(repeating: "a", count: 800)))
+        }
+        setup.panel.selectBackend(.onDevice)
+        let device = setup.panel.handoff.reduce(0) { $0 + $1.text.count }
+        #expect(device > 0 && device <= 3_000)
+        #expect(setup.panel.handoff.first?.isUser == true)
+        // The newest messages are the ones kept.
+        #expect(setup.panel.handoff.last?.text.hasPrefix("Answer 19") == true)
+        setup.panel.selectProvider(.ollama)
+        let ollama = setup.panel.handoff.reduce(0) { $0 + $1.text.count }
+        #expect(ollama > device && ollama <= 8_000)
+        #expect(AgentPanelModel.handoffLimit(backend: .api, provider: .anthropic) == 30_000)
+    }
+
+    @Test func aCrashedAgentsTranscriptEndsWhenAFolderIsExcludedBeforeASwitch() async throws {
+        let setup = try await setup([[.text("See Personal/x.md for it."), .crash]])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Where is it?"))
+        // The agent is gone, but its answer is still on screen.
+        setup.settings.addExcludedFolder("Personal")
+        setup.panel.applySettings()
+        #expect(setup.panel.entries.map(\.kind) == [.notice(.foldersChanged)])
+        setup.panel.selectBackend(.api)
+        #expect(setup.panel.handoff.isEmpty)
+    }
+
     @Test func theEarlierConversationIsMergedAndCutToTheLimit() {
         let entries: [AgentChatEntry] = [
             AgentChatEntry(id: 1, kind: .user(text: "One", note: nil, selectionCharacters: nil)),
@@ -92,6 +137,7 @@ extension AgentPanelACPTests {
         let setup = try await setup([[.toolCall(id: "t1", title: "New call", kind: "read", status: "completed")]])
         defer { finish(setup) }
         let old = AgentToolCard(id: "t1", title: "Old call", kind: .read, status: .completed, detail: nil, paths: [])
+        setup.panel.append(.user(text: "Look", note: nil, selectionCharacters: nil))
         setup.panel.append(.toolCall(old))
         setup.panel.selectBackend(.api)
         setup.panel.selectBackend(.acp("fake"))
