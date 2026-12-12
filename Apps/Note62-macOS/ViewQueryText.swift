@@ -29,7 +29,12 @@ extension ViewText {
         case .totals:
             String(localized: "The table has totals, which the editor cannot set.")
         case .laneName:
-            String(localized: "A lane has a comma or a space at its end in its name, which the editor cannot write.")
+            String(
+                localized:
+                    "A lane has an empty name, a comma or a space at its end in its name, which the editor cannot write."
+            )
+        case .notRoundTrippable:
+            String(localized: "A name in the text would read differently when written by the editor.")
         }
     }
 }

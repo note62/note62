@@ -5,9 +5,11 @@ import Testing
 
 /// What the visual editor of a view can hold of a text, and that a change of it goes back to the same text.
 @Suite struct ViewQueryFormTests {
+    private struct NotVisual: Error { let text: String }
+
     private func visual(_ text: String) throws -> ViewDefinition {
         guard case .visual(let definition) = ViewQueryForm.analyze(text) else {
-            throw ViewEditError.unknownLane("not visual: \(text)")
+            throw NotVisual(text: text)
         }
         return definition
     }
@@ -30,10 +32,58 @@ import Testing
         }
     }
 
-    @Test func aTextWithAnotherWritingGivesTheSameDefinitionAsTheCanonicalOne() throws {
-        let definition = try visual("type: table\nsource: [folder:P, tag:a]\nfilter: status != done\nsort: due desc")
-        let other = try visual("type: Table\n\nfilter: status != done\nsource: folder:P, tag:a\nsort: due desc\n")
-        #expect(definition == other)
+    @Test func aTextWrittenAnotherWayIsTheSameDefinitionButNotOpenedInTheControls() throws {
+        let canonical = "type: table\nsource: folder:P, tag:a\nfilter: status != done\nsort: due desc"
+        let definition = try visual(canonical)
+        let others = [
+            "type: Table\n\nfilter: status != done\nsource: folder:P, tag:a\nsort: due desc\n",
+            "type: table\nsource: [folder:P]",
+            "type: table\r\nlimit: 5",
+            "type: table\nsort: a asc",
+            "type: table\nsubfolders: yes",
+            "type: table\nfilter: a = 1\nfilter: b = 2",
+            "type: table\nsource: tag:#x",
+            "type: table\nlimit: 007",
+            "type: table\nfilter: a = 1 a zároveň b = 2",
+            "type: table\nsource: folder:Ci\u{030C}",
+        ]
+        for text in others {
+            switch ViewQueryForm.analyze(text) {
+            case .otherWriting(let parsed):
+                // What the editor would write instead reads back as the same definition.
+                #expect(try ViewQueryForm.commit(parsed).get() == parsed)
+                #expect(!parsed.blockText.utf8.elementsEqual(text.utf8))
+            default:
+                Issue.record("expected another writing: \(text)")
+            }
+        }
+        #expect(ViewQueryForm.analyze(canonical + "\n\n") == .visual(definition))
+        guard case .otherWriting(let reordered) = ViewQueryForm.analyze(others[0]) else { return }
+        #expect(reordered.source == definition.source && reordered.sort == definition.sort)
+    }
+
+    @Test func aTagThatStartsWithAHashIsWrittenSoThatItReadsBackTheSame() throws {
+        var definition = try visual("type: table")
+        definition.source.tags = ["#x", "plain"]
+        #expect(definition.blockText.contains("tag:##x"))
+        #expect(try ViewQueryForm.commit(definition).get() == definition)
+        #expect(ViewQueryForm.analyze(definition.blockText) == .visual(definition))
+    }
+
+    @Test func anEmptyLaneNameCannotBeEdited() {
+        let text = "type: kanban\nitems: notes\nby: status\nlanes: [\"\", a]"
+        guard case .textOnly(_, let reasons) = ViewQueryForm.analyze(text) else {
+            Issue.record("expected text only")
+            return
+        }
+        #expect(reasons == [.laneName])
+    }
+
+    @Test func aCommentIsFoundTheWayTheParserSkipsLines() {
+        #expect(ViewQueryForm.hasComment("type: table\r\n# x"))
+        #expect(ViewQueryForm.hasComment("# first"))
+        #expect(ViewQueryForm.hasComment("type: table\n \t #x"))
+        #expect(!ViewQueryForm.hasComment("type: table\nfilter: a = \"#\""))
     }
 
     @Test func aCommentKeepsTheTextOnTextOnly() {
@@ -105,7 +155,7 @@ import Testing
         definition.source = ViewSource(folder: "A//B/", tags: ["#kolo"])
         let committed = try ViewQueryForm.commit(definition).get()
         #expect(committed.source.folder == "A/B")
-        #expect(committed.source.tags == ["kolo"])
+        #expect(committed.source.tags == ["#kolo"])
     }
 
     @Test func filterConditionsKeepOperatorAndOperand() throws {

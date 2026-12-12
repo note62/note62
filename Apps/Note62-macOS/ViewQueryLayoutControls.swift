@@ -18,8 +18,8 @@ struct TableControls: View {
                     }
                 }
                 QueryTextField(placeholder: "Add column", value: "", width: 110) { text in
-                    guard !text.isBlank else { return }
-                    await query.edit { $0.addColumn(named: text.trimmed) }
+                    guard !text.isBlank else { return false }
+                    return await query.addColumn(named: text.trimmed)
                 }
             }
             if table.columns.isEmpty {
@@ -68,7 +68,8 @@ struct KanbanControls: View {
 
     private enum Grouping: Hashable { case property, state, tag }
 
-    private func change(_ change: @escaping (inout KanbanLayout) -> Void) async {
+    @discardableResult
+    private func change(_ change: @escaping (inout KanbanLayout) -> Void) async -> Bool {
         await query.edit { definition in
             guard case .kanban(var layout) = definition.layout else { return }
             change(&layout)
@@ -99,15 +100,23 @@ struct KanbanControls: View {
                 switch board.by {
                 case .property(let name):
                     QueryTextField(placeholder: "Property", value: name, width: 140) { text in
-                        guard !text.isBlank else { return }
-                        await change { $0.by = .property(text.trimmed) }
+                        guard !text.isBlank else { return false }
+                        return await change { $0.by = .property(text.trimmed) }
                     }
                 case .state, .tag:
                     AppPopup(
                         options: [(Grouping.state, Text("State")), (Grouping.tag, Text("Tag"))],
                         selection: Binding(
                             get: { board.by == .tag ? Grouping.tag : Grouping.state },
-                            set: { grouping in Task { await change { $0.by = grouping == .tag ? .tag : .state } } })
+                            set: { grouping in
+                                // The lanes of one grouping mean nothing in the other (docs/18), so they are cleared.
+                                Task {
+                                    await change {
+                                        $0.by = grouping == .tag ? .tag : .state
+                                        $0.lanes = []
+                                    }
+                                }
+                            })
                     )
                 }
             }
@@ -118,14 +127,12 @@ struct KanbanControls: View {
                     placeholder: "Values found", value: board.lanes.joined(separator: ", "), width: 260,
                     commit: { text in
                         let lanes = text.split(separator: ",").map { String($0).trimmed }.filter { !$0.isEmpty }
-                        await change { $0.lanes = lanes }
+                        return await change { $0.lanes = lanes }
                     })
                 QueryTextField(placeholder: "No limit", value: board.wip.map(String.init) ?? "", width: 80) { text in
-                    if text.isBlank {
-                        await change { $0.wip = nil }
-                    } else if let wip = Int(text.trimmed) {
-                        await change { $0.wip = wip }
-                    }
+                    if text.isBlank { return await change { $0.wip = nil } }
+                    guard let wip = Int(text.trimmed) else { return false }
+                    return await change { $0.wip = wip }
                 }
                 .accessibilityLabel(Text("Limit of cards in a lane"))
                 .help(Text("Limit of cards in a lane"))
@@ -155,14 +162,6 @@ extension ViewDefinition {
     fileprivate mutating func removeColumn(named name: String) {
         guard case .table(var layout) = self.layout else { return }
         layout.columns.removeAll { $0.name == name }
-        self.layout = .table(layout)
-    }
-
-    fileprivate mutating func addColumn(named name: String) {
-        guard case .table(var layout) = self.layout, !layout.columns.contains(where: { $0.name == name }) else {
-            return
-        }
-        layout.columns.append(ViewColumn(name: name))
         self.layout = .table(layout)
     }
 }

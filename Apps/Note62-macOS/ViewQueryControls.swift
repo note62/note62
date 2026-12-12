@@ -1,20 +1,21 @@
+import SharedUI
 import SwiftUI
 import ThemeKit
 
 /// A text field of the view editor: the text is applied when Return is pressed or the field loses focus, not on every
-/// key, because a half typed name would be refused (or change the view) on the way. When the change is refused the
-/// field shows the value the view has.
+/// key. When the change is refused the field shows the value the view has (`CommittedFieldModel`).
 struct QueryTextField: View {
     let placeholder: LocalizedStringKey
     let value: String
     var width: CGFloat?
-    let commit: @MainActor (String) async -> Void
+    /// Applies the text; returns whether it was accepted.
+    let commit: @MainActor (String) async -> Bool
     @Environment(\.chrome) private var chrome
-    @State private var draft = ""
+    @State private var field = CommittedFieldModel()
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(placeholder, text: $draft)
+        TextField(placeholder, text: Binding(get: { field.draft }, set: { field.draft = $0 }))
             .textFieldStyle(.plain)
             .font(chrome.font(12))
             .focused($focused)
@@ -24,16 +25,11 @@ struct QueryTextField: View {
             .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(chrome.border))
             .onSubmit { send() }
             .onChange(of: focused) { if !focused { send() } }
-            .onChange(of: value, initial: true) { draft = value }
+            .onChange(of: value, initial: true) { field.valueChanged(value) }
     }
 
     private func send() {
-        let text = draft
-        guard text != value else { return }
-        Task {
-            await commit(text)
-            draft = value
-        }
+        Task { await field.commit(commit) }
     }
 }
 

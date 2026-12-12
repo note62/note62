@@ -5,8 +5,39 @@ import ViewsKit
 
 @testable import SharedUI
 
+/// A pause that lasts until the test opens it, so that no test waits for real time.
+private final class PauseGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var isOpen = false
+    private(set) var waits = 0
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            waits += 1
+            if isOpen {
+                lock.unlock()
+                continuation.resume()
+            } else {
+                waiting.append(continuation)
+                lock.unlock()
+            }
+        }
+    }
+
+    func open() {
+        lock.lock()
+        isOpen = true
+        let all = waiting
+        waiting = []
+        lock.unlock()
+        all.forEach { $0.resume() }
+    }
+}
+
 @MainActor
-private func editor(_ text: String) async throws -> (ViewQueryEditorModel, TempFolder) {
+private func editor(_ text: String, gate: PauseGate? = nil) async throws -> (ViewQueryEditorModel, TempFolder) {
     let folder = try TempFolder()
     try folder.write("P/Zahrada.md", "---\nstatus: active\nprice: 10\n---\n# Zahrada\n")
     try folder.write("P/Kolo.md", "---\nstatus: idea\nprice: 5\n---\n# Kolo\n")
@@ -16,7 +47,10 @@ private func editor(_ text: String) async throws -> (ViewQueryEditorModel, TempF
     }
     let panel = ViewPanelModel(vault: session.vault, index: session.index, definition: definition, now: session.now)
     await panel.reload()
-    return (ViewQueryEditorModel(panel: panel), folder)
+    let model =
+        gate.map { gate in ViewQueryEditorModel(panel: panel, sleep: { _ in await gate.wait() }) }
+        ?? ViewQueryEditorModel(panel: panel, sleep: { _ in })
+    return (model, folder)
 }
 
 @MainActor
@@ -99,5 +133,105 @@ private func titles(_ panel: ViewPanelModel) -> [String] {
         let count = model.panel.reloadCount
         await model.edit { $0.limit = nil }
         #expect(model.panel.reloadCount == count)
+    }
+
+    @Test func aTextWrittenAnotherWayIsNotRewrittenUntilTheUserConverts() async throws {
+        let (model, _) = try await editor("type: table\nsource: folder:P\ncolumns: [title]")
+        let other = "type: Table\n\ncolumns: [title]\nsource: [folder:P]\n"
+        model.setText(other)
+        await model.settle()
+        #expect(model.editableDefinition == nil && model.canConvert)
+        #expect(model.shownDefinition.source.folder == "P")
+        // The controls are off, so nothing rewrites it.
+        let refused = await model.edit { $0.limit = 1 }
+        #expect(!refused && model.text == other)
+        await model.convertToEditorForm()
+        #expect(model.text == "type: table\nsource: folder:P\ncolumns: [title]")
+        #expect(model.editableDefinition != nil && model.panel.sourceText == model.text)
+        let accepted = await model.edit { $0.limit = 1 }
+        #expect(accepted && model.text.hasSuffix("limit: 1\ncolumns: [title]"))
+    }
+
+    @Test func theViewFollowsTheTextOnlyAfterAPauseInTyping() async throws {
+        let gate = PauseGate()
+        let (model, _) = try await editor("type: table\nsource: folder:P\ncolumns: [title]", gate: gate)
+        let count = model.panel.reloadCount
+        model.setText("type: table\nsource: folder:P\nlimit: 1")
+        model.setText("type: table\nsource: folder:P\nlimit: 2")
+        model.setText("type: table\nsource: folder:P\nlimit: 3")
+        // The text and the controls follow at once, the view does not.
+        #expect(model.editableDefinition?.limit == 3)
+        #expect(model.panel.definition.limit == nil && model.panel.reloadCount == count)
+        gate.open()
+        await model.settle()
+        // Only the last text was applied: one evaluation, not three.
+        #expect(model.panel.definition.limit == 3)
+        #expect(model.panel.reloadCount == count + 1)
+    }
+
+    @Test func theTextSurvivesClosingTheEditor() async throws {
+        let (model, _) = try await editor("type: table\nsource: folder:P")
+        let commented = "# mine\ntype: table\nsource: folder:P\nlimit: 2"
+        model.setText(commented)
+        await model.settle()
+        #expect(ViewQueryEditorModel(panel: model.panel).text == commented)
+        // Also a text that is not valid yet; the view keeps the last valid definition.
+        model.setText("type: table\nlimit:")
+        let reopened = ViewQueryEditorModel(panel: model.panel)
+        #expect(reopened.text == "type: table\nlimit:" && reopened.textError != nil)
+        #expect(reopened.shownDefinition == model.panel.definition)
+    }
+
+    @Test func aColumnNameWithAColonIsRefusedWithANotice() async throws {
+        let (model, _) = try await editor("type: table\ncolumns: [title]")
+        let refused = await model.addColumn(named: "price:number")
+        #expect(!refused && model.notice == .columnNameHasColon && model.text == "type: table\ncolumns: [title]")
+        let accepted = await model.addColumn(named: "price")
+        #expect(accepted && model.notice == nil && model.text == "type: table\ncolumns: [title, price]")
+    }
+}
+
+@MainActor
+@Suite struct CommittedFieldModelTests {
+    @Test func aRefusedChangeShowsTheValueOfTheModelAgain() async {
+        let field = CommittedFieldModel()
+        field.valueChanged("a")
+        field.draft = "bad"
+        await field.commit { _ in false }
+        #expect(field.draft == "a")
+    }
+
+    @Test func anAcceptedChangeShowsTheNewValueNotTheOldOne() async {
+        let field = CommittedFieldModel()
+        field.valueChanged("a")
+        field.draft = "b"
+        // The value of the model changes while the commit runs, and the field is told.
+        await field.commit { text in
+            field.valueChanged(text.uppercased())
+            return true
+        }
+        #expect(field.draft == "B" && field.value == "B")
+    }
+
+    @Test func aDraftTheUserWentOnTypingIsKept() async {
+        let field = CommittedFieldModel()
+        field.valueChanged("a")
+        field.draft = "b"
+        await field.commit { _ in
+            field.draft = "bc"
+            return false
+        }
+        #expect(field.draft == "bc")
+    }
+
+    @Test func anUnchangedDraftIsNotCommitted() async {
+        let field = CommittedFieldModel()
+        field.valueChanged("a")
+        var calls = 0
+        await field.commit { _ in
+            calls += 1
+            return true
+        }
+        #expect(calls == 0)
     }
 }

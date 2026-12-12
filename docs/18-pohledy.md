@@ -42,7 +42,7 @@ Blok se v náhledu poznámky (04) vyhodnotí nad indexem stejným kódem jako po
 | Klíč | Typy | Význam |
 | --- | --- | --- |
 | `type` | všechny | `table`, `kanban`, `calendar` |
-| `source` | všechny | `folder:<cesta>`, `tag:<tag>`, i obojí (`[folder:Projects, tag:kolo]`): poznámka musí splnit všechno. Bez `source` celý vault. Tag najde i podtagy (`#oblast` i `#oblast/dilna`). |
+| `source` | všechny | `folder:<cesta>`, `tag:<tag>`, i obojí (`[folder:Projects, tag:kolo]`): poznámka musí splnit všechno. Bez `source` celý vault. Tag najde i podtagy (`#oblast` i `#oblast/dilna`). Úvodní `#` se u tagu ignoruje (`tag:#kolo` je `tag:kolo`); tag, který sám začíná `#`, se píše `tag:##x`. |
 | `subfolders` | všechny | `yes` (výchozí) / `no`: jen poznámky přímo ve složce. Platí i `ano`/`ne`. |
 | `filter` | všechny | podmínky spojené `and` (nebo `a zároveň`); klíč jde opakovat, podmínky se sčítají |
 | `sort` | table, kanban | `sloupec [asc\|desc], …` |

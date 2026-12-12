@@ -9,8 +9,10 @@ public enum TextOnlyReason: Sendable, Hashable, CaseIterable {
     case columnTypes
     /// `totals:` of a table.
     case totals
-    /// A lane of a board whose name the list of lanes of the editor cannot hold (a comma, spaces at the ends).
+    /// A lane of a board whose name the list of lanes of the editor cannot hold (empty, a comma, spaces at the ends).
     case laneName
+    /// A definition whose text does not read back as itself (the editor could not write it faithfully).
+    case notRoundTrippable
 }
 
 /// A filter operator without its operand, for a menu.
@@ -78,11 +80,15 @@ extension FilterCondition {
 }
 
 /// What the visual editor can do with the text of a definition (docs/18, docs/09). The text is the one source of
-/// truth: the editor reads it into a ``ViewDefinition``, a change goes through ``commit(_:)`` back to text, and a
-/// text with something the editor cannot hold is never opened in it.
+/// truth: the editor reads it into a ``ViewDefinition``, a change goes through ``commit(_:)`` back to text. The
+/// controls work on a text only when it is written exactly as the editor writes it; any other writing is changed
+/// only when the user asks (``otherWriting``), and a text with something the editor cannot hold is never opened.
 public enum ViewQueryForm: Sendable, Hashable {
-    /// The editor holds everything the text says.
+    /// The text is what the editor writes for this definition (``ViewDefinition/blockText``).
     case visual(ViewDefinition)
+    /// The text is valid and the editor holds all of it, but it is written differently (key order, `Table`,
+    /// `[folder:P]`, blank lines, `a zároveň`...). The editor would rewrite it with its first change, so it asks first.
+    case otherWriting(ViewDefinition)
     /// The text is valid, but the editor would lose or rewrite a part of it; it stays text only.
     case textOnly(ViewDefinition, reasons: [TextOnlyReason])
     /// The text is not a valid definition.
@@ -95,8 +101,17 @@ public enum ViewQueryForm: Sendable, Hashable {
         case .success(let definition):
             var reasons = unrepresentable(in: definition)
             if hasComment(text) { reasons.insert(.comment, at: 0) }
-            return reasons.isEmpty ? .visual(definition) : .textOnly(definition, reasons: reasons)
+            if !reasons.isEmpty { return .textOnly(definition, reasons: reasons) }
+            return isEditorWriting(text, of: definition) ? .visual(definition) : .otherWriting(definition)
         }
+    }
+
+    /// Whether `text` is exactly what the editor writes for `definition`; the end of the text does not matter.
+    static func isEditorWriting(_ text: String, of definition: ViewDefinition) -> Bool {
+        var end = text.endIndex
+        while end > text.startIndex, text[text.index(before: end)].isNewline { end = text.index(before: end) }
+        // Byte by byte: `String ==` treats a text and its other Unicode normalization as equal.
+        return text[..<end].utf8.elementsEqual(definition.blockText.utf8)
     }
 
     /// The parts of a definition the editor has no control for (a comment lives in the text only).
@@ -107,19 +122,26 @@ public enum ViewQueryForm: Sendable, Hashable {
             if table.columns.contains(where: { $0.type != nil }) { reasons.append(.columnTypes) }
             if !table.totals.isEmpty { reasons.append(.totals) }
         case .kanban(let board):
-            if board.lanes.contains(where: { $0.contains(",") || $0 != $0.trimmingCharacters(in: .whitespaces) }) {
+            if board.lanes.contains(where: {
+                $0.isEmpty || $0.contains(",") || $0 != $0.trimmingCharacters(in: .whitespaces)
+            }) {
                 reasons.append(.laneName)
             }
         case .calendar:
             break
         }
+        // A definition that does not read back as itself (the writing of a name is lost) would change when written.
+        if (try? ViewDefinition.parse(block: definition.blockText).get()) != definition {
+            reasons.append(.notRoundTrippable)
+        }
         return reasons
     }
 
-    /// Whether a line of the text is a comment: the first character that is not a space or a tab is `#`.
+    /// Whether a line of the text is a comment: the first character that is not a space or a tab is `#` (as the
+    /// parser reads the lines).
     public static func hasComment(_ text: String) -> Bool {
-        text.split(omittingEmptySubsequences: true, whereSeparator: { $0.isNewline }).contains { line in
-            line.first(where: { $0 != " " && $0 != "\t" }) == "#"
+        text.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }).contains { line in
+            line.unicodeScalars.first(where: { $0 != " " && $0 != "\t" }) == "#"
         }
     }
 

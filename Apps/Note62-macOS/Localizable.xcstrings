@@ -17,6 +17,22 @@
         }
       }
     },
+    "A column name cannot contain a colon (it would be read as a type).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název sloupce nesmí obsahovat dvojtečku (četla by se jako typ)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A column name cannot contain a colon (it would be read as a type)."
+          }
+        }
+      }
+    },
     "Add column": {
       "localizations": {
         "cs": {
@@ -81,18 +97,34 @@
         }
       }
     },
-    "A lane has a comma or a space at its end in its name, which the editor cannot write.": {
+    "A lane has an empty name, a comma or a space at its end in its name, which the editor cannot write.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Název sloupce má čárku nebo mezeru na kraji, což editor neumí zapsat."
+            "value": "Název sloupce je prázdný nebo má čárku či mezeru na kraji, což editor neumí zapsat."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A lane has a comma or a space at its end in its name, which the editor cannot write."
+            "value": "A lane has an empty name, a comma or a space at its end in its name, which the editor cannot write."
+          }
+        }
+      }
+    },
+    "A name in the text would read differently when written by the editor.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některý název v textu by se po zápisu editorem četl jinak."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A name in the text would read differently when written by the editor."
           }
         }
       }
@@ -129,6 +161,22 @@
         }
       }
     },
+    "Changes apply to this tab only and are not saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změny platí jen pro tuto kartu a neukládají se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes apply to this tab only and are not saved."
+          }
+        }
+      }
+    },
     "Columns": {
       "localizations": {
         "cs": {
@@ -157,6 +205,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "contains"
+          }
+        }
+      }
+    },
+    "Convert to the Form of the Editor": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Převést na tvar editoru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert to the Form of the Editor"
           }
         }
       }
@@ -237,22 +301,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filters, sort and grouping of the view, and its text"
-          }
-        }
-      }
-    },
-    "Fix the text below to use the editor.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oprav text níže, jinak editor nejde použít."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fix the text below to use the editor."
           }
         }
       }
@@ -14909,6 +14957,22 @@
         }
       }
     },
+    "The text is written differently from how the editor writes it. Convert it to use the controls above; the meaning stays.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text je zapsaný jinak, než by ho zapsal editor. Převeď ho, aby šly použít ovládací prvky nahoře; význam zůstane."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text is written differently from how the editor writes it. Convert it to use the controls above; the meaning stays."
+          }
+        }
+      }
+    },
     "The theme “%@” in the vault was not loaded.": {
       "localizations": {
         "cs": {
@@ -15549,18 +15613,18 @@
         }
       }
     },
-    "This view can only be edited as text.": {
+    "This view can only be edited as text. %@": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tento pohled jde upravit jen jako text."
+            "value": "Tento pohled jde upravit jen jako text. %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This view can only be edited as text."
+            "value": "This view can only be edited as text. %@"
           }
         }
       }

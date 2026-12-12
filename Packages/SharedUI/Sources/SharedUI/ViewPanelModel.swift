@@ -18,6 +18,9 @@ public final class ViewPanelModel: Identifiable {
     public private(set) var definition: ViewDefinition
     /// The definition as it is stored in the saved view (`nil` for a view that was not saved).
     public private(set) var savedText: String?
+    /// The text of the definition as the user has it in the editor of the view: it keeps comments and an unfinished
+    /// text that is not valid yet, so it survives closing the editor (the view shows the last valid ``definition``).
+    public var sourceText: String
     public private(set) var result: ViewResult?
     /// Why the view could not be evaluated (a database error); `noIndex` has no message.
     public private(set) var loadFailure: LoadFailure?
@@ -49,6 +52,7 @@ public final class ViewPanelModel: Identifiable {
         self.definition = definition
         self.name = name
         self.savedText = name == nil ? nil : definition.blockText
+        self.sourceText = definition.blockText
         self.now = now
         let today = ViewContext(now: now())?.today
         self.month =

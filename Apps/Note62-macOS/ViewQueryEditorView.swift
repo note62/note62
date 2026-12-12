@@ -5,16 +5,20 @@ import ViewsKit
 
 /// The editor of the definition of an open view (docs/09, docs/18): filters, sort and grouping by clicking, and the
 /// text of the definition beside it. Both change the same text (`ViewQueryEditorModel`), so a change in one shows
-/// in the other at once. A definition the visual part cannot hold is edited as text only, and the editor says why.
+/// in the other. The controls are always there (the panel does not jump while the user types) and are off when the
+/// text cannot be edited by them; the line under them says why.
 struct ViewQueryEditor: View {
     let query: ViewQueryEditorModel
     @Environment(\.chrome) private var chrome
-    @State private var draft = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            visual
+        VStack(alignment: .leading, spacing: 10) {
+            ViewQueryControlsView(query: query, definition: query.shownDefinition)
+                .disabled(query.editableDefinition == nil)
+                .opacity(query.editableDefinition == nil ? 0.5 : 1)
+            status
             textField
+            Text("Changes apply to this tab only and are not saved.").foregroundStyle(chrome.muted)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -23,55 +27,82 @@ struct ViewQueryEditor: View {
         .background(chrome.chrome)
     }
 
-    @ViewBuilder private var visual: some View {
-        if let definition = query.editableDefinition {
-            ViewQueryControlsView(query: query, definition: definition)
-            if let rejection = query.rejection {
+    /// One line of a fixed height: why the controls are off, why a change was refused, or the error of the text.
+    private var status: some View {
+        HStack(alignment: .top, spacing: 8) {
+            if let message = statusMessage {
                 Label {
-                    Text("This change cannot be applied: \(ViewDefinitionError.explanation(of: rejection.kind))")
+                    Text(message.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    Image(systemName: message.symbol)
                 }
-                .foregroundStyle(chrome.dangerText)
+                .foregroundStyle(message.isError ? chrome.dangerText : chrome.muted)
             }
-        } else if case .invalid = query.form {
-            Label("Fix the text below to use the editor.", systemImage: "info.circle")
-                .foregroundStyle(chrome.muted)
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("This view can only be edited as text.", systemImage: "info.circle")
-                    .chromeFont(12, .medium)
-                ForEach(query.textOnlyReasons, id: \.self) { reason in
-                    Text(ViewText.message(reason)).foregroundStyle(chrome.muted)
-                }
+            Spacer(minLength: 0)
+            if query.canConvert {
+                Button("Convert to the Form of the Editor") { Task { await query.convertToEditorForm() } }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
         }
+        .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
+    }
+
+    private struct Message {
+        let text: String
+        let symbol: String
+        var isError = false
+    }
+
+    private var statusMessage: Message? {
+        if let error = query.textError {
+            return Message(
+                text: String(
+                    localized:
+                        "Line \(error.line), column \(error.column): \(ViewBlockTexts.definitionErrorText(error.kind))"
+                ),
+                symbol: "exclamationmark.triangle.fill", isError: true)
+        }
+        if let rejection = query.rejection {
+            return Message(
+                text: String(
+                    localized:
+                        "This change cannot be applied: \(ViewBlockTexts.definitionErrorText(rejection.kind))"),
+                symbol: "exclamationmark.triangle.fill", isError: true)
+        }
+        if query.notice == .columnNameHasColon {
+            return Message(
+                text: String(localized: "A column name cannot contain a colon (it would be read as a type)."),
+                symbol: "exclamationmark.triangle.fill", isError: true)
+        }
+        if query.canConvert {
+            return Message(
+                text: String(
+                    localized: """
+                        The text is written differently from how the editor writes it. \
+                        Convert it to use the controls above; the meaning stays.
+                        """), symbol: "info.circle")
+        }
+        let reasons = query.textOnlyReasons
+        if !reasons.isEmpty {
+            let text = reasons.map { ViewText.message($0) }.joined(separator: " ")
+            return Message(
+                text: String(localized: "This view can only be edited as text. \(text)"), symbol: "info.circle")
+        }
+        return nil
     }
 
     private var textField: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Text of the view").chromeFont(12, .medium).foregroundStyle(chrome.muted)
-            TextEditor(text: $draft)
-                .font(.system(size: 12, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .autocorrectionDisabled()
-                .padding(4)
-                .frame(height: 112)
-                .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(chrome.control))
-                .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(chrome.border))
-                .onChange(of: draft) { query.setText(draft) }
-                .onChange(of: query.text, initial: true) { if draft != query.text { draft = query.text } }
-                .accessibilityLabel(Text("Text of the view"))
-            if let error = query.textError {
-                Label(
-                    "Line \(error.line), column \(error.column): \(ViewDefinitionError.explanation(of: error.kind))",
-                    systemImage: "exclamationmark.triangle.fill"
-                )
-                .foregroundStyle(chrome.dangerText)
-            } else {
-                Text("The same text as in a view block in a note. A change here or above shows in the other at once.")
-                    .foregroundStyle(chrome.muted)
-            }
+            DefinitionTextEditor(
+                text: Binding(get: { query.text }, set: { query.setText($0) }), textColor: chrome.text,
+                accessibilityLabel: String(localized: "Text of the view")
+            )
+            .frame(height: 112)
+            .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(chrome.control))
+            .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(chrome.border))
+            Text("The same text as in a view block in a note. A change here or above shows in the other at once.")
+                .foregroundStyle(chrome.muted)
         }
     }
 }
@@ -139,8 +170,10 @@ private struct ViewQueryControlsView: View {
                 }
                 QueryTextField(placeholder: "Add tag", value: "", width: 110) { text in
                     let tag = text.trimmed.trimmingPrefix("#")
-                    guard !tag.isEmpty else { return }
-                    await query.edit { if !$0.source.tags.contains(String(tag)) { $0.source.tags.append(String(tag)) } }
+                    guard !tag.isEmpty else { return false }
+                    return await query.edit {
+                        if !$0.source.tags.contains(String(tag)) { $0.source.tags.append(String(tag)) }
+                    }
                 }
             }
         }
@@ -178,11 +211,9 @@ private struct ViewQueryControlsView: View {
                 QueryTextField(
                     placeholder: "No limit", value: definition.limit.map(String.init) ?? "", width: 80,
                     commit: { text in
-                        if text.isBlank {
-                            await query.edit { $0.limit = nil }
-                        } else if let limit = Int(text.trimmed) {
-                            await query.edit { $0.limit = limit }
-                        }
+                        if text.isBlank { return await query.edit { $0.limit = nil } }
+                        guard let limit = Int(text.trimmed) else { return false }
+                        return await query.edit { $0.limit = limit }
                     })
             }
         }
@@ -197,8 +228,10 @@ private struct FilterRow: View {
     var body: some View {
         HStack(spacing: 6) {
             QueryTextField(placeholder: "Property", value: filter.field, width: 120) { text in
-                guard !text.isBlank else { return }
-                await query.edit { if $0.filters.indices.contains(index) { $0.filters[index].field = text.trimmed } }
+                guard !text.isBlank else { return false }
+                return await query.edit {
+                    if $0.filters.indices.contains(index) { $0.filters[index].field = text.trimmed }
+                }
             }
             AppPopup(
                 options: FilterOperator.allCases.map { ($0, ViewText.title(of: $0)) },
@@ -218,9 +251,9 @@ private struct FilterRow: View {
             if filter.condition.filterOperator.hasOperand {
                 QueryTextField(placeholder: "Value", value: filter.condition.operand, width: 140) { text in
                     guard let condition = FilterCondition(filter.condition.filterOperator, operand: text) else {
-                        return
+                        return false
                     }
-                    await query.edit {
+                    return await query.edit {
                         if $0.filters.indices.contains(index) { $0.filters[index].condition = condition }
                     }
                 }
@@ -240,8 +273,10 @@ private struct SortRow: View {
     var body: some View {
         HStack(spacing: 6) {
             QueryTextField(placeholder: "Property", value: sort.column, width: 120) { text in
-                guard !text.isBlank else { return }
-                await query.edit { if $0.sort.indices.contains(index) { $0.sort[index].column = text.trimmed } }
+                guard !text.isBlank else { return false }
+                return await query.edit {
+                    if $0.sort.indices.contains(index) { $0.sort[index].column = text.trimmed }
+                }
             }
             AppPopup(
                 options: [
