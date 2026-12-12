@@ -324,3 +324,20 @@ describe("frontmatter and odd files", () => {
     expect(h).toContain('<a href="#" class="md-link outside">');
   });
 });
+
+describe("bare addresses (docs/02, GFM extended autolinks)", () => {
+  it("links http(s) addresses, www. and e-mail addresses", () => {
+    expect(render("see https://e.com/a?b=1 now")).toMatch(/<a href="https:\/\/e\.com\/a\?b=1"[^>]*>https:\/\/e\.com\/a\?b=1<\/a> now/);
+    expect(render("www.example.org/x.")).toMatch(/<a href="http:\/\/www\.example\.org\/x"[^>]*>www\.example\.org\/x<\/a>\./);
+    expect(render("write to a.b@example.cz.")).toMatch(/<a href="mailto:a\.b@example\.cz"[^>]*>a\.b@example\.cz<\/a>\./);
+  });
+  it("does not link file names, bare hosts or //host", () => {
+    expect(render("see README.md and example.com and //host.org/x")).not.toContain("<a ");
+  });
+  it("keeps the fragment of an address out of the tags and leaves code alone", () => {
+    const html = render("https://e.com/a#sec and `https://e.com` and [t](https://e.org)");
+    expect(count(html, /<a /g)).toBe(2);
+    expect(html).not.toContain("tag");
+    expect(html).toContain("<code>https://e.com</code>");
+  });
+});

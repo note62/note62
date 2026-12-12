@@ -22,8 +22,27 @@ const interop = (m) => (m && m.default ? m.default : m);
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+// Bare addresses are links as in GFM (docs/02): `https://`, `ftp://`, `mailto:`, e-mail addresses and `www.`. Not
+// fuzzy domains (`README.md` is a file, not a link) and not `//host`, which the editor does not link either.
+function configureLinkify(linkify) {
+  linkify.set({ fuzzyLink: false, fuzzyEmail: true });
+  linkify.add("//", null);
+  linkify.add("www.", {
+    validate(text, pos, self) {
+      const re = self.re.get_relative_proto_validator();
+      re.lastIndex = pos;
+      const m = re.exec(text);
+      return m ? m[0].length : 0;
+    },
+    normalize(match) {
+      match.url = "http://" + match.url;
+    },
+  });
+}
+
 function create({ nested }) {
-  const md = new MarkdownIt({ html: true, linkify: false, typographer: false, breaks: false });
+  const md = new MarkdownIt({ html: true, linkify: true, typographer: false, breaks: false });
+  configureLinkify(md.linkify);
 
   const renderNested = (text, env) => nestedMd().render(prepare(text).body, env);
   let nestedInstance = null;
