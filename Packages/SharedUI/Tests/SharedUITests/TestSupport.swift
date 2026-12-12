@@ -38,7 +38,7 @@ final class TempFolder: @unchecked Sendable {
     /// Writes many small files off the main actor: the suites are `@MainActor`, and creating thousands of
     /// files synchronously there blocks every other test of the run (and its timeouts) for seconds.
     func writeMany(_ count: Int, path: @escaping @Sendable (Int) -> String, text: String = "x") async throws {
-        try await Task.detached { [self] in
+        try await OffMain.job { [self] in
             for index in 0..<count { try write(path(index), text) }
         }.value
     }

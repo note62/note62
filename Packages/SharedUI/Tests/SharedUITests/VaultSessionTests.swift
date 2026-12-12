@@ -306,11 +306,14 @@ import VaultKit
         #expect(!session.rows.isEmpty)  // the last known tree stays visible
     }
 
-    @Test func tenThousandNotesProduceRowsQuickly() async throws {
+    @Test(.timeLimit(.minutes(2)))
+    func tenThousandNotesProduceRowsQuickly() async throws {
         let folder = try TempFolder()
         try await folder.writeMany(10_000) { "Folder \($0 % 100)/Note \($0).md" }
         let clock = ContinuousClock()
-        let session = try await makeSession(folder)
+        // The polling watcher would take a snapshot of 10 000 files every tick; this test is about the rows.
+        let session = VaultSession(vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 60))
+        await session.start()
         defer { session.stop() }
         #expect(session.rows.count == 100)
         let elapsed = clock.measure { for index in 0..<100 { session.setExpanded("Folder \(index)", true) } }
