@@ -26,23 +26,48 @@ Všechno v této části běží **přímo v zařízení**, zdarma a bez odesíl
 
 Hledání podle významu: „co jsem psal o opravě kola“ najde poznámku „Servis – výměna řetězu“, i když slova nesedí.
 
-- **Embeddingy v zařízení:** poznámky se rozdělí na úseky podle nadpisů (max. cca 500 tokenů), každý úsek dostane vektor. Varianty (rozhodne prototyp podle kvality pro češtinu a velikosti):
-  - `NLContextualEmbedding` z frameworku NaturalLanguage (je v systému, nic se nestahuje; podpora češtiny neověřena),
-  - malý vícejazyčný model převedený do Core ML (např. rodina multilingual-e5-small, desítky MB; stáhne se při zapnutí funkce).
-- **Úložiště:** vektory v SQLite vedle indexu (tabulka `chunks`). Pro desítky tisíc úseků stačí prohledání hrubou silou s SIMD (Accelerate), jinak rozšíření pro vektorové hledání.
-- **Hybridní řazení:** výsledky fulltextu (FTS5) a sémantického hledání se spojí (Reciprocal Rank Fusion). Uživatel vidí jeden seznam, přepínač „Přesně / Podle významu“ pro ladění.
-- Embeddingy se počítají na pozadí, inkrementálně po změně poznámky, na iOS přednostně při nabíjení.
-- **Pro agenta:** MCP nástroj `search_notes` má režim `semantic` – agent najde relevantní úseky bez procházení vaultu.
-- **Headless:** na Linuxu bez Core ML; použije stejný model přes ONNX Runtime. Vektory se mezi zařízeními nesynchronizují, každé si je spočítá samo (model musí být všude stejný, jinak se vektory nedají porovnat – v indexu se ukládá ID modelu).
-- Zamčené poznámky (16) se do sémantického indexu nedostanou.
+**Stav (F7-6, Mac):** hotové v `IndexKit`, v nástroji `search_notes` (režim `semantic`) a v hledání ⌘K na Macu. iOS zatím ne (zapnutí a „přednostně při nabíjení“ přijde zvlášť). Vše běží v zařízení, nic se neposílá ven a nic se nestahuje.
+
+- **Model (rozhodnuto prototypem):** `NLContextualEmbedding` z frameworku NaturalLanguage, skript `latin` (čeština, angličtina, němčina, slovenština, polština a další; na testovacím Macu měl model 512 rozměrů a podporoval `cs`). Vektor textu je průměr vektorů tokenů, normalizovaný na délku 1. Model je součást systému a nic se pro něj nestahuje: `SystemTextEmbedder()` vrací `nil`, když na zařízení nejsou jeho zdroje (`hasAvailableAssets`), a hledání pak zůstane fulltextové. `requestAssets` se nevolá, protože by stahovalo ze sítě. Varianta s modelem v Core ML se nezačala (nebyla potřeba, model systému v češtině rozlišuje související a nesouvisející text); `NLEmbedding` (statické větné vektory) čeština nemá.
+- **Kvalita (neověřeno do hloubky):** na krátkých českých větách řadí související text před nesouvisející, ale rozdíly mezi kosiny jsou malé (řádově 0,87 proti 0,78). Proto se výsledky spojují podle pořadí, ne podle skóre (viz hybridní řazení). Víc než ověření na malém vzorku (test se skutečným modelem v `IndexKitTests`) nebylo měřeno; nechtěné výsledky u dotazů bez shody zůstávají (hledání vždy vrátí nejbližší úseky).
+- **Úseky:** poznámka se rozdělí na úseky podle nadpisů; sekce delší než 700 znaků se řeže po odstavcích, pak po větách a slovech. Limit je 700 znaků a ne „cca 500 tokenů“, protože model čte nejvýš 256 tokenů a zbytek tiše zahodí (česky vychází asi 2,8 znaku na token). Frontmatter se do úseků nedává; značky Markdownu (odrážky, políčka úkolů, odkazy, zvýraznění, vložení `![[…]]`, komentáře `%%`) se před embeddingem odstraní. Embeduje se název poznámky, cesta nadpisů a text úseku.
+- **Úložiště:** tabulky `chunks` (úseky včetně textu) a `chunk_vectors` (jeden vektor na úsek) v indexu, viz [01](01-architektura.md). Vektor je BLOB: 4 B měřítka (Float32) a 1 B na složku (Int8, `round(hodnota / měřítko)`). Původně se počítalo s Float32; měřením vyšlo, že řádek 2 KB (512 × Float32) zabere víc než půl stránky SQLite (4 KB), takže každý vektor skončí na vlastní stránce a vektory zabírají dvojnásobek (32 000 úseků: 125 MiB místo 62 MiB). Int8 dává 516 B na řádek (7 na stránku), chyba kosinu je pod 0,01 a pořadí se nemění. Model vektorů je v `meta.embeddingModel` (`apple.nl-contextual.latin.<id modelu>.r<revize>`); když se liší od modelu zařízení, vektory se zahodí a spočítají znovu.
+- **Přírůstkově:** úseky vznikají spolu s poznámkou (při indexaci, levně), vektory počítá `IndexEnricher` na pozadí (`Task` s nízkou prioritou). Změní-li se poznámka, vektor zůstane u každého úseku, jehož text (hash názvu, nadpisu a textu) se nezměnil, takže úprava jednoho odstavce znamená jeden nový vektor. Zrušená práce se při dalším běhu doplní. Úsek, který model nezvládne, se přeskočí a neblokuje ostatní. Hledání funguje s tím, co je spočítané; poznámka bez vektorů se najde fulltextem.
+- **Hledání:** hrubou silou přes všechny vektory (`VaultIndex.semanticSearch`): kosinus dotazu a každého úseku (Accelerate `vDSP` na Apple, smyčka jinde), na poznámku se bere nejlepší úsek. Měření viz níže.
+- **Hybridní řazení:** `VaultIndex.hybridSearch` spojí seznamy fulltextu (FTS5), sémantického hledání a textu příloh pomocí Reciprocal Rank Fusion (`Σ 1 / (60 + pořadí)`). Poznámka, kterou najdou obě hledání, je výš. U každého výsledku je ukázka (fulltext má přednost před textem přílohy a ten před významem), u významu i řádek úseku, kam aplikace skočí. Režimy: `hybrid` (výchozí), `exact` (fulltext a příloh) a `semantic` (jen význam).
+- **Mac:** ⌘K hledá hybridně; v patičce je přepínač „Kombinovaně / Přesně / Podle významu“ (jen když je model k dispozici). Při práci na pozadí patička ukáže „Indexuji význam a přílohy…“. Nastavení › Vault: „Hledat podle významu a v obrázcích a PDF“ (výchozí zapnuto, platí hned; vypnutí smaže vektory a přečtený text příloh z indexu a z jeho souborů, zapnutí je spočítá znovu; vault otevřený s vypnutou funkcí odstraní, co po dřívějším běhu zbylo, a MCP server vypnutí sleduje a `semantic` odmítá).
+- **Pro agenta:** MCP nástroj `search_notes` má režim `semantic` (hybridní řazení, skrytá a vyloučená místa jako u fulltextu, včetně textu příloh z vyloučených složek; seznam je nejvýš 1 000 nejlepších poznámek, aby stránkování bylo stabilní). Hostitel bez modelu odmítne `semantic` srozumitelnou chybou („Semantic search is not available on this server: it has no embedding model. Use mode 'fulltext'.“), aby agent věděl, že hledá jinak, než chtěl.
+- **Headless:** `note62d` na Linuxu nemá NaturalLanguage ani Vision, `SystemServices.makeEmbedder()` vrací `nil`, `semantic` se odmítne chybou výše a fulltext funguje jako dosud. Varianta s ONNX Runtime (stejný model na všech platformách) je mimo tuto změnu. Vektory se mezi zařízeními nesynchronizují, každé si je spočítá samo; v indexu je ID modelu.
+- **Zamčené poznámky** (16) se do sémantického indexu nedostanou: `.md.n62lock` není poznámka, takže z něj nevznikají úseky. Když se poznámka zamkne, zmizí z indexu a její úseky a vektory odejdou s ní (`ON DELETE CASCADE`); `scrub()` pak vyčistí i soubory indexu.
+
+### Měření (F7-6)
+
+Mac s Apple Silicon, release, `Tools/gen-vault --count 10000 --seed 1`, `index-bench --semantic` (`swift run -c release --package-path Packages/IndexKit index-bench <vault> --semantic [sekundy]`):
+
+| | před (main) | po |
+| --- | --- | --- |
+| Indexace 10 000 poznámek od nuly | 7,6 s | 8,0 až 8,3 s (přibyly úseky) |
+| Změna jedné poznámky | 8,1 ms | 8,1 ms |
+| Velikost indexu bez vektorů | 38 MiB | 46 MiB (32 201 úseků s textem) |
+| Vektory pro všech 32 201 úseků | – | +14 MiB (index 60 MiB) |
+| Vektory v systémovém modelu | – | asi 50 úseků/s, celý vault asi 11 min na pozadí |
+| Sémantické hledání (hrubá síla, 32 201 vektorů) | – | asi 22 ms |
+| Hybridní hledání (fulltext + význam + přílohy) | – | 23 až 34 ms |
+
+Hrubá síla je pro osobní vault dost rychlá, rozšíření pro vektorové hledání nebylo potřeba. Celý vault se na pozadí zpracovává minuty, ale fulltext je k dispozici hned a hledání funguje i s rozpracovanými vektory.
 
 ## OCR obrázků a PDF
 
-- Text z obrázků (screenshoty, fotky tabulí a dokumentů) a ze skenovaných PDF se rozpozná frameworkem Vision a uloží do indexu (tabulka `attachment_text` + FTS5).
-- PDF: nejdřív textová vrstva přes PDFKit, OCR jen pro stránky bez textu.
-- Výsledek hledání ukáže přílohu se zvýrazněným nalezeným místem a poznámku, která ji vkládá.
-- Běží na pozadí, na iOS přednostně při nabíjení. Volitelně vypnout pro velké vaulty.
-- **Neověřeno:** podpora češtiny v rozpoznávání textu Vision (seznam jazyků se mezi verzemi systému mění). Ověřit na aktuálním systému.
+**Stav (F7-6, Mac):** hotové v `IndexKit` (`IndexEnricher`, `SystemAttachmentTextExtractor`), výsledky jsou v hledání ⌘K a v `search_notes` (`mode: semantic`).
+
+- Text z obrázků (screenshoty, fotky tabulí a dokumentů) a ze skenovaných PDF se rozpozná frameworkem Vision (`VNRecognizeTextRequest`, přesná úroveň, jazyk se pozná automaticky) a uloží do indexu (tabulka `attachment_text` + FTS5 `attachment_fts`).
+- PDF: nejdřív textová vrstva přes PDFKit; stránka bez textu se vykreslí (delší strana 2 000 px) a rozpozná se (nejvýš 50 takových stránek na PDF, nejvýš 120 s na soubor). Čte se jen to, co je v indexu jako `image` nebo `pdf`; obrázek se dekóduje jako miniatura (největší strana 4 096 px) a obrázky nad 200 Mpx se nečtou; před čtením souboru se do indexu zapíše značka `pending:<běh>:<pokus>`. Značku zrušeného úkolu (stejný běh procesu) zbytek fronty vrátí zpět, takže zavření vaultu během čtení dlouhého PDF ho nevyřadí; značka jiného běhu znamená, že proces při čtení zemřel: soubor dostane ještě jeden pokus a po druhém pádu se zapíše jako soubor bez textu, takže ho nečte donekonečna a neshodí aplikaci při každém otevření; soubory nad 64 MiB se přeskočí a zapíšou se jako soubory bez textu.
+- Soubor se čte jednou: řádek v `attachment_text` (i s prázdným textem) si pamatuje mtime a velikost, takže se znovu čte, až když se soubor změní. Když se příloha změní nebo zmizí, její text zmizí z indexu hned při indexaci, ne až po novém čtení.
+- `VaultIndex.searchAttachments` vrací přílohu se zvýrazněným místem a poznámkami, které ji používají (odkaz nebo vložení podle cesty). `hybridSearch` z toho dělá výsledky poznámek: poznámka s přílohou, v jejímž textu je hledané slovo, má ukázku z přílohy a v aplikaci řádek s názvem přílohy. Příloha, kterou nepoužívá žádná poznámka, se v seznamu poznámek neukáže (nemá se kam otevřít).
+- **Zamčené poznámky a přílohy:** čtou se jen přílohy, na které odkazuje aspoň jedna poznámka v indexu (`links`). Zamčená poznámka v indexu není, takže příloha, kterou používá jen ona, se nečte, a když poznámku někdo zamkne, text její přílohy zmizí ve stejné transakci, ve které indexer poznámku odebere (`IndexReport.attachmentTextRemoved`, nezávisle na tom, zda běží čtení příloh), a hned po ní proběhne `scrub()`, takže text neleží ani v souborech indexu. Příloha, kterou používá i jiná, odemčená poznámka, se čte dál. Přílohy se při zamčení poznámky zatím nešifrují (to je #195): příloha zamčené poznámky je zatím obyčejný soubor, a když ji žádná jiná poznámka nepoužívá, její text se z indexu nečte ani nehledá.
+- Běží na pozadí stejným úkolem jako vektory (nízká priorita), na iOS přednostně při nabíjení (zatím jen Mac). Volitelně vypnout: Nastavení › Vault (platí hned, viz výše).
+- **Čeština:** `VNRecognizeTextRequest.supportedRecognitionLanguages()` na testovacím Macu (macOS 27.2) obsahuje `cs-CZ`; seznam se mezi verzemi systému mění. Test rozpoznávání používá anglický text (spolehlivě čitelný vyrobený obrázek), češtinu na skutečných fotkách neověřoval.
+- První použití Vision na stroji může trvat desítky vteřin (systém připravuje model); další rozpoznání obrázku nebo stránky trvá desetiny sekundy. Testy skutečných modelů proto běží jen s `NOTE62_SYSTEM_TESTS=1` (a jeden po druhém), CI je přeskočí.
 - Rozpoznaný text se nepíše do souborů (vault zůstává čistý), jen do indexu.
 
 ## Hlasové poznámky

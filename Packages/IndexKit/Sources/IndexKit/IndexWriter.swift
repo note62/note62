@@ -112,6 +112,7 @@ enum IndexWriter {
         }
         state.affectedKeys.insert(nameKey)
         try db.run("INSERT INTO notes_fts(rowid, title, body) VALUES (?,?,?)", [rowID, note.title, note.body])
+        try replaceChunks(note.chunks, noteID: rowID, db: db)
 
         for (ordinal, alias) in note.aliases.enumerated() {
             let key = VaultPath.folded(alias)
@@ -368,6 +369,8 @@ enum IndexWriter {
     ) throws {
         let name = VaultPath.name(of: path)
         let key = Keys.fileName(of: path)
+        // The file changed: the text found in the old one is stale.
+        try removeAttachmentText(pathKey: Keys.path(path), db: db)
         try db.run(
             """
             INSERT OR REPLACE INTO attachments(path, path_key, path_fold, name, name_key, size, mtime, hash, kind)
@@ -382,6 +385,7 @@ enum IndexWriter {
         let sql = "SELECT name_key FROM attachments WHERE path_key = ?"
         guard let name = try String.fetchOne(db, sql: sql, arguments: [pathKey]) else { return }
         state.affectedKeys.insert(name)
+        try removeAttachmentText(pathKey: pathKey, db: db)
         try db.run("DELETE FROM attachments WHERE path_key = ?", [pathKey])
         state.report.attachmentsChanged += 1
     }

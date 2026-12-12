@@ -1,0 +1,345 @@
+import Foundation
+import GRDB
+
+/// How ``VaultIndex/hybridSearch(_:embedder:mode:limit:folder:prefixLast:)`` ranks (docs/17).
+public enum SearchMode: Sendable, Hashable {
+    /// The full text, the semantic search and the text of attachments, merged into one list.
+    case hybrid
+    /// The full text and the text of attachments ("Přesně").
+    case exact
+    /// The semantic search only ("Podle významu").
+    case semantic
+}
+
+/// Where a ranked hit came from.
+public struct HitSources: OptionSet, Sendable, Hashable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+
+    /// The words are in the title or the body.
+    public static let fulltext = HitSources(rawValue: 1)
+    /// A part of the note means something close to the query.
+    public static let semantic = HitSources(rawValue: 2)
+    /// The words are in the text of an attachment the note uses.
+    public static let attachment = HitSources(rawValue: 4)
+}
+
+/// A note found by ``VaultIndex/hybridSearch(_:embedder:mode:limit:folder:prefixLast:)``.
+public struct RankedHit: Sendable, Hashable {
+    public var note: IndexedNote
+    /// The text around the match. The words are highlighted when they were found in a text; a part of a note that
+    /// was found by its meaning has no highlights.
+    public var snippet: Snippet
+    /// Larger is better (the sum of `1 / (60 + position)` over the lists the note is in).
+    public var score: Double
+    /// The 0-based line the best matching part of the note starts on (only for a semantic match).
+    public var line: Int?
+    /// The attachment whose text matched, when the snippet is its text.
+    public var attachment: String?
+    public var sources: HitSources
+}
+
+/// The text of an attachment that matched, with the notes that use the attachment.
+public struct AttachmentHit: Sendable, Hashable {
+    public var attachment: IndexedAttachment
+    public var snippet: Snippet
+    /// Smaller is better (`bm25`).
+    public var rank: Double
+    /// Notes with a link or an embed of the attachment (by path).
+    public var notes: [IndexedNote]
+}
+
+/// A part of a note whose meaning is close to the query.
+public struct SemanticHit: Sendable, Hashable {
+    public var note: IndexedNote
+    /// The headings above the part.
+    public var heading: String?
+    /// The 0-based line the part starts on.
+    public var line: Int
+    /// The beginning of the text of the part.
+    public var text: String
+    /// The cosine of the query and the part, -1 to 1.
+    public var similarity: Float
+}
+
+extension VaultIndex {
+    static let embeddingModelKey = "embeddingModel"
+    /// The constant of Reciprocal Rank Fusion (Cormack et al.); 60 is the usual value.
+    static let fusionConstant = 60.0
+    static let previewCharacters = 240
+    /// How many matching attachments are looked at when some may be refused.
+    static let attachmentScanLimit = 2_000
+
+    /// What is embedded so far (the background job works through the chunks of the notes).
+    public func embeddingStatus() async throws -> EmbeddingStatus {
+        try await read { db in
+            let model = try String.fetchOne(
+                db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [Self.embeddingModelKey])
+            return EmbeddingStatus(
+                modelID: model,
+                chunks: try Int.fetchOne(db, sql: "SELECT count(*) FROM chunks") ?? 0,
+                embedded: try Int.fetchOne(db, sql: "SELECT count(*) FROM chunk_vectors") ?? 0)
+        }
+    }
+
+    /// Removes everything the background work made: the vectors (the chunks of the notes stay, they are part of
+    /// indexing), the model mark and the text of attachments. This is what switching the semantic search off does;
+    /// call ``scrub()`` after it so that the text does not stay in the files of the index.
+    public func clearEnrichment() async throws {
+        try await write { db in
+            try db.run("DELETE FROM chunk_vectors")
+            try db.run("DELETE FROM meta WHERE key = ?", [Self.embeddingModelKey])
+            try db.run("DELETE FROM attachment_fts")
+            try db.run("DELETE FROM attachment_text")
+        }
+    }
+
+    /// Whether the index has anything the background work made (vectors, the model mark, text of attachments).
+    public func hasEnrichment() async throws -> Bool {
+        try await read { db in
+            let sql = """
+                SELECT EXISTS (SELECT 1 FROM meta WHERE key = ?) OR EXISTS (SELECT 1 FROM chunk_vectors)
+                  OR EXISTS (SELECT 1 FROM attachment_text)
+                """
+            return try Bool.fetchOne(db, sql: sql, arguments: [Self.embeddingModelKey]) ?? false
+        }
+    }
+
+    // MARK: Semantic search
+
+    /// Parts of notes whose meaning is close to `query`, one hit per note (its best part), best first. Compares the
+    /// query with every stored vector (brute force). Works with the vectors there are: notes that are not embedded
+    /// yet are simply not found. Returns nothing when the stored vectors are of another model than `embedder`.
+    ///
+    /// - Throws: whatever `embedder` throws for the query.
+    public func semanticSearch(
+        _ query: String, embedder: any TextEmbedder, limit: Int = 50, folder: String? = nil
+    ) async throws -> [SemanticHit] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard limit > 0, !trimmed.isEmpty else { return [] }
+        let vector = VectorMath.normalized(try embedder.embed(trimmed))
+        let model = embedder.modelID
+        let region = Region(path: folder ?? "", subtree: true)
+        return try await read { db in
+            let stored = try String.fetchOne(
+                db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [Self.embeddingModelKey])
+            guard stored == model else { return [] }
+            let (condition, arguments) = region.sqlCondition(column: "n.path_key")
+            var scorer = VectorScorer(query: vector)
+            var best: [Int64: (score: Float, chunk: Int64)] = [:]
+            let cursor = try Row.fetchCursor(
+                db,
+                sql: """
+                    SELECT c.note_id, c.id, v.vector FROM chunk_vectors v
+                    JOIN chunks c ON c.id = v.chunk_id JOIN notes n ON n.id = c.note_id WHERE \(condition)
+                    """, arguments: arguments)
+            while let row = try cursor.next() {
+                let noteID: Int64 = row[0]
+                let chunkID: Int64 = row[1]
+                let score = row.dataNoCopy(atIndex: 2).map { data in
+                    data.withUnsafeBytes { scorer.score($0) }
+                }
+                guard let score else { continue }
+                if let current = best[noteID], current.score >= score { continue }
+                best[noteID] = (score, chunkID)
+            }
+            let top = best.sorted {
+                $0.value.score != $1.value.score ? $0.value.score > $1.value.score : $0.key < $1.key
+            }
+            .prefix(limit)
+            var hits: [SemanticHit] = []
+            for (_, entry) in top {
+                guard
+                    let row = try Row.fetchOne(
+                        db,
+                        sql: """
+                            SELECT \(noteColumns), c.heading, c.line, c.text FROM chunks c
+                            JOIN notes n ON n.id = c.note_id WHERE c.id = ?
+                            """, arguments: [entry.chunk])
+                else { continue }
+                let text: String = row["text"]
+                hits.append(
+                    SemanticHit(
+                        note: makeNote(row), heading: row["heading"], line: row["line"],
+                        text: String(text.prefix(Self.previewCharacters)), similarity: entry.score))
+            }
+            return hits
+        }
+    }
+
+    // MARK: Attachments
+
+    /// Full text search in the text of attachments (the text recognized in images and read from PDFs). A hit is an
+    /// attachment with the notes that use it; `folder` limits those notes, not the attachment.
+    ///
+    /// - Parameter allow: asked for the path of an attachment; one it refuses is skipped before `limit` counts, so
+    ///   hidden files do not take the places of the others.
+    public func searchAttachments(
+        _ query: String, limit: Int = 50, folder: String? = nil, prefixLast: Bool = true,
+        allow: (@Sendable (String) -> Bool)? = nil
+    ) async throws -> [AttachmentHit] {
+        guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0 else { return [] }
+        let region = Region(path: folder ?? "", subtree: true)
+        return try await read { db in
+            // Files that are refused, or that no note of the folder uses, are dropped while reading, so that the limit
+            // counts what stays; the scan is bounded.
+            let filtering = allow != nil || folder != nil
+            let cursor = try Row.fetchCursor(
+                db,
+                sql: """
+                    SELECT a.path, a.name, a.size, a.mtime, a.kind, bm25(attachment_fts) AS rank,
+                      snippet(attachment_fts, 0, char(2), char(3), '…', 16) AS snippet
+                    FROM attachment_fts JOIN attachment_text t ON t.id = attachment_fts.rowid
+                    JOIN attachments a ON a.path_key = t.path_key
+                    WHERE attachment_fts MATCH ? ORDER BY rank, a.path_key LIMIT ?
+                    """, arguments: [match, filtering ? Self.attachmentScanLimit : limit])
+            let (condition, arguments) = region.sqlCondition(column: "n.path_key")
+            var hits: [AttachmentHit] = []
+            while hits.count < limit, let row = try cursor.next() {
+                let path: String = row["path"]
+                if let allow, !allow(path) { continue }
+                var all: StatementArguments = [path]
+                all += arguments
+                let notes = try Row.fetchAll(
+                    db,
+                    sql: """
+                        SELECT DISTINCT \(noteColumns) FROM links l JOIN notes n ON n.id = l.from_note
+                        WHERE l.target_attachment = ? AND \(condition) ORDER BY n.path_key
+                        """, arguments: all
+                ).map(makeNote)
+                // An attachment that no note in the folder uses is not a result of a search in the folder.
+                if folder != nil && notes.isEmpty { continue }
+                hits.append(
+                    AttachmentHit(
+                        attachment: IndexedAttachment(
+                            path: path, name: row["name"], size: row["size"],
+                            modified: Date(timeIntervalSince1970: row["mtime"]), kind: row["kind"]),
+                        snippet: FTSQuery.snippet(row["snippet"] ?? ""), rank: row["rank"], notes: notes))
+            }
+            return hits
+        }
+    }
+
+    /// A number that changes when the background work adds vectors or text of attachments (to see whether a search
+    /// that is open has anything new to show).
+    public func enrichmentStamp() async throws -> Int {
+        try await read { db in
+            let sql = "SELECT (SELECT count(*) FROM chunk_vectors) + (SELECT count(*) FROM attachment_text)"
+            return try Int.fetchOne(db, sql: sql) ?? 0
+        }
+    }
+
+    // MARK: Hybrid
+
+    /// One list of notes for what a user typed: the full text, the meaning (when there is an `embedder` and
+    /// vectors) and the text of attachments, merged with Reciprocal Rank Fusion. Without vectors (not computed
+    /// yet, another model, no embedder) the result is the full text, so the search works while the embeddings are
+    /// still being made.
+    ///
+    /// - Parameters:
+    ///   - embedder: the model that made the vectors in the index; nil when the device has none.
+    ///   - limit: the number of notes returned; each list is read deeper than that, so the merge is not cut short.
+    ///   - allowNote: asked for the path of every note before the lists are merged; a note it refuses is dropped, so
+    ///     it does not even take a place in the ranking (hosts use it for folders hidden from agents).
+    ///   - allowAttachment: asked for the path of every attachment whose text matched; an attachment it refuses is
+    ///     dropped before the lists are merged, so neither its text nor the fact that it matched shows (hosts use it
+    ///     for folders that are hidden from agents). A semantic or an exact hit of an embedder that cannot embed the
+    ///     query (no letters in it) is simply empty.
+    /// - Throws: ``IndexError/unavailable(_:)`` for ``SearchMode/semantic`` without an embedder.
+    public func hybridSearch(
+        _ query: String, embedder: (any TextEmbedder)? = nil, mode: SearchMode = .hybrid, limit: Int = 50,
+        folder: String? = nil, prefixLast: Bool = true, allowNote: (@Sendable (String) -> Bool)? = nil,
+        allowAttachment: (@Sendable (String) -> Bool)? = nil
+    ) async throws -> [RankedHit] {
+        if mode == .semantic && embedder == nil {
+            throw IndexError.unavailable("semantic search needs an embedding model, and this device has none")
+        }
+        guard limit > 0 else { return [] }
+        let depth = max(limit, 50)
+        var fulltext: [SearchHit] = []
+        var attachments: [AttachmentHit] = []
+        var semantic: [SemanticHit] = []
+        if mode != .semantic {
+            fulltext = try await search(query, limit: depth, folder: folder, prefixLast: prefixLast)
+            attachments = try await searchAttachments(
+                query, limit: depth, folder: folder, prefixLast: prefixLast, allow: allowAttachment)
+        }
+        if mode != .exact, let embedder {
+            do {
+                semantic = try await semanticSearch(query, embedder: embedder, limit: depth, folder: folder)
+            } catch is EmbeddingError {
+                // A query the model cannot embed (arrows, emoji) has no meaning to search for; the words still
+                // count. Failures of the database and cancellation are not swallowed.
+            }
+        }
+        if let allowNote {
+            fulltext = fulltext.filter { allowNote($0.note.path) }
+            semantic = semantic.filter { allowNote($0.note.path) }
+            attachments = attachments.compactMap { hit in
+                var hit = hit
+                hit.notes = hit.notes.filter { allowNote($0.path) }
+                return hit.notes.isEmpty ? nil : hit
+            }
+        }
+
+        var merge = HitMerge()
+        for (position, hit) in fulltext.enumerated() {
+            merge.add(hit.note, position: position, sources: .fulltext, snippet: hit.snippet)
+        }
+        // A note that uses several matching attachments counts once, at the best of them.
+        var attachmentNotes = Set<UUID>()
+        for (position, hit) in attachments.enumerated() {
+            for note in hit.notes where attachmentNotes.insert(note.id).inserted {
+                merge.add(
+                    note, position: position, sources: .attachment, snippet: hit.snippet,
+                    attachment: hit.attachment.path)
+            }
+        }
+        for (position, hit) in semantic.enumerated() {
+            merge.add(
+                hit.note, position: position, sources: .semantic, snippet: Snippet(text: hit.text, highlights: []),
+                line: hit.line)
+        }
+        return Array(merge.ranked().prefix(limit))
+    }
+}
+
+/// Reciprocal Rank Fusion of lists of notes.
+private struct HitMerge {
+    private var hits: [UUID: RankedHit] = [:]
+    /// What the snippet of a hit comes from: the words of the text are the best thing to show, then the words of
+    /// an attachment, then the meaning.
+    private var snippetSource: [UUID: HitSources] = [:]
+
+    mutating func add(
+        _ note: IndexedNote, position: Int, sources: HitSources, snippet: Snippet, attachment: String? = nil,
+        line: Int? = nil
+    ) {
+        let score = 1 / (VaultIndex.fusionConstant + Double(position + 1))
+        guard var hit = hits[note.id] else {
+            hits[note.id] = RankedHit(
+                note: note, snippet: snippet, score: score, line: line, attachment: attachment, sources: sources)
+            snippetSource[note.id] = sources
+            return
+        }
+        hit.score += score
+        hit.line = hit.line ?? line
+        hit.sources.formUnion(sources)
+        if Self.priority(sources) > Self.priority(snippetSource[note.id] ?? .semantic) {
+            hit.snippet = snippet
+            hit.attachment = attachment
+            snippetSource[note.id] = sources
+        }
+        hits[note.id] = hit
+    }
+
+    private static func priority(_ sources: HitSources) -> Int {
+        sources.contains(.fulltext) ? 3 : sources.contains(.attachment) ? 2 : 1
+    }
+
+    func ranked() -> [RankedHit] {
+        hits.values.sorted {
+            $0.score != $1.score ? $0.score > $1.score : $0.note.path.lowercased() < $1.note.path.lowercased()
+        }
+    }
+}

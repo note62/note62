@@ -65,9 +65,16 @@ struct NoteToolsTests {
         #expect(await env.call("search_notes", ["query": "a", "limit": 1000]).isError)
         #expect(await env.call("search_notes", ["query": "a", "cursor": "garbage"]).isError)
         #expect(await env.call("search_notes", ["query": "a", "extra": true]).isError)
+        // This server has no embedding model: the mode is refused with a message that says why.
         let semantic = await env.call("search_notes", ["query": "a", "mode": "semantic"])
         #expect(semantic.isError)
-        #expect(semantic.text.contains("not available"))
+        #expect(semantic.text.contains("not available") && semantic.text.contains("no embedding model"))
+        let unknown = await env.call("search_notes", ["query": "a", "mode": "regex"])
+        #expect(unknown.isError)
+        #expect(unknown.text.contains("'fulltext' or 'semantic'"))
+        // 'fulltext' is the same as no mode.
+        let explicit = await env.call("search_notes", ["query": "uvod", "mode": "fulltext"])
+        #expect(explicit.paths == (await env.call("search_notes", ["query": "uvod"])).paths)
     }
 
     @Test func searchInAFolder() async throws {
