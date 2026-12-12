@@ -120,6 +120,27 @@ import VaultKit
         #expect(hits.map(\.similarity) == hits.map(\.similarity).sorted(by: >))
     }
 
+    @Test func refusedNotesDoNotUseUpTheDepthOfTheLists() async throws {
+        // Sixty notes about bicycles in a refused folder rank above the one in the allowed folder.
+        for number in 0..<60 {
+            try env.write("Skryte/K\(number).md", "# Kolo \(number)\n\nServis kola, oprava kola, brzdy kola.\n")
+        }
+        try env.write("Videt/Kolo.md", "# Kolo\n\nServis kola.\n")
+        try await indexer.sync()
+        try await enricher(embedder).run()
+        let allow: @Sendable (String) -> Bool = { !$0.hasPrefix("Skryte/") }
+        let semantic = try await index.semanticSearch("servis kola", embedder: embedder, limit: 1, allow: allow)
+        #expect(semantic.map(\.note.path).allSatisfy { !$0.hasPrefix("Skryte/") })
+        #expect(semantic.count == 1)
+        let hybrid = try await index.hybridSearch(
+            "servis kola", embedder: embedder, mode: .semantic, limit: 1, allowNote: allow)
+        #expect(hybrid.count == 1)
+        #expect(hybrid.allSatisfy { !$0.note.path.hasPrefix("Skryte/") })
+        let exact = try await index.hybridSearch("servis kola", embedder: nil, mode: .exact, limit: 1, allowNote: allow)
+        #expect(exact.count == 1)
+        #expect(exact.allSatisfy { !$0.note.path.hasPrefix("Skryte/") })
+    }
+
     @Test func theFolderLimitsTheSemanticSearch() async throws {
         try await enricher(embedder).run()
         let hits = try await index.semanticSearch(
