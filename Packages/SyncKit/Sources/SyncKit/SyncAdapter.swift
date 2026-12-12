@@ -49,19 +49,27 @@ public struct RemoteFileInfo: Sendable, Equatable {
 public struct RemoteListing: Sendable, Equatable {
     /// Files that exist (a complete listing) or were created or changed since the token (an incremental one).
     public var entries: [RemoteFileInfo]
-    /// Paths deleted since the token. Always empty in a complete listing (absence means deletion there).
+    /// Paths deleted since the token. Always empty in a complete listing (absence means deletion there). A path
+    /// stands for itself and for everything below it (a deleted folder).
     public var deleted: [String]
     /// Token for the next call, if the adapter supports tokens.
     public var token: String?
     /// True when `entries` is the whole remote tree. An adapter may answer a request with a token by a complete
     /// listing (token expired, first run).
     public var isComplete: Bool
+    /// Folders of an incremental listing whose files are all in `entries`: a file known below such a folder that is
+    /// not in `entries` is gone.
+    public var completeFolders: [String]
 
-    public init(entries: [RemoteFileInfo], deleted: [String] = [], token: String? = nil, isComplete: Bool = true) {
+    public init(
+        entries: [RemoteFileInfo], deleted: [String] = [], token: String? = nil, isComplete: Bool = true,
+        completeFolders: [String] = []
+    ) {
         self.entries = entries
         self.deleted = deleted
         self.token = token
         self.isComplete = isComplete
+        self.completeFolders = completeFolders
     }
 }
 

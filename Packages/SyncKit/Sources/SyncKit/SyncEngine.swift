@@ -184,17 +184,36 @@ public actor SyncEngine {
             if !options.filter.isSyncable(normalized) { remoteScopeNarrowed = true }
             view.deleted.insert(normalized)
         }
+        if !listing.isComplete { expandDeletions(in: &view, completeFolders: listing.completeFolders) }
         remoteView = view
         return listing
     }
 
+    /// An incremental listing names a deleted folder by its path and a folder it listed in full by its path: what
+    /// the base knows below them and the listing does not show is deleted too.
+    private func expandDeletions(in view: inout RemoteView, completeFolders: [String]) {
+        let folders = completeFolders.map { VaultPath.normalized($0) + "/" }
+        for path in state.entries.keys where view.entries[path] == nil && !view.deleted.contains(path) {
+            var ancestor = VaultPathHelper.parent(of: path)
+            var gone = false
+            while !ancestor.isEmpty && !gone {
+                gone = view.deleted.contains(ancestor)
+                ancestor = VaultPathHelper.parent(of: ancestor)
+            }
+            if gone || folders.contains(where: { path.hasPrefix($0) }) { view.deleted.insert(path) }
+        }
+    }
+
     /// A complete listing that lacks most of the known files is more likely a broken server than a mass deletion.
     private func guardAgainstBrokenListing() throws {
-        guard remoteView.isComplete, !options.allowMassRemoteDeletion else { return }
+        guard !options.allowMassRemoteDeletion else { return }
         // Only what this run synchronizes: not the files the filter now excludes, not the oversized ones.
         let tracked = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
         let known = tracked.count
-        let missing = tracked.filter { remoteView.entries[$0] == nil }.count
+        // An incremental listing says what is deleted; for a complete one everything it does not show is missing.
+        let missing = tracked.filter {
+            remoteView.entries[$0] == nil && (remoteView.isComplete || remoteView.deleted.contains($0))
+        }.count
         if missing >= 10 && missing * 2 >= known {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
         }

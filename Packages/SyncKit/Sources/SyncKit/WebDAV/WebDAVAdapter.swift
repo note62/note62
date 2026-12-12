@@ -21,6 +21,13 @@ public actor WebDAVAdapter: SyncAdapter {
     private let sleep: @Sendable (TimeInterval) async -> Void
     private let excludedFolderNames: Set<String>
     private var issues: [String] = []
+    private struct FolderSnapshot {
+        var etag: String
+        var files: [RemoteFileInfo]
+    }
+    /// What the last listing found in every folder, by the folder's ETag (``reusableSnapshot(of:etag:)``).
+    private var folderSnapshots: [String: FolderSnapshot] = [:]
+    private var listingsSinceFullWalk = 0
 
     /// - Parameters:
     ///   - baseURL: the vault folder on the server (for example `https://host/remote.php/dav/files/me/Vault/`).
@@ -53,13 +60,62 @@ public actor WebDAVAdapter: SyncAdapter {
 
     public func list(since token: String?) async throws -> RemoteListing {
         issues = []
+        guard capabilities.contains(.changeToken) else {
+            return RemoteListing(entries: try await fullListing().files, isComplete: true)
+        }
+        if let token, let incremental = try await listChanges(since: token) { return incremental }
+        // No cursor, one the server refuses (another run of the server, a log that was cut) or changes the server
+        // cannot list: everything is listed. The cursor is taken before, so a change made during the listing is
+        // reported again by the next one (it is never missed).
+        let cursor = try await fetchChanges(since: nil)?.cursor
+        let listing = try await fullListing()
+        return RemoteListing(entries: listing.files, token: cursor, isComplete: true)
+    }
+
+    /// The cursor of the server now (`note62d` with the `changes` feature), `nil` for any other server or when it
+    /// does not answer with one. The WebSocket client uses it to ask whether anything changed while it was cut off.
+    public func currentCursor() async throws -> String? {
+        guard capabilities.contains(.changeToken) else { return nil }
+        return try await fetchChanges(since: nil)?.cursor
+    }
+
+    /// Where the WebSocket of the notifications is and how to log in to it (`note62d` with the `notify` feature),
+    /// `nil` for any other server. The headers hold the credential and the gateway headers of the account: they are
+    /// secrets, never to be logged.
+    public func notificationEndpoint() async throws -> NotificationEndpoint? {
+        guard profile.note62d?.supports("notify") == true else { return nil }
+        var components = URLComponents(
+            url: session.url(DAVExtension.folder + "/" + DAVExtension.notify), resolvingAgainstBaseURL: false)
+        switch components?.scheme?.lowercased() {
+        case "https": components?.scheme = "wss"
+        case "http": components?.scheme = "ws"
+        default: return nil
+        }
+        guard let url = components?.url else { return nil }
+        return NotificationEndpoint(url: url, headers: try await session.allHeaders())
+    }
+
+    // MARK: Listing
+
+    private struct Walk {
         var files: [RemoteFileInfo] = []
         var seen: Set<String> = []
-        var queue = [""]
+        /// The ETag of every folder met (or skipped) on the way, by path.
+        var folderETags: [String: String] = [:]
+        /// Folders whose files were taken from the earlier listing.
+        var reused: [String] = []
+    }
+
+    /// The files of a folder and all below it, folder by folder (`start` is "" for the whole vault). `nil` when
+    /// the folder is gone. With `skipUnchanged`, a subfolder whose ETag is the one of the earlier listing is not
+    /// listed again (``reusableSnapshot(of:etag:)``).
+    private func walk(from start: String, skipUnchanged: Bool) async throws -> Walk? {
+        var result = Walk()
+        var queue = [start]
         while !queue.isEmpty {
             let folder = queue.removeFirst()
             guard let resources = try await session.propfind(folder, depth: "1", collection: true) else {
-                if folder.isEmpty { throw SyncAdapterError.notFound("root folder") }
+                if folder == start { return nil }
                 continue  // removed while listing
             }
             // A listing in which not one address lies below the base URL is not an empty vault: the server (or a proxy
@@ -75,7 +131,14 @@ public actor WebDAVAdapter: SyncAdapter {
                 let path = names.normalized
                 let name = path.split(separator: "/").last.map(String.init) ?? path
                 if resource.isCollection {
-                    if !excludedFolderNames.contains(name) { queue.append(path) }
+                    guard !excludedFolderNames.contains(name) else { continue }
+                    if let etag = resource.etag { result.folderETags[path] = etag }
+                    if skipUnchanged, let etag = resource.etag, let snapshot = reusableSnapshot(of: path, etag: etag) {
+                        for file in snapshot where result.seen.insert(file.path).inserted { result.files.append(file) }
+                        result.reused.append(path)
+                    } else {
+                        queue.append(path)
+                    }
                     continue
                 }
                 // A name the server stores in another normalization (NFD) cannot be addressed by its NFC form
@@ -85,14 +148,152 @@ public actor WebDAVAdapter: SyncAdapter {
                     issues.append("name not in NFC on the server: \(names.raw)")
                     continue
                 }
-                guard seen.insert(path).inserted else {
+                guard result.seen.insert(path).inserted else {
                     issues.append("duplicate name: \(path)")
                     continue
                 }
-                files.append(info(for: resource, path: path))
+                result.files.append(info(for: resource, path: path))
             }
         }
-        return RemoteListing(entries: files.sorted { $0.path < $1.path }, isComplete: true)
+        return result
+    }
+
+    /// The whole vault. Skips the subfolders that did not change when the server proved that its folder ETags
+    /// follow every change below them (``WebDAVServerProfile/folderETagsDeep``); every ``fullListingEvery``th listing
+    /// looks at everything anyway.
+    private func fullListing() async throws -> (files: [RemoteFileInfo], walk: Walk) {
+        let skip = profile.folderETagsDeep && listingsSinceFullWalk < Self.fullListingEvery
+        guard let walk = try await walk(from: "", skipUnchanged: skip) else {
+            throw SyncAdapterError.notFound("root folder")
+        }
+        listingsSinceFullWalk = skip ? listingsSinceFullWalk + 1 : 0
+        rememberFolders(of: walk)
+        return (walk.files.sorted { $0.path < $1.path }, walk)
+    }
+
+    /// Files of the folder as of the earlier listing, when its ETag is still the same. Not when any of them was
+    /// written so recently that its own version could not be trusted yet (``RemoteFileInfo/isRacy``): a server
+    /// with ETags made of coarse time may give the folder the same ETag for a second change.
+    private func reusableSnapshot(of path: String, etag: String) -> [RemoteFileInfo]? {
+        guard let snapshot = folderSnapshots[path], snapshot.etag == etag, !snapshot.files.contains(where: \.isRacy)
+        else { return nil }
+        return snapshot.files
+    }
+
+    private func rememberFolders(of walk: Walk) {
+        // A listing with problems (names that collide) is never reused: what is not listed has to be seen again.
+        guard issues.isEmpty, profile.folderETagsDeep else {
+            folderSnapshots = [:]
+            return
+        }
+        var etags = walk.folderETags
+        // What lies inside a skipped folder is not in `folderETags`: it is as it was.
+        for top in walk.reused {
+            for (path, snapshot) in folderSnapshots where path.hasPrefix(top + "/") { etags[path] = snapshot.etag }
+        }
+        var files: [String: [RemoteFileInfo]] = [:]
+        for file in walk.files {
+            var folder = VaultPathHelper.parent(of: file.path)
+            while !folder.isEmpty {
+                files[folder, default: []].append(file)
+                folder = VaultPathHelper.parent(of: folder)
+            }
+        }
+        var snapshots: [String: FolderSnapshot] = [:]
+        for (path, etag) in etags { snapshots[path] = FolderSnapshot(etag: etag, files: files[path] ?? []) }
+        folderSnapshots = snapshots
+    }
+
+    // MARK: Changes since a cursor (`note62d`)
+
+    private struct ChangesAnswer {
+        var cursor: String
+        var paths: [String]
+        var reset: Bool
+    }
+
+    /// `GET <vault>/.note62d/changes?since=<cursor>`. `nil` when the server does not give a usable answer (it does not
+    /// know the address, refuses the cursor, sends something else): the caller lists everything. A network or
+    /// server failure and a refused login are thrown, as for any other request.
+    private func fetchChanges(since cursor: String?) async throws -> ChangesAnswer? {
+        let query = cursor.map { "since=" + WebDAVSession.encodeQueryValue($0) }
+        let response = try await session.send("GET", DAVExtension.folder + "/" + DAVExtension.changes, query: query)
+        switch response.status {
+        case 200: break
+        case 500...: throw SyncAdapterError.server("changes: HTTP \(response.status)")
+        default: return nil
+        }
+        guard let object = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any],
+            let cursor = object["cursor"] as? String, !cursor.isEmpty
+        else { return nil }
+        let paths = (object["paths"] as? [String]) ?? []
+        return ChangesAnswer(cursor: cursor, paths: paths, reset: (object["reset"] as? Bool) ?? false)
+    }
+
+    /// More changed paths than this are cheaper to find out by listing the whole vault.
+    static let maximumChangedPaths = 100
+    /// Every this many listings that skip unchanged folders, one looks at all of them.
+    static let fullListingEvery = 10
+
+    /// The files that changed since `token`, looked at one by one. `nil` means "list everything instead": the server
+    /// asks for it (`reset`), does not know the cursor, or the answer cannot be trusted.
+    private func listChanges(since token: String) async throws -> RemoteListing? {
+        guard let answer = try await fetchChanges(since: token), !answer.reset,
+            answer.paths.count <= Self.maximumChangedPaths
+        else { return nil }
+        var entries: [String: RemoteFileInfo] = [:]
+        var deleted: [String] = []
+        var folders: [String] = []
+        var seenPaths: Set<String> = []
+        for raw in answer.paths {
+            // A path that is not a plain relative path says the answer is not what we expect.
+            guard let path = Self.normalizedChangePath(raw) else { return nil }
+            guard seenPaths.insert(path).inserted else { continue }
+            if path.split(separator: "/").contains(where: { excludedFolderNames.contains(String($0)) }) { continue }
+            // Listing skips a name in another normalization (NFD), because it cannot be addressed by its NFC form;
+            // here the same, and it must not be taken for a deletion.
+            guard raw.unicodeScalars.elementsEqual(path.unicodeScalars) else {
+                issues.append("name not in NFC on the server: \(raw)")
+                continue
+            }
+            if let resource = try await session.propfind(path, depth: "0", collection: false)?.first {
+                if resource.isCollection {
+                    folders.append(path)
+                } else {
+                    entries[path] = info(for: resource, path: path)
+                }
+                continue
+            }
+            // Gone as a file. Apache answers a folder asked for without "/" with a redirect, which is "not found"
+            // above: ask for it as a folder before it is taken for deleted.
+            if try await session.propfind(path, depth: "0", collection: true)?.first?.isCollection == true {
+                folders.append(path)
+            } else {
+                deleted.append(path)
+            }
+        }
+        var complete: [String] = []
+        for folder in folders {
+            // Everything below a folder that changed (it was moved, or the server lost track of what happened).
+            guard let walk = try await walk(from: folder, skipUnchanged: false) else {
+                deleted.append(folder)
+                continue
+            }
+            for file in walk.files { entries[file.path] = file }
+            complete.append(folder)
+        }
+        return RemoteListing(
+            entries: entries.values.sorted { $0.path < $1.path }, deleted: deleted, token: answer.cursor,
+            isComplete: false, completeFolders: complete)
+    }
+
+    private static func normalizedChangePath(_ raw: String) -> String? {
+        let path = raw.precomposedStringWithCanonicalMapping
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.hasSuffix("/"),
+            !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }), !path.contains("\0")
+        else { return nil }
+        return path
     }
 
     public func stat(_ path: String) async throws -> RemoteFileInfo? {

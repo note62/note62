@@ -12,6 +12,10 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         var honorsConditions = true
         var putReturnsETag = true
         var folderETags = false
+        /// The ETag of a folder follows only what lies directly in it (not what is in its subfolders).
+        var shallowFolderETags = false
+        /// Behaves like `note62d` with the `changes` feature: the headers of `OPTIONS` and the list of changes.
+        var changesFeed = false
         var allowsInfinity = false
         /// Required `Authorization` header value; other requests get 401.
         var requiredAuthorization: String?
@@ -33,6 +37,11 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
     private var files: [String: File] = [:]
     private var folders: Set<String> = [""]
     private var counter = 0
+    /// Grows with every change in a folder (and, unless the ETags are shallow, in the folders above it).
+    private var revisions: [String: Int] = [:]
+    private var epoch = UUID().uuidString
+    private var changeLog: [String] = []
+    private(set) var changesRequests = 0
     private var clockSeconds = 1_800_000_000
     private let basePath: String
     var quirks: Quirks
@@ -56,6 +65,49 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
     func advanceClock(_ seconds: Int) {
         lock.lock()
         clockSeconds += seconds
+        lock.unlock()
+    }
+
+    /// The server restarted: its log of changes is gone and every cursor it gave out is from another run.
+    func restartChangeLog() {
+        lock.lock()
+        epoch = UUID().uuidString
+        changeLog = []
+        lock.unlock()
+    }
+
+    /// Changes that are not told to the log, like a file written into the folder behind the back of the server.
+    func putSilently(_ path: String, _ data: Data) {
+        lock.lock()
+        counter += 1
+        files[path] = File(data: data, etag: counter, modified: now)
+        touch(path)
+        lock.unlock()
+    }
+
+    /// A file appears but no folder ETag moves (a server that does not keep its promise).
+    func putSilentlyKeepingFolderETags(_ path: String, _ data: Data) {
+        lock.lock()
+        counter += 1
+        files[path] = File(data: data, etag: counter, modified: now)
+        lock.unlock()
+    }
+
+    /// Tells the log of changes about a path (a folder, for example) without changing anything.
+    func logChange(_ path: String) {
+        lock.lock()
+        changeLog.append(path)
+        lock.unlock()
+    }
+
+    func depthOneRequests() -> Int {
+        recordedRequests().filter { $0.method == "PROPFIND" && $0.headers["Depth"] == "1" }.count
+    }
+
+    func removeSilently(_ path: String) {
+        lock.lock()
+        files[path] = nil
+        touch(path)
         lock.unlock()
     }
 
@@ -98,9 +150,14 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         switch request.method {
         case "OPTIONS":
             var headers = ["dav": "1, 2"]
+            if quirks.changesFeed {
+                headers["x-note62-server"] = "note62d/test"
+                headers["x-note62-features"] = "changes, notify"
+            }
             for (name, value) in quirks.extraOptionsHeaders { headers[name.lowercased()] = value }
             return WebDAVResponse(status: 200, headers: headers)
         case "PROPFIND": return propfind(key, request)
+        case "GET" where quirks.changesFeed && key == ".note62d/changes": return changes(request)
         case "GET":
             guard let file = files[key] else { return WebDAVResponse(status: 404) }
             var headers = etagHeader(file)
@@ -112,6 +169,7 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
             if folders.contains(key) || files[key] != nil { return WebDAVResponse(status: 405) }
             guard folders.contains(parent(key)) else { return WebDAVResponse(status: 409) }
             folders.insert(key)
+            record(key)
             return WebDAVResponse(status: 201)
         case "MOVE": return move(key, request)
         default: return WebDAVResponse(status: 405)
@@ -132,6 +190,7 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         counter += 1
         let file = File(data: request.body ?? Data(), etag: counter, modified: now)
         files[key] = file
+        record(key)
         var headers: [String: String] = [:]
         if quirks.putReturnsETag { headers = etagHeader(file) }
         return WebDAVResponse(status: existing == nil ? 201 : 204, headers: headers)
@@ -143,9 +202,11 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
                 return WebDAVResponse(status: 412)
             }
             files[key] = nil
+            record(key)
             return WebDAVResponse(status: 204)
         }
         if folders.contains(key), !key.isEmpty {
+            record(key)
             files = files.filter { !$0.key.hasPrefix(key + "/") }
             folders = folders.filter { $0 != key && !$0.hasPrefix(key + "/") }
             return WebDAVResponse(status: 204)
@@ -164,6 +225,8 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         }
         files[key] = nil
         files[destination] = file  // MOVE keeps the ETag (ADR 0003)
+        record(key)
+        record(destination)
         return WebDAVResponse(status: 201)
     }
 
@@ -205,6 +268,43 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         return WebDAVResponse(status: 207, headers: ["content-type": "application/xml"], body: Data(xml.utf8))
     }
 
+    // MARK: Changes
+
+    /// A change at `path`: the folders above it get a new revision and the log of changes a line.
+    private func record(_ path: String) {
+        touch(path)
+        changeLog.append(path)
+    }
+
+    private func touch(_ path: String) {
+        var folder = parent(path)
+        revisions[folder, default: 0] += 1
+        guard !quirks.shallowFolderETags else { return }
+        while !folder.isEmpty {
+            folder = parent(folder)
+            revisions[folder, default: 0] += 1
+        }
+    }
+
+    private func changes(_ request: WebDAVRequest) -> WebDAVResponse {
+        changesRequests += 1
+        let since = request.url.query?.split(separator: "&").compactMap { pair -> String? in
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            return parts.count == 2 && parts[0] == "since" ? String(parts[1]).removingPercentEncoding : nil
+        }.first
+        var reset = true
+        var paths: [String] = []
+        if let since, let colon = since.firstIndex(of: ":"), since[..<colon] == epoch,
+            let number = Int(since[since.index(after: colon)...]), number <= changeLog.count
+        {
+            reset = false
+            paths = Array(changeLog[number...])
+        }
+        let object: [String: Any] = ["cursor": "\(epoch):\(changeLog.count)", "paths": paths, "reset": reset]
+        let body = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+        return WebDAVResponse(status: 200, headers: ["content-type": "application/json"], body: body)
+    }
+
     // MARK: Helpers
 
     /// Percent-encoding that keeps the spelling (no NFC), like a server that stores names as it got them.
@@ -235,7 +335,7 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
     }
 
     private func folderToken(_ path: String) -> Int {
-        files.filter { path.isEmpty || $0.key.hasPrefix(path + "/") }.map(\.value.etag).max() ?? 0
+        revisions[path] ?? 0
     }
 
     private func httpDate(_ seconds: Int) -> String {

@@ -1,8 +1,8 @@
 import Foundation
 
 /// What `note62d` announces in the answer to `OPTIONS` (see `docs/13-headless.md`): the header
-/// `X-Note62-Server: note62d/<version>` and `X-Note62-Features: changes, notify` (comma separated). Only detected
-/// here; the extensions are used by a later step.
+/// `X-Note62-Server: note62d/<version>` and `X-Note62-Features: changes, notify` (comma separated). `changes` makes
+/// the adapter list what changed since a cursor, `notify` lets the app open the WebSocket of the notifications.
 public struct Note62dInfo: Codable, Sendable, Equatable {
     public var version: String
     public var features: [String]
@@ -11,6 +11,8 @@ public struct Note62dInfo: Codable, Sendable, Equatable {
         self.version = version
         self.features = features
     }
+
+    public func supports(_ feature: String) -> Bool { features.contains(feature) }
 
     static func parse(headers: [String: String]) -> Note62dInfo? {
         guard let server = headers["x-note62-server"], server.lowercased().hasPrefix("note62d") else { return nil }
@@ -34,9 +36,14 @@ public struct WebDAVServerProfile: Codable, Sendable, Equatable {
     /// seconds: Apache on some file systems, Nextcloud): a version cannot be trusted for a file written within the
     /// last seconds, so the engine checks the content of such files (`RemoteFileInfo.isRacy`).
     public var unreliableETags = false
-    /// Folders have an ETag that changes when something inside changes (informational: the adapter lists folder
-    /// by folder and does not yet skip unchanged ones).
+    /// Folders have an ETag that changes when something directly inside changes (informational; the adapter skips
+    /// folders only by ``folderETagsDeep``).
     public var folderETags = false
+    /// The ETag of a folder is stable while nothing changes and changes when anything below it is created, rewritten
+    /// or deleted, at any depth, and so does the ETag of every folder on the way. Only then may the adapter skip a
+    /// subfolder whose ETag it has seen before (``SyncCapabilities/folderVersions``). Measured by the probe, never
+    /// guessed from the name of the server.
+    public var folderETagsDeep = false
     /// `PROPFIND` with `Depth: infinity` works (informational, the adapter never uses it).
     public var depthInfinity = false
     /// Contents of the `DAV` header of `OPTIONS`.
@@ -44,6 +51,26 @@ public struct WebDAVServerProfile: Codable, Sendable, Equatable {
     public var note62d: Note62dInfo?
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case usableETags, conditionalMatch, conditionalCreate, unreliableETags, folderETags, folderETagsDeep
+        case depthInfinity, davHeader, note62d
+    }
+
+    // A profile saved by an older version has no `folderETagsDeep`: it reads as "not proven", never as an error that
+    // would make the whole account unreadable.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        usableETags = try container.decode(Bool.self, forKey: .usableETags)
+        conditionalMatch = try container.decode(Bool.self, forKey: .conditionalMatch)
+        conditionalCreate = try container.decode(Bool.self, forKey: .conditionalCreate)
+        unreliableETags = try container.decode(Bool.self, forKey: .unreliableETags)
+        folderETags = try container.decode(Bool.self, forKey: .folderETags)
+        folderETagsDeep = try container.decodeIfPresent(Bool.self, forKey: .folderETagsDeep) ?? false
+        depthInfinity = try container.decode(Bool.self, forKey: .depthInfinity)
+        davHeader = try container.decode(String.self, forKey: .davHeader)
+        note62d = try container.decodeIfPresent(Note62dInfo.self, forKey: .note62d)
+    }
 
     /// Full protection against concurrent writes: both conditions work and versions are ETags.
     public var protectsConcurrentWrites: Bool { usableETags && conditionalMatch && conditionalCreate }
@@ -63,14 +90,15 @@ public struct WebDAVServerProfile: Codable, Sendable, Equatable {
     var capabilities: SyncCapabilities {
         var result: SyncCapabilities = [.serverSideMove]
         if conditionalMatch && conditionalCreate && usableETags { result.insert(.conditionalWrite) }
-        if folderETags { result.insert(.folderVersions) }
+        if folderETagsDeep { result.insert(.folderVersions) }
+        if note62d?.supports("changes") == true { result.insert(.changeToken) }
         return result
     }
 }
 
 extension WebDAVAdapter {
     /// Tries the server in a temporary folder inside the root folder (which has to exist) and removes it again.
-    /// Needs about 12 requests and a pause of a little over a second (so that a server with ETags that only change
+    /// Needs about 30 requests and a pause of a little over a second (so that a server with ETags that only change
     /// per second, like Nextcloud, is measured right).
     public static func probe(
         baseURL: URL, credentials: any WebDAVCredentialProvider, transport: any WebDAVTransport = URLSessionTransport(),
@@ -126,12 +154,39 @@ extension WebDAVAdapter {
             if let previous, let current, previous == current { profile.unreliableETags = true }
             previous = current
         }
+        // A file two folders down, for the check of the folder ETags below: it is set up before the pause, so that
+        // the changes made after it are a second away from it.
+        let subfolder = folder + "/sub"
+        let deepFile = subfolder + "/deep.txt"
+        try await session.ensureFolder(subfolder)
+        func putDeep(_ text: String) async throws -> Bool {
+            succeeded(try await session.send("PUT", deepFile, body: Data(text.utf8)))
+        }
+        guard try await putDeep("1") else { throw SyncAdapterError.server("probe: PUT to a subfolder failed") }
+        func folderTags() async throws -> (top: String?, sub: String?) {
+            (try await etag(folder, collection: true), try await etag(subfolder, collection: true))
+        }
+        let settled = try await folderTags()
+        let again = try await folderTags()
+        let stable = settled.top != nil && settled.sub != nil && again == settled
+
         await sleep(1.1)
         guard succeeded(try await put("h")) else { throw SyncAdapterError.server("probe: later PUT failed") }
         let second = try await etag(file, collection: false)
         profile.usableETags = first != nil && second != nil && first != second
         let folderAfter = try await etag(folder, collection: true)
         profile.folderETags = folderBefore != nil && folderAfter != nil && folderBefore != folderAfter
+        if stable {
+            profile.folderETagsDeep = try await foldersFollowChanges(folderTags) { change in
+                switch change {
+                case .rewrite: return try await putDeep("22")
+                case .create:
+                    return succeeded(try await session.send("PUT", subfolder + "/new.txt", body: Data("n".utf8)))
+                case .delete:
+                    return succeeded(try await session.send("DELETE", subfolder + "/new.txt"))
+                }
+            }
+        }
 
         // `If-Match` with a version nobody has: a server that honors conditions answers 412 and keeps the file.
         let wrong = try await put("c", ["If-Match": "\"note62-probe-no-such-version\""])
@@ -142,5 +197,21 @@ extension WebDAVAdapter {
         let infinity = try await session.send(
             "PROPFIND", folder, collection: true, headers: ["Depth": "infinity"], body: WebDAVSession.propfindBody)
         profile.depthInfinity = infinity.status == 207
+    }
+
+    private enum DeepChange: CaseIterable { case rewrite, create, delete }
+
+    /// Does the ETag of every folder on the way change when a file below it is rewritten, created and deleted?
+    private static func foldersFollowChanges(
+        _ tags: () async throws -> (top: String?, sub: String?),
+        _ apply: (DeepChange) async throws -> Bool
+    ) async throws -> Bool {
+        for change in DeepChange.allCases {
+            let before = try await tags()
+            guard try await apply(change) else { return false }
+            let after = try await tags()
+            guard let top = after.top, let sub = after.sub, top != before.top, sub != before.sub else { return false }
+        }
+        return true
     }
 }
