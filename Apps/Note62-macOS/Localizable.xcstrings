@@ -14073,50 +14073,34 @@
         }
       }
     },
-    "Medium": {
+    "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Střední"
+            "value": "Tento agent může měnit poznámky i vlastními nástroji. Note62 takové změny zobrazí a můžeš si je projít."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Medium"
+            "value": "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them."
           }
         }
       }
     },
-    "Effort": {
+    "High": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Úsilí"
+            "value": "Vysoké"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Effort"
-          }
-        }
-      }
-    },
-    "Model and effort %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model a úsilí %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model and effort %@"
+            "value": "High"
           }
         }
       }
@@ -14137,18 +14121,50 @@
         }
       }
     },
-    "Med": {
+    "Low": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stř."
+            "value": "Nízké"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Med"
+            "value": "Low"
+          }
+        }
+      }
+    },
+    "Extra High": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velmi vysoké"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra High"
+          }
+        }
+      }
+    },
+    "Model and effort %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model a úsilí %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model and effort %@"
           }
         }
       }
@@ -14185,50 +14201,50 @@
         }
       }
     },
-    "Extra High": {
+    "Medium": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Velmi vysoké"
+            "value": "Střední"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Extra High"
+            "value": "Medium"
           }
         }
       }
     },
-    "High": {
+    "Effort": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vysoké"
+            "value": "Úsilí"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "High"
+            "value": "Effort"
           }
         }
       }
     },
-    "Low": {
+    "Med": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nízké"
+            "value": "Stř."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Low"
+            "value": "Med"
           }
         }
       }
