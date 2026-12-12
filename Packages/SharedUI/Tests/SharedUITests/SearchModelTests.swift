@@ -207,7 +207,8 @@ import VaultKit
         #expect(try await index.searchAttachments("tajnaslovokolibrik").isEmpty)
     }
 
-    @Test func anOpenSearchIsToldWhenTheBackgroundWorkAddsSomething() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func anOpenSearchIsToldWhenTheBackgroundWorkAddsSomething() async throws {
         let folder = try TempFolder()
         try folder.write("Bike.md", "# Bike\n\nReplace the chain. ![[scan.png]]\n")
         try folder.writeBytes("scan.png", [1, 2, 3])
@@ -216,16 +217,17 @@ import VaultKit
         let index = try #require(session.index)
         let indexRevision = session.indexRevision
         let before = session.searchRevision
-        let watcher = session.watchEnrichmentProgress(index: index, interval: .milliseconds(20))
+        let watcher = await session.watchEnrichmentProgress(index: index, interval: .milliseconds(20))
+        defer { watcher.cancel() }
         try await Task.sleep(for: .milliseconds(100))
         #expect(session.searchRevision == before)  // nothing new, nothing to search again
         try await IndexEnricher(
             vault: session.vault, index: index, embedder: SearchTopicEmbedder(),
             extractor: SearchTextExtractor(text: "slovo")
         ).run()
-        try await Task.sleep(for: .milliseconds(200))
-        watcher.cancel()
-        #expect(session.searchRevision > before)
+        #expect(
+            await waitUntil(watching: { _ = session.searchRevision }, until: { session.searchRevision > before }),
+            "the open search was not told about the new content")
         // The other observers of the index are left alone.
         #expect(session.indexRevision == indexRevision)
     }
