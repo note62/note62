@@ -282,10 +282,17 @@ public final class VaultSession {
         var stream: AsyncStream<[VaultChange]>?
         let watcher = vault.makeWatcher(backend: backend)
         do {
-            stream = try watcher.startStream()
+            // Off the main actor: a polling watcher takes its first snapshot of the whole vault while it starts.
+            stream = try await Task.detached { try watcher.startStream() }.value
             self.watcher = watcher
         } catch {
             watcherFailed = true
+        }
+        // Closed while the watcher was starting: `stop()` did not know about it yet.
+        guard !stopped else {
+            watcher.stop()
+            self.watcher = nil
+            return
         }
         await reload()
         // Closed during the scan: nothing may be attached now, nobody would ever undo it.

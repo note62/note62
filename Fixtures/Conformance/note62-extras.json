@@ -14,5 +14,14 @@
  {"example": 13, "section": "Tasks", "markdown": "- [ ] open\n- [x] done\n- [@] in progress\n- [-] cancelled\n", "expected": {"item": 4, "task": 4}},
  {"example": 14, "section": "Tasks", "markdown": "- [ ] parent\n  - [ ] child\n", "expected": {"item": 2, "task": 2}},
  {"example": 15, "section": "Tasks", "markdown": "```tasks\nview: today\n```\n", "expected": {}},
- {"example": 16, "section": "Tasks", "markdown": "1. [ ] ordered task\n", "expected": {"item": 1, "task": 1}}
+ {"example": 16, "section": "Tasks", "markdown": "1. [ ] ordered task\n", "expected": {"item": 1, "task": 1}},
+ {"example": 17, "section": "Math", "markdown": "$$ x\n\ntext\n\n- [ ] task\n", "expected": {"item": 1, "task": 1}},
+ {"example": 18, "section": "Math", "markdown": "$$$\nx\n$$\n", "expected": {}},
+ {"example": 19, "section": "Math", "markdown": "$$x$$ y\n", "expected": {"math": 1}},
+ {"example": 20, "section": "Math", "markdown": "$$x$$  \n\n$$ y\n", "expected": {"math": 1}},
+ {"example": 21, "section": "Definitions", "markdown": "[Zdroj]: [[Kniha]]\n", "expected": {"link": 1}},
+ {"example": 22, "section": "Definitions", "markdown": "- [x]: done\n", "expected": {"item": 1}},
+ {"example": 23, "section": "Definitions", "markdown": "[a]: /u\n\n[a]\n", "expected": {"link": 1}},
+ {"example": 24, "section": "Footnotes", "markdown": "a [^A] [a]\n\n[^a]: n\n", "expected": {}},
+ {"example": 25, "section": "Math", "markdown": "- $$\n$$\n- [ ] inner\n  $$\n- [ ] outside\n", "expected": {"item": 2, "task": 1, "math": 1}}
 ]

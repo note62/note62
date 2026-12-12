@@ -1,0 +1,208 @@
+name: note62d image (publish)
+
+# Publishes the Docker image ghcr.io/note62/note62d for linux/amd64 and linux/arm64. It never runs by itself from
+# `main` or from a pull request; it runs only
+#   - by hand (Actions -> "note62d image (publish)" -> Run workflow, from `main`), or
+#   - on a tag `note62d-v<version>` (for example `note62d-v0.1.0`), which publishes the tag `0.1.0`
+#     (and `latest` unless the version has a pre-release suffix such as `-rc.1`).
+# The workflow itself refuses a manual run from another branch and a tag whose commit is not on `main`. It cannot
+# stop someone with write access from editing this file on a branch; for that the repository needs an environment
+# or a tag ruleset (docs/13-headless.md, "Publikace image"). Every image passes the smoke test before it is pushed.
+# Pull requests only build the image (job `note62d-image` in ci.yml). Details: docs/13-headless.md, "Nasazení".
+#
+# Each architecture is built on a runner of its own (no emulation) and pushed by digest; the last job joins the two
+# digests into one multi-architecture tag. The only secret is the GITHUB_TOKEN of the run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to publish, for example 0.1.0 or edge"
+        required: true
+        type: string
+      latest:
+        description: "Also move the tag `latest` to this image"
+        required: false
+        type: boolean
+        default: false
+  push:
+    tags: ["note62d-v*"]
+
+# Nothing by default; every job asks for what it needs.
+permissions: {}
+
+# One publication at a time; a running one is never cancelled halfway.
+concurrency:
+  group: note62d-image-publish
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/note62/note62d
+
+jobs:
+  plan:
+    name: Tags
+    # A manual run is allowed from `main` only, a tag run from a `note62d-v*` tag only (checked again here, not only
+    # by the trigger above).
+    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/note62d-v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tags: ${{ steps.tags.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A tag may point at any commit by anyone who can push tags; only a commit that is on main is published.
+      - name: The commit is on main
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$SHA" origin/main || {
+            echo "::error::Commit $SHA is not an ancestor of origin/main; refusing to publish it."; exit 1; }
+
+      - name: Work out the tags
+        id: tags
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_LATEST: ${{ inputs.latest }}
+        run: |
+          set -eu
+          if [ "$EVENT" = push ]; then
+            version=${REF_NAME#note62d-v}
+            echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || {
+              echo "::error::The tag $REF_NAME is not note62d-v<major>.<minor>.<patch>[-suffix]"; exit 1; }
+            tags="$version"
+            case "$version" in *-*) ;; *) tags="$tags latest" ;; esac
+          else
+            echo "$INPUT_TAG" | grep -Eq '^[0-9A-Za-z_][0-9A-Za-z_.-]{0,127}$' || {
+              echo "::error::Not a valid image tag: $INPUT_TAG"; exit 1; }
+            tags="$INPUT_TAG"
+            [ "$INPUT_LATEST" = true ] && tags="$tags latest"
+          fi
+          echo "Tags: $tags"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.arch }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The image is built and tested first (the layers stay in the builder, so the push below does not build again).
+      - name: Build for the smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Tools/note62d/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          push: false
+          load: true
+          provenance: false
+          tags: note62d:smoke
+          cache-from: type=gha,scope=note62d-${{ matrix.arch }}
+
+      - name: Smoke test
+        run: scripts/note62d-image-smoke.sh note62d:smoke
+
+      # Pushed by digest only (no tag): the tags are made by the `merge` job once both architectures are there.
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Tools/note62d/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          provenance: false
+          sbom: false
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=note62d-${{ matrix.arch }}
+          cache-to: type=gha,scope=note62d-${{ matrix.arch }},mode=max
+
+      - name: Export the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    name: Publish the tags
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create the multi-architecture tags
+        env:
+          TAGS: ${{ needs.plan.outputs.tags }}
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          set -eu
+          test "$(ls | wc -l)" -eq 2 || { echo "::error::Expected one digest per architecture"; ls; exit 1; }
+          args=""
+          for tag in $TAGS; do args="$args --tag $IMAGE:$tag"; done
+          # shellcheck disable=SC2046
+          docker buildx imagetools create $args $(printf "$IMAGE@sha256:%s " *)
+
+      - name: Inspect
+        env:
+          TAGS: ${{ needs.plan.outputs.tags }}
+        run: |
+          for tag in $TAGS; do docker buildx imagetools inspect "$IMAGE:$tag"; done

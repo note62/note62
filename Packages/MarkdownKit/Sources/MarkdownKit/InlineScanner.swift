@@ -13,16 +13,62 @@ struct InlineScanner {
     let s: Scalars
     let isTask: Bool
     let spans: CodeSpans
+    /// Created at the first use: most lines of a note need none.
+    private var storedMemo: LineMemo?
+    var memo: LineMemo {
+        mutating get {
+            if let storedMemo { return storedMemo }
+            let created = LineMemo()
+            storedMemo = created
+            return created
+        }
+    }
+    /// The keys of the link labels that are defined in the note (see `LinkReferences`).
+    let references: Set<String>
+    /// The keys of the references that this line tried to resolve, for the lines to scan again when a definition
+    /// appears or goes away.
+    var candidates: [String] { storedMemo?.queried ?? [] }
+    /// What the line has at all, so the scan for bare links and addresses is skipped when it cannot find one.
+    let hasAt: Bool
+    let hasColon: Bool
+    /// The line has a `://` (a bare link with a scheme needs one).
+    let hasSchemeSeparator: Bool
+    /// The line may hold a bare link at all (`://`, `www.` or `@`); most lines do not and skip the search for one.
+    let mayHoldBareLink: Bool
     /// Marks scalars where tags, dates and priorities must not be recognized.
     private(set) var mask: [Bool]
     private(set) var tokens: [RawToken] = []
     private var sawDue = false
     private var sawPriority = false
 
-    init(_ s: Scalars, isTask: Bool, spans: CodeSpans) {
+    init(_ s: Scalars, isTask: Bool, spans: CodeSpans, references: Set<String> = []) {
         self.s = s
         self.isTask = isTask
         self.spans = spans
+        self.references = references
+        var at = false
+        var colon = false
+        var separator = false
+        var www = false
+        s.withUnsafeBufferPointer { p in
+            let n = p.count
+            for k in 0..<n {
+                let v = p[k].value
+                guard v == 0x40 || v == 0x3A || v == 0x77 || v == 0x57 else { continue }
+                if v == 0x40 {
+                    at = true
+                } else if v == 0x3A {
+                    colon = true
+                    if k + 2 < n, p[k + 1] == "/", p[k + 2] == "/" { separator = true }
+                } else if k + 4 < n, lowerASCII(p[k + 1]) == "w", lowerASCII(p[k + 2]) == "w", p[k + 3] == "." {
+                    www = true
+                }
+            }
+        }
+        hasAt = at
+        hasColon = colon
+        hasSchemeSeparator = separator
+        mayHoldBareLink = at || separator || www
         mask = [Bool](repeating: false, count: s.count)
     }
 
@@ -35,26 +81,26 @@ struct InlineScanner {
     /// The `^id` at the end of `segment` (before trailing spaces), when it is not inside code or a link.
     func blockID(in segment: Range<Int>) -> Range<Int>? {
         var end = segment.upperBound
-        while end > segment.lowerBound, isSpace(s[end - 1]) { end -= 1 }
+        while end > segment.lowerBound, isSpace(s[end - 1]) { tick(); end -= 1 }
         var start = end
-        while start > segment.lowerBound, isBlockIDScalar(s[start - 1]) { start -= 1 }
+        while start > segment.lowerBound, isBlockIDScalar(s[start - 1]) { tick(); start -= 1 }
         guard start > segment.lowerBound, start < end, s[start - 1] == "^" else { return nil }
         let caret = start - 1
         guard caret == segment.lowerBound || isSpace(s[caret - 1]), !mask[caret] else { return nil }
         return caret..<end
     }
 
-    private mutating func add(_ kind: TokenKind, _ lo: Int, _ hi: Int) {
+    mutating func add(_ kind: TokenKind, _ lo: Int, _ hi: Int) {
         tokens.append(RawToken(kind: kind, lo: lo, hi: hi))
     }
 
-    private mutating func protect(_ lo: Int, _ hi: Int) {
+    mutating func protect(_ lo: Int, _ hi: Int) {
         for i in lo..<min(hi, s.count) { mask[i] = true }
     }
 
     // MARK: Spans, links and emphasis
 
-    private struct Delimiter {
+    struct Delimiter {
         var char: Unicode.Scalar
         var pos: Int
         var remaining: Int
@@ -63,10 +109,11 @@ struct InlineScanner {
         var canClose: Bool
     }
 
-    private mutating func scanSpan(_ lo: Int, _ hi: Int, links: Bool) {
+    mutating func scanSpan(_ lo: Int, _ hi: Int, links: Bool) {
         var delimiters: [Delimiter] = []
         var i = lo
         while i < hi {
+            tick()
             let c = s[i]
             switch c {
             case "\\":
@@ -83,28 +130,13 @@ struct InlineScanner {
                     i += runLength(s, i, hi)
                 }
             case "!":
-                i = links ? embedOrImage(at: i, hi) ?? i + 1 : i + 1
+                i = embedOrImage(at: i, hi, insideLink: !links) ?? i + 1
             case "[":
                 i = links ? bracket(at: i, hi) ?? i + 1 : i + 1
             case "<":
-                if let end = htmlCommentEnd(s, i, hi) {
-                    protect(i, end)
-                    i = end
-                } else if let end = autolinkEnd(s, i, hi) {
-                    add(.url, i, end)
-                    protect(i, end)
-                    i = end
-                } else {
-                    i += 1
-                }
+                i = angleBracket(at: i, hi, links: links)
             case "$":
-                if let end = mathEnd(s, i, hi) {
-                    add(.math, i, end)
-                    protect(i, end)
-                    i = end
-                } else {
-                    i += 1
-                }
+                i = dollar(at: i, hi)
             case "*", "_", "~", "=":
                 let n = runLength(s, i, hi)
                 if delimiters.count < 2000, c == "*" || c == "_" || n == 2 {
@@ -112,8 +144,10 @@ struct InlineScanner {
                 }
                 i += n
             default:
-                let atWordStart = i == lo || !(isASCIILetter(s[i - 1]) || isASCIIDigit(s[i - 1]))
-                if isASCIILetter(c), atWordStart, let end = urlEnd(at: i, hi) {
+                // Inside a word nothing starts a bare link: skip the call for most of the text.
+                let insideWord = i > lo && (isASCIILetter(s[i - 1]) || isASCIIDigit(s[i - 1]))
+                let mayStart = links && mayHoldBareLink && !insideWord && (isASCIILetter(c) || isASCIIDigit(c))
+                if mayStart, let end = bareLinkEnd(at: i, lo: lo, hi) {
                     add(.url, i, end)
                     protect(i, end)
                     i = end
@@ -125,24 +159,51 @@ struct InlineScanner {
         processEmphasis(&delimiters)
     }
 
-    /// `![[file]]` or `![alt](url)` with the `!` at `i`; returns the index after it.
-    private mutating func embedOrImage(at i: Int, _ hi: Int) -> Int? {
+    /// What starts with a `<` at `i`: raw HTML (what is inside the tag, `<a href="*">`, is not Markdown) or an
+    /// autolink. Returns the index after it.
+    private mutating func angleBracket(at i: Int, _ hi: Int, links: Bool) -> Int {
+        if let end = htmlCommentEnd(s, i, hi, memo) ?? htmlTagEnd(s, i, hi, memo) {
+            protect(i, end)
+            return end
+        }
+        guard let end = autolinkEnd(s, i, hi) else { return i + 1 }
+        if links { add(.url, i, end) }
+        protect(i, end)
+        return end
+    }
+
+    /// Inline math at the `$` at `i`; a `${toc}` inside a sentence is text, not a formula (docs/02).
+    private mutating func dollar(at i: Int, _ hi: Int) -> Int {
+        if hasTocPlaceholder(at: i, hi) { return i + 6 }
+        guard let end = mathEnd(s, i, hi, memo) else { return i + 1 }
+        add(.math, i, end)
+        protect(i, end)
+        return end
+    }
+
+    /// `![[file]]` or `![alt](url)` or `![alt][ref]` with the `!` at `i`; returns the index after it. Inside the
+    /// text of a link only images are looked for (`[![a](b)](c)`).
+    private mutating func embedOrImage(at i: Int, _ hi: Int, insideLink: Bool) -> Int? {
         guard i + 1 < hi, s[i + 1] == "[" else { return nil }
-        if i + 2 < hi, s[i + 2] == "[" { return wikilink(at: i + 1, bang: i, hi) }
-        return markdownLink(at: i + 1, bang: i, hi)
+        if !insideLink, i + 2 < hi, s[i + 2] == "[", let end = wikilink(at: i + 1, bang: i, hi) { return end }
+        guard let close = labelEnd(s, i + 1, hi, spans, memo) else { return nil }
+        if let end = markdownLink(at: i + 1, close: close, bang: i, hi) { return end }
+        return referenceLink(open: i + 1, close: close, bang: i, hi)
     }
 
     /// A link, badge or wikilink starting with the `[` at `i`.
     private mutating func bracket(at i: Int, _ hi: Int) -> Int? {
         if i + 1 < hi, s[i + 1] == "[", let end = wikilink(at: i, bang: nil, hi) { return end }
-        guard let close = labelEnd(s, i, hi, spans) else { return nil }
+        if let end = footnoteReference(at: i, hi) { return end }
+        guard let close = labelEnd(s, i, hi, spans, memo) else { return nil }
         if close + 1 < hi, s[close + 1] == "{", let end = badgeEnd(close + 1, hi) {
             add(.badge, i, end)
             add(.badgeAttributes, close + 1, end)
             protect(i, end)
             return end
         }
-        return markdownLink(at: i, bang: nil, hi)
+        if let end = markdownLink(at: i, close: close, bang: nil, hi) { return end }
+        return referenceLink(open: i, close: close, bang: nil, hi)
     }
 
     /// `[[target|text]]` with the first `[` at `open` (`bang` is the `!` of an embed).
@@ -150,6 +211,7 @@ struct InlineScanner {
         var j = open + 2
         var close: Int?
         while j + 1 < hi {
+            tick()
             if s[j] == "\\" {
                 j += 2
             } else if s[j] == "]", s[j + 1] == "]" {
@@ -170,6 +232,7 @@ struct InlineScanner {
         var bar = open + 2
         var targetEnd = end
         while bar < end {
+            tick()
             if s[bar] == "|" {
                 targetEnd = bar
                 break
@@ -192,16 +255,17 @@ struct InlineScanner {
     }
 
     /// `[text](url)` or `![alt](url)` with the `[` at `open`.
-    private mutating func markdownLink(at open: Int, bang: Int?, _ hi: Int) -> Int? {
-        guard let close = labelEnd(s, open, hi, spans), close + 1 < hi, s[close + 1] == "(",
-            let destination = linkDestination(s, close + 1, hi)
-        else { return nil }
+    private mutating func markdownLink(at open: Int, close: Int, bang: Int?, _ hi: Int) -> Int? {
+        guard close + 1 < hi, s[close + 1] == "(", let destination = linkDestination(s, close + 1, hi, memo) else {
+            return nil
+        }
         let start = bang ?? open
         let end = destination.end
         add(bang == nil ? .link : .image, start, end)
         if close > open + 1 {
             add(.linkText, open + 1, close)
-            scanSpan(open + 1, close, links: false)
+            // The text of an image is the alt text: nothing in it is formatted.
+            if bang == nil { scanSpan(open + 1, close, links: false) }
         }
         if !destination.target.isEmpty {
             add(.linkTarget, destination.target.lowerBound, destination.target.upperBound)
@@ -211,103 +275,68 @@ struct InlineScanner {
     }
 
     /// End of `{...}` at `open` when it holds the class `.badge`.
-    private func badgeEnd(_ open: Int, _ hi: Int) -> Int? {
-        guard let close = (open..<hi).first(where: { s[$0] == "}" }) else { return nil }
+    private mutating func badgeEnd(_ open: Int, _ hi: Int) -> Int? {
+        guard let close = memo.nextBrace(s, from: open), close < hi else { return nil }
         let words = s[(open + 1)..<close].split(whereSeparator: isSpace)
         return words.contains(where: { $0.elementsEqual(".badge".unicodeScalars) }) ? close + 1 : nil
     }
 
+    func hasTocPlaceholder(at i: Int, _ hi: Int) -> Bool {
+        let toc: Scalars = ["$", "{", "t", "o", "c", "}"]
+        return i + toc.count <= hi && (0..<toc.count).allSatisfy { s[i + $0] == toc[$0] }
+    }
+
     /// End of a bare URL (`scheme://...` or `www.`) starting at `i`, trailing punctuation excluded.
-    private func urlEnd(at i: Int, _ hi: Int) -> Int? {
+    mutating func urlEnd(at i: Int, _ hi: Int) -> Int? {
         var j = i
         if hasWWWPrefix(at: i, hi) {
             j = i + 4
         } else {
+            guard i >= memo.schemeRunFailedUntil else { return nil }
             while j < hi, isASCIILetter(s[j]) || isASCIIDigit(s[j]) || s[j] == "+" || s[j] == "." || s[j] == "-" {
+                tick()
                 j += 1
             }
-            guard j + 3 < hi, s[j] == ":", s[j + 1] == "/", s[j + 2] == "/" else { return nil }
+            tick(j - i)
+            guard j + 3 < hi, s[j] == ":", s[j + 1] == "/", s[j + 2] == "/" else {
+                // No `://` after this run of scheme characters: no start inside the same run has one.
+                memo.schemeRunFailedUntil = j
+                return nil
+            }
+            guard isLinkedScheme(s[i..<j]) else { return nil }
             j += 3
         }
         var end = j
-        while end < hi, !isUnicodeWhitespace(s[end]), s[end] != "<" { end += 1 }
-        while end > j, ".,;:!?'\"*_~".unicodeScalars.contains(s[end - 1]) { end -= 1 }
+        while end < hi, !isUnicodeWhitespace(s[end]), s[end] != "<" { tick(); end += 1 }
+        tick(end - j)
+        while end > j, ".,;:!?'\"*_~".unicodeScalars.contains(s[end - 1]) { tick(); end -= 1 }
         // A closing parenthesis belongs to the URL only when it has an opening one.
-        while end > j, s[end - 1] == ")", hasUnmatchedClosingParen(j..<end) { end -= 1 }
+        var opening = 0
+        var closing = 0
+        for c in s[j..<end] {
+            if c == "(" { opening += 1 } else if c == ")" { closing += 1 }
+        }
+        while end > j, s[end - 1] == ")", opening < closing {
+            tick()
+            end -= 1
+            closing -= 1
+        }
         return end > j ? end : nil
+    }
+
+    /// The schemes that the preview (linkify) makes a link of: `http`, `https` and `ftp`, in any case.
+    private func isLinkedScheme(_ scheme: ArraySlice<Unicode.Scalar>) -> Bool {
+        func matches(_ name: StaticString) -> Bool {
+            scheme.count == name.utf8CodeUnitCount
+                && zip(scheme, UnsafeBufferPointer(start: name.utf8Start, count: name.utf8CodeUnitCount))
+                    .allSatisfy { lowerASCII($0) == Unicode.Scalar($1) }
+        }
+        return matches("http") || matches("https") || matches("ftp")
     }
 
     private func hasWWWPrefix(at i: Int, _ hi: Int) -> Bool {
         let www: Scalars = ["w", "w", "w", "."]
         return i + 5 <= hi && (0..<4).allSatisfy { lowerASCII(s[i + $0]) == www[$0] }
-    }
-
-    private func hasUnmatchedClosingParen(_ range: Range<Int>) -> Bool {
-        s[range].filter { $0 == "(" }.count < s[range].filter { $0 == ")" }.count
-    }
-
-    // MARK: Emphasis
-
-    private func delimiter(_ c: Unicode.Scalar, at i: Int, count n: Int, lo: Int, hi: Int) -> Delimiter {
-        let before: Unicode.Scalar = i > lo ? s[i - 1] : " "
-        let after: Unicode.Scalar = i + n < hi ? s[i + n] : " "
-        let beforeSpace = isUnicodeWhitespace(before)
-        let afterSpace = isUnicodeWhitespace(after)
-        let beforePunct = isPunctuationOrSymbol(before)
-        let afterPunct = isPunctuationOrSymbol(after)
-        let left = !afterSpace && (!afterPunct || beforeSpace || beforePunct)
-        let right = !beforeSpace && (!beforePunct || afterSpace || afterPunct)
-        if c == "_" {
-            return Delimiter(
-                char: c, pos: i, remaining: n, original: n, canOpen: left && (!right || beforePunct),
-                canClose: right && (!left || afterPunct))
-        }
-        return Delimiter(char: c, pos: i, remaining: n, original: n, canOpen: left, canClose: right)
-    }
-
-    /// The delimiter-stack algorithm of CommonMark for `*`, `_` and, with exactly two characters, `~~` and `==`.
-    private mutating func processEmphasis(_ d: inout [Delimiter]) {
-        var closer = 0
-        while closer < d.count {
-            guard d[closer].canClose, d[closer].remaining > 0 else {
-                closer += 1
-                continue
-            }
-            var opener = closer - 1
-            while opener >= 0, !canPair(d[opener], d[closer]) { opener -= 1 }
-            guard opener >= 0 else {
-                closer += 1
-                continue
-            }
-            let isDouble = d[closer].char == "~" || d[closer].char == "="
-            let use = isDouble || (d[opener].remaining >= 2 && d[closer].remaining >= 2) ? 2 : 1
-            let openStart = d[opener].pos + d[opener].remaining - use
-            let closeEnd = d[closer].pos + use
-            let kind: TokenKind =
-                switch d[closer].char {
-                case "~": .strikethrough
-                case "=": .highlight
-                default: use == 2 ? .strong : .emphasis
-                }
-            add(kind, openStart, closeEnd)
-            add(.syntaxMarker, openStart, openStart + use)
-            add(.syntaxMarker, closeEnd - use, closeEnd)
-            d[opener].remaining -= use
-            d[closer].remaining -= use
-            d[closer].pos += use
-            for between in (opener + 1)..<closer { d[between].remaining = 0 }
-            if d[closer].remaining == 0 { closer += 1 }
-        }
-    }
-
-    private func canPair(_ o: Delimiter, _ c: Delimiter) -> Bool {
-        guard o.char == c.char, o.canOpen, o.remaining > 0 else { return false }
-        if o.char == "~" || o.char == "=" { return true }
-        // "Rule of three": a delimiter that can both open and close only matches when the lengths allow it.
-        let eitherBoth = o.canClose || c.canOpen
-        let sumMultipleOfThree = (o.original + c.original) % 3 == 0
-        let bothMultiplesOfThree = o.original % 3 == 0 && c.original % 3 == 0
-        return !(eitherBoth && sumMultipleOfThree && !bothMultiplesOfThree)
     }
 
     // MARK: Tags, dates, priorities
@@ -321,6 +350,7 @@ struct InlineScanner {
     private mutating func scanWords(_ lo: Int, _ hi: Int) {
         var i = lo
         while i < hi {
+            tick()
             guard !isSpace(s[i]) else {
                 i += 1
                 continue
@@ -337,7 +367,7 @@ struct InlineScanner {
             if let end = tokenEnd {
                 i = end
             } else {
-                while i < hi, !isSpace(s[i]) { i += 1 }
+                while i < hi, !isSpace(s[i]) { tick(); i += 1 }
             }
         }
     }
@@ -381,7 +411,7 @@ struct InlineScanner {
 
     private func timeEnd(_ p: Int, _ hi: Int) -> Int? {
         var q = p
-        while q < hi, q - p < 2, isASCIIDigit(s[q]) { q += 1 }
+        while q < hi, q - p < 2, isASCIIDigit(s[q]) { tick(); q += 1 }
         guard q > p, q < hi, s[q] == ":", q + 3 <= hi, let hour = digitsValue(p, q - p, hi),
             let minute = digitsValue(q + 1, 2, hi), hour <= 23, minute <= 59
         else { return nil }
@@ -390,7 +420,7 @@ struct InlineScanner {
 
     private mutating func scanPriority(_ i: Int, _ hi: Int) -> Int? {
         var stop = i
-        while stop < hi, s[stop] == "!" { stop += 1 }
+        while stop < hi, s[stop] == "!" { tick(); stop += 1 }
         // A standalone word only: `Hurá!`, `!!!!` and `a!b` are not priorities.
         guard stop - i <= 3, stop >= hi || isSpace(s[stop]), isFree(i, stop), !sawPriority else { return nil }
         sawPriority = true
@@ -401,7 +431,7 @@ struct InlineScanner {
     private mutating func scanTag(_ i: Int, _ hi: Int) -> Int? {
         var stop = i + 1
         guard stop < hi, s[stop].properties.isAlphabetic else { return nil }
-        while stop < hi, isTagScalar(s[stop]) { stop += 1 }
+        while stop < hi, isTagScalar(s[stop]) { tick(); stop += 1 }
         guard isBoundary(stop, hi), isFree(i, stop), !isHexColor(s[(i + 1)..<stop]) else { return nil }
         add(.tag, i, stop)
         return stop
@@ -410,7 +440,7 @@ struct InlineScanner {
 
 // MARK: Scalar-level helpers
 
-private func lowerASCII(_ c: Unicode.Scalar) -> Unicode.Scalar {
+func lowerASCII(_ c: Unicode.Scalar) -> Unicode.Scalar {
     c.value >= 65 && c.value <= 90 ? Unicode.Scalar(c.value + 32) ?? c : c
 }
 
@@ -440,121 +470,39 @@ private func isHexColor(_ name: ArraySlice<Unicode.Scalar>) -> Bool {
     return hasDigit
 }
 
-/// End (exclusive) of the `]` that closes the `[` at `open`: nested brackets, escapes and code spans are skipped.
-func labelEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ spans: CodeSpans) -> Int? {
-    var depth = 1
-    var i = open + 1
-    while i < hi {
-        if s[i] == "\\" {
-            i += 2
-            continue
-        }
-        if s[i] == "`" {
-            // The whole run is skipped, also when it opens no code span (its tail is not another opener).
-            i = spans.end(s, at: i, hi) ?? i + runLength(s, i, hi)
-            continue
-        }
-        if s[i] == "[" {
-            depth += 1
-        } else if s[i] == "]" {
-            depth -= 1
-            if depth == 0 { return i }
-        }
-        i += 1
-    }
-    return nil
-}
-
-/// The parts of `(destination "title")`, see `linkDestination`.
-struct LinkDestination {
-    var target: Range<Int>
-    var title: Range<Int>?
-    /// End (exclusive) after the `)`.
-    var end: Int
-}
-
-/// The `(destination "title")` that starts at `open` (the `(`): the range of the destination without `<>`, the
-/// range of the title without its quotes (nil without a title) and the end (exclusive) after the `)`. Parentheses
-/// inside `<...>` and in quoted titles do not count, escaped ones and balanced ones in a plain destination do.
-func linkDestination(_ s: Scalars, _ open: Int, _ hi: Int) -> LinkDestination? {
-    var j = open + 1
-    while j < hi, isSpace(s[j]) { j += 1 }
-    guard let target = j < hi && s[j] == "<" ? angleDestination(s, j, hi) : plainDestination(s, j, hi) else {
-        return nil
-    }
-    j = target.end
-    let afterTarget = j
-    while j < hi, isSpace(s[j]) { j += 1 }
-    var title: Range<Int>?
-    if j > afterTarget, j < hi, s[j] == "\"" || s[j] == "'" || s[j] == "(" {
-        guard let titleEnd = titleEnd(s, j, hi) else { return nil }
-        title = (j + 1)..<(titleEnd - 1)
-        j = titleEnd
-        while j < hi, isSpace(s[j]) { j += 1 }
-    }
-    guard j < hi, s[j] == ")" else { return nil }
-    return LinkDestination(target: target.range, title: title, end: j + 1)
-}
-
-/// `<destination>` starting at `open`: the range inside the brackets and the index after `>`.
-private func angleDestination(_ s: Scalars, _ open: Int, _ hi: Int) -> (range: Range<Int>, end: Int)? {
-    var j = open + 1
-    while j < hi, s[j] != ">" {
-        if s[j] == "<" { return nil }
-        j += s[j] == "\\" ? 2 : 1
-    }
-    guard j < hi else { return nil }
-    return (open + 1..<j, j + 1)
-}
-
-/// A destination without brackets: no spaces, parentheses balanced or escaped.
-private func plainDestination(_ s: Scalars, _ start: Int, _ hi: Int) -> (range: Range<Int>, end: Int)? {
-    var j = start
-    var depth = 0
-    while j < hi, !isUnicodeWhitespace(s[j]) {
-        if s[j] == "\\" {
-            j += 2
-            continue
-        }
-        if s[j] == "(" {
-            depth += 1
-        } else if s[j] == ")" {
-            if depth == 0 { break }
-            depth -= 1
-        }
-        j += 1
-    }
-    guard depth == 0 else { return nil }
-    let end = min(j, hi)
-    return (start..<end, end)
-}
-
-/// End (exclusive) of the title `"..."`, `'...'` or `(...)` starting at `open`.
-private func titleEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
-    let close: Unicode.Scalar = s[open] == "(" ? ")" : s[open]
-    var j = open + 1
-    while j < hi, s[j] != close { j += s[j] == "\\" ? 2 : 1 }
-    return j < hi ? j + 1 : nil
-}
-
-/// End (exclusive) of an inline `<!-- ... -->` starting at `open`, or nil.
-func htmlCommentEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
-    let head: Scalars = ["<", "!", "-", "-"]
-    guard open + 4 <= hi, Array(s[open..<(open + 4)]) == head else { return nil }
-    var j = open + 4
-    while j + 2 < hi {
-        if s[j] == "-", s[j + 1] == "-", s[j + 2] == ">" { return j + 3 }
-        j += 1
-    }
-    return nil
+/// End (exclusive) of the `]` that closes the `[` at `open`: nested brackets, escapes, code spans and tags are
+/// skipped. The brackets of the line are paired once (`LineMemo`), so asking for each `[` is not a scan of the line.
+func labelEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ spans: CodeSpans, _ memo: LineMemo) -> Int? {
+    guard let close = memo.closingBracket(s, open, spans), close < hi else { return nil }
+    return close
 }
 
 /// End (exclusive) of inline math `$...$` starting at `open`, or nil. The opening `$` is followed and the
 /// closing one preceded by a non-space, and the closing one is not followed by a digit (so `$5 and $6` is text).
-func mathEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
-    guard open + 1 < hi, !isSpace(s[open + 1]), s[open + 1] != "$" else { return nil }
+func mathEnd(_ s: Scalars, _ open: Int, _ hi: Int, _ memo: LineMemo? = nil) -> Int? {
+    // `$$ x $$` in the text of a paragraph is display math too.
+    if open + 3 < hi, s[open + 1] == "$" {
+        guard open < (memo?.displayMathFrom ?? Int.max) else { return nil }
+        var k = open + 2
+        while k + 1 < hi {
+            tick()
+            if s[k] == "\\" {
+                k += 2
+            } else if s[k] == "$", s[k + 1] == "$" {
+                return k > open + 2 ? k + 2 : nil
+            } else {
+                k += 1
+            }
+        }
+        if hi == s.count { memo?.displayMathFrom = open }
+        return nil
+    }
+    guard open + 1 < hi, !isSpace(s[open + 1]), s[open + 1] != "$", open < (memo?.mathFrom ?? Int.max) else {
+        return nil
+    }
     var j = open + 2
     while j < hi {
+        tick()
         if s[j] == "\\" {
             j += 2
             continue
@@ -562,16 +510,8 @@ func mathEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
         if s[j] == "$", !isSpace(s[j - 1]), j + 1 >= hi || !isASCIIDigit(s[j + 1]) { return j + 1 }
         j += 1
     }
+    if hi == s.count { memo?.mathFrom = open }
     return nil
-}
-
-/// End (exclusive) of `<scheme:...>` starting at `open`, or nil.
-func autolinkEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
-    var j = open + 1
-    while j < hi, isASCIILetter(s[j]) { j += 1 }
-    guard j > open + 1, j < hi, s[j] == ":" else { return nil }
-    while j < hi, !isSpace(s[j]), s[j] != ">" { j += 1 }
-    return j < hi && s[j] == ">" ? j + 1 : nil
 }
 
 // swiftlint:enable identifier_name

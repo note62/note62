@@ -147,7 +147,8 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
 
     private func finishRecompute() {
         while syntax.needsRecompute {
-            guard let update = syntax.continueRecompute(maxLines: nil) else { break }
+            // In ranges, not all at once: the lines that wait for a label may lie at both ends of the note.
+            guard let update = syntax.continueRecompute(maxLines: 1000) else { break }
             apply(update)
         }
     }

@@ -5,20 +5,41 @@ extension TaskItem {
     /// in fenced or indented code blocks or `%% %%` comments. Sets the structure: subtasks (`parentIndex`,
     /// subtask counts) and `attachedText`.
     ///
-    /// Blocks are recognized by a small CommonMark subset (see `DocumentScan`). Not supported: lazy continuation
-    /// lines, setext headings, HTML blocks, multi-line `<!-- -->` and `$$`, and a task that is not the first
-    /// thing in its list item (`- - [ ] a`).
-    public static func parseAll(in text: String) -> [TaskItem] {
+    /// Blocks are recognized by a small CommonMark subset (see `DocumentScan`), the same as `MarkdownKit` uses for
+    /// the editor (`$$` display math blocks are skipped like code). Not supported: lazy continuation lines, HTML
+    /// blocks, multi-line `<!-- -->`, and a task that is not the first thing in its list item (`- - [ ] a`).
+    public static func parseAll(in text: String) -> [TaskItem] { parseAllWithLabels(in: text).tasks }
+
+    /// `parseAll` and the link labels the note defines (`ReferenceLabels`).
+    static func parseAllWithLabels(in text: String) -> (tasks: [TaskItem], labels: ReferenceLabels) {
         let lines = splitLines(text)
         let markers = lines.map { commentMarkers($0.content) }
         // A `%%` that is never closed is plain text (docs/02): ignore the last opener and scan again.
+        // The same holds for a `$$` block that is never closed.
         var ignored = Set<[Int]>()
+        var ignoredMath = Set<Int>()
+        var references = ReferenceContext()
         while true {
-            var scan = DocumentScan(lines: lines, markers: markers, ignored: ignored)
+            var scan = DocumentScan(
+                lines: lines, markers: markers, ignored: ignored, ignoredMath: ignoredMath, references: references)
             scan.run()
-            guard let unclosed = scan.unclosedOpener else { return scan.tasks }
-            ignored.insert(unclosed)
+            if !scan.unclosedMath.isEmpty {
+                ignoredMath.formUnion(scan.unclosedMath)
+            } else if let unclosed = scan.unclosedOpener {
+                ignored.insert(unclosed)
+            } else if references.labels != scan.definedLabels, scan.tasks.contains(where: mayHaveReference) {
+                // A reference link is a link only when its label is defined anywhere in the note (see
+                // `ReferenceLabels`): the lines are read again, once, with the labels the first pass found.
+                references.labels = scan.definedLabels
+            } else {
+                return (scan.tasks, scan.definedLabels)
+            }
         }
+    }
+
+    /// Whether the text of the task has a bracket that may open a reference link.
+    private static func mayHaveReference(_ task: TaskItem) -> Bool {
+        task.source.unicodeScalars.reduce(0) { $0 + ($1 == "[" ? 1 : 0) } > 1
     }
 
     /// Edits the task on `line` (0-based) of `text` and returns the whole new text; every other character is
@@ -119,6 +140,37 @@ private func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Curso
     return result
 }
 
+/// A `$$` at `i` (not followed by another `$`) that opens a display math block: whether the block is closed on the
+/// same line (`$$x$$`), nil when the line is not the start of a block (text after a closing `$$` makes it inline
+/// math). Mirrors `MarkdownKit`.
+private func mathOpening(_ s: Scalars, at i: Int) -> Bool? {
+    guard i + 1 < s.count, s[i] == "$", s[i + 1] == "$" else { return nil }
+    if i + 2 < s.count, s[i + 2] == "$" { return nil }
+    var count = 0
+    var lastStart = 0
+    var j = i + 2
+    while j + 1 < s.count {
+        if s[j] == "$", s[j + 1] == "$" {
+            count += 1
+            lastStart = j
+            j += 2
+        } else {
+            j += 1
+        }
+    }
+    if count == 0 { return false }
+    return count == 1 && s[(lastStart + 2)...].allSatisfy(isSpace) ? true : nil
+}
+
+private func closesMath(_ s: Scalars, from: Int) -> Bool {
+    var j = from
+    while j + 1 < s.count {
+        if s[j] == "$", s[j + 1] == "$" { return true }
+        j += 1
+    }
+    return false
+}
+
 /// Container blocks (blockquote, list item) are kept on a stack, as in CommonMark: every line first has to match
 /// the open containers from the outside in; the unmatched ones end, then new ones may start. Leaf blocks are
 /// fenced code (which ends together with its container), indented code, comments and paragraphs.
@@ -134,8 +186,14 @@ private struct DocumentScan {
     let lines: [SourceLine]
     let markers: [[Int]]
     let ignored: Set<[Int]>
+    let ignoredMath: Set<Int>
     var tasks: [TaskItem] = []
     var unclosedOpener: [Int]?
+    /// The link labels that the definitions of the note define (see `ReferenceLabels`).
+    var definedLabels = ReferenceLabels()
+    let references: ReferenceContext
+    /// Lines of a `$$` that opens a display math block that does not get closed.
+    var unclosedMath = Set<Int>()
 
     private var stack: [Container] = []
     private struct Fence {
@@ -146,18 +204,27 @@ private struct DocumentScan {
     }
 
     private var fence: Fence?
+    /// Number of open containers when a `$$` block started, and its first line.
+    private var mathDepth: Int?
+    private var mathOpener: Int?
     private var inComment = false
     private var opener: [Int]?
     private var previousParagraph = false
 
-    init(lines: [SourceLine], markers: [[Int]], ignored: Set<[Int]>) {
+    init(
+        lines: [SourceLine], markers: [[Int]], ignored: Set<[Int]>, ignoredMath: Set<Int>,
+        references: ReferenceContext
+    ) {
+        self.references = references
         self.lines = lines
         self.markers = markers
         self.ignored = ignored
+        self.ignoredMath = ignoredMath
     }
 
     mutating func run() {
         for number in lines.indices { process(number) }
+        if mathDepth != nil, let opener = mathOpener { unclosedMath.insert(opener) }
         unclosedOpener = inComment ? opener : nil
     }
 
@@ -180,6 +247,7 @@ private struct DocumentScan {
                 return
             }
         }
+        if continuesMath(number, matched: matched, from: cursor.index) { return }
         stack.removeLast(stack.count - matched)
 
         // 3. Comments: a line that starts inside one is not parsed as markdown.
@@ -231,8 +299,42 @@ private struct DocumentScan {
             previousParagraph = false
             return
         }
+        if indent < 4, opensMath(number, at: first.index) { return }
         toggleComments(number)
-        finishTextLine(number, itemBullet: itemBullet, headingAt: indent < 4 ? first.index : nil)
+        finishTextLine(number, itemBullet: itemBullet, textAt: indent < 4 ? first.index : nil)
+    }
+
+    /// Inside a display math block: it ends with a `$$` or with its container (then it was never closed). Returns
+    /// whether the line belongs to the block.
+    private mutating func continuesMath(_ number: Int, matched: Int, from: Int) -> Bool {
+        guard let depth = mathDepth else { return false }
+        if matched < depth {
+            mathDepth = nil
+            if let opener = mathOpener { unclosedMath.insert(opener) }
+            mathOpener = nil
+            return false
+        }
+        if closesMath(lines[number].content, from: from) {
+            mathDepth = nil
+            mathOpener = nil
+        }
+        attach(number)
+        previousParagraph = false
+        return true
+    }
+
+    /// A line that opens a display math block (or is one on its own); it is skipped like code.
+    private mutating func opensMath(_ number: Int, at index: Int) -> Bool {
+        guard !ignoredMath.contains(number), let closed = mathOpening(lines[number].content, at: index) else {
+            return false
+        }
+        if !closed {
+            mathDepth = stack.count
+            mathOpener = number
+        }
+        attach(number)
+        previousParagraph = false
+        return true
     }
 
     /// How many of the open containers this line continues; moves `cursor` past their markers and indentation.
@@ -269,11 +371,12 @@ private struct DocumentScan {
 
     private var openCommentColumn: Int?
 
-    private mutating func finishTextLine(_ number: Int, itemBullet: Int?, headingAt: Int?) {
+    private mutating func finishTextLine(_ number: Int, itemBullet: Int?, textAt: Int?) {
         let line = lines[number]
         let s = line.content
         let parsed = itemBullet.flatMap { bullet -> TaskItem? in
-            let task = TaskItem.parse(s, ending: line.ending, openComment: inComment ? openCommentColumn : nil)
+            let task = TaskItem.parse(
+                s, ending: line.ending, openComment: inComment ? openCommentColumn : nil, references: references)
             return task?.prefix.unicodeScalars.count == bullet ? task : nil
         }
         if var task = parsed {
@@ -288,8 +391,16 @@ private struct DocumentScan {
         } else {
             attach(number)
         }
+        let key = textAt.flatMap { at in
+            previousParagraph ? nil : referenceDefinitionKey(s, from: at, startsItem: itemBullet != nil)
+        }
+        if let key {
+            definedLabels.insert(key)
+            previousParagraph = false
+            return
+        }
         var heading = false
-        if let at = headingAt, s[at] == "#" {
+        if let at = textAt, s[at] == "#" {
             var end = at
             while end < s.count, s[end] == "#" { end += 1 }
             heading = end - at <= 6 && (end == s.count || isSpace(s[end]))

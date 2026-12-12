@@ -18,10 +18,10 @@ public enum Appearance: String, Sendable, CaseIterable, Hashable, Codable {
 /// | `syntax.emphasis`, `syntax.strong`, `syntax.strikethrough` | `emphasis`, `strong`, `strikethrough` |
 /// | `syntax.code` | `inlineCode`, `codeBlock`, `indentedCode` |
 /// | `syntax.codeLanguage` | `codeLanguage` |
-/// | `syntax.link` | `link`, `wikilink`, `embed`, `image`, `linkText`, `url` |
+/// | `syntax.link` | `link`, `wikilink`, `embed`, `image`, `linkText`, `url`, `linkReference`, `imageReference`, `footnoteReference`, `linkDefinition` |
 /// | `syntax.linkTarget` | `linkTarget` |
 /// | `syntax.quote`, `syntax.callout` | `quote`, `callout` |
-/// | `syntax.math` | `math` |
+/// | `syntax.math` | `math`, `mathBlock` |
 /// | `syntax.comment` | `comment` |
 /// | `syntax.frontmatter`, `syntax.frontmatterKey` | `frontmatter`, `frontmatterKey` (`frontmatterDelimiter` uses `marker`) |
 /// | `syntax.priority` | `priority` |

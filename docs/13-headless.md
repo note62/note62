@@ -12,9 +12,9 @@ Server bez GUI, který běží trvale např. na Raspberry Pi nebo jiném počít
 - Swift: sdílí balíčky `VaultKit`, `MarkdownKit`, `IndexKit`, `TasksKit` a `SyncKit` s aplikací (na Linuxu bez CloudKitu). Nic z AppKit/UIKit, WebKit ani EventKit.
 - Platformní rozdíly za protokoly: sledování souborů přes inotify místo FSEvents, žádný `NSFileCoordinator` (zápis přes dočasný soubor + `rename`), Keychain nahrazený souborem s tajemstvími (práva 600) nebo proměnnými prostředí.
 - HTTP server: Hummingbird nebo Vapor (návrh: Hummingbird, je menší).
-- **SQLite:** `note62d` přibalí vlastní SQLite (GRDB s vlastní SQLite), nespoléhá na systémovou. FTS5 a chování indexu jsou tak všude stejné a nezáleží na distribuci ([11](11-distribuce.md), [ADR 0005](adr/0005-linux.md)).
-- Distribuce: Docker image (`ghcr.io/note62/note62d`, multi-arch) a samostatný binár. Konfigurace jedním souborem `note62d.toml` + proměnné prostředí.
-- Nároky: vault s tisíci poznámkami by se měl vejít do 100 MB RAM (neověřeno, ověřit na Pi).
+- **SQLite:** image `note62d` obsahuje vlastní SQLite (pevná verze, FTS5), GRDB se na ni slinkuje při sestavení a systémová SQLite se nepoužije. FTS5 a chování indexu jsou tak všude stejné a nezáleží na distribuci. Při startu se ověří verze, FTS5 a tokenizer `unicode61 remove_diacritics 2`. Jak, verze a aktualizace: [11](11-distribuce.md), [ADR 0005](adr/0005-linux.md).
+- Distribuce: Docker image (`ghcr.io/note62/note62d`, multi-arch) a samostatný binár. Konfigurace jedním souborem `note62d.toml` + proměnné prostředí. Návod na nasazení je níže („Nasazení“).
+- Nároky: vault s tisíci poznámkami by se měl vejít do 100 MB RAM (neověřeno, postup měření na Raspberry Pi je v „Nasazení“).
 
 ## Vault
 
@@ -118,13 +118,15 @@ Hotovo v první části (issue F6-1), kód v `Tools/note62d` ([01](01-architektu
 - `GET /ical/<token>/tasks.ics` a `tasks-vtodo.ics` – iCal přes `ICalExport`,
 - `GET /healthz`,
 - index nad vaultem (`VaultIndexer`) a sledování změn přes `VaultWatcher` (inotify na Linuxu, FSEvents na macOS, záloha polling); `VaultKit` už inotify i polling má, v tomto kroku se jen použily,
-- `Dockerfile` (multi-arch; CI ho zatím nebuilduje).
+- `Dockerfile` (multi-arch).
 
 Hotovo v F6-5 (WebDAV) a #192 (více vaultů): WebDAV sync server s kanálem změn, více vaultů v jedné instanci, běh za reverzní proxy (viz níže). Hotovo v #199: WebSocket s oznámením změn (`notify`) a jeho klient v `SyncKit`.
 
 Hotovo v F6-4: zápisové nástroje MCP, auditní log, historie verzí a režim „jen návrhy“ (viz „Zápisové nástroje“).
 
-Nehotovo (vlastní issue): vlastní SQLite, Docker image v CI a návod na nasazení (F6-6). Zatím se také nedělá: `/metrics`, generování tokenů při prvním spuštění, stdio `note62d mcp` (na lokální agenty je `note62-mcp`), kanály iCal s `webcal://` a Basic autentizací, ochrana před přetečením limitu `fs.inotify.max_user_watches` kromě přechodu `VaultWatcher` na polling.
+Hotovo v F6-6: vlastní SQLite v image a kontrola jejích schopností při startu, vícefázový Docker image bez root uživatele s `HEALTHCHECK`, CI (sestavení na PR, ruční publikace) a návod na nasazení (viz „Nasazení“). Neověřeno zůstává měření paměti a doby indexace na skutečném Raspberry Pi (postup níže).
+
+Zatím se nedělá: `/metrics`, generování tokenů při prvním spuštění, stdio `note62d mcp` (na lokální agenty je `note62-mcp`), kanály iCal s `webcal://` a Basic autentizací, ochrana před přetečením limitu `fs.inotify.max_user_watches` kromě přechodu `VaultWatcher` na polling.
 
 ### Konfigurace
 
@@ -218,7 +220,124 @@ Server nepředpokládá konkrétní proxy. Poslouchá na `host:port` z konfigura
 
 ### Spuštění jako služba (Linux)
 
-`Tools/note62d/note62d.service` je obecná systemd jednotka (jeden proces obslouží všechny vaulty). Postup: binár do `/usr/local/bin/note62d`, uživatel `note62d`, konfigurace `/etc/note62d/note62d.toml` s právy `600` (tokeny), vault a indexy v lokálních složkách tohoto uživatele, `systemctl enable --now note62d`. TLS a přístup z internetu řeší reverzní proxy před serverem.
+`Tools/note62d/note62d@.service` je obecná systemd jednotka jako **šablona instance**: `note62d@<název>` čte `/etc/note62d/<název>.toml` a drží stav v `/var/lib/note62d/<název>`. Na jednom stroji tak běží víc instancí vedle sebe, každá s vlastním vaultem, portem, indexem a tokeny; stačí zkopírovat konfiguraci. Dokud nejde víc vaultů obsloužit jednou instancí s vlastními tokeny pro každý, je to doporučený způsob provozu více vaultů (jinak viz „Více vaultů“). Instance nesmějí sdílet vault, složku indexu ani port.
+
+Postup: binár do `/usr/local/bin/note62d` (z image: `docker create --name n62 ghcr.io/note62/note62d:<verze> && docker cp n62:/usr/local/bin/note62d . && docker rm n62`; spustitelný na stejné architektuře v distribuci s glibc 2.39 nebo novější a s balíčky `libcurl4` a `libxml2`, třeba Ubuntu 24.04), uživatel `note62d` (`useradd --system --home-dir /var/lib/note62d --shell /usr/sbin/nologin note62d`), konfigurace `/etc/note62d/main.toml` s právy `600` a vlastníkem `note62d` (tokeny), vault a indexy v lokálních složkách tohoto uživatele, `systemctl enable --now note62d@main`. Zapisovat smí instance jen do své složky `/var/lib/note62d/<název>` (`StateDirectory`); vault mimo ni se přidá do `ReadWritePaths=` v doplňku jednotky (`systemctl edit note62d@main`, `ReadWritePaths=/srv/notes/main`). Vault pod `/home` jednotka nevidí (`ProtectHome=true`): dej ho jinam (`/srv`, `/var/lib`), nebo v doplňku vědomě změň `ProtectHome` (slabší izolace) a zajisti uživateli `note62d` přístup. Druhá instance: `/etc/note62d/work.toml` s jiným `port`, `path`, `index_dir` a `state_dir` a `systemctl enable --now note62d@work`. TLS a přístup z internetu řeší reverzní proxy před serverem.
+
+## Nasazení
+
+Tři cesty: kontejner (Docker nebo Podman, nejjednodušší), systemd na stroji bez kontejneru (výše) a Raspberry Pi (obojí na arm64). Společné zásady jsou na konci této části.
+
+### Docker a compose
+
+Image `ghcr.io/note62/note62d:<verze>` je pro `linux/amd64` i `linux/arm64`, malý (Ubuntu 24.04 s jednou binárkou se staticky slinkovanými knihovnami Swiftu a vlastní SQLite), běží jako neprivilegovaný uživatel `ubuntu` (uid 1000) a nenese žádná tajemství. Dokud není publikovaný (viz „Publikace image“), jde sestavit z klonu repa: `docker build -f Tools/note62d/Dockerfile -t note62d .`.
+
+Co kontejner čte a zapisuje:
+
+| Cesta v kontejneru | Obsah | Poznámka |
+| --- | --- | --- |
+| `/data/vault` | vault (musí mít `.note62/vault.json`, jinak `NOTE62D_ALLOW_INIT=true`) | data uživatele; zálohuje se |
+| `/data/index` | index `index.sqlite` | jen mezipaměť, při ztrátě se přestaví |
+| `/data/state` | historie verzí zápisů agentů a `audit.log` | zálohuje se |
+| `/etc/note62d/note62d.toml` | tokeny (a ostatní nastavení) | připojuje se jen ke čtení, není v image |
+
+Složky na hostiteli musí být zapisovatelné pro uid 1000 (`chown -R 1000:1000 vault state index`; v rootless Podmanu `:U` za cestou svazku, u souboru s tokeny `:ro,U`, takže ho vlastní uživatel kontejneru; práva `600`). Cesty, adresa a port nastavují proměnné prostředí z image (`NOTE62D_VAULT`, `NOTE62D_INDEX_DIR`, `NOTE62D_STATE_DIR`, `NOTE62D_HOST=0.0.0.0`, `NOTE62D_PORT=8062`) a mají přednost před souborem; do `note62d.toml` patří tokeny, kanály, `exclude`, `dav` a časové pásmo. Víc vaultů znamená nejlépe víc kontejnerů (každý svůj vault, port, index a tokeny). Chceš-li víc vaultů v jednom kontejneru: image vždy nastavuje `NOTE62D_VAULT`, a ten by k vaultům z `[[vaults]]` přidal vault `default`; proto nastav `NOTE62D_VAULT: ""` (prázdná hodnota se bere jako nenastavená), připoj každý vault jako vlastní svazek (např. `/data/main`, `/data/work`) a v `note62d.toml` je vypiš v `[[vaults]]` s vlastním `index_dir` a `state_dir` (svazky pod `/data/index/<název>` a `/data/state/<název>` jsou zapisovatelné pro uid 1000, zbylé složky musí být také). `NOTE62D_INDEX_DIR` a `NOTE62D_STATE_DIR` z image platí jen pro jediný vault.
+
+`compose.yaml` (stejný soubor funguje s `docker compose` i `podman compose`):
+
+```yaml
+services:
+  note62d:
+    image: ghcr.io/note62/note62d:0.1.0   # pevná verze, ne "latest"
+    container_name: note62d
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8062:8062"             # jen lokálně; ven jde reverzní proxy s TLS
+    environment:
+      NOTE62D_CONFIG: /etc/note62d/note62d.toml
+      NOTE62D_TIMEZONE: Europe/Prague
+    volumes:
+      - ./vault:/data/vault
+      - ./index:/data/index
+      - ./state:/data/state
+      - ./note62d.toml:/etc/note62d/note62d.toml:ro
+```
+
+`note62d.toml` vznikne z `Tools/note62d/note62d.example.toml` (`chmod 600`, `chown 1000`), tokeny z `openssl rand -hex 24`. `docker compose up -d` spustí server, `docker compose logs note62d` ukáže použitou verzi SQLite a `docker inspect --format '{{.State.Health.Status}}' <kontejner>` stav `HEALTHCHECK`. Ten volá `GET /healthz` a první indexace velkého vaultu (na Raspberry Pi minuty) se do 5 minut po startu nepočítá jako selhání; je-li port nastavený jen v souboru, nastav ho i v `NOTE62D_PORT`, jinak se kontroluje špatný port. Bez compose:
+
+```sh
+docker run -d --name note62d --restart unless-stopped -p 127.0.0.1:8062:8062 \
+  -v "$PWD/vault:/data/vault" -v "$PWD/index:/data/index" -v "$PWD/state:/data/state" \
+  -v "$PWD/note62d.toml:/etc/note62d/note62d.toml:ro" \
+  -e NOTE62D_CONFIG=/etc/note62d/note62d.toml ghcr.io/note62/note62d:0.1.0
+```
+
+Podman: příkazy jsou stejné (`podman run`, `podman compose`). `HEALTHCHECK` obrazu Podman použije jen v obrazu ve formátu Docker (stažený z registru jím je; lokální build: `podman build --format docker`).
+
+### Raspberry Pi (arm64)
+
+- Raspberry Pi 4 nebo 5 s 64bitovým systémem (Raspberry Pi OS 64 bit nebo Ubuntu Server pro arm64). Na 32bitovém systému image neběží. Docker Engine podle [dokumentace Dockeru](https://docs.docker.com/engine/install/), pak stejný `compose.yaml` jako výše; `docker pull` sám vybere variantu `linux/arm64`.
+- Index (`/data/index`) a stav patří na SSD nebo kvalitní kartu s rezervou: indexace i zápisy agentů zapisují často. Vault může ležet na stejném disku. Index lze kdykoli smazat.
+- U velkého vaultu zkontroluj `fs.inotify.max_user_watches` (každá složka vaultu je jedno sledování; po překročení limitu se změny nemusí zachytit, ochrana zatím není, viz „Stav implementace“): `sysctl fs.inotify.max_user_watches`, zvýšení trvale v `/etc/sysctl.d/`.
+- Kontejnery lze omezit (`mem_limit` v compose) až podle měření níže, ne naslepo.
+
+**Měření paměti a doby indexace (postup; zatím neprovedeno, hodnoty „do 100 MB RAM“ z návrhu jsou neověřené).** Poznamenej si model Pi a RAM, typ disku, verzi image (`docker image inspect --format '{{.Id}}' …`) a výstup `docker run --rm <image> --check-sqlite`. Zkušební vault: `swift run --package-path Tools/gen-vault gen-vault --count 10000 --seed 1 ./vault` (na jiném stroji a zkopírovat; 10 000 poznámek je velikost z [ADR 0005](adr/0005-linux.md)), případně vlastní vault.
+
+1. *Studený start* (prázdný index): `rm -rf index/*`, pak
+
+   ```sh
+   start=$(date +%s.%N); docker compose up -d
+   until curl -fs http://127.0.0.1:8062/healthz | grep -q '"ok"'; do sleep 1; done
+   awk -v s="$start" -v e="$(date +%s.%N)" 'BEGIN { printf "index ready after %.1f s\n", e - s }'
+   ```
+
+2. *Paměť:* špička od startu, `docker compose exec note62d cat /sys/fs/cgroup/memory.peak` (cgroup v2, jádro 5.19 a novější; paměť celého kontejneru v bajtech) hned po kroku 1, a ustálená hodnota po pár minutách klidu, `docker stats --no-stream note62d` (sloupec `MEM USAGE`). Špičku paměti procesu ukáže i `docker compose exec note62d grep VmHWM /proc/1/status`.
+3. *Teplý start* (index zůstal): `docker compose restart note62d` a znovu čas do `healthz`.
+4. *Velikost:* `du -sh index vault`, počet poznámek (`find vault -name '*.md' | wc -l`).
+5. Výsledek (tabulka: poznámky, velikost vaultu, čas studený a teplý, špička a ustálená paměť, velikost indexu) patří do popisu issue nebo do [ADR 0005](adr/0005-linux.md); porovnává se s cílem 100 MB RAM u tisíců poznámek.
+
+### Reverzní proxy s TLS
+
+`note62d` mluví jen HTTP a TLS nedělá. Do internetu nikdy nevystavuj port serveru přímo: před ním stojí reverzní proxy, která drží certifikát a posílá provoz na `127.0.0.1:8062`. Stačí jakákoli proxy, která pustí dál metody WebDAV (`PROPFIND`, `MKCOL`, `MOVE`, …) a hlavičky popsané v „Za reverzní proxy“. Příklad s Caddy (certifikát od veřejné autority si obstará sám), `Caddyfile`:
+
+```
+notes.example.com {
+    reverse_proxy 127.0.0.1:8062
+}
+```
+
+Má-li být `note62d` pod cestou (`https://example.com/notes/`), použij `public_path` nebo `X-Forwarded-Prefix` podle „Za reverzní proxy“. Při velkých souborech v WebDAV nastav limit těla požadavku proxy aspoň na `[dav] max_request_bytes`. Jiné servery (nginx, Traefik, HAProxy) fungují stejně: TLS vstup, proxy na `127.0.0.1:8062`, žádné přepisování hlaviček `If-Match`, `Depth`, `Destination`, `Overwrite`.
+
+### Zálohy
+
+- **Vault** je jediný zdroj dat: zálohuj ho jako každou složku se soubory (snímek souborového systému, `rsync`, `restic`). Změny agentů, které `note62d` přepsal, jsou ještě ve verzích v `state`.
+- **Stavová složka** (`/data/state`: `history/` a `audit.log`): zálohuj ji při zastaveném serveru (`docker compose stop`, kopie, `start`) nebo ze snímku souborového systému; historie verzí se při běhu zapisuje a kopie za provozu nemusí být konzistentní.
+- **Index** (`/data/index`) se nezálohuje, přestaví se z vaultu.
+- **Konfigurace s tokeny** (`note62d.toml`) zálohuj odděleně a stejně chráněně jako hesla; není v image ani ve vaultu.
+- Obnova: vrať vault a stav, zbytek se založí sám. Vrácení jedné poznámky ze zápisu agenta: `note62d history|restore` (viz „Zápisové nástroje“; v kontejneru `docker compose exec note62d note62d history <cesta>`).
+
+### Aktualizace
+
+Image má pevné značky `<verze>` (a `latest` jen pro vydané verze). Aktualizace: změnit verzi v `compose.yaml`, `docker compose pull && docker compose up -d`. Před větší změnou udělej zálohu stavu. Index se při nekompatibilní verzi schématu přestaví sám (první start trvá déle). Návrat na starší verzi je stejný postup s původní značkou. Binární instalace: nahradit `/usr/local/bin/note62d` a `systemctl restart 'note62d@*'`.
+
+### Zásady zabezpečení
+
+- **TLS:** nikdy nevystavuj `note62d` do internetu bez TLS, tokeny jdou v hlavičce a v URL kanálů iCal. Port publikuj jen na `127.0.0.1` (nebo na vnitřní síť) a ven pouštěj jen proxy.
+- **Tokeny:** dlouhé náhodné (`openssl rand -hex 24`), každý klient svůj, nejmenší oprávnění (`read` pro čtení agentů, `propose` pro zápis ke schválení). Do image ani do repa je nevkládej. Preferuj soubor `note62d.toml` připojený jen ke čtení (práva `600`) před proměnnou `NOTE62D_TOKENS`: proměnné prostředí kontejneru jsou vidět v `docker inspect`. Výměna tokenu = změna v souboru a restart.
+- **WebDAV je ve výchozím stavu vypnutý** (`[dav] enabled = false`). Zapni ho jen, když ho aplikace Note62 potřebuje, a dej mu vlastní token s `scopes = ["dav"]` (čte a zapisuje celý vault).
+- **Kontejner:** běží bez root práv, bez tajemství v image; vault ať je jediná zapisovatelná data (index a stav zvlášť). Chceš-li, přidej `cap_drop: [ALL]` a `security_opt: ["no-new-privileges:true"]` (CI to netestuje).
+- **Logy:** server nezapisuje tokeny ani URL kanálů; proxy ale URL do svých logů zapisuje, proto kanály iCal mají vlastní token odlišný od MCP.
+- **Aktualizace:** sleduj vydání (opravy zabezpečení, nová SQLite) a nasazuj je.
+
+### Publikace image (pro vlastníka repa)
+
+Workflow `.github/workflows/note62d-image.yml` se **nespouští sám**. Spustí ho buď ruční běh (Actions, „note62d image (publish)“, zadej značku, např. `0.1.0`, a zda přesunout `latest`), nebo tag `note62d-v<verze>` (`git tag note62d-v0.1.0 && git push origin note62d-v0.1.0` publikuje `0.1.0` a `latest`; verze s příponou, např. `-rc.1`, `latest` nepřesune). Workflow samo odmítne ruční běh z jiné větve než `main` a tag, jehož commit není na `main`, a před nahráním každý image projde kouřovým testem. Víc zaručit neumí: kdo smí psát do repa, může upravit workflow na své větvi. Proto doporučené nastavení repa (krok vlastníka, nic z toho workflow nemění): *environment* (např. `ghcr-publish`) s omezením na větev `main` a na tagy `note62d-v*` a případně se schvalovatelem, který by pak publikační joby používaly, a *ruleset* na tagy `note62d-v*` (vytvářet je smí jen vlastník, bez přepisu a mazání). Obě architektury se sestaví zvlášť (dlouho: desítky minut) a spojí do jedné značky. Při první publikaci:
+
+1. Spusť workflow (výše). Balíček `ghcr.io/note62/note62d` vznikne jako **soukromý** a přiřadí se k repu přes štítek `org.opencontainers.image.source`.
+2. V nastavení balíčku (organizace → Packages → `note62d` → Package settings) rozhodni o viditelnosti (veřejný balíček jde stáhnout bez přihlášení) a ověř, že repo `note62/note62` má roli „Write“ (přístup Actions).
+3. Ověř bez přihlášení: `docker pull ghcr.io/note62/note62d:<verze>` a `docker run --rm ghcr.io/note62/note62d:<verze> --check-sqlite`.
+
+Značka a `note62d --version` (konstanta `NoteServer.version`) se nekontrolují proti sobě; drž je shodné ručně.
 
 ## Fáze
 
