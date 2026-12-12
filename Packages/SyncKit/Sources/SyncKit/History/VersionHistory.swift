@@ -211,6 +211,57 @@ public actor StoredVersionHistory: VersionHistory {
         return removed.count
     }
 
+    /// Removes every version of the notes for which `matches` is true (a note that was locked since: the plain text
+    /// of it must not stay in a history). Returns how many versions were removed.
+    @discardableResult
+    public func forget(where matches: @Sendable (String) -> Bool) async throws -> Int {
+        try await exclusively {
+            var current = try await loadedIndex()
+            let before = current.versions.count
+            current.versions.removeAll { matches($0.path) }
+            guard current.versions.count != before else { return 0 }
+            try await storage.saveIndex(current)
+            index = current
+            try await deleteUnusedBlobs(of: current)
+            return before - current.versions.count
+        }
+    }
+
+    /// Removes the oldest versions until the content kept takes at most `limit` bytes (each content counted once).
+    /// The versions in `protected` stay even if that exceeds the limit (the one that was just saved).
+    /// Returns how many versions were removed.
+    @discardableResult
+    public func trim(toBytes limit: Int64, protecting protected: Set<String> = []) async throws -> Int {
+        try await exclusively {
+            var current = try await loadedIndex()
+            var sizes: [String: Int64] = [:]
+            for version in current.versions { sizes[version.hash] = version.size }
+            var total = sizes.values.reduce(0, +)
+            guard total > limit else { return 0 }
+            var counts: [String: Int] = [:]
+            for version in current.versions { counts[version.hash, default: 0] += 1 }
+            var removed: Set<String> = []
+            for version in current.versions.sorted(by: { $0.date < $1.date }) where total > limit {
+                if protected.contains(version.id) { continue }
+                removed.insert(version.id)
+                counts[version.hash, default: 1] -= 1
+                if counts[version.hash] == 0 { total -= version.size }
+            }
+            current.versions.removeAll { removed.contains($0.id) }
+            try await storage.saveIndex(current)
+            index = current
+            try await deleteUnusedBlobs(of: current)
+            return removed.count
+        }
+    }
+
+    private func deleteUnusedBlobs(of current: HistoryIndex) async throws {
+        let used = Set(current.versions.map(\.hash))
+        for hash in try await storage.blobHashes() where !used.contains(hash) {
+            try await storage.deleteBlob(hash: hash)
+        }
+    }
+
     public func deleteAll() async throws {
         try await exclusively {
             try await storage.deleteEverything()

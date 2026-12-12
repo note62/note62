@@ -69,11 +69,23 @@ struct NoteWriter: Sendable {
 
     // MARK: Audit around a call
 
-    /// Runs one tool call: the audit log is checked first, the call is logged whatever it did.
-    func logged(
-        tool: String, path: String?, destination: String? = nil, _ body: () async throws -> WriteDone
+    /// Runs one tool call, argument checks included: the audit log is checked first and the call is logged whatever
+    /// it did, so a refusal (a bad path, a text over the limit, an unknown id) is in the log too. The path in the
+    /// entry of a refusal is the one the caller gave (cut and cleaned), never any text of a note.
+    func call(
+        tool: String, _ arguments: ToolArguments, pathKey: String = "path", destinationKey: String? = nil,
+        _ body: () async throws -> WriteDone
     ) async throws -> ToolOutput {
-        try await configuration.gate.exclusively {
+        let path = (try? arguments.string(pathKey)) ?? nil
+        let destination = destinationKey.flatMap { (try? arguments.string($0)) ?? nil }
+        let now = configuration.notes.clock()
+        guard await configuration.limiter.allow(actor.name, limit: configuration.writesPerMinute, now: now) else {
+            let message =
+                "Too many changes in a minute (the limit is \(configuration.writesPerMinute)). Wait a moment and try again."
+            await record(tool, path, destination, .refused, "rate limit")
+            throw ToolError(message)
+        }
+        return try await configuration.gate.exclusively {
             try await loggedNow(tool: tool, path: path, destination: destination, body)
         }
     }
@@ -142,7 +154,7 @@ struct NoteWriter: Sendable {
         let notFound = ToolError("Note not found: \(path)")
         do {
             let text = try vault.readNote(at: path, maxBytes: configuration.notes.maxFileBytes)
-            if text.hasPrefix("N62LOCK ") { throw ToolError(lockedMessage) }
+            if WritePolicy.looksLocked(text) { throw ToolError(lockedMessage) }
             return text
         } catch let error as ToolError {
             throw error
@@ -168,6 +180,8 @@ struct NoteWriter: Sendable {
         try policy.existing(path)
         for _ in 0..<configuration.maxAttempts {
             let current = try read(path)
+            // A BOM is not part of the text the tools see; it is put back, and kept in the history.
+            let prefix = hasBOM(path) ? "\u{FEFF}" : ""
             guard let made = try change(current), made.text != current else {
                 return WriteDone(
                     outcome: .unchanged, path: path, summary: "The note already has this content.",
@@ -179,14 +193,15 @@ struct NoteWriter: Sendable {
             }
             let version: String?
             do {
-                version = try await configuration.history.preserve(path: path, data: Data(current.utf8), tool: tool)
+                version = try await configuration.history.preserve(
+                    path: path, data: Data((prefix + current).utf8), tool: tool)
             } catch {
                 configuration.log("history failed for \(tool): \(error)")
                 throw ToolError("The version history is not available, so the note was not changed.")
             }
             try Task.checkCancellation()
             let vault = vault
-            let text = made.text
+            let text = prefix + made.text
             do {
                 try await configuration.serializer.exclusively {
                     try vault.replaceNote(text, at: path, ifUnchangedFrom: current)
@@ -232,14 +247,24 @@ struct NoteWriter: Sendable {
         return WriteDone(outcome: .applied, path: path, summary: summary, bytes: data.count)
     }
 
-    /// True when something is at the path (on a case-insensitive volume, under any spelling of the name).
+    /// True when something is at the path, under any spelling of the names (case, Unicode form): two notes that
+    /// differ only in that would become one on a volume that does not tell them apart.
     func exists(_ path: String) throws -> Bool {
         do {
-            let url = try vault.url(for: path)
-            return (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
+            _ = try vault.url(for: path)
         } catch {
             throw ToolError("Invalid path.")
         }
+        return try policy.entries(like: path).isEmpty == false
+    }
+
+    /// True when the file starts with a UTF-8 BOM (it does not follow a link).
+    func hasBOM(_ path: String) -> Bool {
+        guard let url = try? vault.url(for: path) else { return false }
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW)
+        guard descriptor >= 0 else { return false }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        return (try? handle.read(upToCount: 3)).map { Array($0) == [0xEF, 0xBB, 0xBF] } ?? false
     }
 
     // MARK: Proposals
@@ -267,11 +292,13 @@ struct NoteWriter: Sendable {
         guard data.count <= configuration.notes.maxFileBytes else {
             throw ToolError("The proposal would be too large.")
         }
-        let base = String(VaultPath.name(of: path).dropLast(3)).replacingOccurrences(of: "/", with: "-")
+        try checkPendingProposals(in: inbox, adding: data.count)
+        let name = String(VaultPath.name(of: path).dropLast(3)).replacingOccurrences(of: "/", with: "-")
+        let base = Self.truncated(name.precomposedStringWithCanonicalMapping, bytes: 200)
         let vault = vault
         for counter in 1...50 {
             let suffix = counter == 1 ? "" : " \(counter)"
-            let name = "Proposal \(stamp) \(tool) \(String(base.prefix(60)))\(suffix).md"
+            let name = "Proposal \(stamp) \(tool) \(base)\(suffix).md"
             let target = VaultPath.join(inbox, name)
             do {
                 try await configuration.serializer.exclusively { try vault.createFile(data, at: target) }
@@ -285,6 +312,45 @@ struct NoteWriter: Sendable {
             }
         }
         throw ToolError("The proposal could not be saved (no free name).")
+    }
+
+    /// `text` cut to at most `bytes` bytes of UTF-8, at a character boundary.
+    static func truncated(_ text: String, bytes: Int) -> String {
+        var result = ""
+        var used = 0
+        for character in text {
+            let size = String(character).utf8.count
+            if used + size > bytes { break }
+            result.append(character)
+            used += size
+        }
+        return result
+    }
+
+    /// A token may leave only so many proposals in the inbox, of so many bytes together, until the owner deals with
+    /// them (applies or deletes the notes): otherwise a token could fill the vault and every sync client with them.
+    private func checkPendingProposals(in inbox: String, adding bytes: Int) throws {
+        guard let folder = try? vault.url(for: inbox),
+            let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
+        else { return }
+        let own = "token: " + ProposalNote.quoted(actor.name)
+        var count = 0
+        var total = bytes
+        for name in names where name.hasPrefix("Proposal ") && name.hasSuffix(".md") {
+            let url = folder.appendingPathComponent(name)
+            guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
+            defer { try? handle.close() }
+            let head = (try? handle.read(upToCount: 2048)).flatMap { String(bytes: $0, encoding: .utf8) } ?? ""
+            let lines = head.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            guard lines.contains(own), lines.contains("status: pending") else { continue }
+            count += 1
+            total += (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        }
+        if count >= configuration.maxPendingProposals || total > configuration.maxPendingProposalBytes {
+            throw ToolError(
+                "Too many proposals of this token are waiting in \(inbox) (\(count)). The owner has to apply or "
+                    + "delete some of them before you propose more.")
+        }
     }
 
     /// What a failure of the vault means to the caller: never a path of the server, never the text of the system.

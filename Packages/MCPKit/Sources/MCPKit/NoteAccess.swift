@@ -44,8 +44,12 @@ public struct NoteAccess: Sendable {
     let excluded: [String]
 
     public init(configuration: NoteToolsConfiguration) {
-        vault = configuration.vault
-        excluded = configuration.excludedFolders.map { Self.key(VaultPath.components($0).joined(separator: "/")) }
+        self.init(vault: configuration.vault, excludedFolders: configuration.excludedFolders)
+    }
+
+    public init(vault: Vault, excludedFolders: [String]) {
+        self.vault = vault
+        excluded = excludedFolders.map { Self.key(VaultPath.components($0).joined(separator: "/")) }
             .filter { !$0.isEmpty }
     }
 
@@ -68,7 +72,7 @@ public struct NoteAccess: Sendable {
     }
 
     /// A path without case and Unicode normalization differences, only for comparing against the exclusions.
-    static func key(_ path: String) -> String {
+    public static func key(_ path: String) -> String {
         path.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
     }
 

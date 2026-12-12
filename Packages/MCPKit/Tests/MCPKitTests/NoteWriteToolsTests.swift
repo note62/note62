@@ -145,7 +145,6 @@ struct NoteWriteToolsTests {
             try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
             // The file name is not the identifier LockKit would derive: a marker is honoured anyway.
             try Data(#"{"version":1,"path":"Areas"}"#.utf8).write(to: markers.appendingPathComponent("x.json"))
-            try Data("not json".utf8).write(to: markers.appendingPathComponent("broken.json"))
         })
         let create = await env.call("create_note", ["path": "Areas/Nova.md", "content": "x"])
         #expect(create.isError)

@@ -85,7 +85,8 @@ final class WriteEnv: @unchecked Sendable {
 
     init(
         proposals: Bool = false, excluded: [String] = ["Resources"], prepare: (URL) throws -> Void = { _ in },
-        serializer: any WriteSerializer = LocalWriteSerializer()
+        serializer: any WriteSerializer = LocalWriteSerializer(),
+        configure: (inout NoteWriteConfiguration) -> Void = { _ in }
     ) async throws {
         env = try await Env(excluded: excluded, prepare: prepare)
         var notes = env.configuration
@@ -93,6 +94,7 @@ final class WriteEnv: @unchecked Sendable {
         notes.timeZone = TimeZone(identifier: "Europe/Prague") ?? .gmt
         var configuration = NoteWriteConfiguration(notes: notes, serializer: serializer, history: history, audit: audit)
         configuration.maxInputBytes = 4096
+        configure(&configuration)
         server = MCPServer(
             info: MCPServerInfo(name: "test", version: "0"),
             tools: readOnlyNoteTools(notes)

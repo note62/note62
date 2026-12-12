@@ -159,6 +159,19 @@ public struct NoteWriteConfiguration: Sendable {
     public var inboxFolder = "Inbox"
     /// The deepest folder nesting of a new note.
     public var maxDepth = 16
+    /// The longest `old_text` of `edit_note`, in bytes (the search takes time in proportion to it).
+    public var maxSearchBytes = 65_536
+    /// The most places one `edit_note` may replace.
+    public var maxReplacements = 10_000
+    /// The most notes whose links one `move_note` may rewrite; a move that touches more is refused, because it holds
+    /// back every other writer of the vault while it runs.
+    public var maxRewrittenNotes = 200
+    /// How many proposals of one token may wait in the inbox, and how many bytes they may take together.
+    public var maxPendingProposals = 20
+    public var maxPendingProposalBytes = 4_194_304
+    /// The write calls one token may make in a minute (0 = no limit). The calls over it are refused, and logged.
+    public var writesPerMinute = 60
+    let limiter = WriteRateLimiter()
     /// Told about what goes wrong that the caller cannot be told (a failed log of an already made change).
     public var log: @Sendable (String) -> Void = { _ in }
 
@@ -173,29 +186,56 @@ public struct NoteWriteConfiguration: Sendable {
     }
 }
 
+/// Counts the write calls of each token in the last minute.
+actor WriteRateLimiter {
+    private var calls: [String: [Date]] = [:]
+
+    /// Records a call; false when the token made `limit` calls in the last minute already.
+    func allow(_ token: String, limit: Int, now: Date) -> Bool {
+        guard limit > 0 else { return true }
+        var recent = (calls[token] ?? []).filter { now.timeIntervalSince($0) < 60 }
+        defer { calls[token] = recent }
+        guard recent.count < limit else { return false }
+        recent.append(now)
+        return true
+    }
+}
+
 /// The folders of the vault that are protected by a password (docs/16): `.note62/locked-folders/<id>.json` with
 /// `{"version":1,"path":"…"}`. A note created in one is stored encrypted by the app, which a server cannot do
-/// without the key, so no tool writes into, out of or inside them. Read here and not through `LockKit`: a damaged
-/// marker is **not** skipped (more is protected, never less), and this package stays free of cryptography.
-struct ProtectedFolders: Sendable {
-    let folders: [String]
+/// without the key, so no tool writes into, out of or inside them. Read here and not through `LockKit`, so this
+/// package stays free of cryptography. It fails closed: when the markers cannot be listed or one cannot be read or
+/// understood, the init throws and no write is made (a damaged marker must not switch the protection off).
+public struct ProtectedFolders: Sendable {
+    public let folders: [String]
 
-    init(vault: Vault) {
+    public static let unreadableMessage =
+        "The protected folders of this vault cannot be read, so agents cannot write now. Tell the owner of the vault."
+
+    public init(vault: Vault) throws {
         let directory = vault.rootURL.appendingPathComponent(".note62/locked-folders", isDirectory: true)
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
+        } catch {
+            guard isMissing(error) else { throw ToolError(Self.unreadableMessage) }
+            folders = []  // no folder was ever protected
+            return
+        }
         var found: [String] = []
-        for name in ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).sorted()
-        where name.lowercased().hasSuffix(".json") && !name.hasPrefix(".") {
+        for name in names where name.lowercased().hasSuffix(".json") && !name.hasPrefix(".") {
             guard let data = try? Data(contentsOf: directory.appendingPathComponent(name)),
                 let object = JSONValue.parse(data)?.objectValue, let path = object["path"]?.stringValue
-            else { continue }
+            else { throw ToolError(Self.unreadableMessage) }
             let normalized = VaultPath.components(path).joined(separator: "/")
-            if !normalized.isEmpty { found.append(normalized) }
+            guard !normalized.isEmpty else { throw ToolError(Self.unreadableMessage) }
+            found.append(normalized)
         }
         folders = found
     }
 
     /// True when `path` is a protected folder or lies below one (compared without case and Unicode spelling).
-    func contains(_ path: String) -> Bool {
+    public func contains(_ path: String) -> Bool {
         folders.contains { NoteAccess.isInFolder(path, $0) }
     }
 }
@@ -247,29 +287,101 @@ struct WritePolicy: Sendable {
     /// file. Throws what the caller is told.
     func existing(_ path: String) throws {
         try allowed(path)
-        guard access.canReveal(path) else {
-            if lockedTwin(path) { throw ToolError(lockedMessage) }
-            throw ToolError("Note not found: \(path)")
-        }
+        guard access.canReveal(path) else { throw ToolError("Note not found: \(path)") }
     }
 
     /// A place an agent may write to (the note may or may not exist).
     func allowed(_ path: String) throws {
         if access.isHidden(path) { throw ToolError(Self.unavailable) }
-        if ProtectedFolders(vault: vault).contains(path) { throw ToolError(Self.protectedMessage) }
-        if lockedTwin(path) { throw ToolError(lockedMessage) }
+        if try ProtectedFolders(vault: vault).contains(path) { throw ToolError(Self.protectedMessage) }
+        if try lockedTwin(path) { throw ToolError(lockedMessage) }
     }
 
-    /// Is there a locked note of this name? A plain note would shadow it.
-    func lockedTwin(_ path: String) -> Bool {
-        guard let url = try? vault.url(for: path + Vault.lockedSuffix) else { return false }
-        return (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
+    /// Is there a locked note of this name? A plain note would shadow it. Found by listing the folder and comparing
+    /// without case and Unicode spelling, so `tajná.md` is refused next to `Tajná.md.n62lock` (a volume that tells
+    /// them apart, like Linux, can be synced to one that does not, like macOS).
+    func lockedTwin(_ path: String) throws -> Bool {
+        try entries(like: path, suffix: Vault.lockedSuffix).isEmpty == false
+    }
+
+    /// The paths of everything in the vault whose name equals `path` (plus `suffix` for the last name) when case and
+    /// Unicode spelling are ignored, in the folder and in every folder that spells the folder names differently.
+    func entries(like path: String, suffix: String = "") throws -> [String] {
+        let parts = VaultPath.components(path)
+        guard let last = parts.last else { return [] }
+        var folders: [(path: String, url: URL)] = [("", vault.rootURL)]
+        for part in parts.dropLast() {
+            var next: [(path: String, url: URL)] = []
+            for folder in folders {
+                for name in try names(in: folder.url) where NoteAccess.key(name) == NoteAccess.key(part) {
+                    let url = folder.url.appendingPathComponent(name, isDirectory: true)
+                    // A link to a folder is not a folder of the vault (the vault does not follow links).
+                    let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+                    if type == .typeDirectory { next.append((VaultPath.join(folder.path, name), url)) }
+                }
+            }
+            folders = next
+        }
+        let wanted = NoteAccess.key(last + suffix)
+        var found: [String] = []
+        for folder in folders {
+            for name in try names(in: folder.url) where NoteAccess.key(name) == wanted {
+                found.append(VaultPath.join(folder.path, name))
+            }
+        }
+        return found
+    }
+
+    private func names(in folder: URL) throws -> [String] {
+        do {
+            return try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        } catch {
+            if isMissing(error) { return [] }
+            throw ToolError("The folder cannot be read, so agents cannot write there now.")
+        }
     }
 
     /// The text a note may hold: valid for a note (no locked payload), within the size limits.
     func checkText(_ text: String, limit: Int) throws {
-        if text.hasPrefix("N62LOCK ") { throw ToolError("This text looks like the payload of a locked note.") }
+        if Self.looksLocked(text) { throw ToolError("This text looks like the payload of a locked note.") }
         if text.utf8.count > limit { throw ToolError("The note would be larger than \(limit) bytes.") }
         if text.unicodeScalars.contains("\0") { throw ToolError("The text must not contain NUL characters.") }
     }
+
+    /// The payload of a locked note starts with `N62LOCK` (after an optional BOM): not for a note.
+    static func looksLocked(_ text: String) -> Bool {
+        text.drop(while: { $0 == "\u{FEFF}" }).hasPrefix("N62LOCK")
+    }
+}
+
+/// The rules of the write tools for a path, for the commands of the host that change notes too (`note62d restore`):
+/// a note the agent could not write is not written by them either.
+public struct WriteGuard: Sendable {
+    let policy: WritePolicy
+
+    public init(vault: Vault, excludedFolders: [String], maxDepth: Int = 16) {
+        policy = WritePolicy(
+            access: NoteAccess(vault: vault, excludedFolders: excludedFolders), vault: vault, maxDepth: maxDepth)
+    }
+
+    /// Throws what the caller is told when `path` is not a note a tool may write.
+    public func check(_ path: String) throws {
+        try policy.allowed(try policy.notePath(path))
+    }
+
+    /// True when the note is locked now (`X.md.n62lock` stands for it) or lies in a protected folder: a history must
+    /// not keep its plain text. Says false when that cannot be found out.
+    public func isLockedOrProtected(_ path: String) -> Bool {
+        if (try? policy.lockedTwin(path)) == true { return true }
+        return (try? ProtectedFolders(vault: policy.vault).contains(path)) == true
+    }
+}
+
+/// True when the error says that a file or folder does not exist.
+func isMissing(_ error: Error) -> Bool {
+    let error = error as NSError
+    if error.domain == NSPOSIXErrorDomain { return error.code == Int(ENOENT) }
+    guard error.domain == NSCocoaErrorDomain else { return false }
+    if error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError { return true }
+    return (error.userInfo[NSUnderlyingErrorKey] as? NSError).map { $0.code == Int(ENOENT) } ?? false
 }

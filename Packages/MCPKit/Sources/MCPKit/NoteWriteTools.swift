@@ -35,11 +35,12 @@ let pathProperty: JSONValue = [
 ]
 
 /// A text argument within the size limit; text with Windows line endings is stored with `\n`.
-private func textArgument(_ arguments: ToolArguments, _ key: String, _ writer: NoteWriter) throws -> String? {
+private func textArgument(
+    _ arguments: ToolArguments, _ key: String, _ writer: NoteWriter, limit: Int? = nil
+) throws -> String? {
     guard let text = try arguments.string(key) else { return nil }
-    if text.utf8.count > writer.configuration.maxInputBytes {
-        throw ToolError("'\(key)' is larger than \(writer.configuration.maxInputBytes) bytes.")
-    }
+    let limit = limit ?? writer.configuration.maxInputBytes
+    if text.utf8.count > limit { throw ToolError("'\(key)' is larger than \(limit) bytes.") }
     return text
 }
 
@@ -64,11 +65,11 @@ private func createNoteTool(_ writer: NoteWriter) -> MCPTool {
             ], required: ["path"]),
         readOnly: false
     ) { arguments in
-        try arguments.requireOnly(["path", "content", "template"])
-        let path = try writer.policy.notePath(try arguments.requiredString("path"))
-        let content = try textArgument(arguments, "content", writer)
-        let template = try arguments.string("template")
-        return try await writer.logged(tool: "create_note", path: path) {
+        try await writer.call(tool: "create_note", arguments) {
+            try arguments.requireOnly(["path", "content", "template"])
+            let path = try writer.policy.notePath(try arguments.requiredString("path"))
+            let content = try textArgument(arguments, "content", writer)
+            let template = try arguments.string("template")
             try writer.policy.allowed(path)
             var text = ""
             if let template { text = try renderTemplate(template, for: path, writer) }
@@ -126,45 +127,90 @@ private func appendToNoteTool(_ writer: NoteWriter) -> MCPTool {
             ], required: ["path", "text"]),
         readOnly: false
     ) { arguments in
-        try arguments.requireOnly(["path", "text", "heading"])
-        let path = try writer.policy.notePath(try arguments.requiredString("path"))
-        guard let text = try textArgument(arguments, "text", writer), !text.isEmpty else {
-            throw ToolError("Argument 'text' is required.")
-        }
-        let heading = try arguments.string("heading")
-        return try await writer.logged(tool: "append_to_note", path: path) {
-            try await writer.modify(tool: "append_to_note", path: path) { current in
+        try await writer.call(tool: "append_to_note", arguments) {
+            try arguments.requireOnly(["path", "text", "heading"])
+            let path = try writer.policy.notePath(try arguments.requiredString("path"))
+            guard let text = try textArgument(arguments, "text", writer), !text.isEmpty else {
+                throw ToolError("Argument 'text' is required.")
+            }
+            let heading = try arguments.string("heading")
+            return try await writer.modify(tool: "append_to_note", path: path) { current in
                 try appended(text, to: current, heading: heading)
             }
         }
     }
 }
 
-/// `text` added to `current`, at the end or in the section of `heading`.
+/// The lines of a text with their line endings (`\n` or `\r\n`; the last line may have none).
+private func linesWithEndings(_ text: String) -> [(text: Substring, ending: Substring)] {
+    var result: [(text: Substring, ending: Substring)] = []
+    let scalars = text.unicodeScalars
+    var start = scalars.startIndex
+    var index = start
+    while index < scalars.endIndex {
+        if scalars[index] == "\n" {
+            var end = index
+            if end > start, scalars[scalars.index(before: end)] == "\r" { end = scalars.index(before: end) }
+            let next = scalars.index(after: index)
+            result.append((Substring(scalars[start..<end]), Substring(scalars[end..<next])))
+            start = next
+            index = next
+        } else {
+            index = scalars.index(after: index)
+        }
+    }
+    if start < scalars.endIndex { result.append((Substring(scalars[start...]), "")) }
+    return result
+}
+
+/// The line ending the note mostly uses (`\r\n` when it has more of them than bare `\n`).
+func dominantLineEnding(of text: String) -> String {
+    var crlf = 0
+    var lf = 0
+    var previous: UInt8 = 0
+    for byte in text.utf8 {
+        if byte == 10 { if previous == 13 { crlf += 1 } else { lf += 1 } }
+        previous = byte
+    }
+    return crlf > lf ? "\r\n" : "\n"
+}
+
+private func withEnding(_ text: String, _ ending: String) -> String {
+    let flat = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+    return ending == "\n" ? flat : flat.replacingOccurrences(of: "\n", with: ending)
+}
+
+/// `text` added to `current`, at the end or in the section of `heading`. The note keeps its own line endings
+/// (a mixed note stays mixed); the new lines use the one it mostly has.
 func appended(_ text: String, to current: String, heading: String?) throws -> NoteChange {
-    let crlf = current.contains("\r\n")
-    let base = crlf ? current.replacingOccurrences(of: "\r\n", with: "\n") : current
-    var addition = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-    if !addition.hasSuffix("\n") { addition += "\n" }
-    var result: String
+    let ending = dominantLineEnding(of: current)
+    var addition = withEnding(text, ending)
+    if !addition.hasSuffix(ending) { addition += ending }
     var summary = "appended \(addition.utf8.count) bytes"
+    var result: String
     if let heading {
-        let lines = splitLines(base)
-        guard let found = section(of: lines, heading: heading) else { throw ToolError("Heading not found: \(heading)") }
+        let lines = linesWithEndings(current)
+        guard let found = section(of: lines.map(\.text), heading: heading) else {
+            throw ToolError("Heading not found: \(heading)")
+        }
         // After the last line with text of the section, so the blank lines before the next heading stay below.
         var insertAt = found.end
-        while insertAt > found.start + 1, lines[insertAt - 1].allSatisfy({ $0 == " " || $0 == "\t" }) { insertAt -= 1 }
-        var out = lines[..<insertAt].map(String.init)
-        out += addition.split(separator: "\n", omittingEmptySubsequences: false).dropLast().map(String.init)
-        out += lines[insertAt...].map(String.init)
-        result = out.joined(separator: "\n") + "\n"
+        while insertAt > found.start + 1, lines[insertAt - 1].text.allSatisfy({ $0 == " " || $0 == "\t" }) {
+            insertAt -= 1
+        }
+        result = ""
+        for (offset, line) in lines.enumerated() {
+            if offset == insertAt { result += addition }
+            result += line.text
+            result += line.ending.isEmpty && offset < insertAt ? Substring(ending) : line.ending
+        }
+        if insertAt >= lines.count { result += addition }
         summary += " to a section"
     } else {
-        result = base
-        if !result.isEmpty && !result.hasSuffix("\n") { result += "\n" }
+        result = current
+        if !result.isEmpty && result.utf8.last != 10 { result += ending }
         result += addition
     }
-    if crlf { result = result.replacingOccurrences(of: "\n", with: "\r\n") }
     return NoteChange(text: result, summary: summary)
 }
 
@@ -187,52 +233,119 @@ private func editNoteTool(_ writer: NoteWriter) -> MCPTool {
             ], required: ["path", "old_text", "new_text"]),
         readOnly: false
     ) { arguments in
-        try arguments.requireOnly(["path", "old_text", "new_text", "replace_all"])
-        let path = try writer.policy.notePath(try arguments.requiredString("path"))
-        guard let old = try textArgument(arguments, "old_text", writer), !old.isEmpty else {
-            throw ToolError("'old_text' must not be empty.")
-        }
-        guard let new = try textArgument(arguments, "new_text", writer) else {
-            throw ToolError("Argument 'new_text' is required.")
-        }
-        let all = try arguments.bool("replace_all") ?? false
-        if old == new { throw ToolError("'old_text' and 'new_text' are the same.") }
-        return try await writer.logged(tool: "edit_note", path: path) {
-            try await writer.modify(tool: "edit_note", path: path) { current in
-                try edited(current, replacing: old, with: new, all: all)
+        try await writer.call(tool: "edit_note", arguments) {
+            try arguments.requireOnly(["path", "old_text", "new_text", "replace_all"])
+            let path = try writer.policy.notePath(try arguments.requiredString("path"))
+            guard
+                let old = try textArgument(
+                    arguments, "old_text", writer, limit: writer.configuration.maxSearchBytes), !old.isEmpty
+            else { throw ToolError("'old_text' must not be empty.") }
+            guard let new = try textArgument(arguments, "new_text", writer) else {
+                throw ToolError("Argument 'new_text' is required.")
+            }
+            let all = try arguments.bool("replace_all") ?? false
+            if old == new { throw ToolError("'old_text' and 'new_text' are the same.") }
+            let limits = EditLimits(
+                maxBytes: writer.configuration.notes.maxFileBytes,
+                maxReplacements: writer.configuration.maxReplacements, all: all)
+            return try await writer.modify(tool: "edit_note", path: path) { current in
+                try edited(current, replacing: old, with: new, limits)
             }
         }
     }
 }
 
-/// `current` with `old` replaced by `new`. Compared by the exact characters (no Unicode normalization), with the
-/// line endings of the note: a note with `\r\n` is matched by `old` written with `\n`.
-func edited(_ current: String, replacing old: String, with new: String, all: Bool) throws -> NoteChange {
-    let crlf = current.contains("\r\n")
-    let base = crlf ? current.replacingOccurrences(of: "\r\n", with: "\n") : current
-    let wanted = old.replacingOccurrences(of: "\r\n", with: "\n")
-    let replacement = new.replacingOccurrences(of: "\r\n", with: "\n")
-    var ranges: [Range<String.Index>] = []
-    var from = base.startIndex
-    while from < base.endIndex, let found = base.range(of: wanted, options: .literal, range: from..<base.endIndex) {
-        ranges.append(found)
-        from = found.upperBound
+private struct EditMatch {
+    var needle: [UInt8]
+    var replacement: [UInt8]
+    var matches: [Int]
+}
+
+/// What one `edit_note` may do, so that a small call cannot build a huge result.
+struct EditLimits {
+    var maxBytes: Int
+    var maxReplacements: Int
+    /// Replace every occurrence (otherwise `old` must be unique).
+    var all = false
+}
+
+/// `current` with `old` replaced by `new`. Compared by the exact characters (no Unicode normalization). `old` and
+/// `new` written with `\n` match a note with `\r\n` (and get its line endings); the rest of the note keeps its own.
+/// The work is linear in the size of the note (one search, one pass to build the result), and the size of the result
+/// is known, and checked, before it is built.
+func edited(_ current: String, replacing old: String, with new: String, _ limits: EditLimits) throws -> NoteChange {
+    let all = limits.all
+    let ending = dominantLineEnding(of: current)
+    var candidates = [(withEnding(old, ending), withEnding(new, ending))]
+    if candidates[0].0 != old || candidates[0].1 != new { candidates.append((old, new)) }
+    let text = Array(current.utf8)
+    var chosen: EditMatch?
+    for (wanted, replacement) in candidates {
+        let needle = Array(wanted.utf8)
+        let matches = findAll(needle, in: text, limit: limits.maxReplacements + 1)
+        if !matches.isEmpty {
+            chosen = EditMatch(needle: needle, replacement: Array(replacement.utf8), matches: matches)
+            break
+        }
     }
-    guard !ranges.isEmpty else {
+    guard let chosen else {
         throw ToolError("'old_text' was not found in the note. Read the note again and copy the text exactly.")
     }
-    if ranges.count > 1 && !all {
+    let (needle, replacement, matches) = (chosen.needle, chosen.replacement, chosen.matches)
+    if matches.count > 1 && !all {
+        let times = matches.count > limits.maxReplacements ? "many times" : "\(matches.count) times"
         throw ToolError(
-            "'old_text' appears \(ranges.count) times. Add surrounding text to make it unique, or set replace_all.")
+            "'old_text' appears \(times). Add surrounding text to make it unique, or set replace_all.")
     }
-    var result = base
-    for range in (all ? ranges : [ranges[0]]).reversed() { result.replaceSubrange(range, with: replacement) }
-    if crlf { result = result.replacingOccurrences(of: "\n", with: "\r\n") }
-    let count = all ? ranges.count : 1
+    if matches.count > limits.maxReplacements {
+        throw ToolError(
+            "'old_text' appears more than \(limits.maxReplacements) times. Use a longer text or several smaller edits.")
+    }
+    let used = all ? matches : [matches[0]]
+    let size = text.count + used.count * (replacement.count - needle.count)
+    guard size <= limits.maxBytes else {
+        throw ToolError("The note would be larger than \(limits.maxBytes) bytes after this edit. Nothing was changed.")
+    }
+    var out: [UInt8] = []
+    out.reserveCapacity(size)
+    var position = 0
+    for match in used {
+        out += text[position..<match]
+        out += replacement
+        position = match + needle.count
+    }
+    out += text[position...]
+    let result = String(bytes: out, encoding: .utf8) ?? current
+    let count = used.count
     return NoteChange(
         text: result,
-        summary: "replaced \(count) occurrence\(count == 1 ? "" : "s") (\(old.count) -> \(new.count) characters)",
+        summary:
+            "replaced \(count) occurrence\(count == 1 ? "" : "s") (\(needle.count) -> \(replacement.count) bytes)",
         extra: ["replacements": .int(count)])
+}
+
+/// The offsets of the non-overlapping occurrences of `needle` in `text` (Knuth-Morris-Pratt, linear), at most `limit`.
+private func findAll(_ needle: [UInt8], in text: [UInt8], limit: Int) -> [Int] {
+    guard !needle.isEmpty, needle.count <= text.count else { return [] }
+    var failure = [Int](repeating: 0, count: needle.count)
+    var matched = 0
+    for index in 1..<needle.count {
+        while matched > 0 && needle[index] != needle[matched] { matched = failure[matched - 1] }
+        if needle[index] == needle[matched] { matched += 1 }
+        failure[index] = matched
+    }
+    var found: [Int] = []
+    matched = 0
+    for (index, byte) in text.enumerated() {
+        while matched > 0 && byte != needle[matched] { matched = failure[matched - 1] }
+        if byte == needle[matched] { matched += 1 }
+        if matched == needle.count {
+            found.append(index + 1 - needle.count)
+            if found.count >= limit { break }
+            matched = 0  // the next occurrence may not overlap this one
+        }
+    }
+    return found
 }
 
 // MARK: - move_note
@@ -255,12 +368,12 @@ private func moveNoteTool(_ writer: NoteWriter) -> MCPTool {
             ], required: ["from", "to"]),
         readOnly: false
     ) { arguments in
-        try arguments.requireOnly(["from", "to", "update_links"])
-        let from = try writer.policy.notePath(try arguments.requiredString("from"), role: "'from'")
-        let to = try writer.policy.notePath(try arguments.requiredString("to"), role: "'to'")
-        let links = try arguments.bool("update_links") ?? true
-        return try await writer.logged(tool: "move_note", path: from, destination: to) {
-            try await writer.move(from: from, to: to, updateLinks: links)
+        try await writer.call(tool: "move_note", arguments, pathKey: "from", destinationKey: "to") {
+            try arguments.requireOnly(["from", "to", "update_links"])
+            let from = try writer.policy.notePath(try arguments.requiredString("from"), role: "'from'")
+            let to = try writer.policy.notePath(try arguments.requiredString("to"), role: "'to'")
+            let links = try arguments.bool("update_links") ?? true
+            return try await writer.move(from: from, to: to, updateLinks: links)
         }
     }
 }
@@ -270,9 +383,9 @@ extension NoteWriter {
         try policy.existing(from)
         try policy.allowed(to)
         if from == to { throw ToolError("'from' and 'to' are the same.") }
-        let targetExists = try exists(to)
-        // A change of letter case only is a rename of the same file on a case-insensitive volume.
-        if targetExists && NoteAccess.key(from) != NoteAccess.key(to) {
+        // Anything at the new path, under any spelling of its names, is in the way. The note itself is not (a change
+        // of letter case only is a rename of the same file on a case-insensitive volume).
+        if try policy.entries(like: to).contains(where: { $0 != from }) {
             throw ToolError("Something already exists at the new path.")
         }
         let notes = configuration.notes
@@ -296,7 +409,7 @@ extension NoteWriter {
             if !allowed { skipped = true }
             return allowed
         }
-        if !updateLinks { plan.edits = [] }
+        try limit(&plan, updateLinks: updateLinks)
         let links = plan.rewrittenLinkCount
         let moved = plan.moves.count - 1
         var summary = "moved a note"
@@ -318,6 +431,7 @@ extension NoteWriter {
         // The notes that are rewritten go to the history first (their old text), then everything happens in one step.
         var versions: [String] = []
         for edit in plan.edits {
+            // The old text of each rewritten note goes to the history before anything changes.
             do {
                 let data = Data(edit.originalText.utf8)
                 let saved = try await configuration.history.preserve(path: edit.path, data: data, tool: "move_note")
@@ -336,9 +450,27 @@ extension NoteWriter {
         } catch let error as VaultError {
             throw Self.describe(error)
         }
+        // Every rewritten note has a version in the history (its text before the move), listed here and in the audit
+        // log, so the whole move can be taken back: restore each version, then move the note back.
+        if !versions.isEmpty { extra["versions"] = .array(versions.map { .string($0) }) }
         var done = WriteDone(outcome: .applied, path: from, destination: to, summary: summary, extra: extra)
-        done.version = versions.first
+        done.version = versions.isEmpty ? nil : versions.joined(separator: ",")
         return done
+    }
+
+    /// `update_links: false` leaves only the move of the note itself in the plan: no link is rewritten (not even the
+    /// ones in the note) and no attachment goes with it. Otherwise a plan that rewrites too many notes is refused.
+    private func limit(_ plan: inout LinkChangePlan, updateLinks: Bool) throws {
+        if !updateLinks {
+            plan.edits = []
+            plan.moves = plan.moves.filter { $0.reason == .requested }
+            plan.movedFolderNotes = [:]
+        } else if plan.edits.count > configuration.maxRewrittenNotes {
+            throw ToolError(
+                "This move would rewrite links in \(plan.edits.count) notes (the limit is "
+                    + "\(configuration.maxRewrittenNotes)). Nothing was moved. Set update_links to false to move "
+                    + "only the file, or ask the owner to move it in the app.")
+        }
     }
 
     static func describe(_ error: LinkRefactorError) -> Error {
@@ -349,7 +481,13 @@ extension NoteWriter {
         case .movedIntoItself: return ToolError("A note cannot be moved into itself.")
         case .planChanged:
             return WriteConflict(message: "A note changed while the move was prepared. Nothing was moved; try again.")
-        case .rewriteFailed, .failed: return ToolError("The note could not be moved. Nothing was changed.")
+        case .rewriteFailed: return ToolError("The note could not be moved. Nothing was changed.")
+        case .failed(_, _, let rolledBack):
+            return ToolError(
+                rolledBack
+                    ? "The note could not be moved. The steps made before the failure were undone."
+                    : "The move failed half way and could not be fully undone: some notes or files may have changed. "
+                        + "Tell the owner of the vault, the history has the old text of the rewritten notes.")
         }
     }
 }

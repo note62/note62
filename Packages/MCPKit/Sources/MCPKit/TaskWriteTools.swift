@@ -31,14 +31,14 @@ func addTaskTool(_ writer: NoteWriter) -> MCPTool {
             ], required: ["text"]),
         readOnly: false
     ) { arguments in
-        try arguments.requireOnly(["text", "path", "heading", "due", "priority", "tags"])
-        let line = try taskLine(arguments, writer)
-        let argument =
-            try arguments.string("path")
-            ?? VaultPath.join(writer.vault.folder(for: .inbox) ?? writer.configuration.inboxFolder, "Tasks.md")
-        let path = try writer.policy.notePath(argument)
-        let heading = try arguments.string("heading")
-        return try await writer.logged(tool: "add_task", path: path) {
+        try await writer.call(tool: "add_task", arguments) {
+            try arguments.requireOnly(["text", "path", "heading", "due", "priority", "tags"])
+            let line = try taskLine(arguments, writer)
+            let argument =
+                try arguments.string("path")
+                ?? VaultPath.join(writer.vault.folder(for: .inbox) ?? writer.configuration.inboxFolder, "Tasks.md")
+            let path = try writer.policy.notePath(argument)
+            let heading = try arguments.string("heading")
             try writer.policy.allowed(path)
             if try writer.exists(path) {
                 return try await writer.modify(tool: "add_task", path: path) { current in
@@ -63,7 +63,9 @@ private func taskLine(_ arguments: ToolArguments, _ writer: NoteWriter) throws -
         !text.unicodeScalars.contains(where: { $0.value < 0x20 && $0 != "\t" })
     else { throw ToolError("'text' must be one line of 1 to 1000 characters.") }
     var source = "- [ ] " + text
-    for tag in try arguments.stringArray("tags") ?? [] {
+    let tags = try arguments.stringArray("tags") ?? []
+    guard tags.count <= 20 else { throw ToolError("At most 20 tags.") }
+    for tag in tags {
         let cleaned = tag.hasPrefix("#") ? String(tag.dropFirst()) : tag
         guard !cleaned.isEmpty, cleaned.count <= 64,
             cleaned.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" || $0 == "/" })
@@ -126,28 +128,28 @@ func updateTaskTool(_ writer: NoteWriter) -> MCPTool {
         ]),
         readOnly: false
     ) { arguments in
-        try arguments.requireOnly(["id", "path", "line", "expected_text", "state", "due", "priority"])
-        let notes = writer.configuration.notes
-        let change = try TaskChange(arguments, notes)
-        let target: TaskTarget
-        if let id = try arguments.string("id") {
-            if arguments.values["path"] != nil || arguments.values["line"] != nil {
-                throw ToolError("Use either 'id', or 'path' and 'line'.")
+        try await writer.call(tool: "update_task", arguments) {
+            try arguments.requireOnly(["id", "path", "line", "expected_text", "state", "due", "priority"])
+            let notes = writer.configuration.notes
+            let change = try TaskChange(arguments, notes)
+            let target: TaskTarget
+            if let id = try arguments.string("id") {
+                if arguments.values["path"] != nil || arguments.values["line"] != nil {
+                    throw ToolError("Use either 'id', or 'path' and 'line'.")
+                }
+                guard let indexed = try await notes.index.task(id: id), writer.access.canReveal(indexed.notePath) else {
+                    throw ToolError("Task not found. List the tasks again.")
+                }
+                target = TaskTarget(
+                    path: indexed.notePath, line: indexed.line,
+                    expectedText: try arguments.string("expected_text") ?? indexed.task.text)
+            } else {
+                guard let path = try arguments.string("path"), let line = try arguments.int("line", in: 1...Int.max),
+                    let expected = try arguments.string("expected_text")
+                else { throw ToolError("Give the 'id', or 'path', 'line' and 'expected_text'.") }
+                target = TaskTarget(path: try writer.policy.notePath(path), line: line - 1, expectedText: expected)
             }
-            guard let indexed = try await notes.index.task(id: id), writer.access.canReveal(indexed.notePath) else {
-                throw ToolError("Task not found. List the tasks again.")
-            }
-            target = TaskTarget(
-                path: indexed.notePath, line: indexed.line,
-                expectedText: try arguments.string("expected_text") ?? indexed.task.text)
-        } else {
-            guard let path = try arguments.string("path"), let line = try arguments.int("line", in: 1...Int.max),
-                let expected = try arguments.string("expected_text")
-            else { throw ToolError("Give the 'id', or 'path', 'line' and 'expected_text'.") }
-            target = TaskTarget(path: try writer.policy.notePath(path), line: line - 1, expectedText: expected)
-        }
-        return try await writer.logged(tool: "update_task", path: target.path) {
-            try await writer.modify(tool: "update_task", path: target.path) { current in
+            return try await writer.modify(tool: "update_task", path: target.path) { current in
                 try change.apply(to: current, target: target)
             }
         }
