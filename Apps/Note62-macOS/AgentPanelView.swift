@@ -125,8 +125,8 @@ private struct AgentEmptyState: View {
                 }
                 .padding(.top, 4)
                 Text(writeNote)
-                .chromeFont(10.5).foregroundStyle(chrome.faint).multilineTextAlignment(.center)
-                .padding(.top, 4)
+                    .chromeFont(10.5).foregroundStyle(chrome.faint).multilineTextAlignment(.center)
+                    .padding(.top, 4)
             }
             Spacer()
         }
