@@ -38,6 +38,65 @@ private func content(_ folder: TempFolder, _ path: String) throws -> String {
         session.stop()
     }
 
+    @Test func theDailyNoteFollowsAMoveOfTheJournalFolderWithoutAnyHint() async throws {
+        let folder = try TempFolder()
+        try folder.write("Denik/2026-12-10.md", "old\n")
+        let session = try await dailySession(folder)
+        try session.vault.setFolderRole(.journal, to: "Denik")
+        session.folderRolesDidChange()
+        try session.vault.move(from: "Denik", to: "Deník")
+        // No `folderRolesDidChange()`: the next use reads the roles.
+        #expect(await session.openDailyNote() == "Deník/2026-12-11.md")
+        #expect(await session.openAdjacentDailyNote(-1) == "Deník/2026-12-10.md")
+        #expect(!folder.exists("Denik"))
+        // A trashed folder takes the role away: the default folder applies again.
+        _ = try session.vault.moveToTrash("Deník")
+        #expect(session.vault.folderRoles[.journal] == nil)
+        #expect(await session.openDailyNote() == "Journal/2026-12-11.md")
+        session.stop()
+    }
+
+    @Test func aChangeOfTheManifestFromOutsideIsFollowed() async throws {
+        let folder = try TempFolder()
+        try folder.write("Diary/2026-12-10.md", "old\n")
+        let session = try await dailySession(folder)
+        let url = folder.url.appendingPathComponent(".note62/vault.json")
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        object["folderRoles"] = ["journal": "Diary"]
+        try JSONSerialization.data(withJSONObject: object).write(to: url)
+        #expect(await session.openDailyNote() == "Diary/2026-12-11.md")
+        object["folderRoles"] = nil
+        object["unusedRoles"] = ["journal"]
+        try JSONSerialization.data(withJSONObject: object).write(to: url)
+        #expect(await session.openDailyNote() == nil)
+        #expect(session.dailyNoteCommands.isEmpty)
+        session.stop()
+    }
+
+    @Test func theCommandsOfTheDailyNotesAreOfferedOnlyWhileTheyAreOn() async throws {
+        let folder = try TempFolder()
+        let session = try await dailySession(folder)
+        #expect(session.dailyNoteCommands == [.today, .previousDay, .nextDay])
+        try session.vault.setFolderRole(.journal, unused: true)
+        session.folderRolesDidChange()
+        #expect(session.dailyNoteCommands.isEmpty)
+        try session.vault.setFolderRole(.journal, unused: false)
+        session.folderRolesDidChange()
+        #expect(session.dailyNoteCommands.count == 3)
+        session.stop()
+    }
+
+    @Test func theFoldersOfferedForARoleAreTheOnesThatHoldNotes() throws {
+        let folder = try TempFolder()
+        for name in ["Inbox", "attachments", "Attachments2", "Build", ".hidden", "Templates"] {
+            try FileManager.default.createDirectory(
+                at: folder.url.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try folder.write("file.md")
+        let vault = try Vault.open(at: folder.url, ignore: IgnoreRules(patterns: ["Build"]))
+        #expect(RoleFolderChoices.topLevelFolders(of: vault) == ["Attachments2", "Inbox", "Templates"])
+    }
+
     @Test func aVaultWithItsOwnDailyFolderKeepsWorkingAndGetsTheRole() async throws {
         let folder = try TempFolder()
         try folder.write("Diary/2026-12-10.md", "old\n")

@@ -60,10 +60,68 @@ import Testing
             #expect(vault.folderRoles[.journal] == "Denik")
             try vault.setFolderRole(.journal, unused: true)
             #expect(vault.folderRoles[.journal] == nil)
-            // The template uses the role again.
+            // The template does not override "Don't use".
             try vault.applyParaTemplate(names: .english)
-            #expect(!vault.folderRoles.isUnused(.journal))
+            #expect(vault.folderRoles.isUnused(.journal))
+            #expect(vault.folderRoles[.journal] == nil)
+            #expect(!folder.exists("Journal"))
+        }
+    }
+
+    @Test func theTemplateAdoptsTheExistingDailyFolder() throws {
+        try withVault { vault, folder in
+            // The default folder with notes in it, the template names the journal in another language.
+            try folder.write("Journal/2026-01-01.md")
+            try vault.applyParaTemplate(names: .czech)
             #expect(vault.folderRoles[.journal] == "Journal")
+            #expect(!folder.exists("Deník"))
+        }
+        try withVault { vault, folder in
+            // A daily folder of its own wins over the default one.
+            try folder.write("Diary/2026-01-01.md")
+            try folder.mkdir("Journal")
+            try Data(#"{"dailyFolder":"Diary"}"#.utf8).write(
+                to: folder.url.appendingPathComponent(".note62/settings.json"))
+            try vault.applyParaTemplate(names: .czech)
+            #expect(vault.folderRoles[.journal] == "Diary")
+            #expect(!folder.exists("Deník"))
+        }
+    }
+
+    @Test func aWriteOfTheRolesKeepsUnknownKeysOfTheManifest() throws {
+        try withVault { vault, folder in
+            let url = folder.url.appendingPathComponent(".note62/vault.json")
+            var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            object["futureKey"] = ["a": 1]
+            try JSONSerialization.data(withJSONObject: object).write(to: url)
+            try folder.mkdir("Diary")
+            try vault.setFolderRole(.journal, to: "Diary")
+            let written = try manifestJSON(folder)
+            #expect((written["futureKey"] as? [String: Int]) == ["a": 1])
+            #expect((written["folderRoles"] as? [String: String]) == ["journal": "Diary"])
+        }
+    }
+
+    @Test func refreshingTheRolesReadsAChangeFromOutside() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Diary")
+            let url = folder.url.appendingPathComponent(".note62/vault.json")
+            var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            object["folderRoles"] = ["journal": "Diary"]
+            try JSONSerialization.data(withJSONObject: object).write(to: url)
+            #expect(vault.folderRoles[.journal] == nil)
+            vault.refreshFolderRoles()
+            #expect(vault.folderRoles[.journal] == "Diary")
+        }
+    }
+
+    @Test func theTemplateKeepsTheFolderOfTheJournal() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Diary")
+            try vault.setFolderRole(.journal, to: "Diary")
+            try vault.applyParaTemplate(names: .english)
+            #expect(vault.folderRoles[.journal] == "Diary")
+            #expect(!folder.exists("Journal"))
         }
     }
 

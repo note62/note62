@@ -116,6 +116,8 @@ public final class VaultSession {
     public var attachmentLinkStyle: AttachmentLinkStyle = .wikilink
     /// The settings of the vault (`.note62/settings.json`): daily notes and templates.
     public internal(set) var settings = VaultSettings()
+    /// The settings as `settings.json` has them, before the role Journal decides the daily folder.
+    var loadedSettings = VaultSettings()
     /// False when the user chose "Don't use" for the role Journal: the daily notes are off (no ribbon icon, menu
     /// items, palette commands), the existing files stay as they are.
     public internal(set) var dailyNotesEnabled = true
@@ -327,16 +329,6 @@ public final class VaultSession {
         indexEvents = nil
         finishChangeObservers()
         stopPeriodicWatches()
-    }
-
-    /// The folder roles changed (Settings): the daily folder and the switch of the daily notes follow them.
-    public func folderRolesDidChange() {
-        applyFolderRoles(to: VaultSettings.load(from: vault))
-    }
-
-    private func applyFolderRoles(to loaded: VaultSettings) {
-        settings = vault.resolvingFolderRoles(loaded)
-        dailyNotesEnabled = !vault.folderRoles.isUnused(.journal)
     }
 
     /// Rescans the whole vault.
@@ -565,9 +557,12 @@ public final class VaultSession {
         let vault = vault
         let current = root
         let outcome = await OffMain.job {
-            Self.refresh(vault: vault, root: current, batch: batch)
+            // A folder that moved or went to the trash took its role along, and `vault.json` may have changed.
+            vault.refreshFolderRoles()
+            return Self.refresh(vault: vault, root: current, batch: batch)
         }.value
         guard !Task.isCancelled else { return }
+        applyFolderRoles(to: loadedSettings)
         switch outcome.result {
         case .success(let tree):
             scanFailure = nil

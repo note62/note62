@@ -251,7 +251,7 @@ struct Note62Commands: Commands {
         }
         CommandMenu("Go") {
             // Without daily notes (the role Journal is "Don't use") the commands and their shortcuts are gone.
-            if model?.session?.dailyNotesEnabled != false {
+            if model?.session?.dailyNoteCommands.isEmpty != true {
                 Button("Today") {
                     if let session = model?.session { Task { await session.openDailyNote() } }
                 }

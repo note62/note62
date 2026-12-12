@@ -151,6 +151,20 @@ public struct Vault: Sendable {
         }
     }
 
+    /// Like ``encodeManifest(_:)``, but the keys of the top level that `existing` (the file as it is) has and
+    /// ``VaultManifest`` does not know stay as they are, so a newer version's data is not lost by a write of this one.
+    static func encodeManifest(_ manifest: VaultManifest, keepingUnknownKeysOf existing: Data?) throws -> Data {
+        let plain = try encodeManifest(manifest)
+        guard let existing, var merged = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
+            let known = (try? JSONSerialization.jsonObject(with: plain)) as? [String: Any]
+        else { return plain }
+        for key in ["vaultID", "formatVersion", "name", "folderRoles", "unusedRoles"] { merged[key] = known[key] }
+        for (key, value) in known { merged[key] = value }
+        let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? JSONSerialization.data(withJSONObject: merged, options: options) else { return plain }
+        return data + Data("\n".utf8)
+    }
+
     private static func readIgnorePatterns(in metadata: URL) -> [String] {
         let url = metadata.appendingPathComponent("settings.json")
         guard FileKind.of(path: url.path) == .file else { return [] }  // never through a link

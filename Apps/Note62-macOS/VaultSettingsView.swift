@@ -128,21 +128,7 @@ private struct VaultRolesForm: View {
         didChange()
     }
 
-    /// The folders at the root of the vault that hold notes: no hidden or system ones, no links and not the
-    /// folder of the attachments.
-    private static func topLevelFolders(of vault: Vault) -> [String] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        let urls =
-            (try? FileManager.default.contentsOfDirectory(
-                at: vault.rootURL, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
-        return urls.filter {
-            let values = try? $0.resourceValues(forKeys: Set(keys))
-            return values?.isDirectory == true && values?.isSymbolicLink != true
-                && $0.lastPathComponent.caseInsensitiveCompare(AttachmentNaming.folderName) != .orderedSame
-        }
-        .map(\.lastPathComponent)
-        .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
+    private static func topLevelFolders(of vault: Vault) -> [String] { RoleFolderChoices.topLevelFolders(of: vault) }
 }
 
 /// What a role can be set to: nothing yet (the default applies), "Don't use" (Journal only) or a folder.

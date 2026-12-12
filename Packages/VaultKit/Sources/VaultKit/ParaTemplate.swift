@@ -44,7 +44,8 @@ public struct ParaFolderNames: Sendable, Equatable {
 extension Vault {
     /// Creates the folders of the PARA template at the vault root and gives them their roles, in one write of
     /// `vault.json`. A folder that exists already is used as it is (nothing in it is touched); a role that had
-    /// another folder moves to the new one.
+    /// another folder moves to the new one (not the journal: it keeps its folder, or "Don't use", and otherwise
+    /// takes the folder of the daily notes when it exists).
     ///
     /// - Throws: ``VaultError/invalidPath(_:)`` for a name that is not a single usable folder name, that two
     ///   roles share (compared without regard to letter case), or that is taken by a file. Nothing is created in
@@ -69,8 +70,18 @@ extension Vault {
         // runs meanwhile cannot take a folder away between the two.
         try updateFolderRoles { roles in
             for (role, path) in paths {
-                try createDirectory(at: path)
-                try roles.assign(role, replacingOwnerOf: actualSpelling(of: path))
+                var target = path
+                if role == .journal {
+                    // The template never overrides the choice of the user for the journal: "Don't use" stays and a
+                    // folder the role has stays. Without either, the folder the daily notes already go to (the
+                    // `dailyFolder` of the settings, `Journal` by default) is adopted instead of a new, empty one.
+                    if roles.isUnused(.journal) || roles[.journal] != nil { continue }
+                    let existing = VaultSettings.load(from: self).dailyFolder
+                    let isFolder = (try? url(for: existing)).map { FileKind.of(path: $0.path) == .directory } ?? false
+                    if isFolder, roles.role(of: actualSpelling(of: existing)) == nil { target = existing }
+                }
+                try createDirectory(at: target)
+                try roles.assign(role, replacingOwnerOf: actualSpelling(of: target))
             }
         }
         return folderRoles

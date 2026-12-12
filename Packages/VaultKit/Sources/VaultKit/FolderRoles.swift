@@ -208,6 +208,13 @@ extension Vault {
         }.sorted()
     }
 
+    /// Reads the roles from `vault.json` again (another opener or device may have changed them) and replays the
+    /// moves that could not be written; ``folderRoles`` is current afterwards. A file that cannot be read or locked
+    /// leaves the roles as they are.
+    public func refreshFolderRoles() {
+        try? updateFolderRoles { _ in }
+    }
+
     /// Chooses not to use `role` (or uses it again) and writes `vault.json`. A role that is not used has no folder.
     public func setFolderRole(_ role: FolderRole, unused: Bool) throws {
         try updateFolderRoles { $0.setUnused(role, unused) }
@@ -306,7 +313,8 @@ extension Vault {
             if !roles.hasSameSpelling(as: before) {
                 current.folderRoles = roles.stored
                 current.unusedRoles = roles.storedUnused
-                let data = try Self.encodeManifest(current)
+                let data = try Self.encodeManifest(
+                    current, keepingUnknownKeysOf: try? Data(contentsOf: manifestURL))
                 let directory = try openDirectory([Self.metadataFolderName], create: false, path: manifestURL.path)
                 defer { close(directory) }
                 try AtomicFile.write(data, inDirectory: directory, name: "vault.json", path: manifestURL.path)
