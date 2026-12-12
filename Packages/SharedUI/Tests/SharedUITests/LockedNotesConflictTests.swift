@@ -277,6 +277,45 @@ import VaultKit
         #expect(try localCopies(folder).count == 1)
     }
 
+    /// An autosave stored its text and its completion waits on the main thread; a flush then finds the file replaced
+    /// by another device and opens a conflict. The late completion of the older save must not clear what the conflict
+    /// needs to adopt the other version, or `keepLocal` would not move the writer and the conflict would come back.
+    @Test(.timeLimit(.minutes(1)))
+    func anOvertakenSaveDoesNotClearTheAdoptionOfALaterConflict() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await unlockedSession(folder, lockFirst: true)
+        defer { session.stop() }
+        let (note, buffer) = try await openLocked(session)
+        let real = VaultSession.lockedAccess(
+            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, seen: try fileBytes(folder, "Secret.md.n62lock"))
+        let stored = DispatchSemaphore(value: 0)
+        note.use(
+            OpenNote.Access(
+                writer: { text, expected in
+                    let written = try real.writer(text, expected)
+                    stored.signal()
+                    return written
+                }, reader: real.reader, copy: real.copy))
+        buffer.type("prvni\n", in: note)
+        note.saveNow()
+        // Blocks the main thread until the write is on the disk: its completion cannot run before this test yields.
+        blockUntilSignaled(stored)
+        _ = try replaceLocked(session, folder, "# Secret\n\ncizi zmena\n")
+        buffer.type("druhy\n", in: note)
+        note.flushNow()
+        #expect(note.conflict != nil)
+
+        // The completion of the first save runs now, after the conflict was opened.
+        for _ in 0..<50 { await Task.yield() }
+        note.resolveConflict(.keepLocal)
+        note.saveNow()
+        #expect(await eventually { !note.isDirty && note.status == .saved })
+        #expect(note.conflict == nil)
+        let plain = try #require(session.locks.currentSession).decrypt(try fileBytes(folder, "Secret.md.n62lock"))
+        #expect(dataContains(plain, "druhy"))
+    }
+
     // MARK: - A plain note that was locked elsewhere while it has unsaved text
 
     /// Another device locked `Secret.md` (the file became `Secret.md.n62lock`) while the editor holds typed text. The
@@ -444,3 +483,6 @@ private final class DelayOnce: @unchecked Sendable {
         }
     }
 }
+
+/// Blocks the calling thread (a test cannot call `wait` in an asynchronous context).
+private func blockUntilSignaled(_ semaphore: DispatchSemaphore) { semaphore.wait() }

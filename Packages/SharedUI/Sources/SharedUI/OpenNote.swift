@@ -202,7 +202,10 @@ public final class OpenNote {
     private func saved(_ request: SaveRequest, generation: Int, _ result: Result<String, WriteFailure>) {
         switch result {
         case .success(let written):
-            stateChanged()
+            // A save that was overtaken (a flush found the file replaced and opened a conflict, or a version of the file
+            // was taken in after it started) must not wipe what the newer state holds: the version the conflict offers
+            // to adopt when the user chooses.
+            if generation == stateGeneration { stateChanged() }
             // Already expected (see `save`); only a writer that stores something else adds an entry.
             if written != NoteText.normalized(request.text) { expectEcho(of: written) }
             writeFinished(NoteText.normalized(request.text), stored: true)
