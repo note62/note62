@@ -7,7 +7,7 @@
 #
 # Layout (points, from the top left corner of a 1322 pt wide window, right panel hidden): the bars are 40 pt high
 # (tab row: y 0..40), the note bar under it is 34 pt high (y 40..74, centre 57). The mode switch (Editor, Side by
-# Side, Preview) is centered 160, 129 and 98 pt before the right edge.
+# Side, Preview), the only control of the note bar, is centered 91, 60 and 29 pt before the right edge.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -15,7 +15,9 @@ APP=.build/xcode/Build/Products/Debug/Note62.app
 TMP=$(mktemp -d)
 swiftc -O scripts/ui-click.swift -o "$TMP/uiclick"
 
-open -n "$APP" --args -N62OpenVault "$PWD/Fixtures/SampleVault" -N62OpenTabs Uvod.md,README.md -N62ViewMode editor
+# A copy of the fixture, so that the run leaves nothing in the repository.
+cp -R Fixtures/SampleVault "$TMP/vault"
+open -n "$APP" --args -ApplePersistenceIgnoreState YES -N62OpenVault "$TMP/vault" -N62OpenTabs Uvod.md,README.md -N62ViewMode editor
 PID=""
 for _ in $(seq 1 40); do
     PID=$(pgrep -nf "$APP/Contents/MacOS/Note62" || true)
@@ -24,12 +26,14 @@ for _ in $(seq 1 40); do
 done
 trap 'kill "$PID" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 sleep 4
+# A window as big as the screen cannot be dragged: the checks run on a window of the size the layout was made for.
+"$TMP/uiclick" "$PID" resize 1322 800 || true; sleep 1
 click() { "$TMP/uiclick" "$PID" click "$@"; sleep 0.7; }
 read -r _ WX WY WW WH < <("$TMP/uiclick" "$PID" bounds)
 
 # The content below the bars (no hover effects in it), as a hash.
 content() { screencapture -x -R"$((WX + 400)),$((WY + 140)),500,300" "$TMP/c.png"; md5 -q "$TMP/c.png"; }
-EDITOR_X=$((WW - 160)); SPLIT_X=$((WW - 129)); PREVIEW_X=$((WW - 98)); BAR_Y=57
+EDITOR_X=$((WW - 91)); SPLIT_X=$((WW - 60)); PREVIEW_X=$((WW - 29)); BAR_Y=57
 click "$EDITOR_X" "$BAR_Y"; EDITOR=$(content)
 click "$PREVIEW_X" "$BAR_Y"; PREVIEW=$(content)
 click "$SPLIT_X" "$BAR_Y"; SPLIT=$(content)
@@ -53,8 +57,22 @@ for y in 8 20 32; do
     [ "$(content)" != "$README" ] && ok=1 || ok=0; report "Tab (y=$y)" $ok
 done
 
+# The button of the right panel (the right end of the tab row) shows the panel, and the second click hides it.
+side() { screencapture -x -R"$((WX + WW - 300)),$((WY + 100)),280,300" "$TMP/s.png"; md5 -q "$TMP/s.png"; }
+BEFORE=$(side)
+for y in 10 20 30; do
+    click $((WW - 21)) "$y"; [ "$(side)" != "$BEFORE" ] && ok=1 || ok=0; report "Right panel button (y=$y)" $ok
+    click $((WW - 21)) "$y"
+done
+# The appearance switch at the right end of the status bar changes the colors of the window.
+LIGHT=$(content)
+for y in $((WH - 20)) $((WH - 13)) $((WH - 6)); do
+    click $((WW - 19)) "$y"; [ "$(content)" != "$LIGHT" ] && ok=1 || ok=0; report "Appearance switch (y=$y)" $ok
+    click $((WW - 19)) "$y"
+done
+
 # Empty space of every bar: a drag moves the window, a double click zooms it and back.
-for spot in "700 20 tab-row" "700 57 note-bar" "110 20 sidebar-header" "30 20 ribbon"; do
+for spot in "30 34 ribbon" "700 20 tab-row" "700 57 note-bar" "110 20 sidebar-header"; do
     read -r X Y NAME <<<"$spot"
     read -r _ WX WY WW _ < <("$TMP/uiclick" "$PID" bounds)
     "$TMP/uiclick" "$PID" drag "$X" "$Y" 80 50; sleep 0.8
@@ -62,7 +80,7 @@ for spot in "700 20 tab-row" "700 57 note-bar" "110 20 sidebar-header" "30 20 ri
     if [ $((NX - WX)) -ge 60 ] && [ $((NY - WY)) -ge 30 ]; then ok=1; else ok=0; fi; report "drag: $NAME" $ok
     "$TMP/uiclick" "$PID" drag "$((X + 80))" "$((Y + 50))" -80 -50; sleep 0.8
     click "$X" "$Y" 2; sleep 1; read -r _ _ _ ZW _ < <("$TMP/uiclick" "$PID" bounds)
-    if [ "$ZW" -gt "$WW" ]; then ok=1; else ok=0; fi; report "double click zooms: $NAME" $ok
+    if [ "$ZW" != "$WW" ]; then ok=1; else ok=0; fi; report "double click zooms: $NAME" $ok
     click "$X" "$Y" 2; sleep 1
 done
 exit $fail

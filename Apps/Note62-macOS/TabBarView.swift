@@ -3,10 +3,11 @@ import SwiftUI
 
 /// The top bar of the middle column (docs/09), at the very top of the window: the sidebar toggle, the tabs in the
 /// style of Obsidian (compact, borderless, the active one is a soft tile, × shows on hover) and, on the right, the
-/// button for a new tab and the list of all tabs. Empty space of the bar drags the window.
+/// button for a new tab, the list of all tabs and the button of the right panel. Empty space of the bar drags the window.
 struct TabBarView: View {
     let session: VaultSession
     @Binding var sidebarVisible: Bool
+    @Binding var agentPanelVisible: Bool
     let isFullScreen: Bool
     @Environment(\.chrome) private var chrome
 
@@ -56,6 +57,12 @@ struct TabBarView: View {
             HStack(spacing: 0) {
                 HeaderIconButton(symbol: "plus", label: "New Tab", help: "New tab (⌘T)") { session.newTab() }
                 tabList
+            }
+            HeaderIconButton(
+                symbol: "sidebar.right", label: agentPanelVisible ? "Hide Right Panel" : "Show Right Panel",
+                help: "Show or hide the right panel (⇧⌘A)"
+            ) {
+                agentPanelVisible.toggle()
             }
         }
         // The traffic lights hang over the bar while the sidebar is hidden.

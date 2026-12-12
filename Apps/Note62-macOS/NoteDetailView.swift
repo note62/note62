@@ -9,9 +9,7 @@ struct NoteDetailView: View {
     @Binding var mode: ViewMode
     @Binding var sidebarVisible: Bool
     @Binding var agentPanelVisible: Bool
-    @Binding var inspectorTab: InspectorTab
     let isFullScreen: Bool
-    let actions: NoteActions?
     let host: PreviewHost
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     /// The AI quick actions in the context menu of the editor.
@@ -19,14 +17,11 @@ struct NoteDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TabBarView(session: session, sidebarVisible: $sidebarVisible, isFullScreen: isFullScreen)
-            NoteBarView(
-                session: session, mode: $mode, agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab,
-                actions: actions)
+            TabBarView(
+                session: session, sidebarVisible: $sidebarVisible, agentPanelVisible: $agentPanelVisible,
+                isFullScreen: isFullScreen)
+            NoteBarView(session: session, mode: $mode)
             content
-            if let note = session.openNote, session.openAttachmentPath == nil, session.taskView == nil {
-                StatusBarView(note: note)
-            }
         }
         // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a
         // closed tab, an attachment shown instead of the note).
@@ -50,8 +45,6 @@ struct NoteDetailView: View {
                 TaskViewPanel(session: session, model: taskView)
             }
         }
-        // An empty tab must not shrink the column: the bars stay at the top of the window.
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder private var noteContent: some View {

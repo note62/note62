@@ -147,68 +147,56 @@ private enum Marker: View {
     }
 }
 
-/// The bottom of the sidebar: the vault switcher (switch between remembered vaults, open a folder, create a vault)
-/// and the settings.
-struct VaultFooter: View {
+/// The vault switcher in the status bar: switch between remembered vaults, open a folder, create a vault.
+struct VaultPicker: View {
     let session: VaultSession
     let model: AppModel
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        HStack(spacing: 2) {
-            Menu {
-                ForEach(model.recents) { recent in
-                    Button {
-                        Task { await model.open(recent: recent) }
-                    } label: {
-                        if recent.id == session.vault.id {
-                            Label(recent.name, systemImage: "checkmark")
-                        } else {
-                            Text(recent.name)
-                        }
+        Menu {
+            ForEach(model.recents) { recent in
+                Button {
+                    Task { await model.open(recent: recent) }
+                } label: {
+                    if recent.id == session.vault.id {
+                        Label(recent.name, systemImage: "checkmark")
+                    } else {
+                        Text(recent.name)
                     }
                 }
-                if !model.recents.isEmpty { Divider() }
-                Button("Open Folder…") { VaultActions.openExistingFolder(in: model) }
-                Button("New Vault…") { VaultActions.createNewVault(in: model) }
-                Divider()
-                Toggle(
-                    "Show Attachment Folders",
-                    isOn: Binding(get: { session.showsAttachmentFolders }, set: { session.showsAttachmentFolders = $0 })
-                )
-                Button("Close Vault") { model.closeVault() }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(String(session.vault.name.prefix(1)).uppercased())
-                        .chromeFont(10, .semibold)
-                        .foregroundStyle(chrome.background)
-                        .frame(width: 18, height: 18)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(chrome.text))
-                    Text(session.vault.name)
-                        .chromeFont(12.5, .medium)
-                        .foregroundStyle(chrome.text)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(chrome.faint)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 6)
-                .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
-                .contentShape(Rectangle())
             }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Vaults"))
-            SyncPill(service: session.sync)
-            HeaderIconButton(symbol: "gearshape", label: "Settings", help: "Settings… (⌘,)") {
-                openSettings()
+            if !model.recents.isEmpty { Divider() }
+            Button("Open Folder…") { VaultActions.openExistingFolder(in: model) }
+            Button("New Vault…") { VaultActions.createNewVault(in: model) }
+            Divider()
+            Toggle(
+                "Show Attachment Folders",
+                isOn: Binding(get: { session.showsAttachmentFolders }, set: { session.showsAttachmentFolders = $0 }))
+            Button("Close Vault") { model.closeVault() }
+        } label: {
+            HStack(spacing: 5) {
+                Text(String(session.vault.name.prefix(1)).uppercased())
+                    .chromeFont(9, .semibold)
+                    .foregroundStyle(chrome.background)
+                    .frame(width: 15, height: 15)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(chrome.text))
+                Text(session.vault.name)
+                    .chromeFont(11.5, .medium)
+                    .foregroundStyle(chrome.text)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 7, weight: .semibold))
+                    .foregroundStyle(chrome.faint)
             }
+            .padding(.horizontal, 4)
+            .frame(height: 20)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        .overlay(alignment: .top) { chrome.hairline.frame(height: 1) }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel(Text("Vaults"))
     }
 }

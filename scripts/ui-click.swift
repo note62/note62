@@ -1,7 +1,8 @@
 // Helper of scripts/check-topbar-clicks.sh: window bounds and synthetic clicks for the running Note62.
-// Usage: ui-click <pid> bounds | click <x> <y> [count] | drag <x> <y> <dx> <dy>   (x, y relative to the window, top left origin; the
+// Usage: ui-click <pid> bounds | click <x> <y> [count] | drag <x> <y> <dx> <dy> | resize <width> <height>   (x, y relative to the window, top left origin; the
 // window is the biggest on-screen window of the process, so other running copies of the app are not touched).
 import AppKit
+import ApplicationServices
 import CoreGraphics
 
 func window(pid: Int) -> (id: Int, frame: CGRect)? {
@@ -53,7 +54,21 @@ case "drag":
         post(.leftMouseDragged, CGPoint(x: start.x + delta.x * f, y: start.y + delta.y * f))
     }
     post(.leftMouseUp, CGPoint(x: start.x + delta.x, y: start.y + delta.y))
+case "resize":
+    // Sets the size of the window through the accessibility API (a window as big as the screen cannot be dragged).
+    let app = AXUIElementCreateApplication(pid_t(pid))
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
+        let window = value
+    else {
+        print("no focused window")
+        exit(1)
+    }
+    var size = CGSize(width: Double(args[2])!, height: Double(args[3])!)
+    if let axSize = AXValueCreate(.cgSize, &size) {
+        AXUIElementSetAttributeValue(window as! AXUIElement, kAXSizeAttribute as CFString, axSize)
+    }
 default:
-    print("usage: bounds | click x y [count] | drag x y dx dy")
+    print("usage: bounds | click x y [count] | drag x y dx dy | resize w h")
     exit(2)
 }
