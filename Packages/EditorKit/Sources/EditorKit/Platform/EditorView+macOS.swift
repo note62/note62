@@ -166,6 +166,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     private var isProgrammatic = false
     var popup: CompletionPopupView?
     var completion: LinkCompletionContext?
+    /// The badge whose list of colors is shown (instead of the suggestions of a link).
+    var badgeSpan: BadgeSpan?
     var completionCheck: Task<Void, Never>?
     var datePopup: DatePopupView?
     var dateContext: DatePickContext?
@@ -233,7 +235,10 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.linkClickHandler = { [weak self] index, newTab in
             self?.core.session.openLink(at: index, inNewTab: newTab) ?? false
         }
-        textView.plainClickHandler = { [weak self] index in self?.showDatePopup(forClickAt: index) }
+        textView.plainClickHandler = { [weak self] index in
+            self?.showDatePopup(forClickAt: index)
+            self?.showBadgeMenu(forClickAt: index)
+        }
         textView.contextMenuProvider = { [weak self] in self?.core.configuration.contextMenu?() }
         textView.registerForDraggedTypes([.fileURL, .png, .tiff])
         textView.attachmentHandler = { [weak self] payload, range in
@@ -432,6 +437,10 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func applyCommand(_ edit: TextEdit) {
         apply(edit)
+    }
+
+    func currentSelection() -> NSRange? {
+        textView.selectedRange()
     }
 
     func linksDidChange() {
