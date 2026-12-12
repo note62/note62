@@ -68,7 +68,8 @@ timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "tod
 # failed_login_window_seconds = 600
 # lockout_seconds = 300            # ... lock the client out for this long (429)
 # trusted_proxies = ["127.0.0.1"]  # NOTE62D_TRUSTED_PROXIES; reverse proxies whose X-Forwarded-For is believed. Set it
-#                                  # behind a proxy, or all its clients share one key (a valid secret still passes a lockout).
+#                                  # behind a proxy, or all its clients share one key (a request with a valid secret or
+#                                  # with none still passes a lockout; only a wrong secret gets 429).
 
 # Tokens of the MCP endpoint (POST /mcp, header "Authorization: Bearer <token>").
 # NOTE62D_TOKENS="claude:read:<secret>,codex:write:<secret>"

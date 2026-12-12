@@ -3,6 +3,7 @@ import HTTPTypes
 import Hummingbird
 import IndexKit
 import MCPKit
+import NIOCore
 import TasksKit
 
 /// The operations side of the server (docs/13): the limits of requests and of failed logins, the calendar feeds with
@@ -13,8 +14,8 @@ extension NoteServer {
     /// The client the limits count: the address of the connection, or behind a trusted reverse proxy the one it
     /// forwarded. A header from a sender that is not a trusted proxy is ignored (and reported once): the connection
     /// is the client, so the header cannot be used to dodge the lockout.
-    func clientKey(_ request: Request, _ context: Context) -> String {
-        let peer = peerAddress(request, context)
+    func clientKey(_ request: Request, _ address: SocketAddress?) -> String {
+        let peer = peerAddress(request, address)
         let forwarded = request.headers[values: .xForwardedFor]
         if !forwarded.isEmpty, !clientAddress.isTrustedProxy(peer: peer), forwardedWarning.first() {
             log(
@@ -23,6 +24,19 @@ extension NoteServer {
                     + "proxy, name it in trusted_proxies")
         }
         return clientAddress.resolve(peer: peer, forwardedFor: forwarded)
+    }
+
+    /// Whether the request carries a secret at all: an `Authorization` header, or for a calendar feed a secret in the
+    /// address (the segment is not the name of a feed that asks for a password).
+    func carriesSecret(_ request: Request, _ route: Route, _ kind: EndpointKind) async -> Bool {
+        switch kind {
+        case .other: return false
+        case .ical:
+            if request.headers[.authorization] != nil { return true }
+            guard let service = route.service, route.rest.count == 3 else { return true }
+            return await service.calendar.basicFeed(named: route.rest[1]) == nil
+        default: return request.headers[.authorization] != nil
+        }
     }
 
     /// Whether the request carries a secret that is valid for what it asks for (to let it through a lockout).
@@ -40,6 +54,13 @@ extension NoteServer {
             return named.matches(presented)
         case .other: return false
         }
+    }
+
+    /// The seconds a request is refused for by the lockout of its client, or nil. Only a request that carries a
+    /// secret that is not valid is refused; one without a secret goes on to be asked for one.
+    func lockoutWait(_ request: Request, _ route: Route, _ kind: EndpointKind, _ client: String) async -> Int? {
+        guard let wait = lockedOut(client, kind), await carriesSecret(request, route, kind) else { return nil }
+        return await secretIsValid(request, route, kind) ? nil : wait
     }
 
     func lockedOut(_ client: String, _ kind: EndpointKind) -> Int? {

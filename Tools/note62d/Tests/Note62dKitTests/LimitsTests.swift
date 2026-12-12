@@ -45,6 +45,24 @@ struct RateLimiterTests {
         #expect(limiter.lockedOut("z", now: (start + 203)) == nil)
     }
 
+    @Test func aFullTableDoesNotGiveUnlimitedGuesses() {
+        var configuration = RateLimitConfiguration()
+        configuration.failedLogins = 3
+        let limiter = RateLimiter(configuration: configuration, maxEntries: 5)
+        let start = TimeInterval(1_000_000)
+        // An attacker keeps the table full with clients that each fail once (their entries are not over yet).
+        for number in 0..<5 { #expect(!limiter.recordFailure("held-\(number)", now: start)) }
+        // Whoever does not fit is counted together, so the guesses of all of them add up to the limit.
+        #expect(!limiter.recordFailure("new-1", now: start))
+        #expect(!limiter.recordFailure("new-2", now: start))
+        #expect(limiter.recordFailure("new-3", now: start))
+        #expect(limiter.lockedOut("new-4", now: start + 1) != nil)
+        #expect(limiter.lockedOut("held-0", now: start + 1) == nil)
+        #expect(limiter.tracked.clients == 5)
+        // The shared entry ends like any other.
+        #expect(limiter.lockedOut("new-4", now: start + 1000) == nil)
+    }
+
     @Test func theTablesNeverGrowPastTheirBound() {
         var configuration = RateLimitConfiguration()
         configuration.failedLogins = 1
@@ -180,8 +198,10 @@ struct RateLimitHTTPTests {
             let locked = try await mcpCall(client, secret: "wrong-wrong-wrong-wrong-1", from: "203.0.113.9")
             #expect(locked.status == .tooManyRequests)
             #expect(locked.headers[.retryAfter] != nil)
+            // A request without any secret is not judged: it is asked for one (401 with the challenge).
             let anonymous = try await mcpCall(client, secret: nil, from: "203.0.113.9")
-            #expect(anonymous.status == .tooManyRequests)
+            #expect(anonymous.status == .unauthorized)
+            #expect(anonymous.headers[.wwwAuthenticate] != nil)
             // ... but a valid one is let through, so whoever shares the address with the attacker is not shut out.
             try #expect(await mcpCall(client, secret: readSecret, from: "203.0.113.9").status == .ok)
             let dav = try await client.execute(
@@ -203,6 +223,33 @@ struct RateLimitHTTPTests {
         #expect(lines(box).contains("too many wrong secrets"))
         #expect(!lines(box).contains("203.0.113"))
         #expect(!lines(box).contains("wrong-wrong"))
+    }
+
+    @Test func aValidTokenOfAnotherScopeOrVaultDoesNotPassALockout() async throws {
+        let agent = "agent-secret-0123456789abcdefg"
+        let env = try await Env(
+            adjust: {
+                $0.rateLimit.failedLogins = 3
+                $0.tokens.append(AccessToken(name: "agent", secret: agent, permission: .write, scopes: [.mcp]))
+            }, hooks: testPeer)
+        try await env.run { client in
+            for _ in 0..<3 {
+                try #expect(
+                    await mcpCall(client, secret: "wrong-wrong-wrong-wrong-0", from: "203.0.113.9").status
+                        == .unauthorized)
+            }
+            // The token is valid, but not for WebDAV, and not for the vault `nothing`.
+            let dav = try await client.execute(
+                uri: "/dav/", method: propfind, headers: headers(agent, [(.depth, "1"), (peerHeader, "203.0.113.9")])
+            ) { $0.status }
+            #expect(dav == .tooManyRequests)
+            let other = try await client.execute(
+                uri: "/v/nothing/dav/", method: propfind,
+                headers: headers(readSecret, [(.depth, "1"), (peerHeader, "203.0.113.9")])
+            ) { $0.status }
+            #expect(other == .tooManyRequests)
+            try #expect(await mcpCall(client, secret: agent, from: "203.0.113.9").status == .ok)
+        }
     }
 
     @Test func requestsWithoutASecretAreNotFailures() async throws {
@@ -334,6 +381,27 @@ struct FeedAuthenticationTests {
             let etag = try #require(good.headers[.eTag])
             try #expect(
                 await httpGet(client, uri, [basicHeader(basicFeedSecret), (.ifNoneMatch, etag)]).status == .notModified)
+        }
+    }
+
+    @Test func aClientThatMustBeAskedForAPasswordIsAskedFromALockedAddress() async throws {
+        let env = try await basicFeedEnv(adjust: { $0.rateLimit.failedLogins = 3 })
+        try await env.run { client in
+            let uri = "/ical/private-calendar/tasks.ics"
+            let peer = (peerHeader, "203.0.113.9")
+            for _ in 0..<3 {
+                try #expect(await httpGet(client, "/ical/wrong-wrong-wrong/tasks.ics", [peer]).status == .notFound)
+            }
+            // The address is locked: a secret in an address or a wrong password is 429 ...
+            try #expect(await httpGet(client, "/ical/wrong-wrong-wrong/tasks.ics", [peer]).status == .tooManyRequests)
+            try #expect(
+                await httpGet(client, uri, [peer, basicHeader("wrong-wrong-wrong-wrong-0")]).status == .tooManyRequests)
+            // ... but a calendar that has to ask for its password still can: no password, the challenge.
+            let asked = try await httpGet(client, uri, [peer])
+            #expect(asked.status == .unauthorized)
+            #expect(asked.headers[.wwwAuthenticate]?.hasPrefix("Basic") == true)
+            // And the password that is then typed is valid.
+            try #expect(await httpGet(client, uri, [peer, basicHeader(basicFeedSecret)]).status == .ok)
         }
     }
 

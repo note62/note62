@@ -34,7 +34,7 @@ public final class NoteServer: Sendable {
     let limiter: RateLimiter
     let metrics = ServerMetrics()
     let clientAddress: ClientAddress
-    let peerAddress: @Sendable (Request, Context) -> String?
+    let peerAddress: @Sendable (Request, SocketAddress?) -> String?
     let forwardedWarning = Once()
 
     typealias Context = ServerRequestContext
@@ -61,7 +61,7 @@ public final class NoteServer: Sendable {
     /// What the tests replace: where a request comes from (the test client has no socket), how often the token store
     /// is looked at, and the watch limit of the user.
     struct Hooks {
-        var peerAddress: (@Sendable (Request, Context) -> String?)?
+        var peerAddress: (@Sendable (Request, SocketAddress?) -> String?)?
         var registryInterval: TimeInterval = 1
         var inotifyLimit: Int? = WatchLimit.inotifyLimit()
     }
@@ -76,7 +76,7 @@ public final class NoteServer: Sendable {
         self.registry = registry
         limiter = RateLimiter(configuration: configuration.rateLimit)
         clientAddress = ClientAddress(trustedProxies: configuration.rateLimit.trustedProxies)
-        peerAddress = hooks.peerAddress ?? { _, context in context.remoteAddress?.ipAddress }
+        peerAddress = hooks.peerAddress ?? { _, address in address?.ipAddress }
         // The vaults are checked against one another before anything is created or opened: two vaults that would
         // share a folder or an index must stop the start, and a refused start leaves nothing on the disk. The first
         // check needs no vault id (the folders and the indexes the configuration names); the default index folder
@@ -218,11 +218,13 @@ public final class NoteServer: Sendable {
         let prefix = publicPrefix(of: request)
         let route = route(path: request.uri.path, prefix: prefix)
         let kind = endpoint(of: route)
-        let client = clientKey(request, context)
+        let client = clientKey(request, context.remoteAddress)
         var response: Response
-        // A locked-out client is refused, unless the request carries a valid secret: nobody can try secrets, and a
-        // client that shares the address with an attacker (behind a proxy) is not shut out.
-        if let wait = lockedOut(client, kind), !(await secretIsValid(request, route, kind)) {
+        // A locked-out client is refused when its request carries a secret that is not valid: nobody can try secrets,
+        // and a client that shares the address with an attacker (behind a proxy) is not shut out. A request without
+        // any secret goes on and gets the usual 401 with its challenge, so a client that has to be asked for a
+        // password (a calendar with Basic, a WebDAV client) can still be; it is neither judged nor counted.
+        if let wait = await lockoutWait(request, route, kind, client) {
             metrics.rateLimited("lockout")
             response = tooManyRequests(wait)
         } else {
