@@ -18,3 +18,5 @@
 "date.insert" = "Insert";
 "date.previousMonth" = "Previous month";
 "date.nextMonth" = "Next month";
+"date.set" = "Set";
+"date.remove" = "Remove date";

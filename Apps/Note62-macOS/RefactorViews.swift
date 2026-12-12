@@ -210,6 +210,7 @@ struct RefactorSheet: View {
 /// What the last rename or move did, with the way back (⌘Z in the sidebar).
 struct RefactorUndoBar: View {
     let session: VaultSession
+    @Environment(\.chrome) private var chrome
     @State private var failure: String?
 
     var body: some View {
@@ -234,8 +235,9 @@ struct RefactorUndoBar: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(nsColor: .separatorColor)))
+            .background(chrome.chrome, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(chrome.border))
+            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
             .padding(10)
             .alert(
                 "The change could not be taken back",

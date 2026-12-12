@@ -10,27 +10,49 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
+    private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
+
+    private struct TabItem {
+        let id: String
+        let title: LocalizedStringKey
+        let symbol: String
+    }
+
+    private static let tabs = [
+        TabItem(id: SettingsTab.general, title: "General", symbol: "gearshape"),
+        TabItem(id: SettingsTab.appearance, title: "Appearance", symbol: "paintpalette"),
+        TabItem(id: SettingsTab.editor, title: "Editor", symbol: "text.alignleft"),
+        TabItem(id: SettingsTab.sync, title: "Synchronization", symbol: "arrow.triangle.2.circlepath"),
+        TabItem(id: SettingsTab.tasks, title: "Tasks", symbol: "checklist"),
+        TabItem(id: SettingsTab.agent, title: "Agent", symbol: "sparkles"),
+    ]
+
+    /// The tabs are a row of the buttons of the app on a solid bar (no system toolbar, which is translucent).
     var body: some View {
-        TabView(selection: $tab) {
-            GeneralSettingsView()
-                .tabItem { Label("General", systemImage: "gearshape") }
-                .tag(SettingsTab.general)
-            AppearanceSettingsView()
-                .tabItem { Label("Appearance", systemImage: "paintpalette") }
-                .tag(SettingsTab.appearance)
-            EditorSettingsView()
-                .tabItem { Label("Editor", systemImage: "text.alignleft") }
-                .tag(SettingsTab.editor)
-            SyncSettingsView()
-                .tabItem { Label("Synchronization", systemImage: "arrow.triangle.2.circlepath") }
-                .tag(SettingsTab.sync)
-            TaskSettingsView()
-                .tabItem { Label("Tasks", systemImage: "checklist") }
-                .tag(SettingsTab.tasks)
-            AgentSettingsView()
-                .tabItem { Label("Agent", systemImage: "sparkles") }
-                .tag(SettingsTab.agent)
+        VStack(spacing: 0) {
+            HStack(spacing: 2) {
+                ForEach(Self.tabs, id: \.id) { item in
+                    Button {
+                        tab = item.id
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: item.symbol).font(.system(size: 16, weight: .regular)).frame(height: 20)
+                            Text(item.title).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SettingsTabStyle(isSelected: tab == item.id, colors: AppButtonColors(chrome)))
+                    .accessibilityAddTraits(tab == item.id ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 8)
+            .background(chrome.chrome)
+            .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
+            pane
         }
+        .background(chrome.background)
+        .environment(\.chrome, chrome)
         .frame(width: 520)
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(appearance.active(colorScheme, contrast).tint)
@@ -40,6 +62,17 @@ struct SettingsView: View {
             if let name = UserDefaults.standard.string(forKey: "N62SettingsTab") { tab = name }
         }
         #endif
+    }
+
+    @ViewBuilder private var pane: some View {
+        switch tab {
+        case SettingsTab.appearance: AppearanceSettingsView()
+        case SettingsTab.editor: EditorSettingsView()
+        case SettingsTab.sync: SyncSettingsView()
+        case SettingsTab.tasks: TaskSettingsView()
+        case SettingsTab.agent: AgentSettingsView()
+        default: GeneralSettingsView()
+        }
     }
 }
 
@@ -280,4 +313,34 @@ struct EditorSettingsView: View {
 enum EditorSetting {
     /// On by default: the key is stored only once the user changes it.
     static let lineNumbersKey = "editorLineNumbers"
+}
+
+/// A tab of the Settings window: the icon over the name, the selected one tinted like a selected button of the app
+/// (`AppButtonStyle`: the same radius and colors).
+private struct SettingsTabStyle: ButtonStyle {
+    let isSelected: Bool
+    let colors: AppButtonColors
+
+    func makeBody(configuration: Configuration) -> some View {
+        Tab(configuration: configuration, isSelected: isSelected, colors: colors)
+    }
+
+    private struct Tab: View {
+        let configuration: Configuration
+        let isSelected: Bool
+        let colors: AppButtonColors
+        @State private var hovering = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
+            configuration.label
+                .font(colors.font(11, .medium))
+                .foregroundStyle(isSelected ? colors.accentText : colors.muted)
+                .padding(.vertical, 6)
+                .background(shape.fill(isSelected ? colors.accentSoft : (hovering ? colors.hover : .clear)))
+                .contentShape(shape)
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .onHover { hovering = $0 }
+        }
+    }
 }

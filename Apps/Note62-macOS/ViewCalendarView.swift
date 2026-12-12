@@ -138,6 +138,7 @@ private struct DayCell: View {
                     }
                     .frame(width: 260)
                     .frame(maxHeight: 320)
+                    .solidPopover()
                 }
             }
             Spacer(minLength: 0)

@@ -1,0 +1,118 @@
+#if canImport(SwiftUI)
+import SwiftUI
+
+/// The colors of the buttons of the app, from the tokens of the theme (docs/14).
+public struct AppButtonColors: Sendable {
+    public var text: Color
+    public var muted: Color
+    public var accent: Color
+    /// Text on `accentSoft`.
+    public var accentText: Color
+    public var accentSoft: Color
+    public var border: Color
+    public var hover: Color
+    /// The font of the button at a size (the app gives the font of the theme).
+    public var font: @Sendable (CGFloat, Font.Weight) -> Font
+
+    public init(
+        text: Color, muted: Color, accent: Color, accentText: Color, accentSoft: Color, border: Color, hover: Color,
+        font: @escaping @Sendable (CGFloat, Font.Weight) -> Font = { .system(size: $0, weight: $1) }
+    ) {
+        self.text = text
+        self.muted = muted
+        self.accent = accent
+        self.accentText = accentText
+        self.accentSoft = accentSoft
+        self.border = border
+        self.hover = hover
+        self.font = font
+    }
+
+    public init(tokens: ResolvedTokens) {
+        let text = tokens[.text].color
+        self.init(
+            text: text, muted: tokens[.textMuted].color, accent: tokens[.accent].color,
+            accentText: tokens[.dateFG].color, accentSoft: tokens[.dateBG].color, border: tokens[.border].color,
+            hover: text.opacity(0.06))
+    }
+}
+
+/// The one style of the buttons of the app (docs/09): a rounded rectangle with a small radius, 24 pt high, the same
+/// for the filters of a view, the quick choices of the date picker and its buttons. All colors come from the theme,
+/// the background is solid (no translucent material).
+public struct AppButtonStyle: ButtonStyle {
+    public enum Kind: Sendable {
+        /// An outlined button.
+        case secondary
+        /// A filter that is on: tinted with the accent.
+        case selected
+        /// The main button of a dialog: filled with the accent.
+        case primary
+        /// Text only, no outline.
+        case text
+    }
+
+    public static let height: CGFloat = 24
+    public static let radius: CGFloat = 6
+
+    let kind: Kind
+    let colors: AppButtonColors
+
+    public init(_ kind: Kind = .secondary, colors: AppButtonColors) {
+        self.kind = kind
+        self.colors = colors
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        StyledButton(configuration: configuration, kind: kind, colors: colors)
+    }
+
+    private struct StyledButton: View {
+        let configuration: Configuration
+        let kind: Kind
+        let colors: AppButtonColors
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
+            configuration.label
+                .font(colors.font(12, .medium))
+                .foregroundStyle(foreground)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(height: AppButtonStyle.height)
+                .background(shape.fill(background))
+                .overlay(shape.strokeBorder(border))
+                .contentShape(shape)
+                .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+                .onHover { hovering = $0 }
+        }
+
+        private var foreground: Color {
+            switch kind {
+            case .secondary: colors.text
+            case .selected: colors.accentText
+            case .primary: .white
+            case .text: colors.muted
+            }
+        }
+
+        private var background: Color {
+            switch kind {
+            case .secondary, .text: hovering ? colors.hover : .clear
+            case .selected: colors.accentSoft
+            case .primary: colors.accent.opacity(hovering ? 0.88 : 1)
+            }
+        }
+
+        private var border: Color {
+            switch kind {
+            case .secondary: colors.border
+            case .selected: colors.accent
+            case .primary, .text: .clear
+            }
+        }
+    }
+}
+#endif
