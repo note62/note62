@@ -23,6 +23,8 @@ struct DAVEndpoint: Sendable {
     let features: [String]
     /// Called before the changes are answered: brings the log up to date with what the watcher does not report.
     var beforeChanges: (@Sendable () async -> Void)?
+    /// The notifications (the WebSocket itself is served before the request gets here, see ``NoteServer``).
+    var notify: NotifyEndpoint?
 
     // MARK: Entry point
 
@@ -41,7 +43,7 @@ struct DAVEndpoint: Sendable {
         }
         let relative = path.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
         if relative == DAVStore.reservedName || relative.hasPrefix(DAVStore.reservedName + "/") {
-            return await extensionRequest(relative, request)
+            return await extensionRequest(relative, request, token: token)
         }
         do {
             switch method {
@@ -201,7 +203,7 @@ struct DAVEndpoint: Sendable {
 
     // MARK: Extensions
 
-    private func extensionRequest(_ path: String, _ request: Request) async -> Response {
+    private func extensionRequest(_ path: String, _ request: Request, token: AccessToken) async -> Response {
         guard request.method == .get else { return Response(status: .methodNotAllowed, headers: [.allow: "GET"]) }
         switch path {
         case DAVStore.reservedName + "/changes":
@@ -215,6 +217,9 @@ struct DAVEndpoint: Sendable {
             return Response(
                 status: .ok, headers: [.contentType: "application/json", .cacheControl: "no-store"],
                 body: .init(byteBuffer: ByteBuffer(bytes: value.serialized())))
+        case DAVStore.reservedName + "/notify":
+            guard let notify else { return Response(status: .notFound) }
+            return await notify.plainRequest(token: token)
         default:
             return Response(status: .notFound)
         }

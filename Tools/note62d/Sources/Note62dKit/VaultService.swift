@@ -18,6 +18,7 @@ final class VaultService: Sendable {
     let mcp: MCPEndpoint
     let calendar: CalendarEndpoint
     let dav: DAVEndpoint?
+    let notify: NotifyEndpoint?
     let changes: ChangeLog
     private let log: @Sendable (String) -> Void
 
@@ -69,11 +70,15 @@ final class VaultService: Sendable {
             let monitor = IgnoredPathsMonitor(vault: vault, store: store, changes: changes)
             var endpoint = DAVEndpoint(
                 store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
-                features: ["changes"])
+                features: ["changes", "notify"])
             endpoint.beforeChanges = { await monitor.refresh() }
+            let notify = NotifyEndpoint(changes: changes)
+            endpoint.notify = notify
             dav = endpoint
+            self.notify = notify
         } else {
             dav = nil
+            notify = nil
         }
     }
 

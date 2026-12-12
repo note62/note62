@@ -35,16 +35,19 @@ public final class URLSessionChangeSocketConnector: ChangeSocketConnector, @unch
         for (name, value) in endpoint.headers { request.setValue(value, forHTTPHeaderField: name) }
         let task = session.webSocketTask(with: request)
         task.resume()
-        return Socket(task: task, pongTimeout: pongTimeout)
+        return Socket(task: task, pongTimeout: pongTimeout, owner: self)
     }
 
     private final class Socket: ChangeSocket, @unchecked Sendable {
         let task: URLSessionWebSocketTask
         let pongTimeout: TimeInterval
+        /// The session is cancelled when the connector goes away, so an open socket keeps it alive.
+        let owner: URLSessionChangeSocketConnector
 
-        init(task: URLSessionWebSocketTask, pongTimeout: TimeInterval) {
+        init(task: URLSessionWebSocketTask, pongTimeout: TimeInterval, owner: URLSessionChangeSocketConnector) {
             self.task = task
             self.pongTimeout = pongTimeout
+            self.owner = owner
         }
 
         func receive() async throws -> String {
