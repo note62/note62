@@ -109,11 +109,8 @@ public struct NoteWorkspace: View {
         let editor = note.editor
         editor.onScroll = { line in controller.scroll(toLine: line) }
         host.onScrollLine = { line in editor.scroll(toTopLine: line) }
-        // The preview starts where the editor is, once it has its page.
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))
-            if host.onScrollLine != nil { controller.scroll(toLine: editor.topLine()) }
-        }
+        // The preview starts where the editor is: it is scrolled with its next render, before it is shown.
+        controller.scrollWithNextRender(toLine: editor.topLine())
     }
 
     private func refreshPreview() {

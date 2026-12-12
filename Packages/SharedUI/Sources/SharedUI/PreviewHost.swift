@@ -26,6 +26,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     public private(set) lazy var controller: PreviewController = {
         let controller = PreviewController(vaultRoot: session?.vault.rootURL)
         controller.delegate = self
+        controller.contentTopInset = ContentMetrics.topInset
         return controller
     }()
 

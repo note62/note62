@@ -182,6 +182,11 @@ async function update(payload) {
   const scope = result.changed;
   hydrateStatic(scope === null || todayChanged ? null : scope, today, time);
   lineIndex.invalidate();
+  // the position the host wants the page at (side by side: where the editor is): set before the page is shown,
+  // so the preview never appears at the top and then jumps
+  if (typeof payload.scrollLine === "number" && Number.isFinite(payload.scrollLine) && payload.scrollLine >= 0) {
+    lineIndex.scrollToLine(payload.scrollLine);
+  }
   // diagrams: cache hits are applied synchronously, new ones render in the background
   const diagrams = hydrateDiagrams(content, (apply) => withScrollAnchor(apply), scope);
   const t3 = performance.now();
