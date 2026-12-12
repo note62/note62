@@ -13,9 +13,9 @@ extension Vault {
     public func move(from source: String, to destination: String) throws {
         // The rename and the update of the folder roles are one step, so concurrent moves of one folder change
         // the roles in the order the folders were really moved.
-        try serializingFolderRoles {
+        try serializingFolderRoles(requireLock: false) { locked in
             try performMove(from: source, to: destination)
-            followFolderRoles(from: source, to: destination)
+            followFolderRoles(from: source, to: destination, locked: locked)
         }
     }
 
@@ -74,9 +74,9 @@ extension Vault {
     /// rename is atomic and never replaces; losing a race for a trash name just picks the next free one.
     @discardableResult
     public func moveToTrash(_ path: String) throws -> String {
-        try serializingFolderRoles {
+        try serializingFolderRoles(requireLock: false) { locked in
             let target = try performMoveToTrash(path)
-            followFolderRoles(from: path, to: nil)
+            followFolderRoles(from: path, to: nil, locked: locked)
             return target
         }
     }

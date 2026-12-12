@@ -68,4 +68,16 @@ import Testing
             #expect(roles[.areas] == "Areas")
         }
     }
+
+    @Test func templateKeepsTheSpellingOfAnExistingFolderOnACaseInsensitiveVolume() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("areas")
+            let roles = try vault.applyParaTemplate(names: .english)
+            // On a case-sensitive volume "Areas" is a second folder; on a case-insensitive one it is "areas".
+            let listing = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+            let caseInsensitive = !listing.contains("Areas")
+            #expect(roles[.areas] == (caseInsensitive ? "areas" : "Areas"))
+            #expect(vault.folder(for: .areas) != nil)
+        }
+    }
 }

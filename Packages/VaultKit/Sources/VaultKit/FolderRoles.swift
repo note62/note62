@@ -209,18 +209,19 @@ extension Vault {
     /// change of the roles is never lost and the rest of the file stays as it is. Nothing is written when the roles
     /// stay as they are.
     func updateFolderRoles(_ change: (inout FolderRoles) throws -> Void) throws {
-        try serializingFolderRoles { try applyFolderRoleChange(change) }
+        try serializingFolderRoles(requireLock: true) { _ in try applyFolderRoleChange(change) }
     }
 
-    /// Runs `body` while holding the lock of the roles (`.note62/vault.json.lock`). When the lock cannot be taken
-    /// (a read-only `.note62`, a stuck holder) `body` runs without it, so a move never fails because of the roles.
-    func serializingFolderRoles<T>(_ body: () throws -> T) throws -> T {
+    /// Runs `body` while holding the lock of the roles (`.note62/vault.json.lock`); `body` is told whether it holds
+    /// it. With `requireLock` a lock that cannot be taken is an error. Without it (a physical move, which must not
+    /// fail because of the roles) `body` runs unlocked and must not write `vault.json`.
+    func serializingFolderRoles<T>(requireLock: Bool, _ body: (_ locked: Bool) throws -> T) throws -> T {
         let lockPath = rootURL.path + "/" + Self.metadataFolderName + "/vault.json.lock"
         var outcome: Result<T, Error>?
         do {
-            try AtomicFile.withLock(at: lockPath) { outcome = Result { try body() } }
+            try AtomicFile.withLock(at: lockPath) { outcome = Result { try body(true) } }
         } catch {
-            if outcome == nil { return try body() }
+            if outcome == nil && !requireLock { return try body(false) }
             throw error
         }
         return try outcome!.get()
@@ -249,18 +250,20 @@ extension Vault {
         }
     }
 
-    /// Called, under the lock of the roles, after a folder was moved (`destination`) or trashed (`nil`): the roles follow it. The decision is
+    /// Called after a folder was moved (`destination`) or trashed (`nil`): the roles follow it. The decision is
     /// made on the roles in `vault.json`, not on this value's snapshot, because another opener may have assigned
     /// a role since. The move itself has happened, so a failure to write the file is not an error of the move: the
     /// roles are then right in memory and the move is replayed by the next write.
-    func followFolderRoles(from source: String, to destination: String?) {
-        do {
-            try applyFolderRoleChange { $0.follow(from: source, to: destination) }
-        } catch {
-            var local = folderRoles
-            local.follow(from: source, to: destination)
-            folderRoleStore.value = local
-            folderRoleStore.pending.append((source, destination))
+    func followFolderRoles(from source: String, to destination: String?, locked: Bool) {
+        if locked {
+            do {
+                try applyFolderRoleChange { $0.follow(from: source, to: destination) }
+                return
+            } catch {}
         }
+        var local = folderRoles
+        local.follow(from: source, to: destination)
+        folderRoleStore.value = local
+        folderRoleStore.pending.append((source, destination))
     }
 }
