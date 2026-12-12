@@ -108,21 +108,21 @@ public final class McpServerModel {
         }
     }
 
-    /// The session of the embedder that is being followed (one observation at a time).
-    @ObservationIgnored private var observedEmbedder: ObjectIdentifier?
+    /// The sessions whose embedder is being followed (one pending observation each).
+    @ObservationIgnored private var observedEmbedders: Set<ObjectIdentifier> = []
 
     /// `search_notes` in the `semantic` mode needs the embedding model, which a session loads some time after its
     /// index is open and drops when the search by meaning is switched off: the server gets the vault again whenever
     /// the model or the setting changes.
     private func observeEmbedder(of session: VaultSession) {
-        guard observedEmbedder != ObjectIdentifier(session) else { return }
-        observedEmbedder = ObjectIdentifier(session)
+        let id = ObjectIdentifier(session)
+        guard observedEmbedders.insert(id).inserted else { return }
         withObservationTracking {
             _ = session.embedder
             _ = session.enrichment
         } onChange: { [weak self] in
             Task { @MainActor in
-                self?.observedEmbedder = nil
+                self?.observedEmbedders.remove(id)
                 self?.applyVault()
             }
         }
@@ -166,6 +166,8 @@ public final class McpServerModel {
             return
         }
         token = fresh
+        // Everything handed out under the old token is revoked: the agents get new tokens in their next `session/new`.
+        revokeAllScopes()
         server?.setToken(fresh)
     }
 
@@ -183,7 +185,7 @@ public final class McpServerModel {
             let actual = try server.start()
             self.server = server
             applied = nil
-            for key in scopes.keys { scopes[key]?.applied = nil }
+            scopes.removeAll()
             state = .running(port: actual)
             applyVault()
         } catch let error as LoopbackListenerError {
@@ -198,10 +200,10 @@ public final class McpServerModel {
     }
 
     private func stop() {
+        revokeAllScopes()
         server?.stop()
         server = nil
         applied = nil
-        for key in scopes.keys { scopes[key]?.applied = nil }
         state = .off
         servedVaultName = nil
     }
@@ -232,8 +234,8 @@ public final class McpServerModel {
 
     /// A window is going away.
     public func detach(owner: AnyObject) {
-        guard attached?.owner == ObjectIdentifier(owner) else { return }
-        attached = nil
+        if attached?.owner == ObjectIdentifier(owner) { attached = nil }
+        // The window may have served an agent without serving the endpoint: its vault is gone with it.
         applyVault()
     }
 
@@ -271,7 +273,9 @@ public final class McpServerModel {
     /// Keeps the scoped tokens of the agents current: each serves the vault it was made for, and ends with it.
     private func applyScopes(to server: LocalMCPServer) {
         for (key, var scope) in scopes {
-            guard let session = scope.session, ObjectIdentifier(session) == key, let index = session.index else {
+            guard let session = scope.session, ObjectIdentifier(session) == key, !session.isStopped,
+                let index = session.index
+            else {
                 server.setScopedVault(token: scope.token, nil)
                 scopes[key] = nil
                 continue
@@ -285,10 +289,26 @@ public final class McpServerModel {
         }
     }
 
+    /// Ends the token of the agents of `session` (the vault is closed or the agent panel is going away).
+    public func revokeScope(for session: VaultSession) {
+        guard let scope = scopes.removeValue(forKey: ObjectIdentifier(session)) else { return }
+        server?.setScopedVault(token: scope.token, nil)
+    }
+
+    private func revokeAllScopes() {
+        for scope in scopes.values { server?.setScopedVault(token: scope.token, nil) }
+        scopes.removeAll()
+    }
+
     /// The token of the agents of `session`: made on first use, the same afterwards.
     private func scopedToken(for session: VaultSession, on server: LocalMCPServer) -> String {
         let key = ObjectIdentifier(session)
-        if let scope = scopes[key], scope.session === session { return scope.token }
+        if let scope = scopes[key] {
+            if scope.session === session, !session.isStopped { return scope.token }
+            // The key belongs to a session that is gone (its address was reused): its token ends.
+            server.setScopedVault(token: scope.token, nil)
+            scopes[key] = nil
+        }
         scopes[key] = Scope(token: MCPToken.generate(), session: session, applied: nil)
         applyScopes(to: server)
         return scopes[key]?.token ?? ""

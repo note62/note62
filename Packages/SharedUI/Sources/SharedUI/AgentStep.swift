@@ -111,15 +111,25 @@ public struct AgentStepVisibility: Sendable {
 }
 
 extension AgentStepVisibility {
-    /// Whether the components of a path start with the components of the root. Case does not matter on a volume that
-    /// ignores it (the default of macOS), and does on one that does not.
+    /// Whether the components of a path start with the components of the root. The root itself is compared exactly
+    /// (after Unicode normalization). On a volume that ignores case another spelling counts only when it is the same
+    /// folder on disk, not by the text alone; only what is below the root is compared without regard to case (by the
+    /// callers).
     func isInside(_ components: [String], base: [String]) -> Bool {
         guard components.count >= base.count else { return false }
-        if isCaseSensitive {
-            let normalized: (String) -> String = { $0.precomposedStringWithCanonicalMapping }
-            return components.prefix(base.count).map(normalized) == base.map(normalized)
-        }
-        return zip(components.map(VaultPath.folded), base.map(VaultPath.folded)).allSatisfy { $0 == $1 }
+        let normalized: (String) -> String = { $0.precomposedStringWithCanonicalMapping }
+        let given = Array(components.prefix(base.count))
+        if given.map(normalized) == base.map(normalized) { return true }
+        guard !isCaseSensitive, given.map(VaultPath.folded) == base.map(VaultPath.folded) else { return false }
+        return Self.isSameFolder("/" + given.joined(separator: "/"), "/" + base.joined(separator: "/"))
+    }
+
+    private static func isSameFolder(_ first: String, _ second: String) -> Bool {
+        let keys: Set<URLResourceKey> = [.fileResourceIdentifierKey]
+        guard let one = try? URL(fileURLWithPath: first).resourceValues(forKeys: keys).fileResourceIdentifier,
+            let two = try? URL(fileURLWithPath: second).resourceValues(forKeys: keys).fileResourceIdentifier
+        else { return false }
+        return one.isEqual(two)
     }
 }
 
@@ -243,7 +253,10 @@ enum AgentStepDescriber {
         var checked = 0
         var folder = ""
         for command in parsed.commands {
-            if command.isChangeDirectory, command.words.count == 2 { folder = join(folder, command.words[1]) }
+            if command.isChangeDirectory, command.words.count == 2 {
+                guard isReliableChangeDirectory(command.words[1]) else { return false }
+                folder = join(folder, command.words[1])
+            }
             for word in command.words {
                 checked += 1
                 if checked > 300 || word.contains(where: { "$*?[]{}~`".contains($0) }) { return false }

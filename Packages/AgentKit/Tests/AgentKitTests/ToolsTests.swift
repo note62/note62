@@ -174,6 +174,14 @@ struct ReadToolsTests {
         #expect(result.text.contains("Open.md"))
     }
 
+    @Test func resultsOfSeveralPagesListANoteOnce() {
+        var seen: Set<String> = []
+        let first = firstOccurrences(["a.md", "b.md", "a.md"], of: { $0 }, seen: &seen)
+        let second = firstOccurrences(["b.md", "c.md"], of: { $0 }, seen: &seen)
+        #expect(first == ["a.md", "b.md"])
+        #expect(second == ["c.md"])
+    }
+
     @Test func listTasksUsesTheViewsAndSkipsHiddenNotes() async throws {
         var more = files
         more["Secret/Tasks.md"] = "- [ ] Secret task @2020-01-01\n"

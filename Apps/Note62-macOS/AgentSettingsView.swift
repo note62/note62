@@ -407,6 +407,7 @@ private struct ProviderDetails: View {
                 .onSubmit(saveAddress)
                 // Leaving the field (another field, another provider, closing Settings) saves it as Return does.
                 .onChange(of: addressFocused) { if !addressFocused { saveAddress() } }
+                .onDisappear(perform: saveAddress)
                 .onChange(of: addressField) { addressInvalid = false }
             }
             if addressInvalid {

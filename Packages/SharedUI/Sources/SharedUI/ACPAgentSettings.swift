@@ -245,6 +245,15 @@ extension AgentSettingsModel {
                 $0.acpAgents[position].secretVariables.append(name)
             }
         }
+        // The secret lives under the ID of the agent, so a plain value of the variable must not stay in any copy of
+        // the agent (the global settings, the vaults with settings of their own).
+        func dropPlain(_ settings: inout AgentSettings) {
+            for position in settings.acpAgents.indices where settings.acpAgents[position].id == id {
+                settings.acpAgents[position].environment[name] = nil
+            }
+        }
+        update(dropPlain)
+        for other in store.overrideVaults() { updateSettings(for: other, dropPlain) }
         acpSecretsStored.insert(account)
         return true
     }

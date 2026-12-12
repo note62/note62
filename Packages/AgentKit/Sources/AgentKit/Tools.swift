@@ -228,11 +228,14 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
         let maxPages = 100
         var visible: [SearchHit] = []
         var offset = 0
+        var seen: Set<String> = []
         for _ in 0..<maxPages {
             try Task.checkCancellation()
             let hits = try await config.index.search(
                 query, limit: pageSize, offset: offset, folder: folder.isEmpty ? nil : folder)
-            visible += hits.filter { config.access.canUse($0.note.path) && config.access.isPresent($0.note.path) }
+            // A note that moved to a later page while the index changed is listed once.
+            let fresh = firstOccurrences(hits, of: { $0.note.path }, seen: &seen)
+            visible += fresh.filter { config.access.canUse($0.note.path) && config.access.isPresent($0.note.path) }
             if visible.count >= limit || hits.count < pageSize { break }
             offset += pageSize
         }
@@ -245,6 +248,11 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
         }
         return ToolOutput(JSONValue.object(["results": .array(Array(results))]).text)
     }
+}
+
+/// The items whose key was not seen yet (and not twice in `items`), in order; the keys are added to `seen`.
+func firstOccurrences<Item>(_ items: [Item], of key: (Item) -> String, seen: inout Set<String>) -> [Item] {
+    items.filter { seen.insert(key($0)).inserted }
 }
 
 private func snippetText(_ snippet: Snippet, limit: Int) -> String {
