@@ -24,7 +24,6 @@ struct TaskViewPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider().overlay(chrome.border)
             content
             if let failure = model.failure {
                 FailureBar(failure: failure) { model.dismissFailure() }
@@ -56,7 +55,7 @@ struct TaskViewPanel: View {
     // MARK: Header and filters
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 TaskViewTitle.text(model.kind)
                     .chromeFont(16, .semibold)
@@ -72,7 +71,7 @@ struct TaskViewPanel: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, ContentMetrics.topInset)
-        .padding(.bottom, 8)
+        .padding(.bottom, 16)
     }
 
     @ViewBuilder private var content: some View {
@@ -164,7 +163,7 @@ private struct TaskFilterBar: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             FilterChip(title: model.folder.map { Text(verbatim: $0) } ?? Text("Folder"), isOn: model.folder != nil) {
                 Button("All Folders") { model.folder = nil }
                 if !model.folders.isEmpty { Divider() }

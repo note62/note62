@@ -54,7 +54,13 @@ struct TabBarView: View {
                     Spacer(minLength: 0)
                 }
                 ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) { tabs }
+                    // The tabs sit at the bottom of the bar like the fitting ones (a scroll view puts its content at
+                    // the top); not clipped, so the active tab reaches 1 pt under the bar and covers its line.
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        tabs.frame(height: WindowChrome.barHeight, alignment: .bottom)
+                    }
+                    .frame(height: WindowChrome.barHeight)
+                    .scrollClipDisabled()
                         .onAppear { reveal(in: proxy) }
                         .onChange(of: session.activeTabID) { reveal(in: proxy) }
                         .onChange(of: session.tabs.count) { reveal(in: proxy) }
@@ -185,7 +191,7 @@ private struct TabItemView: View {
         .foregroundStyle(isActive ? chrome.text : chrome.muted)
         .padding(.leading, 16)
         .padding(.trailing, 6)
-        .padding(.bottom, 1)
+        .padding(.top, 3)
         .frame(width: Self.width, height: WindowChrome.barHeight - 5)
         .background {
             // The active tab is the surface of the note: the same color, round top corners and a line around its top
