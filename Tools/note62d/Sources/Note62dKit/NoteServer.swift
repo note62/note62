@@ -61,6 +61,20 @@ public final class NoteServer: Sendable {
                         + "Open it in Note62 first or set allow_init.")
             }
         }
+        let opened = try Self.openVaults(configuration)
+        let services = try opened.map {
+            try VaultService(
+                configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, stateDirectory: $0.state,
+                server: configuration, extraTools: extraTools, log: log)
+        }
+        self.services = services
+        servicesByName = Dictionary(uniqueKeysWithValues: services.map { ($0.name, $0) })
+        defaultService = configuration.defaultVault.flatMap { name in services.first { $0.name == name } }
+    }
+
+    /// Opens the vaults of a configuration after the checks that keep them apart (no vault inside another, no shared
+    /// index or state folder, no state folder inside a vault or an index). `note62d restore` runs the same checks.
+    static func openVaults(_ configuration: ServerConfiguration) throws -> [OpenedVault] {
         try Self.checkIsolation(
             configuration.vaults.map {
                 VaultPlace(
@@ -83,14 +97,7 @@ public final class NoteServer: Sendable {
             opened.map {
                 VaultPlace(name: $0.configuration.name, root: $0.vault.rootURL, index: $0.index, state: $0.state)
             })
-        let services = try opened.map {
-            try VaultService(
-                configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, stateDirectory: $0.state,
-                server: configuration, extraTools: extraTools, log: log)
-        }
-        self.services = services
-        servicesByName = Dictionary(uniqueKeysWithValues: services.map { ($0.name, $0) })
-        defaultService = configuration.defaultVault.flatMap { name in services.first { $0.name == name } }
+        return opened
     }
 
     /// Where the index of a vault lives when the configuration does not say. The folder of the vault's own id is used
@@ -133,13 +140,19 @@ public final class NoteServer: Sendable {
     /// `realpath`, the rest (not created yet) is appended. On macOS the file systems ignore case and normalization,
     /// so the names are compared in that spelling-free form.
     static func canonicalComponents(_ url: URL) -> [String] {
-        var existing = url.standardizedFileURL
-        var tail: [String] = []
-        while !FileManager.default.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
-            tail.insert(existing.lastPathComponent, at: 0)
-            existing.deleteLastPathComponent()
+        // Walked from the root: every component that exists is resolved (links included) before the next one is
+        // looked at, so `link/..` goes to the parent of what the link points to, not to the parent of the link.
+        var resolved = URL(fileURLWithPath: "/")
+        for part in url.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init) {
+            if part == "." { continue }
+            if part == ".." {
+                resolved.deleteLastPathComponent()
+                continue
+            }
+            let next = resolved.appendingPathComponent(part)
+            resolved = FileManager.default.fileExists(atPath: next.path) ? next.resolvingSymlinksInPath() : next
         }
-        let parts = existing.resolvingSymlinksInPath().pathComponents + tail
+        let parts = resolved.pathComponents
         #if canImport(Darwin)
         return parts.map(DAVStore.key)
         #else

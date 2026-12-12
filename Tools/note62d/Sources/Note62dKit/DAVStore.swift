@@ -44,6 +44,8 @@ final class DAVStore: Sendable {
         case tooLarge
         /// 507 or an I/O error
         case io(String)
+        /// 503: another process (`note62d restore`) holds the lock of the vault for too long; try again
+        case busy
     }
 
     /// The prefix of the temporary files of a write; they are not listed and not served.
@@ -221,16 +223,20 @@ final class DAVStore: Sendable {
     }
 
     func run<T: Sendable>(
-        on queue: DispatchQueue, _ work: @escaping @Sendable () throws -> T
+        on queue: DispatchQueue, locked: Bool = true, _ work: @escaping @Sendable () throws -> T
     ) async throws -> T {
-        let lock = queue === changes ? commitLock : nil
+        let lock = locked && queue === changes ? commitLock : nil
         return try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 continuation.resume(
                     with: Result {
                         try self.verifyRoot()
                         guard let lock else { return try work() }
-                        return try ProcessLock.exclusiveBlocking(at: lock, work)
+                        do {
+                            return try ProcessLock.exclusiveBlocking(at: lock, work)
+                        } catch let failure as ProcessLock.Failure {
+                            throw failure.timedOut ? Failure.busy : Failure.io("lock")
+                        }
                     })
             }
         }
@@ -351,7 +357,8 @@ final class DAVStore: Sendable {
 
     /// Throws the upload away (a failed or refused request). Safe to call after a commit.
     func abort(_ upload: Upload) async {
-        _ = try? await run(on: changes) {
+        // Not under the lock of the vault: it only removes a temporary file of its own.
+        _ = try? await run(on: changes, locked: false) {
             guard !upload.finished else { return }
             upload.finished = true
             try? upload.handle.close()
@@ -393,14 +400,6 @@ final class DAVStore: Sendable {
             await abort(upload)
             throw error
         }
-    }
-
-    /// Writes the entry of the folder itself to disk (the rename is only durable after this).
-    private func syncFolder(_ url: URL) {
-        let descriptor = open(url.path, O_RDONLY)
-        guard descriptor >= 0 else { return }
-        _ = fsync(descriptor)
-        close(descriptor)
     }
 
     /// Creates a folder (not its parents).
@@ -533,6 +532,14 @@ final class DAVStore: Sendable {
 }
 
 extension DAVStore {
+    /// Writes the entry of the folder itself to disk (the rename is only durable after this).
+    fileprivate func syncFolder(_ url: URL) {
+        let descriptor = open(url.path, O_RDONLY)
+        guard descriptor >= 0 else { return }
+        _ = fsync(descriptor)
+        close(descriptor)
+    }
+
     /// A name without case and Unicode normalization differences, for comparing against the exclusions (macOS
     /// volumes are usually case-insensitive, so `private/x.md` would open a file in an excluded `Private`). Where the
     /// file system knows more aliases than this, the identity check in ``isHidden(_:)`` catches them.

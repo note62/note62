@@ -2,6 +2,12 @@ import Foundation
 import IndexKit
 import VaultKit
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 /// A failure that is not a mistake of the caller but a clash: somebody changed the note meanwhile.
 struct WriteConflict: Error {
     var message: String
@@ -83,6 +89,9 @@ struct NoteWriter: Sendable {
         let now = configuration.notes.clock()
         let decision = await configuration.limiter.decide(
             actor.name, limit: configuration.writesPerMinute, now: now)
+        if case .allowed(let flush) = decision, let flush {
+            await record(tool, path, destination, .refused, "rate limit: \(flush) more call(s) were refused")
+        }
         if case .refused(let logCount) = decision {
             let message =
                 "Too many changes in a minute (the limit is \(configuration.writesPerMinute)). Wait a moment and try again."
@@ -207,13 +216,7 @@ struct NoteWriter: Sendable {
                 configuration.log("history failed for \(tool): \(error)")
                 throw ToolError("The version history is not available, so the note was not changed.")
             }
-            // The owner may have locked the note while its text was being kept: then the plain copy must not stay.
-            do {
-                try policy.allowed(path)
-            } catch {
-                try? await configuration.history.forget(path: path)
-                throw error
-            }
+            try await recheck(path, saved: version)
             try Task.checkCancellation()
             let vault = vault
             let text = prefix + made.text
@@ -238,6 +241,26 @@ struct NoteWriter: Sendable {
                 + "read the note again and repeat the change.")
     }
 
+    /// The owner may have locked the note while its text was being kept: then the plain copy must not stay. Only a
+    /// clear "locked" or "protected" forgets all the versions of the note; when the check itself fails (a folder that
+    /// cannot be read) only the version just saved goes, and the write does not happen either way.
+    func recheck(_ path: String, saved version: String?) async throws {
+        do {
+            try policy.allowed(path)
+        } catch let error as ToolError {
+            do {
+                if error.message == lockedMessage || error.message == WritePolicy.protectedMessage {
+                    try await configuration.history.forget(path: path)
+                } else if let version {
+                    try await configuration.history.forget(version: version)
+                }
+            } catch {
+                configuration.log("history of \(path) could not be cleaned: \(error)")
+            }
+            throw error
+        }
+    }
+
     // MARK: Creating
 
     func create(tool: String, path: String, text: String, summary: String) async throws -> WriteDone {
@@ -251,9 +274,14 @@ struct NoteWriter: Sendable {
         }
         try Task.checkCancellation()
         let vault = vault
+        let policy = policy
         let data = Data(text.utf8)
         do {
-            try await configuration.serializer.exclusively { try vault.createFile(data, at: path) }
+            // The check for a locked note of this name is made inside the serializer, right before the file appears.
+            try await configuration.serializer.exclusively {
+                try policy.allowed(path)
+                try vault.createFile(data, at: path)
+            }
         } catch VaultError.alreadyExists {
             throw ToolError("A note with this path already exists. Use append_to_note or edit_note to change it.")
         } catch let error as VaultError {
@@ -276,7 +304,7 @@ struct NoteWriter: Sendable {
     /// True when the file starts with a UTF-8 BOM (it does not follow a link).
     func hasBOM(_ path: String) -> Bool {
         guard let url = try? vault.url(for: path) else { return false }
-        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW)
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         guard descriptor >= 0 else { return false }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         return (try? handle.read(upToCount: 3)).map { Array($0) == [0xEF, 0xBB, 0xBF] } ?? false

@@ -261,6 +261,7 @@ struct DAVEndpoint: Sendable {
         case .forbidden: Response(status: .forbidden)
         case .tooLarge: Response(status: .contentTooLarge)
         case .io: Response(status: .internalServerError)
+        case .busy: Response(status: .serviceUnavailable, headers: [.retryAfter: "5"])
         }
     }
 

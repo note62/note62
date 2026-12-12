@@ -432,15 +432,18 @@ extension NoteWriter {
         var versions: [String] = []
         for edit in plan.edits {
             // The old text of each rewritten note goes to the history before anything changes.
+            let saved: String?
             do {
                 let data = Data(edit.originalText.utf8)
-                let saved = try await configuration.history.preserve(
+                saved = try await configuration.history.preserve(
                     path: edit.path, data: data, tool: "move_note", protecting: versions)
-                if let version = saved { versions.append(version) }
             } catch {
                 configuration.log("history failed for move_note: \(error)")
                 throw ToolError("The version history is not available, so nothing was moved.")
             }
+            if let saved { versions.append(saved) }
+            // Locked since the plan was made? Then the plain text just kept must not stay, and nothing moves.
+            try await recheck(edit.path, saved: saved)
         }
         try Task.checkCancellation()
         let planned = plan

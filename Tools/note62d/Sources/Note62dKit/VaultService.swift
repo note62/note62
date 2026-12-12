@@ -23,6 +23,8 @@ final class VaultService: Sendable {
     let audit: AuditLog
     let agentHistory: AgentHistory
     let guardRules: WriteGuard
+    /// Cleans the history of locked notes, at most every two seconds, apart from the stream of events.
+    let cleaner: HistoryCleaner
     private let log: @Sendable (String) -> Void
 
     /// - Parameters:
@@ -58,6 +60,17 @@ final class VaultService: Sendable {
         let vaultState = VaultState(directory: stateDirectory)
         agentHistory = AgentHistory(state: vaultState, maxBytes: Int64(server.limits.historyMaxBytes))
         guardRules = WriteGuard(vault: vault, excludedFolders: vaultConfiguration.excludedFolders, log: log)
+        cleaner = HistoryCleaner()
+        // The state folder must be usable: WebDAV writes take the lock of the vault in it, so a folder that cannot be
+        // made would only show at the first write. Better a clear error at the start.
+        do {
+            try ProcessLock.prepare(vaultState.writeLock)
+            try ProcessLock.prepare(vaultState.historyLock)
+        } catch {
+            throw ConfigurationError(
+                "The state folder of the vault '\(vaultConfiguration.name)' cannot be used (set state_dir to a "
+                    + "folder that can be written, on a local disk): \(error)")
+        }
         audit = AuditLog(
             vault: vaultConfiguration.name, directory: stateDirectory, maxBytes: server.auditMaxBytes,
             keep: server.auditKeep)
@@ -116,7 +129,10 @@ final class VaultService: Sendable {
         await withTaskCancellationHandler {
             do {
                 let stream = forgettingLockedNotes(in: changeFeed(of: try watcher.startStream()))
-                Task { await forgetLockedNotesAtStart() }
+                await cleaner.setWork { [self] in await forgetLockedNotesAtStart() }
+                Task { await cleaner.request() }
+                let markersTask = Task { await watchMarkers() }
+                defer { markersTask.cancel() }
                 let report = try await indexer.sync()
                 log("index ready: \(report.added) added, \(report.updated) updated, \(report.removed) removed")
                 await state.markReady()
@@ -126,7 +142,7 @@ final class VaultService: Sendable {
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .seconds(600))
                         if Task.isCancelled { break }
-                        await forgetLockedNotesAtStart()
+                        await cleaner.request()
                         if let report = try? await indexer.sync(), report.changedAnything { await state.noteChange() }
                     }
                 }
@@ -189,37 +205,33 @@ final class VaultService: Sendable {
 
     /// A note that is locked later (by the owner, in the app) must not stay readable in the history of the server:
     /// when `X.md.n62lock` appears, the versions of `X.md` are removed (docs/13, docs/16). A report that says only
-    /// "something below this folder changed" or "rescan" (events may have been lost), or a change of a marker of a
-    /// protected folder, cleans the whole history instead (at most every two seconds; the slow safety loop does it
-    /// too).
+    /// "something below this folder changed" or "rescan" (events may have been lost) asks for a cleaning of the whole
+    /// history, which runs apart from the stream of events (at most every two seconds, and always once more at the end
+    /// of the window, so the last event is not lost). The markers of the protected folders are in `.note62`, which the
+    /// watcher never reports, so their folder is looked at on every batch and every 15 seconds.
     func forgettingLockedNotes(in stream: AsyncStream<[VaultChange]>) -> AsyncStream<[VaultChange]> {
         let (output, continuation) = AsyncStream<[VaultChange]>.makeStream(bufferingPolicy: .unbounded)
         let history = agentHistory
         let log = log
+        let cleaner = cleaner
+        let markers = MarkerWatch(vault: vault)
         let task = Task {
-            var lastFullClean = Date.distantPast
             for await batch in stream {
-                var everything = false
+                var everything = markers.changed()
                 for change in batch {
                     switch change {
                     case .rescan, .subtreeChanged: everything = true
-                    case .changed(let path):
-                        if path.lowercased().hasSuffix(Vault.lockedSuffix) {
-                            let key = NoteAccess.key(String(path.dropLast(Vault.lockedSuffix.count)))
-                            do {
-                                try await history.forget { NoteAccess.key($0) == key }
-                            } catch {
-                                log("history of a locked note could not be cleaned: \(error)")
-                            }
-                        } else if path.hasPrefix(".note62/locked-folders") {
-                            everything = true
+                    case .changed(let path) where path.lowercased().hasSuffix(Vault.lockedSuffix):
+                        let key = NoteAccess.key(String(path.dropLast(Vault.lockedSuffix.count)))
+                        do {
+                            try await history.forget { NoteAccess.key($0) == key }
+                        } catch {
+                            log("history of a locked note could not be cleaned: \(error)")
                         }
+                    case .changed: break
                     }
                 }
-                if everything, Date().timeIntervalSince(lastFullClean) >= 2 {
-                    lastFullClean = Date()
-                    await forgetLockedNotesAtStart()
-                }
+                if everything { await cleaner.request() }
                 continuation.yield(batch)
             }
             continuation.finish()
@@ -228,12 +240,31 @@ final class VaultService: Sendable {
         return output
     }
 
-    /// The same for what was locked while the server was not running: the versions of every note that is locked or in
-    /// a protected folder now are removed.
+    /// Looks at the markers of the protected folders every 15 seconds and asks for a cleaning when they changed.
+    func watchMarkers() async {
+        let markers = MarkerWatch(vault: vault)
+        _ = markers.changed()
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(15))
+            if Task.isCancelled { break }
+            if markers.changed() { await cleaner.request() }
+        }
+    }
+
+    /// Removes from the history the versions of every note that is locked or in a protected folder now. Nothing is
+    /// removed unless it is certain: when the markers of the protected folders cannot be read, the cleaning is skipped
+    /// and made again the next time (a failure that comes and goes must not cost the whole history).
     func forgetLockedNotesAtStart() async {
         do {
             let rules = guardRules
-            let locked = try await agentHistory.paths().filter { rules.isLockedOrProtected($0) }
+            let paths = try await agentHistory.paths()
+            let locked: [String]
+            do {
+                locked = try rules.certainlyLocked(among: paths)
+            } catch {
+                log("the protected folders cannot be read, the history is not cleaned now: \(error)")
+                return
+            }
             guard !locked.isEmpty else { return }
             let set = Set(locked)
             let removed = try await agentHistory.forget { set.contains($0) }

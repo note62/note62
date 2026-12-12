@@ -195,9 +195,14 @@ struct SecondReviewTests {
             _ = try await history.preserve(path: "Plán.md", data: Data("plan".utf8), tool: "edit_note")
             try Data("N62LOCK 1\n{}\nAAAA\n".utf8).write(to: env.root.appendingPathComponent("Tajná.md.n62lock"))
             let (input, continuation) = AsyncStream<[VaultChange]>.makeStream()
-            var output = env.server.services[0].forgettingLockedNotes(in: input).makeAsyncIterator()
+            let service = env.server.services[0]
+            await service.cleaner.setWork { await service.forgetLockedNotesAtStart() }
+            var output = service.forgettingLockedNotes(in: input).makeAsyncIterator()
             continuation.yield([change])
             _ = await output.next()
+            for _ in 0..<100 where try await history.paths() != ["Plán.md"] {
+                try await Task.sleep(for: .milliseconds(50))
+            }
             #expect(try await history.paths() == ["Plán.md"])
             continuation.finish()
         }
@@ -239,4 +244,135 @@ struct SecondReviewTests {
         configuration.vaults[0].stateDirectory = base.appendingPathComponent("index").path
         #expect(throws: ConfigurationError.self) { _ = try NoteServer(configuration: configuration) }
     }
+}
+
+struct ThirdReviewTests {
+    @Test func aDamagedMarkerDoesNotCostTheHistory() async throws {
+        let env = try await Env()
+        let history = AgentHistory(state: env.state, maxBytes: 10_000_000)
+        _ = try await history.preserve(path: "Tajná.md", data: Data("a".utf8), tool: "edit_note")
+        _ = try await history.preserve(path: "Plán.md", data: Data("b".utf8), tool: "edit_note")
+        let markers = env.root.appendingPathComponent(".note62/locked-folders")
+        try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: markers.appendingPathComponent("broken.json"))
+        await env.server.services[0].forgetLockedNotesAtStart()
+        #expect(try await history.paths() == ["Plán.md", "Tajná.md"])
+        // Once the marker is fine again and the note is locked, the cleaning removes it.
+        try FileManager.default.removeItem(at: markers.appendingPathComponent("broken.json"))
+        try Data("N62LOCK 1\n{}\nAAAA\n".utf8).write(to: env.root.appendingPathComponent("Tajná.md.n62lock"))
+        await env.server.services[0].forgetLockedNotesAtStart()
+        #expect(try await history.paths() == ["Plán.md"])
+    }
+
+    @Test func theCleanerServesTheLastRequestAtTheEndOfTheWindow() async throws {
+        let counter = Counter()
+        let cleaner = HistoryCleaner(interval: 0.3)
+        await cleaner.setWork { counter.add() }
+        await cleaner.request()
+        try await Task.sleep(for: .milliseconds(100))
+        await cleaner.request()
+        await cleaner.request()
+        for _ in 0..<60 where counter.value < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(counter.value == 2)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(counter.value == 2)
+    }
+
+    @Test func aChangedMarkerFolderIsNoticed() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("mark-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let watch = MarkerWatch(vault: try Vault.open(at: root))
+        #expect(!watch.changed())
+        #expect(!watch.changed())
+        let markers = root.appendingPathComponent(".note62/locked-folders")
+        try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        try Data(#"{"version":1,"path":"B"}"#.utf8).write(to: markers.appendingPathComponent("b.json"))
+        #expect(watch.changed())
+        #expect(!watch.changed())
+    }
+
+    @Test func aStateFolderThatCannotBeMadeStopsTheStart() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("st-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("vault")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        _ = try Vault.open(at: root)
+        try Data("x".utf8).write(to: base.appendingPathComponent("file"))
+        var configuration = ServerConfiguration(vaultPath: root.path)
+        configuration.indexDirectory = base.appendingPathComponent("index").path
+        configuration.vaults[0].stateDirectory = base.appendingPathComponent("file/state").path
+        #expect(throws: ConfigurationError.self) { _ = try NoteServer(configuration: configuration) }
+    }
+
+    @Test func aLockHeldTooLongMakesAWriteGiveUpInsteadOfWaitingForEver() async throws {
+        let lock = FileManager.default.temporaryDirectory.appendingPathComponent("lk-\(UUID().uuidString).lock")
+        defer { try? FileManager.default.removeItem(at: lock) }
+        try await ProcessLock.exclusive(at: lock) {
+            #expect(throws: ProcessLock.Failure.self) {
+                try ProcessLock.exclusiveBlocking(at: lock, timeout: 0.2) {}
+            }
+        }
+        #expect(throws: Never.self) { try ProcessLock.exclusiveBlocking(at: lock, timeout: 0.2) {} }
+    }
+
+    @Test func aRestoreChecksAgainOnceItHasTheLocks() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            _ = try await call(client, "append_to_note", ["path": "Plán.md", "text": "- x"])
+        }
+        let history = try VaultHistory(configuration: env.server.configuration)
+        let result = Box2()
+        try await ProcessLock.exclusive(at: env.state.writeLock) {
+            let task = Task {
+                do {
+                    try await history.restore("Plán.md")
+                } catch let error as HistoryRestoreError {
+                    result.set(error.message)
+                }
+            }
+            try await Task.sleep(for: .milliseconds(300))
+            // The owner locks the note while the restore waits (a sync client brought `X.md.n62lock`).
+            try FileManager.default.removeItem(at: env.root.appendingPathComponent("Plán.md"))
+            try Data("N62LOCK 1\n{}\nAAAA\n".utf8).write(to: env.root.appendingPathComponent("Plán.md.n62lock"))
+            _ = task
+        }
+        for _ in 0..<100 where result.value == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(result.value?.contains("locked") == true)
+        #expect(!FileManager.default.fileExists(atPath: env.root.appendingPathComponent("Plán.md").path))
+    }
+
+    @Test func restoreRefusesAStateFolderInsideTheIndex() async throws {
+        let env = try await Env(adjust: { $0.vaults[0].stateDirectory = nil })
+        var configuration = env.server.configuration
+        configuration.vaults[0].stateDirectory = env.base.appendingPathComponent("index/state").path
+        #expect(throws: ConfigurationError.self) { _ = try VaultHistory(configuration: configuration) }
+    }
+
+    @Test func linksAreResolvedBeforeDotDot() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("cc-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let real = base.appendingPathComponent("a/b")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: base.appendingPathComponent("c"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: base.appendingPathComponent("c/link"), withDestinationURL: real)
+        // c/link/.. is a (the parent of the target), not c.
+        let viaLink = NoteServer.canonicalComponents(URL(fileURLWithPath: base.path + "/c/link/../x"))
+        let direct = NoteServer.canonicalComponents(URL(fileURLWithPath: base.path + "/a/x"))
+        #expect(viaLink == direct)
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.withLock { count } }
+    func add() { lock.withLock { count += 1 } }
+}
+
+private final class Box2: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: String?
+    var value: String? { lock.withLock { stored } }
+    func set(_ text: String) { lock.withLock { stored = text } }
 }

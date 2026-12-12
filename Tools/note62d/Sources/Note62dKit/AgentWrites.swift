@@ -48,6 +48,8 @@ struct VaultState: Sendable {
 enum ProcessLock {
     struct Failure: Error, CustomStringConvertible {
         var description: String
+        /// The lock stayed taken for the whole wait (as opposed to a lock that cannot be used at all).
+        var timedOut = false
     }
 
     private static func openLockFile(_ url: URL) throws -> Int32 {
@@ -74,15 +76,28 @@ enum ProcessLock {
         return try await body()
     }
 
-    /// The same for code that runs on a queue of its own (the writes of WebDAV): blocks the thread until it has it.
-    static func exclusiveBlocking<T>(at url: URL, _ body: () throws -> T) throws -> T {
+    /// The same for code that runs on a queue of its own (the writes of WebDAV): waits for the lock at most `timeout`
+    /// seconds, so a stopped process that holds it cannot hold every write of the server for ever. (`flock` does not
+    /// work reliably on network file systems such as NFS: keep the state folder on a local disk.)
+    static func exclusiveBlocking<T>(at url: URL, timeout: TimeInterval = 15, _ body: () throws -> T) throws -> T {
         let descriptor = try openLockFile(url)
         defer { close(descriptor) }
-        while flock(descriptor, LOCK_EX) != 0 {
-            guard errno == EINTR else { throw Failure(description: "cannot lock \(url.lastPathComponent)") }
+        let deadline = Date().addingTimeInterval(timeout)
+        while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+            guard errno == EWOULDBLOCK || errno == EINTR else {
+                throw Failure(description: "cannot lock \(url.lastPathComponent)")
+            }
+            guard Date() < deadline else { throw Failure(description: "timeout", timedOut: true) }
+            usleep(20_000)
         }
         defer { flock(descriptor, LOCK_UN) }
         return try body()
+    }
+
+    /// Creates the folder of the lock file and opens the file once: finds at start that the state folder cannot be
+    /// used, not at the first write.
+    static func prepare(_ url: URL) throws {
+        close(try openLockFile(url))
     }
 }
 
@@ -122,6 +137,10 @@ struct AgentHistory: NoteVersionRecorder {
     @discardableResult
     func forget(where matches: @escaping @Sendable (String) -> Bool) async throws -> Int {
         try await ProcessLock.exclusive(at: state.historyLock) { try await history().forget(where: matches) }
+    }
+
+    func forget(version: String) async throws {
+        try await ProcessLock.exclusive(at: state.historyLock) { try await history().forget(versionIDs: [version]) }
     }
 
     func forget(path: String) async throws {
@@ -169,28 +188,28 @@ public struct VaultHistory: Sendable {
     /// Opens the history of the vault `name` (the only vault when `nil`) of a configuration, for the command line
     /// and the tests.
     public init(configuration: ServerConfiguration, vault name: String? = nil) throws {
-        let entries = configuration.vaults
-        let entry: VaultConfiguration
+        // The same checks as at the start of the server: a state folder inside a vault or an index is refused here too.
+        let opened = try NoteServer.openVaults(configuration)
+        let found: NoteServer.OpenedVault
         if let name {
-            guard let found = entries.first(where: { $0.name == name }) else {
+            guard let match = opened.first(where: { $0.configuration.name == name }) else {
                 throw ConfigurationError("There is no vault named '\(name)'.")
             }
-            entry = found
+            found = match
         } else {
-            guard entries.count == 1 else {
+            guard opened.count == 1 else {
                 throw ConfigurationError("The configuration has several vaults: say which one with --vault <name>.")
             }
-            entry = entries[0]
+            found = opened[0]
         }
-        let opened = try Vault.open(at: URL(fileURLWithPath: entry.path, isDirectory: true))
-        vault = opened
-        let directory = try NoteServer.stateDirectory(for: entry, vault: opened, shared: entries.count > 1)
-        state = VaultState(directory: directory)
+        let entry = found.configuration
+        vault = found.vault
+        state = VaultState(directory: found.state)
         self.name = entry.name
         excluded = entry.excludedFolders
         maxBytes = Int64(configuration.limits.historyMaxBytes)
         audit = AuditLog(
-            vault: entry.name, directory: directory, maxBytes: configuration.auditMaxBytes,
+            vault: entry.name, directory: found.state, maxBytes: configuration.auditMaxBytes,
             keep: configuration.auditKeep)
     }
 
@@ -221,6 +240,9 @@ public struct VaultHistory: Sendable {
             restored = try await ProcessLock.exclusive(at: state.writeLock) {
                 try await ProcessLock.exclusive(at: state.historyLock) { try await restoreLocked(clean, versionID) }
             }
+        } catch let error as HistoryRestoreError {
+            await record(clean, .refused, "restore refused", nil)
+            throw error
         } catch {
             await record(clean, .failed, "restore failed", versionID)
             throw error
@@ -230,6 +252,12 @@ public struct VaultHistory: Sendable {
     }
 
     private func restoreLocked(_ path: String, _ versionID: String?) async throws -> HistoryVersion {
+        // Checked again now that nobody else writes: the owner may have locked the note while this waited for the lock.
+        do {
+            try WriteGuard(vault: vault, excludedFolders: excluded).check(path)
+        } catch let error as ToolError {
+            throw HistoryRestoreError(message: error.message)
+        }
         let history = history
         let all = try await history.versions(of: path)
         let found: HistoryVersion? = versionID.map { id in all.first { $0.id == id } } ?? all.first
@@ -253,4 +281,67 @@ public struct VaultHistory: Sendable {
 public struct HistoryRestoreError: Error, CustomStringConvertible {
     public var message: String
     public var description: String { message }
+}
+
+/// Runs the cleaning of the history of locked notes apart from the stream of events and coalesces the requests: at
+/// most one run every `interval`, and a request that comes during the wait or a run is served by one more run at the
+/// end of the window (so the last event is never lost).
+actor HistoryCleaner {
+    private let interval: TimeInterval
+    private var work: @Sendable () async -> Void = {}
+    private var pending = false
+    private var running = false
+    private var lastRun = Date.distantPast
+
+    init(interval: TimeInterval = 2) {
+        self.interval = interval
+    }
+
+    func setWork(_ work: @escaping @Sendable () async -> Void) {
+        self.work = work
+    }
+
+    func request() {
+        pending = true
+        guard !running else { return }
+        running = true
+        Task { await loop() }
+    }
+
+    private func loop() async {
+        while pending {
+            let wait = interval - Date().timeIntervalSince(lastRun)
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            pending = false
+            lastRun = Date()
+            await work()
+        }
+        running = false
+    }
+}
+
+/// Tells whether the folder with the markers of the protected folders (`.note62/locked-folders`) changed since the
+/// last look: the names, sizes and modification times of the files in it.
+final class MarkerWatch: @unchecked Sendable {
+    private let folder: URL
+    private let lock = NSLock()
+    private var last: String?
+
+    init(vault: Vault) {
+        folder = vault.rootURL.appendingPathComponent(".note62/locked-folders", isDirectory: true)
+    }
+
+    /// True when the markers are not what they were at the last call (the first call only remembers).
+    func changed() -> Bool {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let signature = names.sorted().map { name -> String in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(name).path)
+            let time = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            return "\(name):\(attributes?[.size] as? Int ?? 0):\(time)"
+        }.joined(separator: "|")
+        return lock.withLock {
+            defer { last = signature }
+            return last != nil && last != signature
+        }
+    }
 }

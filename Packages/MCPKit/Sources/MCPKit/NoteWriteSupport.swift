@@ -2,6 +2,12 @@ import Foundation
 import IndexKit
 import VaultKit
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 // What the write tools (docs/13, docs/08) need from their host and how they check a path. The tools themselves
 // are in `NoteWriteTools.swift`; the host (`note62d`, later the app) supplies the three services below.
 
@@ -77,8 +83,11 @@ public protocol NoteVersionRecorder: Sendable {
     /// operation (a move keeps the text of every note it rewrites) and must not be dropped to make room.
     func preserve(path: String, data: Data, tool: String, protecting: [String]) async throws -> String?
 
-    /// Forgets every version of the note: it was locked while its text was being kept. Best effort.
+    /// Forgets every version of the note: it was locked while its text was being kept.
     func forget(path: String) async throws
+
+    /// Forgets one version (the one just saved, when it cannot be told whether the note is locked now).
+    func forget(version: String) async throws
 }
 
 extension NoteVersionRecorder {
@@ -199,7 +208,8 @@ public struct NoteWriteConfiguration: Sendable {
 /// Counts the write calls of each token in the last minute.
 actor WriteRateLimiter {
     enum Decision: Equatable {
-        case allowed
+        /// `flush` is the number of refusals not yet logged, to be logged now that the token writes again.
+        case allowed(flush: Int?)
         /// Refused. `log` is set for the first refusal of a minute: the entry for the audit log says how many calls
         /// were refused since the last entry, so a flood of refusals neither fills the log nor costs a flush each.
         case refused(log: Int?)
@@ -209,12 +219,14 @@ actor WriteRateLimiter {
     private var refused: [String: (count: Int, lastLogged: Date?)] = [:]
 
     func decide(_ token: String, limit: Int, now: Date) -> Decision {
-        guard limit > 0 else { return .allowed }
+        guard limit > 0 else { return .allowed(flush: nil) }
         var recent = (calls[token] ?? []).filter { now.timeIntervalSince($0) < 60 }
         defer { calls[token] = recent }
         if recent.count < limit {
             recent.append(now)
-            return .allowed
+            let unlogged = refused[token]?.count ?? 0
+            if unlogged > 0 { refused[token] = (0, refused[token]?.lastLogged) }
+            return .allowed(flush: unlogged > 0 ? unlogged : nil)
         }
         var state = refused[token] ?? (0, nil)
         state.count += 1
@@ -402,17 +414,26 @@ public struct WriteGuard: Sendable {
         try policy.allowed(try policy.notePath(path))
     }
 
-    /// True when the note is locked now (`X.md.n62lock` stands for it) or lies in a protected folder: a history must
-    /// not keep its plain text. It fails closed: when that cannot be found out (a damaged marker, a folder that
-    /// cannot be listed), the note counts as protected, and the reason is logged.
-    public func isLockedOrProtected(_ path: String) -> Bool {
-        do {
-            if try policy.lockedTwin(path) { return true }
-            return try ProtectedFolders(vault: policy.vault).contains(path)
-        } catch {
-            log("cannot tell whether \(path) is locked, so it counts as locked: \(error)")
-            return true
+    /// The paths among `paths` that are locked now (`X.md.n62lock` stands for them) or lie in a protected folder: a
+    /// history must not keep their plain text. Only what is certain is returned. When the markers of the protected
+    /// folders cannot be read, this throws (the caller does nothing and tries again later: a failure that comes and
+    /// goes must not be taken for "everything is locked"). A path whose folder cannot be listed is left out and
+    /// logged.
+    public func certainlyLocked(among paths: [String]) throws -> [String] {
+        let protected = try ProtectedFolders(vault: policy.vault)
+        var locked: [String] = []
+        for path in paths {
+            if protected.contains(path) {
+                locked.append(path)
+                continue
+            }
+            do {
+                if try policy.lockedTwin(path) { locked.append(path) }
+            } catch {
+                log("cannot tell whether \(path) is locked, so its history is left as it is: \(error)")
+            }
         }
+        return locked
     }
 }
 

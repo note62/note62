@@ -368,4 +368,104 @@ struct WriteHardeningTests {
         #expect(lists.count == 3)
         #expect(lists.map(\.count) == [0, 1, 2])
     }
+
+    // MARK: Third review
+
+    private final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var time = WriteEnv.now
+        var now: Date { lock.withLock { time } }
+        func advance(_ seconds: TimeInterval) { lock.withLock { time = time.addingTimeInterval(seconds) } }
+    }
+
+    @Test func theLastRefusalsOfAFloodAreLoggedWhenTheTokenWritesAgain() async throws {
+        let clock = Clock()
+        let env = try await WriteEnv(configure: {
+            $0.writesPerMinute = 2
+            $0.notes.clock = { clock.now }
+        })
+        for index in 1...2 { _ = await env.call("create_note", ["path": "R\(index).md", "content": "x"]) }
+        for _ in 1...4 { _ = await env.call("create_note", ["path": "Rx.md", "content": "x"]) }
+        #expect(env.audit.entries.filter { $0.outcome == .refused }.count == 1)
+        clock.advance(61)
+        #expect(!(await env.call("create_note", ["path": "R3.md", "content": "x"])).isError)
+        let refused = env.audit.entries.filter { $0.outcome == .refused }
+        #expect(refused.count == 2)
+        #expect(refused.last?.summary.contains("3 more") == true)
+    }
+
+    private struct LockingSerializer: WriteSerializer {
+        let root: URL
+        func exclusively<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+            // The owner locks the note just before the file is created.
+            try Data("N62LOCK 1\n{}\nAAAA\n".utf8).write(to: root.appendingPathComponent("Nova.md.n62lock"))
+            return try work()
+        }
+    }
+
+    @Test func aLockedTwinThatAppearsBeforeTheFileIsCreatedStopsTheCreate() async throws {
+        let holder = RootBox()
+        let env = try await WriteEnv(serializer: LockingSerializer(root: holder.url))
+        holder.url = env.root
+        let result = await env.call("create_note", ["path": "Nova.md", "content": "x"])
+        #expect(result.isError)
+        #expect(!env.exists("Nova.md"))
+    }
+
+    final class RootBox: @unchecked Sendable {
+        var url = URL(fileURLWithPath: "/")
+    }
+
+    @Test func aFailingCheckAfterTheVersionWasSavedForgetsOnlyThatVersion() async throws {
+        let env = try await WriteEnv()
+        #expect(!(await env.call("append_to_note", ["path": "Uvod.md", "text": "a"])).isError)
+        #expect(env.history.versions.count == 1)
+        let root = env.root
+        env.history.onPreserve { _ in
+            let markers = root.appendingPathComponent(".note62/locked-folders")
+            try? FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+            try? Data("not json".utf8).write(to: markers.appendingPathComponent("broken.json"))
+        }
+        let result = await env.call("append_to_note", ["path": "Uvod.md", "text": "b"])
+        #expect(result.isError)
+        // The check could not be made: the older version stays, the one just saved goes, nothing is written.
+        #expect(env.history.versions.count == 1)
+        #expect(!(try env.text("Uvod.md")).contains("b\n"))
+    }
+
+    @Test func aMoveStopsWhenARewrittenNoteIsLockedMeanwhile() async throws {
+        let env = try await WriteEnv(prepare: { root in
+            try Data("# A\n".utf8).write(to: root.appendingPathComponent("A.md"))
+            for index in 1...2 { try Data("Viz [[A]].\n".utf8).write(to: root.appendingPathComponent("O\(index).md")) }
+        })
+        let root = env.root
+        env.history.onPreserve { path in
+            if path == "O2.md" {
+                try? Data("N62LOCK 1\n{}\nAAAA\n".utf8).write(to: root.appendingPathComponent("O2.md.n62lock"))
+            }
+        }
+        let result = await env.call("move_note", ["from": "A.md", "to": "B.md"])
+        #expect(result.isError)
+        #expect(env.exists("A.md") && !env.exists("B.md"))
+        #expect(!env.history.versions.contains { $0.path == "O2.md" })
+    }
+}
+
+@Suite("Write tools: protected folder markers")
+struct WriteMarkerTests {
+    @Test func protectedFoldersThatCannotBeReadAreNotTakenForEveryNoteLocked() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("guard-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let vault = try Vault.open(at: root)
+        let rules = WriteGuard(vault: vault, excludedFolders: [])
+        #expect(try rules.certainlyLocked(among: ["A.md", "B/C.md"]).isEmpty)
+        let markers = root.appendingPathComponent(".note62/locked-folders")
+        try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        try Data(#"{"version":1,"path":"B"}"#.utf8).write(to: markers.appendingPathComponent("b.json"))
+        try Data("N62LOCK 1\n{}\nAAAA\n".utf8).write(to: root.appendingPathComponent("A.md.n62lock"))
+        #expect(try rules.certainlyLocked(among: ["A.md", "B/C.md", "D.md"]) == ["A.md", "B/C.md"])
+        try Data("not json".utf8).write(to: markers.appendingPathComponent("broken.json"))
+        #expect(throws: ToolError.self) { _ = try rules.certainlyLocked(among: ["A.md", "D.md"]) }
+    }
 }

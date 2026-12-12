@@ -74,6 +74,10 @@ final class MemoryHistory: NoteVersionRecorder, @unchecked Sendable {
     var protectedLists: [[String]] { lock.withLock { protected } }
     private var protected: [[String]] = []
 
+    func forget(version: String) async throws {
+        lock.withLock { stored.removeAll { $0.id == version } }
+    }
+
     func forget(path: String) async throws {
         lock.withLock { stored.removeAll { $0.path == path } }
     }

@@ -227,6 +227,21 @@ public actor StoredVersionHistory: VersionHistory {
         }
     }
 
+    /// Removes the versions with these ids (the content nothing else uses goes with them).
+    @discardableResult
+    public func forget(versionIDs: Set<String>) async throws -> Int {
+        try await exclusively {
+            var current = try await loadedIndex()
+            let before = current.versions.count
+            current.versions.removeAll { versionIDs.contains($0.id) }
+            guard current.versions.count != before else { return 0 }
+            try await storage.saveIndex(current)
+            index = current
+            try await deleteUnusedBlobs(of: current)
+            return before - current.versions.count
+        }
+    }
+
     /// Removes the oldest versions until the content kept takes at most `limit` bytes (each content counted once).
     /// The versions in `protected` stay even if that exceeds the limit (the one that was just saved).
     /// Returns how many versions were removed.
