@@ -62,18 +62,9 @@ extension Vault {
         try updateFolderRoles { roles in
             for (role, path) in paths {
                 try createDirectory(at: path)
-                try roles.assign(role, replacingOwnerOf: existingSpelling(of: path))
+                try roles.assign(role, replacingOwnerOf: actualSpelling(of: path))
             }
         }
         return folderRoles
-    }
-
-    /// The name a root folder really has: on a case-insensitive volume `areas` and `Areas` are one folder, and the
-    /// role has to carry the spelling the directory listing (and so the paths of the notes) uses.
-    private func existingSpelling(of name: String) -> String {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: rootURL.path) else { return name }
-        let wanted = VaultPath.normalized(name)
-        if names.contains(where: { $0.unicodeScalars.elementsEqual(name.unicodeScalars) }) { return name }
-        return names.first { VaultPath.folded($0) == VaultPath.folded(wanted) } ?? name
     }
 }

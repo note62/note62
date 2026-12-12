@@ -391,4 +391,18 @@ import Testing
         #expect(!composed.hasSameSpelling(as: decomposed))
         #expect(composed.hasSameSpelling(as: composed))
     }
+
+    @Test func assignmentUsesTheSpellingOfTheDirectoryListing() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Areas/Work")
+            let alias = "areas/work"
+            let listing = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+            guard !listing.contains(alias), FileManager.default.fileExists(atPath: folder.path(alias)) else {
+                return  // a case-sensitive volume: there is no alias to resolve
+            }
+            try vault.setFolderRole(.areas, to: alias)
+            #expect(vault.folderRoles[.areas] == "Areas/Work")
+            #expect(throws: VaultError.alreadyExists("Areas/Work")) { try vault.setFolderRole(.projects, to: alias) }
+        }
+    }
 }

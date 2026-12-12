@@ -200,8 +200,25 @@ extension Vault {
                 default: throw VaultError.invalidPath(path)
                 }
             }
-            try roles.set(role, to: path)
+            try roles.set(role, to: path.map(actualSpelling(of:)))
         }
+    }
+
+    /// The path with every component spelled as the directory listing has it. On a case-insensitive volume `areas`
+    /// and `Areas` are one folder, and a role has to carry the spelling the paths of the notes use, or it would
+    /// neither match them nor follow a move; on a case-sensitive one a name that exists as given is kept.
+    func actualSpelling(of path: String) -> String {
+        var base = rootURL.path
+        var result: [String] = []
+        for part in VaultPath.components(path) {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: base)) ?? []
+            let actual =
+                names.contains { $0.unicodeScalars.elementsEqual(part.unicodeScalars) }
+                ? part : (names.first { VaultPath.folded($0) == VaultPath.folded(part) } ?? part)
+            result.append(actual)
+            base += "/" + actual
+        }
+        return result.joined(separator: "/")
     }
 
     /// Reads the roles from `vault.json` (another device or opener may have changed them), replays the moves that
