@@ -181,7 +181,9 @@ extension VaultIndex {
         guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0 else { return [] }
         let region = Region(path: folder ?? "", subtree: true)
         return try await read { db in
-            // Refused files are dropped while reading, so the limit applies to what stays; the scan is bounded.
+            // Files that are refused, or that no note of the folder uses, are dropped while reading, so that the limit
+            // counts what stays; the scan is bounded.
+            let filtering = allow != nil || folder != nil
             let cursor = try Row.fetchCursor(
                 db,
                 sql: """
@@ -190,15 +192,12 @@ extension VaultIndex {
                     FROM attachment_fts JOIN attachment_text t ON t.id = attachment_fts.rowid
                     JOIN attachments a ON a.path_key = t.path_key
                     WHERE attachment_fts MATCH ? ORDER BY rank, a.path_key LIMIT ?
-                    """, arguments: [match, allow == nil ? limit : Self.attachmentScanLimit])
-            var rows: [Row] = []
-            while rows.count < limit, let row = try cursor.next() {
-                if let allow, !allow(row["path"]) { continue }
-                rows.append(row.copy())
-            }
+                    """, arguments: [match, filtering ? Self.attachmentScanLimit : limit])
             let (condition, arguments) = region.sqlCondition(column: "n.path_key")
-            return try rows.compactMap { row -> AttachmentHit? in
+            var hits: [AttachmentHit] = []
+            while hits.count < limit, let row = try cursor.next() {
                 let path: String = row["path"]
+                if let allow, !allow(path) { continue }
                 var all: StatementArguments = [path]
                 all += arguments
                 let notes = try Row.fetchAll(
@@ -209,13 +208,24 @@ extension VaultIndex {
                         """, arguments: all
                 ).map(makeNote)
                 // An attachment that no note in the folder uses is not a result of a search in the folder.
-                if folder != nil && notes.isEmpty { return nil }
-                return AttachmentHit(
-                    attachment: IndexedAttachment(
-                        path: path, name: row["name"], size: row["size"],
-                        modified: Date(timeIntervalSince1970: row["mtime"]), kind: row["kind"]),
-                    snippet: FTSQuery.snippet(row["snippet"] ?? ""), rank: row["rank"], notes: notes)
+                if folder != nil && notes.isEmpty { continue }
+                hits.append(
+                    AttachmentHit(
+                        attachment: IndexedAttachment(
+                            path: path, name: row["name"], size: row["size"],
+                            modified: Date(timeIntervalSince1970: row["mtime"]), kind: row["kind"]),
+                        snippet: FTSQuery.snippet(row["snippet"] ?? ""), rank: row["rank"], notes: notes))
             }
+            return hits
+        }
+    }
+
+    /// A number that changes when the background work adds vectors or text of attachments (to see whether a search
+    /// that is open has anything new to show).
+    public func enrichmentStamp() async throws -> Int {
+        try await read { db in
+            let sql = "SELECT (SELECT count(*) FROM chunk_vectors) + (SELECT count(*) FROM attachment_text)"
+            return try Int.fetchOne(db, sql: sql) ?? 0
         }
     }
 

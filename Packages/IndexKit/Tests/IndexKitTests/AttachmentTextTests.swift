@@ -222,6 +222,15 @@ struct FakeExtractor: AttachmentTextExtractor {
         #expect(allowed.map(\.attachment.path) == ["attachments/doklad.pdf"])
     }
 
+    @Test func attachmentsOutsideTheFolderDoNotTakeThePlacesOfThoseInIt() async throws {
+        // doklad.pdf matches best but only a note outside "Jiny" uses it; scan.png is used by Jiny/Druha.md too.
+        try await enricher(["doklad.pdf": "zebra zebra zebra zebra", "scan.png": "zebra"]).run()
+        let inFolder = try await index.searchAttachments("zebra", limit: 1, folder: "Jiny")
+        #expect(inFolder.map(\.attachment.path) == ["attachments/scan.png"])
+        let hybrid = try await index.hybridSearch("zebra", limit: 5, folder: "Jiny")
+        #expect(hybrid.map(\.note.path) == ["Jiny/Druha.md"])
+    }
+
     @Test func aRefusedNoteIsNotInTheRanking() async throws {
         try await enricher(["scan.png": "zebra"]).run()
         let hits = try await index.hybridSearch("zebra", allowNote: { $0 != "Faktury.md" })

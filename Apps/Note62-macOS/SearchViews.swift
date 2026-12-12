@@ -125,6 +125,7 @@ struct VaultSearchView: View {
             footer: { footer }
         )
         .onChange(of: session.indexRevision) { model.refresh() }
+        .onChange(of: session.searchRevision) { model.refresh() }
     }
 
     @ViewBuilder private var results: some View {

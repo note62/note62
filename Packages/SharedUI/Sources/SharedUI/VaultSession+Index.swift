@@ -78,6 +78,10 @@ extension VaultSession {
         set { enrichmentJob.isEnriching = newValue }
     }
 
+    /// Changes while the background work adds vectors and text of attachments, a few seconds apart: an open search
+    /// looks again (``indexRevision`` is not used for this, other views would follow it for nothing).
+    public var searchRevision: Int { enrichmentJob.searchRevision }
+
     /// Whether the background work is on (the setting of the app).
     public internal(set) var enrichment: IndexEnrichment {
         get { enrichmentJob.mode }
@@ -112,13 +116,31 @@ extension VaultSession {
                 self.embedder = embedder
             }
             guard let enricher = job.enricher else { return }
+            let watcher = self?.watchEnrichmentProgress(index: index)
             repeat {
                 job.again = false
                 do { _ = try await enricher.run() } catch { break }
             } while job.again && !Task.isCancelled
+            watcher?.cancel()
+            self?.enrichmentJob.searchRevision += 1  // what the last run added
             guard let self, !Task.isCancelled else { return }
             self.isEnriching = false
             job.isRunning = false
+        }
+    }
+
+    /// Bumps ``searchRevision`` every `interval` while the work has added something since the last look.
+    func watchEnrichmentProgress(index: VaultIndex, interval: Duration = .seconds(3)) -> Task<Void, Never> {
+        Task { [weak self] in
+            var last = (try? await index.enrichmentStamp()) ?? 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled, let self,
+                    let stamp = try? await index.enrichmentStamp(), stamp != last
+                else { continue }
+                last = stamp
+                self.enrichmentJob.searchRevision += 1
+            }
         }
     }
 
@@ -428,6 +450,7 @@ final class EnrichmentJob {
     var embedder: (any TextEmbedder)?
     var isEnriching = false
     var mode = IndexEnrichment.none
+    var searchRevision = 0
     @ObservationIgnored var task: Task<Void, Never>?
     @ObservationIgnored var again = false
     @ObservationIgnored var isRunning = false
