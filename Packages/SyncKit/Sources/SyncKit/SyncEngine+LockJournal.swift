@@ -98,12 +98,20 @@ extension SyncEngine {
             try await process(path)
         } catch let error as SyncAdapterError {
             if error.abortsRun { throw error }
-            report.lockJournalFailures.append(.init(path: path, message: "\(error)"))
+            noteJournalFailure(path, "\(error)")
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            report.lockJournalFailures.append(.init(path: path, message: "\(error)"))
+            noteJournalFailure(path, "\(error)")
         }
+    }
+
+    /// A journal file that failed is reported, not a failure of the run (notes must sync all the same). When it is
+    /// a record that was listed and could not be downloaded, the change token does not move: the next incremental
+    /// listing would not name an unchanged record again, and it would be lost.
+    private func noteJournalFailure(_ path: String, _ message: String) {
+        report.lockJournalFailures.append(.init(path: path, message: message))
+        if localInfos[path] == nil && remoteView.entries[path] != nil { journalFetchFailed = true }
     }
 
     /// How long a lock record whose encrypted file has not arrived keeps the readable file out of the ordinary

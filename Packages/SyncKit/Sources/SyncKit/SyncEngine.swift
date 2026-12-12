@@ -38,6 +38,9 @@ public actor SyncEngine {
     /// an incremental listing would never report that change a second time. The filter and the size limit are not
     /// in this: the token is bound to them (``SyncState/remoteTokenScope``) and dropped when they change.
     var remoteScopeNarrowed = false
+    /// A journal record that was listed could not be downloaded: the change token stays where it is, so the next
+    /// incremental listing names the record again.
+    var journalFetchFailed = false
     var localHashes: [String: String] = [:]
     var remoteView = RemoteView()
     var order: [String] = []
@@ -113,6 +116,7 @@ public actor SyncEngine {
         localNames = [:]
         skippedPaths = []
         remoteScopeNarrowed = false
+        journalFetchFailed = false
         localHashes = [:]
         handled = []
         remoteRacy = [:]
@@ -136,7 +140,7 @@ public actor SyncEngine {
             try await processGuarded(path)
         }
 
-        if report.failed.isEmpty && report.deferred.isEmpty && !remoteScopeNarrowed {
+        if report.failed.isEmpty && report.deferred.isEmpty && !remoteScopeNarrowed && !journalFetchFailed {
             state.remoteToken = listing.token
             state.remoteTokenScope = listing.token == nil ? nil : tokenScope
         }

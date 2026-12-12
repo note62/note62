@@ -472,6 +472,26 @@ import VaultKit
 }
 
 extension LockJournalSyncTests {
+    @Test func theChangeTokenStaysWhereItIsWhenARecordCannotBeDownloaded() async throws {
+        let hooks = AdapterHooks()
+        let refusing = JournalReadRefusingAdapter(base: InMemorySyncAdapter(server: server, hooks: hooks))
+        let mac = TestDevice("Mac", clock: clock, adapter: refusing, hooks: hooks, lock: support("mac"))
+        await mac.local.put("a.md", "one\n")
+        let entry = try record("a.md", "a.md.n62lock", by: "phone")
+        await server.put(entry.path, entry.data)
+
+        let report = try await mac.sync()
+        #expect(report.failed.isEmpty && report.uploaded == ["a.md"])
+        #expect(!report.lockJournalFailures.isEmpty)
+        let token = await mac.engine.remoteToken
+        #expect(token == nil, "the record would not be listed again")
+        // Without the failure the token moves.
+        let other = device("Other")
+        try await other.sync()
+        let moved = await other.engine.remoteToken
+        #expect(moved != nil)
+    }
+
     @Test func anEditMadeWhileTheOtherDeviceIsStillLockingIsNeverUploadedReadable() async throws {
         let mac = device("Mac")
         await mac.local.put("Secret.md", "one\n")
@@ -556,6 +576,29 @@ private struct TwinRefusingAdapter: SyncAdapter {
     func stat(_ path: String) async throws -> RemoteFileInfo? { try await base.stat(path) }
     func read(_ path: String) async throws -> RemoteFile {
         if path.hasSuffix(".n62lock") { throw SyncAdapterError.rejected(path) }
+        return try await base.read(path)
+    }
+    func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
+        try await base.write(path, data: data, condition: condition)
+    }
+    func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
+        try await base.move(from: source, to: destination)
+    }
+    func delete(_ path: String, ifVersion version: String?) async throws {
+        try await base.delete(path, ifVersion: version)
+    }
+}
+
+/// A server that refuses to hand out the journal records (a per-file error, not one of the run).
+private struct JournalReadRefusingAdapter: SyncAdapter {
+    let base: InMemorySyncAdapter
+    var identifier: String { base.identifier }
+    var capabilities: SyncCapabilities { base.capabilities }
+
+    func list(since token: String?) async throws -> RemoteListing { try await base.list(since: token) }
+    func stat(_ path: String) async throws -> RemoteFileInfo? { try await base.stat(path) }
+    func read(_ path: String) async throws -> RemoteFile {
+        if path.hasPrefix(".note62/lock-journal/") && !path.contains("/acks/") { throw SyncAdapterError.rejected(path) }
         return try await base.read(path)
     }
     func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
