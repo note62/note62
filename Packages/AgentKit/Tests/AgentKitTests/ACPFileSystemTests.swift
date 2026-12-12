@@ -139,6 +139,19 @@ struct ACPWriteTests {
         await rig.client.shutdown()
     }
 
+    @Test func theReadLevelRefusesEveryWriteAndMakesNoProposal() async throws {
+        let rig = try await ACPHarness.make(files: vaultFiles, allowsWrites: false)
+        _ = try await rig.openSession()
+        let response = await writeRequest(rig, rig.path("Plan.md"), "one\nTWO\nthree\n")
+        #expect(response["error"]?["code"]?.intValue == ACPErrorCode.invalidParams)
+        #expect(response["error"]?["message"]?.stringValue?.contains("turned off") == true)
+        #expect(await rig.log.proposals().isEmpty)
+        #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
+        // Reading still works.
+        #expect(await readRequest(rig, rig.path("Plan.md"))["result"]?["content"]?.stringValue == "one\ntwo\nthree\n")
+        await rig.client.shutdown()
+    }
+
     @Test func aWriteBecomesAProposalAndWaitsForApproval() async throws {
         let rig = try await harness()
         let request = Task { await writeRequest(rig, rig.path("Plan.md"), "one\nTWO\nthree\n") }

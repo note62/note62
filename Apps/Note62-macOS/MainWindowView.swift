@@ -167,7 +167,10 @@ struct MainWindowView: View {
         agent = panel
         Task { await agentSettings.refreshAllKeys() }
         #if DEBUG
-        if AgentDemo.isOn || AgentDemo.acpMode != nil { Task { await AgentDemo.ask(panel, vault: session.vault) } }
+        let real = UserDefaults.standard.string(forKey: "N62AgentACP") != nil
+        if AgentDemo.isOn || AgentDemo.acpMode != nil || real {
+            Task { await AgentDemo.ask(panel, vault: session.vault) }
+        }
         #endif
     }
 

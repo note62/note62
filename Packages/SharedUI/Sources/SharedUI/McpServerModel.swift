@@ -76,7 +76,9 @@ public final class McpServerModel {
     public func follow(_ settings: AgentSettingsModel) {
         guard followedSettings !== settings else { return }
         followedSettings = settings
-        excludedFolders = { [weak settings] _ in settings?.settings.excludedFolders ?? [] }
+        excludedFolders = { [weak settings] session in
+            settings?.settings(for: session.vault.id).excludedFolders ?? []
+        }
         observeExcludedFolders()
         applyVault()
     }
@@ -85,6 +87,7 @@ public final class McpServerModel {
         guard let settings = followedSettings else { return }
         withObservationTracking {
             _ = settings.settings.excludedFolders
+            _ = settings.overrideRevision
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.applyVault()

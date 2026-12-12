@@ -15,7 +15,13 @@ enum AgentSetup {
             let account = ClaudeConfiguration().apiKeyAccount
             let secrets = InMemorySecretStore(AgentDemo.isOn ? [account: "demo-not-a-real-key"] : [:])
             let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: secrets)
-            if AgentDemo.acpMode != nil {
+            // `-N62AgentACP <preset id>` (claude-code, codex, …) starts the panel with that real agent program
+            // (it must be installed; a Direct build runs it). Max a few short questions: it uses the quota of the person.
+            let real = UserDefaults.standard.string(forKey: "N62AgentACP")
+            if let command = ACPAgentCommand.presets.first(where: { $0.id == real }) {
+                let id = settings.addACPAgent(preset: command)
+                settings.setDefaultAgent(id)
+            } else if AgentDemo.acpMode != nil {
                 // The panel starts with an ACP agent (played by a script, see `AgentDemo.makeACP`).
                 let id = settings.addACPAgent(preset: ACPAgentCommand.presets[0])
                 settings.setDefaultAgent(id)

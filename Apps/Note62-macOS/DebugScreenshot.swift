@@ -79,7 +79,9 @@ enum DebugScreenshot {
             try? await Task.sleep(for: .seconds(4))
             await capture(to: "\(prefix)-1.png")
             captureSettingsWindow(to: "\(prefix)-settings.png")
-            try? await Task.sleep(for: .seconds(5))
+            // `-N62ScreenshotDelay <seconds>` waits longer for the second picture (an agent that answers slowly).
+            let extra = UserDefaults.standard.double(forKey: "N62ScreenshotDelay")
+            try? await Task.sleep(for: .seconds(5 + extra))
             await capture(to: "\(prefix)-2.png")
             NSApp.terminate(nil)
         }

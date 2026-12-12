@@ -85,11 +85,25 @@ extension AgentPanelModel {
 
     /// The agents the header offers: the API and the ACP agents of the settings.
     public var choices: [AgentBackend] {
-        [.api, .onDevice] + settings.settings.acpAgents.map { .acp($0.id) }
+        let enabled = effective
+        var result: [AgentBackend] = []
+        if ProviderChoice.allCases.contains(where: {
+            $0 != .appleOnDevice && enabled.isAgentEnabled(AgentChoiceKey.api($0))
+        }) {
+            result.append(.api)
+        }
+        if enabled.isAgentEnabled(AgentChoiceKey.device) { result.append(.onDevice) }
+        return result + acpChoices
     }
 
     /// The providers of the direct API the header offers.
-    public var providerChoices: [ProviderChoice] { ProviderChoice.allCases }
+    public var providerChoices: [ProviderChoice] {
+        let enabled = effective
+        return ProviderChoice.allCases.filter { choice in
+            choice == provider
+                || enabled.isAgentEnabled(choice == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api(choice))
+        }
+    }
 
     /// Whether the conversation talks to this provider (not to an ACP agent).
     public func isSelected(_ choice: ProviderChoice) -> Bool {
@@ -98,7 +112,15 @@ extension AgentPanelModel {
     }
 
     /// The ACP agents of the settings the header offers.
-    public var acpChoices: [AgentBackend] { settings.settings.acpAgents.map { .acp($0.id) } }
+    /// The ones the person switched off in the settings are left out, and all of them in a sandboxed build, which
+    /// cannot start them.
+    public var acpChoices: [AgentBackend] {
+        guard !isSandboxed else { return [] }
+        let enabled = effective
+        return settings.settings.acpAgents.filter { enabled.isAgentEnabled(AgentChoiceKey.acp($0.id)) }.map {
+            .acp($0.id)
+        }
+    }
 
     /// Chooses the provider of the direct API and switches to it. The conversation ends (the providers do not
     /// share it) and the next message starts a new one.
@@ -124,7 +146,7 @@ extension AgentPanelModel {
         if new == .onDevice {
             provider = .appleOnDevice
         } else if new == .api, provider == .appleOnDevice {
-            provider = settings.settings.provider == .appleOnDevice ? .anthropic : settings.settings.provider
+            provider = effective.provider == .appleOnDevice ? .anthropic : effective.provider
             selectionBox.value = settings.selection(for: provider)
         }
     }
@@ -230,13 +252,15 @@ extension AgentPanelModel {
             throw ACPPanelError.agentMissing
         }
         let launched = try await acpLauncher(command, vault.rootURL)
-        let excluded = settings.settings.excludedFolders
+        let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let runID = UUID()
         let bridge = ACPPermissionBridge(model: self, runID: runID)
+        var configuration = ACPClientConfiguration()
+        configuration.allowsWrites = effective.permission.allowsProposals
         let client = ACPClient(
             transport: launched.transport, access: AgentNoteAccess(vault: vault, excludedFolders: excluded),
-            proposals: proposals, permissionHandler: bridge)
+            proposals: proposals, permissionHandler: bridge, configuration: configuration)
         let events = client.events
         var restart = false
         do {
@@ -249,7 +273,7 @@ extension AgentPanelModel {
                 session = try await client.newSession(mcpServers: [])
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
-            guard excluded == settings.settings.excludedFolders else {
+            guard excluded == effective.excludedFolders else {
                 // The excluded folders changed while the agent was starting. `applySettings()` cannot see a run that
                 // is not published yet, so this one (with the old restrictions) is dropped and started again.
                 restart = true

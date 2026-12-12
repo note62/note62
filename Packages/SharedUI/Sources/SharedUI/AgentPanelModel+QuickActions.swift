@@ -39,13 +39,13 @@ extension AgentPanelModel {
             return
         }
         applySettings()
-        let access = AgentNoteAccess(vault: vault, excludedFolders: settings.settings.excludedFolders)
-        let store = quickProposals ?? ProposalStore(vault: vault, excludedFolders: settings.settings.excludedFolders)
-        if quickProposals == nil { quickExcludedFolders = settings.settings.excludedFolders }
+        let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)
+        let store = quickProposals ?? ProposalStore(vault: vault, excludedFolders: effective.excludedFolders)
+        if quickProposals == nil { quickExcludedFolders = effective.excludedFolders }
         quickProposals = store
         // The fallback is the provider selected in the settings (none when that is the device model itself).
         let make = makeProvider
-        let fallbackSelection = settings.selection(for: settings.settings.provider)
+        let fallbackSelection = settings.selection(for: effective.provider)
         let secrets = settings.secrets
         let runner = QuickActionRunner(
             onDevice: onDevice, fallback: { make(fallbackSelection, secrets) }, locale: .current)
