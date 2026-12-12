@@ -122,9 +122,7 @@ struct SnippetBuilder {
         while tokens < Self.windowTokens, let range = scanner.next() {
             tokens += 1
             end = range.upperBound
-            if range.lowerBound >= highlightEnd,
-                let matchEnd = matchLength(at: range, in: &scanner, cache: &cache)
-            {
+            if range.lowerBound >= highlightEnd, let matchEnd = matchLength(at: range, in: &scanner, cache: &cache) {
                 out += scanner.slice(cursor..<range.lowerBound) + "\u{2}"
                 out += scanner.slice(range.lowerBound..<matchEnd) + "\u{3}"
                 cursor = matchEnd

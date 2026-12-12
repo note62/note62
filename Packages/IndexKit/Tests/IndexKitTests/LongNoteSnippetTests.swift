@@ -65,7 +65,11 @@ import VaultKit
         for hit in hits where hit.note.size > 1_000_000 {
             #expect(hit.snippet.text.count < 300)
             #expect(!hit.snippet.highlights.isEmpty)
-            for range in hit.snippet.highlights { #expect(text(hit.snippet, range).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).hasPrefix("z")) }
+            for range in hit.snippet.highlights {
+                let folded = text(hit.snippet, range).folding(
+                    options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                #expect(folded.hasPrefix("z"))
+            }
         }
     }
 
