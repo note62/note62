@@ -220,7 +220,7 @@ Server nepředpokládá konkrétní proxy. Poslouchá na `host:port` z konfigura
 
 `Tools/note62d/note62d@.service` je obecná systemd jednotka jako **šablona instance**: `note62d@<název>` čte `/etc/note62d/<název>.toml` a drží stav v `/var/lib/note62d/<název>`. Na jednom stroji tak běží víc instancí vedle sebe, každá s vlastním vaultem, portem, indexem a tokeny; stačí zkopírovat konfiguraci. Dokud nejde víc vaultů obsloužit jednou instancí s vlastními tokeny pro každý, je to doporučený způsob provozu více vaultů (jinak viz „Více vaultů“). Instance nesmějí sdílet vault, složku indexu ani port.
 
-Postup: binár do `/usr/local/bin/note62d` (z image: `docker create --name n62 ghcr.io/note62/note62d:<verze> && docker cp n62:/usr/local/bin/note62d . && docker rm n62`; spustitelný na stejné architektuře v distribuci s glibc 2.39 nebo novější a s balíčkem `libcurl4`, třeba Ubuntu 24.04), uživatel `note62d` (`useradd --system --home-dir /var/lib/note62d --shell /usr/sbin/nologin note62d`), konfigurace `/etc/note62d/main.toml` s právy `600` a vlastníkem `note62d` (tokeny), vault a indexy v lokálních složkách tohoto uživatele, `systemctl enable --now note62d@main`. Složku vaultu, pokud neleží pod `/var/lib/note62d`, je nutné přidat do `ReadWritePaths=` (`systemctl edit note62d@.service`). Druhá instance: `/etc/note62d/work.toml` s jiným `port`, `path`, `index_dir` a `state_dir` a `systemctl enable --now note62d@work`. TLS a přístup z internetu řeší reverzní proxy před serverem.
+Postup: binár do `/usr/local/bin/note62d` (z image: `docker create --name n62 ghcr.io/note62/note62d:<verze> && docker cp n62:/usr/local/bin/note62d . && docker rm n62`; spustitelný na stejné architektuře v distribuci s glibc 2.39 nebo novější a s balíčky `libcurl4` a `libxml2`, třeba Ubuntu 24.04), uživatel `note62d` (`useradd --system --home-dir /var/lib/note62d --shell /usr/sbin/nologin note62d`), konfigurace `/etc/note62d/main.toml` s právy `600` a vlastníkem `note62d` (tokeny), vault a indexy v lokálních složkách tohoto uživatele, `systemctl enable --now note62d@main`. Zapisovat smí instance jen do své složky `/var/lib/note62d/<název>` (`StateDirectory`); vault mimo ni se přidá do `ReadWritePaths=` v doplňku jednotky (`systemctl edit note62d@main`, `ReadWritePaths=/srv/notes/main`). Vault pod `/home` jednotka nevidí (`ProtectHome=true`): dej ho jinam (`/srv`, `/var/lib`), nebo v doplňku vědomě změň `ProtectHome` (slabší izolace) a zajisti uživateli `note62d` přístup. Druhá instance: `/etc/note62d/work.toml` s jiným `port`, `path`, `index_dir` a `state_dir` a `systemctl enable --now note62d@work`. TLS a přístup z internetu řeší reverzní proxy před serverem.
 
 ## Nasazení
 
@@ -239,7 +239,7 @@ Co kontejner čte a zapisuje:
 | `/data/state` | historie verzí zápisů agentů a `audit.log` | zálohuje se |
 | `/etc/note62d/note62d.toml` | tokeny (a ostatní nastavení) | připojuje se jen ke čtení, není v image |
 
-Složky na hostiteli musí být zapisovatelné pro uid 1000 (`chown -R 1000:1000 vault state index`; v rootless Podmanu `:U` za cestou svazku). Cesty, adresa a port nastavují proměnné prostředí z image (`NOTE62D_VAULT`, `NOTE62D_INDEX_DIR`, `NOTE62D_STATE_DIR`, `NOTE62D_HOST=0.0.0.0`, `NOTE62D_PORT=8062`) a mají přednost před souborem; do `note62d.toml` patří tokeny, kanály, `exclude`, `dav` a časové pásmo. Víc vaultů znamená víc kontejnerů (každý svůj vault, port, index a tokeny).
+Složky na hostiteli musí být zapisovatelné pro uid 1000 (`chown -R 1000:1000 vault state index`; v rootless Podmanu `:U` za cestou svazku, u souboru s tokeny `:ro,U`, takže ho vlastní uživatel kontejneru; práva `600`). Cesty, adresa a port nastavují proměnné prostředí z image (`NOTE62D_VAULT`, `NOTE62D_INDEX_DIR`, `NOTE62D_STATE_DIR`, `NOTE62D_HOST=0.0.0.0`, `NOTE62D_PORT=8062`) a mají přednost před souborem; do `note62d.toml` patří tokeny, kanály, `exclude`, `dav` a časové pásmo. Víc vaultů znamená nejlépe víc kontejnerů (každý svůj vault, port, index a tokeny). Chceš-li víc vaultů v jednom kontejneru: image vždy nastavuje `NOTE62D_VAULT`, a ten by k vaultům z `[[vaults]]` přidal vault `default`; proto nastav `NOTE62D_VAULT: ""` (prázdná hodnota se bere jako nenastavená), připoj každý vault jako vlastní svazek (např. `/data/main`, `/data/work`) a v `note62d.toml` je vypiš v `[[vaults]]` s vlastním `index_dir` a `state_dir` (svazky pod `/data/index/<název>` a `/data/state/<název>` jsou zapisovatelné pro uid 1000, zbylé složky musí být také). `NOTE62D_INDEX_DIR` a `NOTE62D_STATE_DIR` z image platí jen pro jediný vault.
 
 `compose.yaml` (stejný soubor funguje s `docker compose` i `podman compose`):
 
@@ -247,6 +247,7 @@ Složky na hostiteli musí být zapisovatelné pro uid 1000 (`chown -R 1000:1000
 services:
   note62d:
     image: ghcr.io/note62/note62d:0.1.0   # pevná verze, ne "latest"
+    container_name: note62d
     restart: unless-stopped
     ports:
       - "127.0.0.1:8062:8062"             # jen lokálně; ven jde reverzní proxy s TLS
@@ -288,7 +289,7 @@ Podman: příkazy jsou stejné (`podman run`, `podman compose`). `HEALTHCHECK` o
    awk -v s="$start" -v e="$(date +%s.%N)" 'BEGIN { printf "index ready after %.1f s\n", e - s }'
    ```
 
-2. *Paměť:* špička od startu, `docker exec note62d cat /sys/fs/cgroup/memory.peak` (cgroup v2, jádro 5.19 a novější; paměť celého kontejneru v bajtech) hned po kroku 1, a ustálená hodnota po pár minutách klidu, `docker stats --no-stream note62d` (sloupec `MEM USAGE`). Špičku paměti procesu ukáže i `docker exec note62d grep VmHWM /proc/1/status`.
+2. *Paměť:* špička od startu, `docker compose exec note62d cat /sys/fs/cgroup/memory.peak` (cgroup v2, jádro 5.19 a novější; paměť celého kontejneru v bajtech) hned po kroku 1, a ustálená hodnota po pár minutách klidu, `docker stats --no-stream note62d` (sloupec `MEM USAGE`). Špičku paměti procesu ukáže i `docker compose exec note62d grep VmHWM /proc/1/status`.
 3. *Teplý start* (index zůstal): `docker compose restart note62d` a znovu čas do `healthz`.
 4. *Velikost:* `du -sh index vault`, počet poznámek (`find vault -name '*.md' | wc -l`).
 5. Výsledek (tabulka: poznámky, velikost vaultu, čas studený a teplý, špička a ustálená paměť, velikost indexu) patří do popisu issue nebo do [ADR 0005](adr/0005-linux.md); porovnává se s cílem 100 MB RAM u tisíců poznámek.
@@ -328,7 +329,7 @@ Image má pevné značky `<verze>` (a `latest` jen pro vydané verze). Aktualiza
 
 ### Publikace image (pro vlastníka repa)
 
-Workflow `.github/workflows/note62d-image.yml` se **nespouští sám**. Spustí ho buď ruční běh (Actions, „note62d image (publish)“, větev `main`, zadej značku, např. `0.1.0`, a zda přesunout `latest`), nebo tag `note62d-v<verze>` (`git tag note62d-v0.1.0 && git push origin note62d-v0.1.0` publikuje `0.1.0` a `latest`; verze s příponou, např. `-rc.1`, `latest` nepřesune). Obě architektury se sestaví zvlášť (dlouho: desítky minut) a spojí do jedné značky. Při první publikaci:
+Workflow `.github/workflows/note62d-image.yml` se **nespouští sám**. Spustí ho buď ruční běh (Actions, „note62d image (publish)“, zadej značku, např. `0.1.0`, a zda přesunout `latest`), nebo tag `note62d-v<verze>` (`git tag note62d-v0.1.0 && git push origin note62d-v0.1.0` publikuje `0.1.0` a `latest`; verze s příponou, např. `-rc.1`, `latest` nepřesune). Workflow samo odmítne ruční běh z jiné větve než `main` a tag, jehož commit není na `main`, a před nahráním každý image projde kouřovým testem. Víc zaručit neumí: kdo smí psát do repa, může upravit workflow na své větvi. Proto doporučené nastavení repa (krok vlastníka, nic z toho workflow nemění): *environment* (např. `ghcr-publish`) s omezením na větev `main` a na tagy `note62d-v*` a případně se schvalovatelem, který by pak publikační joby používaly, a *ruleset* na tagy `note62d-v*` (vytvářet je smí jen vlastník, bez přepisu a mazání). Obě architektury se sestaví zvlášť (dlouho: desítky minut) a spojí do jedné značky. Při první publikaci:
 
 1. Spusť workflow (výše). Balíček `ghcr.io/note62/note62d` vznikne jako **soukromý** a přiřadí se k repu přes štítek `org.opencontainers.image.source`.
 2. V nastavení balíčku (organizace → Packages → `note62d` → Package settings) rozhodni o viditelnosti (veřejný balíček jde stáhnout bez přihlášení) a ověř, že repo `note62/note62` má roli „Write“ (přístup Actions).
