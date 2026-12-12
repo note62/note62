@@ -6,10 +6,10 @@ import VaultKit
 
 @testable import SharedUI
 
-private let marker = "pixel-marker-0451"
+let marker = "pixel-marker-0451"
 
 /// Bytes that look like an image to a search for `marker` (the bytes of a real file are not needed).
-private func imageBytes(_ extra: String = "") -> [UInt8] {
+func imageBytes(_ extra: String = "") -> [UInt8] {
     [0x89, 0x50, 0x4E, 0x47] + Array((marker + extra).utf8) + Array(repeating: 7, count: 64)
 }
 
@@ -22,7 +22,7 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
 
 @MainActor
 @Suite struct ProtectedAttachmentsTests {
-    private func folder(shared: Bool = false) throws -> TempFolder {
+    func folder(shared: Bool = false) throws -> TempFolder {
         let folder = try TempFolder()
         try folder.write("Secret.md", "# Secret\n\n\(secret)\n\n![[pic.png]]\n\nvedle ![](attachments/chart.png)\n")
         try folder.write("Other.md", "# Other\n\nnic\n")
@@ -32,7 +32,7 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
         return folder
     }
 
-    private func start(_ folder: TempFolder) async throws -> VaultSession {
+    func start(_ folder: TempFolder) async throws -> VaultSession {
         let session = try await makeLockSession(folder, services: lockServices())
         session.lockDeviceID = "mac-test"
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
@@ -497,110 +497,6 @@ extension ProtectedAttachmentsTests {
         session.locks.recovery = nil
         #expect(report.issues.isEmpty)
         #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
-    }
-
-    // MARK: - Reference-style links
-
-    @Test func theDefinitionsOfReferenceLinksCountAsLinksToTheirAttachments() async throws {
-        let folder = try TempFolder()
-        try folder.write(
-            "Ref.md",
-            """
-            # Ref
-
-            ![scan][pic] and ![short][] and [doc] and [web] and a note[^1].
-
-            [pic]: attachments/pic.png
-            [short]: attachments/chart.png "title"
-            [doc]: <attachments/my doc.pdf>
-            [web]: https://example.com/a.png
-            [^1]: see the text.
-            """)
-        try folder.write("Public.md", "![x][c]\n\n[c]: attachments/chart.png\n")
-        try folder.writeBytes("attachments/pic.png", imageBytes("a"))
-        try folder.writeBytes("attachments/chart.png", imageBytes("b"))
-        try folder.writeBytes("attachments/my doc.pdf", imageBytes("d"))
-        let session = try await start(folder)
-        defer { session.stop() }
-
-        let plan = await session.attachmentPlan(forLocking: ["Ref.md"])
-        #expect(Set(plan.exclusive) == ["attachments/pic.png", "attachments/my doc.pdf"])
-        #expect(plan.shared == [SharedAttachment(path: "attachments/chart.png", notes: ["Public.md"])])
-
-        let report = try await session.lockNote("Ref.md", sharedAttachments: .copy)
-        #expect(Set(report.protected) == ["attachments/pic.png.n62lock", "attachments/my doc.pdf.n62lock"])
-        #expect(report.copies == ["attachments/chart-2.png.n62lock"])
-        #expect(filesContaining(marker + "a", below: folder.url).isEmpty)
-        // The definition now names the copy, with the rest of the line as it was.
-        try await session.locks.unlock(password: "pw")
-        session.open("Ref.md.n62lock")
-        #expect(await eventually { session.openNote != nil })
-        let text = try #require(session.openNote).text
-        #expect(text.contains("[short]: attachments/chart-2.png \"title\""))
-        #expect(text.contains("[doc]: <attachments/my%20doc.pdf>") || text.contains("[doc]: <attachments/my doc.pdf>"))
-    }
-
-    // MARK: - The preview does not keep what it decrypted
-
-    @Test func lockingTheVaultMakesThePreviewLoadAgain() async throws {
-        let folder = try folder()
-        let session = try await start(folder)
-        defer { session.stop() }
-        let host = PreviewHost()
-        host.attach(session)
-        host.show(text: "![[pic.png]]", path: "Other.md")
-        let before = host.controller.loadCount
-        #expect(session.locks.lock())
-        #expect(await eventually { host.controller.loadCount > before })
-        let afterLock = host.controller.loadCount
-        try await session.locks.unlock(password: "pw")
-        #expect(await eventually { host.controller.loadCount > afterLock })
-    }
-
-    // MARK: - Attachments are released only with their notes
-
-    @Test func anAttachmentStaysEncryptedWhenItsNoteCouldNotBeUnprotected() async throws {
-        let folder = try folder()
-        let session = try await start(folder)
-        defer { session.stop() }
-        try await session.lockNote("Secret.md")
-        try await session.locks.unlock(password: "pw")
-        // The plain name is taken by a newer file: the note stays protected.
-        try folder.write("Secret.md", "newer text\n")
-        await session.reload()
-        _ = try? await session.unlockNotePermanently("Secret.md.n62lock")
-        #expect(folder.exists("Secret.md.n62lock"))
-        #expect(folder.exists("attachments/pic.png.n62lock") && !folder.exists("attachments/pic.png"))
-        #expect(folder.exists("attachments/chart.png.n62lock") && !folder.exists("attachments/chart.png"))
-        #expect(filesContaining(marker + "a", below: folder.url).isEmpty)
-    }
-
-    // MARK: - A lock with copies that was interrupted is completed whole
-
-    @Test func aLockInterruptedBeforeTheCopiesWereMadeMakesThemAndRedirectsTheLinks() async throws {
-        let folder = try folder(shared: true)
-        let session = try await start(folder)
-        defer { session.stop() }
-        let record = try LockJournalRecord.transition(
-            .lock,
-            items: [
-                .init(
-                    from: "attachments/chart.png", to: "attachments/chart-2.png.n62lock", mode: .copy,
-                    isAttachment: true),
-                .init(from: "Secret.md", to: "Secret.md.n62lock"),
-            ], device: "mac-test")
-        try session.lockJournal.beginPending(record)
-
-        await session.recoverLockTransitions()
-        #expect(session.lockJournal.pending().isEmpty)
-        #expect(folder.exists("attachments/chart-2.png.n62lock"))
-        #expect(try fileBytes(folder, "attachments/chart.png") == Data(imageBytes("b")), "the original stays")
-        #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
-        try await session.locks.unlock(password: "pw")
-        session.open("Secret.md.n62lock")
-        #expect(await eventually { session.openNote != nil })
-        let text = try #require(session.openNote).text
-        #expect(text.contains("![](attachments/chart-2.png)") && !text.contains("chart.png)"))
     }
 
     // MARK: - An item that was not finished is withdrawn from the journal

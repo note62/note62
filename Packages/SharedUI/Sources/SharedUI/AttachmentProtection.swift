@@ -123,8 +123,8 @@ enum AttachmentProtection {
         let source = document.text as NSString
         var result: [FileLink] = []
         let tokens = document.tokens
-        for (position, token) in tokens.enumerated() where token.kind == .linkDefinition && position + 1 < tokens.count
-        {
+        for (position, token) in tokens.enumerated() where token.kind == .linkDefinition {
+            guard position + 1 < tokens.count else { continue }
             let destination = tokens[position + 1]
             guard destination.kind == .linkTarget, destination.range.lowerBound >= token.range.upperBound,
                 destination.range.upperBound <= source.length

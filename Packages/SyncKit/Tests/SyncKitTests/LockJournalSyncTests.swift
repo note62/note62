@@ -450,6 +450,21 @@ import VaultKit
         #expect(after.map(\.path) == ["Secret.md"])
     }
 
+    @Test func aServerThatRefusesTheJournalDoesNotFailTheRun() async throws {
+        let hooks = AdapterHooks()
+        let mac = TestDevice(
+            "Mac", clock: clock, adapter: RefusingAdapter(base: InMemorySyncAdapter(server: server, hooks: hooks)),
+            hooks: hooks, lock: support("mac"))
+        await mac.local.put("a.md", "one\n")
+        await mac.local.put(".note62/lock-journal/20261212T101500Z-mac-\(UUID().uuidString.lowercased()).json", "{}")
+        let report = try await mac.sync()
+        #expect(report.failed.isEmpty)
+        #expect(report.uploaded == ["a.md"])
+        #expect(!report.lockJournalFailures.isEmpty)
+    }
+}
+
+extension LockJournalSyncTests {
     @Test func aReadableFileWaitsWhenItsEncryptedTwinCannotBeDownloaded() async throws {
         let hooks = AdapterHooks()
         let mac = TestDevice(
@@ -474,19 +489,6 @@ import VaultKit
         await mac.edit("Secret.md", "edited\n")
         try await mac.sync()
         #expect(await server.text("Secret.md") == nil)
-    }
-
-    @Test func aServerThatRefusesTheJournalDoesNotFailTheRun() async throws {
-        let hooks = AdapterHooks()
-        let mac = TestDevice(
-            "Mac", clock: clock, adapter: RefusingAdapter(base: InMemorySyncAdapter(server: server, hooks: hooks)),
-            hooks: hooks, lock: support("mac"))
-        await mac.local.put("a.md", "one\n")
-        await mac.local.put(".note62/lock-journal/20261212T101500Z-mac-\(UUID().uuidString.lowercased()).json", "{}")
-        let report = try await mac.sync()
-        #expect(report.failed.isEmpty)
-        #expect(report.uploaded == ["a.md"])
-        #expect(!report.lockJournalFailures.isEmpty)
     }
 }
 
