@@ -66,7 +66,7 @@ public final class NoteServer: Sendable {
             log: log)
         calendar = CalendarEndpoint(
             feeds: configuration.feeds, index: index, vaultName: vault.name, timeZone: configuration.timeZone,
-            excludedFolders: configuration.excludedFolders, state: state)
+            excludedFolders: configuration.excludedFolders, state: state, access: NoteAccess(configuration: notes))
     }
 
     // MARK: Running

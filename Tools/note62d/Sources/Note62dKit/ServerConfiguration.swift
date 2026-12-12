@@ -1,4 +1,5 @@
 import Foundation
+import MCPKit
 
 /// What a bearer token may do (docs/13, "MCP server").
 public enum Permission: String, Sendable, Equatable {
@@ -118,7 +119,13 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
         var result = ServerConfiguration(vaultPath: path)
         result.indexDirectory = try env("INDEX_DIR") ?? string("index_dir", in: vault, "[vault]")
-        result.excludedFolders = try env("EXCLUDE").map(list) ?? strings("exclude", in: vault, "[vault]") ?? []
+        let exclusions = try env("EXCLUDE").map(list) ?? strings("exclude", in: vault, "[vault]") ?? []
+        // A folder like `./Private` would be accepted and never match: an exclusion that does not work is an error.
+        do {
+            result.excludedFolders = try exclusions.map(NoteAccess.validatedExclusion)
+        } catch let error as ToolError {
+            throw ConfigurationError(error.message)
+        }
         result.allowInit =
             try env("ALLOW_INIT").map { try boolean($0, "NOTE62D_ALLOW_INIT") } ?? bool(
                 "allow_init", in: vault, "[vault]")

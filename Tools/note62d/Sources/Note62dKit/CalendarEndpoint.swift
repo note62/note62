@@ -1,5 +1,6 @@
 import Foundation
 import IndexKit
+import MCPKit
 import TasksKit
 import VaultKit
 
@@ -24,12 +25,14 @@ actor CalendarEndpoint {
     private let excluded: [String]
     private let state: ServerState
     private let clock: @Sendable () -> Date
-    private var cache: [CacheKey: (stamp: Date, rendered: Rendered)] = [:]
+    private let access: NoteAccess
+    private var cache: [CacheKey: (stamp: Date, visible: Set<String>, rendered: Rendered)] = [:]
 
     init(
         feeds: [CalendarFeed], index: VaultIndex, vaultName: String, timeZone: TimeZone, excludedFolders: [String],
-        state: ServerState, clock: @escaping @Sendable () -> Date = { Date() }
+        state: ServerState, access: NoteAccess, clock: @escaping @Sendable () -> Date = { Date() }
     ) {
+        self.access = access
         self.feeds = feeds
         self.index = index
         self.vaultName = vaultName
@@ -52,8 +55,15 @@ actor CalendarEndpoint {
         // while nothing changes, and "today" (done tasks of the last days) moves on at midnight.
         let stamp = max(await state.lastChange, startOfDay(clock()))
         let key = CacheKey(feed: feed.name, variant: variant)
-        if let cached = cache[key], cached.stamp == stamp { return cached.rendered }
-        let tasks = try await index.allTasks().filter { !isExcluded($0.notePath) }
+        // What a note may show is decided by the disk, not by the index or the cache: a note that was locked
+        // since the index read it (and whose removal the watcher has not reported yet) must not be exported. The
+        // check is made for every request, and a cached feed is used only when the same notes are visible.
+        let indexed = try await index.allTasks().filter { !isExcluded($0.notePath) }
+        var visible: [String: Bool] = [:]
+        for path in Set(indexed.map(\.notePath)) { visible[path] = access.canReveal(path) }
+        let shown = Set(visible.filter(\.value).keys)
+        if let cached = cache[key], cached.stamp == stamp, cached.visible == shown { return cached.rendered }
+        let tasks = indexed.filter { shown.contains($0.notePath) }
             .map { ICalTask(id: $0.id, entry: TaskEntry(notePath: $0.notePath, task: $0.task)) }
         let configuration = ICalConfiguration(
             calendarName: feed.name, vaultName: vaultName, timeZone: timeZone, variant: variant, folder: feed.folder,
@@ -61,7 +71,7 @@ actor CalendarEndpoint {
             includeCompletedDays: feed.completedDays)
         let data = ICalExport.data(tasks, configuration: configuration, generatedAt: stamp)
         let rendered = Rendered(data: data, etag: "\"\(Self.fingerprint(data))\"", modified: stamp)
-        cache[key] = (stamp, rendered)
+        cache[key] = (stamp, shown, rendered)
         return rendered
     }
 

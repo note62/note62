@@ -201,4 +201,15 @@ struct ConfigurationTests {
         #expect(configuration.feeds[1].eventMinutes == 30)
         #expect(configuration.excludedFolders == ["Private"])
     }
+
+    @Test func anExclusionThatCouldNeverMatchIsAnError() {
+        for bad in ["./Private", "Work/../Private", "/Private", "."] {
+            let file = "[vault]\npath = \"/v\"\nexclude = [\"\(bad)\"]\n"
+            #expect(message(file)?.contains("Invalid excluded folder") == true, "\(bad)")
+            #expect(
+                message(nil, ["NOTE62D_VAULT": "/v", "NOTE62D_EXCLUDE": bad])?.contains("Invalid excluded") == true)
+        }
+        #expect(
+            (try? parse("[vault]\npath = \"/v\"\nexclude = [\"Work//Secret/\"]\n"))?.excludedFolders == ["Work/Secret"])
+    }
 }

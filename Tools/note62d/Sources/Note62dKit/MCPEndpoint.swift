@@ -7,7 +7,8 @@ import MCPKit
 ///
 /// A connection of the legacy revisions starts with `initialize`, which gives the session an `Mcp-Session-Id`;
 /// every session has its own protocol core (the core remembers the handshake). Requests of the modern revision
-/// carry everything they need and are served by one core per permission.
+/// carry everything they need and each gets a core of its own: JSON-RPC ids belong to one client, so cores that
+/// several clients shared would mix up their requests (the same id in flight twice, a cancellation of another's).
 ///
 /// Which tools a token sees is decided here by its permission: a token with `read` gets a core that has only
 /// the read-only tools, and a call of a write tool is answered with `403` before it reaches the core.
@@ -22,7 +23,6 @@ final class MCPEndpoint: Sendable {
     private let info: MCPServerInfo
     private let instructions: String
     private let log: @Sendable (String) -> Void
-    private let stateless: [Permission: MCPServer]
     private let writeToolNames: Set<String>
     private let sessions = SessionStore()
 
@@ -32,10 +32,6 @@ final class MCPEndpoint: Sendable {
         self.instructions = instructions
         self.log = log
         writeToolNames = Set(tools.filter { !$0.readOnly }.map(\.name))
-        stateless = [
-            .read: Self.makeServer(.read, tools, info, instructions, log),
-            .write: Self.makeServer(.write, tools, info, instructions, log),
-        ]
     }
 
     private static func makeServer(
@@ -69,7 +65,7 @@ final class MCPEndpoint: Sendable {
             }
             server = session
         } else {
-            server = stateless[token.permission]!
+            server = Self.makeServer(token.permission, tools, info, instructions, log)
         }
         guard let response = await server.handle(line: body) else { return Reply(status: 202, body: nil) }
         return Reply(status: 200, body: response)

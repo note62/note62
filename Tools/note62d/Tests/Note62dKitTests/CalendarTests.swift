@@ -101,6 +101,22 @@ struct CalendarTests {
         }
     }
 
+    @Test func aNoteLockedAfterIndexingIsNotExportedEvenFromTheCache() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            let uri = "/ical/\(feedSecret)/tasks.ics"
+            try Env.write(env.root, "Zamknout.md", "# Z\n\n- [ ] Citlivý úkol @2026-12-20\n")
+            try await env.server.synchronize()
+            let before = try await client.execute(uri: uri, method: .get) { $0 }
+            #expect(unfolded(before).contains("Citlivý úkol"))
+            // The note is locked, but the index (and the watcher) have not heard of it yet.
+            try Env.write(env.root, "Zamknout.md.n62lock", "N62LOCK payload")
+            let after = try await client.execute(uri: uri, method: .get) { $0 }
+            #expect(!unfolded(after).contains("Citlivý úkol"))
+            #expect(after.headers[.eTag] != before.headers[.eTag])
+        }
+    }
+
     @Test func aFeedFiltersByFolder() async throws {
         let env = try await Env { configuration in
             var feed = CalendarFeed(name: "Elsewhere", secret: feedSecret)
