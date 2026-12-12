@@ -2,83 +2,8 @@ import AgentKit
 import SharedUI
 import SwiftUI
 
-/// The ACP part of the Agent settings (docs/09): the default agent and the list of agents with their command,
-/// arguments and variables. Values of secret variables go to the Keychain and are never shown again.
-struct AgentACPSettingsSections: View {
-    @Environment(AgentSettingsModel.self) private var settings
-
-    var body: some View {
-        defaultSection
-        agentsSection
-    }
-
-    // MARK: Default agent
-
-    private var defaultSection: some View {
-        Section {
-            Picker(
-                "Default Agent",
-                selection: Binding(
-                    get: { settings.settings.defaultAgentID ?? "" },
-                    set: { settings.setDefaultAgent($0.isEmpty ? nil : $0) })
-            ) {
-                Text("Claude · API").tag("")
-                ForEach(settings.settings.acpAgents) { agent in
-                    Text("\(agent.name) · ACP").tag(agent.id)
-                }
-            }
-        } footer: {
-            Text("A new window starts its conversation with this agent. The panel can switch to another one.")
-        }
-    }
-
-    // MARK: Agents
-
-    private var agentsSection: some View {
-        Section {
-            if BuildFlavor.isSandboxed {
-                Label {
-                    Text(
-                        """
-                        This build runs in the App Sandbox of the Mac App Store and cannot start local agents. The \
-                        version distributed outside the App Store can.
-                        """
-                    )
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-            }
-            if settings.settings.acpAgents.isEmpty {
-                Text("No agents are set up.").foregroundStyle(.secondary)
-            }
-            ForEach(settings.settings.acpAgents) { agent in
-                AgentEditor(agentID: agent.id)
-            }
-            Menu("Add Agent") {
-                ForEach(ACPAgentCommand.presets) { preset in
-                    Button(preset.name) { settings.addACPAgent(preset: preset) }
-                }
-                Divider()
-                Button("Other…") { settings.addACPAgent(named: String(localized: "New agent")) }
-            }
-            .fixedSize()
-        } header: {
-            Text("ACP Agents")
-        } footer: {
-            Text(
-                """
-                An ACP agent is a program that Note62 starts on this Mac (Claude Code, Codex, Gemini CLI, Copilot \
-                CLI). The command is looked up in the PATH of your login shell, so no path is needed. The presets are \
-                a starting point: check the command and arguments against the current release of the agent. The agent \
-                runs with your rights and can change files with its own tools; Note62 shows such changes in the panel.
-                """)
-        }
-        .task { await settings.refreshACPSecrets() }
-    }
-}
-
 /// One agent of the list: name, command, arguments, variables and secret variables.
-private struct AgentEditor: View {
+struct AgentEditor: View {
     let agentID: String
     @Environment(AgentSettingsModel.self) private var settings
     @State private var expanded = false
@@ -113,7 +38,7 @@ private struct AgentEditor: View {
 
     @ViewBuilder private func fields(_ agent: ACPAgentSetting) -> some View {
         TextField("Name", text: $name).onChange(of: name) { commit() }
-        TextField("Command", text: $executable, prompt: Text("claude-code-acp"))
+        TextField("Command", text: $executable, prompt: Text("claude-agent-acp"))
             .autocorrectionDisabled()
             .onChange(of: executable) { commit() }
         TextField("Arguments", text: $arguments, prompt: Text("--flag value"))

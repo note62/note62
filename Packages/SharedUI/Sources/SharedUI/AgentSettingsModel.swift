@@ -305,7 +305,7 @@ public final class AgentSettingsModel {
         update { $0.excludedFolders.removeAll { $0 == path } }
     }
 
-    static func normalizedFolder(_ path: String) -> String? {
+    public static func normalizedFolder(_ path: String) -> String? {
         let parts = VaultPath.components(path)
         guard !parts.isEmpty, !parts.contains("."), !parts.contains("..") else { return nil }
         return parts.joined(separator: "/")

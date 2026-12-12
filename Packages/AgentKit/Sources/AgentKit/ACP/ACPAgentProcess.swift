@@ -24,7 +24,7 @@ public struct ACPAgentCommand: Sendable, Equatable, Hashable, Codable, Identifia
     /// The presets of docs/08. The commands are **not verified** against the current releases of the agents (the
     /// packages and flags change fast), so the user can edit them and the application must not rely on them.
     public static let presets: [ACPAgentCommand] = [
-        ACPAgentCommand(id: "claude-code", name: "Claude Code", executable: "claude-code-acp"),
+        ACPAgentCommand(id: "claude-code", name: "Claude Code", executable: "claude-agent-acp"),
         ACPAgentCommand(id: "codex", name: "Codex", executable: "codex-acp"),
         ACPAgentCommand(id: "gemini", name: "Gemini CLI", executable: "gemini", arguments: ["--experimental-acp"]),
         ACPAgentCommand(id: "copilot", name: "GitHub Copilot CLI", executable: "copilot", arguments: ["--acp"]),
@@ -68,6 +68,13 @@ public enum LoginShellPath {
     /// Directories where Homebrew and the common installers put binaries; the fallback when the shell cannot be
     /// asked.
     static let fallbackDirectories = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+
+    /// The directories of `fallbackDirectories` and `~/.local/bin` as a PATH: where agents are looked for until (or
+    /// unless) the login shell tells the real PATH.
+    public static var fallbackSearchPath: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return (fallbackDirectories + ["\(home)/.local/bin"]).joined(separator: ":")
+    }
 }
 
 /// The environment of an agent process: that of the application without what looks like a secret. The agent gets
