@@ -40,6 +40,17 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
         public var mode: Mode
         public var isAttachment: Bool
 
+        /// An in-place lock turns `X` into `X.n62lock`, an in-place unlock the other way round. Anything else is not
+        /// what the app writes, so a record that says so (a forged one, for instance) is not trusted.
+        func isConsistent(with direction: Direction) -> Bool {
+            guard mode == .inPlace else { return true }
+            let suffix = "." + LockedFile.pathExtension
+            switch direction {
+            case .lock: return to == from + suffix
+            case .unlock: return from == to + suffix
+            }
+        }
+
         public init(from: String, to: String, mode: Mode = .inPlace, isAttachment: Bool = false) {
             self.from = from
             self.to = to
@@ -131,7 +142,10 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
         switch kind {
         case .transition:
             guard direction != nil, !items.isEmpty, items.count <= Self.maximumItems, rewrites.isEmpty,
-                items.allSatisfy({ Self.isSafe($0.from) && Self.isSafe($0.to) && $0.from != $0.to })
+                items.allSatisfy({
+                    Self.isSafe($0.from) && Self.isSafe($0.to) && $0.from != $0.to
+                        && $0.isConsistent(with: direction ?? .lock)
+                })
             else { throw LockError.invalidKeyFile("journal transition") }
         case .rewrite:
             guard direction == nil, items.isEmpty, !rewrites.isEmpty, rewrites.count <= Self.maximumItems,
@@ -172,6 +186,14 @@ public enum LockJournalAcks {
     /// `.note62/lock-journal/acks/<device>.json`
     public static func path(device: String) -> String { "\(LockJournalRecord.folderPath)/acks/\(device).json" }
 
+    /// The ids `device` has processed according to the content of its acknowledgement file (none when it is not valid).
+    public static func processed(in data: Data, device: String) -> Set<String> {
+        guard let ack = LockJournalStorage.decode(LockJournalAck.self, from: data), ack.version == 1,
+            ack.device == device
+        else { return [] }
+        return Set(ack.processed)
+    }
+
     /// The content of the acknowledgement file of `device` after it also processed `adding` (merged with `existing`,
     /// the current content of the file, if any; ids of records that are not in `records` are dropped).
     public static func updated(
@@ -184,6 +206,18 @@ public enum LockJournalAcks {
         }
         let merged = processed.union(adding).intersection(records)
         return try LockKeyStorage.encode(LockJournalAck(device: device, processed: merged.sorted()))
+    }
+}
+
+/// A transition of this device that was begun and not finished (`.note62/lock-pending/<id>.json`, not synchronized).
+public struct LockPendingMark: Codable, Sendable, Equatable {
+    public var record: LockJournalRecord
+    /// The targets (`to`) that existed before the transition started.
+    public var existingTargets: [String]
+
+    public init(record: LockJournalRecord, existingTargets: [String]) {
+        self.record = record
+        self.existingTargets = existingTargets
     }
 }
 
@@ -203,6 +237,9 @@ public struct LockJournalStorage: Sendable {
 
     /// Records older than this are removed once every known device has processed them (docs/16).
     public static let retention: TimeInterval = 90 * 24 * 3600
+    /// A record older than this goes even when a known device never processed it: a device that has disappeared
+    /// for good must not keep the journal growing forever.
+    public static let hardRetention: TimeInterval = 365 * 24 * 3600
 
     public init(vaultRoot: URL) {
         self.vaultRoot = vaultRoot
@@ -296,7 +333,7 @@ public struct LockJournalStorage: Sendable {
         var removed = 0
         for record in records() where now.timeIntervalSince(record.time) > Self.retention {
             let processedByAll = devices.allSatisfy { $0 == record.device || acks[$0]?.contains(record.id) == true }
-            guard processedByAll else { continue }
+            guard processedByAll || now.timeIntervalSince(record.time) > Self.hardRetention else { continue }
             let url = directory.appendingPathComponent(Self.fileName(for: record))
             do { try FileManager.default.removeItem(at: url) } catch { throw LockError.io("cannot remove a record") }
             removed += 1
@@ -307,23 +344,25 @@ public struct LockJournalStorage: Sendable {
     // MARK: In-flight transitions of this device
 
     /// Notes that the transition of `record` is going to change files. Written before the record itself and before
-    /// the first file is touched.
-    public func beginPending(_ record: LockJournalRecord) throws {
+    /// the first file is touched. `existingTargets` are the targets (`to`) that already existed before the transition:
+    /// a crash recovery never removes those, because this transition did not create them.
+    public func beginPending(_ record: LockJournalRecord, existingTargets: Set<String> = []) throws {
         let url = pendingDirectory.appendingPathComponent("\(record.id).json")
-        try LockAtomicFile.write(try LockKeyStorage.encode(record), to: url)
+        let mark = LockPendingMark(record: record, existingTargets: existingTargets.sorted())
+        try LockAtomicFile.write(try LockKeyStorage.encode(mark), to: url)
     }
 
     /// The transitions that were begun and not finished (the app was closed or crashed in the middle).
-    public func pending() -> [LockJournalRecord] {
+    public func pending() -> [LockPendingMark] {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: pendingDirectory.path) else { return [] }
-        var result: [LockJournalRecord] = []
+        var result: [LockPendingMark] = []
         for name in names.sorted() where name.hasSuffix(".json") && !name.hasPrefix(".") {
             guard let data = try? Data(contentsOf: pendingDirectory.appendingPathComponent(name)),
-                let record = Self.decode(LockJournalRecord.self, from: data), name == "\(record.id).json"
+                let mark = Self.decode(LockPendingMark.self, from: data), name == "\(mark.record.id).json"
             else { continue }
-            result.append(record)
+            result.append(mark)
         }
-        return result.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
+        return result.sorted { ($0.record.time, $0.record.id) < ($1.record.time, $1.record.id) }
     }
 
     /// The transition is finished (or rolled back).

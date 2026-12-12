@@ -11,8 +11,9 @@ import Testing
         _ direction: LockJournalRecord.Direction = .lock, device: String = "mac-1", at date: Date? = nil,
         from: String = "Note.md"
     ) throws -> LockJournalRecord {
-        try .transition(
-            direction, items: [.init(from: from, to: from + ".n62lock")], device: device, time: date ?? base)
+        let locked = from + ".n62lock"
+        let item = direction == .lock ? LockJournalRecord.Item(from: from, to: locked) : .init(from: locked, to: from)
+        return try .transition(direction, items: [item], device: device, time: date ?? base)
     }
 
     @Test func recordRoundTripsAndNeverCarriesContent() throws {
@@ -144,11 +145,12 @@ import Testing
         let storage = LockJournalStorage(vaultRoot: root)
         let one = try record(from: "One.md")
         let two = try record(from: "Two.md")
-        try storage.beginPending(one)
+        try storage.beginPending(one, existingTargets: ["One.md.n62lock"])
         try storage.beginPending(two)
-        #expect(Set(storage.pending().map(\.id)) == [one.id, two.id])
+        #expect(Set(storage.pending().map(\.record.id)) == [one.id, two.id])
+        #expect(storage.pending().first { $0.record.id == one.id }?.existingTargets == ["One.md.n62lock"])
         storage.finishPending(id: one.id)
-        #expect(storage.pending() == [two])
+        #expect(storage.pending().map(\.record) == [two])
         storage.finishPending(id: "../../x")
         storage.finishPending(id: two.id)
         #expect(storage.pending().isEmpty)
@@ -168,5 +170,41 @@ import Testing
         #expect(LockedAttachment.protectedName(for: "photo.jpg") == "photo.jpg.n62lock")
         #expect(LockedAttachment.plainPath(of: "a/attachments/photo.jpg.n62lock") == "a/attachments/photo.jpg")
         #expect(LockedAttachment.plainPath(of: "a/Note.md.n62lock") == nil)
+    }
+
+    @Test func aTransitionThatIsNotWhatTheAppWritesIsNotARecord() throws {
+        // In place means `X` becomes `X.n62lock` (and back): a record that names an unrelated target is refused.
+        expectLockError(try LockJournalRecord.transition(.lock, items: [.init(from: "Keep.md", to: "Other.md")], device: "d"))
+        expectLockError(
+            try LockJournalRecord.transition(.lock, items: [.init(from: "Keep.md", to: "Other.md.n62lock")], device: "d"))
+        expectLockError(
+            try LockJournalRecord.transition(.unlock, items: [.init(from: "Keep.md.n62lock", to: "Other.md")], device: "d"))
+        // A copy names its own target.
+        _ = try LockJournalRecord.transition(
+            .lock, items: [.init(from: "a.jpg", to: "a-2.jpg.n62lock", mode: .copy, isAttachment: true)], device: "d")
+    }
+
+    @Test func aDeviceThatNeverAcknowledgedKeepsRecordsUntilTheHardLimit() throws {
+        let root = try Fixtures.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = LockJournalStorage(vaultRoot: root)
+        let old = try record(device: "mac-1", at: base)
+        try storage.append(old)
+        // A silent device registered itself with an empty acknowledgement.
+        try storage.acknowledge([], device: "iphone-2")
+        #expect(storage.knownDevices() == ["mac-1", "iphone-2"])
+        #expect(try storage.prune(now: base.addingTimeInterval(200 * day)) == 0)
+        // It may have disappeared for good: after the hard limit the record goes anyway.
+        #expect(try storage.prune(now: base.addingTimeInterval(400 * day)) == 1)
+        #expect(storage.records().isEmpty)
+    }
+
+    @Test func theAcknowledgementOfADeviceIsReadFromItsBytes() throws {
+        let data = try LockJournalAcks.updated(nil, device: "mac-1", adding: ["a"], records: ["a", "b"])
+        #expect(LockJournalAcks.processed(in: data, device: "mac-1") == ["a"])
+        #expect(LockJournalAcks.processed(in: data, device: "iphone-2").isEmpty)
+        #expect(LockJournalAcks.processed(in: Data("junk".utf8), device: "mac-1").isEmpty)
+        let empty = try LockJournalAcks.updated(nil, device: "mac-1", adding: [], records: [])
+        #expect(LockJournalAcks.processed(in: empty, device: "mac-1").isEmpty)
     }
 }

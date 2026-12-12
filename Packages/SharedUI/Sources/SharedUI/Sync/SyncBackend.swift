@@ -144,6 +144,9 @@ public struct LiveSyncBackend: SyncBackend {
                     let primary = files.first(where: { $0.kid == index.primaryKid })
                 else { return nil }
                 return try? LockedFile.encrypt(data, to: primary.lockPublicKey)
+            },
+            hasKey: { kid in
+                (try? LockKeyStorage(vaultRoot: root).loadKeyFiles())?.contains { $0.kid == kid } == true
             })
     }
 

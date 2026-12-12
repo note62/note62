@@ -10,10 +10,18 @@ public struct SyncLockSupport: Sendable {
     /// Encrypts content for the locked notes of the vault (needs only the public key), `nil` when the keys cannot
     /// be read.
     public var encrypt: @Sendable (Data) -> Data?
+    /// Whether this device has the key file of `kid` (the key that locked a file). A readable file is removed only
+    /// when its encrypted twin is one this device can open: the key files are not synchronized yet, so a device
+    /// without them would lose the content for good.
+    public var hasKey: @Sendable (_ kid: String) -> Bool
 
-    public init(deviceID: String, encrypt: @escaping @Sendable (Data) -> Data?) {
+    public init(
+        deviceID: String, encrypt: @escaping @Sendable (Data) -> Data?,
+        hasKey: @escaping @Sendable (_ kid: String) -> Bool = { _ in false }
+    ) {
         self.deviceID = deviceID
         self.encrypt = encrypt
+        self.hasKey = hasKey
     }
 }
 
@@ -37,12 +45,19 @@ extension SyncEngine {
         }
         records.sort { ($0.time, $0.id) < ($1.time, $1.id) }
 
+        let ackPath = LockJournalAcks.path(device: lock.deviceID)
+        var seen = Set<String>()
+        if (try? await local.stat(ackPath)) != nil, let data = try? await local.read(ackPath) {
+            seen = LockJournalAcks.processed(in: data, device: lock.deviceID)
+        }
         var processed = Set<String>()
         for record in records where record.device != lock.deviceID && record.kind == .transition {
+            // Applied once: a record this device has acknowledged is not looked at again.
+            guard !seen.contains(record.id) else { continue }
             var complete = true
             if record.direction == .lock {
                 for item in record.items where item.mode == .inPlace {
-                    if try await applyLock(item, support: lock) == false { complete = false }
+                    if try await applyLock(item, of: record, support: lock) == false { complete = false }
                 }
             }
             // An unlock needs nothing here: the encrypted file that goes away holds no readable content.
@@ -67,17 +82,46 @@ extension SyncEngine {
         }
     }
 
+    /// How long a lock record whose encrypted file has not arrived keeps the readable file out of the ordinary
+    /// decision (which would trash it). After that the record is taken for stale.
+    static let lockWaitWindow: Double = 7 * 24 * 3600
+
     /// `item.from` (readable) became `item.to` (encrypted) on another device. Returns `false` when the item has to
-    /// wait for a later run.
-    private func applyLock(_ item: LockJournalRecord.Item, support: SyncLockSupport) async throws -> Bool {
+    /// wait for a later run (the record is then not acknowledged).
+    private func applyLock(
+        _ item: LockJournalRecord.Item, of record: LockJournalRecord, support: SyncLockSupport
+    ) async throws -> Bool {
         let from = VaultPath.normalized(item.from)
         let to = VaultPath.normalized(item.to)
-        // Only when the encrypted file is on the server: a stale record (the lock was undone, or it never got
-        // there) must not remove anything.
-        guard case .present = initialRemote(to), inScope(from), !skippedPaths.contains(from) else { return true }
+        // Only what the app writes (`X` to `X.n62lock`); anything else is not a lock of this file.
+        guard to == from + "." + LockedFile.pathExtension, inScope(from), !skippedPaths.contains(from) else {
+            return true
+        }
         guard case .present(let hash) = try await localState(from, fresh: true).state else { return true }
         guard let base = state.entries[from] else { return true }  // never synchronized: it is the user's new file
+        // The other device is in the middle of the transition (the readable file is still on the server): wait.
+        guard case .absent = initialRemote(from) else { return false }
+        guard case .present = initialRemote(to) else {
+            // The readable file is gone from the server and its encrypted twin has not arrived yet: the ordinary
+            // decision would move the readable file to the trash and into the history. It waits instead.
+            if clock() - record.time.timeIntervalSince1970 < Self.lockWaitWindow { holdLocalFile(from) }
+            return false
+        }
+        // The encrypted file must really be a lock container of a key this device has.
+        guard let encryptedFile = try await fetchedLocalCopy(of: to) else { return false }
+        guard LockedFile.looksLocked(encryptedFile), let kid = try? LockedFile.keyID(of: encryptedFile) else {
+            return true  // not a container: a forged or damaged record, nothing is removed
+        }
+        guard support.hasKey(kid) else {
+            holdLocalFile(from)
+            return false
+        }
         if hash == base.hash {
+            // Looked at again right before the removal: the file may have been edited in the meantime.
+            guard case .present(let current) = try await localState(from, fresh: true).state, current == hash else {
+                holdLocalFile(from)
+                return false
+            }
             try await local.erase(localName(from))
             finishLocalFile(from)
             report.lockErased.append(from)
@@ -87,8 +131,7 @@ extension SyncEngine {
         // locked note. It is never uploaded readable.
         guard let data = try? await local.read(localName(from)) else { return false }
         guard let encrypted = support.encrypt(data) else {
-            handled.insert(from)
-            report.lockDeferred.append(from)
+            holdLocalFile(from)
             return false
         }
         for counter in 1...1000 {
@@ -97,8 +140,7 @@ extension SyncEngine {
             guard try await local.write(encrypted, to: copy, expectedHash: nil) else { continue }
             // The copy is written; only now does the readable file go (and only if it is still what was read).
             guard case .present(let current) = try await localState(from, fresh: true).state, current == hash else {
-                handled.insert(from)
-                report.lockDeferred.append(from)
+                holdLocalFile(from)
                 return false
             }
             try await local.erase(localName(from))
@@ -108,9 +150,32 @@ extension SyncEngine {
             report.conflicts.append(.init(path: to, copyPath: copy))
             return true
         }
-        handled.insert(from)
-        report.lockDeferred.append(from)
+        holdLocalFile(from)
         return false
+    }
+
+    /// The readable file stays as it is this run: it is neither uploaded nor deleted.
+    private func holdLocalFile(_ path: String) {
+        handled.insert(path)
+        if !report.lockDeferred.contains(path) { report.lockDeferred.append(path) }
+    }
+
+    /// The encrypted file as downloaded on this device (it goes through the ordinary decision first), `nil` when
+    /// it cannot be had now.
+    private func fetchedLocalCopy(of path: String) async throws -> Data? {
+        do {
+            try await process(path)
+        } catch let error as SyncAdapterError {
+            if error.abortsRun { throw error }
+            return nil
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return nil
+        }
+        handled.insert(path)
+        guard (try? await local.stat(localName(path))) != nil else { return nil }
+        return try? await local.read(localName(path))
     }
 
     private func finishLocalFile(_ path: String) {
@@ -124,7 +189,8 @@ extension SyncEngine {
     /// Records that this device processed `ids` (its own file in `acks/`, so it never conflicts with another
     /// device); the journal is pruned by it.
     private func acknowledge(_ ids: Set<String>, known: Set<String>, support: SyncLockSupport) async throws {
-        guard !ids.isEmpty else { return }
+        // Also with nothing processed: the first acknowledgement registers the device, so the journal is not pruned
+        // before it has seen the records.
         let path = LockJournalAcks.path(device: support.deviceID)
         let current = try? await local.stat(path)
         let existing = current == nil ? nil : try? await local.read(path)
