@@ -161,8 +161,8 @@ public final class PreviewController {
         didSet { if isReady, fontSize != oldValue { applyTheme() } }
     }
 
-    private var theme = PreviewTheme()
-    private var colorScheme = PreviewColorScheme.system
+    var theme = PreviewTheme()
+    var colorScheme = PreviewColorScheme.system
     private var scrollSuppressedUntil = Date.distantPast
     /// The line the next render puts the page at (sent with the text, applied before the page is shown).
     private(set) var pendingScrollLine: Double?
@@ -365,14 +365,17 @@ public final class PreviewController {
         // follows; a newer render of the same note (the environment changed) only refines this one
         if update.notePath == documentNote { reveal() }
         sentEnvironmentVersion = version
-        // A line queued while this render was on its way is newer than the one to restore: it wins.
-        let restore = restoreLine
-        restoreLine = nil
-        if let line = pendingScrollLine {
-            pendingScrollLine = nil
-            moveToLine(line)
-        } else if let line = restore {
-            moveToLine(line)
+        // Only the render of the document that is shown now uses what was queued while it was on its way: a line
+        // queued for the next note stays for the render of that note. It is newer than the line to restore.
+        if update.notePath == documentNote {
+            let restore = restoreLine
+            restoreLine = nil
+            if let line = pendingScrollLine {
+                pendingScrollLine = nil
+                moveToLine(line)
+            } else if let line = restore {
+                moveToLine(line)
+            }
         }
         func number(_ key: String) -> Double { (result[key] as? NSNumber)?.doubleValue ?? 0 }
         return PreviewRenderReport(
@@ -449,28 +452,6 @@ public final class PreviewController {
     public func firstVisibleLine() async -> Double? {
         await waitUntilReady()
         return (try? await callJS("return window.note62.firstVisibleLine()") as? NSNumber)?.doubleValue
-    }
-
-    // MARK: theme
-
-    /// Applies the app theme to the page (CSS variables `--n62-*`) and sets light or dark rendering (by default the
-    /// `color-scheme` the theme CSS names, otherwise the system setting).
-    public func setTheme(_ theme: PreviewTheme, colorScheme: PreviewColorScheme? = nil) {
-        self.theme = theme
-        self.colorScheme = colorScheme ?? theme.colorScheme ?? .system
-        if isReady { applyTheme() }
-    }
-
-    private func applyTheme() {
-        var variables = theme.variables
-        variables["--n62-content-top"] = "\(Int(contentTopInset))px"
-        variables["--n62-font-size"] = "\(Int(fontSize.rounded()))px"
-        let scheme = colorScheme.rawValue
-        Task { [weak self] in
-            _ = try? await self?.callJS(
-                "window.note62.setThemeVariables(variables); window.note62.setTheme(scheme); return true",
-                arguments: ["variables": variables, "scheme": scheme])
-        }
     }
 
     // MARK: JavaScript
