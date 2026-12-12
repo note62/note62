@@ -402,7 +402,7 @@ struct NoteWriter: Sendable {
 
     /// The first bytes and the size of a regular file; nil for anything else. A link or a pipe put in the inbox is
     /// neither followed nor waited for.
-    private static func readHead(_ url: URL) -> (String, Int)? {
+    static func readHead(_ url: URL) -> (String, Int)? {
         let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         guard descriptor >= 0 else { return nil }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
@@ -410,7 +410,9 @@ struct NoteWriter: Sendable {
         guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
             let data = try? handle.read(upToCount: 2048)
         else { return nil }
-        return (String(bytes: data, encoding: .utf8) ?? "", Int(info.st_size))
+        // The cut may fall inside a multi-byte character: decode tolerantly (the broken tail is replaced), so that
+        // the complete frontmatter before it is still read and the proposal counts towards the quota.
+        return (String(decoding: data, as: UTF8.self), Int(info.st_size))
     }
 
     /// What a failure of the vault means to the caller: never a path of the server, never the text of the system.
