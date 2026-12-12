@@ -176,7 +176,9 @@ extension AgentSettingsModel {
         clean.name = agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
         clean.executable = agent.executable.trimmingCharacters(in: .whitespacesAndNewlines)
         clean.secretVariables = agents[position].secretVariables
-        clean.environment = agent.environment.filter { Self.isValidVariableName($0.key) }
+        // A name that is a secret variable never goes back to the plain settings (an editor may hold a stale copy).
+        let secrets = Set(clean.secretVariables)
+        clean.environment = agent.environment.filter { Self.isValidVariableName($0.key) && !secrets.contains($0.key) }
         updateSettings(for: vault) { $0.acpAgents[position] = clean }
     }
 

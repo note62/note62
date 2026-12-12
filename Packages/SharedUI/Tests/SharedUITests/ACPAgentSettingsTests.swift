@@ -53,6 +53,22 @@ import Testing
         #expect(saved.environment == ["MODE": "fast"])
     }
 
+    @Test func aStaleEditorCannotWriteASecretVariableBackToThePlainSettings() async throws {
+        let model = model()
+        let id = model.addACPAgent(named: "Mine")
+        var stale = try #require(model.acpAgent(id))
+        stale.environment = ["FAKE_API_KEY": "plain-value", "MODE": "fast"]
+        model.updateACPAgent(stale)
+        #expect(await model.saveACPSecret(agent: id, variable: "FAKE_API_KEY", value: "top-secret-value"))
+        // The editor still holds the old environment and saves it after another edit.
+        stale.name = "Renamed"
+        model.updateACPAgent(stale)
+        let saved = try #require(model.acpAgent(id))
+        #expect(saved.name == "Renamed")
+        #expect(saved.environment == ["MODE": "fast"])
+        #expect(saved.secretVariables == ["FAKE_API_KEY"])
+    }
+
     @Test func theSettingsSurviveARestart() {
         let store = MemoryAgentSettingsStore()
         let first = model(store)

@@ -103,6 +103,8 @@ struct AgentEditor: View {
                         if stored {
                             secretName = ""
                             secretValue = ""
+                            // The variable left the plain environment: the editor must not keep (and write back) it.
+                            if let stored = settings.acpAgent(agent.id, for: vaultID) { loadEnvironment(stored) }
                         }
                     }
                 }
@@ -119,9 +121,13 @@ struct AgentEditor: View {
         name = agent.name
         executable = agent.executable
         arguments = ACPArguments.format(agent.arguments)
+        loadEnvironment(agent)
+        loaded = true
+    }
+
+    private func loadEnvironment(_ agent: ACPAgentSetting) {
         environment = agent.environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
             .joined(separator: "\n")
-        loaded = true
     }
 
     /// Writes what is typed into the setting (the fields are loaded first, so the first change cannot blank them).
