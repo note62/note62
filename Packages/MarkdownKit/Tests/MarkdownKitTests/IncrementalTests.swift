@@ -242,8 +242,8 @@ private struct NSStringLike {
     }
     #expect(ranges.count >= 2)
     #expect(!tokenizer.needsRecompute)
-    let edited = text.prefix(at) + definition + text.dropFirst(at)
-    check(tokenizer, equals: String(edited), "after a definition")
+    let edited = String(text.prefix(at)) + definition + String(text.dropFirst(at))
+    check(tokenizer, equals: edited, "after a definition")
     #expect(mirror.tokens == Set(tokenizer.tokens))
     #expect(tokenizer.tokens.filter { $0.kind == .linkReference }.count == 20)
 }

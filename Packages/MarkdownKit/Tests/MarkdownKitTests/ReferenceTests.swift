@@ -93,13 +93,13 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     }
     // Delete the definition, put it back, rename its label.
     tokenizer.replace(at..<(at + start.count), with: "")
-    current = String(decoding: units[..<at] + units[(at + start.count)...], as: UTF16.self)
+    current = String(decoding: Array(units[..<at]) + Array(units[(at + start.count)...]), as: UTF16.self)
     check(1, "deleted")
     tokenizer.replace(at..<at, with: "[foo]: /u\n")
     current = text
     check(2, "restored")
     tokenizer.replace((at + 1)..<(at + 2), with: "x")
-    current = String(decoding: units[...at] + Array("x".utf16) + units[(at + 2)...], as: UTF16.self)
+    current = String(decoding: Array(units[...at]) + Array("x".utf16) + Array(units[(at + 2)...]), as: UTF16.self)
     check(1, "label renamed")
     tokenizer.replace(at + 1..<(at + 2), with: "f")
     current = text
