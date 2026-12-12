@@ -1,6 +1,6 @@
 # 13 – Headless verze (note62d)
 
-Server bez GUI, který běží trvale např. na Raspberry Pi nebo jiném počítači či serveru. Pracuje jen nad adresářovou strukturou vaultu a nabízí:
+Server bez GUI, který běží trvale v kontejneru nebo na jiném počítači či serveru. Pracuje jen nad adresářovou strukturou vaultu a nabízí:
 
 - **MCP server** – přístup k poznámkám a úkolům pro agenty (Claude, Codex …) odkudkoli,
 - **iCal export úkolů** – odběr kalendáře (`webcal://`) s úkoly s termínem,
@@ -8,13 +8,13 @@ Server bez GUI, který běží trvale např. na Raspberry Pi nebo jiném počít
 
 ## Platforma
 
-- Linux arm64 a x86_64 (Raspberry Pi 4/5 s 64bit OS) a macOS (jen tam funguje i adaptér CloudKit).
+- Linux arm64 a x86_64 (výchozí cesta je kontejner) a macOS (jen tam funguje i adaptér CloudKit).
 - Swift: sdílí balíčky `VaultKit`, `MarkdownKit`, `IndexKit`, `TasksKit` a `SyncKit` s aplikací (na Linuxu bez CloudKitu). Nic z AppKit/UIKit, WebKit ani EventKit.
 - Platformní rozdíly za protokoly: sledování souborů přes inotify místo FSEvents, žádný `NSFileCoordinator` (zápis přes dočasný soubor + `rename`), Keychain nahrazený souborem s tajemstvími (práva 600) nebo proměnnými prostředí.
 - HTTP server: Hummingbird nebo Vapor (návrh: Hummingbird, je menší).
 - **SQLite:** image `note62d` obsahuje vlastní SQLite (pevná verze, FTS5), GRDB se na ni slinkuje při sestavení a systémová SQLite se nepoužije. FTS5 a chování indexu jsou tak všude stejné a nezáleží na distribuci. Při startu se ověří verze, FTS5 a tokenizer `unicode61 remove_diacritics 2`. Jak, verze a aktualizace: [11](11-distribuce.md), [ADR 0005](adr/0005-linux.md).
 - Distribuce: Docker image (`ghcr.io/note62/note62d`, multi-arch) a samostatný binár. Konfigurace jedním souborem `note62d.toml` + proměnné prostředí. Návod na nasazení je níže („Nasazení“).
-- Nároky: vault s tisíci poznámkami by se měl vejít do 100 MB RAM (neověřeno, postup měření na Raspberry Pi je v „Nasazení“).
+- Nároky: pro 20 000 poznámek první indexace kolem 30 s a špička paměti kontejneru kolem 154 MiB (z toho server sám do 80 MiB), viz „Měření paměti a doby indexace“ v části Nasazení (měří se v kontejneru v CI, ruční workflow `note62d measure`).
 
 ## Vault
 
@@ -32,7 +32,7 @@ Další možnosti, jak vault na server dostat:
 
 | `note62d` běží na | WebDAV / S3 | iCloud (CloudKit) |
 | --- | --- | --- |
-| **Linux** (Raspberry Pi, VPS, NAS, Docker) | ✅ | ❌ CloudKit na Linuxu není; CloudKit Web Services by vyžadovaly webové přihlášení uživatele a jejich použití pro trvale běžící server je neověřené |
+| **Linux** (kontejner, VPS, NAS) | ✅ | ❌ CloudKit na Linuxu není; CloudKit Web Services by vyžadovaly webové přihlášení uživatele a jejich použití pro trvale běžící server je neověřené |
 | **macOS** (např. trvale zapnutý Mac) | ✅ | ✅ synchronizuje se jako další zařízení s Apple ID uživatele |
 
 Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Macu. Jinak stačí Linux.
@@ -124,7 +124,7 @@ Hotovo v F6-5 (WebDAV) a #192 (více vaultů): WebDAV sync server s kanálem zm�
 
 Hotovo v F6-4: zápisové nástroje MCP, auditní log, historie verzí a režim „jen návrhy“ (viz „Zápisové nástroje“).
 
-Hotovo v F6-6: vlastní SQLite v image a kontrola jejích schopností při startu, vícefázový Docker image bez root uživatele s `HEALTHCHECK`, CI (sestavení na PR, ruční publikace) a návod na nasazení (viz „Nasazení“). Neověřeno zůstává měření paměti a doby indexace na skutečném Raspberry Pi (postup níže).
+Hotovo v F6-6: vlastní SQLite v image a kontrola jejích schopností při startu, vícefázový Docker image bez root uživatele s `HEALTHCHECK`, CI (sestavení na PR, ruční publikace) a návod na nasazení (viz „Nasazení“). Měření paměti a doby indexace v kontejneru dělá ruční workflow `note62d measure` (viz „Měření paměti a doby indexace“).
 
 Nehotovo (vlastní issue): WebSocket s oznámením změn (`notify`). Zatím se také nedělá: `/metrics`, generování tokenů při prvním spuštění, stdio `note62d mcp` (na lokální agenty je `note62-mcp`), kanály iCal s `webcal://` a Basic autentizací, ochrana před přetečením limitu `fs.inotify.max_user_watches` kromě přechodu `VaultWatcher` na polling.
 
@@ -224,7 +224,7 @@ Postup: binár do `/usr/local/bin/note62d` (z image: `docker create --name n62 g
 
 ## Nasazení
 
-Tři cesty: kontejner (Docker nebo Podman, nejjednodušší), systemd na stroji bez kontejneru (výše) a Raspberry Pi (obojí na arm64). Společné zásady jsou na konci této části.
+Dvě cesty: **kontejner** (Docker nebo Podman, výchozí a nejjednodušší) a systemd na stroji bez kontejneru (výše). Image běží na `linux/amd64` i `linux/arm64`, tedy i na jednodeskových počítačích s 64bitovým systémem; na 32bitovém systému neběží. Společné zásady jsou na konci této části.
 
 ### Docker a compose
 
@@ -261,7 +261,7 @@ services:
       - ./note62d.toml:/etc/note62d/note62d.toml:ro
 ```
 
-`note62d.toml` vznikne z `Tools/note62d/note62d.example.toml` (`chmod 600`, `chown 1000`), tokeny z `openssl rand -hex 24`. `docker compose up -d` spustí server, `docker compose logs note62d` ukáže použitou verzi SQLite a `docker inspect --format '{{.State.Health.Status}}' <kontejner>` stav `HEALTHCHECK`. Ten volá `GET /healthz` a první indexace velkého vaultu (na Raspberry Pi minuty) se do 5 minut po startu nepočítá jako selhání; je-li port nastavený jen v souboru, nastav ho i v `NOTE62D_PORT`, jinak se kontroluje špatný port. Bez compose:
+`note62d.toml` vznikne z `Tools/note62d/note62d.example.toml` (`chmod 600`, `chown 1000`), tokeny z `openssl rand -hex 24`. `docker compose up -d` spustí server, `docker compose logs note62d` ukáže použitou verzi SQLite a `docker inspect --format '{{.State.Health.Status}}' <kontejner>` stav `HEALTHCHECK`. Ten volá `GET /healthz` a první indexace velkého vaultu (podle disku a procesoru minuty) se do 5 minut po startu nepočítá jako selhání; je-li port nastavený jen v souboru, nastav ho i v `NOTE62D_PORT`, jinak se kontroluje špatný port. Bez compose:
 
 ```sh
 docker run -d --name note62d --restart unless-stopped -p 127.0.0.1:8062:8062 \
@@ -272,27 +272,30 @@ docker run -d --name note62d --restart unless-stopped -p 127.0.0.1:8062:8062 \
 
 Podman: příkazy jsou stejné (`podman run`, `podman compose`). `HEALTHCHECK` obrazu Podman použije jen v obrazu ve formátu Docker (stažený z registru jím je; lokální build: `podman build --format docker`).
 
-### Raspberry Pi (arm64)
+### Zásady provozu kontejneru
 
-- Raspberry Pi 4 nebo 5 s 64bitovým systémem (Raspberry Pi OS 64 bit nebo Ubuntu Server pro arm64). Na 32bitovém systému image neběží. Docker Engine podle [dokumentace Dockeru](https://docs.docker.com/engine/install/), pak stejný `compose.yaml` jako výše; `docker pull` sám vybere variantu `linux/arm64`.
-- Index (`/data/index`) a stav patří na SSD nebo kvalitní kartu s rezervou: indexace i zápisy agentů zapisují často. Vault může ležet na stejném disku. Index lze kdykoli smazat.
+- Index (`/data/index`) a stav patří na rychlý disk (SSD nebo kvalitní karta s rezervou): indexace i zápisy agentů zapisují často. Vault může ležet na stejném disku. Index lze kdykoli smazat.
 - U velkého vaultu zkontroluj `fs.inotify.max_user_watches` (každá složka vaultu je jedno sledování; po překročení limitu se změny nemusí zachytit, ochrana zatím není, viz „Stav implementace“): `sysctl fs.inotify.max_user_watches`, zvýšení trvale v `/etc/sysctl.d/`.
-- Kontejnery lze omezit (`mem_limit` v compose) až podle měření níže, ne naslepo.
+- Paměť kontejneru lze omezit (`mem_limit` v compose) až podle měření níže, ne naslepo.
 
-**Měření paměti a doby indexace (postup; zatím neprovedeno, hodnoty „do 100 MB RAM“ z návrhu jsou neověřené).** Poznamenej si model Pi a RAM, typ disku, verzi image (`docker image inspect --format '{{.Id}}' …`) a výstup `docker run --rm <image> --check-sqlite`. Zkušební vault: `swift run --package-path Tools/gen-vault gen-vault --count 10000 --seed 1 ./vault` (na jiném stroji a zkopírovat; 10 000 poznámek je velikost z [ADR 0005](adr/0005-linux.md)), případně vlastní vault.
+### Měření paměti a doby indexace
 
-1. *Studený start* (prázdný index): `rm -rf index/*`, pak
+Měří se v kontejneru v CI, ne na vývojářském stroji. Ruční workflow `.github/workflows/note62d-measure.yml` (Actions → „note62d measure“ → Run workflow; vstup `sizes`, výchozí `5000,20000`, a `settle`, sekundy klidu před čtením ustálené paměti, výchozí 60) sestaví image jako CI (nic nepublikuje), pro každou velikost vygeneruje vault z `Tools/gen-vault --seed 1` (stejný generátor jako v [21](21-overeni-pred-zkusebnim-provozem.md), obsah je pokaždé stejný) a spustí `scripts/note62d-measure.sh`, a to na `ubuntu-latest` (amd64) i `ubuntu-24.04-arm` (arm64). Výsledek je tabulka v souhrnu běhu a artefakt `note62d-measure-<arch>` (tabulka, log serveru, `memory.current` po sekundě, výstup generátoru).
 
-   ```sh
-   start=$(date +%s.%N); docker compose up -d
-   until curl -fs http://127.0.0.1:8062/healthz | grep -q '"ok"'; do sleep 1; done
-   awk -v s="$start" -v e="$(date +%s.%N)" 'BEGIN { printf "index ready after %.1f s\n", e - s }'
-   ```
+Skript spustí image nad vaultem s prázdným indexem a čeká, až `GET /healthz` odpoví 200 (server odpovídá 503, dokud se vault indexuje; žádný jiný signál není a nebyl potřeba). Doba od `docker run` do této odpovědi je *studený start*. Pak nechá server `settle` sekund v klidu. *Špička* je `memory.peak` cgroup kontejneru (od startu do konce klidu) a `VmHWM` procesu, *ustálená* hodnota je `memory.current` a `anon` z `memory.stat` cgroup, `VmRSS` procesu a `docker stats --no-stream`. Hodnoty cgroup zahrnují i stránkovou cache souborů, které se četly (vault, index), proto je u `anon` a `VmRSS` vidět, kolik zabírá samotný server. Nakonec `docker restart` nad zachovaným indexem dá *teplý start*.
 
-2. *Paměť:* špička od startu, `docker compose exec note62d cat /sys/fs/cgroup/memory.peak` (cgroup v2, jádro 5.19 a novější; paměť celého kontejneru v bajtech) hned po kroku 1, a ustálená hodnota po pár minutách klidu, `docker stats --no-stream note62d` (sloupec `MEM USAGE`). Špičku paměti procesu ukáže i `docker compose exec note62d grep VmHWM /proc/1/status`.
-3. *Teplý start* (index zůstal): `docker compose restart note62d` a znovu čas do `healthz`.
-4. *Velikost:* `du -sh index vault`, počet poznámek (`find vault -name '*.md' | wc -l`).
-5. Výsledek (tabulka: poznámky, velikost vaultu, čas studený a teplý, špička a ustálená paměť, velikost indexu) patří do popisu issue nebo do [ADR 0005](adr/0005-linux.md); porovnává se s cílem 100 MB RAM u tisíců poznámek.
+Totéž lokálně nad vlastním vaultem (Docker nebo Podman jako `docker`, cgroup v2): `scripts/note62d-measure.sh <image> <složka vaultu> <složka výsledků> <označení>`. Do popisu měření patří architektura, počet CPU a RAM stroje, verze image (`docker image inspect --format '{{.Id}}' …`) a výstup `docker run --rm <image> --check-sqlite`; workflow je zapisuje do souhrnu.
+
+**Naměřené hodnoty** (12. 12. 2026, commit `8228138`, runnery GitHub Actions se 4 CPU a 15,6 GiB RAM, vault z `gen-vault --seed 1`, 60 s klidu):
+
+| Architektura | Poznámek | Vault MiB | Index MiB | Studený start s | Teplý start s | Špička cgroup MiB | Špička procesu MiB (`VmHWM`) | Ustáleno cgroup MiB | Ustáleno `anon` MiB | Ustáleno procesu MiB (`VmRSS`) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| amd64 | 5 000 | 21 | 32 | 6,7 | 1,4 | 55 | 58 | 48 | 13 | 54 |
+| amd64 | 20 000 | 82 | 108 | 32,3 | 4,6 | 154 | 82 | 134 | 21 | 62 |
+| arm64 | 5 000 | 21 | 32 | 6,0 | 1,3 | 52 | 55 | 48 | 13 | 51 |
+| arm64 | 20 000 | 82 | 108 | 28,2 | 4,7 | 154 | 78 | 131 | 18 | 56 |
+
+Co z toho plyne: samotný server drží po indexaci 13–21 MiB vlastní paměti (`anon`) a ve špičce do zhruba 80 MiB; zbytek hodnot cgroup je stránková cache vaultu a indexu, kterou jádro při nedostatku paměti uvolní. První indexace trvá zhruba 1,5 s na tisíc poznámek, další start nad hotovým indexem jednotky sekund. Limit paměti kontejneru (`mem_limit`) volte s rezervou nad špičkou cgroup pro svou velikost vaultu (pro 20 000 poznámek tedy nad 154 MiB); těsnější limit jen zpomalí čtení, protože ubude místa na cache. Jde o jeden běh na sdílených runnerech, časy se na jiném stroji a disku budou lišit; vlastní vault změříte skriptem výše.
 
 ### Reverzní proxy s TLS
 
