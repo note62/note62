@@ -154,12 +154,14 @@ extension SyncEngine {
         // content or moved metadata, and then the base gets a time no scan can match, so the next run hashes the
         // file instead of trusting the downloaded content for the user's edit.
         let before = try await local.stat(localName(path))
+        // The base is as old as this sample: whatever happens during the read-back must not make it look older.
+        let sampledAt = clock()
         let onDisk = try? await local.read(localName(path))
         let after = try await local.stat(localName(path))
         let verified = before != nil && before == after && onDisk.map { ContentHash.sha256Hex($0) == hash } == true
         try await record(
             path, data: file.data, hash: hash, modified: verified ? before?.modified ?? clock() : Self.untrustedTime,
-            remoteVersion: file.info.version, remoteRacy: file.info.isRacy)
+            remoteVersion: file.info.version, remoteRacy: file.info.isRacy, recordedAt: sampledAt)
         localInfos[path] = after
         localHashes[path] = verified ? hash : nil
         report.downloaded.append(path)

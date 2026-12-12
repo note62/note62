@@ -359,12 +359,13 @@ public actor SyncEngine {
 
     // swiftlint:disable:next function_parameter_count
     func record(
-        _ path: String, data: Data, hash: String, modified: Double, remoteVersion: String, remoteRacy: Bool
+        _ path: String, data: Data, hash: String, modified: Double, remoteVersion: String, remoteRacy: Bool,
+        recordedAt: Double? = nil
     ) async throws {
         if Self.isMergeable(path) { try await storage.saveBaseContent(data, hash: hash) }
         state.entries[path] = SyncBaseEntry(
             hash: hash, size: Int64(data.count), modified: modified, remoteVersion: remoteVersion,
-            recordedAt: clock(), remoteRacy: remoteRacy)
+            recordedAt: recordedAt ?? clock(), remoteRacy: remoteRacy)
         try await countOperation()
     }
 
