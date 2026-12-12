@@ -38,6 +38,10 @@ packages:
     path: Packages/ViewsKit
   SharedUI:
     path: Packages/SharedUI
+  # Sparkle (updates of the direct version only): a dependency of Note62-macOS-Direct, never of the other targets.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 targets:
   Note62-macOS:
     type: application
@@ -103,8 +107,10 @@ targets:
       - package: IntelligenceKit
       - package: ViewsKit
       - package: SharedUI
+      - package: Sparkle
     settings:
       base:
+        INFOPLIST_FILE: Apps/Note62-macOS-Direct/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.note62.app.direct
         PRODUCT_NAME: Note62
         GENERATE_INFOPLIST_FILE: YES

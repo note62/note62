@@ -21,6 +21,7 @@ struct Note62App: App {
     @State private var activeSync = ActiveSync()
     @State private var taskNotifications = TaskNotificationSetup.makeService()
     @State private var agentSettings = AgentSetup.makeSettings()
+    @State private var updater = AppUpdater()
 
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
@@ -32,7 +33,10 @@ struct Note62App: App {
                 .environment(agentSettings)
         }
         .defaultSize(width: 1100, height: 700)
-        .commands { Note62Commands(appearance: appearance, activeSync: activeSync) }
+        .commands {
+            Note62Commands(appearance: appearance, activeSync: activeSync)
+            UpdateCommands(updater: updater)
+        }
         Window("Sync Conflicts", id: WindowID.conflicts) {
             ConflictsWindowView()
                 .environment(appearance)
