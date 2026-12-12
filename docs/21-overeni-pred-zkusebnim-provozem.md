@@ -1,0 +1,145 @@
+# 21 – Ověření před zkušebním provozem
+
+Výsledek ověření z issue #182: bezpečnost dat (změny souborů zvenku, věrnost bajtů, zamčené poznámky) jako automatické testy a výkon na velkém vaultu jako opakovatelné měření. Dokument je přehled, ne duplikát testů. Kde už test existoval, je jen odkaz.
+
+Testy čekají přes `eventually` / `waitUntil`, nikde není pevné `sleep`, a v testovacích bězích byly stabilní. Varianty přes skutečné FSEvents závisejí na souborovém systému stroje (čekají na hlášení sledování s časovým limitem), ostatní scénáře používají polling. Tvrzení „nic se nestalo“ se ověřuje tak, že se po cizí změně založí a smaže značkovací soubor, počká se, až se objeví ve stromu, a pak se dočká zpracování poznámky (`settle` v `ScenarioSupport.swift`).
+
+## Nalezené problémy
+
+Dva testy jsou označené jako známý problém (`withKnownIssue`) s odkazem na issue (body 1 a 2 níže).
+
+| Issue | Problém | Závažnost | Test |
+| --- | --- | --- | --- |
+| #223 | Uložení z editoru je nepodmíněné (`Vault.writeNote`). Cizí změna, kterou sledování souborů ještě nehlásilo (okno FSEvents ~0,1 s), se tiše přepíše. | nižší až střední | `ExternalChangeScenarioTests.aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange` |
+| #224 | Akce z notifikace (splnění úkolu) čte poznámku přes `readNote` (zahodí BOM) a zapisuje nepodmíněně `replaceNote`. Poznámka s BOM přijde o BOM. | nízká | `ByteFidelityTests.aTaskCompletedFromANotificationChangesOnlyItsLine` |
+| #225 | Hledání jednoho písmene (`s`) na vaultu s 5 000 poznámkami trvá ~2,2 s, na 20 000 jen 42 ms. Plán dotazu je v obou případech stejný (viz níže). Zpomalení způsobuje `snippet()` nad poznámkou 1 MB, která se dostane mezi 50 nejlepších výsledků (v 5 000 poznámkách ano, ve 20 000 už ne). Bez ní trvá dotaz 12 ms. | střední (pomalé psaní do hledání) | `scripts/bench-vault.sh` |
+| #226 | Strom se zobrazí až po skenu složky: celkem 896 ms (5 000) a 3 507 ms (20 000), z toho samotný sken (VaultKit, bez okna) 828 ms a 3 478 ms. Hodnoty jsou při teplé cache souborového systému (opakovaná měření po sobě); po startu systému bude první sken pomalejší. Spolu s tím roste paměť okna po indexaci (viz níže). | střední | `scripts/bench-vault.sh` |
+
+Pozorování bez čísla issue:
+
+- Plán dotazu hledání (#225): `EXPLAIN QUERY PLAN` stejného dotazu jako `VaultIndex.search("s")` nad čerstvým indexem po prvním indexování (bez předchozích změn), pro 5 000 i 20 000 poznámek:
+
+  ```text
+  SCAN notes_fts VIRTUAL TABLE INDEX 0:M2
+  SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
+  USE TEMP B-TREE FOR ORDER BY
+  ```
+
+  Měření na čerstvém indexu dává stejné hodnoty jako po úpravách (`s`: 2 180 ms při 5 000, 42 ms při 20 000). `snippet()` jen nad `Bench/Large note.md` (1 MB) trvá ~2,3 s v obou vaultech. Dotaz bez té poznámky nebo bez `snippet()` trvá 12 ms. V 5 000 poznámkách se velká poznámka dostane mezi 50 vrácených výsledků, ve 20 000 už ne. Pomalé je tedy hledání, jehož výsledky obsahují obří poznámku. Plán jsem zjišťoval nástrojem `sqlite3` systému, ne vestavěným SQLite aplikace.
+- Různá normalizace. Uložení z editoru a úpravy z pohledů (úkoly, vlastnosti) normalizují celý soubor: UTF-8 bez BOM, LF, jeden koncový `\n` (popsáno v [01](01-architektura.md) a [03](03-editor.md)). Přepis odkazů, převod zmínky na odkaz a zápisové nástroje MCP zachovávají bajty včetně BOM a CRLF. Testy pinují současné chování. Uživatel s CRLF z gitu uvidí při první úpravě změnu každého řádku. Je to rozhodnutí návrhu, ne chyba, ale stojí za rozmyšlení.
+- Po přejmenování souboru zvenku vytvoří poznámka s rozepsaným textem při uložení znovu původní název (duplicitní soubor). Nic se neztratí.
+- Paměť okna po sestavení indexu (#226) naroste z ~16 MiB na 50–70 MiB (5 000 poznámek) a ~100 MiB (20 000). Nezkoumáno, kam jde.
+
+## Změny souborů zvenku
+
+Čtyři způsoby, jak jiný program soubor mění: přejmenování přes dočasný soubor (`rename(2)`, jak ukládá většina editorů), smazání a znovuvytvoření (git), `replaceItemAt` (Finder) a zápis na místě. Každý scénář běží přes polling i přes FSEvents.
+
+| Scénář | Test | Zdroj | Výsledek |
+| --- | --- | --- | --- |
+| Otevřená čistá poznámka, změna zvenku, načte se nová verze | `ExternalChangeScenarioTests.aChangeByAnotherProgramIsLoadedWhenNothingIsTyped` (4 programy × polling/FSEvents) | nový | prochází |
+| Několik změn za sebou, zůstane poslední | `severalChangesInARowEndWithTheLastOne` | nový | prochází |
+| Rozepsaná poznámka, změna zvenku: konflikt, soubor se nepřepíše | `aChangeByAnotherProgramWhileTypingIsAConflictAndTheFileIsLeftAlone` (4 × 2) | nový | prochází |
+| Zavření okna s nevyřešeným konfliktem uloží obě verze (`… (local copy).md`) | `closingTheSessionWithAnUnsettledConflictKeepsBothVersions` | nový | prochází |
+| „Ponechat moje“ zapíše jen text z editoru | `keepingMineAfterAConflictWritesTheEditorTextAndNothingElse` | nový | prochází |
+| „Načíst jejich“ nechá soubor, jak ho napsali | `loadingTheirsAfterAConflictLeavesTheFileAsTheyWroteIt` | nový | prochází |
+| Uložení dřív, než sledování cizí změnu ohlásí | `aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange` | nový | **známý problém 1** |
+| `git checkout` mění víc souborů, poznámka čistá | `ExternalMultiFileScenarioTests.aCheckoutWhileANoteIsOpenAndCleanLoadsEverythingAndWritesNothing` (skutečný `git`) | nový | prochází |
+| `git checkout`, rozepsaná poznámka | `aCheckoutWhileTheOpenNoteHasTypedTextIsAConflictAndOverwritesNothing` | nový | prochází |
+| `git checkout` odstraní otevřenou poznámku | `aCheckoutThatRemovesTheOpenNoteKeepsTheTypedTextAndLeavesTheRestAlone` | nový | prochází |
+| Finder: duplikace, přesun do složky a zpět, koš, nahrazení | `FinderScenarioTests` (4 testy) | nový | prochází |
+| Přejmenování čisté poznámky zvenku | `ExternalRenameScenarioTests.aCleanNoteThatIsRenamedLeavesTheEditorAndTheNewNameOpensNormally` | nový | prochází |
+| Přejmenování rozepsané poznámky, text se neztratí | `typedTextOfARenamedNoteIsNotLostAndTheRenamedFileIsNotTouched` | nový | prochází (pozorování o duplicitním souboru výše) |
+| Přesun složky s rozepsanou poznámkou | `aFolderThatIsMovedWhileANoteInsideIsTypedInKeepsEverything` | nový | prochází |
+| Dvě poznámky si vymění jména | `twoNotesThatSwapNamesAreLoadedAsTheyAreNow` | nový | prochází |
+| Záložka přejmenované poznámky | `aTabWhoseNoteWasRenamedShowsThatItIsGoneAndWritesNothing` | nový | prochází |
+| Přejmenování zvenku nepřepíše žádný odkaz a zachová identitu poznámky | `aRenameOutsideTheAppRewritesNoLinkAndKeepsTheIdentityOfTheNote` | nový | prochází |
+
+Dříve existující testy sledování a konfliktů zůstávají (`VaultKit` – sledování, `SharedUI` – `OpenNote`/`EditorSession`). Tento dokument je nekopíruje.
+
+## Věrnost bajtů
+
+Sedm variant poznámky: LF, CRLF, BOM + LF, BOM + CRLF, bez koncového newline, prázdné řádky na konci, smíšené konce řádků. Test porovnává bajty před a po.
+
+| Operace | Co se změní | Test (SharedUI) | Výsledek |
+| --- | --- | --- | --- |
+| Otevření a zavření bez úprav | nic | `openingAndClosingANoteChangesNoByte` | prochází |
+| Přejmenování poznámky | jen odkazy na ni | `renamingANoteRewritesOnlyTheLinksToIt` | prochází |
+| Přesun poznámky | jen odkazy na ni | `movingANoteRewritesOnlyTheLinksToIt` | prochází |
+| Převod zmínky na odkaz | jen zmínka | `linkingAMentionChangesOnlyTheMention` | prochází |
+| Splnění úkolu z notifikace | jen jeho řádek | `aTaskCompletedFromANotificationChangesOnlyItsLine` | **známý problém 2** (BOM) |
+| Splnění úkolu v zavřené poznámce | celá poznámka se normalizuje | `aTaskCompletedInAClosedNote…StoresTheNoteNormalized` | pinuje chování |
+| Splnění úkolu v otevřené poznámce | normalizuje se | `aTaskCompletedInTheOpenNoteIsSavedNormalized` | pinuje chování |
+| Vlastnost nastavená z pohledu | normalizuje se | `aPropertySetInAView…StoresTheNoteNormalized` | pinuje chování |
+| Psaní v editoru | normalizuje se | `typingInTheEditorSavesTheNoteNormalized` | pinuje chování |
+
+Zápisové nástroje MCP (`Packages/MCPKit/Tests/MCPKitTests/ByteFidelityTests.swift`) zachovávají CRLF i BOM: `update_task`, `add_task` i `move_note` (přepisuje odkazy na přesouvanou poznámku a nic víc).
+
+## Zamčené poznámky
+
+Kanárkový text (`kanarek-…`) je v titulku, aliasu, tagu, vlastnosti, nadpisu, těle i ve všech druzích úkolů (dnes, po termínu, nadcházející, bez data, hotový) zamčené poznámky a testy ověřují, že se nikde neobjeví. Veřejná poznámka má úkol pro každý pohled, a testy proto u volání, která mají projít, ověřují i to, že neskončila chybou a ukázala veřejný úkol (prázdná odpověď nebo chyba by nic nedokázala). Pohledy úkolů běží vůči pevnému dni (argument `today` u MCP, hodiny `config.clock` u agenta), ne vůči hodinám stroje.
+
+| Kde | Test | Výsledek |
+| --- | --- | --- |
+| Tabulky indexu, soubory indexu a vaultu, rychlé otevření | `LockedNoteIndexExposureTests` | prochází |
+| MCP: 25 čtecích a 12 zápisových volání (zamčená i odemčená relace) | `LockedNoteMCPExposureTests` | prochází |
+| Nástroje agenta: `create_note` nad zamčeným názvem lze navrhnout, ale schválení selže; `propose_edit` je odmítnut | `LockedNoteAgentExposureTests` | prochází |
+| MCP zápisové nástroje v režimu návrhů (`proposalsOnly`): zamčená poznámka je odmítnuta a v inboxu nevznikne soubor | `LockedNoteMCPExposureTests` | prochází |
+| Zamykání, odemykání, scrub indexu | `LockedNotesTests`, `LockedNotesAutoLockAndIndexTests` (existující) | prochází |
+
+Spotlight: aplikace žádnou položku do Spotlightu nevkládá. V kódu není žádné použití CoreSpotlight (jen plán v [10](10-integrace.md)), takže zamčená poznámka není ve Spotlightu ani v nepřímé podobě. Na disku je jen šifrovaný soubor `.md.n62lock` a v indexu jen název. Systémový Spotlight indexuje běžné `.md` soubory ve vaultu, zamčený soubor nemá čitelný obsah. Ani v odemčené relaci se na disk nezapisuje čitelný text: soubor zůstává šifrovaný a čitelný text je jen v paměti aplikace.
+
+## Výkon
+
+Měří `scripts/bench-vault.sh` (Release, každé měření ve vlastním procesu, medián ze 3 běhů, vault z `Tools/gen-vault` s pevným seedem 1). Nic se nezapisuje do repozitáře, vygenerované vaulty zůstávají v pracovní složce mimo něj.
+
+Stroj: Apple Silicon, 64 GB RAM. Hash stromu `gen-vault`: 5 000 poznámek `8a215ae8092c423b`, 20 000 poznámek `bceee6084243668b`.
+
+### Postup opakování
+
+Potřeba je `python3` (z nástrojů příkazové řádky macOS, skládá výslednou tabulku).
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+scripts/bench-vault.sh --sizes "5000 20000" --runs 3 --with-editor
+```
+
+Volby: `--sizes`, `--runs`, `--seed`, `--work DIR` (absolutní cesta, výchozí `$TMPDIR/note62-bench`), `--with-editor` (benchmark editoru na poznámce 1 MB). Skript postaví Release do `.build/bench`, vygeneruje vaulty do `base-<počet>-seed<seed>` (nejdřív do dočasné složky, přejmenuje se až po úspěchu), přidá poznámky `Bench/Large note.md` (~1 MB) a `Bench/Small note.md`, před každým během zkopíruje čerstvý vault a vypíše tabulku s mediánem a rozsahem. Selhání kteréhokoli kroku skript zastaví. Nástroje: `index-bench` (IndexKit, index a hledání; hledání se měří hned po prvním indexování), `shared-ui-bench` (SharedUI, model okna `VaultSession`). Paměť je `phys_footprint` procesu (`task_info`), špička z `ledger_phys_footprint_peak`. Ruční klikání v GUI se nepoužívá.
+
+Co se měří a co ne: `shared-ui-bench` je proces příkazové řádky bez AppKitu a WebKitu, nekreslí okno. „Načtení poznámky do modelu“ je čas od výběru poznámky do chvíle, kdy je text v modelu (čtení souboru, `OpenNote`); neobsahuje vytvoření textového pohledu, zvýraznění ani vykreslení náhledu. „Paměť modelu“ je paměť tohoto procesu, ne paměť skutečné aplikace s oknem, editorem a náhledem. Skutečnou cenu otevření velké poznámky v editoru ukazuje benchmark editoru (tokenizace 1 MB) níže.
+
+### Výsledky (medián ze 3 běhů)
+
+| Měření | 5 000 poznámek | 20 000 poznámek |
+| --- | ---: | ---: |
+| Start: otevření vaultu až strom zobrazen | 896 ms | 3 507 ms |
+| z toho samotný sken složky (VaultKit, bez okna, teplá cache souborového systému) | 828 ms | 3 478 ms |
+| Start, další spuštění (index už je) | 861 ms | 3 452 ms |
+| První indexace (`index-bench`) | 3 890 ms | 17 780 ms |
+| První indexace v modelu okna, po zobrazení stromu | 3 818 ms | 17 413 ms |
+| Kontrola indexu bez změn (sken a porovnání) | 916 ms | 3 643 ms |
+| Kontrola bez změn, důkladná (čte a hashuje vše) | 1 370 ms | 5 783 ms |
+| Hledání typické (`ukol`, `zahrada kolo`, `servis`, `"plán"`) | 0,95–5,9 ms | 2,4–17,2 ms |
+| Hledání nejhorší (`viz`, `souhrn do na`, `se`, `ser`) | 6,0–10,3 ms | 17,0–32,4 ms |
+| Hledání jednoho písmene `s` (#225) | **2 180 ms** | 42 ms |
+| Načtení malé poznámky do modelu | 0,90 ms | 0,79 ms |
+| Načtení poznámky 1 MB do modelu (medián / nejpomalejší) | 1,3 / 3,4 ms | 1,2 / 1,5 ms |
+| Editor: tokenizace poznámky 1 MB při otevření | ~78 ms (55–83 ms) | – |
+| Editor: výpočet stylů celé poznámky 1 MB | ~5 ms | – |
+| Paměť, špička při indexaci (`index-bench`) | 62,0 MiB | 85,9 MiB |
+| Paměť po indexaci (`index-bench`) | 14,3 MiB | 34,8 MiB |
+| Paměť modelu, špička při indexaci | 65,9 MiB | 91,6 MiB |
+| Paměť modelu v klidu, 2 s po indexaci | 50,0 MiB | 101 MiB |
+| Paměť modelu s otevřenou poznámkou 1 MB (první spuštění, index se staví) | 54,7 MiB | 109 MiB |
+| Velikost databáze indexu | 22,2 MiB | 77,1 MiB |
+
+Úplné tabulky (včetně rozsahů min–max a pohledů úkolů, zpětných odkazů a tagů) vypíše skript.
+
+Paměť s poznámkou 1 MB se čte těsně po výběru `Bench/Large note.md` (v modelu je opravdu otevřená právě ta), po sérii přepnutí mezi malými poznámkami a velkou, 2 s po dokončení indexace (první spuštění, index se staví). Ostatní řádky tabulky pocházejí z předchozího běhu stejného postupu; nový běh (3 běhy, stejný stroj a seed) je potvrdil v rámci rozptylu.
+
+### Závěry
+
+- Hledání je rychlé (jednotky až desítky ms), kromě případu, kdy výsledky obsahují obří poznámku (#225).
+- Načtení poznámky 1 MB do modelu je pod 4 ms. To je jen datová část; skutečné otevření v editoru stojí navíc tokenizaci (~78 ms) a vytvoření textového pohledu, které tento benchmark neměří.
+- Start roste lineárně s počtem poznámek: samotný sken složky tvoří téměř celou dobu (#226). Index se staví na pozadí, strom je dřív.
+- První indexace 20 000 poznámek trvá ~17 s na pozadí, špička paměti je 86–92 MiB.
+- Paměť modelu v klidu po indexaci je výrazně vyšší než hned po ní (50 MiB proti 17 MiB při 5 000 poznámkách). Příčina není zkoumána (#226).
