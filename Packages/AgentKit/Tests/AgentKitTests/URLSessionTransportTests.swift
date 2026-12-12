@@ -232,3 +232,40 @@ final class LoopbackServer: @unchecked Sendable {
         close(descriptor)
     }
 }
+
+@Suite("StreamingDelegate")
+struct StreamingDelegateTests {
+    @Test("a failure that precedes the registration of the continuation still resumes it")
+    func earlyFailureResumesLateContinuation() async {
+        let (_, body) = AsyncThrowingStream<Data, any Error>.makeStream()
+        let delegate = StreamingDelegate(body: body)
+        let session = URLSession(configuration: .ephemeral)
+        let task = session.dataTask(with: URLRequest(url: URL(string: "https://example.invalid")!))
+        delegate.urlSession(session, task: task, didCompleteWithError: URLError(.cancelled))
+
+        // Waited for with a deadline, so that a regression fails instead of hanging.
+        let outcome = Locked<String?>(nil)
+        Task {
+            do {
+                _ = try await withCheckedThrowingContinuation {
+                    (head: CheckedContinuation<HTTPResponseHead, any Error>) in
+                    delegate.setHeadContinuation(head)
+                }
+                outcome.set("resumed with a head")
+            } catch {
+                outcome.set(error is CancellationError ? "cancelled" : "other error")
+            }
+        }
+        for _ in 0..<200 where outcome.get() == nil { try? await Task.sleep(nanoseconds: 10_000_000) }
+        let resumedWithCancellation = outcome.get() == "cancelled"
+        #expect(resumedWithCancellation)
+    }
+}
+
+private final class Locked<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Value
+    init(_ value: Value) { self.value = value }
+    func get() -> Value { lock.withLock { value } }
+    func set(_ new: Value) { lock.withLock { value = new } }
+}
