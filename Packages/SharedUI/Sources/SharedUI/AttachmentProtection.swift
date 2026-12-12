@@ -81,12 +81,74 @@ public struct AttachmentProtectionPlan: Sendable, Equatable {
     public var isEmpty: Bool { exclusive.isEmpty && shared.isEmpty && tooLarge.isEmpty }
 }
 
+/// Which protected attachments become plain when notes are unprotected.
+struct ReleasePlan: Sendable {
+    var release: [String]
+    var issues: [AttachmentIssue]
+    /// The notes being unprotected that link to each protected attachment: it is released only when all of them
+    /// really became plain.
+    var owners: [String: [String]]
+}
+
 enum AttachmentProtection {
     // MARK: Links of a note
 
-    /// The links of `text` that point to a file that is not a note.
-    static func fileLinks(in text: String) -> [Link] {
-        MarkdownDocument(text).links.filter { !$0.isExternal && !$0.target.isEmpty && $0.targetKind != .note }
+    /// A link of a note to something that is not a note, as the planning needs it.
+    struct FileLink {
+        /// The path as written, without `#fragment`, percent-decoded.
+        var target: String
+        /// UTF-16 range of the target as written (with the fragment), what a redirect rewrites.
+        var targetRange: Range<Int>?
+        /// The name is written percent-encoded (Markdown links and definitions), not as it is (wikilinks).
+        var percentEncoded: Bool
+    }
+
+    /// The links of `text` that point to a file that is not a note: wikilinks, embeds, inline links and images, and
+    /// the definitions of reference links (`[pic]: attachments/scan.png`, used by `![scan][pic]`, `![pic][]` and
+    /// `[pic]`). A definition counts whether or not something uses it: reading it as a link errs on the side of
+    /// protecting too much, never too little.
+    static func fileLinks(in text: String) -> [FileLink] {
+        let document = MarkdownDocument(text)
+        var result = document.links.filter { !$0.isExternal && !$0.target.isEmpty && $0.targetKind != .note }.map {
+            FileLink(
+                target: $0.target, targetRange: $0.targetRange,
+                percentEncoded: $0.kind == .markdown || $0.kind == .image)
+        }
+        result += definitionLinks(in: document)
+        return result
+    }
+
+    /// The destinations of the link definitions of `document` that are files of the vault.
+    private static func definitionLinks(in document: MarkdownDocument) -> [FileLink] {
+        let source = document.text as NSString
+        var result: [FileLink] = []
+        let tokens = document.tokens
+        for (position, token) in tokens.enumerated() where token.kind == .linkDefinition && position + 1 < tokens.count
+        {
+            let destination = tokens[position + 1]
+            guard destination.kind == .linkTarget, destination.range.lowerBound >= token.range.upperBound,
+                destination.range.upperBound <= source.length
+            else { continue }
+            // Only a space, a line break (one) or the `<` of `<destination>` may lie between: a footnote definition
+            // is not followed by a destination.
+            let gap = source.substring(
+                with: NSRange(
+                    location: token.range.upperBound, length: destination.range.lowerBound - token.range.upperBound))
+            guard gap.allSatisfy({ $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" || $0 == "<" }) else { continue }
+            let written = source.substring(
+                with: NSRange(location: destination.range.lowerBound, length: destination.range.count))
+            let path = String(written[..<(written.firstIndex(of: "#") ?? written.endIndex)])
+            let target = path.removingPercentEncoding ?? path
+            let name = target.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
+            let fileExtension = (name as NSString).pathExtension.lowercased()
+            let external =
+                target.hasPrefix("//")
+                || target.range(of: "^[A-Za-z][A-Za-z0-9+.-]+:", options: .regularExpression) != nil
+            guard !target.isEmpty, !external, !fileExtension.isEmpty, fileExtension != "md", fileExtension != "markdown"
+            else { continue }
+            result.append(FileLink(target: target, targetRange: destination.range, percentEncoded: true))
+        }
+        return result
     }
 
     /// The attachments `text` (the text of `note`) links to, as stored (a protected one has `.n62lock`), once each.
@@ -165,11 +227,12 @@ enum AttachmentProtection {
     /// be read nothing is released (it may link to them), and it is reported.
     static func planRelease(
         vault: Vault, tree: TreeItem, notes: [String], session: LockSession
-    ) -> (release: [String], issues: [AttachmentIssue]) {
+    ) -> ReleasePlan {
         let index = NoteLinkIndex(root: tree)
         let releasing = Set(notes.map(VaultPath.normalized))
         var candidates = Set<String>()
         var issues: [AttachmentIssue] = []
+        var owners: [String: [String]] = [:]
         for note in notes {
             guard let text = lockedText(vault, note, session: session) else {
                 issues.append(AttachmentIssue(path: note, reason: .noteUnreadable))
@@ -178,16 +241,17 @@ enum AttachmentProtection {
             let found = attachments(in: text, of: note, index: index, tree: tree)
                 .filter { LockedAttachment.isProtected(VaultPath.name(of: $0)) }
             candidates.formUnion(found)
+            for path in found { owners[path, default: []].append(note) }
         }
-        guard !candidates.isEmpty else { return ([], issues) }
+        guard !candidates.isEmpty else { return ReleasePlan(release: [], issues: issues, owners: owners) }
         for other in Self.notes(in: tree, where: { $0.isLocked && !releasing.contains(VaultPath.normalized($0.id)) }) {
             guard let text = lockedText(vault, other.id, session: session) else {
                 issues.append(AttachmentIssue(path: other.id, reason: .noteUnreadable))
-                return ([], issues)
+                return ReleasePlan(release: [], issues: issues, owners: owners)
             }
             candidates.subtract(attachments(in: text, of: other.id, index: index, tree: tree))
         }
-        return (candidates.sorted(), issues)
+        return ReleasePlan(release: candidates.sorted(), issues: issues, owners: owners)
     }
 
     private static func size(of path: String, in vault: Vault) -> Int? {
@@ -320,8 +384,7 @@ enum AttachmentProtection {
             let nsRange = NSRange(location: range.lowerBound, length: range.count)
             guard nsRange.location >= 0, NSMaxRange(nsRange) <= source.length else { return false }
             let written = source.substring(with: nsRange)
-            let encoded = link.kind == .markdown || link.kind == .image
-            edits.append((nsRange, replacingFileName(in: written, with: newName, percentEncoded: encoded)))
+            edits.append((nsRange, replacingFileName(in: written, with: newName, percentEncoded: link.percentEncoded)))
         }
         guard !edits.isEmpty else { return true }
         let result = NSMutableString(string: text)

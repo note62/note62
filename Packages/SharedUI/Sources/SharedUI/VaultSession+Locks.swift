@@ -351,8 +351,8 @@ extension VaultSession {
             await OffMain.job {
                 Self.runUnlock(
                     UnlockJobInput(
-                        vault: vault, paths: paths, release: release.release, issues: release.issues,
-                        session: unlocked, device: device))
+                        vault: vault, paths: paths, release: release.release, owners: release.owners,
+                        issues: release.issues, session: unlocked, device: device))
             }.value
         }
         guard case .done(let outcomes, let attachments) = job else {

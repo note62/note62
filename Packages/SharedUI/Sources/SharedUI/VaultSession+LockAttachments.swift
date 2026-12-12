@@ -142,6 +142,8 @@ extension VaultSession {
         var vault: Vault
         var paths: [String]
         var release: [String]
+        /// The notes that link to each attachment of `release`.
+        var owners: [String: [String]] = [:]
         var issues: [AttachmentIssue]
         var session: LockSession
         var device: String
@@ -249,9 +251,17 @@ extension VaultSession {
         let outcomes = job.paths.map { ($0, decryptInPlace(vault: job.vault, path: $0, session: job.session)) }
         var report = AttachmentProtectionReport()
         report.issues = job.issues
+        // An attachment becomes readable only when every note of this job that links to it is plain now: a note that
+        // stayed protected (its plain name is taken, the text changed meanwhile) still needs it encrypted.
+        let plain = Set(outcomes.filter { (try? $0.1.get()) != nil }.map { VaultPath.normalized($0.0) })
         for path in job.release {
+            let owners = job.owners[path] ?? []
+            guard owners.allSatisfy({ plain.contains(VaultPath.normalized($0)) }) else {
+                report.issues.append(AttachmentIssue(path: path, reason: .failed))
+                continue
+            }
             switch AttachmentProtection.decryptInPlace(vault: job.vault, path: path, session: job.session) {
-            case .success(let plain): report.released.append(plain)
+            case .success(let released): report.released.append(released)
             case .failure(let reason): report.issues.append(AttachmentIssue(path: path, reason: reason))
             }
         }
@@ -355,6 +365,11 @@ extension VaultSession {
             // The record may not have reached the journal (the crash came between the two writes).
             _ = try? journal.append(record)
             var unresolved = false
+            if record.direction == .lock, record.items.contains(where: { $0.mode == .copy }) {
+                // The copies and the redirected links come before the notes are locked, as in `runLock`.
+                guard let key else { continue }  // stays pending until the key can be read
+                resumeCopies(record, existing: existing, vault: vault, key: key, session: session)
+            }
             for item in record.items where item.mode == .inPlace {
                 let before = (
                     AttachmentProtection.regularFile(vault, item.from) != nil,
@@ -379,6 +394,34 @@ extension VaultSession {
             if !unresolved { journal.finishPending(id: record.id) }
         }
         return result
+    }
+
+    /// A lock that was interrupted before the encrypted copies of the shared attachments were made, or before the
+    /// links of the notes were redirected to them: the copies are made now and the notes that are still plain are
+    /// redirected, so the notes are not locked with links to the readable originals. Idempotent (a link that was
+    /// redirected already points to nothing that is renamed). A copy that was there before the transition is not
+    /// ours and is left alone, and so is an original that cannot be copied: it stays readable, as when the user
+    /// keeps it so.
+    private nonisolated static func resumeCopies(
+        _ record: LockJournalRecord, existing: Set<String>, vault: Vault, key: LockPublicKey, session: LockSession?
+    ) {
+        guard case .success(let tree) = scanAll(vault) else { return }
+        let notes = record.items.filter { !$0.isAttachment && $0.mode == .inPlace }.map(\.from)
+        for item in record.items where item.mode == .copy && !existing.contains(item.to) {
+            guard AttachmentProtection.regularFile(vault, item.from) != nil,
+                let plainCopy = LockedAttachment.plainPath(of: item.to)
+            else { continue }
+            let copyName = VaultPath.name(of: plainCopy)
+            if AttachmentProtection.regularFile(vault, item.to) == nil {
+                let made = AttachmentProtection.encryptCopy(
+                    vault: vault, path: item.from, copyName: copyName, key: key, session: session)
+                guard case .success = made else { continue }
+            }
+            for note in notes where AttachmentProtection.regularFile(vault, note) != nil {
+                _ = AttachmentProtection.redirectLinks(
+                    vault: vault, tree: tree, note: note, renames: [item.from: copyName])
+            }
+        }
     }
 
     private nonisolated static func removeFile(_ url: URL) -> Bool {
