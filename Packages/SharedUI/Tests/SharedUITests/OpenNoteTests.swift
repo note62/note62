@@ -132,7 +132,8 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
         buffer.type("x", in: note)
         note.flushNow()
-        #expect(try onDisk(folder, "A.md") == "one\nx\n")
+        let stored = try onDisk(folder, "A.md")
+        #expect(stored == "one\nx\n")
         // The echo of that write is never reported. The user types on, and another writer stores the newer text.
         buffer.type("y", in: note)
         note.diskDidChange("one\nxy\n")
@@ -141,6 +142,23 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         // Another app restores the first text: that is a change of the file, the user decides.
         note.diskDidChange("one\nx\n")
         #expect(note.conflict?.disk == "one\nx\n")
+    }
+
+    /// A write that is still running keeps its prediction when a newer state of the file is taken in: its echo that
+    /// arrives later is still the editor's own write.
+    @Test func aWriteThatIsStillRunningKeepsItsPredictionWhenANewerStateIsTakenIn() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("x", in: note)
+        note.saveNow()  // queued; its result is handled on the main thread, which this test does not give up yet
+        buffer.type("y", in: note)
+        note.diskDidChange("one\nxy\n")  // a newer state: equals the text of the editor, normalized
+        #expect(note.conflict == nil)
+        #expect(note.diskDidChange("one\nx\n") == false)  // the echo of the running write
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nxy")
+        await waitForStatus(note) { $0 != .saving }
     }
 
     /// Codex finding (PR 134): an older save of this editor that another app restores is no write of the app itself,
@@ -155,12 +173,60 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         buffer.text = "ONE\ntwo\nthree\n"
         buffer.type("", in: note)
         note.flushNow()
-        #expect(try onDisk(folder, "A.md") == "ONE\ntwo\nthree\n")
+        let second = try onDisk(folder, "A.md")
+        #expect(second == "ONE\ntwo\nthree\n")
         buffer.type("!", in: note)
         #expect(note.isDirty)
         note.diskDidChange(first)
         #expect(note.conflict?.disk == first)
         #expect(buffer.text == "ONE\ntwo\nthree\n!")
+    }
+
+    /// The same when the save is older than the memory of the echoes (`echoLifetime`) but the vault still remembers it.
+    @Test func anEditorSaveThatIsNoLongerRememberedAsAnEchoIsStillNotAnEditOfTheApp() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\ntwo\n")
+        let vault = try Vault.open(at: folder.url)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .seconds(60),
+            echoLifetime: 0)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("three\n", in: note)
+        note.flushNow()
+        let first = try onDisk(folder, "A.md")
+        buffer.text = "ONE\ntwo\nthree\n"
+        buffer.type("", in: note)
+        note.flushNow()
+        buffer.type("!", in: note)
+        note.diskDidChange(first)
+        #expect(note.conflict?.disk == first)
+        #expect(buffer.text == "ONE\ntwo\nthree\n!")
+    }
+
+    /// After the change of another part of the app was merged, an older save of the editor that is restored is still
+    /// a change of somebody else (not merged back, and not taken for an echo either).
+    @Test func anEditorSaveRestoredAfterAMergeIsAskedAbout() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\ntwo\nthree\n")
+        let vault = try Vault.open(at: folder.url)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .seconds(60))
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("!", in: note)
+        note.flushNow()
+        let saved = try onDisk(folder, "A.md")
+        buffer.type("?", in: note)
+        // Another part of the app (a view) rewrites the first line while the editor has unsaved text.
+        let view = "ONE\ntwo\nthree\n!\n"
+        try vault.replaceNote(view, at: "A.md", ifUnchangedFrom: saved)
+        note.diskDidChange(view)
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "ONE\ntwo\nthree\n!?")
+        note.diskDidChange(saved)
+        #expect(note.conflict?.disk == saved)
+        #expect(buffer.text == "ONE\ntwo\nthree\n!?")
     }
 
     @Test func aChangeOnDiskIsMergedWhenNothingIsUnsaved() throws {

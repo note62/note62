@@ -418,6 +418,20 @@ final class Harness {
         #expect(harness.service.lastActionFailure != nil)
     }
 
+    /// A note that is being encrypted is not written by a notification action: the change would be lost with the plain
+    /// file.
+    @Test func anActionOnANoteThatIsBeingLockedChangesNothing() async throws {
+        let harness = try await Harness(["A.md": "# Note\n- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let reply = try await response(harness, .action(.done), text: "call")
+        harness.session.pathsBeingLocked.insert("A.md")
+        await harness.service.perform(reply, in: harness.session)
+        let text = try harness.read("A.md")
+        #expect(text == "# Note\n- [ ] call @2026-12-11 14:30\n")
+        #expect(harness.service.lastActionFailure != nil)
+    }
+
     @Test func aClickOpensTheNoteAtTheTask() async throws {
         let harness = try await Harness(["A.md": "# Note\n\n- [ ] call @2026-12-11 14:30\n", "B.md": "b\n"])
         defer { harness.stop() }

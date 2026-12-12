@@ -39,6 +39,29 @@ import VaultKit
         }
     }
 
+    /// A note that is being encrypted is replaced by its locked file: a rewrite of its links now would be lost.
+    @Test func aRenameThatRewritesANoteThatIsBeingLockedIsRefused() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let preview = try await session.planRefactor(.rename(path: "Garden.md", name: "Orchard"))
+        #expect(preview.changedNoteCount == 2)
+        session.pathsBeingLocked.insert("Work/Todo.md")
+        await #expect(throws: RefactorError.lockedNote) { _ = try await session.applyRefactor(preview) }
+        let todo = try read(folder, "Work/Todo.md")
+        #expect(todo == "Todo [[Garden]]\n")
+        #expect(folder.exists("Garden.md"))
+        // The note that is renamed or moved itself, or the folder around it, counts too.
+        session.pathsBeingLocked = ["Garden.md"]
+        await #expect(throws: RefactorError.lockedNote) {
+            _ = try await session.planRefactor(.rename(path: "Garden.md", name: "Orchard"))
+        }
+        session.pathsBeingLocked = ["Work/Todo.md"]
+        await #expect(throws: RefactorError.lockedNote) {
+            _ = try await session.planRefactor(.rename(path: "Work", name: "Job"))
+        }
+    }
+
     @Test func renamingShowsWhatChangesAndFixesTheLinks() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)

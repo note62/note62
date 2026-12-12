@@ -138,6 +138,7 @@ extension VaultSession {
     private func present(_ model: ViewPanelModel) {
         // The index may have been opened while the view was in a tab that was not shown.
         model.index = index
+        model.isBeingLocked = { [weak self] in self?.pathsBeingLocked.contains($0) ?? false }
         openView = model
         selection = nil
         Task { await model.reload() }

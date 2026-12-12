@@ -74,6 +74,10 @@ public final class OpenNote {
     /// a read of the file can arrive late, so a report is not used up by being seen. Cleared when somebody else
     /// changes the file.
     @ObservationIgnored private let saves: OwnWrites
+    /// The saves of this editor as long as `vault.ownWrites` keeps them (longer than `saves`): `vault.ownWrites` holds
+    /// them too, and this tells them apart from a write of another part of the app. Emptied only when a newer state
+    /// of the file is taken in, never by a merge (a restored older save is still a save of this editor).
+    @ObservationIgnored private let editorSaves: OwnWrites
     /// The text (normalized, as bytes) the newest write stored.
     @ObservationIgnored private var newestSave: [UInt8]?
     /// Writes that were started and have not finished; a read made meanwhile can have seen the file before them.
@@ -105,6 +109,7 @@ public final class OpenNote {
     ) {
         self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
+        editorSaves = OwnWrites(lifetime: vault.ownWrites.lifetime)
         if let access {
             self.writer = access.writer
             diskReader = access.reader
@@ -355,6 +360,7 @@ public final class OpenNote {
 
     private func expectEcho(of written: String) {
         saves.record(written, at: path)
+        editorSaves.record(written, at: path)
         newestSave = Array(NoteText.normalized(written).utf8)
     }
 
@@ -368,7 +374,10 @@ public final class OpenNote {
         activeWrites = max(0, activeWrites - 1)
         if let index = pendingSaves.firstIndex(of: Array(predicted.utf8)) { pendingSaves.remove(at: index) }
         // The echo can come any time from now on: the write is remembered from its end, not from its start.
-        if stored { saves.record(predicted, at: path) }
+        if stored {
+            saves.record(predicted, at: path)
+            editorSaves.record(predicted, at: path)
+        }
         lastWriteFinished = Date()
     }
 
@@ -483,6 +492,7 @@ public final class OpenNote {
     /// still on their way).
     private func forgetFinishedWrites() {
         saves.forget(path)
+        editorSaves.forget(path)
         vault.ownWrites.forget(path)
         newestSave = nil
     }
@@ -526,9 +536,8 @@ public final class OpenNote {
         }
         // `vault.ownWrites` holds the saves of this editor too. An older one that somebody restored is a change of
         // somebody else, not an edit of another part of the app.
-        guard !saves.contains(disk, at: path), !pendingSaves.contains(Array(NoteText.normalized(disk).utf8)) else {
-            return false
-        }
+        guard !editorSaves.contains(disk, at: path), !pendingSaves.contains(Array(NoteText.normalized(disk).utf8))
+        else { return false }
         let local = editor.text
         guard !local.contains("\r"), !editor.baseline.contains("\r") else { return false }
         let base = NoteText.normalized(editor.baseline)

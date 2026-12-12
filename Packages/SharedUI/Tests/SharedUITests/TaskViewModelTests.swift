@@ -443,7 +443,7 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         model.setPriority(.high, of: row)
         let expected = "- [ ] one @\(try day(0))\n"
         let onDisk = try read(session, "A.md")
-        #expect(model.failure == .stale)
+        #expect(model.failure == .locking)
         #expect(onDisk == expected)
     }
 
@@ -464,6 +464,31 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         try folder.write("Sub", "in the way")
         model.setPriority(.high, of: row)
         #expect(note.isDirty)
+        #expect(model.failure == .unavailable)
+    }
+
+    /// A task edit goes through a note that was closed after a failed write too, and its failure is reported too.
+    @Test func aTaskEditOfANoteKeptAfterAFailedWriteIsReported() async throws {
+        let folder = try TempFolder()
+        try folder.write("Sub/A.md", "- [ ] one @\(try day(0))\n")
+        try folder.write("B.md", "# B\n")
+        let session = try await taskSession(folder)
+        defer { session.stop() }
+        let model = session.showTaskView(.today)
+        await model.reload()
+        let row = try #require(model.sections.first?.rows.first)
+        session.open("Sub/A.md")
+        #expect(await eventually { session.openNote?.path == "Sub/A.md" })
+        let note = try #require(session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        try folder.remove("Sub")
+        try folder.write("Sub", "in the way")
+        buffer.type(" x", in: note)
+        session.select("B.md")
+        #expect(await eventually { session.openNote?.path == "B.md" })
+        #expect(session.unsavedClosedNotes.count == 1)
+        model.setPriority(.high, of: row)
         #expect(model.failure == .unavailable)
     }
 }

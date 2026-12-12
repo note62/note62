@@ -98,6 +98,8 @@ enum ViewText {
             String(localized: "The property “\(key)” holds a nested value, which a view cannot edit.")
         case .taskNotFound:
             String(localized: "The task was not found where it was. Nothing was written.")
+        case .noteBeingLocked:
+            String(localized: "The note is being locked, so nothing was written.")
         case .previewNotEditable:
             String(localized: "A later occurrence of a recurring task cannot be moved; move the task itself.")
         case .invalidKey, .cannotRepresent, .taskEditFailed, .unknownCard, .unknownLane:

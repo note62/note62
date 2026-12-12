@@ -281,6 +281,13 @@ public final class TaskNotificationService {
         for response in queued { handle(response) }
     }
 
+    /// A note that is being encrypted is replaced by its locked file, so a change written now would be lost.
+    private func refusesWhileLocking(_ path: String, in session: VaultSession) -> Bool {
+        guard session.pathsBeingLocked.contains(VaultPath.normalized(path)) else { return false }
+        lastActionFailure = String(localized: "The note is being locked, so nothing was written.")
+        return true
+    }
+
     /// Does what the response asks for. Returns when the note is written (or when nothing was changed).
     public func perform(_ response: TaskNotificationResponse, in session: VaultSession) async {
         // The task may have moved or the note been renamed since the notification was planned: the index knows.
@@ -305,8 +312,10 @@ public final class TaskNotificationService {
         case .open:
             session.open(path, line: line)
         case .action(let action):
-            guard !LockedNoteName.isLocked(VaultPath.name(of: path)) else { return }
             lastActionFailure = nil
+            guard !LockedNoteName.isLocked(VaultPath.name(of: path)), !refusesWhileLocking(path, in: session) else {
+                return
+            }
             if let open = session.openNote, VaultPath.normalized(open.path) == VaultPath.normalized(path) {
                 // What was typed in the editor goes to the file first; the editor takes the change back. When it
                 // cannot be written (a conflict nobody settled, a failed write) the file is not touched.
