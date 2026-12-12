@@ -88,43 +88,56 @@ struct DecodedLine {
 /// time through the UTF-16 view; this reads the contiguous UTF-8 bytes instead (about as fast as a copy for ASCII).
 func utf16Units(of text: String) -> [UInt16] {
     var text = text
-    return text.withUTF8 { bytes in
-        let n = bytes.count
-        // A scalar takes at least as many UTF-8 bytes as UTF-16 units, so `n` is enough room.
-        return [UInt16](unsafeUninitializedCapacity: n) { buffer, count in
-            var i = 0
-            var o = 0
-            while i < n {
-                let b0 = UInt32(bytes[i])
-                if b0 < 0x80 {
-                    buffer[o] = UInt16(b0)
-                    i += 1
-                } else if b0 < 0xE0, i + 1 < n {
-                    buffer[o] = UInt16(((b0 & 0x1F) << 6) | (UInt32(bytes[i + 1]) & 0x3F))
-                    i += 2
-                } else if b0 < 0xF0, i + 2 < n {
-                    buffer[o] = UInt16(
-                        ((b0 & 0x0F) << 12) | ((UInt32(bytes[i + 1]) & 0x3F) << 6) | (UInt32(bytes[i + 2]) & 0x3F))
-                    i += 3
-                } else if i + 3 < n {
-                    let value =
-                        ((b0 & 0x07) << 18) | ((UInt32(bytes[i + 1]) & 0x3F) << 12)
-                        | ((UInt32(bytes[i + 2]) & 0x3F) << 6) | (UInt32(bytes[i + 3]) & 0x3F)
-                    let offset = value - 0x10000
-                    buffer[o] = UInt16(0xD800 + (offset >> 10))
-                    o += 1
-                    buffer[o] = UInt16(0xDC00 + (offset & 0x3FF))
-                    i += 4
-                } else {
-                    // Not reachable for a valid `String`; keep the length honest anyway.
-                    buffer[o] = 0xFFFD
-                    i += 1
-                }
-                o += 1
-            }
-            count = o
+    return text.withUTF8 { (bytes: UnsafeBufferPointer<UInt8>) -> [UInt16] in
+        // A scalar takes at least as many UTF-8 bytes as UTF-16 units, so the byte count is enough room.
+        [UInt16](unsafeUninitializedCapacity: bytes.count) { buffer, count in
+            count = transcode(bytes, into: &buffer)
         }
     }
+}
+
+/// Writes the UTF-16 code units of the UTF-8 `bytes` into `buffer` and returns how many there are. The steps are
+/// spelled out one operation at a time: one long expression of shifts and masks is slow to type-check.
+private func transcode(
+    _ bytes: UnsafeBufferPointer<UInt8>, into buffer: inout UnsafeMutableBufferPointer<UInt16>
+) -> Int {
+    let n = bytes.count
+    var i = 0
+    var o = 0
+    while i < n {
+        let b0 = UInt32(bytes[i])
+        if b0 < 0x80 {
+            buffer[o] = UInt16(b0)
+            i += 1
+        } else if b0 < 0xE0, i + 1 < n {
+            let high: UInt32 = (b0 & 0x1F) << 6
+            let low: UInt32 = UInt32(bytes[i + 1]) & 0x3F
+            buffer[o] = UInt16(high | low)
+            i += 2
+        } else if b0 < 0xF0, i + 2 < n {
+            let high: UInt32 = (b0 & 0x0F) << 12
+            let middle: UInt32 = (UInt32(bytes[i + 1]) & 0x3F) << 6
+            let low: UInt32 = UInt32(bytes[i + 2]) & 0x3F
+            buffer[o] = UInt16(high | middle | low)
+            i += 3
+        } else if i + 3 < n {
+            let first: UInt32 = (b0 & 0x07) << 18
+            let second: UInt32 = (UInt32(bytes[i + 1]) & 0x3F) << 12
+            let third: UInt32 = (UInt32(bytes[i + 2]) & 0x3F) << 6
+            let fourth: UInt32 = UInt32(bytes[i + 3]) & 0x3F
+            let offset: UInt32 = (first | second | third | fourth) - 0x10000
+            buffer[o] = UInt16(0xD800 + (offset >> 10))
+            o += 1
+            buffer[o] = UInt16(0xDC00 + (offset & 0x3FF))
+            i += 4
+        } else {
+            // Not reachable for a valid `String`; keep the length honest anyway.
+            buffer[o] = 0xFFFD
+            i += 1
+        }
+        o += 1
+    }
+    return o
 }
 
 // swiftlint:enable identifier_name
