@@ -227,7 +227,7 @@ extension VaultSession {
         // The aliases are read after the index announced a change; that read may itself be replaced meanwhile.
         while let task = enrichmentJob.linkAliases {
             await task.value
-            if task == enrichmentJob.linkAliases { break }
+            if enrichmentJob.linkAliases == task { enrichmentJob.linkAliases = nil }
         }
     }
 
@@ -465,5 +465,7 @@ final class EnrichmentJob {
     /// Further state of reads from the index that `VaultSession.swift` has no room for: the last read of the aliases
     /// and tags after a change of the index (`indexDidChange()`), and the number of the last task-count refresh.
     @ObservationIgnored var linkAliases: Task<Void, Never>?
+    @ObservationIgnored var linkAliasesAgain = false
     @ObservationIgnored var taskCountsGeneration = 0
+    @ObservationIgnored var taskCountsApplied = 0
 }
