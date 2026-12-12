@@ -173,9 +173,17 @@ struct LimitsConfigurationTests {
                 max_pending_proposals = 5
                 max_pending_proposal_bytes = 100000
                 writes_per_minute = 10
+                notify_connections_per_token = 3
                 """)
         #expect(configuration.limits.historyMaxBytes == 2_000_000 && configuration.limits.maxPendingProposals == 5)
         #expect(configuration.limits.maxPendingProposalBytes == 100_000 && configuration.limits.writesPerMinute == 10)
+        #expect(configuration.limits.notifyConnectionsPerToken == 3)
+        let defaults = try ServerConfiguration.parse(fileText: "[vault]\npath = \"/v\"\n")
+        #expect(defaults.limits.notifyConnectionsPerToken == 8)
+        #expect(throws: ConfigurationError.self) {
+            _ = try ServerConfiguration.parse(
+                fileText: "[vault]\npath = \"/v\"\n[limits]\nnotify_connections_per_token = 0\n")
+        }
         let environment = try ServerConfiguration.parse(
             fileText: "[vault]\npath = \"/v\"\n", environment: ["NOTE62D_WRITES_PER_MINUTE": "0"])
         #expect(environment.limits.writesPerMinute == 0)

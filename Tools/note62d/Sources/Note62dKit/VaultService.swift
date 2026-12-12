@@ -111,21 +111,25 @@ final class VaultService: Sendable {
         if server.davEnabled {
             // Temporary files a crash left behind; nothing is being written yet.
             store.removeOrphanedTemporaryFiles()
-        }
-        if server.davEnabled {
-            let monitor = IgnoredPathsMonitor(vault: vault, store: store, changes: changes)
-            var endpoint = DAVEndpoint(
-                store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
-                features: ["changes", "notify"])
-            endpoint.beforeChanges = { await monitor.refresh() }
-            let notify = NotifyEndpoint(changes: changes)
-            endpoint.notify = notify
-            dav = endpoint
-            self.notify = notify
+            (dav, notify) = Self.webDAV(vault: vault, store: store, changes: changes, server: server)
         } else {
             dav = nil
             notify = nil
         }
+    }
+
+    /// The WebDAV endpoint with the notifications of the vault.
+    private static func webDAV(
+        vault: Vault, store: DAVStore, changes: ChangeLog, server: ServerConfiguration
+    ) -> (DAVEndpoint, NotifyEndpoint) {
+        let monitor = IgnoredPathsMonitor(vault: vault, store: store, changes: changes)
+        var endpoint = DAVEndpoint(
+            store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
+            features: ["changes", "notify"])
+        endpoint.beforeChanges = { await monitor.refresh() }
+        let notify = NotifyEndpoint(changes: changes, limit: server.limits.notifyConnectionsPerToken)
+        endpoint.notify = notify
+        return (endpoint, notify)
     }
 
     typealias MovedHook = @Sendable (LinkChangeReceipt, String, String) async -> Void

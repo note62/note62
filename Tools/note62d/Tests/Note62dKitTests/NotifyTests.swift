@@ -11,9 +11,9 @@ import VaultKit
 
 private let agentSecret = "agent-secret-0123456789abcdefg"
 
-private func endpoint(_ port: Int, token: String? = writeSecret, path: String = "/dav/.note62d/notify")
-    -> NotificationEndpoint
-{
+private func endpoint(
+    _ port: Int, token: String? = writeSecret, path: String = "/dav/.note62d/notify"
+) -> NotificationEndpoint {
     var headers: [String: String] = [:]
     if let token { headers["Authorization"] = "Bearer \(token)" }
     return NotificationEndpoint(url: URL(string: "ws://localhost:\(port)\(path)")!, headers: headers)
@@ -33,9 +33,9 @@ private func object(_ text: String) throws -> [String: String] {
 }
 
 @discardableResult
-private func put(_ client: any TestClientProtocol, _ path: String, _ text: String, token: String = writeSecret)
-    async throws -> HTTPResponse.Status
-{
+private func put(
+    _ client: any TestClientProtocol, _ path: String, _ text: String, token: String = writeSecret
+) async throws -> HTTPResponse.Status {
     let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
     return try await client.execute(
         uri: "/dav/" + encoded, method: .put, headers: bearer(token), body: ByteBuffer(string: text)
@@ -84,7 +84,7 @@ struct NotifyTests {
 
     @Test func theTokenOfTheSyncClientIsEnoughAndAReadTokenToo() async throws {
         let env = try await Env()
-        try await live(env) { client, port in
+        try await live(env) { _, port in
             let connector = TestChangeConnector()
             for secret in [writeSecret, readSecret] {
                 let socket = try await open(connector, endpoint(port, token: secret))
@@ -118,6 +118,41 @@ struct NotifyTests {
                 uri: "/dav/.note62d/notify", method: .get, headers: bearer(writeSecret)
             ) { $0.status }
             #expect(plain.code == 426)
+        }
+    }
+
+    @Test func theLimitOfConnectionsComesFromTheConfiguration() async throws {
+        let env = try await Env { $0.limits.notifyConnectionsPerToken = 2 }
+        try await live(env) { _, port in
+            let connector = TestChangeConnector()
+            let first = try await open(connector, endpoint(port))
+            let second = try await open(connector, endpoint(port))
+            let refused = try await connector.connect(endpoint(port))
+            await #expect(throws: SyncAdapterError.self) { _ = try await refused.receive() }
+            refused.close()
+            first.close()
+            second.close()
+        }
+    }
+
+    @Test func aHandshakeFromAnotherOriginIsRefusedEvenWithTheRightLogin() async throws {
+        let env = try await Env()
+        try await live(env) { client, _ in
+            func handshake(origin: String?) async throws -> Int {
+                var headers = bearer(writeSecret)
+                headers[.connection] = "Upgrade"
+                headers[.upgrade] = "websocket"
+                headers[HTTPField.Name("Sec-WebSocket-Version")!] = "13"
+                headers[HTTPField.Name("Sec-WebSocket-Key")!] = "dGhlIHNhbXBsZSBub25jZQ=="
+                if let origin { headers[.origin] = origin }
+                return try await client.execute(uri: "/dav/.note62d/notify", method: .get, headers: headers) {
+                    $0.status.code
+                }
+            }
+            // A page of another site (the browser would add the Basic credentials it holds for this server).
+            let foreign = try await handshake(origin: "https://evil.example")
+            #expect(foreign != 101)
+            // A handshake without `Origin` (the app, a command line client) is let through: the URLSession test below.
         }
     }
 
@@ -210,6 +245,7 @@ struct NotifyTests {
                 VaultConfiguration(name: "two", path: two.path, indexDirectory: base.appendingPathComponent("i2").path),
             ])
         configuration.davEnabled = true
+        configuration.allowedOrigins = ["ws://localhost"]
         configuration.tokens = [
             AccessToken(name: "both", secret: writeSecret, permission: .write, vaults: ["one", "two"], scopes: [.dav]),
             AccessToken(name: "one", secret: readSecret, permission: .write, vaults: ["one"], scopes: [.dav]),

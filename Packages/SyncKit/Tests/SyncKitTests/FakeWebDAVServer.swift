@@ -140,6 +140,23 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         return response
     }
 
+    /// The spelling the server has for `key` (a case-insensitive file system answers for any case).
+    private func resolved(_ key: String) -> String {
+        guard quirks.foldsCase, files[key] == nil, !folders.contains(key) else { return key }
+        let known = Array(files.keys) + Array(folders)
+        return known.first { $0.lowercased() == key.lowercased() } ?? key
+    }
+
+    private func options() -> WebDAVResponse {
+        var headers = ["dav": "1, 2"]
+        if quirks.changesFeed {
+            headers["x-note62-server"] = "note62d/test"
+            headers["x-note62-features"] = "changes, notify"
+        }
+        for (name, value) in quirks.extraOptionsHeaders { headers[name.lowercased()] = value }
+        return WebDAVResponse(status: 200, headers: headers)
+    }
+
     private func handle(_ request: WebDAVRequest) -> WebDAVResponse {
         lock.lock()
         defer { lock.unlock() }
@@ -148,21 +165,9 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
             return WebDAVResponse(status: 401)
         }
         guard let path = relative(request.url) else { return WebDAVResponse(status: 404) }
-        var key = path.hasSuffix("/") ? String(path.dropLast()) : path
-        if quirks.foldsCase, files[key] == nil, !folders.contains(key),
-            let own = (Array(files.keys) + Array(folders)).first(where: { $0.lowercased() == key.lowercased() })
-        {
-            key = own
-        }
+        let key = resolved(path.hasSuffix("/") ? String(path.dropLast()) : path)
         switch request.method {
-        case "OPTIONS":
-            var headers = ["dav": "1, 2"]
-            if quirks.changesFeed {
-                headers["x-note62-server"] = "note62d/test"
-                headers["x-note62-features"] = "changes, notify"
-            }
-            for (name, value) in quirks.extraOptionsHeaders { headers[name.lowercased()] = value }
-            return WebDAVResponse(status: 200, headers: headers)
+        case "OPTIONS": return options()
         case "PROPFIND": return propfind(key, request)
         case "GET" where quirks.changesFeed && key == ".note62d/changes": return changes(request)
         case "GET":
@@ -301,9 +306,8 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         }.first
         var reset = true
         var paths: [String] = []
-        if let since, let colon = since.firstIndex(of: ":"), since[..<colon] == epoch,
-            let number = Int(since[since.index(after: colon)...]), number <= changeLog.count
-        {
+        let parts = since?.split(separator: ":", maxSplits: 1).map(String.init) ?? []
+        if parts.count == 2, parts[0] == epoch, let number = Int(parts[1]), number <= changeLog.count {
             reset = false
             paths = Array(changeLog[number...])
         }

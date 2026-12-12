@@ -10,8 +10,10 @@ extension NoteServer {
     /// left) is answered with a redirect to itself by the WebSocket library and the connection fails; the same
     /// request without the upgrade gets the usual answer of the router (401, 404, 429).
     ///
-    /// There is no check of the `Origin` header (the one of MCP guards against a browser reaching a server on the
-    /// user's machine): the login is the `Authorization` header, which the WebSocket API of a browser cannot send.
+    /// A handshake with an `Origin` header (a browser) is only accepted from the host it was sent to or from a
+    /// configured origin (`allowed_origins`), as for MCP. The login is a header the WebSocket API of a browser cannot
+    /// send, but a browser that holds the Basic credentials of the server (the user typed them for WebDAV) adds them
+    /// to a handshake started by any page, so the origin is checked as well. The app sends none.
     func webSocketRouter() -> Router<NotifyContext> {
         let router = Router(context: NotifyContext.self)
         router.ws("/**") { [self] request, context in
@@ -30,6 +32,8 @@ extension NoteServer {
     private func allowNotifications(_ request: Request, _ context: NotifyContext) async -> RouterShouldUpgrade {
         let route = route(path: request.uri.path, prefix: publicPrefix(of: request))
         guard !route.malformed, route.rest == ["dav", DAVStore.reservedName, "notify"],
+            originAllowed(
+                origin: request.headers[.origin], host: request.head.authority, allowed: configuration.allowedOrigins),
             let (service, token) = authenticated(request, route, basic: true), let notify = service.notify,
             let reservation = await notify.limiter.reserve(token.name)
         else { return .dontUpgrade }

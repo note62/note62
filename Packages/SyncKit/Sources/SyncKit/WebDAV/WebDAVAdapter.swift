@@ -256,25 +256,11 @@ public actor WebDAVAdapter: SyncAdapter {
                 issues.append("name not in NFC on the server: \(raw)")
                 continue
             }
-            switch try await describe(path, collection: false) {
-            case .mismatch:
-                return nil
-            case .found(let resource):
-                if resource.isCollection {
-                    folders.append(path)
-                } else {
-                    entries[path] = info(for: resource, path: path)
-                }
-                continue
-            case .absent:
-                break
-            }
-            // Gone as a file. Apache answers a folder asked for without "/" with a redirect, which is "not found"
-            // above: ask for it as a folder before it is taken for deleted.
-            switch try await describe(path, collection: true) {
-            case .mismatch: return nil
-            case .found(let resource) where resource.isCollection: folders.append(path)
-            case .found, .absent: deleted.append(path)
+            switch try await classify(path) {
+            case .none: return nil
+            case .some(.folder): folders.append(path)
+            case .some(.file(let info)): entries[path] = info
+            case .some(.gone): deleted.append(path)
             }
         }
         var complete: [String] = []
@@ -290,6 +276,28 @@ public actor WebDAVAdapter: SyncAdapter {
         return RemoteListing(
             entries: entries.values.sorted { $0.path < $1.path }, deleted: deleted, token: answer.cursor,
             isComplete: false, completeFolders: complete)
+    }
+
+    private enum PathState {
+        case file(RemoteFileInfo)
+        case folder
+        case gone
+    }
+
+    /// What the server has at `path` now. `nil` when its answer cannot be trusted (it is about another address).
+    private func classify(_ path: String) async throws -> PathState? {
+        switch try await describe(path, collection: false) {
+        case .mismatch: return nil
+        case .found(let resource): return resource.isCollection ? .folder : .file(info(for: resource, path: path))
+        case .absent: break
+        }
+        // Gone as a file. Apache answers a folder asked for without "/" with a redirect, which is "not found"
+        // above: ask for it as a folder before it is taken for deleted.
+        switch try await describe(path, collection: true) {
+        case .mismatch: return nil
+        case .found(let resource) where resource.isCollection: return .folder
+        case .found, .absent: return .gone
+        }
     }
 
     private enum Description {

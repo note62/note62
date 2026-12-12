@@ -14,8 +14,9 @@ import MCPKit
 /// The number of connections of one token is limited, so a client that opens connections without end cannot take
 /// the server's descriptors.
 struct NotifyEndpoint: Sendable {
-    /// The most connections one token may have open in one vault.
-    static let connectionsPerToken = 8
+    /// The most connections one token may have open in one vault, unless `[limits] notify_connections_per_token` says
+    /// otherwise.
+    static let connectionsPerToken = WriteLimits().notifyConnectionsPerToken
     /// A connection that was allowed but never began (the client went away during the handshake) gives its place back
     /// after this long.
     static let reservationLifetime: TimeInterval = 30
@@ -32,7 +33,7 @@ struct NotifyEndpoint: Sendable {
 
     static func message(_ event: String, cursor: String) -> String {
         let json = JSONValue.object(["event": .string(event), "cursor": .string(cursor)])
-        return String(decoding: json.serialized(), as: UTF8.self)
+        return String(bytes: json.serialized(), encoding: .utf8) ?? "{}"
     }
 
     /// The answer to a plain HTTP request of the address: 429 when the token has no place left, otherwise "this is a

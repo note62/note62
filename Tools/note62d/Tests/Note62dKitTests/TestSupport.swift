@@ -22,6 +22,8 @@ final class Env: @unchecked Sendable {
         configuration.indexDirectory = index.path
         configuration.excludedFolders = ["Private"]
         configuration.davEnabled = true
+        // The WebSocket client of the tests always sends `Origin: ws://localhost` (without the port).
+        configuration.allowedOrigins = ["ws://localhost"]
         configuration.timeZone = TimeZone(identifier: "Europe/Prague") ?? .gmt
         configuration.tokens = [
             AccessToken(name: "reader", secret: readSecret, permission: .read, scopes: [.mcp, .dav]),

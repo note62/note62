@@ -121,7 +121,8 @@ extension WebDAVAdapter {
         let file = folder + "/probe.txt"
         try await session.ensureFolder(folder)
         do {
-            try await measure(session: session, folder: folder, file: file, sleep: sleep, now: now, into: &profile)
+            let clock = ProbeClock(sleep: sleep, now: now)
+            try await measure(session: session, folder: folder, file: file, clock: clock, into: &profile)
         } catch {
             _ = try? await session.send("DELETE", folder, collection: true)
             throw error
@@ -131,8 +132,7 @@ extension WebDAVAdapter {
     }
 
     private static func measure(
-        session: WebDAVSession, folder: String, file: String, sleep: @Sendable (TimeInterval) async -> Void,
-        now: @Sendable () -> Date, into profile: inout WebDAVServerProfile
+        session: WebDAVSession, folder: String, file: String, clock: ProbeClock, into profile: inout WebDAVServerProfile
     ) async throws {
         func put(_ text: String, _ headers: [String: String] = [:]) async throws -> WebDAVResponse {
             try await session.send("PUT", file, headers: headers, body: Data(text.utf8))
@@ -173,14 +173,14 @@ extension WebDAVAdapter {
         let again = try await folderTags()
         let stable = settled.top != nil && settled.sub != nil && again == settled
 
-        await sleep(1.1)
+        await clock.sleep(1.1)
         guard succeeded(try await put("h")) else { throw SyncAdapterError.server("probe: later PUT failed") }
         let second = try await etag(file, collection: false)
         profile.usableETags = first != nil && second != nil && first != second
         let folderAfter = try await etag(folder, collection: true)
         profile.folderETags = folderBefore != nil && folderAfter != nil && folderBefore != folderAfter
         if stable {
-            profile.folderETagsDeep = try await foldersFollowChanges(folderTags, now: now) { change in
+            profile.folderETagsDeep = try await foldersFollowChanges(folderTags, now: clock.now) { change in
                 switch change {
                 case .rewrite: return try await putDeep("22")
                 case .create:
@@ -200,6 +200,12 @@ extension WebDAVAdapter {
         let infinity = try await session.send(
             "PROPFIND", folder, collection: true, headers: ["Depth": "infinity"], body: WebDAVSession.propfindBody)
         profile.depthInfinity = infinity.status == 207
+    }
+
+    /// The pauses and the time of a probe (tests do not wait and move the clock themselves).
+    private struct ProbeClock {
+        let sleep: @Sendable (TimeInterval) async -> Void
+        let now: @Sendable () -> Date
     }
 
     private enum DeepChange: CaseIterable { case rewrite, create, delete }
