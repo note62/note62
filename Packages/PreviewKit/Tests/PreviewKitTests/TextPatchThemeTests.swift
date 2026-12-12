@@ -4,7 +4,7 @@ import Testing
 
 @testable import PreviewKit
 
-@Suite struct TextPatchTests {
+@Suite(.timeLimit(.minutes(3))) struct TextPatchTests {
     private func apply(_ patch: TextPatch, to old: String) -> String {
         let units = Array(old.utf16)
         let result = Array(units[..<patch.from]) + Array(patch.insert.utf16) + Array(units[patch.to...])
@@ -73,7 +73,7 @@ import Testing
     }
 }
 
-@Suite struct PreviewThemeTests {
+@Suite(.timeLimit(.minutes(3))) struct PreviewThemeTests {
     @Test func acceptsPlainVariables() {
         let theme = PreviewTheme(
             css:
@@ -128,7 +128,7 @@ import Testing
 
 /// The bundled page is the one built from the sources in Web/: every file matches the manifest, and no file
 /// is missing or added by hand. (`npm run bundle:check` in Web/ compares the manifest with the sources.)
-@Suite struct BundleTests {
+@Suite(.timeLimit(.minutes(3))) struct BundleTests {
     @Test func bundleMatchesItsManifest() throws {
         let root = try #require(Bundle.module.resourceURL?.appendingPathComponent("web"))
         let manifestURL = root.appendingPathComponent("bundle-manifest.json")

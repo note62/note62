@@ -133,11 +133,17 @@ jobs:
         run: swift-format lint --strict -r Apps Packages Tools
 
       # All affected packages one after another in one shared build folder (.build/spm), dependencies first,
-      # SharedUI (timing-sensitive tests) last and alone.
+      # SharedUI (timing-sensitive tests) last and alone. The hosted runner is slow and has few cores: the suites of
+      # PreviewKit (WebKit) and SharedUI (main actor, file watching) run their tests one at a time, because in
+      # parallel they only fail on the time the other tests take. A package that is stuck is stopped after
+      # PACKAGE_TIMEOUT seconds and reported by name; the step limit is a second net, well under the job limit.
       - name: Package tests
         if: needs.changes.outputs.macos_packages != ''
+        timeout-minutes: 35
         env:
           TEST_PACKAGES: ${{ needs.changes.outputs.macos_packages }}
+          NO_PARALLEL: PreviewKit SharedUI
+          PACKAGE_TIMEOUT: "900"
         run: make test TEST_PACKAGES="$TEST_PACKAGES"
 
       - name: Generate project
