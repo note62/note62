@@ -3,8 +3,8 @@ import SharedUI
 import SwiftUI
 
 /// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, Overdue, In
-/// Progress, Upcoming, No Date and Done. A click shows the view in the middle column. The "Tasks" section of the
-/// ribbon.
+/// Progress, Upcoming, No Date and Done, and under them the board and the calendar of tasks. A click shows the view
+/// in the middle column. The "Tasks" section of the ribbon.
 struct TaskViewsSection: View {
     let session: VaultSession
     @Environment(\.chrome) private var chrome
@@ -15,12 +15,15 @@ struct TaskViewsSection: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
-                row("Today", .today, count: counts.today, marker: .filled(chrome.accent))
-                row("Overdue", .overdue, count: counts.overdue, marker: .filled(chrome.danger), alert: true)
-                row("In Progress", .inProgress, count: counts.inProgress, marker: .half(chrome.accent))
-                row("Upcoming", .upcoming, count: counts.upcoming, marker: .ring(chrome.faint))
-                row("No Date", .noDate, count: nil, marker: .ring(chrome.muted))
-                row("Done", .done, count: nil, marker: .filled(chrome.faint))
+                row("Today", .today, count: counts.today, tint: chrome.accent)
+                row("Overdue", .overdue, count: counts.overdue, tint: chrome.danger, alert: true)
+                row("In Progress", .inProgress, count: counts.inProgress, tint: chrome.accent)
+                row("Upcoming", .upcoming, count: counts.upcoming, tint: chrome.muted)
+                row("No Date", .noDate, count: nil, tint: chrome.muted)
+                row("Done", .done, count: nil, tint: chrome.muted)
+                chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
+                fixedRow("Kanban", .taskBoard, symbol: "rectangle.split.3x1")
+                fixedRow("Calendar", .calendar, symbol: "calendar")
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 8)
@@ -28,10 +31,22 @@ struct TaskViewsSection: View {
     }
 
     private func row(
-        _ title: LocalizedStringKey, _ kind: TaskViewKind, count: Int?, marker: Marker, alert: Bool = false
+        _ title: LocalizedStringKey, _ kind: TaskViewKind, count: Int?, tint: Color, alert: Bool = false
     ) -> some View {
-        TaskViewListRow(title: Text(title), count: count, marker: marker, alert: alert, isSelected: shown == kind) {
+        TaskViewListRow(
+            title: Text(title), count: count, symbol: TaskViewTitle.symbol(kind), tint: tint, alert: alert,
+            isSelected: shown == kind
+        ) {
             session.showTaskView(kind)
+        }
+    }
+
+    private func fixedRow(_ title: LocalizedStringKey, _ kind: NewViewKind, symbol: String) -> some View {
+        TaskViewListRow(
+            title: Text(title), count: nil, symbol: symbol, tint: chrome.muted, alert: false,
+            isSelected: shown == nil && session.isFixedViewActive(kind)
+        ) {
+            session.openFixedView(kind)
         }
     }
 }
@@ -52,7 +67,8 @@ struct TagsSection: View {
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(session.taskTags) { tag in
                         TaskViewListRow(
-                            title: Text(verbatim: "#\(tag.name)"), count: tag.count, marker: nil, alert: false,
+                            title: Text(verbatim: "#\(tag.name)"), count: tag.count, symbol: nil, tint: chrome.muted,
+                            alert: false,
                             isSelected: session.taskView?.kind == .tag(tag.name)
                         ) { session.showTaskView(.tag(tag.name)) }
                     }
@@ -83,11 +99,12 @@ struct SidebarEmptyText: View {
     }
 }
 
-/// A row of the views: the marker, the name and the number; selected, it is the soft accent tile of the tree.
+/// A row of the views: the icon, the name and the number; selected, it is the soft accent tile of the tree.
 private struct TaskViewListRow: View {
     let title: Text
     let count: Int?
-    let marker: Marker?
+    let symbol: String?
+    let tint: Color
     let alert: Bool
     let isSelected: Bool
     let choose: () -> Void
@@ -96,7 +113,13 @@ private struct TaskViewListRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if let marker { marker.frame(width: 15) }
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(isSelected ? chrome.accentText : tint)
+                    .frame(width: 16)
+                    .accessibilityHidden(true)
+            }
             title.frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
             if let count {
                 Text(verbatim: String(count))
@@ -119,31 +142,6 @@ private struct TaskViewListRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, choose)
-    }
-}
-
-/// The 8 pt marker in front of a view: a filled, a half filled or an empty circle.
-private enum Marker: View {
-    case filled(Color)
-    case half(Color)
-    case ring(Color)
-
-    var body: some View {
-        switch self {
-        case .filled(let color):
-            Circle().fill(color).frame(width: 7, height: 7)
-        case .half(let color):
-            Circle()
-                .fill(
-                    LinearGradient(
-                        stops: [.init(color: color, location: 0.5), .init(color: .clear, location: 0.5)],
-                        startPoint: .leading, endPoint: .trailing)
-                )
-                .overlay(Circle().strokeBorder(color, lineWidth: 1.5))
-                .frame(width: 7, height: 7)
-        case .ring(let color):
-            Circle().strokeBorder(color, lineWidth: 1.5).frame(width: 7, height: 7)
-        }
     }
 }
 

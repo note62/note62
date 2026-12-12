@@ -183,6 +183,14 @@ struct RootView: View {
         } else if let kind = UserDefaults.standard.string(forKey: "N62OpenView").flatMap(NewViewKind.init) {
             model.session?.openNewView(kind)
         }
+        // `-N62DebugSwitchNote <path>` opens that note 5 s after the start (a switch from the open note, to look at
+        // the preview while it changes; with `-N62Screenshot` it is drawn between the two screenshots).
+        if let path = UserDefaults.standard.string(forKey: "N62DebugSwitchNote") {
+            Task {
+                try? await Task.sleep(for: .seconds(5.5))
+                model.session?.open(path, line: nil)
+            }
+        }
         // `-N62TaskView today|overdue|upcoming|in-progress|no-date|done|tag:<name>` shows a view of tasks.
         if let name = UserDefaults.standard.string(forKey: "N62TaskView") {
             let kinds: [String: TaskViewKind] = [

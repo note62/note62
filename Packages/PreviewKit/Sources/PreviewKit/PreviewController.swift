@@ -170,6 +170,10 @@ public final class PreviewController {
     /// appears empty or at the wrong place.
     private var isRevealed = false
     private var callCounter = 0
+    #if DEBUG
+    /// When the note changed, for `-N62DebugPreviewTiming`: the time until the new note is drawn is printed.
+    private var noteChangeStarted: Date?
+    #endif
     private var resultWaiters: [Int: JSContinuation] = [:]
 
     /// - Parameters:
@@ -227,8 +231,14 @@ public final class PreviewController {
 
     // MARK: rendering
 
-    /// Shows this text after `updateDelay` without further calls (the editor calls this on every change).
+    /// Shows this text. Typing in the same note is shown after `updateDelay` without further calls (the editor calls
+    /// this on every change); another note is drawn at once, and until then the page is hidden, so that it never
+    /// shows the old note next to the new one.
     public func setDocument(text: String, notePath: String) {
+        let changedNote = notePath != documentNote
+        #if DEBUG
+        if changedNote { noteChangeStarted = Date() }
+        #endif
         documentRevision += 1
         documentNote = notePath
         lastText = text
@@ -236,6 +246,11 @@ public final class PreviewController {
         pendingNote = notePath
         pendingRevision = documentRevision
         debounce?.cancel()
+        if changedNote {
+            if page != nil { hide() }
+            flush()
+            return
+        }
         debounce = Task { [weak self] in
             try? await Task.sleep(for: Self.updateDelay)
             guard !Task.isCancelled else { return }
@@ -262,6 +277,7 @@ public final class PreviewController {
                 _ = try await self.perform(text: text, notePath: note, revision: revision)
             } catch {
                 self.log.error("preview update failed: \(String(describing: error), privacy: .public)")
+                self.reveal()
             }
             self.isUpdating = false
             if self.pendingText != nil { self.flush() }  // typed more while rendering
@@ -335,7 +351,10 @@ public final class PreviewController {
         let value = try await callJS("return await window.note62.update(payload)", arguments: ["payload": payload])
         let result = value as? [String: Any] ?? [:]
         page = (update.units, update.revision)
-        reveal()
+        reportNoteChangeTiming(update.notePath)
+        // a render of another note (the note changed while it was drawn) must not show the page: the newer one
+        // follows; a newer render of the same note (the environment changed) only refines this one
+        if update.notePath == documentNote { reveal() }
         sentEnvironmentVersion = version
         if let line = restoreLine {
             restoreLine = nil
@@ -367,10 +386,23 @@ public final class PreviewController {
         if page != nil { scroll(toLine: line) }
     }
 
-    private func reveal() {
-        guard !isRevealed else { return }
-        isRevealed = true
-        setWebViewVisible(true)
+    private func hide() { setRevealed(false) }
+    private func reveal() { setRevealed(true) }
+
+    private func setRevealed(_ revealed: Bool) {
+        guard isRevealed != revealed else { return }
+        isRevealed = revealed
+        setWebViewVisible(revealed)
+    }
+
+    /// Debug builds: prints the time from a change of note to its drawing (stderr, for measuring).
+    private func reportNoteChangeTiming(_ note: String) {
+        #if DEBUG
+        guard let started = noteChangeStarted, note == documentNote else { return }
+        noteChangeStarted = nil
+        let ms = Int(Date().timeIntervalSince(started) * 1000)
+        FileHandle.standardError.write(Data("N62PreviewTiming note change -> drawn: \(ms) ms (\(note))\n".utf8))
+        #endif
     }
 
     private func setWebViewVisible(_ visible: Bool) {
@@ -543,42 +575,5 @@ public final class PreviewController {
         for (_, waiter) in resultWaiters { waiter.resume(throwing: URLError(.networkConnectionLost)) }
         resultWaiters = [:]
         load()
-    }
-
-    // MARK: navigation policy
-
-    /// The page never navigates away: links are handled through messages. Allowed are the initial load of the
-    /// app page, jumps to a fragment inside it (headings, table of contents, footnotes) and navigation inside
-    /// sub-frames (PDF viewer).
-    nonisolated static func allowsNavigation(to url: URL?, current: URL?, isMainFrame: Bool) -> Bool {
-        if !isMainFrame { return true }
-        guard let url else { return false }
-        func bare(_ url: URL) -> String {
-            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            components?.fragment = nil
-            return components?.string ?? url.absoluteString
-        }
-        guard bare(url) == PreviewSchemeHandler.pageURL else { return false }
-        // first load (no current page yet) or a fragment of the current page; a reload of the same page is fine too
-        guard let current else { return true }
-        return bare(current) == bare(url)
-    }
-
-    /// The minute of `now` as `HH:mm` in the given time zone.
-    public nonisolated static func timeString(now: Date = Date(), timeZone: TimeZone = .current) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let parts = calendar.dateComponents([.hour, .minute], from: now)
-        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
-    }
-
-    /// Today as `yyyy-MM-dd` in the local calendar.
-    /// Always the Gregorian calendar (task dates are ISO dates, whatever calendar the user's region uses), in the
-    /// given time zone.
-    public nonisolated static func todayString(now: Date = Date(), timeZone: TimeZone = .current) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let parts = calendar.dateComponents([.year, .month, .day], from: now)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
     }
 }

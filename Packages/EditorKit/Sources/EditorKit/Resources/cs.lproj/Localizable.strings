@@ -18,3 +18,5 @@
 "date.insert" = "Vložit";
 "date.previousMonth" = "Předchozí měsíc";
 "date.nextMonth" = "Další měsíc";
+"date.set" = "Nastavit";
+"date.remove" = "Odebrat datum";

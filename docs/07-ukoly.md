@@ -153,6 +153,8 @@ include: done
 
 ## Výběr data a času v editoru
 
+**Jedna sdílená komponenta (Mac):** `DatePickerPanel` z `EditorKit` je výběr data jak v editoru (po `@` a po kliku na datum, volba „Vložit“), tak v popoveru chipu termínu úkolu v pohledech (`DuePopover`, tlačítka „Odebrat datum“, „Zrušit“, „Nastavit“). Panel je tak široký jako kalendář (248 pt), rychlé volby jsou v mřížce 2×2, kalendář má víkendy stejné jako ostatní dny (tlumené jsou jen dny jiných měsíců), dnešek je barevné číslo bez rámečku, vybraný den plný zaoblený čtverec v akcentu, dole formulář se sloupcem popisků (Čas, Opakování) a prvky stejné výšky v jednom stylu (`AppButtonStyle` z `ThemeKit`, stejný jako filtry pohledů úkolů). Pozadí je plné v barvě chrome, bez průsvitných materiálů.
+
 - Po napsání `@` se otevře popover (Mac vlastní mřížka měsíce přes celou šířku + pole času, iOS `UIDatePicker` inline v listu nad klávesnicí).
 - Rychlé volby: **Dnes**, **Zítra**, **Za týden**, **Příští pondělí** (kompaktní řada nad kalendářem); **Bez času** je odkaz u pole času, dole **Zrušit** a **Vložit**.
 - Psaní pokračuje i bez popoveru: `@zítra`, `@po` se po potvrzení převede na datum (návrh, česky i anglicky).

@@ -134,6 +134,12 @@ extension VaultSession {
         if case .draft(let id)? = activeTab?.view { fixedViewDrafts[id] = kind }
     }
 
+    /// Whether the active tab shows the board or the calendar of tasks opened by `openFixedView(_:)`.
+    public func isFixedViewActive(_ kind: NewViewKind) -> Bool {
+        if case .draft(let id)? = activeTab?.view { return fixedViewDrafts[id] == kind }
+        return false
+    }
+
     /// Shows a new view made from `kind`.
     public func openNewView(_ kind: NewViewKind) {
         openNewView(definition: kind.template)

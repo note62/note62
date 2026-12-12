@@ -33,6 +33,16 @@ struct TaskRowView: View {
         .padding(.horizontal, -8)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        #if DEBUG
+        // `-N62DebugDuePopover YES` opens the date popover of the first task of the view (screenshots).
+        .task {
+            let first = model.sections.first?.rows.first?.id == row.id
+            if UserDefaults.standard.bool(forKey: "N62DebugDuePopover") && first {
+                try? await Task.sleep(for: .seconds(2))
+                datePopover = true
+            }
+        }
+        #endif
         .contextMenu { menu }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: task.text))
