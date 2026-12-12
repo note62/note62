@@ -11,36 +11,37 @@ final class VaultService: Sendable {
     let vault: Vault
     let index: VaultIndex
     let state: ServerState
-    let authenticator: TokenAuthenticator
+    /// The tokens that may use MCP / WebDAV of this vault (a token opens the vaults and scopes it names, no others).
+    let mcpAuthenticator: TokenAuthenticator
+    let davAuthenticator: TokenAuthenticator
+    let store: DAVStore
     let mcp: MCPEndpoint
     let calendar: CalendarEndpoint
     let dav: DAVEndpoint?
     let changes: ChangeLog
     private let log: @Sendable (String) -> Void
 
+    /// - Parameters:
+    ///   - vault: the opened vault (``NoteServer`` opens all of them first, to check them against each other).
+    ///   - indexDirectory: where its index lives; no other vault may use the same one.
     init(
-        configuration vaultConfiguration: VaultConfiguration, server: ServerConfiguration, extraTools: [MCPTool],
-        log: @escaping @Sendable (String) -> Void
+        configuration vaultConfiguration: VaultConfiguration, vault: Vault, indexDirectory: URL,
+        server: ServerConfiguration, extraTools: [MCPTool], log: @escaping @Sendable (String) -> Void
     ) throws {
         name = vaultConfiguration.name
         let prefix = server.vaults.count > 1 ? "[\(vaultConfiguration.name)] " : ""
         let log: @Sendable (String) -> Void = { log(prefix + $0) }
         self.log = log
         let root = URL(fileURLWithPath: vaultConfiguration.path, isDirectory: true)
-        let manifest = root.appendingPathComponent(".note62/vault.json").path
-        if !server.allowInit && !FileManager.default.fileExists(atPath: manifest) {
-            throw ConfigurationError(
-                "\(vaultConfiguration.path) is not a Note62 vault (no .note62/vault.json). "
-                    + "Open it in Note62 first or set allow_init.")
-        }
-        vault = try Vault.open(at: root)
-        index = try VaultIndex.open(
-            vault: vault,
-            directory: vaultConfiguration.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) })
+        self.vault = vault
+        index = try VaultIndex.open(vault: vault, directory: indexDirectory)
         state = ServerState()
         // Only the tokens of this vault: a secret of another vault is just a wrong secret here.
         let name = vaultConfiguration.name
-        authenticator = TokenAuthenticator(tokens: server.tokens.filter { $0.opens(name) })
+        mcpAuthenticator = TokenAuthenticator(
+            tokens: server.tokens.filter { $0.opens(name) && $0.scopes.contains(.mcp) })
+        davAuthenticator = TokenAuthenticator(
+            tokens: server.tokens.filter { $0.opens(name) && $0.scopes.contains(.dav) })
         var notes = NoteToolsConfiguration(
             vault: vault, index: index, excludedFolders: vaultConfiguration.excludedFolders)
         notes.timeZone = server.timeZone
@@ -59,11 +60,16 @@ final class VaultService: Sendable {
             timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
             access: NoteAccess(configuration: notes))
         changes = ChangeLog()
+        store = DAVStore(root: root, excludedFolders: vaultConfiguration.excludedFolders)
+        if server.davEnabled {
+            // Temporary files a crash left behind; nothing is being written yet.
+            store.removeOrphanedTemporaryFiles()
+        }
         dav =
             server.davEnabled
             ? DAVEndpoint(
-                store: DAVStore(root: root, excludedFolders: vaultConfiguration.excludedFolders), changes: changes,
-                maxRequestBytes: server.maxRequestBytes, version: NoteServer.version, features: ["changes"])
+                store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
+                features: ["changes"])
             : nil
     }
 
@@ -76,7 +82,7 @@ final class VaultService: Sendable {
         let log = log
         await withTaskCancellationHandler {
             do {
-                let stream = try watcher.startStream()
+                let stream = changeFeed(of: try watcher.startStream())
                 let report = try await indexer.sync()
                 log("index ready: \(report.added) added, \(report.updated) updated, \(report.removed) removed")
                 await state.markReady()
@@ -108,6 +114,37 @@ final class VaultService: Sendable {
             watcher.stop()
         }
         watcher.stop()
+    }
+
+    /// Passes the batches of the watcher on to the indexer and writes what they say into the log of changes
+    /// (what the clients of WebDAV ask for). Only visible paths go in; the echo of a write made through WebDAV is not
+    /// a change of its own; a `rescan` (events may have been lost) makes every cursor given out so far a `reset`.
+    private func changeFeed(of stream: AsyncStream<[VaultChange]>) -> AsyncStream<[VaultChange]> {
+        guard dav != nil else { return stream }
+        let (output, continuation) = AsyncStream<[VaultChange]>.makeStream(bufferingPolicy: .unbounded)
+        let changes = changes
+        let store = store
+        let task = Task {
+            for await batch in stream {
+                var paths: [String] = []
+                for change in batch {
+                    switch change {
+                    case .rescan:
+                        await changes.invalidate()
+                    case .changed(let path), .subtreeChanged(let path):
+                        guard store.isVisible(path) else { continue }
+                        let tag = try? await store.lookup(path)?.etag
+                        if await changes.isEcho(path: path, etag: tag) { continue }
+                        paths.append(path)
+                    }
+                }
+                if !paths.isEmpty { await changes.record(paths) }
+                continuation.yield(batch)
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return output
     }
 
     func synchronize() async throws {

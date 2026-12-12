@@ -28,3 +28,27 @@ import Testing
         #expect(s3 == .rejected("PutObject: HTTP 400"))
     }
 }
+
+/// A server that answers every `PROPFIND` with a listing under another path than the one asked for.
+private struct ForeignListingTransport: WebDAVTransport {
+    func send(_ request: WebDAVRequest) async throws -> WebDAVResponse {
+        let xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <d:multistatus xmlns:d="DAV:"><d:response><d:href>/elsewhere/</d:href><d:propstat><d:prop>\
+            <d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>\
+            </d:response><d:response><d:href>/elsewhere/a.md</d:href><d:propstat><d:prop><d:resourcetype/>\
+            <d:getetag>"1"</d:getetag><d:getcontentlength>1</d:getcontentlength></d:prop>\
+            <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>
+            """
+        return WebDAVResponse(status: 207, headers: [:], body: Data(xml.utf8))
+    }
+}
+
+@Suite struct WebDAVForeignListingTests {
+    @Test func aListingOutsideTheBaseURLIsAnErrorNotAnEmptyVault() async throws {
+        let adapter = WebDAVAdapter(
+            baseURL: URL(string: "http://fake.test/dav/")!, credentials: StaticCredentialProvider(nil),
+            profile: WebDAVServerProfile(), transport: ForeignListingTransport())
+        await #expect(throws: SyncAdapterError.self) { try await adapter.list(since: nil) }
+    }
+}

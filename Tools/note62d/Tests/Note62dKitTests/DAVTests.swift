@@ -359,16 +359,46 @@ struct DAVProxyTests {
         }
     }
 
-    @Test func aConfiguredPublicPathIsUsedWithoutHeaders() async throws {
+    @Test func aConfiguredPublicPathIsUsedOnlyWhenTheClientUsedIt() async throws {
         let env = try await Env { $0.publicPath = "/sync" }
         try await env.run { client in
-            try await client.execute(uri: "/dav/", method: propfind, headers: headers(readSecret, [(.depth, "0")])) {
+            let depth0 = headers(readSecret, [(.depth, "0")])
+            try await client.execute(uri: "/sync/dav/", method: propfind, headers: depth0) {
                 #expect(hrefs($0) == ["/sync/dav/"])
+            }
+            // A client that did not go through the prefix is not given addresses with it.
+            try await client.execute(uri: "/dav/", method: propfind, headers: headers(readSecret, [(.depth, "0")])) {
+                #expect(hrefs($0) == ["/dav/"])
             }
             try await client.execute(
                 uri: "/sync/dav/Ostatn%C3%AD.md", method: move,
                 headers: headers(writeSecret, [(.destination, "https://x.example/sync/dav/B.md")])
             ) { #expect($0.status == .created) }
+            // The health check answers with and without the prefix.
+            for uri in ["/healthz", "/sync/healthz"] {
+                try await client.execute(uri: uri, method: .get) { #expect($0.status == .ok, "\(uri)") }
+            }
+        }
+    }
+
+    @Test func healthzAnswersBehindATrustedPrefixToo() async throws {
+        let env = try await Env { $0.trustForwardedHeaders = true }
+        try await env.run { client in
+            try await client.execute(uri: "/healthz", method: .get, headers: [.xForwardedPrefix: "/notes"]) {
+                #expect($0.status == .ok)
+            }
+        }
+    }
+
+    @Test func aForwardedPrefixWithAnythingButPlainSegmentsIsIgnored() async throws {
+        let env = try await Env { $0.trustForwardedHeaders = true }
+        try await env.run { client in
+            for bad in ["/a?b", "/a#b", "/a%2Fb", "/%2e%2e", "/a b", "/a:b"] {
+                try await client.execute(
+                    uri: "/dav/", method: propfind,
+                    headers: headers(readSecret, [(.depth, "0"), (.xForwardedPrefix, bad)])
+                ) { #expect(hrefs($0) == ["/dav/"], "\(bad)") }
+            }
         }
     }
 }

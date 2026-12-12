@@ -1,6 +1,8 @@
 import Foundation
 
-/// The changes made through the WebDAV endpoint, for the `changes` and `notify` extensions (docs/13). A client
+/// The changes of the vault, for the `changes` and `notify` extensions (docs/13): the writes made through the
+/// WebDAV endpoint and what the watcher of the vault sees (another program writing into the folder). Where the
+/// watcher may have lost events (`rescan`) the log forgets everything, so every older cursor gets `reset`. A client
 /// that keeps a cursor asks what changed since, instead of listing the whole vault; a cursor from before the log
 /// (it is bounded) or from another run of the server gets `reset`, which means "list everything".
 ///
@@ -23,12 +25,38 @@ actor ChangeLog {
     private var changes: [Change] = []
     private var last = 0
     private var listeners: [UUID: AsyncStream<String>.Continuation] = [:]
+    /// The version (ETag, nil for "gone") a path had right after our own write: the watcher reports that write too,
+    /// and when the path is still as we left it the report is not a change of its own.
+    private var own: [String: String?] = [:]
 
     init(limit: Int = 10_000) {
         self.limit = limit
     }
 
     var cursor: String { "\(epoch):\(last)" }
+
+    /// Records a write made through WebDAV: `paths` with the version each has now (nil: it is gone).
+    func recordOwn(_ marks: [(path: String, etag: String?)]) {
+        if own.count > limit { own.removeAll() }
+        for mark in marks { own[mark.path] = .some(mark.etag) }
+        record(marks.map(\.path))
+    }
+
+    /// Is the report of the watcher about a path just the echo of our own write (the path still has the version we
+    /// left)? The mark stays: the watcher may report one write several times.
+    func isEcho(path: String, etag: String?) -> Bool {
+        guard let mark = own[path] else { return false }
+        return mark == etag
+    }
+
+    /// The watcher may have lost events: forget the log, so that every cursor given out so far gets `reset`.
+    func invalidate() {
+        changes.removeAll()
+        own.removeAll()
+        last += 1
+        let current = cursor
+        for continuation in listeners.values { continuation.yield(current) }
+    }
 
     /// Records that `paths` changed (a folder path stands for everything below it).
     func record(_ paths: [String]) {

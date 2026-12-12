@@ -16,12 +16,24 @@ public struct AccessToken: Sendable, Equatable {
     public var permission: Permission
     /// The vaults the token opens; `nil` means every vault (allowed only while there is one vault).
     public var vaults: [String]?
+    /// What the token may be used for. A token without scopes is an MCP token only: the sync token of the app
+    /// (WebDAV reads and writes the whole vault, attachments and locked files included) is a token of its own.
+    public var scopes: Set<Scope>
 
-    public init(name: String, secret: String, permission: Permission, vaults: [String]? = nil) {
+    public enum Scope: String, Sendable, Equatable, CaseIterable {
+        case mcp
+        case dav
+    }
+
+    public init(
+        name: String, secret: String, permission: Permission, vaults: [String]? = nil,
+        scopes: Set<Scope> = [.mcp]
+    ) {
         self.name = name
         self.secret = secret
         self.permission = permission
         self.vaults = vaults
+        self.scopes = scopes
     }
 
     func opens(_ vault: String) -> Bool {
@@ -118,7 +130,7 @@ public struct ServerConfiguration: Sendable, Equatable {
     public var defaultVault: String?
     public var allowInit = false
     /// WebDAV sync server (`<base>/dav/`).
-    public var davEnabled = true
+    public var davEnabled = false
     public var maxRequestBytes = ServerConfiguration.defaultMaxRequestBytes
     /// Believe `X-Forwarded-Prefix` (set it only behind a reverse proxy that sets them).
     public var trustForwardedHeaders = false
@@ -230,7 +242,7 @@ public struct ServerConfiguration: Sendable, Equatable {
         if let text = env("DAV") {
             result.davEnabled = try boolean(text, "NOTE62D_DAV")
         } else {
-            result.davEnabled = try bool("enabled", in: dav, "[dav]") ?? true
+            result.davEnabled = try bool("enabled", in: dav, "[dav]") ?? false
         }
         if let text = env("DAV_MAX_REQUEST_BYTES") {
             guard let number = Int(text) else {
@@ -311,11 +323,19 @@ public struct ServerConfiguration: Sendable, Equatable {
     }
 
     private static func normalizedPublicPath(_ text: String) throws -> String {
-        let parts = text.split(separator: "/", omittingEmptySubsequences: true)
-        guard parts.allSatisfy({ $0 != "." && $0 != ".." && !$0.contains(where: \.isWhitespace) }) else {
-            throw ConfigurationError("public_path must be a plain path such as /notes.")
+        guard let parts = plainSegments(of: text) else {
+            throw ConfigurationError("public_path must be a plain path such as /notes (letters, digits, - _ . ~).")
         }
         return parts.isEmpty ? "" : "/" + parts.joined(separator: "/")
+    }
+
+    /// The segments of a path made only of safe characters (letters, digits, `-`, `_`, `.`, `~`; not `.` or `..`),
+    /// or nil: a prefix ends up in addresses, so nothing that could change their meaning (`?`, `#`, `%`, `:`) may be in it.
+    static func plainSegments(of path: String) -> [String]? {
+        let safe = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~")
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard parts.allSatisfy({ $0 != "." && $0 != ".." && $0.allSatisfy(safe.contains) }) else { return nil }
+        return parts
     }
 
     /// With several vaults a token and a feed must say which vault they belong to: a secret that opened every
@@ -353,7 +373,7 @@ public struct ServerConfiguration: Sendable, Equatable {
     private static func tokens(_ value: TOMLValue?, environment: String?) throws -> [AccessToken] {
         var result: [AccessToken] = []
         for item in try tables(value, "[[tokens]]") {
-            try reject(unknown: item, allowed: ["name", "token", "permission", "vaults"], in: "[[tokens]]")
+            try reject(unknown: item, allowed: ["name", "token", "permission", "vaults", "scopes"], in: "[[tokens]]")
             guard let name = try string("name", in: item, "[[tokens]]"),
                 let secret = try string("token", in: item, "[[tokens]]")
             else { throw ConfigurationError("Every [[tokens]] entry needs name and token.") }
@@ -361,23 +381,41 @@ public struct ServerConfiguration: Sendable, Equatable {
             result.append(
                 AccessToken(
                     name: name, secret: secret, permission: try parsePermission(permission, name),
-                    vaults: try strings("vaults", in: item, "[[tokens]]")))
+                    vaults: try strings("vaults", in: item, "[[tokens]]"),
+                    scopes: try scopes(try strings("scopes", in: item, "[[tokens]]"), name)))
         }
         for entry in try environment.map(list) ?? [] {
             let parts = entry.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
             guard parts.count == 3, !parts[0].isEmpty else {
                 throw ConfigurationError("NOTE62D_TOKENS entries are name:read|write:secret.")
             }
-            // `name@vault1+vault2` limits the token to those vaults.
-            let owner = parts[0].split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            // `name@vault1+vault2#mcp+dav`: the vaults and the scopes of the token (both optional).
+            let scopeSplit = parts[0].split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+            let owner = scopeSplit[0].split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).map(
+                String.init)
             let vaults = owner.count == 2 ? owner[1].split(separator: "+").map(String.init) : nil
-            guard !owner[0].isEmpty, vaults?.isEmpty != true else {
-                throw ConfigurationError("NOTE62D_TOKENS entries are name[@vault+vault]:read|write:secret.")
+            let listed = scopeSplit.count == 2 ? scopeSplit[1].split(separator: "+").map(String.init) : nil
+            guard !owner[0].isEmpty, vaults?.isEmpty != true, listed?.isEmpty != true else {
+                throw ConfigurationError(
+                    "NOTE62D_TOKENS entries are name[@vault+vault][#scope+scope]:read|write:secret.")
             }
             result.append(
                 AccessToken(
                     name: owner[0], secret: parts[2], permission: try parsePermission(parts[1], owner[0]),
-                    vaults: vaults))
+                    vaults: vaults, scopes: try scopes(listed, owner[0])))
+        }
+        return result
+    }
+
+    private static func scopes(_ names: [String]?, _ token: String) throws -> Set<AccessToken.Scope> {
+        guard let names else { return [.mcp] }
+        guard !names.isEmpty else { throw ConfigurationError("Token '\(token)' has an empty scopes list.") }
+        var result = Set<AccessToken.Scope>()
+        for name in names {
+            guard let scope = AccessToken.Scope(rawValue: name) else {
+                throw ConfigurationError("Token '\(token)': unknown scope '\(name)' (use mcp or dav).")
+            }
+            result.insert(scope)
         }
         return result
     }

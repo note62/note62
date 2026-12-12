@@ -38,15 +38,18 @@ private final class TwoVaults: @unchecked Sendable {
                     name: "sandbox", path: sandbox.path, indexDirectory: base.appendingPathComponent("i2").path),
             ], defaultVault: defaultVault)
         configuration.tokens = [
-            AccessToken(name: "m", secret: mainSecret, permission: .write, vaults: ["main"]),
-            AccessToken(name: "s", secret: sandboxSecret, permission: .write, vaults: ["sandbox"]),
-            AccessToken(name: "b", secret: bothSecret, permission: .read, vaults: ["main", "sandbox"]),
+            AccessToken(name: "m", secret: mainSecret, permission: .write, vaults: ["main"], scopes: [.mcp, .dav]),
+            AccessToken(
+                name: "s", secret: sandboxSecret, permission: .write, vaults: ["sandbox"], scopes: [.mcp, .dav]),
+            AccessToken(
+                name: "b", secret: bothSecret, permission: .read, vaults: ["main", "sandbox"], scopes: [.mcp, .dav]),
         ]
         var feedA = CalendarFeed(name: "a", secret: mainFeed)
         feedA.vault = "main"
         var feedB = CalendarFeed(name: "b", secret: sandboxFeed)
         feedB.vault = "sandbox"
         configuration.feeds = [feedA, feedB]
+        configuration.davEnabled = true
         adjust(&configuration)
         server = try NoteServer(configuration: configuration, log: { _ in })
         try await server.synchronize()
@@ -284,7 +287,8 @@ struct MultiVaultConfigurationTests {
         #expect(configuration.excludedFolders == ["Private"])
         #expect(configuration.tokens[0].vaults == nil)
         #expect(configuration.feeds[0].vault == configuration.vaults[0].name)
-        #expect(configuration.davEnabled && !configuration.trustForwardedHeaders)
+        #expect(!configuration.davEnabled && !configuration.trustForwardedHeaders)
+        #expect(configuration.tokens[0].scopes == [.mcp])
         #expect(configuration.maxRequestBytes == ServerConfiguration.defaultMaxRequestBytes)
     }
 

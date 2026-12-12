@@ -74,39 +74,64 @@ struct DAVEndpoint: Sendable {
     // MARK: Methods
 
     private func get(_ path: String, headOnly: Bool, _ request: Request) async throws -> Response {
-        let file = try await store.read(path)
-        var headers = Self.headers(for: file.entry)
+        let reader = try await store.openFile(path)
+        let entry = reader.entry
+        var headers = Self.headers(for: entry)
         headers[.contentType] = "application/octet-stream"
-        if let condition = request.headers[.ifNoneMatch], Self.matches(condition, file.entry.etag) {
+        if let condition = request.headers[.ifNoneMatch], Self.matches(condition, entry.etag) {
+            reader.close()
             return Response(status: .notModified, headers: headers)
         }
-        headers[.contentLength] = String(file.data.count)
-        if headOnly { return Response(status: .ok, headers: headers) }
-        return Response(status: .ok, headers: headers, body: .init(byteBuffer: ByteBuffer(bytes: file.data)))
+        headers[.contentLength] = String(entry.size)
+        if headOnly {
+            reader.close()
+            return Response(status: .ok, headers: headers)
+        }
+        // The body is read from the file piece by piece, so a large attachment does not sit in memory.
+        let size = Int(entry.size)
+        return Response(
+            status: .ok, headers: headers,
+            body: ResponseBody(contentLength: size) { writer in
+                defer { reader.close() }
+                var sent = 0
+                while sent < size {
+                    let piece = try await reader.next(min(256 * 1024, size - sent))
+                    if piece.isEmpty { throw DAVStore.Failure.io("the file got shorter while it was sent") }
+                    sent += piece.count
+                    try await writer.write(ByteBuffer(bytes: piece))
+                }
+                try await writer.finish(nil)
+            })
     }
 
     private func put(_ path: String, _ request: Request) async throws -> Response {
         if let length = request.headers[.contentLength].flatMap({ Int($0) }), length > maxRequestBytes {
             return tooLarge()
         }
-        let buffer: ByteBuffer
+        let condition = Self.condition(request)
+        // The path is checked before the body is read, and the body goes to a temporary file piece by piece.
+        let upload = try await store.beginUpload(path)
         do {
-            buffer = try await request.body.collect(upTo: maxRequestBytes)
-        } catch {
-            // A body without a length (chunked) that goes over the limit.
+            for try await piece in request.body {
+                try await store.append(upload, Data(piece.readableBytesView), limit: maxRequestBytes)
+            }
+            let written = try await store.commit(upload, condition: condition)
+            await changes.recordOwn([(path: written.entry.path, etag: written.entry.etag)])
+            var headers = Self.headers(for: written.entry)
+            headers[.contentLength] = "0"
+            return Response(status: written.created ? .created : .noContent, headers: headers)
+        } catch DAVStore.Failure.tooLarge {
+            await store.abort(upload)
             return tooLarge()
+        } catch {
+            await store.abort(upload)
+            throw error
         }
-        let written = try await store.write(
-            path, data: Data(buffer.readableBytesView), condition: Self.condition(request))
-        await changes.record([path])
-        var headers = Self.headers(for: written.entry)
-        headers[.contentLength] = "0"
-        return Response(status: written.created ? .created : .noContent, headers: headers)
     }
 
     private func delete(_ path: String, _ request: Request) async throws -> Response {
         try await store.delete(path, condition: Self.condition(request, createOnly: false))
-        await changes.record([path])
+        await changes.recordOwn([(path: path, etag: nil)])
         return Response(status: .noContent)
     }
 
@@ -116,20 +141,25 @@ struct DAVEndpoint: Sendable {
             return Response(status: .unsupportedMediaType)
         }
         try await store.makeFolder(path)
-        await changes.record([path])
+        await changes.recordOwn([(path: path, etag: try await store.lookup(path)?.etag)])
         return Response(status: .created, headers: [.contentLength: "0"])
     }
 
     private func move(
         _ path: String, _ request: Request, resolveDestination: @Sendable (String) -> String?
     ) async throws -> Response {
-        guard let destination = request.headers[.destination], let url = URL(string: destination),
-            let target = resolveDestination(url.path)
+        // The address is handed on as it came (percent-encoded): it is decoded once, where it is resolved.
+        guard let destination = request.headers[.destination],
+            let encodedPath = URLComponents(string: destination)?.percentEncodedPath,
+            let target = resolveDestination(encodedPath)
         else { return text(.badGateway, "The destination is not in this vault.") }
         let overwrite = (request.headers[.overwrite] ?? "T").uppercased() != "F"
         let destinationPath = target.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
         let created = try await store.move(from: path, to: destinationPath, overwrite: overwrite)
-        await changes.record([path, destinationPath])
+        await changes.recordOwn([
+            (path: path, etag: try await store.lookup(path)?.etag),
+            (path: destinationPath, etag: try await store.lookup(destinationPath)?.etag),
+        ])
         return Response(status: created ? .created : .noContent, headers: [.contentLength: "0"])
     }
 
@@ -145,7 +175,7 @@ struct DAVEndpoint: Sendable {
                             "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:error xmlns:d=\"DAV:\"><d:propfind-finite-depth/></d:error>"
                     )))
         }
-        guard let entry = try await store.stat(path) ?? (path.isEmpty ? Self.rootEntry : nil) else {
+        guard let entry = try await store.lookup(path) ?? (path.isEmpty ? Self.rootEntry : nil) else {
             return Response(status: .notFound)
         }
         var entries = [entry]
@@ -218,6 +248,7 @@ struct DAVEndpoint: Sendable {
         case .notAllowed: Response(status: .methodNotAllowed, headers: [.allow: allow])
         case .preconditionFailed: Response(status: .preconditionFailed)
         case .forbidden: Response(status: .forbidden)
+        case .tooLarge: Response(status: .contentTooLarge)
         case .io: Response(status: .internalServerError)
         }
     }

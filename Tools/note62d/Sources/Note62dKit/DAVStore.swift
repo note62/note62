@@ -10,13 +10,17 @@ import Glibc
 /// the sync client of the app needs is here (listing, reading, conditional writes, folders, moves, deletion); the
 /// HTTP side is ``DAVEndpoint``.
 ///
-/// An actor, so that two requests never change the same file at once: a conditional write compares the version and
-/// writes inside one step. Other programs writing into the folder are not excluded; they get the same protection
-/// a plain file system gives (the file is replaced atomically, never half written).
+/// **Concurrency.** The blocking file system calls never run on the cooperative pool: reads go to a concurrent
+/// queue, every change (a commit of an upload, `DELETE`, `MKCOL`, `MOVE`) to one serial queue. Because changes are
+/// serialized, a conditional write compares the version and replaces the file in one step: of two writes with the
+/// same `If-Match` exactly one succeeds. Other programs writing into the folder are not excluded; they get the
+/// protection a plain file system gives (a file is replaced atomically, never half written).
 ///
-/// A path is untrusted. It has no empty, `.` or `..` component, no NUL, and no component is a symbolic link: a link
-/// in the vault is never followed, so a file outside the vault cannot be reached through one.
-actor DAVStore {
+/// **Paths** are untrusted. A path has no empty, `.` or `..` component, no NUL, and no component is a symbolic link:
+/// a link in the vault is never followed, so nothing outside the vault can be reached through one. Excluded folders
+/// and `.note62/` do not exist for the clients; they are found by name (case and normalization insensitive) and by
+/// the identity of the folder (device and inode), so any other spelling of the same folder is hidden too.
+final class DAVStore: Sendable {
     struct Entry: Sendable, Equatable {
         var path: String
         var isDirectory: Bool
@@ -28,14 +32,16 @@ actor DAVStore {
     enum Failure: Error, Equatable {
         /// 404
         case notFound
-        /// 409: a folder on the way is missing
+        /// 409: a folder on the way is missing, or the kinds of source and target differ
         case conflict
         /// 405: the target is of the other kind, or exists (MKCOL)
         case notAllowed
         /// 412: a condition did not hold
         case preconditionFailed
-        /// 403: a path that is not allowed (a link, `..`, a name of the server)
+        /// 403: a path that is not allowed (a link, `..`, a name of the server, an overlap)
         case forbidden
+        /// 413: the upload went over the limit
+        case tooLarge
         /// 507 or an I/O error
         case io(String)
     }
@@ -44,30 +50,29 @@ actor DAVStore {
     static let temporaryPrefix = ".n62tmp-"
     /// The name of the folder of the extensions (`.note62d/changes`); it is not a folder of the vault.
     static let reservedName = ".note62d"
+    /// The folder of the vault's own metadata: never served.
+    static let metadataName = ".note62"
 
     let root: URL
-    private let fileManager = FileManager.default
-    /// Excluded folders in a spelling-free form (see ``key(_:)``): they do not exist for the clients.
-    private let excluded: [[String]]
+    /// The folders that do not exist for the clients, as components (the exclusions and `.note62`).
+    private let hidden: [[String]]
+    private let hiddenKeys: [[String]]
+    private let changes = DispatchQueue(label: "note62d.dav.changes")
+    private let reads = DispatchQueue(label: "note62d.dav.reads", attributes: .concurrent)
 
     /// - Parameter excludedFolders: vault-relative folders that are not served (the exclusions of the configuration).
     init(root: URL, excludedFolders: [String] = []) {
         self.root = root.standardizedFileURL
-        excluded = excludedFolders.map { Self.key($0).split(separator: "/").map(String.init) }.filter { !$0.isEmpty }
+        let parts = excludedFolders.map { $0.split(separator: "/").map(String.init) }.filter { !$0.isEmpty }
+        hidden = parts + [[Self.metadataName]]
+        hiddenKeys = hidden.map { $0.map(Self.key) }
     }
 
-    /// A path without case and Unicode normalization differences, only for comparing against the exclusions (macOS
-    /// volumes are usually case-insensitive, so `private/x.md` would open a file in an excluded `Private`).
-    static func key(_ path: String) -> String {
-        path.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
-    }
-
-    /// Is the path (or a folder above it) excluded or of the vault's own metadata?
-    private func isHidden(_ parts: [String]) -> Bool {
-        guard let first = parts.first else { return false }
-        if Self.key(first) == ".note62" { return true }
-        let keys = parts.map(Self.key)
-        return excluded.contains { keys.starts(with: $0) }
+    /// A name without case and Unicode normalization differences, for comparing against the exclusions (macOS
+    /// volumes are usually case-insensitive, so `private/x.md` would open a file in an excluded `Private`). Where the
+    /// file system knows more aliases than this, the identity check in ``isHidden(_:)`` catches them.
+    static func key(_ name: String) -> String {
+        name.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
     }
 
     // MARK: Paths
@@ -83,19 +88,75 @@ actor DAVStore {
         return parts
     }
 
-    /// The real URL of a path, and whether anything of it is a symbolic link (then it is refused).
+    /// Would a client be allowed to see this path (a valid path, not temporary, not hidden)? Used to decide what goes
+    /// into the log of changes.
+    func isVisible(_ path: String) -> Bool {
+        guard let parts = Self.components(of: path), !parts.isEmpty else { return false }
+        return !isHidden(parts)
+    }
+
+    private struct FileID: Hashable {
+        var device: UInt64
+        var node: UInt64
+    }
+
+    private func fileID(_ url: URL) -> FileID? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return nil }
+        return FileID(device: UInt64(truncatingIfNeeded: info.st_dev), node: UInt64(truncatingIfNeeded: info.st_ino))
+    }
+
+    private func url(of parts: some Sequence<String>) -> URL {
+        var url = root
+        for part in parts { url.appendPathComponent(part) }
+        return url
+    }
+
+    /// Is the path (or a folder above it) hidden: by its name, or because a folder on the way is the very folder
+    /// of an exclusion (found through another spelling of its name)?
+    private func isHidden(_ parts: [String]) -> Bool {
+        guard !parts.isEmpty else { return false }
+        let keys = parts.map(Self.key)
+        if hiddenKeys.contains(where: { keys.starts(with: $0) }) { return true }
+        let identities = Set(hidden.compactMap { fileID(url(of: $0)) })
+        if identities.isEmpty { return false }
+        var current = root
+        for part in parts {
+            current.appendPathComponent(part)
+            guard let id = fileID(current) else { return false }
+            if identities.contains(id) { return true }
+        }
+        return false
+    }
+
+    /// Does a hidden folder lie below this path? Deleting or moving the path would delete or expose it.
+    private func containsHidden(_ parts: [String]) -> Bool {
+        let keys = parts.map(Self.key)
+        if hiddenKeys.contains(where: { $0.count > keys.count && $0.starts(with: keys) }) { return true }
+        guard let target = fileID(url(of: parts)) else { return false }
+        for folder in hidden {
+            var current = root
+            for part in folder.dropLast() {
+                current.appendPathComponent(part)
+                if fileID(current) == target { return true }
+            }
+        }
+        return false
+    }
+
+    /// The real URL of a path; a symbolic link on the way is refused.
     private func resolve(_ parts: [String]) throws -> URL {
         var url = root
         for part in parts {
             url.appendPathComponent(part)
-            let type = try? fileManager.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+            let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
             if type == .typeSymbolicLink { throw Failure.forbidden }
         }
         return url
     }
 
     private func attributes(_ url: URL, path: String) -> Entry? {
-        guard let values = try? fileManager.attributesOfItem(atPath: url.path),
+        guard let values = try? FileManager.default.attributesOfItem(atPath: url.path),
             let type = values[.type] as? FileAttributeType
         else { return nil }
         guard type == .typeRegular || type == .typeDirectory else { return nil }
@@ -108,52 +169,105 @@ actor DAVStore {
         let sizePart = String(UInt64(bitPattern: size), radix: 16)
         let timePart = String(modified.timeIntervalSince1970.bitPattern, radix: 16)
         let nodePart = String(node, radix: 16)
-        let tag =
-            "\"\(sizePart)-\(timePart)-\(nodePart)\""
+        let tag = "\"\(sizePart)-\(timePart)-\(nodePart)\""
         return Entry(path: path, isDirectory: isDirectory, size: size, modified: modified, etag: tag)
+    }
+
+    private func run<T: Sendable>(
+        on queue: DispatchQueue, _ work: @escaping @Sendable () throws -> T
+    ) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async { continuation.resume(with: Result { try work() }) }
+        }
     }
 
     // MARK: Reading
 
     /// The entry of a path (the root is `""`), nil when it does not exist.
-    func stat(_ path: String) throws -> Entry? {
-        guard let parts = Self.components(of: path) else { throw Failure.forbidden }
-        if isHidden(parts) { return nil }
-        let url = try resolve(parts)
-        return attributes(url, path: parts.joined(separator: "/"))
+    func lookup(_ path: String) async throws -> Entry? {
+        try await run(on: reads) { [self] in
+            guard let parts = Self.components(of: path) else { throw Failure.forbidden }
+            if isHidden(parts) { return nil }
+            return attributes(try resolve(parts), path: parts.joined(separator: "/"))
+        }
     }
 
     /// The entries inside a folder (not the folder itself), sorted by name. Links and special files are left out.
-    func children(of path: String) throws -> [Entry] {
-        guard let parts = Self.components(of: path) else { throw Failure.forbidden }
-        if isHidden(parts) { throw Failure.notFound }
-        let url = try resolve(parts)
-        guard let entry = attributes(url, path: parts.joined(separator: "/")), entry.isDirectory else {
-            throw Failure.notFound
-        }
-        let names = (try? fileManager.contentsOfDirectory(atPath: url.path)) ?? []
-        return names.sorted().compactMap { name -> Entry? in
-            if name.hasPrefix(Self.temporaryPrefix) { return nil }
-            if parts.isEmpty && name == Self.reservedName { return nil }
-            if isHidden(parts + [name]) { return nil }
-            return attributes(url.appendingPathComponent(name), path: (parts + [name]).joined(separator: "/"))
+    func children(of path: String) async throws -> [Entry] {
+        try await run(on: reads) { [self] in
+            guard let parts = Self.components(of: path) else { throw Failure.forbidden }
+            if isHidden(parts) { throw Failure.notFound }
+            let url = try resolve(parts)
+            guard let entry = attributes(url, path: parts.joined(separator: "/")), entry.isDirectory else {
+                throw Failure.notFound
+            }
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
+            return names.sorted().compactMap { name -> Entry? in
+                if name.hasPrefix(Self.temporaryPrefix) { return nil }
+                if isHidden(parts + [name]) { return nil }
+                return attributes(url.appendingPathComponent(name), path: (parts + [name]).joined(separator: "/"))
+            }
         }
     }
 
-    /// The content of a file with its entry.
-    func read(_ path: String) throws -> (entry: Entry, data: Data) {
-        guard let parts = Self.components(of: path) else { throw Failure.forbidden }
-        if isHidden(parts) { throw Failure.notFound }
-        let url = try resolve(parts)
-        guard let entry = attributes(url, path: parts.joined(separator: "/")) else { throw Failure.notFound }
-        guard !entry.isDirectory else { throw Failure.notAllowed }
-        guard let data = try? Data(contentsOf: url) else { throw Failure.io("read") }
-        // The entry was taken before the read: take it again, so the version belongs to the bytes (a rewrite in
-        // between shows as a different version, and the caller asks again).
-        guard let again = attributes(url, path: entry.path), again.etag == entry.etag else {
-            throw Failure.io("changed while reading")
+    /// An open file, read in pieces. The bytes are those of the version in ``entry``: a rewrite replaces the file
+    /// (a new inode), the open handle keeps reading the old one.
+    final class Reader: @unchecked Sendable {
+        let entry: Entry
+        private let handle: FileHandle
+        private let queue: DispatchQueue
+        private var closed = false
+
+        fileprivate init(entry: Entry, handle: FileHandle, queue: DispatchQueue) {
+            self.entry = entry
+            self.handle = handle
+            self.queue = queue
         }
-        return (entry, data)
+
+        /// The next piece (at most `length` bytes), empty at the end of the file.
+        func next(_ length: Int = 256 * 1024) async throws -> Data {
+            try await withCheckedThrowingContinuation { continuation in
+                queue.async {
+                    continuation.resume(
+                        with: Result {
+                            do {
+                                return try self.handle.read(upToCount: length) ?? Data()
+                            } catch {
+                                throw Failure.io("read")
+                            }
+                        })
+                }
+            }
+        }
+
+        func close() {
+            queue.async {
+                if !self.closed {
+                    self.closed = true
+                    try? self.handle.close()
+                }
+            }
+        }
+    }
+
+    /// Opens a file for reading, with its entry (the version of exactly these bytes).
+    func openFile(_ path: String) async throws -> Reader {
+        try await run(on: reads) { [self] in
+            guard let parts = Self.components(of: path) else { throw Failure.forbidden }
+            if isHidden(parts) { throw Failure.notFound }
+            let url = try resolve(parts)
+            // The entry is taken before and after the open: when a rewrite slipped in between, ask again.
+            for _ in 0..<3 {
+                guard let entry = attributes(url, path: parts.joined(separator: "/")) else { throw Failure.notFound }
+                guard !entry.isDirectory else { throw Failure.notAllowed }
+                guard let handle = try? FileHandle(forReadingFrom: url) else { throw Failure.io("open") }
+                if let again = attributes(url, path: entry.path), again.etag == entry.etag {
+                    return Reader(entry: entry, handle: handle, queue: reads)
+                }
+                try? handle.close()
+            }
+            throw Failure.io("changed while opening")
+        }
     }
 
     // MARK: Writing
@@ -166,88 +280,201 @@ actor DAVStore {
         case matches([String])
     }
 
-    /// Writes a file atomically. Returns the new entry and whether it was created.
-    func write(_ path: String, data: Data, condition: Condition) throws -> (entry: Entry, created: Bool) {
-        guard let parts = Self.components(of: path), !parts.isEmpty, !isHidden(parts) else { throw Failure.forbidden }
-        let url = try resolve(parts)
-        let parent = try resolve(Array(parts.dropLast()))
-        guard let folder = attributes(parent, path: ""), folder.isDirectory else { throw Failure.conflict }
-        let existing = attributes(url, path: parts.joined(separator: "/"))
-        if let existing, existing.isDirectory { throw Failure.notAllowed }
-        try check(condition, existing: existing)
-        let temporary = parent.appendingPathComponent(Self.temporaryPrefix + UUID().uuidString)
-        guard fileManager.createFile(atPath: temporary.path, contents: data) else { throw Failure.io("write") }
-        if let permissions = try? fileManager.attributesOfItem(atPath: url.path)[.posixPermissions] {
-            try? fileManager.setAttributes([.posixPermissions: permissions], ofItemAtPath: temporary.path)
+    /// A file being received: the bytes go to a temporary file next to the target, which replaces it on ``commit``.
+    final class Upload: @unchecked Sendable {
+        fileprivate let temporary: URL
+        fileprivate let handle: FileHandle
+        fileprivate let path: [String]
+        fileprivate(set) var written = 0
+        fileprivate var finished = false
+
+        fileprivate init(temporary: URL, handle: FileHandle, path: [String]) {
+            self.temporary = temporary
+            self.handle = handle
+            self.path = path
         }
-        guard rename(temporary.path, url.path) == 0 else {
-            let reason = String(cString: strerror(errno))
-            try? fileManager.removeItem(at: temporary)
-            throw Failure.io(reason)
+    }
+
+    /// Starts an upload to `path`. Fails at once when the path cannot be written (hidden, a link, a folder in the
+    /// way, a missing parent folder), before any byte of the body is read.
+    func beginUpload(_ path: String) async throws -> Upload {
+        try await run(on: reads) { [self] in
+            guard let parts = Self.components(of: path), !parts.isEmpty, !isHidden(parts) else {
+                throw Failure.forbidden
+            }
+            let url = try resolve(parts)
+            let parent = try resolve(Array(parts.dropLast()))
+            guard let folder = attributes(parent, path: ""), folder.isDirectory else { throw Failure.conflict }
+            if let existing = attributes(url, path: ""), existing.isDirectory { throw Failure.notAllowed }
+            let temporary = parent.appendingPathComponent(Self.temporaryPrefix + UUID().uuidString)
+            guard FileManager.default.createFile(atPath: temporary.path, contents: nil),
+                let handle = try? FileHandle(forWritingTo: temporary)
+            else { throw Failure.io("write") }
+            return Upload(temporary: temporary, handle: handle, path: parts)
         }
-        guard let entry = attributes(url, path: parts.joined(separator: "/")) else { throw Failure.io("write") }
-        return (entry, existing == nil)
+    }
+
+    func append(_ upload: Upload, _ data: Data, limit: Int) async throws {
+        try await run(on: reads) {
+            upload.written += data.count
+            guard upload.written <= limit else { throw Failure.tooLarge }
+            do {
+                try upload.handle.write(contentsOf: data)
+            } catch {
+                throw Failure.io("write")
+            }
+        }
+    }
+
+    /// Throws the upload away (a failed or refused request). Safe to call after a commit.
+    func abort(_ upload: Upload) async {
+        _ = try? await run(on: changes) {
+            guard !upload.finished else { return }
+            upload.finished = true
+            try? upload.handle.close()
+            try? FileManager.default.removeItem(at: upload.temporary)
+        }
+    }
+
+    /// Replaces the target with the upload if the condition holds. Returns the new entry and whether it was created.
+    func commit(_ upload: Upload, condition: Condition) async throws -> (entry: Entry, created: Bool) {
+        do {
+            return try await run(on: changes) { [self] in
+                guard !isHidden(upload.path) else { throw Failure.forbidden }
+                let url = try resolve(upload.path)
+                let existing = attributes(url, path: upload.path.joined(separator: "/"))
+                if let existing, existing.isDirectory { throw Failure.notAllowed }
+                try check(condition, existing: existing)
+                if let permissions = try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] {
+                    try? FileManager.default.setAttributes(
+                        [.posixPermissions: permissions], ofItemAtPath: upload.temporary.path)
+                }
+                // The bytes reach the disk before the name does, so a crash leaves the old or the new file.
+                do {
+                    try upload.handle.synchronize()
+                    try upload.handle.close()
+                } catch {
+                    throw Failure.io("sync")
+                }
+                try moveItem(upload.temporary, url)
+                upload.finished = true
+                syncFolder(url.deletingLastPathComponent())
+                guard let entry = attributes(url, path: upload.path.joined(separator: "/")) else {
+                    throw Failure.io("write")
+                }
+                return (entry, existing == nil)
+            }
+        } catch {
+            await abort(upload)
+            throw error
+        }
+    }
+
+    /// Writes the entry of the folder itself to disk (the rename is only durable after this).
+    private func syncFolder(_ url: URL) {
+        let descriptor = open(url.path, O_RDONLY)
+        guard descriptor >= 0 else { return }
+        _ = fsync(descriptor)
+        close(descriptor)
     }
 
     /// Creates a folder (not its parents).
-    func makeFolder(_ path: String) throws {
-        guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.notAllowed }
-        if isHidden(parts) { throw Failure.forbidden }
-        let url = try resolve(parts)
-        guard let folder = attributes(try resolve(Array(parts.dropLast())), path: ""), folder.isDirectory else {
-            throw Failure.conflict
-        }
-        guard attributes(url, path: "") == nil else { throw Failure.notAllowed }
-        do {
-            try fileManager.createDirectory(at: url, withIntermediateDirectories: false)
-        } catch {
-            throw Failure.io("mkdir")
+    func makeFolder(_ path: String) async throws {
+        try await run(on: changes) { [self] in
+            guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.notAllowed }
+            if isHidden(parts) { throw Failure.forbidden }
+            let url = try resolve(parts)
+            guard let folder = attributes(try resolve(Array(parts.dropLast())), path: ""), folder.isDirectory else {
+                throw Failure.conflict
+            }
+            guard attributes(url, path: "") == nil else { throw Failure.notAllowed }
+            do {
+                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+            } catch {
+                throw Failure.io("mkdir")
+            }
+            syncFolder(url.deletingLastPathComponent())
         }
     }
 
-    /// Deletes a file or a folder with everything in it. The root cannot be deleted.
-    func delete(_ path: String, condition: Condition) throws {
-        guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.forbidden }
-        if isHidden(parts) { throw Failure.notFound }
-        let url = try resolve(parts)
-        guard let existing = attributes(url, path: parts.joined(separator: "/")) else { throw Failure.notFound }
-        try check(condition, existing: existing)
-        do {
-            try fileManager.removeItem(at: url)
-        } catch {
-            throw Failure.io("delete")
+    /// Deletes a file or a folder with everything in it. The root cannot be deleted, and neither can a folder that
+    /// has a hidden folder in it (the client does not know it is there).
+    func delete(_ path: String, condition: Condition) async throws {
+        try await run(on: changes) { [self] in
+            guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.forbidden }
+            if isHidden(parts) { throw Failure.notFound }
+            let url = try resolve(parts)
+            guard let existing = attributes(url, path: parts.joined(separator: "/")) else { throw Failure.notFound }
+            try check(condition, existing: existing)
+            if existing.isDirectory && containsHidden(parts) { throw Failure.forbidden }
+            do {
+                try FileManager.default.removeItem(at: url)
+            } catch {
+                throw Failure.io("delete")
+            }
+            syncFolder(url.deletingLastPathComponent())
         }
     }
 
     /// Moves a file or a folder. Returns whether the destination was created (not replaced).
-    func move(from source: String, to destination: String, overwrite: Bool) throws -> Bool {
-        guard let from = Self.components(of: source), !from.isEmpty,
-            let to = Self.components(of: destination), !to.isEmpty
-        else { throw Failure.forbidden }
-        if isHidden(to) { throw Failure.forbidden }
-        if isHidden(from) { throw Failure.notFound }
-        // A folder cannot be moved into itself.
-        if to.count > from.count, Array(to.prefix(from.count)) == from { throw Failure.forbidden }
-        let sourceURL = try resolve(from)
-        let destinationURL = try resolve(to)
-        guard attributes(sourceURL, path: from.joined(separator: "/")) != nil else { throw Failure.notFound }
-        guard let folder = attributes(try resolve(Array(to.dropLast())), path: ""), folder.isDirectory else {
-            throw Failure.conflict
-        }
-        let existing = attributes(destinationURL, path: to.joined(separator: "/"))
-        if existing != nil {
-            guard overwrite else { throw Failure.preconditionFailed }
-            if from == to { return false }
-            do {
-                try fileManager.removeItem(at: destinationURL)
-            } catch {
-                throw Failure.io("replace")
+    ///
+    /// Refused (403) before anything is touched: the same path, a destination inside the source or the source inside the
+    /// destination, a folder with a hidden folder in it (as source or as the destination to replace). A file replaces a
+    /// file with one atomic `rename`; a folder replacing a folder is set aside first and deleted only after the move
+    /// worked. The kinds must match (409). A rename that only changes the case of a name is a rename, not a replace.
+    func move(from source: String, to destination: String, overwrite: Bool) async throws -> Bool {
+        try await run(on: changes) { [self] in
+            guard let from = Self.components(of: source), !from.isEmpty,
+                let to = Self.components(of: destination), !to.isEmpty
+            else { throw Failure.forbidden }
+            if isHidden(to) { throw Failure.forbidden }
+            if isHidden(from) { throw Failure.notFound }
+            if from == to { throw Failure.forbidden }
+            let fromKeys = from.map(Self.key)
+            let toKeys = to.map(Self.key)
+            let inside = toKeys.count > fromKeys.count && toKeys.starts(with: fromKeys)
+            let around = fromKeys.count > toKeys.count && fromKeys.starts(with: toKeys)
+            if inside || around { throw Failure.forbidden }
+            let sourceURL = try resolve(from)
+            let destinationURL = try resolve(to)
+            guard let sourceEntry = attributes(sourceURL, path: "") else { throw Failure.notFound }
+            guard let folder = attributes(try resolve(Array(to.dropLast())), path: ""), folder.isDirectory else {
+                throw Failure.conflict
             }
+            if sourceEntry.isDirectory && containsHidden(from) { throw Failure.forbidden }
+            defer { syncFolder(destinationURL.deletingLastPathComponent()) }
+            guard let existing = attributes(destinationURL, path: "") else {
+                try moveItem(sourceURL, destinationURL)
+                return true
+            }
+            // The same file under another spelling of its name (a case-insensitive file system).
+            if let a = fileID(sourceURL), a == fileID(destinationURL) {
+                try moveItem(sourceURL, destinationURL)
+                return false
+            }
+            guard overwrite else { throw Failure.preconditionFailed }
+            guard existing.isDirectory == sourceEntry.isDirectory else { throw Failure.conflict }
+            if existing.isDirectory {
+                if containsHidden(to) { throw Failure.forbidden }
+                let aside = destinationURL.deletingLastPathComponent()
+                    .appendingPathComponent(Self.temporaryPrefix + UUID().uuidString)
+                try moveItem(destinationURL, aside)
+                do {
+                    try moveItem(sourceURL, destinationURL)
+                } catch {
+                    try? moveItem(aside, destinationURL)
+                    throw error
+                }
+                try? FileManager.default.removeItem(at: aside)
+            } else {
+                try moveItem(sourceURL, destinationURL)
+            }
+            return false
         }
-        guard rename(sourceURL.path, destinationURL.path) == 0 else {
-            throw Failure.io(String(cString: strerror(errno)))
-        }
-        return existing == nil
+    }
+
+    private func moveItem(_ from: URL, _ to: URL) throws {
+        guard rename(from.path, to.path) == 0 else { throw Failure.io(String(cString: strerror(errno))) }
     }
 
     private func check(_ condition: Condition, existing: Entry?) throws {
@@ -265,5 +492,20 @@ actor DAVStore {
     /// ETags compared strongly: a weak tag (`W/"x"`) never matches in `If-Match`.
     static func sameTag(_ candidate: String, _ etag: String) -> Bool {
         !candidate.hasPrefix("W/") && candidate == etag
+    }
+
+    // MARK: Start-up
+
+    /// Removes the temporary files a crash left behind (`.n62tmp-*`), anywhere below the root. Run before serving.
+    func removeOrphanedTemporaryFiles() {
+        guard
+            let walker = FileManager.default.enumerator(
+                at: root, includingPropertiesForKeys: [.isSymbolicLinkKey], options: [.skipsPackageDescendants])
+        else { return }
+        var orphans: [URL] = []
+        for case let url as URL in walker where url.lastPathComponent.hasPrefix(Self.temporaryPrefix) {
+            orphans.append(url)
+        }
+        for url in orphans { try? FileManager.default.removeItem(at: url) }
     }
 }

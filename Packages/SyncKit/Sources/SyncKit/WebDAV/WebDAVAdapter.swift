@@ -62,6 +62,12 @@ public actor WebDAVAdapter: SyncAdapter {
                 if folder.isEmpty { throw SyncAdapterError.notFound("root folder") }
                 continue  // removed while listing
             }
+            // A listing in which not one address lies below the base URL is not an empty vault: the server (or a proxy
+            // in front of it) spells its addresses another way than the base URL does. Say so instead of syncing
+            // against an "empty" remote.
+            if !resources.isEmpty && !resources.contains(where: { session.relativePath(ofHref: $0.href) != nil }) {
+                throw SyncAdapterError.server("PROPFIND: no address in the listing lies below the base URL")
+            }
             for resource in resources {
                 guard let names = session.relativePath(ofHref: resource.href), !names.normalized.isEmpty,
                     names.normalized != folder

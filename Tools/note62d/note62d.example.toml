@@ -28,11 +28,12 @@ timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "tod
 # allowed_origins = ["https://notes.example.org"]   # NOTE62D_ALLOWED_ORIGINS; see docs/13
 # Behind a reverse proxy that serves note62d under a path and sets X-Forwarded-Prefix:
 # trust_forwarded_headers = true   # NOTE62D_TRUST_FORWARDED
-# public_path = "/notes"           # NOTE62D_PUBLIC_PATH; when the proxy sends no X-Forwarded-Prefix
+# public_path = "/notes"           # NOTE62D_PUBLIC_PATH; the prefix the proxy leaves in the path
 
-# WebDAV sync server for the Note62 app: <base>/dav/, same tokens (Basic with the token as the password, or Bearer).
+# WebDAV sync server for the Note62 app: <base>/dav/. Use a token of its own with scopes = ["dav"] (Basic with the
+# token as the password, or Bearer); it can read and write the whole vault, so it is not an agent token.
 [dav]
-# enabled = true                   # NOTE62D_DAV
+# enabled = false                  # NOTE62D_DAV; needs a token with scopes = ["dav"]
 # max_request_bytes = 104857600    # NOTE62D_DAV_MAX_REQUEST_BYTES; the largest file in one PUT, keep it under the proxy's limit
 
 # Tokens of the MCP endpoint (POST /mcp, header "Authorization: Bearer <token>").
@@ -42,6 +43,7 @@ name = "claude"
 token = "change-me-read-token-from-openssl"
 permission = "read"           # read: read-only tools, WebDAV read; write: all tools, WebDAV write
 # vaults = ["main"]           # the vaults the token opens (required with several vaults)
+# scopes = ["mcp"]            # mcp (default) or dav; give the sync token of the app its own token with ["dav"]
 
 # Calendar feeds: GET /ical/<token>/tasks.ics (events) and /ical/<token>/tasks-vtodo.ics (to-dos).
 # The token is in the URL, so it must differ from the MCP tokens. NOTE62D_ICAL_FEEDS="name:<secret>,…"

@@ -48,12 +48,78 @@ public final class NoteServer: Sendable {
     ) throws {
         self.configuration = configuration
         self.log = log
-        let services = try configuration.vaults.map {
-            try VaultService(configuration: $0, server: configuration, extraTools: extraTools, log: log)
+        // Every vault is opened and checked against the others before any index is opened: two vaults that would
+        // share a folder or an index must stop the start, not overwrite each other's data.
+        var opened: [OpenedVault] = []
+        for entry in configuration.vaults {
+            let root = URL(fileURLWithPath: entry.path, isDirectory: true)
+            let manifest = root.appendingPathComponent(".note62/vault.json").path
+            let isVault = FileManager.default.fileExists(atPath: manifest)
+            if !configuration.allowInit && !isVault {
+                throw ConfigurationError(
+                    "\(entry.path) is not a Note62 vault (no .note62/vault.json). "
+                        + "Open it in Note62 first or set allow_init.")
+            }
+            let vault = try Vault.open(at: root)
+            let directory =
+                try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                ?? Self.defaultIndexDirectory(
+                    vaultID: vault.id, name: entry.name, shared: configuration.vaults.count > 1)
+            opened.append(OpenedVault(configuration: entry, vault: vault, index: directory))
+        }
+        try Self.checkIsolation(
+            opened.map { VaultPlace(name: $0.configuration.name, root: $0.vault.rootURL, index: $0.index) })
+        let services = try opened.map {
+            try VaultService(
+                configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, server: configuration,
+                extraTools: extraTools, log: log)
         }
         self.services = services
         servicesByName = Dictionary(uniqueKeysWithValues: services.map { ($0.name, $0) })
         defaultService = configuration.defaultVault.flatMap { name in services.first { $0.name == name } }
+    }
+
+    /// Where the index of a vault lives when the configuration does not say. The folder of the vault's own id is used
+    /// as before (`Application Support/Note62/<vaultID>/`), but with several vaults the name is part of the folder
+    /// too: a copy of a vault has the same id, and two vaults must never share an index.
+    static func defaultIndexDirectory(vaultID: UUID, name: String, shared: Bool, base: URL? = nil) throws -> URL {
+        let single =
+            try base.map { $0.appendingPathComponent(vaultID.uuidString).appendingPathComponent("index") }
+            ?? VaultIndex.defaultDirectory(for: vaultID)
+        return shared ? single.deletingLastPathComponent().appendingPathComponent("index-" + name) : single
+    }
+
+    struct OpenedVault {
+        var configuration: VaultConfiguration
+        var vault: Vault
+        var index: URL
+    }
+
+    struct VaultPlace {
+        var name: String
+        var root: URL
+        var index: URL
+    }
+
+    /// Refuses vaults inside one another and two vaults with the same folder for the index.
+    static func checkIsolation(_ vaults: [VaultPlace]) throws {
+        func real(_ url: URL) -> [String] { url.resolvingSymlinksInPath().standardizedFileURL.pathComponents }
+        for (position, first) in vaults.enumerated() {
+            for second in vaults[(position + 1)...] {
+                let a = real(first.root)
+                let b = real(second.root)
+                if a.starts(with: b) || b.starts(with: a) {
+                    throw ConfigurationError(
+                        "The vaults '\(first.name)' and '\(second.name)' are one inside the other (or the same folder)."
+                    )
+                }
+                if real(first.index) == real(second.index) {
+                    throw ConfigurationError(
+                        "The vaults '\(first.name)' and '\(second.name)' would share one index folder; "
+                            + "set a different index_dir for each.")
+                }
+            }
+        }
     }
 
     // MARK: Running
@@ -98,41 +164,53 @@ public final class NoteServer: Sendable {
         var service: VaultService?
         var rest: [String]
         var base: String
+        /// The address named the vault (`/v/<name>/…`), not the default one.
+        var named: Bool
+        /// A segment held an encoded `/` or NUL: no path of ours looks like that.
+        var malformed: Bool
     }
 
-    /// The prefixes a reverse proxy may have put in front: the one it announced and the configured one.
-    private func publicPrefix(of request: Request) -> [String] {
+    /// The prefix a reverse proxy announced (`X-Forwarded-Prefix`, only when the configuration trusts it) and the
+    /// configured one (`public_path`, the prefix the proxy leaves in the path).
+    private func publicPrefix(of request: Request) -> (announced: [String], configured: [String]) {
         var announced: [String] = []
         if configuration.trustForwardedHeaders, let value = request.headers[.xForwardedPrefix] {
             announced = Self.segments(of: value)
         }
-        return announced.isEmpty ? Self.segments(of: configuration.publicPath) : announced
+        return (announced, Self.segments(of: configuration.publicPath))
     }
 
-    /// Plain segments of a prefix, or none when anything in it could change the address (`..`, spaces).
+    /// Plain segments of a prefix, or none when anything in it could change the address (`..`, `?`, `#`, `%` ...).
     static func segments(of path: String) -> [String] {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        guard parts.allSatisfy({ $0 != "." && $0 != ".." && !$0.contains(where: \.isWhitespace) }) else { return [] }
-        return parts
+        ServerConfiguration.plainSegments(of: path) ?? []
     }
 
-    func route(path: String, prefix: [String]) -> Route {
-        var parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        let decoded = parts.map { $0.removingPercentEncoding ?? $0 }
-        // A proxy that does not strip its prefix leaves it in the path; one that does leaves nothing to strip.
-        var stripped = 0
-        if !prefix.isEmpty, decoded.starts(with: prefix) {
-            stripped = prefix.count
-            parts.removeFirst(stripped)
+    /// - Parameters:
+    ///   - path: the path of the request as it came, percent-encoded. It is decoded here, once.
+    ///   - prefix: what the proxy announced and what it is configured to leave in the path. Addresses in answers get a
+    ///     prefix only when the client used one: the announced one (the proxy stripped it), or the one found in the path.
+    func route(path: String, prefix: (announced: [String], configured: [String])) -> Route {
+        let raw = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        let decoded = raw.map { $0.removingPercentEncoding ?? $0 }
+        var segments = decoded
+        var shown: [String] = []
+        // The proxy that does not strip its prefix leaves it in the path; one that does announces it (or nothing).
+        for candidate in [prefix.announced, prefix.configured] where !candidate.isEmpty {
+            if decoded.starts(with: candidate) {
+                segments = Array(decoded.dropFirst(candidate.count))
+                shown = candidate
+                break
+            }
         }
-        let segments = Array(decoded.dropFirst(stripped))
-        let publicBase = prefix.isEmpty ? "" : "/" + prefix.joined(separator: "/")
+        if shown.isEmpty { shown = prefix.announced }
+        let publicBase = shown.isEmpty ? "" : "/" + shown.joined(separator: "/")
+        let malformed = decoded.contains { $0.contains("/") || $0.contains("\0") }
         if segments.count >= 2, segments[0] == "v" {
             return Route(
                 service: servicesByName[segments[1]], rest: Array(segments.dropFirst(2)),
-                base: publicBase + "/v/" + DAVEndpoint.encode(segments[1]))
+                base: publicBase + "/v/" + DAVEndpoint.encode(segments[1]), named: true, malformed: malformed)
         }
-        return Route(service: defaultService, rest: segments, base: publicBase)
+        return Route(service: defaultService, rest: segments, base: publicBase, named: false, malformed: malformed)
     }
 
     public func router() -> Router<BasicRequestContext> {
@@ -157,9 +235,10 @@ public final class NoteServer: Sendable {
         let route = route(path: request.uri.path, prefix: prefix)
         let rest = route.rest
         let method = request.method
-        if route.base.isEmpty, rest == ["healthz"], method == .get {
+        if !route.named, rest == ["healthz"], method == .get {
             return await health(request)
         }
+        if route.malformed { return Response(status: .badRequest) }
         switch rest.first {
         case "mcp" where rest.count == 1:
             return try await mcpRequest(request, route)
@@ -181,7 +260,7 @@ public final class NoteServer: Sendable {
         _ request: Request, _ route: Route, basic: Bool
     ) -> (VaultService, AccessToken)? {
         guard let service = route.service,
-            let token = service.authenticator.authenticate(
+            let token = (basic ? service.davAuthenticator : service.mcpAuthenticator).authenticate(
                 authorization: request.headers[.authorization], allowBasic: basic)
         else { return nil }
         return (service, token)
@@ -268,7 +347,9 @@ public final class NoteServer: Sendable {
         }
     }
 
-    private func davRequest(_ request: Request, _ route: Route, prefix: [String]) async -> Response {
+    private func davRequest(
+        _ request: Request, _ route: Route, prefix: (announced: [String], configured: [String])
+    ) async -> Response {
         guard let (service, token) = authenticated(request, route, basic: true) else {
             return refusal(request, route, basic: true)
         }
@@ -278,7 +359,7 @@ public final class NoteServer: Sendable {
         let owner = service
         let resolve: @Sendable (String) -> String? = { [self] path in
             let target = self.route(path: path, prefix: prefix)
-            guard target.service === owner, target.rest.first == "dav" else { return nil }
+            guard target.service === owner, target.rest.first == "dav", !target.malformed else { return nil }
             return target.rest.dropFirst().joined(separator: "/")
         }
         return await dav.handle(
