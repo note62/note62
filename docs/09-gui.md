@@ -42,9 +42,15 @@ Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem 
 
 ### Okno
 
-- Čtyři části zleva: **ribbon** (úzký pruh ikon, 40 pt, na celou výšku okna), levý panel (výchozí 240 pt, skrývatelný ⌃⌘S), střed, panel agenta (výchozí 340 pt, skrývatelný ⌘⇧A). Implementace: vlastní lišta okna a `HStack` s levým panelem, středem a pravým panelem. Okno nemá systémový titulek ani toolbar (`WindowChrome`: průhledný titulek, obsah pod něj, semafor uprostřed lišty), protože návrh má vlastní lištu a panely, které systémový toolbar a sidebar nenabídnou. Šířku obou panelů mění tažení dělítka (`PanelDivider`: kurzor pro změnu šířky, levý panel 200 až 420 pt, pravý 240 až 480 pt); dvojklik na dělítko vrátí výchozí šířku, VoiceOver ji upravuje po 16 pt. Šířky se pamatují pro celou aplikaci (`UserDefaults`), skrytí panelu je nemění. iPad si vezme `NavigationSplitView`.
+- Čtyři části zleva: **ribbon** (úzký pruh ikon, 40 pt, na celou výšku okna), levý panel (výchozí 240 pt, skrývatelný ⌃⌘S), střed, panel agenta (výchozí 340 pt, skrývatelný ⌘⇧A). Implementace: `HStack` s ribbonem, levým panelem, středem a pravým panelem. Okno nemá systémový titulek ani toolbar (`WindowChrome`: průhledný titulek, obsah pod něj, semafor v první liště), protože návrh má vlastní lišty a panely, které systémový toolbar a sidebar nenabídnou. Šířku obou panelů mění tažení dělítka (`PanelDivider`: kurzor pro změnu šířky, levý panel 200 až 420 pt, pravý 240 až 480 pt); dvojklik na dělítko vrátí výchozí šířku, VoiceOver ji upravuje po 16 pt. Šířky se pamatují pro celou aplikaci (`UserDefaults`), skrytí panelu je nemění. iPad si vezme `NavigationSplitView`.
 - Ribbon (`RibbonView`): ikony SF Symbols jedné tloušťky s tooltipy. Shora Soubory, Hledání (⌘K), Úkoly, Pohledy, Denní poznámka (⌘D), Tagy; dole Nastavení (⌘,). Soubory, Úkoly, Pohledy a Tagy přepínají obsah levého panelu (volba se pamatuje, `sidebarSection`), Hledání a Denní poznámka jen provedou akci. Nahoře je ribbon prázdný, v úrovni semaforu.
-- Horní lišta (44 pt, `TopBarView`, vpravo od levého panelu; levý panel má vlastní hlavičku stejné výšky): skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (klik nebo ⌘K), přepínač Editor / Náhled / Vedle sebe, stav synchronizace (`SyncPill`, viz níže), tlačítko Agent.
+- **Žádná společná horní lišta.** Každý sloupec má vlastní horní lištu výšky 40 pt (`WindowChrome.barHeight`), oddělenou tenkou linkou; prázdné místo lišty táhne oknem a dvojklik okno zvětší (`WindowDragArea`). Ribbon nahoře zůstává prázdný (semafor).
+  - **Levý panel:** semafor a ikonové akce (viz níže).
+  - **Střed, záložky** (`TabBarView`, úplně nahoře): vlevo tlačítko skrytí levého panelu (⌃⌘S), pak záložky ve stylu Obsidianu (kompaktní, bez rámečků, aktivní je jemně podbarvená dlaždice, × se ukáže při najetí). Vpravo „+“ (nová záložka, ⌘T) a rozbalovací seznam všech záložek. Když se záložky nevejdou, posouvají se a aktivní se přesune do výřezu. Zavřený levý panel nechá semafor nad touto lištou.
+  - **Střed, lišta poznámky** (`NoteBarView`, 34 pt): drobečková navigace bez šipek zpět / vpřed (zůstává ⌘[ / ⌘] a menu), vpravo ikonový přepínač Editor / Vedle sebe / Náhled (zaoblený podklad, vybraný segment zvednutý, tooltip se zkratkou), menu „…“ (zpět, vpřed, Zpětné odkazy, Osnova, export a tisk) a tlačítko pravého panelu (⇧⌘A).
+  - **Pravý panel:** vlastní lišta se záložkami panelu (Agent, Zpětné odkazy, Osnova; obsah a ikony řeší etapa 3 z #135).
+- Hledání je v ribbonu nebo na ⌘K, Agent je záložka pravého panelu. Stav synchronizace (`SyncPill`) je malá ikona dole v levém panelu, než ji převezme stavový pruh.
+- Kontrola kliků v lištách: `scripts/check-window-bars.sh` posílá do spuštěné aplikace syntetické kliky do horní, střední a dolní části ovládacích prvků, tažení a dvojklik.
 - Vlastní karty nad editorem (ne systémové karty oken). Klik v levém panelu nahradí aktuální kartu, pokud není připnutá, ⌘-klik otevře novou kartu.
 - Více oken (⌘⇧N nové okno) a poznámka v samostatném okně (dvojklik na kartu).
 - Režim soustředění (⌃⌘F): skryje panely, celá obrazovka, jen editor.
@@ -64,10 +70,13 @@ Hlavička (44 pt, pod semaforem a s tažením okna): u Souborů vpravo malé iko
 
 ### Pravý panel
 
-Přepínatelné záložky: **Agent**, **Zpětné odkazy**, **Osnova**, **Vlastnosti** (frontmatter jako formulář).
+Vlastní lišta (40 pt) s řadou ikon jako v Obsidianu: **Agent**, **Zpětné odkazy**, **Osnova**, **Tagy**, **Vlastnosti**, **Informace** (SF Symbols, tooltipy, vybraná ikona je podbarvená). Každá ikona přepíná jedním klikem (`InspectorTab`; dřívější segmentový přepínač `Picker` jde prokliknout až po přepnutí na Agenta, proto jsou ikony vlastní tlačítka). Vpravo je tlačítko skrytí panelu (⇧⌘A). Každá karta kromě Agenta má malou hlavičku s názvem a akcemi.
 
-- **Zpětné odkazy:** poznámky, které na aktuální odkazují, s úryvkem kontextu. Druhá sekce „Nepropojené zmínky“: poznámky, které obsahují název poznámky jako text, s tlačítkem „Propojit“ (vytvoří `[[ ]]`).
-- **Osnova:** nadpisy, klik skočí, aktuální sekce zvýrazněná.
+- **Zpětné odkazy:** kompaktní seznam poznámek, které na aktuální odkazují, s úryvkem kontextu; klik otevře poznámku na řádku odkazu. Druhá skupina „Nepropojené zmínky“: poznámky, které obsahují název poznámky jako text, s tlačítkem „Propojit“ (vytvoří `[[ ]]`).
+- **Osnova:** kompaktní strom nadpisů odsazený podle úrovně, klik posune editor i náhled k nadpisu, aktuální sekce je zvýrazněná.
+- **Tagy:** tagy aktuální poznámky (z frontmatteru i z textu) a tagy vaultu s počty poznámek (`VaultSession.vaultTags`). Klik na tag otevře hledání `tag:<název>`, kontextové menu ukáže i úkoly s tagem.
+- **Vlastnosti:** frontmatter aktuální poznámky jako pole se zadanými typy (`FrontmatterEditing`, čte `MarkdownKit`): text, číslo, datum (výběr data), zaškrtávátko, seznam, tagy a odkaz (šipka otevře poznámku nebo adresu); vnořené hodnoty se jen zobrazí. Hodnotu lze upravit přímo v poli (Return nebo opuštění pole), „+“ v hlavičce přidá vlastnost zadaného typu, „−“ u řádku ji odebere (poslední odebraná vlastnost odstraní celý frontmatter). Změna je úprava textu otevřeného editoru (`OpenNote.editProperties`, `EditorSession.applyTextChange`), takže se ukládá jako psaní, jde vrátit ⌘Z a nikdy se nezapisuje na disk mimo editor. Přepisují se jen řádky měněné vlastnosti, ostatní řádky, pořadí a komentáře zůstanou; seznam se zapíše jako `[a, b]`. Neplatné YAML se neupravuje, panel ukáže chybu s řádkem.
+- **Informace:** cesta, vytvořeno a změněno, velikost souboru, počet slov, znaků a řádků, stav šifrování (nešifrováno / zamčená poznámka).
 
 ### Rychlé otevření a hledání
 
