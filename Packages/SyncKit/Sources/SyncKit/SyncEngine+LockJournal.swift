@@ -33,17 +33,21 @@ extension SyncEngine {
         guard let lock else { return }
         let journal = order.filter { LockJournalPaths.isJournalFile($0) }
         for path in journal { try await processJournalFile(path) }
+        // The backups of files erased earlier are kept for a limited time only.
+        try? await local.removeErasedCopies(olderThan: Date(timeIntervalSince1970: clock() - Self.erasedCopyRetention))
 
         var records: [LockJournalRecord] = []
-        var known = Set<String>()
+        var seenAt: [String: Double] = [:]  // when this device first had the record file
         for path in journal where !LockJournalPaths.isAck(path) {
             guard let data = try? await local.read(path), let record = LockJournalRecord.decode(data, at: path) else {
                 continue
             }
-            known.insert(record.id)
+            seenAt[record.id] = (try? await local.stat(path))?.modified
             records.append(record)
         }
         records.sort { ($0.time, $0.id) < ($1.time, $1.id) }
+        let known = Set(records.map(\.id))
+        let cancelled = Self.cancelledItems(in: records)
 
         let ackPath = LockJournalAcks.path(device: lock.deviceID)
         var seen = Set<String>()
@@ -51,13 +55,22 @@ extension SyncEngine {
             seen = LockJournalAcks.processed(in: data, device: lock.deviceID)
         }
         var processed = Set<String>()
-        for record in records where record.device != lock.deviceID && record.kind == .transition {
+        for record in records where record.device != lock.deviceID {
             // Applied once: a record this device has acknowledged is not looked at again.
             guard !seen.contains(record.id) else { continue }
+            guard record.kind == .transition else {
+                if record.kind == .cancel { processed.insert(record.id) }
+                continue
+            }
+            // The time of a record is another device's clock: a date in the future must not hold a file for ever,
+            // so it counts from the moment this device first had the record file.
+            let counted = min(record.time.timeIntervalSince1970, seenAt[record.id] ?? clock())
+            let recent = clock() - counted < Self.lockWaitWindow
             var complete = true
             if record.direction == .lock {
                 for item in record.items where item.mode == .inPlace {
-                    if try await applyLock(item, of: record, support: lock) == false { complete = false }
+                    guard !cancelled.contains(Self.cancelKey(record.id, item.from)) else { continue }
+                    if try await applyLock(item, recent: recent, support: lock) == false { complete = false }
                 }
             }
             // An unlock needs nothing here: the encrypted file that goes away holds no readable content.
@@ -65,6 +78,17 @@ extension SyncEngine {
         }
         try await acknowledge(processed, known: known, support: lock)
     }
+
+    /// The items (`record id` and `from`) that a `cancel` record withdraws.
+    private static func cancelledItems(in records: [LockJournalRecord]) -> Set<String> {
+        var result = Set<String>()
+        for cancel in records where cancel.kind == .cancel {
+            for item in cancel.items { result.insert(cancelKey(cancel.cancels, item.from)) }
+        }
+        return result
+    }
+
+    private static func cancelKey(_ record: String?, _ path: String) -> String { "\(record ?? "")\u{0}\(path)" }
 
     /// A journal file goes through the ordinary decision, but its failure is not the run's: the server may refuse
     /// `.note62/` (`note62d` does), and notes must sync all the same.
@@ -86,27 +110,31 @@ extension SyncEngine {
     /// decision (which would trash it). After that the record is taken for stale.
     static let lockWaitWindow: Double = 7 * 24 * 3600
 
+    /// How long the encrypted backup of a file erased because of a record is kept.
+    static let erasedCopyRetention: Double = 30 * 24 * 3600
+
     /// `item.from` (readable) became `item.to` (encrypted) on another device. Returns `false` when the item has to
-    /// wait for a later run (the record is then not acknowledged).
+    /// wait for a later run (the record is then not acknowledged). `recent` says whether the record is young enough
+    /// to keep the readable file out of the ordinary decision (which would upload or trash it).
     private func applyLock(
-        _ item: LockJournalRecord.Item, of record: LockJournalRecord, support: SyncLockSupport
+        _ item: LockJournalRecord.Item, recent: Bool, support: SyncLockSupport
     ) async throws -> Bool {
         let from = VaultPath.normalized(item.from)
         let to = VaultPath.normalized(item.to)
         // Only what the app writes (`X` to `X.n62lock`); anything else is not a lock of this file.
-        guard to == from + "." + LockedFile.pathExtension, inScope(from), !skippedPaths.contains(from) else {
-            return true
-        }
+        guard to == from + "." + LockedFile.pathExtension, inScope(from) else { return true }
+        guard !skippedPaths.contains(from) else { return wait(for: from, recent) }
         guard case .present(let hash) = try await localState(from, fresh: true).state else { return true }
-        guard let base = state.entries[from] else { return true }  // never synchronized: it is the user's new file
         // The other device is in the middle of the transition (the readable file is still on the server): wait.
         guard case .absent = initialRemote(from) else { return false }
         guard case .present = initialRemote(to) else {
             // The readable file is gone from the server and its encrypted twin has not arrived yet: the ordinary
             // decision would move the readable file to the trash and into the history. It waits instead.
-            if clock() - record.time.timeIntervalSince1970 < Self.lockWaitWindow { holdLocalFile(from) }
-            return false
+            return wait(for: from, recent)
         }
+        // Without a base the file is not known to be the one that was locked (the state was reset, or it is a new
+        // file with the same name): it is not uploaded readable next to its encrypted twin, and it is not erased.
+        guard let base = state.entries[from] else { return wait(for: from, recent) }
         // The encrypted file must really be a lock container of a key this device has.
         guard let encryptedFile = try await fetchedLocalCopy(of: to) else { return false }
         guard LockedFile.looksLocked(encryptedFile), let kid = try? LockedFile.keyID(of: encryptedFile) else {
@@ -116,18 +144,41 @@ extension SyncEngine {
             holdLocalFile(from)
             return false
         }
-        if hash == base.hash {
-            // Looked at again right before the removal: the file may have been edited in the meantime.
-            guard case .present(let current) = try await localState(from, fresh: true).state, current == hash else {
-                holdLocalFile(from)
-                return false
-            }
-            try await local.erase(localName(from))
-            finishLocalFile(from)
-            report.lockErased.append(from)
-            return true
-        }
+        if hash == base.hash { return try await eraseWithBackup(from, hash: hash, support: support) }
         return try await keepEditedCopy(of: from, locked: to, hash: hash, support: support)
+    }
+
+    /// The readable file waits (while the record is young) and the record stays unacknowledged.
+    private func wait(for path: String, _ recent: Bool) -> Bool {
+        if recent { holdLocalFile(path) }
+        return false
+    }
+
+    /// The readable file is removed for good only after its content was stored, encrypted, in the local backup
+    /// (`.note62/lock-erased/`): the container of the record is checked only formally (header and key id), so a
+    /// forged record must not be able to destroy a file. When the backup cannot be written, the file stays.
+    private func eraseWithBackup(_ from: String, hash: String, support: SyncLockSupport) async throws -> Bool {
+        guard let data = try? await local.read(localName(from)), ContentHash.sha256Hex(data) == hash,
+            let backup = support.encrypt(data)
+        else {
+            holdLocalFile(from)
+            return false
+        }
+        do {
+            try await local.keepErasedCopy(backup, of: from, at: Date(timeIntervalSince1970: clock()))
+        } catch {
+            holdLocalFile(from)
+            return false
+        }
+        // Looked at again right before the removal: the file may have been edited in the meantime.
+        guard case .present(let current) = try await localState(from, fresh: true).state, current == hash else {
+            holdLocalFile(from)
+            return false
+        }
+        try await local.erase(localName(from))
+        finishLocalFile(from)
+        report.lockErased.append(from)
+        return true
     }
 
     /// `from` was edited here after it was locked on the other device: the edit is kept, encrypted, as a conflict

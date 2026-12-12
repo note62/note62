@@ -136,6 +136,27 @@ public actor InMemoryLocalStore: SyncLocalStore {
     /// Everything `erase` removed, as paths (the content is gone for good).
     public private(set) var erased: [String] = []
 
+    /// The encrypted backups made before something was erased, with their time.
+    public struct ErasedCopy: Sendable {
+        public let path: String
+        public let date: Date
+        public let data: Data
+    }
+    public private(set) var erasedCopies: [ErasedCopy] = []
+    /// Makes the backup fail (the file must then not be erased).
+    public var failsErasedCopies = false
+
+    public func setFailsErasedCopies(_ value: Bool) { failsErasedCopies = value }
+
+    public func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws {
+        if failsErasedCopies { throw InMemoryStoreError.notFound(path) }
+        erasedCopies.append(ErasedCopy(path: path, date: date, data: data))
+    }
+
+    public func removeErasedCopies(olderThan cutoff: Date) async throws {
+        erasedCopies.removeAll { $0.date < cutoff }
+    }
+
     public func erase(_ path: String) async throws {
         await beforeOperation?(self, "erase")
         guard files[path] != nil else { throw InMemoryStoreError.notFound(path) }

@@ -41,11 +41,61 @@ public protocol SyncLocalStore: Sendable {
     /// Removes the file for good, without the vault trash. Only for what must not be kept readable anywhere: the
     /// plain file whose encrypted twin has arrived (see ``SyncLockSupport``). The default is the trash.
     func erase(_ path: String) async throws
+    /// Keeps `data` (the content of `path`, already encrypted) in a local backup that is neither synchronized nor
+    /// indexed, with the time it was made. Called before ``erase(_:)``: a file is not removed for good unless this
+    /// succeeded. The default throws, so a store without a backup never erases.
+    func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws
+    /// Removes the backups made before `cutoff`.
+    func removeErasedCopies(olderThan cutoff: Date) async throws
 }
+
+/// A store that cannot keep the backup of an erased file.
+public struct NoErasedCopyStore: Error, Equatable, Sendable {}
 
 extension SyncLocalStore {
     public func isIgnored(_ path: String) -> Bool { false }
     public func erase(_ path: String) async throws { try await trash(path) }
+    public func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws { throw NoErasedCopyStore() }
+    public func removeErasedCopies(olderThan cutoff: Date) async throws {}
+}
+
+/// The local backup of files that were removed for good because a lock record of another device said so
+/// (`.note62/lock-erased/<time>-<name>.n62lock`). Not a synchronized path, not in the vault tree, not indexed.
+enum ErasedCopyNames {
+    static let folder = ".note62/lock-erased"
+
+    static func stamp(_ date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        return String(
+            format: "%04d%02d%02dT%02d%02d%02dZ", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0,
+            parts.minute ?? 0, parts.second ?? 0)
+    }
+
+    /// `<time>-<name>.n62lock` where `name` is the last path component (a protected note or attachment keeps its
+    /// own `.n62lock` suffix only once).
+    static func fileName(for path: String, at date: Date, counter: Int = 0) -> String {
+        let suffix = counter == 0 ? "" : "-\(counter)"
+        return "\(stamp(date))-\(VaultPath.name(of: path))\(suffix).n62lock"
+    }
+
+    /// The time in a file name, `nil` for a name that is not a backup of this kind.
+    static func date(of name: String) -> Date? {
+        let digits = name.prefix(16)
+        guard digits.count == 16, name.dropFirst(16).hasPrefix("-"), name.hasSuffix(".n62lock") else { return nil }
+        let parts = Array(digits)
+        guard parts[8] == "T", parts[15] == "Z" else { return nil }
+        let numbers = (digits.prefix(8) + digits.dropFirst(9).prefix(6)).compactMap(\.wholeNumberValue)
+        guard numbers.count == 14 else { return nil }
+        func value(_ range: Range<Int>) -> Int { numbers[range].reduce(0) { $0 * 10 + $1 } }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        return calendar.date(
+            from: DateComponents(
+                year: value(0..<4), month: value(4..<6), day: value(6..<8), hour: value(8..<10),
+                minute: value(10..<12), second: value(12..<14)))
+    }
 }
 
 /// The lock journal of a vault (`docs/16-zamcene-poznamky.md`) lives in `.note62/lock-journal/`, which the vault
@@ -217,5 +267,46 @@ public struct VaultLocalStore: SyncLocalStore {
     public func isIgnored(_ path: String) -> Bool {
         if isJournal(path) { return false }
         return vault.isExcluded(path, isDirectory: false)
+    }
+
+    private var erasedFolder: URL { vault.rootURL.appendingPathComponent(ErasedCopyNames.folder, isDirectory: true) }
+
+    public func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws {
+        let manager = FileManager.default
+        // A symbolic link in `.note62` would send the backup somewhere else.
+        for component in [".note62", ErasedCopyNames.folder] {
+            let link = vault.rootURL.appendingPathComponent(component, isDirectory: true)
+            let type = try? manager.attributesOfItem(atPath: link.path)[.type] as? FileAttributeType
+            if type == .typeSymbolicLink { throw VaultError.symbolicLink(component) }
+        }
+        do { try manager.createDirectory(at: erasedFolder, withIntermediateDirectories: true) } catch {
+            throw VaultError.io(path: ErasedCopyNames.folder, message: error.localizedDescription)
+        }
+        for counter in 0..<1000 {
+            let url = erasedFolder.appendingPathComponent(
+                ErasedCopyNames.fileName(for: path, at: date, counter: counter))
+            guard !manager.fileExists(atPath: url.path) else { continue }
+            do {
+                try data.write(to: url, options: .atomic)
+                // The written copy is read back: a failed backup must not let the original go.
+                guard (try? Data(contentsOf: url)) == data else {
+                    throw VaultError.io(path: path, message: "the backup could not be verified")
+                }
+            } catch let error as VaultError {
+                throw error
+            } catch {
+                throw VaultError.io(path: path, message: error.localizedDescription)
+            }
+            return
+        }
+        throw VaultError.io(path: path, message: "no free backup name")
+    }
+
+    public func removeErasedCopies(olderThan cutoff: Date) async throws {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: erasedFolder.path)) ?? []
+        for name in names {
+            guard let made = ErasedCopyNames.date(of: name), made < cutoff else { continue }
+            try? FileManager.default.removeItem(at: erasedFolder.appendingPathComponent(name))
+        }
     }
 }

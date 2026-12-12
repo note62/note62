@@ -325,6 +325,131 @@ import VaultKit
         #expect(report.failed.isEmpty)
     }
 
+    /// A forged record that points at a real container (a copy of any locked file) and a deleted readable file.
+    private func forgedLock(_ name: String, device mac: TestDevice, content: String = "important\n") async throws {
+        await mac.local.put(name, content)
+        try await mac.sync()
+        let entry = forged(from: name, to: name + ".n62lock")
+        await server.put(entry.path, entry.data)
+        await server.put(name + ".n62lock", cipher)
+        await server.remove(name)
+    }
+
+    private func encrypted(_ text: String) -> Data { Data("ENC:".utf8) + Data(Data(text.utf8).reversed()) }
+
+    @Test func aFileErasedBecauseOfARecordIsKeptEncryptedInTheLocalBackup() async throws {
+        let mac = device("Mac")
+        try await forgedLock("Keep.md", device: mac)
+
+        let report = try await mac.sync()
+        #expect(report.lockErased == ["Keep.md"])
+        #expect(await mac.local.text("Keep.md") == nil)
+        let copies = await mac.local.erasedCopies
+        #expect(copies.map(\.path) == ["Keep.md"])
+        // The backup is the content, encrypted with the public key: never readable.
+        #expect(copies.first?.data == encrypted("important\n"))
+    }
+
+    @Test func aFileStaysWhenItsBackupCannotBeWritten() async throws {
+        let mac = device("Mac")
+        try await forgedLock("Keep.md", device: mac)
+        await mac.local.setFailsErasedCopies(true)
+
+        let report = try await mac.sync()
+        #expect(report.lockErased.isEmpty && report.lockDeferred == ["Keep.md"])
+        #expect(await mac.local.text("Keep.md") == "important\n")
+        let erased = await mac.local.erased
+        let trashed = await mac.local.trashed
+        #expect(erased.isEmpty && trashed.isEmpty)
+        #expect(await server.text("Keep.md") == nil)  // and it is not uploaded readable
+
+        // The backup works again: the next run finishes the job.
+        await mac.local.setFailsErasedCopies(false)
+        let later = try await mac.sync()
+        #expect(later.lockErased == ["Keep.md"])
+        #expect(await mac.local.erasedCopies.count == 1)
+    }
+
+    @Test func theBackupOfAnErasedFileIsRemovedAfterThirtyDays() async throws {
+        let mac = device("Mac")
+        try await forgedLock("Keep.md", device: mac)
+        try await mac.sync()
+        #expect(await mac.local.erasedCopies.count == 1)
+
+        clock.advance(by: 29 * 24 * 3600)
+        try await mac.sync()
+        #expect(await mac.local.erasedCopies.count == 1)
+        clock.advance(by: 2 * 24 * 3600)
+        try await mac.sync()
+        #expect(await mac.local.erasedCopies.isEmpty)
+    }
+
+    @Test func aFileWithoutABaseIsHeldAndTheRecordIsNotAcknowledged() async throws {
+        // After a reset of the synchronization state the file is not known to be the one that was locked: it is not
+        // uploaded readable next to its encrypted twin, and not erased either.
+        let mac = device("Mac")
+        await mac.local.put("Secret.md", "typed here\n")
+        let entry = try record("Secret.md", "Secret.md.n62lock", by: "phone")
+        await server.put(entry.path, entry.data)
+        await server.put("Secret.md.n62lock", cipher)
+
+        let report = try await mac.sync()
+        #expect(report.lockDeferred == ["Secret.md"] && report.lockErased.isEmpty)
+        #expect(await mac.local.text("Secret.md") == "typed here\n")
+        #expect(await server.text("Secret.md") == nil)
+        let ack = try #require(await mac.local.data(LockJournalAcks.path(device: "mac")))
+        #expect(LockJournalAcks.processed(in: ack, device: "mac").isEmpty)
+    }
+
+    @Test func anItemTheOtherDeviceCancelledIsNeverErased() async throws {
+        let mac = device("Mac")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        let transition = try LockJournalRecord.transition(
+            .lock, items: [.init(from: "Secret.md", to: "Secret.md.n62lock")], device: "phone",
+            time: Date(timeIntervalSince1970: 1_800_000_000))
+        let cancel = try LockJournalRecord.cancel(
+            transition.items, of: transition.id, device: "phone", time: Date(timeIntervalSince1970: 1_800_000_005))
+        for record in [transition, cancel] { await server.put(record.relativePath, try encoded(record)) }
+        await server.put("Secret.md.n62lock", cipher)
+
+        try await mac.sync()
+        // Later the user deletes the note on the other device: an ordinary deletion (the trash), not an erasure.
+        await server.remove("Secret.md")
+        let report = try await mac.sync()
+        #expect(report.lockErased.isEmpty && report.lockDeferred.isEmpty)
+        let erased = await mac.local.erased
+        let trashed = await mac.local.trashed
+        #expect(erased.isEmpty)
+        #expect(trashed.map(\.path) == ["Secret.md"])
+        let copies = await mac.local.erasedCopies
+        #expect(copies.isEmpty)
+    }
+
+    @Test func aRecordDatedInTheFutureHoldsTheFileForTheWaitWindowOnly() async throws {
+        let mac = device("Mac")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        let tenYears: Double = 10 * 365 * 24 * 3600
+        let transition = try LockJournalRecord.transition(
+            .lock, items: [.init(from: "Secret.md", to: "Secret.md.n62lock")], device: "phone",
+            time: Date(timeIntervalSince1970: clock.now + tenYears))
+        await server.put(transition.relativePath, try encoded(transition))
+        await server.remove("Secret.md")  // its encrypted twin never arrives
+
+        let first = try await mac.sync()
+        #expect(first.lockDeferred == ["Secret.md"])
+        let before = await mac.local.trashed
+        #expect(before.isEmpty)
+
+        // The window counts from when this device first had the record, not from the date the record claims.
+        clock.advance(by: 8 * 24 * 3600)
+        let later = try await mac.sync()
+        #expect(later.lockDeferred.isEmpty)
+        let after = await mac.local.trashed
+        #expect(after.map(\.path) == ["Secret.md"])
+    }
+
     @Test func aServerThatRefusesTheJournalDoesNotFailTheRun() async throws {
         let hooks = AdapterHooks()
         let mac = TestDevice(
