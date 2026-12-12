@@ -10,6 +10,8 @@ final class VaultService: Sendable {
     let name: String
     let vault: Vault
     let index: VaultIndex
+    /// The one indexer of the vault: it keeps the identities of tasks that a move rewrote until the watcher indexes them.
+    let indexer: VaultIndexer
     let state: ServerState
     /// The tokens that may use MCP / WebDAV of this vault (a token opens the vaults and scopes it names, no others).
     let mcpAuthenticator: TokenAuthenticator
@@ -20,14 +22,22 @@ final class VaultService: Sendable {
     let dav: DAVEndpoint?
     let notify: NotifyEndpoint?
     let changes: ChangeLog
+    /// The audit log of the writes of agents, outside of the vault (see ``VaultState``).
+    let audit: AuditLog
+    let agentHistory: AgentHistory
+    let guardRules: WriteGuard
+    /// Cleans the history of locked notes, at most every two seconds, apart from the stream of events.
+    let cleaner: HistoryCleaner
     private let log: @Sendable (String) -> Void
 
     /// - Parameters:
     ///   - vault: the opened vault (``NoteServer`` opens all of them first, to check them against each other).
     ///   - indexDirectory: where its index lives; no other vault may use the same one.
+    ///   - stateDirectory: where its version history and audit log live; outside of every vault.
     init(
         configuration vaultConfiguration: VaultConfiguration, vault: Vault, indexDirectory: URL,
-        server: ServerConfiguration, extraTools: [MCPTool], log: @escaping @Sendable (String) -> Void
+        stateDirectory: URL, server: ServerConfiguration, extraTools: [MCPTool],
+        log: @escaping @Sendable (String) -> Void
     ) throws {
         name = vaultConfiguration.name
         let prefix = server.vaults.count > 1 ? "[\(vaultConfiguration.name)] " : ""
@@ -35,6 +45,7 @@ final class VaultService: Sendable {
         self.log = log
         self.vault = vault
         index = try VaultIndex.open(vault: vault, directory: indexDirectory)
+        indexer = VaultIndexer(vault: vault, index: index)
         state = ServerState()
         // Only the tokens of this vault: a secret of another vault is just a wrong secret here.
         let name = vaultConfiguration.name
@@ -45,13 +56,51 @@ final class VaultService: Sendable {
         var notes = NoteToolsConfiguration(
             vault: vault, index: index, excludedFolders: vaultConfiguration.excludedFolders)
         notes.timeZone = server.timeZone
+        changes = ChangeLog()
+        // The root the vault resolved when it was opened (a link in the configuration is followed once, here).
+        store = DAVStore(
+            root: vault.rootURL, excludedFolders: vaultConfiguration.excludedFolders, log: log,
+            commitLock: VaultState(directory: stateDirectory).writeLock)
+        let vaultState = VaultState(directory: stateDirectory)
+        agentHistory = AgentHistory(state: vaultState, maxBytes: Int64(server.limits.historyMaxBytes))
+        guardRules = WriteGuard(vault: vault, excludedFolders: vaultConfiguration.excludedFolders, log: log)
+        cleaner = HistoryCleaner()
+        // The state folder must be usable: WebDAV writes take the lock of the vault in it, so a folder that cannot be
+        // made would only show at the first write. Better a clear error at the start.
+        do {
+            try ProcessLock.prepare(vaultState.writeLock)
+            try ProcessLock.prepare(vaultState.historyLock)
+        } catch {
+            throw ConfigurationError(
+                "The state folder of the vault '\(vaultConfiguration.name)' cannot be used (set state_dir to a "
+                    + "folder that can be written, on a local disk): \(error)")
+        }
+        audit = AuditLog(
+            vault: vaultConfiguration.name, directory: stateDirectory, maxBytes: server.auditMaxBytes,
+            keep: server.auditKeep)
+        var writes = NoteWriteConfiguration(
+            notes: notes, serializer: DAVWriteSerializer(store: store),
+            history: agentHistory, audit: audit)
+        writes.log = log
+        writes.moved = Self.indexHook(indexer)
+        writes.writesPerMinute = server.limits.writesPerMinute
+        writes.maxPendingProposals = server.limits.maxPendingProposals
+        writes.maxPendingProposalBytes = server.limits.maxPendingProposalBytes
+        let writeConfiguration = writes
         mcp = MCPEndpoint(
             tools: readOnlyNoteTools(notes) + extraTools,
+            writeTools: { token in
+                noteWriteTools(
+                    writeConfiguration,
+                    actor: WriteActor(name: token.name, proposalsOnly: token.writeMode == .proposals))
+            },
             info: MCPServerInfo(name: "note62d", title: "Note62", version: NoteServer.version),
             instructions: """
                 Access to a Note62 vault of Markdown notes. Use search_notes to find notes, read_note to read one \
                 (long notes come in parts), list_notes to browse folders, get_backlinks for links between notes and \
-                list_tasks for the tasks. Locked notes cannot be read.
+                list_tasks for the tasks. Locked notes cannot be read. A token with the write permission can also \
+                create_note, append_to_note, edit_note, add_task, update_task and move_note; every change is kept in \
+                the version history and logged.
                 """,
             log: log)
         calendar = CalendarEndpoint(
@@ -59,9 +108,6 @@ final class VaultService: Sendable {
             index: index, vaultName: vault.name,
             timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
             access: NoteAccess(configuration: notes))
-        changes = ChangeLog()
-        // The root the vault resolved when it was opened (a link in the configuration is followed once, here).
-        store = DAVStore(root: vault.rootURL, excludedFolders: vaultConfiguration.excludedFolders, log: log)
         if server.davEnabled {
             // Temporary files a crash left behind; nothing is being written yet.
             store.removeOrphanedTemporaryFiles()
@@ -82,16 +128,31 @@ final class VaultService: Sendable {
         }
     }
 
+    typealias MovedHook = @Sendable (LinkChangeReceipt, String, String) async -> Void
+
+    /// What the index is told after `move_note`: the identities of tasks first, so that the watcher finds them when it
+    /// indexes the rewritten notes (as the app does).
+    private static func indexHook(_ indexer: VaultIndexer) -> MovedHook {
+        { receipt, from, to in
+            try? await indexer.recordRewrites(receipt)
+            _ = try? await indexer.recordMove(from: from, to: to)
+        }
+    }
+
     /// Indexes the vault, then follows its changes until the task is cancelled. The watcher is armed before the
     /// first scan, so a change made during the scan is not lost (a `rescan` or the slow safety sync catches the rest).
     func indexAndWatch() async {
-        let indexer = VaultIndexer(vault: vault, index: index)
+        let indexer = indexer
         let watcher = vault.makeWatcher()
         let state = state
         let log = log
         await withTaskCancellationHandler {
             do {
-                let stream = changeFeed(of: try watcher.startStream())
+                let stream = forgettingLockedNotes(in: changeFeed(of: try watcher.startStream()))
+                await cleaner.setWork { [self] in await forgetLockedNotesAtStart() }
+                Task { await cleaner.request() }
+                let markersTask = Task { await watchMarkers() }
+                defer { markersTask.cancel() }
                 let report = try await indexer.sync()
                 log("index ready: \(report.added) added, \(report.updated) updated, \(report.removed) removed")
                 await state.markReady()
@@ -101,6 +162,7 @@ final class VaultService: Sendable {
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .seconds(600))
                         if Task.isCancelled { break }
+                        await cleaner.request()
                         if let report = try? await indexer.sync(), report.changedAnything { await state.noteChange() }
                     }
                 }
@@ -161,8 +223,79 @@ final class VaultService: Sendable {
         return output
     }
 
+    /// A note that is locked later (by the owner, in the app) must not stay readable in the history of the server:
+    /// when `X.md.n62lock` appears, the versions of `X.md` are removed (docs/13, docs/16). A report that says only
+    /// "something below this folder changed" or "rescan" (events may have been lost) asks for a cleaning of the whole
+    /// history, which runs apart from the stream of events (at most every two seconds, and always once more at the end
+    /// of the window, so the last event is not lost). The markers of the protected folders are in `.note62`, which the
+    /// watcher never reports, so their folder is looked at on every batch and every 15 seconds.
+    func forgettingLockedNotes(in stream: AsyncStream<[VaultChange]>) -> AsyncStream<[VaultChange]> {
+        let (output, continuation) = AsyncStream<[VaultChange]>.makeStream(bufferingPolicy: .unbounded)
+        let history = agentHistory
+        let log = log
+        let cleaner = cleaner
+        let markers = MarkerWatch(vault: vault)
+        let task = Task {
+            for await batch in stream {
+                var everything = markers.changed()
+                for change in batch {
+                    switch change {
+                    case .rescan, .subtreeChanged: everything = true
+                    case .changed(let path) where path.lowercased().hasSuffix(Vault.lockedSuffix):
+                        let key = NoteAccess.key(String(path.dropLast(Vault.lockedSuffix.count)))
+                        do {
+                            try await history.forget { NoteAccess.key($0) == key }
+                        } catch {
+                            log("history of a locked note could not be cleaned: \(error)")
+                        }
+                    case .changed: break
+                    }
+                }
+                if everything { await cleaner.request() }
+                continuation.yield(batch)
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return output
+    }
+
+    /// Looks at the markers of the protected folders every 15 seconds and asks for a cleaning when they changed.
+    func watchMarkers() async {
+        let markers = MarkerWatch(vault: vault)
+        _ = markers.changed()
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(15))
+            if Task.isCancelled { break }
+            if markers.changed() { await cleaner.request() }
+        }
+    }
+
+    /// Removes from the history the versions of every note that is locked or in a protected folder now. Nothing is
+    /// removed unless it is certain: when the markers of the protected folders cannot be read, the cleaning is skipped
+    /// and made again the next time (a failure that comes and goes must not cost the whole history).
+    func forgetLockedNotesAtStart() async {
+        do {
+            let rules = guardRules
+            let paths = try await agentHistory.paths()
+            let locked: [String]
+            do {
+                locked = try rules.certainlyLocked(among: paths)
+            } catch {
+                log("the protected folders cannot be read, the history is not cleaned now: \(error)")
+                return
+            }
+            guard !locked.isEmpty else { return }
+            let set = Set(locked)
+            let removed = try await agentHistory.forget { set.contains($0) }
+            log("removed \(removed) version(s) of notes that are locked now from the history")
+        } catch {
+            log("history of locked notes could not be cleaned: \(error)")
+        }
+    }
+
     func synchronize() async throws {
-        _ = try await VaultIndexer(vault: vault, index: index).sync()
+        _ = try await indexer.sync()
         await state.markReady()
     }
 }

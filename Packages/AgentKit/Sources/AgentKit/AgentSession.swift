@@ -49,6 +49,8 @@ public enum AgentEvent: Sendable, Equatable {
     /// A piece of the answer.
     case textDelta(String)
     case toolCallStarted(name: String)
+    /// The arguments of a tool call, when the call is about to run (the start comes while they are still streaming).
+    case toolCallInput(name: String, input: JSONValue)
     case toolCallFinished(name: String, isError: Bool)
     /// A tool suggested a change; it waits for approval in the `ProposalStore`.
     case proposal(EditProposal)
@@ -266,6 +268,7 @@ public actor AgentSession {
         _ call: ToolCall, emit: @Sendable (AgentEvent) -> Void
     ) async throws -> ContentBlock {
         try Task.checkCancellation()
+        emit(.toolCallInput(name: call.name, input: call.input))
         var text: String
         var isError = false
         if let tool = tools[call.name] {

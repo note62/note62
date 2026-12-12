@@ -10,7 +10,7 @@ DERIVED_DIRECT := .build/xcode-direct
 # Bez podpisu, aby šlo sestavit i bez vývojářského účtu; pro podepsaný build přepište SIGNING=
 SIGNING  ?= CODE_SIGNING_ALLOWED=NO
 
-.PHONY: generate build-macos build-macos-direct build-ios test clean
+.PHONY: generate build-macos build-macos-direct build-ios test test-scripts release-direct clean
 
 generate:
 	xcodegen generate --spec project.yml
@@ -30,6 +30,15 @@ build-ios:
 # Jedna sdílená build složka pro všechny balíčky (.build/spm), aby se společné závislosti překládaly jednou.
 test:
 	@SKIP_BUILD=1 scripts/test-packages.sh $(TEST_PACKAGES)
+
+# Tests of the helpers of the release script (versions, local configuration); no Xcode needed.
+test-scripts:
+	@scripts/test-release-lib.sh
+
+# Notarized DMG + Sparkle appcast of the direct version into .build/release/ (docs/11-distribuce.md). Uploads nothing.
+# Without credentials try: make release-direct RELEASE_ARGS=--dry-run (or --adhoc)
+release-direct:
+	@scripts/release-direct.sh $(RELEASE_ARGS)
 
 clean:
 	rm -rf $(DERIVED) $(DERIVED_DIRECT) .build/spm Note62.xcodeproj

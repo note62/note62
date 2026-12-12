@@ -38,7 +38,8 @@ struct DAVEndpoint: Sendable {
     ) async -> Response {
         let method = request.method.rawValue
         if method == "OPTIONS" { return options() }
-        if Self.writeMethods.contains(method), token.permission != .write {
+        if Self.writeMethods.contains(method), token.permission != .write || token.writeMode == .proposals {
+            // A "propose" token never changes the vault directly, and WebDAV has no way to leave a proposal.
             return text(.forbidden, "This token has only the read permission.")
         }
         let relative = path.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
@@ -265,6 +266,7 @@ struct DAVEndpoint: Sendable {
         case .forbidden: Response(status: .forbidden)
         case .tooLarge: Response(status: .contentTooLarge)
         case .io: Response(status: .internalServerError)
+        case .busy: Response(status: .serviceUnavailable, headers: [.retryAfter: "5"])
         }
     }
 

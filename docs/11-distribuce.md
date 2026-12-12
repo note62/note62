@@ -11,7 +11,7 @@
 - Sandbox (iOS, Mac App Store) potřebuje pro přímé API entitlement `com.apple.security.network.client` (viz [ADR 0004](adr/0004-sandbox-agent.md)); přímá verze bez sandboxu ho nepotřebuje. Klíč API je jen v Keychainu.
 - Sandbox v Macu navíc potřebuje `com.apple.security.network.server` pro lokální MCP server na `127.0.0.1` (viz [08](08-agent.md), „MCP server v aplikaci“); jen target macOS, iOS ho nemá. Přímá verze bez sandboxu ho nepotřebuje.
 - Jeden Xcode projekt, dva macOS targety, které se liší jen entitlements a příznakem `NOTE62_DIRECT` v kódu.
-- Přímá verze se aktualizuje přes Sparkle 2 (EdDSA podpis, appcast na note62.com).
+- Přímá verze se aktualizuje přes Sparkle 2 (EdDSA podpis, appcast a DMG v GitHub Releases `note62/note62`), viz [Přímá verze: vydání a aktualizace](#přímá-verze-vydání-a-aktualizace-sparkle) níže.
 - CloudKit funguje v obou Mac verzích (stejný kontejner `iCloud.com.note62.app`, Developer ID aplikace může CloudKit používat s provisioning profilem – ověřit).
 - Licence přímé verze vs. App Store: viz Cenový model níže a otevřené otázky.
 
@@ -34,7 +34,7 @@ Navazuje otázka 1 v [12](12-otevrene-otazky.md).
 ## Identifikátory (návrh)
 
 - Bundle ID: `com.note62.app` (iOS i Mac App Store), `com.note62.app.direct` (přímá verze). **Rozhodnuto (F7-7a):** přímá verze má vlastní ID. Sdílet ID mezi Mac App Store a Developer ID buildem by znamenalo sdílet i kontejner v `~/Library/Containers` a CloudKit/App Group, které se u sandboxové a nesandboxové aplikace liší (jiné podpisové profily, jiná cesta k datům), a bez ověření na podepsaných buildech to není bezpečné. Nastavení se proto mezi verzemi nesdílí (vault i poznámky jsou v souborech, takže se nic neztrácí). Otevřené: ověřit na podepsaných buildech, zda jde sdílet CloudKit kontejner a App Group a případně ID sjednotit.
-- Cíle v `project.yml`: `Note62-macOS` (Mac App Store, App Sandbox) a `Note62-macOS-Direct` (Developer ID, Hardened Runtime, bez App Sandboxu). Sdílejí zdroje z `Apps/Note62-macOS` a liší se jen entitlements (`Apps/Note62-macOS-Direct/`), bundle ID a podmínkou kompilace `NOTE62_DIRECT`. Sestavení: `make build-macos-direct` (ve výchozím stavu bez podpisu). V přímé verzi fungují lokální ACP agenti přes stdio; sandboxová verze hlásí, že je nespustí (ADR 0004). Sparkle, notarizace, DMG a appcast jsou mimo (F7-7b).
+- Cíle v `project.yml`: `Note62-macOS` (Mac App Store, App Sandbox) a `Note62-macOS-Direct` (Developer ID, Hardened Runtime, bez App Sandboxu). Sdílejí zdroje z `Apps/Note62-macOS` a liší se jen entitlements (`Apps/Note62-macOS-Direct/`), bundle ID a podmínkou kompilace `NOTE62_DIRECT`. Sestavení: `make build-macos-direct` (ve výchozím stavu bez podpisu). V přímé verzi fungují lokální ACP agenti přes stdio; sandboxová verze hlásí, že je nespustí (ADR 0004). Sparkle, notarizace, DMG a appcast řeší F7-7b, viz níže.
 - Entitlements přímé verze jsou prázdné (bez sandboxu netřeba soubory ani síť, Hardened Runtime je v nastavení targetu). **Otevřené pro F7-7b:** aplikace používá Keychain s `kSecUseDataProtectionKeychain`, který u nesandboxové aplikace vyžaduje `keychain-access-groups` (a `com.apple.application-identifier`) z Developer ID provisioning profilu; bez něj podepsaný build hlásí `errSecMissingEntitlement` (-34018) a nejde uložit klíče API, token MCP ani klíč zámku. Bez Team ID to nejde ověřit ani doplnit, proto je to až při podepisování.
 - Oba targety dávají `Note62.app`, proto `make build-macos-direct` sestavuje do vlastní složky `.build/xcode-direct` (jinak by se produkty v jedné DerivedData přepisovaly).
 - App Group: `group.com.note62.app` (widgety, Share extension).
@@ -68,7 +68,54 @@ Rozhodnuto: `note62d` **přibalí vlastní SQLite** (GRDB sestavený s vlastní 
 - Repo je veřejné, proto v něm **nesmí být Team ID** ani jiné podpisové údaje.
 - `project.yml` načítá `Config/Shared.xcconfig`, ten volitelně (`#include?`) vloží necommitovaný soubor `Config/Local.xcconfig`. Ten je v `.gitignore`.
 - Vývojář s účtem Apple Developer: `cp Config/Local.xcconfig.example Config/Local.xcconfig`, doplní vlastní `DEVELOPMENT_TEAM`, spustí `make generate` a sestaví s `SIGNING=` (prázdné), např. `make build-macos SIGNING=`.
-- Bez `Local.xcconfig` (CI, noví přispěvatelé) se sestavuje jako dosud bez podpisu: `Makefile` předává `CODE_SIGNING_ALLOWED=NO`. Přímá verze a TestFlight se podepisují v CI z tajemství repa (viz CI/CD), ne z tohoto souboru.
+- Bez `Local.xcconfig` (CI, noví přispěvatelé) se sestavuje jako dosud bez podpisu: `Makefile` předává `CODE_SIGNING_ALLOWED=NO`. Přímá verze se vydává lokálně přes `make release-direct` (viz [Přímá verze: vydání a aktualizace](#přímá-verze-vydání-a-aktualizace-sparkle)), TestFlight se podepisuje v CI z tajemství repa (viz CI/CD), ne z tohoto souboru.
+
+## Přímá verze: vydání a aktualizace (Sparkle)
+
+Rozhodnuto (F7-7b): přímá verze se pro interní zkušební provoz distribuuje jako **notarizovaný DMG v GitHub Releases** repa `note62/note62` a aktualizuje se přes **Sparkle 2**. Žádný TestFlight.
+
+### Co je kde
+
+- **Závislost:** Sparkle (`https://github.com/sparkle-project/Sparkle`, `exactVersion: 2.10.1`, verze je připnutá, nová se zvedá vědomě) je v `project.yml` jen u targetu `Note62-macOS-Direct`. Target `Note62-macOS` (Mac App Store) i iOS ho nemají. Zdroj `Apps/Note62-macOS/AppUpdater.swift` je sdílený, ale `import Sparkle` i všechno, co ho používá, je za `#if NOTE62_DIRECT`; sestavení pro App Store tak Sparkle neobsahuje ani v kódu, ani v balíčku `Frameworks/`.
+- **Menu:** Note62 → „Zkontrolovat aktualizace…“ (`Check for Updates…` v katalogu, cs/en) pod „O aplikaci Note62“; vidět je jen v přímé verzi. Automatická kontrola běží přes standardní `SPUStandardUpdaterController` (`SUEnableAutomaticChecks`). Sparkle si okno aktualizace lokalizuje sám.
+- **Info.plist** (`Apps/Note62-macOS-Direct/Info.plist`, sloučí se do generovaného): `SUFeedURL` = `https://github.com/note62/note62/releases/latest/download/appcast.xml`, `SUPublicEDKey` = `$(SPARKLE_PUBLIC_ED_KEY)`, `SUVerifyUpdateBeforeExtraction` a `SURequireSignedFeed` (obojí YES, Sparkle 2.9+; druhý klíč vyžaduje první). Sparkle pak ověří EdDSA podpis aktualizace před rozbalením a přijme jen podepsaný appcast; `generate_appcast` podle klíčů v Info.plist aplikace v DMG appcast podepíše sám (blok `<!-- sparkle-signatures: -->` na konci) a skript to kontroluje.
+- **Veřejný klíč** `SPARKLE_PUBLIC_ED_KEY`: v `Config/Shared.xcconfig` je prázdný, skutečnou hodnotu dá vlastník do `Config/Local.xcconfig` (viz `Local.xcconfig.example`). Veřejný klíč tajný není, ale zatím žádný není. Je to 44 znaků base64 (32 bajtů); skript to ověří. **Pozor na `//`:** v souboru `.xcconfig` začíná `//` komentář a uřízl by klíč. Každé `//` v klíči zapiš jako `/$()/` (prázdné `$()` se odstraní až po oříznutí komentáře), např. `AB/$()/CD…`; skript čte `Local.xcconfig` stejně jako Xcode. V proměnné prostředí se nic neescapuje. **Prázdný klíč = aktualizace vypnuté:** updater se nevytvoří a položka menu je neaktivní (`UpdaterPolicy` v SharedUI, s testy). Sparkle by bez klíče nemohl ověřit žádnou aktualizaci.
+- **Soukromý EdDSA klíč** je jen v Klíčence přihlášeného uživatele (vytvoří ho `generate_keys`), nikdy v repu ani v souboru.
+- **Sandbox:** přímá verze **není sandboxovaná** (`ENABLE_APP_SANDBOX: NO`, prázdné entitlements). Podle [dokumentace Sparkle](https://sparkle-project.org/documentation/sandboxing/) proto nepotřebuje XPC služby (`SUEnableInstallerLauncherService`, `SUEnableDownloaderService`) ani výjimku `mach-lookup`. Kdyby se přímá verze někdy sandboxovala, je nutné tuto dokumentaci projít znovu.
+
+### Jednorázové nastavení (vlastník)
+
+1. **Klíč Sparkle.** Po prvním sestavení přímé verze jsou nástroje Sparkle v `.build/xcode-direct/SourcePackages/artifacts/sparkle/Sparkle/bin/` (nebo v `.build/release/derived/…` po `make release-direct`). Spusť `generate_keys` (uloží soukromý klíč do Klíčenky, účet `ed25519`) a `generate_keys -p` (vypíše veřejný klíč). Zálohuj soukromý klíč (`generate_keys -x soubor`) mimo repo; bez něj nejdou vydat aktualizace stávajícím instalacím.
+2. **Certifikát Developer ID Application** v Klíčence. Název: `security find-identity -v -p codesigning`.
+3. **Profil notarizace:** `xcrun notarytool store-credentials "<název-profilu>"` (Apple ID s heslem pro aplikace, nebo klíč API). Profil je v Klíčence.
+4. **Keychain aplikace (provisioning profile).** Aplikace používá Keychain s `kSecUseDataProtectionKeychain`; u nesandboxové aplikace to vyžaduje entitlements `com.apple.application-identifier` a `keychain-access-groups` s Team ID a **Developer ID provisioning profile** pro `com.note62.app.direct`. Bez nich podepsaný build hlásí `errSecMissingEntitlement` (-34018) a neuloží klíče API, token MCP ani klíč zámku. Entitlements se Team ID i profil drž **mimo repo**: soubor entitlements (`RELEASE_ENTITLEMENTS`) a profil (`RELEASE_PROVISIONING_PROFILE`). Soubor entitlements se předává přímo `codesign`u, proto v něm musí být identifikátory napsané **doslova** (proměnné jako `$(TeamIdentifierPrefix)` se nerozvinou). Ostré vydání bez obou souborů skript odmítne; výjimka je výslovný přepínač `--allow-no-keychain` (aplikace pak neuloží klíče API, token MCP ani klíč zámku). Entitlements s `keychain-access-groups` bez profilu jsou vždy chyba, aplikace by se po podpisu nespustila.
+5. **`Config/Local.xcconfig`** (necommituje se), podle `Config/Local.xcconfig.example`:
+   - `SPARKLE_PUBLIC_ED_KEY` (hodnota z `generate_keys -p`),
+   - `DEVELOPER_ID_IDENTITY`, `NOTARY_PROFILE`, případně `RELEASE_ENTITLEMENTS`, `RELEASE_PROVISIONING_PROFILE`, `SPARKLE_KEYCHAIN_ACCOUNT`.
+
+   Totéž jde předat proměnnými prostředí (mají přednost).
+
+### Vydání krok za krokem
+
+1. Merge změn do `main`, `git checkout main && git pull`.
+2. Označ commit tagem `vMAJOR.MINOR.PATCH`, např. `git tag v0.1.0` (zatím nepushuj). **Verze** (`CFBundleShortVersionString`) je z tagu, **číslo buildu** (`CFBundleVersion`) je počet commitů (`git rev-list --count HEAD`), takže roste s každým commitem a Sparkle podle něj pozná novější vydání. Skript odmítne vydání z commitu za tagem, ze stromu s jakoukoli změnou (včetně nesledovaných souborů) a z mělkého klonu (číslo buildu by bylo chybné).
+3. `make release-direct`. Skript postupně:
+   1. vygeneruje projekt (`xcodegen`) a sestaví Release přímé verze bez podpisu Xcode (`.build/release/derived`),
+   2. podepíše Developer ID s Hardened Runtime **zevnitř ven** podle dokumentace Sparkle: XPC služby (pokud existují), `Autoupdate`, `Updater.app`, `Sparkle.framework`, nakonec aplikaci s entitlements (bez `--deep`) a ověří `codesign --verify --deep --strict`,
+   3. notarizuje a „staplne“ aplikaci (`notarytool submit --wait`, `stapler staple`),
+   4. vyrobí `Note62-<verze>.dmg` (s odkazem na `/Applications`), podepíše ho, notarizuje a „staplne“,
+   5. spustí `generate_appcast`, který podepíše DMG klíčem z Klíčenky (EdDSA), podepíše i appcast a vytvoří `appcast.xml` s odkazem na `https://github.com/note62/note62/releases/download/v<verze>/Note62-<verze>.dmg`.
+4. Výsledek je v `.build/release/` (`Note62-<verze>.dmg`, `appcast.xml`). Skript **nic nenahrává**, jen vypíše příkazy. Tag už existuje lokálně; vlastník ho pushne a vytvoří release: `git push origin v0.1.0` a `gh release create v0.1.0 --repo note62/note62 .build/release/Note62-0.1.0.dmg .build/release/appcast.xml`.
+5. Ověření: stáhni DMG z release, přetáhni aplikaci do Aplikací, spusť (bez varování Gatekeeperu), pak ověř aktualizaci z nižší verze přes Note62 → Zkontrolovat aktualizace….
+
+Přepínače skriptu: `--dry-run` vypíše všechny kroky (tajné hodnoty jsou zakryté) a nahlásí chybějící konfiguraci, nic nesestaví; `--skip-notarize` a `--adhoc` jsou **lokální běhy**: bez notarizace, bez appcastu a bez pokynů k publikaci, výsledek není k distribuci (`--skip-notarize` podepisuje Developer ID, `--adhoc` ad hoc bez certifikátu a ověří sestavení, pořadí podpisů a DMG bez přihlašovacích údajů); `--allow-no-keychain` viz výše. Při chybějící konfiguraci skript skončí s hláškou, co doplnit. Pomocné funkce (odvození verze a čísla buildu, čtení `Local.xcconfig`) testuje `make test-scripts`.
+
+### Jak funguje appcast a aktualizace
+
+- Aplikace (po spuštění a pak v intervalu, nebo z menu) stáhne `SUFeedURL`, tj. `appcast.xml` z **nejnovějšího** release (`releases/latest/download/…`). Appcast je proto vždy přílohou posledního release a obsahuje právě to vydání (`sparkle:version` = číslo buildu, `sparkle:shortVersionString`, URL DMG, `sparkle:edSignature`, délka).
+- Je-li číslo buildu v appcastu vyšší než v běžící aplikaci, nabídne Sparkle aktualizaci. Stáhne DMG, **ověří EdDSA podpis veřejným klíčem v aplikaci** (`SUPublicEDKey`) ještě před rozbalením (stejně tak musí být podepsaný appcast), ověří i podpis kódu Developer ID, nainstaluje a spustí novou verzi.
+- Aktualizace je tedy bezpečná i bez důvěry v hosting: podvržený DMG bez soukromého klíče neprojde. Ztráta soukromého klíče znamená, že stávající instalace už nepůjdou aktualizovat (je nutné stáhnout novou verzi ručně), proto záloha.
+- Aktualizace se instaluje po potvrzení uživatele. Plně tichou aktualizaci zapíná klíč `SUAutomaticallyUpdate` v `Info.plist`; zatím není zapnutá.
 
 ## CI/CD
 
@@ -84,7 +131,7 @@ Rozhodnuto: `note62d` **přibalí vlastní SQLite** (GRDB sestavený s vlastní 
 - Nový push do PR zruší předchozí běh (`concurrency`). Každý běh na `main` má vlastní skupinu (podle commitu), takže se nezruší ani nenahradí ve frontě.
 - Cache (stažené závislosti a build složky) čtou PR, zapisuje ji jen push do `main` při změně `Package.swift`, `project.yml` nebo verze Xcode.
 - TestFlight: Xcode Cloud nebo fastlane z GitHub Actions (návrh: Xcode Cloud – jednodušší podpisy).
-- Přímá verze: GitHub Actions → podpis Developer ID → notarizace (`notarytool`) → DMG → appcast → nahrání na note62.com.
+- Přímá verze: zatím lokálně `make release-direct` (podpis Developer ID → notarizace → DMG → appcast), nahrání do GitHub Releases dělá vlastník ručně. CI varianta je možný krok navíc.
 
 ## Testování
 

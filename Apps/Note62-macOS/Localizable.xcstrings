@@ -17,22 +17,6 @@
         }
       }
     },
-    "%@ (with an error)": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ (s chybou)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ (with an error)"
-          }
-        }
-      }
-    },
     "%@ API": {
       "localizations": {
         "cs": {
@@ -161,6 +145,38 @@
         }
       }
     },
+    "%@ – failed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – selhalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – failed"
+          }
+        }
+      }
+    },
+    "%@ – interrupted": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – přerušeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – interrupted"
+          }
+        }
+      }
+    },
     "%lld / %lld": {
       "localizations": {
         "cs": {
@@ -222,6 +238,58 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld conflicts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld did not succeed": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld krok nevyšel"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kroky nevyšly"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kroku nevyšlo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kroků nevyšlo"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld step did not succeed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld steps did not succeed"
                 }
               }
             }
@@ -665,6 +733,22 @@
         }
       }
     },
+    "a file outside the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "soubor mimo vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a file outside the vault"
+          }
+        }
+      }
+    },
     "A folder cannot be moved into itself.": {
       "localizations": {
         "cs": {
@@ -761,6 +845,22 @@
         }
       }
     },
+    "a note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a note"
+          }
+        }
+      }
+    },
     "A note that changed on two devices at once shows up here, with both versions to choose from.": {
       "localizations": {
         "cs": {
@@ -821,6 +921,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "A property with this name exists."
+          }
+        }
+      }
+    },
+    "a protected item": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chráněnou položku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a protected item"
           }
         }
       }
@@ -1861,6 +1977,246 @@
           "stringUnit": {
             "state": "translated",
             "value": "Both files stay as notes; the copy keeps “konflikt” in its name"
+          }
+        }
+      }
+    },
+    "Browsed %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prošel %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browsed %@"
+          }
+        }
+      }
+    },
+    "Browsed %lld folders": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Prošel %lld složku"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Prošel %lld složky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Prošel %lld složky"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Prošel %lld složek"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Browsed %lld folder"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Browsed %lld folders"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Browsed %lld items": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Prošel %lld položku"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Prošel %lld položky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Prošel %lld položky"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Prošel %lld položek"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Browsed %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Browsed %lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Browsing %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procházím %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browsing %@"
+          }
+        }
+      }
+    },
+    "Browsing %lld folders": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Procházím %lld složku"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Procházím %lld složky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Procházím %lld složky"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Procházím %lld složek"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Browsing %lld folder"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Browsing %lld folders"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Browsing %lld items": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Procházím %lld položku"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Procházím %lld položky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Procházím %lld položky"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Procházím %lld položek"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Browsing %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Browsing %lld items"
+                }
+              }
+            }
           }
         }
       }
@@ -3001,6 +3357,22 @@
         }
       }
     },
+    "Creating %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvářím %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating %@"
+          }
+        }
+      }
+    },
     "Custom": {
       "localizations": {
         "cs": {
@@ -3193,22 +3565,6 @@
         }
       }
     },
-    "Delete": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smazání"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete"
-          }
-        }
-      }
-    },
     "Delete View": {
       "localizations": {
         "cs": {
@@ -3253,6 +3609,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted"
+          }
+        }
+      }
+    },
+    "Deleted %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazal %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted %@"
+          }
+        }
+      }
+    },
+    "Deleting %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mažu %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleting %@"
           }
         }
       }
@@ -3385,22 +3773,6 @@
         }
       }
     },
-    "Edit": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Úprava"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit"
-          }
-        }
-      }
-    },
     "Edit Definition…": {
       "localizations": {
         "cs": {
@@ -3433,6 +3805,22 @@
         }
       }
     },
+    "Edited %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upravil %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited %@"
+          }
+        }
+      }
+    },
     "Edited by hand": {
       "localizations": {
         "cs": {
@@ -3445,6 +3833,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edited by hand"
+          }
+        }
+      }
+    },
+    "Editing %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upravuji %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing %@"
           }
         }
       }
@@ -3881,18 +4285,18 @@
         }
       }
     },
-    "Fetch": {
+    "file “%@”": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stahování"
+            "value": "soubor „%@“"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch"
+            "value": "file “%@”"
           }
         }
       }
@@ -4021,6 +4425,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Journal; “Don’t use” turns the daily notes off (existing files are not touched). A role follows its folder when it is renamed or moved."
+          }
+        }
+      }
+    },
+    "folder “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "složku „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "folder “%@”"
           }
         }
       }
@@ -4393,6 +4813,22 @@
         }
       }
     },
+    "Hides the detail": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skryje podrobnosti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hides the detail"
+          }
+        }
+      }
+    },
     "I Have Saved It": {
       "localizations": {
         "cs": {
@@ -4565,6 +5001,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Insert Badge"
+          }
+        }
+      }
+    },
+    "Interrupted": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přerušeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrupted"
           }
         }
       }
@@ -5065,22 +5517,6 @@
         }
       }
     },
-    "Listed tasks": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vypsány úkoly"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listed tasks"
-          }
-        }
-      }
-    },
     "Ln %lld, Col %lld": {
       "localizations": {
         "cs": {
@@ -5113,6 +5549,70 @@
         }
       }
     },
+    "Loaded a web page": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načetl webovou stránku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loaded a web page"
+          }
+        }
+      }
+    },
+    "Loaded tags": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načetl štítky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loaded tags"
+          }
+        }
+      }
+    },
+    "Loaded tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načetl úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loaded tasks"
+          }
+        }
+      }
+    },
+    "Loading a web page": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načítám webovou stránku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading a web page"
+          }
+        }
+      }
+    },
     "Loading conflicts… A synchronization may be running.": {
       "localizations": {
         "cs": {
@@ -5125,6 +5625,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Loading conflicts… A synchronization may be running."
+          }
+        }
+      }
+    },
+    "Loading tags": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načítám štítky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading tags"
+          }
+        }
+      }
+    },
+    "Loading tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načítám úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading tasks"
           }
         }
       }
@@ -5305,6 +5837,22 @@
         }
       }
     },
+    "Looked up links to %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledal odkazy na %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looked up links to %@"
+          }
+        }
+      }
+    },
     "Looking for links…": {
       "localizations": {
         "cs": {
@@ -5317,6 +5865,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Looking for links…"
+          }
+        }
+      }
+    },
+    "Looking up links to %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledám odkazy na %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking up links to %@"
           }
         }
       }
@@ -5593,6 +6157,22 @@
         }
       }
     },
+    "Moved %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunul %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved %@"
+          }
+        }
+      }
+    },
     "Moved “%@”.": {
       "localizations": {
         "cs": {
@@ -5621,6 +6201,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move…"
+          }
+        }
+      }
+    },
+    "Moving %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesouvám %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moving %@"
           }
         }
       }
@@ -6905,6 +7501,22 @@
         }
       }
     },
+    "note “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "poznámku „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "note “%@”"
+          }
+        }
+      }
+    },
     "Note62 follows the language of the system when it has it, otherwise it is in English.": {
       "localizations": {
         "cs": {
@@ -7077,6 +7689,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Number"
+          }
+        }
+      }
+    },
+    "of a file outside the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "souboru mimo vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "of a file outside the vault"
+          }
+        }
+      }
+    },
+    "of a note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "of a note"
+          }
+        }
+      }
+    },
+    "of a protected item": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chráněné položky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "of a protected item"
+          }
+        }
+      }
+    },
+    "of file “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "souboru „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "of file “%@”"
+          }
+        }
+      }
+    },
+    "of note “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "poznámky „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "of note “%@”"
           }
         }
       }
@@ -7785,34 +8477,18 @@
         }
       }
     },
-    "Prepared a change": {
+    "Prepared %@": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Připravena změna"
+            "value": "Připravil %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prepared a change"
-          }
-        }
-      }
-    },
-    "Prepared a new note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připravena nová poznámka"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prepared a new note"
+            "value": "Prepared %@"
           }
         }
       }
@@ -8025,6 +8701,22 @@
         }
       }
     },
+    "Proposed a change %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navrhl úpravu %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposed a change %@"
+          }
+        }
+      }
+    },
     "Proposed change · %@": {
       "localizations": {
         "cs": {
@@ -8037,6 +8729,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Proposed change · %@"
+          }
+        }
+      }
+    },
+    "Proposing a change %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navrhuji úpravu %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposing a change %@"
           }
         }
       }
@@ -8265,6 +8973,142 @@
         }
       }
     },
+    "Ran %lld commands": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spustil %lld příkaz"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spustil %lld příkazy"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spustil %lld příkazy"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spustil %lld příkazů"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ran %lld command"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ran %lld commands"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Ran %lld searches": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Provedl %lld hledání"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Provedl %lld hledání"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Provedl %lld hledání"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Provedl %lld hledání"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ran %lld search"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ran %lld searches"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Ran a command": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spustil příkaz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran a command"
+          }
+        }
+      }
+    },
+    "Ran command %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spustil příkaz %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran command %@"
+          }
+        }
+      }
+    },
     "Read": {
       "localizations": {
         "cs": {
@@ -8281,18 +9125,242 @@
         }
       }
     },
-    "Read a note": {
+    "Read %@": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Přečtena poznámka"
+            "value": "Přečetl %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read a note"
+            "value": "Read %@"
+          }
+        }
+      }
+    },
+    "Read %lld items": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Přečetl %lld položku"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Přečetl %lld položky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Přečetl %lld položky"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Přečetl %lld položek"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Read %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Read %lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Read %lld notes": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Přečetl %lld poznámku"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Přečetl %lld poznámky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Přečetl %lld poznámky"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Přečetl %lld poznámek"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Read %lld note"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Read %lld notes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Reading %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čtu %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading %@"
+          }
+        }
+      }
+    },
+    "Reading %lld items": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Čtu %lld položku"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Čtu %lld položky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Čtu %lld položky"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Čtu %lld položek"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Reading %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Reading %lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Reading %lld notes": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Čtu %lld poznámku"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Čtu %lld poznámky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Čtu %lld poznámky"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Čtu %lld poznámek"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Reading %lld note"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Reading %lld notes"
+                }
+              }
+            }
           }
         }
       }
@@ -9049,18 +10117,138 @@
         }
       }
     },
-    "Run": {
+    "Running %lld commands": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spouštím %lld příkaz"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spouštím %lld příkazy"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spouštím %lld příkazy"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spouštím %lld příkazů"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Running %lld command"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Running %lld commands"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Running %lld searches": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Provádím %lld hledání"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Provádím %lld hledání"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Provádím %lld hledání"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Provádím %lld hledání"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Running %lld search"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Running %lld searches"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Running a command": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spuštění"
+            "value": "Spouštím příkaz"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run"
+            "value": "Running a command"
+          }
+        }
+      }
+    },
+    "Running command %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spouštím příkaz %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running command %@"
           }
         }
       }
@@ -9337,18 +10525,66 @@
         }
       }
     },
+    "Searched for “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledal „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched for “%@”"
+          }
+        }
+      }
+    },
     "Searched the notes": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prohledány poznámky"
+            "value": "Prohledal poznámky"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Searched the notes"
+          }
+        }
+      }
+    },
+    "Searching for “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledám „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching for “%@”"
+          }
+        }
+      }
+    },
+    "Searching the notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prohledávám poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching the notes"
           }
         }
       }
@@ -9957,6 +11193,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show the state of the synchronization"
+          }
+        }
+      }
+    },
+    "Shows the detail": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazí podrobnosti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the detail"
           }
         }
       }
@@ -12937,6 +14189,22 @@
         }
       }
     },
+    "the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the vault"
+          }
+        }
+      }
+    },
     "The vault folder cannot be read.": {
       "localizations": {
         "cs": {
@@ -13065,18 +14333,18 @@
         }
       }
     },
-    "Think": {
+    "Thinking": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Přemýšlení"
+            "value": "Přemýšlím"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Think"
+            "value": "Thinking"
           }
         }
       }
@@ -13449,6 +14717,22 @@
         }
       }
     },
+    "Thought": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přemýšlel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thought"
+          }
+        }
+      }
+    },
     "Time": {
       "localizations": {
         "cs": {
@@ -13509,22 +14793,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tomorrow"
-          }
-        }
-      }
-    },
-    "Tool": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nástroj"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tool"
           }
         }
       }
@@ -14025,6 +15293,22 @@
         }
       }
     },
+    "Used a tool": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použil nástroj"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used a tool"
+          }
+        }
+      }
+    },
     "User": {
       "localizations": {
         "cs": {
@@ -14037,6 +15321,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "User"
+          }
+        }
+      }
+    },
+    "Using a tool": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Používám nástroj"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using a tool"
           }
         }
       }
@@ -15125,6 +16425,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Med"
+          }
+        }
+      }
+    },
+    "Check for Updates…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkontrolovat aktualizace…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for Updates…"
           }
         }
       }

@@ -42,7 +42,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 ## MCP server
 
 - Transport **Streamable HTTP** (`/mcp`) pro vzdálené klienty, volitelně stdio (`note62d mcp`) pro lokální agenty na stejném stroji. Jádro protokolu, stdio transport a čtecí nástroje jsou v balíčku `MCPKit` ([01](01-architektura.md)); k vyzkoušení je `Tools/note62-mcp` (`note62-mcp --vault <cesta>`). HTTP transport je v `note62d` (viz Stav implementace).
-- Autentizace: bearer token (tokeny v konfiguraci, každý s názvem a oprávněním `read` / `write`).
+- Autentizace: bearer token (tokeny v konfiguraci, každý s názvem a oprávněním `read` / `write` / `propose`).
 - Rozhodnuto: **jen lokální MCP server** (v aplikaci a v `note62d`), běží u uživatele. Žádný cloudový ani vzdálený prostředník (např. konektor, který by připojoval vault přes cizí službu); vzdálený klient se připojuje přímo na `note62d` uživatele.
 - Stejné nástroje jako MCP server v aplikaci (08) + navíc:
 
@@ -54,15 +54,34 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `get_backlinks` | read | zpětné odkazy |
 | `list_tasks` | read | pohledy na úkoly (today, overdue, upcoming, tag …) |
 | `list_tags` | read | tagy vaultu s počty poznámek |
-| `create_note` | write | nová poznámka (volitelně ze šablony) |
-| `append_to_note` | write | připojení textu na konec poznámky nebo do sekce (např. `## Úkoly`) |
-| `edit_note` | write | nahrazení přesného úseku textu (jako Edit v Claude Code) |
-| `add_task` / `update_task` | write | úkoly přes `TasksKit` (správně `done:`, opakování) |
-| `move_note` | write | přesun / přejmenování s úpravou odkazů |
+| `create_note` | write | nová poznámka (`path`, `content` nebo `template`); nikdy nepřepíše existující |
+| `append_to_note` | write | připojení textu (`text`) na konec poznámky nebo do sekce (`heading`) |
+| `edit_note` | write | nahrazení přesného úseku textu (`old_text` → `new_text`, `replace_all`); úsek se musí v poznámce najít právě jednou, jinak chyba |
+| `add_task` | write | nový úkol (`text`, `due`, `priority`, `tags`, `path`, `heading`) přes `TasksKit`; bez `path` do `Inbox/Tasks.md` |
+| `update_task` | write | změna úkolu (`id` z `list_tasks`, nebo `path` + `line` + `expected_text`; `state`, `due`, `priority`); opakující se úkol se dokončí správně (další výskyt, `done:`); `state: done` spolu s `due` nebo `priority` u opakujícího se úkolu se odmítne (další výskyt dostane datum ze série), a opakování téhož `id` po dokončení skončí konfliktem místo dokončení dalšího výskytu |
+| `move_note` | write | přesun / přejmenování (`from`, `to`, `update_links`) s úpravou odkazů |
 
 - MCP resources: `note62://note/<cesta>` pro poznámky, aby je klient mohl připojit jako kontext.
-- Bez GUI není schvalování zápisů jako v aplikaci. Ochrana: oprávnění tokenu, vyloučené složky, **každý zápis se uloží do historie verzí** a do auditního logu (kdo – token, kdy, co), takže jde vrátit. Volitelně režim „jen návrhy“: zápisy agenta jdou do `Inbox/` jako poznámka s diffem ke schválení v aplikaci (návrh).
+- Bez GUI není schvalování zápisů jako v aplikaci. Ochrana: oprávnění tokenu, vyloučené složky, **každý zápis se uloží do historie verzí** a do auditního logu (kdo – token, kdy, co), takže jde vrátit. Volitelně režim „jen návrhy“ (viz níže).
 - Headless může zároveň sloužit jako **vzdálený ACP agent pro iOS** (08): `note62-bridge` běží vedle a vault má lokálně.
+
+### Zápisové nástroje (F6-4)
+
+Zápisové nástroje (`noteWriteTools` v `MCPKit`) vidí a smí volat jen token s oprávněním `write` (nebo `propose`) a rozsahem `mcp`; token `read` dostane `403` (otestováno přes HTTP), token jen s rozsahem `dav` `401`. Nástroje jsou vázané na vault, ke kterému patří spojení (více vaultů viz níže).
+
+**Atomicita a souběh.** Zápis jde přes `Vault.createFile` (nikdy nepřepíše) a `Vault.replaceNote(…, ifUnchangedFrom:)` (dočasný soubor + `rename`, přepis jen když se soubor od čtení nezměnil). Změna, která mezitím proběhla (jiný agent, sync klient, ruční úprava), se zjistí: nástroj načte poznámku znovu a zkusí to nejvýše 4× (`edit_note` s `old_text`, který už není, končí chybou); poté vrátí chybu o souběhu, nikdy tiše nepřepíše cizí změnu. Zápisy agentů jdou přes stejnou frontu jako zápisy WebDAV (`DAVStore`), takže se s `PUT`/`MOVE`/`DELETE` neprolnou, a navzájem se řadí po vaultech.
+
+**Historie.** Před přepsáním nebo přesunem se dosavadní text uloží jako verze historie (`SyncKit`, důvod `replacedByAgent`) mimo vault, ve stavovém adresáři. Když se historie uložit nedá, zápis se neprovede. Historie se drží pod `history_max_bytes` i při `restore` a verze téhož přesunu se nesmažou. `state_dir` nesmí být index ani ležet v indexu (index lze smazat a přestavět), konfigurace to odmítne. Historie je v podadresáři `note62d` (nikdy ne ve složce aplikace na stejném stroji), její index se čte, mění a ukládá pod zámkem souboru mezi procesy a drží se pod `history_max_bytes` (nejstarší verze se mažou, nejnovější zůstane). Zamkne-li majitel poznámku (objeví se `X.md.n62lock`) nebo chráněnou složku, verze její cesty se z historie serveru smažou při další změně z watcheru, při `rescan`, nejpozději za 10 minut a při startu (docs/16); nejde-li zjistit, jestli je cesta zamčená (poškozená značka), počítá se za zamčenou. Zápis, který takovou poznámku zastihne mezi uložením verze a přepsáním, svou verzi hned zapomene: prostý text zamčené poznámky v ní nezůstane. Vrácení: `note62d history <cesta>` vypíše uložené verze, `note62d restore <cesta> [--version <id>]` jednu vrátí (bez `--version` nejnovější) a text, který nahrazuje, uloží také jako verzi, takže jde i vrátit zpět. `restore` smí běžet za provozu serveru: bere zámek vaultu `write.lock`, který drží i server při každé změně přes frontu WebDAV (commity `PUT`, `MOVE`, `DELETE`, `MKCOL` i zápisy nástrojů), takže se s nimi neprolne a poznámku přepíše jen tehdy, když má ještě text, ze kterého se vycházelo. Cestu, která je mezitím zamčená, v chráněné složce nebo skrytá, odmítne. Vytvoření poznámky se vrací smazáním, přesun opačným `move_note`.
+
+**Auditní log.** Každé volání zápisového nástroje, i odmítnuté (špatná cesta, překročený limit, neznámé id, zamčená poznámka), přidá jeden řádek JSON do `audit.log` ve stavovém adresáři vaultu: `time` (UTC), `vault`, `token` (jen název, nikdy tajemství), `tool`, `outcome` (`applied`, `proposed`, `unchanged`, `refused`, `conflict`, `failed`), `summary`, `path`, případně `to`, `version` (verze historie; u `move_note` všechny, oddělené čárkou) a `proposal`. U odmítnutí je v `path` cesta, jak ji agent poslal (zkrácená, očištěná). Souhrn je krátký popis („appended 3 lines“), nikdy obsah poznámky; řídicí znaky v hodnotách se escapují, takže agent nepodvrhne řádek. Soubor se zakládá s právy `0600` (adresář `0700`) bez následování symbolických odkazů, každý řádek se zapíše na konec a `fsync`. Při překročení `max_bytes` (5 MiB) se otočí na `audit.log.1` … `audit.log.<keep>` (výchozí 5), starší se zahodí. Před každým zápisem se ověří, že jde log otevřít pro zápis (`prepare`); když ne, zápis se neprovede. Řádek se zapisuje po provedení zápisu; selže-li to, vrátí nástroj chybu, která říká, že změna proběhla. Log leží mimo vault, WebDAV ani MCP ho nevidí. I `note62d restore` zapisuje do logu (`tool: restore`, `token: cli`).
+
+**Bezpečnost cest.** Cesta je relativní k vaultu: žádné `..`, absolutní cesty, symbolické odkazy ani zakázané názvy; jen `.md`; nic do `.note62/`, do vyloučených složek ani do skrytých cest. Zamčená poznámka (`*.md.n62lock`) a poznámky ve zamčených (chráněných) složkách se nečtou, nepřepisují ani nepřesouvají, nevznikne ani poznámka, která by zamčenou zastínila (stejný název bez `.n62lock`), a `move_note` nic nepřesune do chráněné složky ani z ní (docs/16). Při přesunu se odkazy v neviditelných nebo chráněných poznámkách neupraví (výsledek to hlásí). `update_links: false` přesune jen soubor poznámky: neupraví žádný odkaz (ani v přesouvané poznámce, jejíž relativní odkazy se tak mohou rozbít) a nepřesune přílohy. Přesun, který by přepsal víc než 200 poznámek (`maxRewrittenNotes`), se odmítne s radou použít `update_links: false`, aby dlouhý přesun neblokoval ostatní zápisy; výsledek i audit nesou verze všech přepsaných poznámek, takže jde vrátit celý (obnovit verze a přesunout poznámku zpět). Vstup je omezen: celé tělo požadavku může mít nejvýš 1 MiB + 4 KiB (`maxBodyBytes`) a každý textový argument nejvýš 1 MiB, takže se do jednoho volání vejde o něco méně než 1 MiB textu (JSON escapování přidává bajty); delší text se posílá po částech přes `append_to_note`; `old_text` na 64 KiB a počet náhrad v jednom `edit_note` na 10 000, výsledná velikost se spočítá předem a poznámka nad limit se neprovede (hledání i skládání výsledku jsou lineární). Poškozená nebo nečitelná značka chráněné složky (`.note62/locked-folders`) zastaví všechny zápisy do vaultu s vysvětlující chybou (bezpečné selhání), ne jen zápisy do té složky. Dvojče zamčené poznámky a existující cíl se hledají výpisem složky a porovnávají bez ohledu na velikost písmen a normalizaci Unicode (na Linuxu by jinak `tajná.md` prošla vedle `Tajná.md.n62lock`). BOM a konce řádků poznámky se zachovají (nové řádky mají převažující styl poznámky, smíšená poznámka zůstane smíšená); obsah, který by vypadal jako zamčený (`N62LOCK`, i za BOM), se odmítne. Chyby jsou psané pro agenta (co se stalo a co dělat) a neobsahují absolutní cesty serveru.
+
+**Limity (`[limits]`).** Zápisy nejsou neomezené: historie vaultu se drží pod `history_max_bytes` (výchozí 256 MiB, nejstarší verze se mažou), jeden token smí mít v `Inbox/` nejvýš `max_pending_proposals` čekajících návrhů (20) o `max_pending_proposal_bytes` dohromady (4 MiB) a nejvýš `writes_per_minute` zápisových volání za minutu (60, 0 = bez limitu). Volání nad limit se odmítne s vysvětlením; do auditu se zapíše první odmítnutí v minutě s počtem odmítnutých volání (ne každé zvlášť, aby záplava odmítnutí nevytlačila záznamy o skutečných zápisech). Proměnné prostředí `NOTE62D_HISTORY_MAX_BYTES` a `NOTE62D_WRITES_PER_MINUTE`.
+
+**Režim „jen návrhy“.** Token s `permission = "propose"` (zápis + návrhy) nic nezapíše do poznámek a nesmí mít rozsah `dav` (konfigurace to odmítne; WebDAV by měnil vault přímo, takže takový token bere jako čtecí): každý nástroj vytvoří v `Inbox/` poznámku `Proposal <čas> <nástroj> <název>.md` s hlavičkou (`type: agent-proposal`, `status: pending`, `token`, `tool`, `target`, `created`), popisem a diffem (`diff` blok). Majitel návrh použije ručně nebo smaže. I návrh jde do auditního logu (`proposal`).
+
+**Změny a sync.** Zápis agenta vidí `VaultWatcher` jako každou jinou změnu, takže se objeví v kanálu změn WebDAV (`changes`) a v indexu (otestováno).
 
 ## iCal export úkolů
 
@@ -103,7 +122,9 @@ Hotovo v první části (issue F6-1), kód v `Tools/note62d` ([01](01-architektu
 
 Hotovo v F6-5 (WebDAV) a #192 (více vaultů): WebDAV sync server s kanálem změn, více vaultů v jedné instanci, běh za reverzní proxy (viz níže). Hotovo v #199: WebSocket s oznámením změn (`notify`) a jeho klient v `SyncKit`.
 
-Nehotovo (vlastní issue): zápisové nástroje MCP a auditní log (F6-4), vlastní SQLite, Docker image v CI a návod na nasazení (F6-6). Zatím se také nedělá: `/metrics`, rate limiting tokenů, generování tokenů při prvním spuštění, stdio `note62d mcp` (na lokální agenty je `note62-mcp`), kanály iCal s `webcal://` a Basic autentizací, ochrana před přetečením limitu `fs.inotify.max_user_watches` kromě přechodu `VaultWatcher` na polling.
+Hotovo v F6-4: zápisové nástroje MCP, auditní log, historie verzí a režim „jen návrhy“ (viz „Zápisové nástroje“).
+
+Nehotovo (vlastní issue): vlastní SQLite, Docker image v CI a návod na nasazení (F6-6). Zatím se také nedělá: `/metrics`, generování tokenů při prvním spuštění, stdio `note62d mcp` (na lokální agenty je `note62-mcp`), kanály iCal s `webcal://` a Basic autentizací, ochrana před přetečením limitu `fs.inotify.max_user_watches` kromě přechodu `VaultWatcher` na polling.
 
 ### Konfigurace
 
@@ -119,12 +140,15 @@ Soubor `--config <cesta>` (jinak `$NOTE62D_CONFIG`, jinak `./note62d.toml`, poku
 | `[server] port` | `NOTE62D_PORT` | `8062` | port |
 | `[server] timezone` | `NOTE62D_TIMEZONE` | `UTC` | pásmo pro iCal a „dnes“ v pohledech úkolů |
 | `[server] allowed_origins` | `NOTE62D_ALLOWED_ORIGINS` | – | povolené hlavičky `Origin` mimo vlastní host |
-| `[[vaults]] name, path, index_dir, exclude` | – | – | další vaulty, viz „Více vaultů“ |
+| `[vault] state_dir` | `NOTE62D_STATE_DIR` | podadresář `note62d` vedle indexu (`history/`, `audit.log`) | kde leží historie verzí a auditní log; musí být mimo vault a nesmí ho sdílet dva vaulty |
+| `[limits] history_max_bytes, max_pending_proposals, max_pending_proposal_bytes, writes_per_minute` | `NOTE62D_HISTORY_MAX_BYTES`, `NOTE62D_WRITES_PER_MINUTE` | 256 MiB, 20, 4 MiB, 60 | limity zápisů agentů, viz „Zápisové nástroje“ |
+| `[audit] max_bytes, keep` | `NOTE62D_AUDIT_MAX_BYTES` | 5 MiB, 5 | velikost, při které se auditní log otočí, a kolik starých souborů se drží |
+| `[[vaults]] name, path, index_dir, state_dir, exclude` | – | – | další vaulty, viz „Více vaultů“ |
 | `[server] trust_forwarded_headers` | `NOTE62D_TRUST_FORWARDED` | `false` | věřit `X-Forwarded-Prefix` (jen za proxy, která ji nastavuje) |
 | `[server] public_path` | `NOTE62D_PUBLIC_PATH` | – | předpona, kterou proxy v cestě ponechává (server ji z cesty odebere a dává ji do adres v odpovědích) |
 | `[dav] enabled` | `NOTE62D_DAV` | `false` | zapnout WebDAV (viz „WebDAV sync server“: potřebuje token s rozsahem `dav`) |
 | `[dav] max_request_bytes` | `NOTE62D_DAV_MAX_REQUEST_BYTES` | 104857600 | největší soubor v jednom `PUT`; větší dostane `413` s textem |
-| `[[tokens]] name, token, permission, vaults, scopes` | `NOTE62D_TOKENS` | – | tokeny, `permission` je `read` nebo `write`, `vaults` vaulty, které token otevírá, `scopes` k čemu slouží (`mcp`, `dav`; bez nich jen `mcp`); v proměnné `jméno[@vault+vault][#mcp+dav]:read\|write:tajemství,…` |
+| `[[tokens]] name, token, permission, vaults, scopes` | `NOTE62D_TOKENS` | – | tokeny, `permission` je `read`, `write` nebo `propose`, `vaults` vaulty, které token otevírá, `scopes` k čemu slouží (`mcp`, `dav`; bez nich jen `mcp`); v proměnné `jméno[@vault+vault][#mcp+dav]:read\|write\|propose:tajemství,…` |
 | `[[ical.feeds]] name, token, vault, folder, tag, event_minutes, alarm_minutes, completed_days` | `NOTE62D_ICAL_FEEDS` | – | kanály iCal; v proměnné `jméno:tajemství,…` (všechny úkoly) |
 
 Tokeny a tajemství kanálů musí mít aspoň 20 znaků, nesmí být zástupný text z příkladu a nesmí se opakovat; token kanálu nikdy neotevře MCP (a naopak), protože leží v URL a ta se zapisuje do logů proxy. Server samotný URL do logu nepíše. Chyba v souboru (neznámý klíč, špatný typ) zastaví start s řádkem chyby, nikdy se tiše neignoruje.
@@ -132,7 +156,7 @@ Tokeny a tajemství kanálů musí mít aspoň 20 znaků, nesmí být zástupný
 ### HTTP rozhraní
 
 - **`POST /mcp`**: jedna zpráva JSON-RPC v těle, odpověď `application/json` (nebo `202` pro notifikaci). Bez tokenu `401`, špatná hlavička `Origin` `403`, před dokončením první indexace `503` s `Retry-After`. Klient staré revize po `initialize` dostane hlavičku `Mcp-Session-Id` (relace se drží v paměti, nejvýše 256, po hodině nečinnosti zanikají, patří tokenu, který je otevřel; `DELETE /mcp` ji ukončí). Moderní revize relaci nepotřebuje. `GET /mcp` je `405` (server neposílá vlastní stream).
-- **Oprávnění:** token `read` vidí jen nástroje označené jako čtecí a volání zápisového nástroje dostane `403` s chybou JSON-RPC (`-32001`); token `write` vidí všechny. Zápisové nástroje zatím neexistují, kontrola je hotová a otestovaná na zkušebním nástroji.
+- **Oprávnění:** token `read` vidí jen nástroje označené jako čtecí a volání zápisového nástroje dostane `403` s chybou JSON-RPC (`-32001`); token `write` a `propose` vidí všechny (zápisové nástroje viz „Zápisové nástroje“).
 - **`GET /ical/<token>/tasks.ics`** (`VEVENT`) a **`tasks-vtodo.ics`** (`VTODO`): kalendář kanálu. Neznámý token je `404`. `DTSTAMP` je pozdější z času poslední změny indexu a začátku dne v časovém pásmu serveru, takže se výstup nemění, dokud se nemění data; `ETag` je otisk obsahu, podporuje `If-None-Match` (`304`) a `Last-Modified`.
 - **`GET /healthz`**: `200 {"status":"ok"}`, když jsou všechny vaulty zaindexované, jinak `503` jako `starting` nebo `error` (chyba jednoho vaultu neshodí ostatní, jen se tu ukáže). Bez přihlášení bez jmen vaultů a bez čísel; s platným tokenem je navíc `vaults` se stavem těch vaultů, které token otevírá.
 

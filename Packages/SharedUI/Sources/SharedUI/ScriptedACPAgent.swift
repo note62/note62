@@ -32,7 +32,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     public enum Step: Sendable {
         case text(String)
         case plan([PlanEntry])
-        case toolCall(id: String, title: String, kind: String, status: String)
+        case toolCall(id: String, title: String, kind: String, status: String, rawInput: JSONValue? = nil)
         case toolUpdate(id: String, status: String, text: String?)
         /// `session/request_permission`; the choice is recorded as `permission:<option id>` (or `permission:cancelled`).
         case permission(title: String, options: [Choice])
@@ -189,6 +189,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
 
     // MARK: Script
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func play(_ steps: [Step], id: JSONValue?) async {
         for step in steps {
             switch step {
@@ -205,12 +206,13 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                                 ["content": .string($0.content), "priority": "medium", "status": .string($0.status)]
                             }),
                     ])
-            case .toolCall(let toolID, let title, let kind, let status):
-                await update(
-                    [
-                        "sessionUpdate": "tool_call", "toolCallId": .string(toolID), "title": .string(title),
-                        "kind": .string(kind), "status": .string(status),
-                    ])
+            case .toolCall(let toolID, let title, let kind, let status, let rawInput):
+                var fields: [String: JSONValue] = [
+                    "sessionUpdate": "tool_call", "toolCallId": .string(toolID), "title": .string(title),
+                    "kind": .string(kind), "status": .string(status),
+                ]
+                if let rawInput { fields["rawInput"] = rawInput }
+                await update(.object(fields))
             case .toolUpdate(let toolID, let status, let text):
                 var update: [String: JSONValue] = [
                     "sessionUpdate": "tool_call_update", "toolCallId": .string(toolID), "status": .string(status),
