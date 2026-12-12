@@ -1,0 +1,28 @@
+# Fixtures pro testy shody MarkdownKitu (issue #172)
+
+Soubory, ze kterých testy `SpecConformanceTests` a `MarkdownItDifferentialTests` (Packages/MarkdownKit) a `Web/test/conformance.test.js` čtou. Popis testů a výsledky jsou v `docs/02-format.md`, část „Shoda se specifikacemi“.
+
+| Soubor | Co to je | Původ |
+| --- | --- | --- |
+| `commonmark-0.31.2-spec.json` | 652 příkladů CommonMark 0.31.2 (`markdown`, `html`, `example`, `section`) beze změny | https://spec.commonmark.org/0.31.2/spec.json |
+| `gfm-0.29-extensions.json` | 28 příkladů rozšíření GFM 0.29-gfm (tabulky, úkoly, přeškrtnutí, rozšířené autolinky, zakázané HTML) ve stejném tvaru | oficiální stránka https://github.github.com/gfm/, příklady vyčte `scripts/gfm-spec-examples.py` |
+| `note62-extras.json` | vlastní příklady Note62 (alerty, poznámky pod čarou, matematika, Obsidian syntax, úkoly) s očekávaným počtem prvků | psáno ručně |
+| `markdown-it-signatures.json` | počty prvků, které náhled (markdown-it s konfigurací náhledu) najde v příkladech a v `Fixtures/SampleVault` | generuje `Web/scripts/conformance-signatures.mjs`, `npm test` v `Web/` hlídá, že je aktuální |
+| `known-differences.json` | známé rozdíly MarkdownKitu proti referenci, s kategorií | psáno testy (`CONFORMANCE_WRITE=1`) a ručně |
+| `LICENSE-CC-BY-SA-4.0.txt` | text licence Creative Commons Attribution-ShareAlike 4.0 International | https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt |
+
+## Licence a autorství
+
+Specifikace CommonMark (John MacFarlane a spoluautoři) a specifikace GitHub Flavored Markdown (GitHub, vychází ze specifikace CommonMark) jsou šířeny pod licencí **Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)**, https://creativecommons.org/licenses/by-sa/4.0/. Soubory `commonmark-0.31.2-spec.json` a `gfm-0.29-extensions.json` obsahují příklady z těchto specifikací (GFM je převedeno z HTML stránky do JSON, text příkladů je ponechán, jen tabulátor a mezera na konci řádku, které stránka kreslí jako `→` a zvýrazněný znak, jsou zpět obyčejnými znaky). Podle licence se uvádí původ (výše), odkaz na licenci a že soubory jsou upravené (převod do JSON). Na tyto soubory se vztahuje CC BY-SA 4.0, ne licence zbytku repozitáře; zbytek repozitáře příklady nepřebírá, jen je čte testy.
+
+Ostatní soubory složky napsalo Note62.
+
+## Obnovení
+
+```sh
+python3 scripts/gfm-spec-examples.py > Fixtures/Conformance/gfm-0.29-extensions.json   # jen při změně verze specifikace
+cd Web && node scripts/conformance-signatures.mjs                                       # po změně náhledu nebo markdown-it
+CONFORMANCE_WRITE=1 swift test --package-path Packages/MarkdownKit --filter "SpecConformanceTests|MarkdownItDifferentialTests"   # přepíše known-differences.json
+```
+
+Po `CONFORMANCE_WRITE=1` přečtěte nové záznamy v `known-differences.json` a opravte jejich kategorii.
