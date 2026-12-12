@@ -165,6 +165,8 @@ func scriptedAgent(
 /// Collects the events of a client.
 actor EventLog {
     private(set) var events: [ACPEvent] = []
+    private(set) var statesAtDisconnect: [ProposalStatus?]?
+    private var probe: (@Sendable () async -> [ProposalStatus?])?
 
     init(_ stream: AsyncStream<ACPEvent>) {
         Task { [weak self] in
@@ -172,7 +174,13 @@ actor EventLog {
         }
     }
 
-    private func append(_ event: ACPEvent) { events.append(event) }
+    /// Takes a snapshot of what `probe` reports at the very moment the `.disconnected` event arrives.
+    func snapshotAtDisconnect(_ probe: @escaping @Sendable () async -> [ProposalStatus?]) { self.probe = probe }
+
+    private func append(_ event: ACPEvent) async {
+        if case .disconnected = event, let probe { statesAtDisconnect = await probe() }
+        events.append(event)
+    }
 
     func updates() -> [ACPSessionUpdate] {
         events.compactMap { if case .update(_, let update) = $0 { update } else { nil } }

@@ -70,6 +70,13 @@ public actor ProposalStore {
     /// Test hook: runs after the first check and right before the write, where a concurrent writer could get in.
     var beforeWrite: (@Sendable () -> Void)?
 
+    /// Test hook: runs at the start of `reject(id:)`, to delay a rejection.
+    var beforeReject: (@Sendable () async -> Void)?
+
+    func setBeforeReject(_ hook: (@Sendable () async -> Void)?) {
+        beforeReject = hook
+    }
+
     func setBeforeWrite(_ hook: (@Sendable () -> Void)?) {
         beforeWrite = hook
     }
@@ -119,7 +126,8 @@ public actor ProposalStore {
             proposed: NoteText.normalized(proposed))
     }
 
-    public func reject(id: UUID) throws {
+    public func reject(id: UUID) async throws {
+        await beforeReject?()
         let index = try pendingIndex(id)
         setStatus(.rejected, at: index)
     }
