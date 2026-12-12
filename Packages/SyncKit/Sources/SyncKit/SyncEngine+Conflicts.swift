@@ -82,36 +82,51 @@ extension SyncEngine {
         }
     }
 
-    /// Resolves an open conflict. The next synchronization sends the result to the other devices.
+    /// Resolves an open conflict as one step: it either finishes completely, or (on any failure in between) the file,
+    /// the copy and the conflict are as they were before. The next synchronization sends the result to the other
+    /// devices.
+    ///
+    /// The rollback never overwrites a change that came meanwhile: when the file (or the copy's place) no longer has
+    /// what the resolution made of it, it stays as it is and ``ConflictError/changedMeanwhile(_:)`` is thrown; the
+    /// conflict stays open either way. Entries already added to the history stay (the history only grows).
     public func resolve(_ id: String, with resolution: ConflictResolution) async throws {
         try await withConflictState {
             let conflict = try conflict(id)
             guard conflict.isOpen else { throw ConflictError.notOpen(id) }
-            let kind: ConflictResolutionKind
-            var result = try await current(conflict.path).map(ContentHash.sha256Hex)
-            switch resolution {
-            case .keepBoth:
-                kind = .keepBoth
-            case .keepMine:
-                kind = .keepMine
-                try await trashCopy(conflict)
-            case .keepRemote:
-                kind = .keepRemote
-                let data = try await content(conflict.remoteHash)
-                try await replace(conflict.path, with: data)
-                try await trashCopy(conflict)
-                result = conflict.remoteHash
-            case .custom(let data):
-                kind = .custom
-                result = ContentHash.sha256Hex(data)
-                try await storage.saveBaseContent(data, hash: result ?? "")
-                try await replace(conflict.path, with: data)
-                try await trashCopy(conflict)
-            }
-            update(id) {
-                $0.resolution = kind
-                $0.resolvedAt = clock()
-                $0.resultHash = result
+            let original = try await current(conflict.path)
+            var progress = ResolutionProgress()
+            do {
+                let kind: ConflictResolutionKind
+                var result = original.map(ContentHash.sha256Hex)
+                switch resolution {
+                case .keepBoth:
+                    kind = .keepBoth
+                case .keepMine:
+                    kind = .keepMine
+                    try await trashCopy(conflict, progress: &progress)
+                case .keepRemote:
+                    kind = .keepRemote
+                    let data = try await content(conflict.remoteHash)
+                    try await replace(conflict.path, with: data, progress: &progress)
+                    try await trashCopy(conflict, progress: &progress)
+                    result = conflict.remoteHash
+                case .custom(let data):
+                    kind = .custom
+                    result = ContentHash.sha256Hex(data)
+                    try await storage.saveBaseContent(data, hash: result ?? "")
+                    try await replace(conflict.path, with: data, progress: &progress)
+                    try await trashCopy(conflict, progress: &progress)
+                }
+                update(id) {
+                    $0.resolution = kind
+                    $0.resolvedAt = clock()
+                    $0.resultHash = result
+                }
+                // Saved here, inside the step, so that a failure of the save is rolled back as well.
+                try await storage.saveState(state)
+            } catch {
+                if let changed = await rollBack(conflict, original: original, progress: progress) { throw changed }
+                throw error
             }
         }
     }
@@ -128,7 +143,8 @@ extension SyncEngine {
                     throw ConflictError.changedMeanwhile(conflict.path)
                 }
                 if now.map(ContentHash.sha256Hex) != conflict.localHash {
-                    try await replace(conflict.path, with: try await content(conflict.localHash))
+                    var unused = ResolutionProgress()
+                    try await replace(conflict.path, with: try await content(conflict.localHash), progress: &unused)
                 }
                 if try await current(conflict.copyPath) == nil {
                     _ = try await local.write(
@@ -178,9 +194,17 @@ extension SyncEngine {
         return try? await local.read(path)
     }
 
+    /// What a resolution did so far, so that a failure can take it back.
+    private struct ResolutionProgress {
+        /// Hash of the content written to the conflict's path.
+        var wroteHash: String?
+        /// The copy that went to the trash.
+        var trashedCopy: Data?
+    }
+
     /// Replaces the file (or creates it), after the old content went to the history. A change in between is an
     /// error, not an overwrite.
-    private func replace(_ path: String, with data: Data) async throws {
+    private func replace(_ path: String, with data: Data, progress: inout ResolutionProgress) async throws {
         let existing = try await current(path)
         if let existing {
             try await history.preserve(path: path, data: existing, reason: .beforeConflictResolution)
@@ -188,9 +212,10 @@ extension SyncEngine {
         guard try await local.write(data, to: path, expectedHash: existing.map(ContentHash.sha256Hex)) else {
             throw ConflictError.changedMeanwhile(path)
         }
+        progress.wroteHash = ContentHash.sha256Hex(data)
     }
 
-    private func trashCopy(_ conflict: SyncConflict) async throws {
+    private func trashCopy(_ conflict: SyncConflict, progress: inout ResolutionProgress) async throws {
         guard let copy = try await current(conflict.copyPath) else { return }
         try await history.preserve(path: conflict.copyPath, data: copy, reason: .beforeConflictResolution)
         // Edited while it was being preserved: the edit must not end in the trash unseen.
@@ -198,6 +223,34 @@ extension SyncEngine {
             throw ConflictError.changedMeanwhile(conflict.copyPath)
         }
         try await local.trash(conflict.copyPath)
+        progress.trashedCopy = copy
+    }
+
+    /// Takes back what `progress` says was done: the copy comes back from where it went, the file gets its old
+    /// content. Returns the error to report instead of the original one when something else changed the place in
+    /// the meantime (then nothing is overwritten there); other failures of the rollback leave the original error.
+    private func rollBack(_ conflict: SyncConflict, original: Data?, progress: ResolutionProgress) async
+        -> ConflictError?
+    {
+        var changed: ConflictError?
+        if let copy = progress.trashedCopy {
+            let restored = try? await local.write(copy, to: conflict.copyPath, expectedHash: nil)
+            if restored == false { changed = .changedMeanwhile(conflict.copyPath) }
+        }
+        if let wrote = progress.wroteHash {
+            let now = (try? await current(conflict.path)) ?? nil
+            if now.map(ContentHash.sha256Hex) != wrote {
+                changed = .changedMeanwhile(conflict.path)
+            } else if let original {
+                if (try? await local.write(original, to: conflict.path, expectedHash: wrote)) == false {
+                    changed = .changedMeanwhile(conflict.path)
+                }
+            } else {
+                // The file did not exist before; what was created is the remote version, recoverable from the trash.
+                try? await local.trash(conflict.path)
+            }
+        }
+        return changed
     }
 
     func expireResolvedConflicts() {
