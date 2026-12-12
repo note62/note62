@@ -14137,50 +14137,18 @@
         }
       }
     },
-    "Max": {
+    "A note was locked, so a new conversation started.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Maximální"
+            "value": "Poznámka byla zamčena, proto začala nová konverzace."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Max"
-          }
-        }
-      }
-    },
-    "XHigh": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Velmi vys."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "XHigh"
-          }
-        }
-      }
-    },
-    "Med": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stř."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Med"
+            "value": "A note was locked, so a new conversation started."
           }
         }
       }
@@ -14201,34 +14169,18 @@
         }
       }
     },
-    "Extra High": {
+    "Effort": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Velmi vysoké"
+            "value": "Úsilí"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Extra High"
-          }
-        }
-      }
-    },
-    "Model and effort %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model a úsilí %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model and effort %@"
+            "value": "Effort"
           }
         }
       }
@@ -14249,34 +14201,66 @@
         }
       }
     },
-    "Low": {
+    "XHigh": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nízké"
+            "value": "Velmi vys."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Low"
+            "value": "XHigh"
           }
         }
       }
     },
-    "Effort": {
+    "Extra High": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Úsilí"
+            "value": "Velmi vysoké"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Effort"
+            "value": "Extra High"
+          }
+        }
+      }
+    },
+    "Max": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximální"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max"
+          }
+        }
+      }
+    },
+    "Model and effort %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model a úsilí %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model and effort %@"
           }
         }
       }
@@ -14293,6 +14277,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Medium"
+          }
+        }
+      }
+    },
+    "Low": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nízké"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low"
+          }
+        }
+      }
+    },
+    "Med": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stř."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Med"
           }
         }
       }

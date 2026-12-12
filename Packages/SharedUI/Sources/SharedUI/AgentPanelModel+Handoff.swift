@@ -65,12 +65,27 @@ extension AgentPanelModel {
         }
     }
 
+    /// Remembers what applied when the transcript began: the protected notes from the question of the person (the
+    /// agent reads after it), the excluded folders from the session that runs (not from the settings, which may
+    /// have changed since), both at the latest when the agent first puts something into the transcript.
+    func noteTranscriptStart(_ kind: AgentChatEntry.Kind) {
+        if case .user = kind {
+            transcriptProtected = protectedPaths()
+        } else if Self.isAgentContent(kind) {
+            transcriptExcluded = acp.run?.excludedFolders ?? built?.excludedFolders ?? effective.excludedFolders
+            if transcriptProtected == nil { transcriptProtected = protectedPaths() }
+        }
+    }
+
     /// Ends a conversation whose transcript was made with other excluded folders than the ones that apply now: it may
     /// hold text from a folder that is excluded now, and a switch of the agent would send it on (whether or not a
     /// session is alive, a crashed agent leaves its transcript). Returns whether it ended.
     func endStaleTranscript() -> Bool {
-        guard let excluded = transcriptExcluded, excluded != effective.excludedFolders else { return false }
-        resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
+        guard let excluded = transcriptExcluded else { return false }
+        let newlyProtected = !protectedPaths().isSubset(of: transcriptProtected ?? [])
+        guard excluded != effective.excludedFolders || newlyProtected else { return false }
+        resetConversation(
+            notice: entries.isEmpty ? nil : excluded != effective.excludedFolders ? .foldersChanged : .notesProtected)
         return true
     }
 

@@ -20,6 +20,14 @@ struct AgentEffortTests {
         ] {
             #expect(ProviderKind.anthropic.efforts(ofModel: old).isEmpty, "\(old)")
         }
+        // The documented generations, also with no minor version: Fable and Mythos have all five levels.
+        for id in ["claude-fable-5-2", "claude-fable-5", "claude-mythos-5-2", "claude-opus-5", "claude-sonnet-5"] {
+            #expect(ProviderKind.anthropic.efforts(ofModel: id) == AgentEffort.allCases, "\(id)")
+        }
+        #expect(ProviderKind.anthropic.efforts(ofModel: "claude-opus-4-8") == AgentEffort.allCases)
+        #expect(ProviderKind.anthropic.efforts(ofModel: "claude-sonnet-4-7").isEmpty)
+        #expect(ProviderKind.openAI.efforts(ofModel: "gpt-5-chat-latest").isEmpty)
+        #expect(ProviderKind.openAI.efforts(ofModel: "gpt-5.1-chat-latest").isEmpty)
         #expect(ProviderKind.openAI.efforts(ofModel: "o1") == [.low, .medium, .high])
         #expect(ProviderKind.openAI.efforts(ofModel: "o1-mini").isEmpty)
         #expect(ProviderKind.openAI.efforts(ofModel: "o1-preview").isEmpty)
