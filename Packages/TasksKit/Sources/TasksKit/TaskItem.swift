@@ -51,6 +51,8 @@ public struct TaskItem: Sendable, Hashable {
     private var recurrenceRange: Range<Int>?
     /// Start of a `%%` comment that opens on this line and continues on the following lines.
     private var openComment: Int?
+    /// The defined link labels of the note, see `ReferenceLabels`.
+    private var references = ReferenceContext()
 
     // MARK: Parsing
 
@@ -74,7 +76,9 @@ public struct TaskItem: Sendable, Hashable {
     }
 
     /// `openComment` is the offset of a `%%` that is closed only on a later line (known from the document).
-    static func parse(_ s: Scalars, ending: String, openComment: Int?) -> TaskItem? {
+    static func parse(
+        _ s: Scalars, ending: String, openComment: Int?, references: ReferenceContext = ReferenceContext()
+    ) -> TaskItem? {
         let head = scanPrefix(s)
         guard let bulletEnd = scanBulletEnd(s, from: head.restStart) else { return nil }
         var i = bulletEnd
@@ -101,7 +105,7 @@ public struct TaskItem: Sendable, Hashable {
             textEnd = wordStart
         }
 
-        let tokens = scanTokens(s, from: textBase, to: textEnd, openComment: openComment)
+        let tokens = scanTokens(s, from: textBase, to: textEnd, openComment: openComment, references: references.labels)
         // New tokens go before trailing whitespace, and never into a comment that runs past the end of the line.
         var insertion = openComment.map { min(textEnd, max($0, textBase)) } ?? textEnd
         while insertion > textBase, isSpace(s[insertion - 1]) { insertion -= 1 }
@@ -119,6 +123,7 @@ public struct TaskItem: Sendable, Hashable {
             dueRange: tokens.due?.range, priorityRange: tokens.priority?.range, doneRange: tokens.done?.range,
             recurrenceRange: tokens.recurrenceRange, openComment: openComment)
         item.attachedText = []
+        item.references = references
         return item
     }
 
@@ -218,7 +223,10 @@ public struct TaskItem: Sendable, Hashable {
         let s = Array(source.unicodeScalars)
         var end = min(comment, s.count)
         while end > textBase, isSpace(s[end - 1]) { end -= 1 }
-        guard var updated = TaskItem.parse(Array(s[0..<end]), ending: lineEnding, openComment: nil) else { return }
+        guard
+            var updated = TaskItem.parse(
+                Array(s[0..<end]), ending: lineEnding, openComment: nil, references: references)
+        else { return }
         updated.lineNumber = lineNumber
         updated.parentIndex = parentIndex
         updated.subtaskCount = subtaskCount
@@ -238,7 +246,9 @@ public struct TaskItem: Sendable, Hashable {
         let upper = marker + 2
         if lower > textBase, isSpace(s[lower - 1]), upper == s.count || isSpace(s[upper]) { lower -= 1 }
         s.removeSubrange(lower..<upper)
-        guard var updated = TaskItem.parse(s, ending: lineEnding, openComment: nil) else { return }
+        guard var updated = TaskItem.parse(s, ending: lineEnding, openComment: nil, references: references) else {
+            return
+        }
         updated.lineNumber = lineNumber
         updated.parentIndex = parentIndex
         updated.subtaskCount = subtaskCount
@@ -277,7 +287,9 @@ public struct TaskItem: Sendable, Hashable {
         // An edit of one token cannot make a task line stop being one; keep the old value if it ever did.
         // The edit is always before the open comment, so the comment moves by the length difference.
         let shifted = openComment.map { $0 + replacement.unicodeScalars.count - range.count }
-        guard var updated = TaskItem.parse(s, ending: lineEnding, openComment: shifted) else { return }
+        guard var updated = TaskItem.parse(s, ending: lineEnding, openComment: shifted, references: references) else {
+            return
+        }
         updated.lineNumber = lineNumber
         updated.parentIndex = parentIndex
         updated.subtaskCount = subtaskCount

@@ -42,7 +42,9 @@ extension EditorCommands {
         let units = Array(line.utf16)
         let protected = MarkdownTokenizer(line).tokens.filter {
             switch $0.kind {
-            case .inlineCode, .link, .image, .wikilink, .embed, .url, .comment, .math: true
+            case .inlineCode, .link, .image, .wikilink, .embed, .url, .comment, .math, .linkReference, .imageReference,
+                .footnoteReference, .mathBlock, .linkDefinition, .linkTarget:
+                true
             default: false
             }
         }

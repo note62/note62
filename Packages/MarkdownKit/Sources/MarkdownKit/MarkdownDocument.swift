@@ -65,6 +65,8 @@ public struct MarkdownDocument: Sendable {
     public let comments: [HiddenComment]
     /// Fenced code blocks (also those in quotes and list items), indented code is not listed.
     public let codeBlocks: [CodeBlock]
+    /// Display math blocks `$$ ... $$` (inline `$x$` is a `math` token only).
+    public let mathBlocks: [MathBlock]
     /// The lines of tasks (not in code or in comments). Parsing them is `TasksKit`'s job.
     public let taskLines: [TaskLine]
 
@@ -89,6 +91,7 @@ public struct MarkdownDocument: Sendable {
         callouts = builder.callouts
         comments = builder.comments
         codeBlocks = builder.codeBlocks
+        mathBlocks = builder.mathBlocks
         taskLines = builder.taskLines
     }
 

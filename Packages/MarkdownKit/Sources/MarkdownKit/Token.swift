@@ -55,6 +55,9 @@ public enum TokenKind: Sendable, Hashable {
     case tableRow
     /// An unescaped `|` between cells of a table row.
     case tableSeparator
+    /// A line of a display math block, `$$` on its own lines or `$$ x $$` on one line, including the `$$` lines
+    /// (line). The block ends with the line that has a `$$` or with its container.
+    case mathBlock
     /// A thematic break (`---`, `***`, `___`) (line).
     case thematicBreak
     /// `${toc}` alone on a line.
@@ -78,6 +81,16 @@ public enum TokenKind: Sendable, Hashable {
     case link
     /// A Markdown image `![alt](url)`.
     case image
+    /// A reference link `[text][label]`, `[label][]` or `[label]` whose label is defined in the note (a link
+    /// without a destination of its own: it is not in `MarkdownDocument.links`).
+    case linkReference
+    /// A reference image `![alt][label]`, `![label][]` or `![label]` whose label is defined in the note.
+    case imageReference
+    /// A reference to a footnote `[^name]` whose note is defined (`[^name]: text`).
+    case footnoteReference
+    /// The `[label]:` of a link reference definition (`[label]: /url "title"`) or of a footnote
+    /// (`[^name]: text`); the destination of a link definition is a `linkTarget`.
+    case linkDefinition
     /// The label of a Markdown link or image, or the text after `|` in a wikilink.
     case linkText
     /// The target: the destination of a Markdown link or the part of a wikilink before `|`.
