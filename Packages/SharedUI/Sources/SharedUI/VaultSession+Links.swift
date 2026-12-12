@@ -61,8 +61,8 @@ extension VaultSession {
         refreshTaskCounts()
         // A newer run waits for the one before it, so the results are applied in order and `waitForIndex()` only
         // has to wait for the last one.
-        let previous = linkAliasesTask
-        linkAliasesTask = Task { [weak self] in
+        let previous = enrichmentJob.linkAliases
+        enrichmentJob.linkAliases = Task { [weak self] in
             await previous?.value
             let notes = (try? await index.notes()) ?? []
             guard let self else { return }

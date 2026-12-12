@@ -224,8 +224,6 @@ public final class VaultSession {
     @ObservationIgnored var indexedNotes: [IndexedNote] = []
     /// Folded alias to the notes that have it.
     @ObservationIgnored var linkAliases: [String: [String]] = [:]
-    /// The last run that reads the aliases and tags from the index (`indexDidChange()`).
-    @ObservationIgnored var linkAliasesTask: Task<Void, Never>?
     /// The tags of the index with their counts, for the suggestions after `#`.
     @ObservationIgnored var editorTags: [EditorTag] = []
     /// The title of the "create note" suggestion; the app sets a localized one.
@@ -285,8 +283,7 @@ public final class VaultSession {
         var stream: AsyncStream<[VaultChange]>?
         let watcher = vault.makeWatcher(backend: backend)
         do {
-            // Off the main actor and off the task pool: a polling watcher takes its first snapshot of the whole
-            // vault while it starts, and that must not hold a pool thread.
+            // Off the main actor: a polling watcher takes its first snapshot of the whole vault while it starts.
             stream = try await OffMain.job { try watcher.startStream() }.value
             self.watcher = watcher
         } catch {

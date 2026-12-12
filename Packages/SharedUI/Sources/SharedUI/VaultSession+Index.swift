@@ -225,9 +225,9 @@ extension VaultSession {
     public func waitForIndex() async {
         await indexTask?.value
         // The aliases are read after the index announced a change; that read may itself be replaced meanwhile.
-        while let task = linkAliasesTask {
+        while let task = enrichmentJob.linkAliases {
             await task.value
-            if task == linkAliasesTask { break }
+            if task == enrichmentJob.linkAliases { break }
         }
     }
 
@@ -462,4 +462,7 @@ final class EnrichmentJob {
     @ObservationIgnored var isRunning = false
     @ObservationIgnored var enricher: IndexEnricher?
     @ObservationIgnored var settle: Task<Void, Never>?
+    /// The last read of the aliases and tags after a change of the index (`indexDidChange()`); kept here because
+    /// `VaultSession.swift` is at its length limit.
+    @ObservationIgnored var linkAliases: Task<Void, Never>?
 }
