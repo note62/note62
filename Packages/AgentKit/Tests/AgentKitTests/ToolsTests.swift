@@ -165,6 +165,15 @@ struct ReadToolsTests {
         #expect(result.text.contains("Open.md"))
     }
 
+    @Test func searchGoesPastTheFirstFiveHundredHiddenHits() async throws {
+        var many: [String: String] = [:]
+        for number in 0..<520 { many["Secret/S\(number).md"] = "# S\(number)\n\nzebra zebra zebra zebra\n" }
+        many["Open.md"] = "# Open\n\nzebra\n"
+        let env = try await Env(files: many, excluded: ["Secret"])
+        let result = await env.call("search_notes", ["query": "zebra", "limit": 1])
+        #expect(result.text.contains("Open.md"))
+    }
+
     @Test func listTasksUsesTheViewsAndSkipsHiddenNotes() async throws {
         var more = files
         more["Secret/Tasks.md"] = "- [ ] Secret task @2020-01-01\n"

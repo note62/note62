@@ -222,15 +222,19 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
         if !folder.isEmpty && config.access.isHidden(folder, isDirectory: true) {
             return ToolOutput(JSONValue.object(["results": []]).text)
         }
-        // Hidden notes are removed after the query, so ask for more until the page is full.
-        var fetch = limit * 2
+        // Hidden notes are removed after the query, so read the ranked hits page by page until enough visible ones
+        // are collected or the hits run out (a large excluded folder must not hide the visible notes behind it).
+        let pageSize = max(limit * 2, 50)
+        let maxPages = 100
         var visible: [SearchHit] = []
-        while true {
+        var offset = 0
+        for _ in 0..<maxPages {
             try Task.checkCancellation()
-            let hits = try await config.index.search(query, limit: fetch, folder: folder.isEmpty ? nil : folder)
-            visible = hits.filter { config.access.canUse($0.note.path) && config.access.isPresent($0.note.path) }
-            if visible.count >= limit || hits.count < fetch || fetch >= 500 { break }
-            fetch = min(500, fetch * 3)
+            let hits = try await config.index.search(
+                query, limit: pageSize, offset: offset, folder: folder.isEmpty ? nil : folder)
+            visible += hits.filter { config.access.canUse($0.note.path) && config.access.isPresent($0.note.path) }
+            if visible.count >= limit || hits.count < pageSize { break }
+            offset += pageSize
         }
         let results = visible.prefix(limit).map { hit -> JSONValue in
             [
