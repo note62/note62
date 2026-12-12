@@ -71,6 +71,45 @@ import VaultKit
         #expect(buffer.text == "one\nxy")
     }
 
+    /// A write can take longer than own writes are remembered (a slow disk, a busy machine): while it has not
+    /// finished, and right after it has, its echo is still the app's own write.
+    @Test(.timeLimit(.minutes(1)))
+    func theEchoOfAWriteThatTakesLongerThanWritesAreRememberedIsNoConflict() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let vault = try Vault.open(at: folder.url)
+        let release = DispatchSemaphore(value: 0)
+        let written = DispatchSemaphore(value: 0)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .seconds(3600),
+            maxDelay: .seconds(3600), echoLifetime: 0.05,
+            writer: { text in
+                let result = try vault.writeNote(text, to: "A.md")
+                written.signal()
+                release.wait()
+                return result
+            })
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("x", in: note)
+        note.saveNow()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                written.wait()
+                done.resume()
+            }
+        }
+        try await Task.sleep(for: .milliseconds(200))  // longer than the write is remembered
+        buffer.type("y", in: note)
+        note.diskDidChange("one\nx\n")
+        #expect(note.conflict == nil)
+        release.signal()
+        let settled = await eventually { note.status == .unsaved }
+        #expect(settled)
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nxy")
+    }
+
     /// A read that started before a newer write of the app delivers the older text late.
     @Test func aLateReadOfAnOlderOwnWriteIsNoConflict() throws {
         let folder = try TempFolder()
