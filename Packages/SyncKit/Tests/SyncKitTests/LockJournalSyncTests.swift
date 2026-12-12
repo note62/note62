@@ -1,0 +1,221 @@
+import Foundation
+import LockKit
+import Testing
+import VaultKit
+
+@testable import SyncKit
+
+/// The lock transitions of other devices (`docs/16-zamcene-poznamky.md`): a lock on one device must not become a
+/// deletion and a readable conflict on another.
+@Suite struct LockJournalSyncTests {
+    let server = InMemoryRemoteServer()
+    let clock = TestClock()
+
+    private static func support(_ device: String, encrypting: Bool = true) -> SyncLockSupport {
+        SyncLockSupport(deviceID: device, encrypt: { encrypting ? Data("ENC:".utf8) + Data($0.reversed()) : nil })
+    }
+
+    private func device(_ name: String, encrypting: Bool = true, journal: Bool = true) -> TestDevice {
+        TestDevice(
+            name, server: server, clock: clock,
+            lock: journal ? Self.support(name.lowercased(), encrypting: encrypting) : nil)
+    }
+
+    private func record(_ from: String, _ to: String, by writer: String, mode: LockJournalRecord.Mode = .inPlace) throws
+        -> (path: String, data: Data)
+    {
+        let record = try LockJournalRecord.transition(
+            .lock, items: [.init(from: from, to: to, mode: mode)], device: writer, time: Date(timeIntervalSince1970: 1_800_000_000))
+        return (record.relativePath, try encoded(record))
+    }
+
+    private func encoded(_ record: LockJournalRecord) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(record)
+    }
+
+    /// What the locking device does: encrypts in place and writes the journal record first.
+    private func lock(_ phone: TestDevice, _ path: String, as writer: String) async throws {
+        let entry = try record(path, path + ".n62lock", by: writer)
+        await phone.local.put(entry.path, entry.data)
+        clock.advance(by: 10)
+        await phone.local.put(path + ".n62lock", "CIPHER")
+        await phone.local.remove(path)
+    }
+
+    @Test func aLockedNoteIsNeitherTrashedNorKeptReadableOnTheOtherDevice() async throws {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "readable text\n")
+        try await mac.sync()
+        try await phone.sync()
+        #expect(await phone.local.text("Secret.md") == "readable text\n")
+
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+        let report = try await mac.sync()
+
+        #expect(await mac.local.text("Secret.md") == nil)
+        #expect(await mac.local.text("Secret.md.n62lock") == "CIPHER")
+        #expect(report.lockErased == ["Secret.md"])
+        #expect(report.conflicts.isEmpty)
+        #expect(await mac.local.trashed.isEmpty)
+        #expect(await mac.local.erased == ["Secret.md"])
+        #expect(await mac.history.records.allSatisfy { $0.path != "Secret.md" || $0.reason == .saved })
+    }
+
+    @Test func aChangeMadeMeanwhileIsKeptAsAnEncryptedCopyNeverReadable() async throws {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+
+        await mac.edit("Secret.md", "edited on the Mac\n")
+        let report = try await mac.sync()
+
+        #expect(await mac.local.text("Secret.md") == nil)
+        #expect(report.conflicts.count == 1)
+        let copy = try #require(report.conflicts.first?.copyPath)
+        #expect(copy.hasSuffix(".md.n62lock"))
+        #expect(await mac.local.text(copy) == "ENC:" + String("edited on the Mac\n".reversed()))
+        // Nothing readable reached the server.
+        for path in await server.paths() { #expect(await server.text(path)?.contains("edited on the Mac") != true) }
+    }
+
+    @Test func withoutTheKeyTheChangedFileWaitsAndIsNeverUploaded() async throws {
+        let mac = device("Mac", encrypting: false)
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+        await mac.edit("Secret.md", "edited\n")
+
+        let report = try await mac.sync()
+        #expect(report.lockDeferred == ["Secret.md"])
+        #expect(await mac.local.text("Secret.md") == "edited\n")
+        #expect(await server.text("Secret.md") == nil)
+        #expect(report.uploaded.contains("Secret.md") == false)
+    }
+
+    @Test func aRecordWhoseEncryptedFileIsNotOnTheServerChangesNothing() async throws {
+        let mac = device("Mac")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        let entry = try record("Secret.md", "Secret.md.n62lock", by: "phone")
+        await server.put(entry.path, entry.data)
+
+        let report = try await mac.sync()
+        #expect(report.lockErased.isEmpty)
+        #expect(await mac.local.text("Secret.md") == "one\n")
+    }
+
+    @Test func aCopyTransitionLeavesTheOriginalAlone() async throws {
+        let mac = device("Mac")
+        await mac.local.put("pic.png", "PNG")
+        try await mac.sync()
+        let entry = try record("pic.png", "pic.png.n62lock", by: "phone", mode: .copy)
+        await server.put(entry.path, entry.data)
+        await server.put("pic.png.n62lock", "CIPHER")
+
+        let report = try await mac.sync()
+        #expect(report.lockErased.isEmpty)
+        #expect(await mac.local.text("pic.png") == "PNG")
+        #expect(await mac.local.text("pic.png.n62lock") == "CIPHER")
+    }
+
+    @Test func theRecordsAreSynchronizedAndAcknowledgedOnce() async throws {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+        try await mac.sync()
+
+        let ackPath = LockJournalAcks.path(device: "mac")
+        let ack = try #require(await mac.local.data(ackPath))
+        #expect(String(decoding: ack, as: UTF8.self).contains("processed"))
+        #expect(await server.text(ackPath) != nil)  // it travels to the other devices like a record
+        let again = try await mac.sync()
+        #expect(again.lockErased.isEmpty && again.lockJournalFailures.isEmpty)
+    }
+
+    @Test func theVaultStoreHandsOverOnlyTheJournalFilesAndOnlyOnRequest() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("journal-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let vault = try Vault.open(at: directory)
+        let record = ".note62/lock-journal/20261212T101500Z-mac-\(UUID().uuidString.lowercased()).json"
+        let on = VaultLocalStore(vault: vault, syncsLockJournal: true)
+        let off = VaultLocalStore(vault: vault)
+
+        #expect(try await on.write(Data("{}".utf8), to: record, expectedHash: nil))
+        #expect(try await on.write(Data("{}".utf8), to: ".note62/lock-journal/acks/mac.json", expectedHash: nil))
+        #expect(try await on.write(Data("x".utf8), to: "a.md", expectedHash: nil))
+        await #expect(throws: (any Error).self) {
+            _ = try await on.write(Data("x".utf8), to: ".note62/lock-keys/secret.json", expectedHash: nil)
+        }
+        await #expect(throws: (any Error).self) {
+            _ = try await on.write(Data("x".utf8), to: ".note62/lock-journal/../key.json", expectedHash: nil)
+        }
+        #expect(try await on.scan().map(\.path).sorted() == [".note62/lock-journal/acks/mac.json", record, "a.md"].sorted())
+        #expect(try await off.scan().map(\.path) == ["a.md"])
+        #expect(on.isIgnored(record) == false && off.isIgnored(record))
+        #expect(try await on.read(record) == Data("{}".utf8))
+        // Removing a journal file leaves no copy in the vault trash; a readable file is erased the same way.
+        try await on.trash(record)
+        try await on.erase("a.md")
+        #expect(try await on.scan().map(\.path) == [".note62/lock-journal/acks/mac.json"])
+        #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent(".trash").path))
+    }
+
+    @Test func withoutSupportTheJournalIsLeftAlone() async throws {
+        let mac = device("Mac", journal: false)
+        let entry = try record("a.md", "a.md.n62lock", by: "phone")
+        await server.put(entry.path, entry.data)
+        let report = try await mac.sync()
+        #expect(await mac.local.data(entry.path) == nil)
+        #expect(report.failed.isEmpty)
+    }
+
+    @Test func aServerThatRefusesTheJournalDoesNotFailTheRun() async throws {
+        let hooks = AdapterHooks()
+        let mac = TestDevice(
+            "Mac", clock: clock, adapter: RefusingAdapter(base: InMemorySyncAdapter(server: server, hooks: hooks)),
+            hooks: hooks, lock: Self.support("mac"))
+        await mac.local.put("a.md", "one\n")
+        await mac.local.put(".note62/lock-journal/20261212T101500Z-mac-\(UUID().uuidString.lowercased()).json", "{}")
+        let report = try await mac.sync()
+        #expect(report.failed.isEmpty)
+        #expect(report.uploaded == ["a.md"])
+        #expect(report.lockJournalFailures.count == 1)
+    }
+}
+
+/// A server that refuses everything under `.note62/` (as `note62d` does) with a per-request error.
+private struct RefusingAdapter: SyncAdapter {
+    let base: InMemorySyncAdapter
+    var identifier: String { base.identifier }
+    var capabilities: SyncCapabilities { base.capabilities }
+
+    func list(since token: String?) async throws -> RemoteListing { try await base.list(since: token) }
+    func stat(_ path: String) async throws -> RemoteFileInfo? { try await base.stat(path) }
+    func read(_ path: String) async throws -> RemoteFile { try await base.read(path) }
+    func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
+        if path.hasPrefix(".note62/") { throw SyncAdapterError.rejected(path) }
+        return try await base.write(path, data: data, condition: condition)
+    }
+    func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
+        try await base.move(from: source, to: destination)
+    }
+    func delete(_ path: String, ifVersion version: String?) async throws {
+        try await base.delete(path, ifVersion: version)
+    }
+}

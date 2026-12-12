@@ -20,6 +20,7 @@ public actor SyncEngine {
     let storage: any SyncStateStorage
     let history: any SyncHistory
     let options: SyncOptions
+    let lock: SyncLockSupport?
     let clock: @Sendable () -> Double
 
     // Run state (valid while `isRunning`).
@@ -53,9 +54,10 @@ public actor SyncEngine {
 
     public init(
         local: any SyncLocalStore, adapter: any SyncAdapter, storage: any SyncStateStorage,
-        history: any SyncHistory = NoSyncHistory(), options: SyncOptions,
+        history: any SyncHistory = NoSyncHistory(), options: SyncOptions, lock: SyncLockSupport? = nil,
         clock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 }
     ) {
+        self.lock = lock
         self.local = local
         self.adapter = adapter
         self.storage = storage
@@ -118,6 +120,7 @@ public actor SyncEngine {
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()
         order = collectPaths()
+        try await processLockJournal()
         try await detectLocalMoves()
         try await detectRemoteMoves()
 
@@ -146,7 +149,7 @@ public actor SyncEngine {
     private func scanLocal() async throws {
         for info in try await local.scan() {
             let path = VaultPath.normalized(info.path)
-            guard options.filter.isSyncable(path) else { continue }
+            guard inScope(path) else { continue }
             if info.size > options.maximumFileSize {
                 report.skipped.append(path)
                 skippedPaths.insert(path)
@@ -164,7 +167,7 @@ public actor SyncEngine {
         view.isComplete = listing.isComplete
         for entry in listing.entries {
             let path = VaultPath.normalized(entry.path)
-            guard options.filter.isSyncable(path) else {
+            guard inScope(path) else {
                 remoteScopeNarrowed = true
                 continue
             }
@@ -181,7 +184,7 @@ public actor SyncEngine {
         }
         for path in listing.deleted {
             let normalized = VaultPath.normalized(path)
-            if !options.filter.isSyncable(normalized) { remoteScopeNarrowed = true }
+            if !inScope(normalized) { remoteScopeNarrowed = true }
             view.deleted.insert(normalized)
         }
         remoteView = view
@@ -192,7 +195,7 @@ public actor SyncEngine {
     private func guardAgainstBrokenListing() throws {
         guard remoteView.isComplete, !options.allowMassRemoteDeletion else { return }
         // Only what this run synchronizes: not the files the filter now excludes, not the oversized ones.
-        let tracked = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
+        let tracked = state.entries.keys.filter { inScope($0) && !skippedPaths.contains($0) }
         let known = tracked.count
         let missing = tracked.filter { remoteView.entries[$0] == nil }.count
         if missing >= 10 && missing * 2 >= known {
@@ -216,7 +219,7 @@ public actor SyncEngine {
     /// (as many new local files as missing ones) is not counted.
     private func guardAgainstEmptyLocalScan() throws {
         guard !options.allowMassLocalDeletion else { return }
-        let tracked = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
+        let tracked = state.entries.keys.filter { inScope($0) && !skippedPaths.contains($0) }
         let gone = tracked.filter { path in
             guard localInfos[path] == nil, case .present = initialRemote(path) else { return false }
             return true
@@ -233,7 +236,12 @@ public actor SyncEngine {
         paths.formUnion(state.entries.keys)
         paths.formUnion(remoteView.entries.keys)
         paths.formUnion(remoteView.deleted)
-        return paths.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }.sorted()
+        return paths.filter { inScope($0) && !skippedPaths.contains($0) }.sorted()
+    }
+
+    /// What this run synchronizes: not what the filter excludes, and the lock journal only with its support on.
+    func inScope(_ path: String) -> Bool {
+        options.filter.isSyncable(path) && (lock != nil || !LockJournalPaths.isJournalFile(path))
     }
 
     /// The spelling to use for an operation on the existing local file `path` (see ``localNames``).
@@ -267,7 +275,7 @@ public actor SyncEngine {
             if let info = current, info.size > options.maximumFileSize {
                 throw SyncAdapterError.tooLarge(path)  // grown beyond the limit meanwhile: not "deleted"
             }
-            if let info = current, options.filter.isSyncable(path) {
+            if let info = current, inScope(path) {
                 localInfos[path] = info
                 localHashes[path] = nil
             } else {

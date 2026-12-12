@@ -133,6 +133,16 @@ public actor InMemoryLocalStore: SyncLocalStore {
         return true
     }
 
+    /// Everything `erase` removed, as paths (the content is gone for good).
+    public private(set) var erased: [String] = []
+
+    public func erase(_ path: String) async throws {
+        await beforeOperation?(self, "erase")
+        guard files[path] != nil else { throw InMemoryStoreError.notFound(path) }
+        files[path] = nil
+        erased.append(path)
+    }
+
     public func move(from source: String, to destination: String) async throws {
         await beforeOperation?(self, "move")
         guard let item = files[source] else { throw InMemoryStoreError.notFound(source) }

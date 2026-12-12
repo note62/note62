@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import SyncKit
 import VaultKit
 
@@ -131,6 +132,21 @@ public struct LiveSyncBackend: SyncBackend {
             .appendingPathComponent("state-\(key)", isDirectory: true)
     }
 
+    /// The lock journal of the vault: this device's id and the encryption for the locked notes (the public key
+    /// only; nothing here needs the password).
+    static func lockSupport(for vault: Vault) -> SyncLockSupport {
+        let root = vault.rootURL
+        return SyncLockSupport(
+            deviceID: VaultSession.persistentLockDeviceID(),
+            encrypt: { data in
+                let storage = LockKeyStorage(vaultRoot: root)
+                guard let index = try? storage.loadIndex(), let files = try? storage.loadKeyFiles(),
+                    let primary = files.first(where: { $0.kid == index.primaryKid })
+                else { return nil }
+                return try? LockedFile.encrypt(data, to: primary.lockPublicKey)
+            })
+    }
+
     public func makeEngine(
         account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
     ) async throws -> SyncEngine {
@@ -157,12 +173,12 @@ public struct LiveSyncBackend: SyncBackend {
                 directory: VaultSupportFolders.history(applicationSupport: applicationSupport, vaultID: vault.id)),
             deviceName: deviceName)
         return SyncEngine(
-            local: VaultLocalStore(vault: vault),
+            local: VaultLocalStore(vault: vault, syncsLockJournal: true),
             adapter: adapter,
             storage: FileSyncStateStorage(
                 directory: Self.stateFolder(
                     applicationSupport: applicationSupport, vault: vault.id, kind: account.kind, principal: principal)),
-            history: history, options: options)
+            history: history, options: options, lock: Self.lockSupport(for: vault))
     }
 }
 
@@ -255,9 +271,10 @@ public struct MemorySyncBackend: SyncBackend {
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
         return SyncEngine(
-            local: VaultLocalStore(vault: vault),
+            local: VaultLocalStore(vault: vault, syncsLockJournal: true),
             adapter: InMemorySyncAdapter(server: server, capabilities: .full, hooks: adapterHooks),
-            storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options)
+            storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options,
+            lock: LiveSyncBackend.lockSupport(for: vault))
     }
 }
 

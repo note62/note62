@@ -151,6 +151,44 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
     }
 }
 
+extension LockJournalRecord {
+    /// The folder of the journal inside the vault, relative to its root (not reachable through the vault API).
+    public static let folderPath = ".note62/lock-journal"
+
+    /// The vault-relative path of the record file (`.note62/lock-journal/<time>-<device>-<id>.json`).
+    public var relativePath: String { "\(Self.folderPath)/\(LockJournalStorage.fileName(for: self))" }
+
+    /// Decodes and validates the content of a record file; `nil` for anything that is not a valid record, or when
+    /// `path` is not the path the record belongs to (a misnamed file is not trusted).
+    public static func decode(_ data: Data, at path: String) -> LockJournalRecord? {
+        guard let record = LockJournalStorage.decode(LockJournalRecord.self, from: data), record.relativePath == path
+        else { return nil }
+        return record
+    }
+}
+
+/// The acknowledgement files, for a synchronizer that sees only paths and bytes.
+public enum LockJournalAcks {
+    /// `.note62/lock-journal/acks/<device>.json`
+    public static func path(device: String) -> String { "\(LockJournalRecord.folderPath)/acks/\(device).json" }
+
+    /// The content of the acknowledgement file of `device` after it also processed `adding` (merged with `existing`,
+    /// the current content of the file, if any; ids of records that are not in `records` are dropped).
+    public static func updated(
+        _ existing: Data?, device: String, adding: Set<String>, records: Set<String>
+    ) throws -> Data {
+        guard LockBytes.isValidKeyID(device) else { throw LockError.invalidKeyID }
+        var processed = Set<String>()
+        if let existing, let ack = LockJournalStorage.decode(LockJournalAck.self, from: existing), ack.version == 1,
+            ack.device == device
+        {
+            processed = Set(ack.processed)
+        }
+        let merged = processed.union(adding).intersection(records)
+        return try LockKeyStorage.encode(LockJournalAck(device: device, processed: merged.sorted()))
+    }
+}
+
 /// The processed-records list of one device (`.note62/lock-journal/acks/<device>.json`). Only its own device writes
 /// it, so it never conflicts. It is what lets a record be removed once every known device has seen it.
 struct LockJournalAck: Codable, Equatable {
@@ -297,7 +335,7 @@ public struct LockJournalStorage: Sendable {
 
     // MARK: Helpers
 
-    private static func decode<T: Decodable>(_ type: T.Type, from data: Data) -> T? {
+    static func decode<T: Decodable>(_ type: T.Type, from data: Data) -> T? {
         // swift-foundation's JSONDecoder traps on invalid UTF-8 (seen on Linux), so reject it first.
         guard String(bytes: data, encoding: .utf8) != nil else { return nil }
         let decoder = JSONDecoder()

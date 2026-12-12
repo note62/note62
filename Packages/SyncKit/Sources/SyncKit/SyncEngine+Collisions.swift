@@ -16,7 +16,7 @@ extension SyncEngine {
         func add(_ path: String) { groups[VaultPath.folded(path), default: []].insert(path) }
         localInfos.keys.forEach(add)
         remoteView.entries.keys.forEach(add)
-        for path in state.entries.keys where options.filter.isSyncable(path) && !skippedPaths.contains(path) {
+        for path in state.entries.keys where inScope(path) && !skippedPaths.contains(path) {
             add(path)
         }
         for names in groups.values where names.count > 1 {
