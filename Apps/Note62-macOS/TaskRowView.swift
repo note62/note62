@@ -18,18 +18,18 @@ struct TaskRowView: View {
     private var isClosed: Bool { task.state == .done || task.state == .cancelled }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        // One line per task: the marker, the text (it gives way to the rest), the date, tags and repeat, and the
+        // note at the right end.
+        HStack(alignment: .center, spacing: 8) {
             TaskCircle(state: task.state, label: stateLabel) { model.toggle(row) }
-                .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 5) {
-                textLine
-                details
-            }
+            textLine.layoutPriority(-1)
+            details
             Spacer(minLength: 0)
+            NoteLink(name: row.noteName) { model.open(row) }
         }
-        .padding(.vertical, 9)
+        .frame(minHeight: 26)
         .padding(.horizontal, 8)
-        .background(RoundedRectangle(cornerRadius: 7).fill(hovering ? chrome.hover : .clear))
+        .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
         .padding(.horizontal, -8)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -45,7 +45,7 @@ struct TaskRowView: View {
         if editing {
             TextField("Task", text: $draft)
                 .textFieldStyle(.plain)
-                .chromeFont(13.5)
+                .chromeFont(13)
                 .focused($fieldFocused)
                 .onSubmit(commitText)
                 .onExitCommand { editing = false }
@@ -55,22 +55,23 @@ struct TaskRowView: View {
                 .background(RoundedRectangle(cornerRadius: 5).strokeBorder(chrome.accent, lineWidth: 1.5))
         } else {
             Text(verbatim: task.text)
-                .chromeFont(13.5)
+                .chromeFont(13)
                 .strikethrough(isClosed)
                 .foregroundStyle(isClosed ? chrome.muted : chrome.text)
-                .lineLimit(3)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(Text(verbatim: task.text))
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2, perform: beginEditing)
         }
     }
 
     private var details: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             dueButton
             priorityMenu
             ForEach(task.tags, id: \.self) { tag in
-                Text(verbatim: "#\(tag)").chromeFont(12).foregroundStyle(chrome.tag)
+                Text(verbatim: "#\(tag)").chromeFont(11.5).foregroundStyle(chrome.tag).lineLimit(1)
             }
             if let repeatText {
                 Label {
@@ -78,8 +79,9 @@ struct TaskRowView: View {
                 } icon: {
                     Image(systemName: "repeat")
                 }
-                .chromeFont(12)
+                .chromeFont(11.5)
                 .foregroundStyle(chrome.muted)
+                .lineLimit(1)
             }
             if row.subtaskCount > 0 {
                 Text(verbatim: "\(row.completedSubtaskCount)/\(row.subtaskCount)")
@@ -88,10 +90,7 @@ struct TaskRowView: View {
                     .monospacedDigit()
                     .help(Text("Subtasks done"))
             }
-            Spacer(minLength: 0)
-            NoteLink(name: row.noteName) { model.open(row) }
         }
-        .frame(minHeight: 22)
     }
 
     /// The due date as a chip of the design (soft accent, red when overdue); without a date a calendar button
@@ -102,12 +101,12 @@ struct TaskRowView: View {
         } label: {
             if let due = task.due {
                 Text(verbatim: TaskDueText.text(due))
-                    .chromeFont(12, .medium)
+                    .chromeFont(11.5, .medium)
                     .foregroundStyle(row.isOverdue ? chrome.dangerText : chrome.accentText)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
                     .background(
-                        RoundedRectangle(cornerRadius: 5).fill(
+                        RoundedRectangle(cornerRadius: 4).fill(
                             row.isOverdue ? chrome.danger.opacity(0.14) : chrome.accentSoft))
             } else {
                 Image(systemName: "calendar")
@@ -264,9 +263,10 @@ private struct NoteLink: View {
                 Image(systemName: "doc.text").chromeFont(10.5)
                 Text(verbatim: name).lineLimit(1).truncationMode(.middle)
             }
-            .chromeFont(12)
+            .chromeFont(11.5)
             .foregroundStyle(hovering ? chrome.accentText : chrome.muted)
             .underline(hovering)
+            .frame(maxWidth: 160, alignment: .trailing)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

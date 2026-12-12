@@ -301,21 +301,16 @@ struct MainWindowView: View {
         return modes + themes
     }
 
-    /// A command for each kind of new view and one for each saved view (docs/18).
+    /// The board and the calendar of tasks, like the icons of the ribbon.
     private var viewCommands: [PaletteCommand] {
-        let new = NewViewKind.allCases.map { kind in
-            PaletteCommand(id: "newView." + kind.rawValue, title: ViewText.title(of: kind)) {
-                session.openNewView(kind)
-            }
-        }
-        let saved = session.savedViews.map { item in
-            PaletteCommand(
-                id: "view." + item.name, title: String(localized: "View: \(item.name)"), isEnabled: item.isReadable
-            ) {
-                session.openSavedView(item.name)
-            }
-        }
-        return new + saved
+        [
+            PaletteCommand(id: "taskBoard", title: String(localized: "Kanban Board of Tasks")) {
+                session.openFixedView(.taskBoard)
+            },
+            PaletteCommand(id: "taskCalendar", title: String(localized: "Calendar of Tasks")) {
+                session.openFixedView(.calendar)
+            },
+        ]
     }
 
     /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.

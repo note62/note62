@@ -25,9 +25,9 @@ enum ViewText {
     static func title(of model: ViewPanelModel) -> String {
         if let name = model.name { return name }
         return switch model.definition.layout {
-        case .table: String(localized: "New Table")
-        case .kanban: String(localized: "New Board")
-        case .calendar: String(localized: "New Calendar")
+        case .table: String(localized: "Table")
+        case .kanban: String(localized: "Kanban")
+        case .calendar: String(localized: "Calendar")
         }
     }
 
@@ -143,9 +143,6 @@ struct ViewPanel: View {
     let session: VaultSession
     let model: ViewPanelModel
 
-    @State private var editingDefinition = false
-    @State private var saving = false
-
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -168,8 +165,6 @@ struct ViewPanel: View {
         .chromeFont(13)
         .foregroundStyle(chrome.text)
         .background(chrome.background)
-        .sheet(isPresented: $editingDefinition) { ViewDefinitionSheet(model: model) }
-        .sheet(isPresented: $saving) { SaveViewSheet(session: session) }
     }
 
     private var header: some View {
@@ -178,27 +173,8 @@ struct ViewPanel: View {
                 .foregroundStyle(chrome.accent)
                 .accessibilityHidden(true)
             Text(ViewText.title(of: model)).chromeFont(14, .semibold).lineLimit(1)
-            if model.hasUnsavedChanges {
-                Text(model.name == nil ? "Not saved" : "Changed")
-                    .chromeFont(11)
-                    .foregroundStyle(chrome.muted)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(chrome.control, in: Capsule())
-            }
             if model.isLoading { ProgressView().controlSize(.small) }
             Spacer(minLength: 0)
-            Button("Edit Definition…") { editingDefinition = true }
-            Button(model.name == nil ? "Save View…" : "Save As…") { saving = true }
-            if model.name != nil, model.hasUnsavedChanges {
-                Button("Save") {
-                    do {
-                        try session.saveOpenView(as: model.name ?? "")
-                    } catch {
-                        model.report(error)
-                    }
-                }
-            }
             Button {
                 session.closeView()
             } label: {
@@ -209,7 +185,7 @@ struct ViewPanel: View {
             .accessibilityLabel(Text("Close View"))
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
     }
 
     @ViewBuilder private var content: some View {
@@ -224,98 +200,6 @@ struct ViewPanel: View {
             case .calendar(let calendar)?: ViewCalendarView(session: session, model: model, calendar: calendar)
             case nil: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }
-    }
-}
-
-/// The text of the definition (the body of a `view` block, docs/18), to read and change.
-struct ViewDefinitionSheet: View {
-    @Environment(\.chrome) private var chrome
-    let model: ViewPanelModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-    @State private var error: ViewDefinitionError?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Definition of the View").chromeFont(14, .semibold)
-            Text("The same text as in a view block in a note. Lists go in brackets, filters are joined with “and”.")
-                .chromeFont(12)
-                .foregroundStyle(chrome.muted)
-            TextEditor(text: $text)
-                .font(.system(.body, design: .monospaced))
-                .autocorrectionDisabled()
-                .frame(minWidth: 460, minHeight: 200)
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(chrome.border))
-            if let error {
-                Label(
-                    "Line \(error.line), column \(error.column): \(error.description)",
-                    systemImage: "exclamationmark.triangle.fill"
-                )
-                .chromeFont(12)
-                .foregroundStyle(chrome.danger)
-            }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Apply") {
-                    Task {
-                        error = await model.setDefinition(text: text)
-                        if error == nil { dismiss() }
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-        .onAppear { text = model.definitionText }
-    }
-}
-
-/// The name of a view to save.
-struct SaveViewSheet: View {
-    @Environment(\.chrome) private var chrome
-    let session: VaultSession
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var failure: String?
-    /// The name is taken by another view; the next save replaces it.
-    @State private var replacing = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Save View").chromeFont(14, .semibold)
-            TextField("Name", text: $name)
-                .frame(minWidth: 320)
-                .onSubmit { save() }
-                .onChange(of: name) { replacing = false }
-            if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle.fill").chromeFont(12).foregroundStyle(
-                    chrome.danger)
-            }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(replacing ? "Replace" : "Save") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(20)
-        .onAppear { name = session.openView?.name ?? "" }
-    }
-
-    private func save() {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        do {
-            try session.saveOpenView(as: trimmed, replacing: replacing)
-            dismiss()
-        } catch ViewSaveError.exists {
-            replacing = true
-            failure = String(localized: "A view with this name exists. Replace it?")
-        } catch {
-            failure = ViewText.message(error)
         }
     }
 }

@@ -4,7 +4,7 @@ Pohledy zobrazují poznámky a úkoly jinak než jako seznam. Zdrojem pravdy jso
 
 ## Kde pohledy žijí
 
-- **V levém panelu** v sekci Pohledy (uložené pohledy).
+- **V okně (Mac)** jako Kanban úkolů a Kalendář úkolů z ribbonu (karta s pohledem; uložené pohledy a jejich editor v okně nejsou, viz [09](09-gui.md)).
 - **V poznámce** jako blok, který se v náhledu vykreslí jako pohled (stejně jako ` ```tasks ` v 07, viz „Blok `view` v náhledu“ níže):
 
 ````markdown

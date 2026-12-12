@@ -35,6 +35,25 @@ private func viewSession(_ folder: TempFolder) async throws -> VaultSession {
         #expect(session.taskView?.kind == .tag("b"))
     }
 
+    @Test func theBoardAndTheCalendarOfTheRibbonAreOpenedOnce() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let session = try await viewSession(folder)
+        defer { session.stop() }
+        session.openFixedView(.taskBoard)
+        session.openFixedView(.calendar)
+        #expect(session.tabs.count == 2)
+        session.openFixedView(.taskBoard)
+        #expect(session.tabs.count == 2)
+        guard case .draft(let id)? = session.activeTab?.view else {
+            Issue.record("the board is not the active tab")
+            return
+        }
+        if case .kanban? = session.draftModel(id)?.definition.layout {} else { Issue.record("not a board") }
+        session.openFixedView(.calendar)
+        #expect(session.tabs.count == 2)
+    }
+
     @Test func choosingATagThatAnotherTabShowsMergesTheTabs() async throws {
         let folder = try TempFolder()
         let session = try await viewSession(folder)

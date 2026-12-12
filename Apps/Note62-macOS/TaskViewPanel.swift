@@ -49,23 +49,23 @@ struct TaskViewPanel: View {
     // MARK: Header and filters
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 TaskViewTitle.text(model.kind)
-                    .chromeFont(20, .semibold)
+                    .chromeFont(16, .semibold)
                     .foregroundStyle(chrome.text)
                     .accessibilityAddTraits(.isHeader)
                 Text("\(model.headerCount) tasks")
-                    .chromeFont(13)
+                    .chromeFont(12)
                     .foregroundStyle(chrome.muted)
                     .monospacedDigit()
                 Spacer(minLength: 0)
             }
             TaskFilterBar(model: model)
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 24)
-        .padding(.bottom, 14)
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
     }
 
     @ViewBuilder private var content: some View {
@@ -79,17 +79,14 @@ struct TaskViewPanel: View {
                     ForEach(model.sections) { section in
                         TaskSectionHeader(section: section, session: session, showsTitle: section.kind != .all)
                         ForEach(section.rows) { row in
-                            VStack(spacing: 0) {
-                                TaskRowView(row: row, model: model)
-                                Divider().overlay(chrome.border.opacity(0.5)).padding(.leading, 48)
-                            }
-                            .transition(.opacity)
+                            TaskRowView(row: row, model: model)
+                                .transition(.opacity)
                         }
                     }
                 }
                 .animation(.easeOut(duration: 0.25), value: model.sections.flatMap { $0.rows.map(\.id) })
-                .padding(.horizontal, 28)
-                .padding(.bottom, 24)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 16)
             }
         }
     }
@@ -240,8 +237,8 @@ private struct FilterChip<Content: View>: View {
             }
             .chromeFont(12, .medium)
             .foregroundStyle(isOn ? chrome.accentText : chrome.text)
-            .padding(.horizontal, 10)
-            .frame(height: 26)
+            .padding(.horizontal, 9)
+            .frame(height: 22)
             .background(Capsule().fill(isOn ? chrome.accentSoft : chrome.background))
             .overlay(Capsule().strokeBorder(isOn ? chrome.accent : chrome.border))
             .contentShape(Capsule())
@@ -268,8 +265,8 @@ private struct TaskSectionHeader: View {
                 .tracking(0.66)
                 .textCase(.uppercase)
                 .foregroundStyle(section.kind == .overdue ? chrome.dangerText : chrome.muted)
-                .padding(.top, 18)
-                .padding(.bottom, 6)
+                .padding(.top, 12)
+                .padding(.bottom, 2)
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -300,8 +297,8 @@ private struct FailureBar: View {
         }
         .chromeFont(12.5)
         .foregroundStyle(chrome.text)
-        .padding(.horizontal, 28)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
         .background(chrome.chrome)
         .overlay(alignment: .top) { Divider().overlay(chrome.border) }
     }

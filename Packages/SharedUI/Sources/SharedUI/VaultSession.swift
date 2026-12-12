@@ -224,6 +224,8 @@ public final class VaultSession {
     @ObservationIgnored var pendingReveal: (path: String, line: Int)?
     /// The views that were opened from a definition and are not saved yet, by the id of their tab entry.
     @ObservationIgnored var draftViews: [UUID: ViewPanelModel] = [:]
+    /// The drafts made by `openFixedView`, so that a second click shows the open one.
+    @ObservationIgnored var fixedViewDrafts: [UUID: NewViewKind] = [:]
     /// Keeps security-scoped access to the vault folder open as long as the session lives.
     @ObservationIgnored private let scope: SecurityScope?
     /// The clock of attachment names (tests set it).
