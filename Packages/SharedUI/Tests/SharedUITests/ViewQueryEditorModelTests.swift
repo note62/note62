@@ -237,6 +237,58 @@ private func titles(_ panel: ViewPanelModel) -> [String] {
         #expect(panel.definition.blockText == model.text)
     }
 
+    @Test func tagsThatDifferOnlyInTheCaseAreOneTagWhenTheLanesAreMade() async throws {
+        let folder = try TempFolder()
+        // "Alpha" and "alpha" are 3 cards together, more than any of the seven others.
+        var text = "# T\n\n- [ ] One #Alpha\n- [ ] Two #alpha\n- [ ] Three #ALPHA\n"
+        for name in ["b", "c", "d", "e", "f", "g"] { text += "- [ ] x #\(name)\n- [ ] y #\(name)\n" }
+        try folder.write("T.md", text)
+        let session = try await makeIndexedSession(folder)
+        guard case .success(let definition) = ViewDefinition.parse(block: "type: kanban\nitems: tasks\nby: state")
+        else { return }
+        let panel = ViewPanelModel(vault: session.vault, index: session.index, definition: definition, now: session.now)
+        await panel.reload()
+        let model = ViewQueryEditorModel(panel: panel, sleep: { _ in })
+        #expect(await model.groupBoardByTag())
+        guard case .kanban(let board) = panel.definition.layout else {
+            Issue.record("a board")
+            return
+        }
+        // The tag of the three cards is there (once), and the six lanes are all different tags.
+        #expect(board.lanes.count == 6)
+        #expect(board.lanes.filter { $0.lowercased() == "alpha" }.count == 1)
+        #expect(Set(board.lanes.map { $0.lowercased() }).count == 6)
+    }
+
+    @Test func choosingTheKindOfCardsTheBoardHasKeepsItsLanes() async throws {
+        let (model, _) = try await editor("type: kanban\nitems: tasks\nby: tag\nlanes: [a, b]")
+        let text = model.text
+        #expect(await model.setCardKind(.tasks))
+        #expect(model.text == text)
+        #expect(await model.setCardKind(.notes))
+        #expect(model.text != text)
+        guard case .kanban(let board) = model.shownDefinition.layout else {
+            Issue.record("a board")
+            return
+        }
+        #expect(board.items == .notes && board.lanes.isEmpty)
+    }
+
+    @Test func aPauseOfAReplacedEditorDoesNotUndoTheNewerText() async throws {
+        let gate = PauseGate()
+        let (old, _) = try await editor("type: table\nlimit: 1", gate: gate)
+        let panel = old.panel
+        old.setText("type: table\nlimit: 2")
+        // The editor is closed and another one opened; the text is edited there while the old pause still waits.
+        let new = ViewQueryEditorModel(panel: panel, sleep: { _ in })
+        new.setText("type: table\nlimit: 3")
+        await new.settle()
+        gate.open()
+        await old.settle()
+        #expect(panel.sourceText == "type: table\nlimit: 3")
+        #expect(panel.definition.limit == 3)
+    }
+
     @Test func aBoardWithoutTagsCannotBeGroupedByTagAndSaysSo() async throws {
         let (model, _) = try await editor("type: kanban\nitems: tasks\nby: state")
         let text = model.text

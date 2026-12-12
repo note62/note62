@@ -83,16 +83,7 @@ struct KanbanControls: View {
                 options: [(KanbanItems.notes, Text("Notes")), (KanbanItems.tasks, Text("Tasks"))],
                 selection: Binding(
                     get: { board.items },
-                    set: { items in
-                        Task {
-                            // The lanes of the other kind of cards mean something else, so they are not kept.
-                            await change {
-                                $0.items = items
-                                $0.by = items == .notes ? .property("status") : .state
-                                $0.lanes = []
-                            }
-                        }
-                    })
+                    set: { items in Task { await query.setCardKind(items) } })
             )
         }
         QueryRow(title: "Lanes by") {
