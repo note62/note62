@@ -250,6 +250,11 @@ extension AgentSettingsModel {
         func dropPlain(_ settings: inout AgentSettings) {
             for position in settings.acpAgents.indices where settings.acpAgents[position].id == id {
                 settings.acpAgents[position].environment[name] = nil
+                // The Keychain item is keyed by the ID of the agent, not by the scope, so every copy can use it: it
+                // keeps a reference to it (the launch reads only the variables listed here).
+                if !settings.acpAgents[position].secretVariables.contains(name) {
+                    settings.acpAgents[position].secretVariables.append(name)
+                }
             }
         }
         update(dropPlain)

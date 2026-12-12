@@ -84,6 +84,24 @@ import Testing
         #expect(await model.saveACPSecret(agent: id, variable: "FAKE_API_KEY", value: "top-secret", for: vault))
         #expect(model.acpAgent(id)?.environment == ["MODE": "fast"])
         #expect(model.acpAgent(id, for: vault)?.environment == ["MODE": "slow"])
+        // Both copies still reach the stored value: the Keychain account depends on the agent, not on the scope.
+        #expect(model.acpAgent(id)?.secretVariables == ["FAKE_API_KEY"])
+        #expect(model.acpAgent(id, for: vault)?.secretVariables == ["FAKE_API_KEY"])
+        #expect(model.secretAccount(agent: id, variable: "FAKE_API_KEY") == "acp.\(id).FAKE_API_KEY")
+    }
+
+    @Test func aSecretSavedInTheGlobalScopeStaysUsableInAVaultCopy() async throws {
+        let model = model()
+        let vault = UUID()
+        let id = model.addACPAgent(named: "Mine")
+        model.setUsesOwnSettings(true, for: vault)
+        var own = try #require(model.acpAgent(id, for: vault))
+        own.environment = ["FAKE_API_KEY": "plain-own"]
+        model.updateACPAgent(own, for: vault)
+        #expect(await model.saveACPSecret(agent: id, variable: "FAKE_API_KEY", value: "top-secret"))
+        #expect(model.acpAgent(id, for: vault)?.environment == [:])
+        #expect(model.acpAgent(id, for: vault)?.secretVariables == ["FAKE_API_KEY"])
+        #expect(model.acpAgent(id)?.secretVariables == ["FAKE_API_KEY"])
     }
 
     @Test func theSettingsSurviveARestart() {
