@@ -628,6 +628,7 @@ extension AgentPanelModel {
                 return !note.isDirty
             }, providerFactory: providerFactory, providerBuilder: providerBuilder, onDevice: onDevice,
             acpLauncher: acpLauncher, isSandboxed: isSandboxed, mcpServers: mcpServers,
-            vaultChanges: session.changes(), protectedPaths: { [weak session] in session?.protectedPaths ?? [] })
+            vaultChanges: session.changes(), protectedPaths: { [weak session] in session?.protectedPaths ?? [] },
+            history: historyDirectory.map { AgentHistoryConfiguration(session: session, directory: $0) })
     }
 }
