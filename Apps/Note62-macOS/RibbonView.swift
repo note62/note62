@@ -37,6 +37,7 @@ struct RibbonView: View {
     @Binding var section: SidebarSection
     @Binding var sidebarVisible: Bool
     @Binding var overlay: WindowOverlay?
+    @Binding var lockFlow: LockFlow?
     @Environment(\.chrome) private var chrome
     @Environment(\.openSettings) private var openSettings
 
@@ -56,6 +57,7 @@ struct RibbonView: View {
                 }
                 sectionButton(.tags, help: "Tags")
                 Spacer(minLength: 0)
+                lockButton
                 RibbonButton(symbol: "gearshape", label: "Settings", help: "Settings… (⌘,)") {
                     openSettings()
                 }
@@ -72,6 +74,23 @@ struct RibbonView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Ribbon"))
+    }
+
+    /// The lock of the locked notes, only in a vault that has the keys: open = the notes are unlocked (click locks
+    /// them all, ⌘L), closed = locked (click opens the dialog that unlocks them).
+    @ViewBuilder private var lockButton: some View {
+        switch session.locks.state {
+        case .notConfigured:
+            EmptyView()
+        case .unlocked:
+            RibbonButton(symbol: "lock.open", label: "Lock All", help: "Lock all locked notes (⌘L)") {
+                session.lockNotes()
+            }
+        case .locked:
+            RibbonButton(symbol: "lock", label: "Unlock All", help: "Unlock all locked notes…") {
+                lockFlow = .unlockAll
+            }
+        }
     }
 
     private func sectionButton(_ item: SidebarSection, help: LocalizedStringKey) -> some View {

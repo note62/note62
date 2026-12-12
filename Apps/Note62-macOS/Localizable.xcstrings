@@ -4649,6 +4649,38 @@
         }
       }
     },
+    "Lock All": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknout vše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock All"
+          }
+        }
+      }
+    },
+    "Lock all locked notes (⌘L)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknout všechny zamčené poznámky (⌘L)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock all locked notes (⌘L)"
+          }
+        }
+      }
+    },
     "Lock Folder…": {
       "localizations": {
         "cs": {
@@ -4725,6 +4757,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lock “%@”?"
+          }
+        }
+      }
+    },
+    "Locked folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamčená složka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked folder"
           }
         }
       }
@@ -11897,6 +11945,38 @@
         }
       }
     },
+    "Touch ID is not available: the key could not be stored in the Keychain on this Mac. Unlock the notes with the password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID není dostupné: klíč se nepodařilo uložit do Klíčenky na tomto Macu. Poznámky odemykejte heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID is not available: the key could not be stored in the Keychain on this Mac. Unlock the notes with the password."
+          }
+        }
+      }
+    },
+    "Touch ID or the password unlocks all locked notes of this vault until they lock again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID nebo heslo odemkne všechny zamčené poznámky ve vaultu, dokud se znovu nezamknou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID or the password unlocks all locked notes of this vault until they lock again."
+          }
+        }
+      }
+    },
     "Translate": {
       "localizations": {
         "cs": {
@@ -12069,6 +12149,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlock"
+          }
+        }
+      }
+    },
+    "Unlock All": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout vše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock All"
+          }
+        }
+      }
+    },
+    "Unlock all locked notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout všechny zamčené poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock all locked notes"
+          }
+        }
+      }
+    },
+    "Unlock all locked notes…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout všechny zamčené poznámky…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock all locked notes…"
           }
         }
       }

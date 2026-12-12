@@ -60,7 +60,8 @@ struct MainWindowView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 RibbonView(
-                    session: session, section: $sidebarSection, sidebarVisible: $sidebarVisible, overlay: $overlay)
+                    session: session, section: $sidebarSection, sidebarVisible: $sidebarVisible, overlay: $overlay,
+                    lockFlow: $lockFlow)
                 if sidebarVisible {
                     SidebarView(
                         session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,

@@ -177,7 +177,7 @@ private struct FilesSidebar: View {
     private func treeRow(_ row: TreeRow, boldFolders: Bool, dimmed: Set<String>) -> some View {
         SidebarRow(
             row: row, isSelected: session.selection == row.id, boldFolder: boldFolders && row.item.isFolder,
-            dimmed: Self.isDimmed(row.id, in: dimmed)
+            dimmed: Self.isDimmed(row.id, in: dimmed), isLockedFolder: session.isInLockedFolder(row.id)
         ) {
             choose(row.id)
             if row.item.isFolder, row.isExpandable, !NSEvent.modifierFlags.contains(.command) {
@@ -294,6 +294,8 @@ private struct SidebarRow: View {
     let isSelected: Bool
     var boldFolder = false
     var dimmed = false
+    /// A folder whose new notes are locked (docs/16).
+    var isLockedFolder = false
     let choose: () -> Void
     let toggle: () -> Void
     @Environment(\.chrome) private var chrome
@@ -337,6 +339,12 @@ private struct SidebarRow: View {
             Text(row.item.displayName)
                 .lineLimit(1)
                 .truncationMode(.tail)
+            if row.item.isFolder && isLockedFolder {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(chrome.faint)
+                    .accessibilityLabel(Text("Locked folder"))
+            }
         }
         .chromeFont(12.5, isSelected || boldFolder ? .semibold : .regular)
         .foregroundStyle(isSelected ? chrome.accentText : chrome.text)
