@@ -86,7 +86,8 @@ struct Rig {
         service.stop()
     }
 
-    @Test func aRunStartsEvenWhenTheChangesNeverPause() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func aRunStartsEvenWhenTheChangesNeverPause() async throws {
         let rig = try await Rig()
         // The pause after a change is a minute, so only the maximum of 300 ms can start the run.
         var services = rig.services
@@ -98,16 +99,20 @@ struct Rig {
         #expect(await eventually { service.indicator == .synced })
         let runsBefore = service.runCount
         try rig.folder.write("B.md", "# B\n")
-        // Changes keep coming every 30 ms until the run has started (or the test gives up).
+        // Changes keep coming every 30 ms until the run has started (or all of them were sent).
+        let total = 300
+        let sent = Counter()
         let typing = Task { @MainActor in
-            for _ in 0..<300 where !Task.isCancelled {
+            for _ in 0..<total where !Task.isCancelled {
                 service.vaultDidChange([.changed("B.md")])
+                sent.increment()
                 try? await Task.sleep(for: .milliseconds(30))
             }
         }
-        let started = await eventually(timeout: 4) { service.runCount > runsBefore }
+        await waitUntil(watching: { _ = service.runCount }, until: { service.runCount > runsBefore })
+        let sentWhenStarted = sent.value
         typing.cancel()
-        #expect(started, "a run started although the changes never paused")
+        #expect(sentWhenStarted < total, "a run started although the changes never paused")
         service.stop()
     }
 
@@ -497,4 +502,11 @@ final class ListProbe: @unchecked Sendable {
         }
         for continuation in waiting { continuation.resume() }
     }
+}
+
+/// A counter for the main actor (the typing task of a test).
+@MainActor
+private final class Counter {
+    private(set) var value = 0
+    func increment() { value += 1 }
 }
