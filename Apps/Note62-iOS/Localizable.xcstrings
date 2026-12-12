@@ -369,18 +369,18 @@
         }
       }
     },
-    "Note62 no longer has access to this folder. Choose it again with Open Folder.": {
+    "Note62 no longer has access to this folder. Choose it again with Open Vault.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Note62 už k této složce nemá přístup. Vyberte ji znovu přes Otevřít složku."
+            "value": "Note62 už k této složce nemá přístup. Vyberte ji znovu přes Otevřít vault."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Note62 no longer has access to this folder. Choose it again with Open Folder."
+            "value": "Note62 no longer has access to this folder. Choose it again with Open Vault."
           }
         }
       }
@@ -417,18 +417,18 @@
         }
       }
     },
-    "Open Folder…": {
+    "Open Vault…": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otevřít složku…"
+            "value": "Otevřít vault…"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Folder…"
+            "value": "Open Vault…"
           }
         }
       }
@@ -673,18 +673,18 @@
         }
       }
     },
-    "The folder no longer exists or was moved. Choose it again with Open Folder.": {
+    "The folder no longer exists or was moved. Choose it again with Open Vault.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Složka už neexistuje nebo byla přesunuta. Vyberte ji znovu přes Otevřít složku."
+            "value": "Složka už neexistuje nebo byla přesunuta. Vyberte ji znovu přes Otevřít vault."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The folder no longer exists or was moved. Choose it again with Open Folder."
+            "value": "The folder no longer exists or was moved. Choose it again with Open Vault."
           }
         }
       }

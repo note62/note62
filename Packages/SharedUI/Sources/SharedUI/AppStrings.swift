@@ -20,9 +20,9 @@ public enum OpenFailureText {
     public static func message(_ failure: OpenFailure) -> String {
         switch failure {
         case .bookmarkUnresolvable:
-            String(localized: "Note62 no longer has access to this folder. Choose it again with Open Folder.")
+            String(localized: "Note62 no longer has access to this folder. Choose it again with Open Vault.")
         case .folderMissing:
-            String(localized: "The folder no longer exists or was moved. Choose it again with Open Folder.")
+            String(localized: "The folder no longer exists or was moved. Choose it again with Open Vault.")
         case .newerFormat:
             String(localized: "This vault was created by a newer version of Note62. Update the app to open it.")
         case .other(_, let message):
