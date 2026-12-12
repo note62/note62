@@ -61,8 +61,10 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
 
     /// The name shown in the menu, from the localization resources (the language is negotiated by the bundle, so
     /// the first preferred language the app has wins, not just the first preferred one); English when missing.
-    /// `bundle` is the one the strings are read from (a language folder of the resources, in tests).
-    public func title(bundle: Bundle = .module) -> String {
+    /// (`bundle` is the one the strings are read from: a language folder of the resources, in tests.)
+    public func title() -> String { title(bundle: .module) }
+
+    func title(bundle: Bundle) -> String {
         if let templateName {
             let format = bundle.localizedString(forKey: "slash.template", value: "Template: %@", table: nil)
             return String(format: format, templateName)
