@@ -234,10 +234,17 @@ public struct LockPendingMark: Codable, Sendable, Equatable {
     public var record: LockJournalRecord
     /// The targets (`to`) that existed before the transition started.
     public var existingTargets: [String]
+    /// The operation this record is a part of: a large operation is split into several records, and what belongs
+    /// together (a copy of a shared attachment and the notes that link to it) may be in different parts.
+    public var operation: String?
+    /// The position of the record in its operation (the recovery goes in this order).
+    public var part: Int?
 
-    public init(record: LockJournalRecord, existingTargets: [String]) {
+    public init(record: LockJournalRecord, existingTargets: [String], operation: String? = nil, part: Int? = nil) {
         self.record = record
         self.existingTargets = existingTargets
+        self.operation = operation
+        self.part = part
     }
 }
 
@@ -261,8 +268,12 @@ public struct LockJournalStorage: Sendable {
     /// for good must not keep the journal growing forever.
     public static let hardRetention: TimeInterval = 365 * 24 * 3600
 
-    public init(vaultRoot: URL) {
+    /// Items per record: a larger operation is split into several records (tests lower it).
+    public let chunkSize: Int
+
+    public init(vaultRoot: URL, chunkSize: Int = 1000) {
         self.vaultRoot = vaultRoot
+        self.chunkSize = max(1, chunkSize)
     }
 
     var directory: URL { vaultRoot.appendingPathComponent(".note62/lock-journal", isDirectory: true) }
@@ -371,9 +382,12 @@ public struct LockJournalStorage: Sendable {
     /// Notes that the transition of `record` is going to change files. Written before the record itself and before
     /// the first file is touched. `existingTargets` are the targets (`to`) that already existed before the transition:
     /// a crash recovery never removes those, because this transition did not create them.
-    public func beginPending(_ record: LockJournalRecord, existingTargets: Set<String> = []) throws {
+    public func beginPending(
+        _ record: LockJournalRecord, existingTargets: Set<String> = [], operation: String? = nil, part: Int = 0
+    ) throws {
         let url = pendingDirectory.appendingPathComponent("\(record.id).json")
-        let mark = LockPendingMark(record: record, existingTargets: existingTargets.sorted())
+        let mark = LockPendingMark(
+            record: record, existingTargets: existingTargets.sorted(), operation: operation, part: part)
         try LockAtomicFile.write(try LockKeyStorage.encode(mark), to: url)
     }
 
@@ -387,7 +401,9 @@ public struct LockJournalStorage: Sendable {
             else { continue }
             result.append(mark)
         }
-        return result.sorted { ($0.record.time, $0.record.id) < ($1.record.time, $1.record.id) }
+        return result.sorted {
+            ($0.record.time, $0.part ?? 0, $0.record.id) < ($1.record.time, $1.part ?? 0, $1.record.id)
+        }
     }
 
     /// The transition is finished (or rolled back).

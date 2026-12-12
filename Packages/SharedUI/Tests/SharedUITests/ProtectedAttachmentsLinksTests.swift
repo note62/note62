@@ -110,4 +110,53 @@ extension ProtectedAttachmentsTests {
         let text = try #require(session.openNote).text
         #expect(text.contains("![](attachments/chart-2.png)") && !text.contains("chart.png)"))
     }
+
+    @Test func aCopyAndItsNoteInDifferentPartsOfAnOperationAreRecoveredTogether() async throws {
+        let folder = try folder(shared: true)
+        let session = try await start(folder)
+        defer { session.stop() }
+        // Two items per record: the copy and an exclusive attachment in the first one, the note in the second.
+        let journal = LockJournalStorage(vaultRoot: folder.url, chunkSize: 2)
+        let items: [LockJournalRecord.Item] = [
+            .init(
+                from: "attachments/chart.png", to: "attachments/chart-2.png.n62lock", mode: .copy, isAttachment: true),
+            .init(from: "attachments/pic.png", to: "attachments/pic.png.n62lock", isAttachment: true),
+            .init(from: "Secret.md", to: "Secret.md.n62lock"),
+        ]
+        let records = try VaultSession.beginTransitions(
+            journal, .lock, items, vault: session.vault, device: "mac-test")
+        #expect(records.count == 2 && journal.pending().count == 2)
+
+        await session.recoverLockTransitions()
+        #expect(journal.pending().isEmpty)
+        #expect(folder.exists("attachments/chart-2.png.n62lock") && folder.exists("attachments/pic.png.n62lock"))
+        #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
+        try await session.locks.unlock(password: "pw")
+        session.open("Secret.md.n62lock")
+        #expect(await eventually { session.openNote != nil })
+        let text = try #require(session.openNote).text
+        #expect(text.contains("![](attachments/chart-2.png)") && !text.contains("chart.png)"))
+    }
+
+    @Test func anInterruptedUnlockKeepsAnAttachmentEncryptedWhileItsNoteIsStillProtected() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")
+        // The plain name of the note is taken by a newer file, so the recovery cannot unlock the note.
+        try folder.write("Secret.md", "newer text\n")
+        let journal = LockJournalStorage(vaultRoot: folder.url, chunkSize: 1)
+        let items: [LockJournalRecord.Item] = [
+            .init(from: "Secret.md.n62lock", to: "Secret.md"),
+            .init(from: "attachments/pic.png.n62lock", to: "attachments/pic.png", isAttachment: true),
+        ]
+        _ = try VaultSession.beginTransitions(journal, .unlock, items, vault: session.vault, device: "mac-test")
+
+        await session.recoverLockTransitions()
+        #expect(folder.exists("Secret.md.n62lock") && folder.exists("attachments/pic.png.n62lock"))
+        #expect(!folder.exists("attachments/pic.png"))
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Secret.md"), encoding: .utf8) == "newer text\n")
+    }
 }
