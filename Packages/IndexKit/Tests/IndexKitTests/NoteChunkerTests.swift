@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import IndexKit
@@ -62,5 +63,39 @@ import Testing
         #expect(first[0].hash != same[0].hash)  // the section is one chunk, its text grew
         #expect(first[0].hash != other[0].hash)  // the heading is part of what is embedded
         #expect(first[0].hash == chunks("# A\n\nStejný text.\n")[0].hash)
+    }
+}
+
+@Suite struct VectorMathTests {
+    private func random(_ seed: UInt64, count: Int = 512) -> [Float] {
+        var generator = SeededGenerator(state: seed)
+        return VectorMath.normalized((0..<count).map { _ in Float.random(in: -1...1, using: &generator) })
+    }
+
+    @Test func storedVectorsAreSmallAndCloseToTheOriginal() {
+        let vector = random(1)
+        let data = VectorMath.encode(vector)
+        #expect(data.count == 4 + 512)
+        let decoded = VectorMath.decode(data)
+        #expect(decoded.count == 512)
+        let error = zip(vector, decoded).map { abs($0 - $1) }.max() ?? 1
+        #expect(error < 0.005)
+    }
+
+    @Test func theScoreOfAStoredVectorIsTheCosine() {
+        var scorer = VectorScorer(query: random(2))
+        for seed in UInt64(3)..<UInt64(20) {
+            let other = random(seed)
+            let exact = zip(scorer.query, other).reduce(0) { $0 + $1.0 * $1.1 }
+            let stored = VectorMath.encode(other)
+            let score = stored.withUnsafeBytes { scorer.score($0) }
+            #expect(abs(score - exact) < 0.01)
+        }
+        // Itself, and a vector of another length or an empty one.
+        let same = VectorMath.encode(scorer.query)
+        #expect(abs(same.withUnsafeBytes { scorer.score($0) } - 1) < 0.01)
+        #expect(Data([1, 2, 3]).withUnsafeBytes { scorer.score($0) } == 0)
+        var zeroScorer = VectorScorer(query: [1, 0, 0])
+        #expect(VectorMath.encode([0, 0, 0]).withUnsafeBytes { zeroScorer.score($0) } == 0)
     }
 }
