@@ -8233,6 +8233,22 @@
         }
       }
     },
+    "Status Bar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stavový pruh"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status Bar"
+          }
+        }
+      }
+    },
     "Stop": {
       "localizations": {
         "cs": {
@@ -8325,6 +8341,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Summarize Selection"
+          }
+        }
+      }
+    },
+    "Switch to the dark appearance": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přepnout na tmavý vzhled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to the dark appearance"
+          }
+        }
+      }
+    },
+    "Switch to the light appearance": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přepnout na světlý vzhled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to the light appearance"
           }
         }
       }

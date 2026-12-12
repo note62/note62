@@ -35,6 +35,7 @@ struct MainWindowView: View {
     @Environment(AgentSettingsModel.self) private var agentSettings
     @Environment(McpServerModel.self) private var mcp
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -56,33 +57,36 @@ struct MainWindowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            RibbonView(session: session, section: $sidebarSection, sidebarVisible: $sidebarVisible, overlay: $overlay)
-            if sidebarVisible {
-                SidebarView(
-                    session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
-                    lockFlow: $lockFlow, refactor: $refactor)
-                PanelDivider(
-                    width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
-                    defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
-            }
-            NoteDetailView(
-                session: session, mode: $viewMode, sidebarVisible: $sidebarVisible,
-                agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, isFullScreen: isFullScreen,
-                actions: NoteExport.actions(session: session, host: host, themes: themes), host: host,
-                contextMenu: { editorContextMenu() }
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if agentPanelVisible {
-                PanelDivider(
-                    width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
-                    defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
-                InspectorPanel(
-                    session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host,
-                    openTag: showTag, hide: { agentPanelVisible = false }
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                RibbonView(
+                    session: session, section: $sidebarSection, sidebarVisible: $sidebarVisible, overlay: $overlay)
+                if sidebarVisible {
+                    SidebarView(
+                        session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
+                        lockFlow: $lockFlow, refactor: $refactor)
+                    PanelDivider(
+                        width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
+                        defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
+                }
+                NoteDetailView(
+                    session: session, mode: $viewMode, sidebarVisible: $sidebarVisible,
+                    agentPanelVisible: $agentPanelVisible, isFullScreen: isFullScreen, host: host,
+                    contextMenu: { editorContextMenu() }
                 )
-                .frame(width: clampedAgentWidth)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if agentPanelVisible {
+                    PanelDivider(
+                        width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
+                        defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
+                    InspectorPanel(
+                        session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host,
+                        openTag: showTag, hide: { agentPanelVisible = false }
+                    )
+                    .frame(width: clampedAgentWidth)
+                }
             }
+            WindowStatusBar(session: session, model: model)
         }
         .background { WindowChrome(isFullScreen: $isFullScreen).allowsHitTesting(false) }
         .background(chrome.background)
@@ -415,7 +419,7 @@ struct MainWindowView: View {
                 viewMode = .split
             },
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                openSettings()
             },
         ] + themeCommands + viewCommands + quickActionCommands + [
             PaletteCommand(
@@ -487,9 +491,6 @@ struct BreadcrumbView: View {
     var body: some View {
         let crumbs = session.breadcrumb
         HStack(spacing: 6) {
-            if crumbs.isEmpty {
-                Text(session.vault.name).foregroundStyle(chrome.muted)
-            }
             ForEach(Array(crumbs.enumerated()), id: \.offset) { index, crumb in
                 if index > 0 {
                     Image(systemName: "chevron.right")

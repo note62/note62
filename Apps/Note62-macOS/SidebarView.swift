@@ -29,7 +29,6 @@ struct SidebarView: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            VaultFooter(session: session, model: model)
         }
         .frame(width: width)
         .frame(maxHeight: .infinity)

@@ -2,15 +2,12 @@ import SharedUI
 import SwiftUI
 
 /// The bar of the note under the tabs (docs/09): the path of the note (no back and forward arrows, ⌘[ and ⌘] and
-/// the menu do that), and on the right the switch of the view mode, the "…" menu and the button of the right panel.
+/// the menu do that), and on the right the switch of the view mode (nothing else).
 struct NoteBarView: View {
     static let height: CGFloat = 34
 
     let session: VaultSession
     @Binding var mode: ViewMode
-    @Binding var agentPanelVisible: Bool
-    @Binding var inspectorTab: InspectorTab
-    let actions: NoteActions?
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -20,47 +17,12 @@ struct NoteBarView: View {
             Spacer(minLength: 8)
             ViewModeSwitch(mode: $mode)
                 .disabled(session.openNote == nil)
-            moreMenu
-            HeaderIconButton(
-                symbol: "sidebar.right", label: agentPanelVisible ? "Hide Right Panel" : "Show Right Panel",
-                help: "Show or hide the right panel (⇧⌘A)"
-            ) {
-                agentPanelVisible.toggle()
-            }
         }
         .padding(.horizontal, 12)
         .frame(height: Self.height)
         .background { WindowDragArea() }
         .background(chrome.background)
         .accessibilityElement(children: .contain)
-    }
-
-    private var moreMenu: some View {
-        Menu {
-            Button("Back") { session.goBack() }.disabled(!session.canGoBack)
-            Button("Forward") { session.goForward() }.disabled(!session.canGoForward)
-            Divider()
-            Button("Show Backlinks") {
-                InspectorTab.backlinks.toggle(visible: $agentPanelVisible, current: $inspectorTab)
-            }
-            .disabled(session.openNote == nil)
-            Button("Show Outline") {
-                InspectorTab.outline.toggle(visible: $agentPanelVisible, current: $inspectorTab)
-            }
-            .disabled(session.openNote == nil)
-            Divider()
-            Button("Export as HTML…") { actions?.exportHTML() }.disabled(actions == nil)
-            Button("Export as PDF…") { actions?.exportPDF() }.disabled(actions == nil)
-            Button("Print…") { actions?.printNote() }.disabled(actions == nil)
-        } label: {
-            HeaderIcon(symbol: "ellipsis")
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .fixedSize()
-        .help("More")
-        .accessibilityLabel(Text("More"))
     }
 }
 
