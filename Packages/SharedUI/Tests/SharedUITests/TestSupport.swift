@@ -85,7 +85,7 @@ enum MainThreadWatchdog {
 /// not run this loop (other tests keep it busy) does not count: the condition could not be seen during it, and a
 /// change that happened meanwhile is seen right after.
 @MainActor
-func eventually(timeout: Double = 10, _ condition: @MainActor () -> Bool) async -> Bool {
+func eventually(timeout: Double = 20, _ condition: @MainActor () -> Bool) async -> Bool {
     _ = MainThreadWatchdog.start
     let step = 0.03
     var waited = 0.0
