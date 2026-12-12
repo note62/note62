@@ -27,10 +27,10 @@ import Testing
         let actual = SyncEngine.placingFilesAfterTheirContents(paths) { files.contains($0) }
         #expect(actual == expected)
         // The files that were folders come behind everything below them.
-        let a = try #require(actual.firstIndex(of: "a"))
-        let c = try #require(actual.firstIndex(of: "c"))
-        #expect(a > (try #require(actual.firstIndex(of: "a/d.md"))))
-        #expect(c > (try #require(actual.firstIndex(of: "c/z.md"))))
+        let folderA = try #require(actual.firstIndex(of: "a"))
+        let folderC = try #require(actual.firstIndex(of: "c"))
+        #expect(folderA > (try #require(actual.firstIndex(of: "a/d.md"))))
+        #expect(folderC > (try #require(actual.firstIndex(of: "c/z.md"))))
     }
 
     @Test func manyPathsWithoutSwapsAreOrderedInLinearTime() {
