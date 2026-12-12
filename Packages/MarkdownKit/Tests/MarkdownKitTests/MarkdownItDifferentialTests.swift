@@ -31,6 +31,13 @@ import Testing
                     keys: reference.differences(from: ConformanceSignature(markdown: example.markdown)))
             }
         }
+        for example in try ConformanceFixtures.extras() {
+            let input = "note62:\(example.example)"
+            let reference = try #require(preview[input], "no signature of \(input): regenerate the file")
+            outcome.record(
+                input: input, section: "note62: \(example.section)", markdown: example.markdown,
+                keys: reference.differences(from: ConformanceSignature(markdown: example.markdown)))
+        }
         for (path, text) in try sampleNotes() {
             let input = "vault:\(path)"
             let reference = try #require(preview[input], "no signature of \(input): regenerate the file")

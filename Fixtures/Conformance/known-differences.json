@@ -683,6 +683,10 @@
         "category": "rawHTML",
         "difference": "quote 1/0, em 1/0, strong 1/0"
       },
+      "note62:12": {
+        "category": "embeds",
+        "difference": "image 0/1"
+      },
       "vault:format/Dalsi prvky.md": {
         "category": "footnotesAndMath",
         "difference": "link 1/2, math 4/5"

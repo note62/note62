@@ -361,3 +361,43 @@ describe("what the editor (MarkdownKit) must read the same way", () => {
     expect(render("a\nb\n---\n")).toMatch(/<h2 id="a-b"[^>]*>a\s+b<\/h2>/);
   });
 });
+
+describe("what the editor reads the same way, part two (#181 second review)", () => {
+  it("links the table of contents by the id of the heading and with its text", () => {
+    const html = render("${toc}\n\n## x\n\na\nb\n---\n\n## x\n");
+    expect(html).toMatch(/<h2 id="a-b"/);
+    expect(html).toContain('href="#a-b"');
+    expect(html).not.toContain('href="#ab"');
+    expect(html).toContain(">a b</a>");
+    expect(html).toContain('href="#x"');
+    expect(html).toContain('href="#x-1"');
+    // Headings of level 1 are not in the table (level: 2) but still shift nothing.
+    expect(render("${toc}\n\n# t\n\n## a\n")).toMatch(/<a href="#a">a<\/a>/);
+  });
+  it("makes display math only of a closed block that starts with exactly two dollars", () => {
+    expect(count(render("$$\nx\n$$\n"), /katex-display/g)).toBe(1);
+    expect(count(render("$$x$$\n"), /katex-display/g)).toBe(1);
+    expect(count(render("$$x$$  \n\ntext\n\n$$ y\n"), /katex-display/g)).toBe(1);
+    // unclosed: text, and the rest of the note stays what it is
+    const unclosed = render("$$ x\n\n# Nadpis\n\n- [ ] úkol\n");
+    expect(unclosed).not.toContain("katex");
+    expect(unclosed).toContain("<h1");
+    expect(unclosed).toContain("úkol");
+    // `$$$` is no opening, `$$x$$ y` is not a block (the formulas in it are inline)
+    expect(render("$$$\nx\n$$\n")).not.toContain("katex-display");
+    expect(render("$$x$$ y\n\nz\n\n$$\n")).toContain("katex");
+    expect(render("a\n$$ x\n")).not.toContain("katex");
+    // closed inside a list item and in a quote only
+    expect(count(render("- $$\n  x\n  $$\n"), /katex-display/g)).toBe(1);
+    expect(render("- $$ x\n\n  $$\n")).toContain("katex-display");
+    expect(render("> $$ x\n\ny $$\n")).not.toContain("katex-display");
+  });
+  it("keeps Note62 syntax out of the link definitions", () => {
+    expect(render("[Zdroj]: [[Kniha]]\n")).toContain("wikilink");
+    expect(render("[Zdroj]: ![[obr.png]]\n")).toMatch(/obr\.png/);
+    expect(render("- [x]: hotovo\n")).toContain("hotovo");
+    expect(render("[x]: #projekt\n\n[x]\n")).toContain('href="#projekt"');
+    expect(render("[a]: /u %%x%%\n\n[a]\n")).not.toContain('data-path="u"');
+    expect(render("[a]: /u\n\n[a]\n")).toContain('data-path="u"');
+  });
+});

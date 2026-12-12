@@ -95,7 +95,9 @@ function create({ nested }) {
   }
   if (!nested) {
     md.use(interop(anchor), { slugify, tabIndex: false, getTokensText: (children) => headingText({ children }) });
-    md.use(interop(tocDoneRight), { placeholder: "\\$\\{toc\\}", slugify, level: 2, listType: "ul" });
+    const toc = tocHeadings(md);
+    md.use(interop(tocDoneRight), { placeholder: "\\$\\{toc\\}", level: TOC_LEVEL, listType: "ul", ...toc.options });
+    toc.attach();
     restrictTocToOwnLine(md);
   }
   md.use(tasksPlugin);
@@ -103,6 +105,9 @@ function create({ nested }) {
   md.use(blockIdPlugin);
   md.use(linksPlugin);
   md.use(dataLinePlugin);
+
+  alignMathBlock(md);
+  alignReference(md);
 
   // display math keeps its source line, too
   const mathBlock = md.renderer.rules.math_block;
@@ -164,6 +169,117 @@ export function extractFragment(md, text, fragment) {
     }
   }
   return start < 0 ? null : lines.slice(start).join("\n");
+}
+
+const TOC_LEVEL = 2;
+
+/**
+ * The table of contents links to the headings by the ids that markdown-it-anchor gave them and shows the text
+ * `headingText` reads (a setext heading of several lines is `a b`, not `ab`): the plugin builds both from its
+ * own reading of the heading, which differs, so its slug and text are replaced by those of the heading itself
+ * (the n-th link of the table is the n-th heading of level `TOC_LEVEL` or more).
+ */
+function tocHeadings(md) {
+  const headings = [];
+  let cursor = 0;
+  return {
+    options: {
+      slugify: (text) => (headings[cursor] ? headings[cursor].id : slugify(text)),
+      format: (text, escape) => escape(headings[cursor] ? headings[cursor++].text : text),
+    },
+    attach() {
+      md.core.ruler.push("note62_toc_headings", (state) => {
+        headings.length = 0;
+        const t = state.tokens;
+        for (let i = 0; i < t.length; i++) {
+          if (t[i].type !== "heading_open" || !t[i + 1] || t[i + 1].type !== "inline") continue;
+          if (Number(t[i].tag.slice(1)) < TOC_LEVEL) continue;
+          headings.push({ id: t[i].attrGet("id") || "", text: headingText(t[i + 1]) });
+        }
+      });
+      const body = md.renderer.rules.tocBody;
+      md.renderer.rules.tocBody = (...args) => {
+        cursor = 0;
+        return body(...args);
+      };
+    },
+  };
+}
+
+/**
+ * Display math as the editor reads it (docs/02): a line that starts with `$$` (not `$$$`) opens a block, a line
+ * with another `$$` closes it, `$$x$$` alone on a line is a block and `$$x$$ text` is not. A block that is not
+ * closed before the end of its container is not a block, so its lines stay text (`@vscode/markdown-it-katex` would
+ * run it to the end of the note).
+ */
+function alignMathBlock(md) {
+  md.block.ruler.at(
+    "math_block",
+    (state, start, end, silent) => {
+      const first = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]);
+      if (!first.startsWith("$$") || first.startsWith("$$$")) return false;
+      const rest = first.slice(2);
+      const closes = [...rest.matchAll(/\$\$/g)];
+      if (closes.length > 1) return false;
+      let firstLine = rest;
+      let lastLine = "";
+      let next = start;
+      if (closes.length === 1) {
+        if (rest.slice(closes[0].index + 2).trim() !== "") return false;
+        firstLine = rest.trim().slice(0, -2);
+      } else {
+        let closed = false;
+        for (next = start + 1; next < end; next++) {
+          const from = state.bMarks[next] + state.tShift[next];
+          const to = state.eMarks[next];
+          if (from < to && state.sCount[next] < state.blkIndent) break;
+          const at = state.src.slice(from, to).indexOf("$$");
+          if (at >= 0) {
+            lastLine = state.src.slice(from, from + at);
+            closed = true;
+            break;
+          }
+        }
+        if (!closed) return false;
+      }
+      if (silent) return true;
+      state.line = next + 1;
+      const token = state.push("math_block", "math", 0);
+      token.block = true;
+      token.content =
+        (firstLine.trim() ? firstLine + "\n" : "") +
+        state.getLines(start + 1, next, state.tShift[start], true) +
+        (lastLine.trim() ? lastLine : "");
+      token.map = [start, state.line];
+      token.markup = "$$";
+      return true;
+    },
+    { alt: ["paragraph", "reference", "blockquote", "list"] },
+  );
+}
+
+/**
+ * What Note62 reads differently from a definition (docs/02), as the editor does: `[Source]: [[Note]]` and
+ * `[Source]: ![[image.png]]` keep their wikilink and embed, in a list item `- [x]: done` is a task state with a
+ * text and not the label `x`, and a line with a comment `%%` is no definition.
+ */
+function alignReference(md) {
+  const rules = md.block.ruler.__rules__;
+  const idx = md.block.ruler.__find__("reference");
+  if (idx < 0) return;
+  const original = rules[idx].fn;
+  md.block.ruler.at(
+    "reference",
+    (state, start, end, silent) => {
+      const line = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]);
+      if (/^\[[^\]]*\]:[ \t]*(?:\[\[\S\S|!\[\[\S\S\S)/.test(line) || line.includes("%%")) return false;
+      const previous = state.tokens[state.tokens.length - 1];
+      const startsItem = previous && previous.type === "list_item_open" && previous.map && previous.map[0] === start;
+      if (startsItem && /^\[[ @xX-]\]:/.test(line)) return false;
+      return original(state, start, end, silent);
+    },
+    { alt: [] },
+  );
 }
 
 /** toc-done-right accepts `${toc}` followed by text; docs/02 allows only a standalone line. */

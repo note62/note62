@@ -1848,6 +1848,73 @@
   "em": 1,
   "strong": 1
  },
+ "note62:1": {
+  "callout": 1
+ },
+ "note62:2": {
+  "callout": 1,
+  "strong": 1
+ },
+ "note62:3": {
+  "callout": 2
+ },
+ "note62:4": {
+  "callout": 1
+ },
+ "note62:5": {
+  "quote": 1
+ },
+ "note62:6": {
+  "footnote": 1
+ },
+ "note62:7": {
+  "footnote": 2
+ },
+ "note62:8": {
+  "math": 2
+ },
+ "note62:9": {},
+ "note62:10": {
+  "mark": 1
+ },
+ "note62:11": {
+  "link": 2
+ },
+ "note62:12": {},
+ "note62:13": {
+  "item": 4,
+  "task": 4
+ },
+ "note62:14": {
+  "item": 2,
+  "task": 2
+ },
+ "note62:15": {},
+ "note62:16": {
+  "item": 1,
+  "task": 1
+ },
+ "note62:17": {
+  "item": 1,
+  "task": 1
+ },
+ "note62:18": {},
+ "note62:19": {
+  "math": 1
+ },
+ "note62:20": {
+  "math": 1
+ },
+ "note62:21": {
+  "link": 1
+ },
+ "note62:22": {
+  "item": 1
+ },
+ "note62:23": {
+  "link": 1
+ },
+ "note62:24": {},
  "vault:Areas/Sport.md": {
   "h1": 1,
   "item": 2,
