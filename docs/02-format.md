@@ -139,7 +139,7 @@ Editor, index a hledání parsují vlastním **MarkdownKitem**, náhled **markdo
 | GFM 0.29 (rozšíření) | 20 / 28 |
 | Vlastní příklady Note62 | 13 / 16 |
 | markdown-it: příklady specifikací | 509 / 680 |
-| markdown-it: `Fixtures/SampleVault` | 35 / 42 |
+| markdown-it: `Fixtures/SampleVault` | 36 / 42 |
 
 CommonMark podle sekcí: ATX headings 18/18, Autolinks 12/19, Backslash escapes 11/13, Blank lines 1/1, Block quotes 24/25, Code spans 18/22, Emphasis and strong emphasis 125/132, Entity and numeric character references 15/17, Fenced code blocks 27/29, HTML blocks 17/44, Hard line breaks 9/15, Images 8/22, Indented code blocks 11/12, Inlines 1/1, Link reference definitions 10/27, Links 50/90, List items 39/48, Lists 23/26, Paragraphs 8/8, Precedence 1/1, Raw HTML 15/20, Setext headings 13/27, Soft line breaks 2/2, Tabs 11/11, Textual content 3/3, Thematic breaks 18/19. GFM: Autolinks 8/14, Disallowed Raw HTML 0/1, Strikethrough 2/3, Tables 8/8, Task list items 2/2. Vlastní: Alerts 5/5, Footnotes 0/2, Math 1/2, Obsidian syntax 3/3, Tasks 4/4.
 
@@ -149,7 +149,6 @@ Kategorie známých rozdílů (počet vstupů v CommonMark / GFM / vlastních / 
 | --- | --- | --- |
 | `autolinks` | chyba MarkdownKitu | 7 / 6 / 0 / 15 |
 | `bareURL` | chyba MarkdownKitu | 0 / 0 / 0 / 2 |
-| `callouts` | chyba MarkdownKitu | 0 / 0 / 0 / 1 |
 | `codeSpans` | chyba MarkdownKitu | 6 / 0 / 0 / 6 |
 | `containers` | chyba MarkdownKitu | 12 / 0 / 0 / 12 |
 | `emphasis` | chyba MarkdownKitu | 6 / 1 / 0 / 7 |

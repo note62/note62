@@ -45,7 +45,7 @@ struct ConformanceSignature: Equatable, CustomStringConvertible {
     private static let patterns: [(key: String, pattern: String)] = [
         ("h1", "<h1[\\s>]"), ("h2", "<h2[\\s>]"), ("h3", "<h3[\\s>]"), ("h4", "<h4[\\s>]"), ("h5", "<h5[\\s>]"),
         ("h6", "<h6[\\s>]"), ("codeBlock", "<pre[^>]*><code[\\s>]"), ("code", "<code[\\s>]"), ("hr", "<hr[\\s/>]"),
-        ("quote", "<blockquote[\\s>]"), ("callout", "<div class=\"callout[ \"]"), ("item", "<li[\\s>]"),
+        ("quote", "<blockquote[\\s>]"), ("callout", "<(?:div|details) class=\"callout[ \"]"), ("item", "<li[\\s>]"),
         ("table", "<table[\\s>]"),
         ("task", "<input[^>]*type=\"checkbox\"|class=\"task-circle\""), ("em", "<em[\\s>]"),
         ("strong", "<strong[\\s>]"),
@@ -62,7 +62,8 @@ struct ConformanceSignature: Equatable, CustomStringConvertible {
     /// The signature of an HTML output (the reference of the CommonMark and GFM specs, or of markdown-it). Tags that
     /// are only written in the Markdown as raw HTML count too: the same happens on both sides of a comparison only
     /// when MarkdownKit sees them as what they are, so raw HTML is a known difference, not a reason to drop it.
-    init(html: String) {
+    init(html rendered: String) {
+        let html = Self.withoutTagsInAttributes(rendered)
         var counts: [String: Int] = [:]
         let range = NSRange(html.startIndex..., in: html)
         for (key, expression) in Self.expressions {
@@ -72,6 +73,31 @@ struct ConformanceSignature: Equatable, CustomStringConvertible {
         counts["code"] = nil
         counts["quote"] = min(counts["quote"] ?? 0, 1)
         self.init(counts)
+    }
+
+    private static let startTag = try? NSRegularExpression(
+        pattern: "<[a-zA-Z][a-zA-Z0-9-]*(?:\\s+[^\\s\"'>=/]+(?:\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s\"'>]+))?)*\\s*/?>")
+    private static let quoted = try? NSRegularExpression(pattern: "\"[^\"]*\"|'[^']*'")
+
+    /// `html` with the `<` inside quoted attribute values turned into `&lt;`, so that a tag written in an attribute
+    /// (`<a title='<em>'>`) is not counted as an element. The same as `withoutTagsInAttributes` of the script.
+    static func withoutTagsInAttributes(_ html: String) -> String {
+        guard let startTag, let quoted else { return html }
+        var result = ""
+        var position = html.startIndex
+        for match in startTag.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap({
+            Range($0.range, in: html)
+        }) {
+            result += html[position..<match.lowerBound]
+            var tag = String(html[match])
+            for value in quoted.matches(in: tag, range: NSRange(tag.startIndex..., in: tag)).reversed() {
+                guard let range = Range(value.range, in: tag) else { continue }
+                tag.replaceSubrange(range, with: tag[range].replacingOccurrences(of: "<", with: "&lt;"))
+            }
+            result += tag
+            position = match.upperBound
+        }
+        return result + html[position...]
     }
 
     // MARK: From MarkdownKit

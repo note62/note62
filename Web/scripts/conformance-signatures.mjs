@@ -21,7 +21,7 @@ export const outputFile = path.join(conformance, "markdown-it-signatures.json");
 const patterns = [
   ["h1", /<h1[\s>]/gi], ["h2", /<h2[\s>]/gi], ["h3", /<h3[\s>]/gi], ["h4", /<h4[\s>]/gi], ["h5", /<h5[\s>]/gi],
   ["h6", /<h6[\s>]/gi], ["codeBlock", /<pre[^>]*><code[\s>]/gi], ["code", /<code[\s>]/gi], ["hr", /<hr[\s/>]/gi],
-  ["quote", /<blockquote[\s>]/gi], ["callout", /<div class="callout[ "]/gi], ["item", /<li[\s>]/gi], ["table", /<table[\s>]/gi],
+  ["quote", /<blockquote[\s>]/gi], ["callout", /<(?:div|details) class="callout[ "]/gi], ["item", /<li[\s>]/gi], ["table", /<table[\s>]/gi],
   ["task", /<input[^>]*type="checkbox"|class="task-circle"/gi], ["em", /<em[\s>]/gi], ["strong", /<strong[\s>]/gi],
   ["del", /<(?:del|s)[\s>]/gi], ["link", /<a[\s>]/gi], ["image", /<img[\s>]/gi],
   ["mark", /<mark[\s>]/gi], ["math", /<span class="katex">/gi], ["footnote", /<sup class="footnote-ref">/gi],
@@ -60,10 +60,18 @@ function withoutElements(html, pattern) {
   return result;
 }
 
+const startTag = /<[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^\s"'>=/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?>/g;
+
+/** `html` with the `<` inside quoted attribute values turned into `&lt;`, so that a tag written in an attribute
+ *  (`<a title='<em>'>`) is not counted as an element. */
+function withoutTagsInAttributes(html) {
+  return html.replace(startTag, (tag) => tag.replace(/"[^"]*"|'[^']*'/g, (value) => value.replace(/</g, "&lt;")));
+}
+
 /** The counts of the elements in an HTML output; the same rules as `ConformanceSignature(html:)` in Swift. */
 export function signature(rendered) {
   const html = generated
-    .reduce(withoutElements, rendered)
+    .reduce(withoutElements, withoutTagsInAttributes(rendered))
     .replace(/<hr class="footnotes-sep">/g, "")
     // the reference to a footnote is a link to it, but one element of the Markdown: a footnote
     .replace(/(<sup class="footnote-ref">)<a[^>]*>[^<]*<\/a>/g, "$1");

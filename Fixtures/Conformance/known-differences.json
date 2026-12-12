@@ -8,10 +8,6 @@
       "description": "A bare address (https://...) is a link for MarkdownKit (GFM extended autolink), the preview has linkify off and leaves it as text.",
       "kind": "bug"
     },
-    "callouts": {
-      "description": "Callouts: the number of callouts differs from the preview in the corner cases (nested, empty, a marker in the middle of a line).",
-      "kind": "bug"
-    },
     "codeSpans": {
       "description": "Code spans in the corner cases (backtick runs of different length, inside links, across lines).",
       "kind": "bug"
@@ -625,7 +621,7 @@
       },
       "616": {
         "category": "rawHTML",
-        "difference": "em 1/0, link 1/0"
+        "difference": "link 1/0"
       },
       "630": {
         "category": "rawHTML",
@@ -1305,7 +1301,7 @@
       },
       "commonmark:616": {
         "category": "rawHTML",
-        "difference": "em 1/0, link 1/0"
+        "difference": "link 1/0"
       },
       "commonmark:630": {
         "category": "rawHTML",
@@ -1430,10 +1426,6 @@
       "vault:Uvod.md": {
         "category": "footnotes",
         "difference": "link 21/22, footnote 2/0"
-      },
-      "vault:format/Callouty.md": {
-        "category": "callouts",
-        "difference": "callout 22/25"
       },
       "vault:format/Dalsi prvky.md": {
         "category": "footnotes",

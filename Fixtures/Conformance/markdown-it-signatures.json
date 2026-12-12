@@ -1697,7 +1697,6 @@
   "link": 1
  },
  "commonmark:616": {
-  "em": 1,
   "link": 1
  },
  "commonmark:617": {},
@@ -1938,7 +1937,7 @@
   "h1": 1,
   "h2": 4,
   "quote": 1,
-  "callout": 22,
+  "callout": 25,
   "item": 2,
   "task": 2,
   "strong": 1,
