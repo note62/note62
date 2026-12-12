@@ -1,0 +1,38 @@
+# systemd unit template of note62d (docs/13-headless.md, "Nasazení"). One instance per vault (or per group of vaults):
+#
+#   sudo install -m 644 'note62d@.service' /etc/systemd/system/
+#   sudo install -m 600 -o note62d -g note62d note62d.toml /etc/note62d/main.toml     # tokens inside
+#   sudo systemctl daemon-reload && sudo systemctl enable --now note62d@main
+#
+# `note62d@<name>` reads /etc/note62d/<name>.toml and keeps its state in /var/lib/note62d/<name>. Another instance
+# is another file with its own vault, port, index and tokens (note62d@work, /etc/note62d/work.toml). Instances
+# must not share a vault, an index folder or a port. Change the paths of the vaults to your own.
+
+[Unit]
+Description=note62d (Note62 headless server), instance %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=note62d
+Group=note62d
+ExecStart=/usr/local/bin/note62d --config /etc/note62d/%i.toml
+Restart=on-failure
+RestartSec=5
+
+# The configuration holds the tokens: readable by the service only (chmod 600, owner note62d).
+# state_dir and index_dir of the instance belong under /var/lib/note62d/%i; the vault folder is listed in
+# ReadWritePaths (add it when it lies elsewhere, e.g. /srv/notes/%i).
+StateDirectory=note62d/%i
+ReadWritePaths=/var/lib/note62d
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
