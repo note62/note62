@@ -37,6 +37,7 @@ jobs:
       run_linux: ${{ steps.plan.outputs.run_linux }}
       linux_packages: ${{ steps.plan.outputs.linux_packages }}
       run_sync_integration: ${{ steps.plan.outputs.run_sync_integration }}
+      build_note62d_image: ${{ steps.plan.outputs.build_note62d_image }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -199,7 +200,7 @@ jobs:
           restore-keys: spm-linux-swift62-v2-
 
       - name: System libraries
-        # GRDB (IndexKit) builds against the system SQLite on Linux.
+        # GRDB (IndexKit) builds against the system SQLite on Linux (the Docker image of note62d bundles its own).
         run: apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev
 
       # Packages that build on Linux and the tools are found by scripts/packages.py (everything except the
@@ -218,6 +219,75 @@ jobs:
         with:
           path: .build/spm
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The Docker image of note62d, built (never published) on pull requests when the tool or a package it depends on
+  # changes. Publishing is a separate workflow that runs by hand or on a `note62d-v*` tag (note62d-image.yml). Each
+  # architecture is built on a runner of its own, so nothing runs under emulation.
+  note62d-image:
+    name: note62d image (${{ matrix.arch }})
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && (needs.changes.result != 'success' || needs.changes.outputs.build_note62d_image == 'true') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Fail when the plan failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "::error::The plan (job 'changes') failed, so nothing can be decided; failing instead of skipping."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Layers are cached in the GitHub Actions cache, one scope per architecture (the layer with the compiled
+      # binary is small: the Dockerfile removes the build folder in the same step). Pull requests read the cache of
+      # main and write their own.
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Tools/note62d/Dockerfile
+          push: false
+          load: true
+          provenance: false
+          tags: note62d:ci
+          cache-from: type=gha,scope=note62d-${{ matrix.arch }}
+          cache-to: type=gha,scope=note62d-${{ matrix.arch }},mode=max
+
+      # The image starts, uses the pinned SQLite (and no system one), has every shared library it needs and
+      # becomes healthy on an empty folder opened with allow_init. The token is made up for this run.
+      - name: Smoke test
+        run: |
+          set -eu
+          . Tools/note62d/sqlite/sqlite.env
+          docker run --rm note62d:ci --version
+          docker run --rm note62d:ci --check-sqlite | tee check.txt
+          grep -q "^SQLite $SQLITE_VERSION " check.txt
+          if docker run --rm --entrypoint ldd note62d:ci /usr/local/bin/note62d | tee ldd.txt | grep -Ei 'not found|sqlite'; then
+            echo "::error::note62d misses a shared library or needs a system SQLite"; exit 1
+          fi
+          docker run -d --name note62d-ci -e NOTE62D_ALLOW_INIT=true -e NOTE62D_TOKENS="ci:read:$(openssl rand -hex 24)" note62d:ci
+          for i in $(seq 1 60); do
+            status=$(docker inspect --format '{{.State.Status}}' note62d-ci)
+            [ "$status" = running ] || { echo "::error::the container is $status"; break; }
+            docker exec note62d-ci note62d-healthcheck 2>/dev/null && { echo "healthy after $i s"; exit 0; }
+            sleep 1
+          done
+          echo "::error::note62d did not become healthy"
+          exit 1
+
+      - name: Container log
+        if: failure()
+        run: docker logs note62d-ci 2>&1 | tail -50
 
   webdav:
     name: WebDAV (integration)
