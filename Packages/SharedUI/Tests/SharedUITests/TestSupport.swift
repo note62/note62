@@ -101,21 +101,68 @@ func eventually(timeout: Double = 10, _ condition: @MainActor () -> Bool) async 
 
 /// Waits until `condition` holds without polling: it is checked again each time something that `watch` reads
 /// changes (Observation), so the wait ends on the change itself and cannot miss a state that is replaced soon after.
-/// There is no timeout of its own; a test that waits for something that never happens has a `.timeLimit`.
+/// Returns `false` when `timeout` passes or the task is cancelled first, so a test can fail with a message
+/// (`#expect(await waitUntil(...), "...")`) instead of hanging until its `.timeLimit`.
 @MainActor
-func waitUntil(watching watch: @MainActor @escaping () -> Void, _ condition: @MainActor () -> Bool) async {
+@discardableResult
+func waitUntil(
+    timeout: Duration = .seconds(30), watching watch: @MainActor @escaping () -> Void,
+    _ condition: @MainActor () -> Bool
+) async -> Bool {
+    let deadline = ContinuousClock.now + timeout
     while !condition() {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            // Registered in the same main-actor turn as the check above, so no change falls between them.
-            withObservationTracking(watch) { continuation.resume() }
+        if Task.isCancelled || ContinuousClock.now >= deadline { return false }
+        let gate = WakeUpGate()
+        let timer = Task {
+            try? await Task.sleep(until: deadline, clock: .continuous); gate.fire()
         }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                gate.install(continuation)
+                // Registered in the same main-actor turn as the check above, so no change falls between them.
+                withObservationTracking(watch) { gate.fire() }
+            }
+        } onCancel: {
+            gate.fire()
+        }
+        timer.cancel()
     }
+    return true
 }
 
-/// ``waitUntil(watching:_:)`` with both closures labeled (a call with two trailing closures does not lint).
+/// ``waitUntil(timeout:watching:_:)`` with both closures labeled (a call with two trailing closures does not lint).
 @MainActor
-func waitUntil(watching watch: @MainActor @escaping () -> Void, until condition: @MainActor () -> Bool) async {
-    await waitUntil(watching: watch, condition)
+@discardableResult
+func waitUntil(
+    timeout: Duration = .seconds(30), watching watch: @MainActor @escaping () -> Void,
+    until condition: @MainActor () -> Bool
+) async -> Bool {
+    await waitUntil(timeout: timeout, watching: watch, condition)
+}
+
+/// Resumes one continuation, once, whichever of a change, the timeout or the cancellation comes first.
+private final class WakeUpGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var fired = false
+
+    func install(_ continuation: CheckedContinuation<Void, Never>) {
+        let resumeNow = lock.withLock { () -> Bool in
+            if fired { return true }
+            self.continuation = continuation
+            return false
+        }
+        if resumeNow { continuation.resume() }
+    }
+
+    func fire() {
+        let pending = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            fired = true
+            defer { continuation = nil }
+            return continuation
+        }
+        pending?.resume()
+    }
 }
 
 /// A note writer that fails the first `failures` times and then stores through the vault; it counts the attempts.

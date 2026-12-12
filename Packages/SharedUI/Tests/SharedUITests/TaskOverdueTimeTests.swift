@@ -55,10 +55,10 @@ import Testing
         let (session, folder) = try await session()
         defer { session.stop(); withExtendedLifetime(folder) {} }
         session.refreshTaskCounts(now: try localTime(19))
-        await waitUntil(watching: { _ = session.taskCounts }, until: { session.taskCounts.today == 3 })
+        #expect(await waitUntil(watching: { _ = session.taskCounts }, until: { session.taskCounts.today == 3 }))
         #expect(session.taskCounts.today == 3 && session.taskCounts.overdue == 1)
         session.refreshTaskCounts(now: try localTime(21))
-        await waitUntil(watching: { _ = session.taskCounts }, until: { session.taskCounts.overdue == 2 })
+        #expect(await waitUntil(watching: { _ = session.taskCounts }, until: { session.taskCounts.overdue == 2 }))
         #expect(session.taskCounts.today == 2 && session.taskCounts.overdue == 2)
     }
 

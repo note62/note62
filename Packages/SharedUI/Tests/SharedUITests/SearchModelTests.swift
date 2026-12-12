@@ -225,8 +225,9 @@ import VaultKit
             vault: session.vault, index: index, embedder: SearchTopicEmbedder(),
             extractor: SearchTextExtractor(text: "slovo")
         ).run()
-        await waitUntil(watching: { _ = session.searchRevision }, until: { session.searchRevision > before })
-        #expect(session.searchRevision > before)
+        #expect(
+            await waitUntil(watching: { _ = session.searchRevision }, until: { session.searchRevision > before }),
+            "the open search was not told about the new content")
         // The other observers of the index are left alone.
         #expect(session.indexRevision == indexRevision)
     }

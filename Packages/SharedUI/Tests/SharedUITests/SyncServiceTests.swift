@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import Observation
 import SyncKit
 import Testing
 import VaultKit
@@ -109,10 +110,17 @@ struct Rig {
                 try? await Task.sleep(for: .milliseconds(30))
             }
         }
-        await waitUntil(watching: { _ = service.runCount }, until: { service.runCount > runsBefore })
+        // Ends at the start of a run, or when all the changes were sent (then the test fails with a message).
+        await waitUntil(
+            watching: {
+                _ = service.runCount; _ = sent.value
+            },
+            until: { service.runCount > runsBefore || sent.value == total })
         let sentWhenStarted = sent.value
         typing.cancel()
-        #expect(sentWhenStarted < total, "a run started although the changes never paused")
+        #expect(service.runCount > runsBefore, "no run started although the maximum pause had long passed")
+        // About 1.5 s of typing at most: the count of changes does not depend on how busy the machine is.
+        #expect(sentWhenStarted < 50, "the run waited for \(sentWhenStarted) changes")
         service.stop()
     }
 
@@ -505,7 +513,7 @@ final class ListProbe: @unchecked Sendable {
 }
 
 /// A counter for the main actor (the typing task of a test).
-@MainActor
+@MainActor @Observable
 private final class Counter {
     private(set) var value = 0
     func increment() { value += 1 }
