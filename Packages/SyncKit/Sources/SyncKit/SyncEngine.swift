@@ -376,6 +376,9 @@ public actor SyncEngine {
         }
     }
 
+    /// A modification time that no file has: a base recorded with it is never taken for the file on disk.
+    static let untrustedTime: Double = -1
+
     static func isMergeable(_ path: String) -> Bool {
         path.lowercased().hasSuffix(".md")
     }
