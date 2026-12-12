@@ -4,6 +4,7 @@ import VaultKit
 
 @testable import MCPKit
 
+@Suite(.timeLimit(.minutes(1)))
 struct NoteToolsTests {
     // MARK: Listing
 

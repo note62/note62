@@ -4,6 +4,7 @@ import Testing
 @testable import MCPKit
 
 /// The transport over two pipes: one for what the client writes, one for what the server answers.
+@Suite(.timeLimit(.minutes(1)))
 struct StdioTransportTests {
     /// Reads `count` lines from the server output (blocking, off the cooperative pool).
     private func readLines(_ handle: FileHandle, count: Int) async -> [String] {

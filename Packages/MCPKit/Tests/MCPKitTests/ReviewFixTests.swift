@@ -5,6 +5,7 @@ import VaultKit
 
 @testable import MCPKit
 
+@Suite(.timeLimit(.minutes(1)))
 struct ReviewFixTests {
     @Test func exclusionIgnoresCaseAndUnicodeSpelling() async throws {
         let env = try await Env(excluded: ["Resources"])
@@ -150,6 +151,10 @@ struct ReviewFixTests {
         let server = stubServer()
         let transport = StdioTransport(input: input.fileHandleForReading, output: output.fileHandleForWriting)
         let run = Task { await transport.run(server: server) }
+        // Drain the output while the server runs: 500 answers exceed the pipe buffer (64 KiB on Linux), and a
+        // server blocked on a full pipe would never finish (and would hold a thread of the cooperative pool).
+        let reader = output.fileHandleForReading
+        let drained = Task.detached { reader.readDataToEndOfFile() }
         let request: JSONValue = [
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": ["name": "stub", "arguments": [:], "_meta": Env.modernMeta],
@@ -159,7 +164,7 @@ struct ReviewFixTests {
         try input.fileHandleForWriting.close()
         await run.value
         try output.fileHandleForWriting.close()
-        let answers = output.fileHandleForReading.readDataToEndOfFile().split(separator: 0x0A)
+        let answers = await drained.value.split(separator: 0x0A)
         #expect(answers.count == 500)
     }
 
@@ -287,6 +292,7 @@ struct ReviewFixTests {
     }
 }
 
+@Suite(.timeLimit(.minutes(1)))
 struct StatelessRequestTests {
     private func request(_ body: JSONValue) -> HTTPRequest {
         HTTPRequest(

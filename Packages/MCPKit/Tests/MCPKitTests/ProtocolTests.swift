@@ -3,6 +3,7 @@ import Testing
 
 @testable import MCPKit
 
+@Suite(.timeLimit(.minutes(1)))
 struct ProtocolTests {
     let meta = Env.modernMeta
 
