@@ -157,9 +157,17 @@ public final class TaskNotificationService {
             return
         }
         guard !sessions.isEmpty else { return }
-        // While an index is still being built it knows only part of the tasks: the old plan stays.
-        let open = Array(sessions.values)
-        guard open.allSatisfy({ $0.indexState == .ready }) else { return }
+        // While an index is still being built it knows only part of the tasks: the old plan stays. A vault whose
+        // index failed has no tasks to give (and will not have any soon): it is left out, the others are planned.
+        let failed = sessions.values.filter { session in
+            if case .failed = session.indexState { return true }
+            return false
+        }
+        let open = sessions.values.filter { session in
+            if case .failed = session.indexState { return false }
+            return true
+        }
+        guard !open.isEmpty, open.allSatisfy({ $0.indexState == .ready }) else { return }
         let moment = now()
         let zone = timeZone()
         var candidates: [ReminderCandidate] = []
@@ -174,10 +182,18 @@ public final class TaskNotificationService {
         }
         let settings = preferences.reminderSettings
         let planned = TaskReminderPlanner.plan(candidates, now: moment, timeZone: zone, settings: settings)
-        let reminders = planned.compactMap { reminder in
+        var reminders = planned.compactMap { reminder in
             owners[reminder.id].map {
                 ScheduledReminder(vaultID: $0.vault, reminder: reminder, noteName: $0.noteName)
             }
+        }
+        // What is already scheduled for a vault whose index failed stays (replacing the pending requests would
+        // delete it), as long as it has not fired; the limit holds for all of it.
+        let failedIDs = Set(failed.map(\.vault.id))
+        let kept = scheduled.filter { failedIDs.contains($0.vaultID) && $0.reminder.fireDate > moment }
+        if !kept.isEmpty {
+            reminders = Array(
+                (reminders + kept).sorted { $0.reminder.fireDate < $1.reminder.fireDate }.prefix(settings.limit))
         }
         if !reminders.isEmpty {
             // The permission is asked for when there is something to remind of, not before.
@@ -322,20 +338,38 @@ public final class TaskNotificationService {
             let (path, line) = (path, line)
             let outcome = await Task.detached(priority: .userInitiated) { () -> Result<Bool, any Error> in
                 Result {
-                    let text = try vault.readNote(at: path)
-                    guard
-                        let changed = action.apply(
-                            to: text, line: line, expectedSource: source, context: context)
-                    else { return false }
-                    try vault.replaceNote(changed, at: path)
-                    return true
+                    // Only the line of the task changes: the note is read as bytes (the BOM stays), changed as text
+                    // and replaced only while it is still what was read. A note that changed meanwhile is read and
+                    // changed again, so a change of somebody else is never overwritten.
+                    for _ in 0..<4 {
+                        let (text, hasBOM) = try vault.readNoteKeepingBOM(at: path)
+                        guard
+                            let changed = action.apply(
+                                to: text, line: line, expectedSource: source, context: context)
+                        else { return false }
+                        do {
+                            try vault.replaceNote((hasBOM ? "\u{FEFF}" : "") + changed, at: path, ifUnchangedFrom: text)
+                            return true
+                        } catch VaultError.conflict {
+                            continue
+                        }
+                    }
+                    throw ActionConflict()
                 }
             }.value
             switch outcome {
             case .success(true): await session.handle([.changed(path)])
             case .success(false): lastActionFailure = "The task is no longer where the notification says."
+            case .failure(is ActionConflict):
+                lastActionFailure = String(
+                    localized:
+                        "The note was changed by someone else while the task was being changed. Nothing was overwritten."
+                )
             case .failure(let error): lastActionFailure = (error as NSError).localizedDescription
             }
         }
     }
 }
+
+/// The note kept changing under the action, so nothing was written.
+private struct ActionConflict: Error {}

@@ -197,8 +197,9 @@ public enum DatePicking {
         let at = start - 1
         guard !isLiteral(in: text, at: at) else { return nil }
         if at > parts.content.location {
+            // The parser takes `@date` only after a space or a tab (docs/07), so the popover is offered only there.
             let before = text.character(at: at - 1)
-            guard before == 0x20 || before == 0x09 || before == 0x28 else { return nil }  // space, tab, "("
+            guard before == 0x20 || before == 0x09 else { return nil }
         }
         // The word goes on behind the caret: the caret is in the middle of it, which the popover leaves alone.
         if caret < NSMaxRange(parts.content), isQueryCharacter(text.character(at: caret)) { return nil }
@@ -215,6 +216,8 @@ public enum DatePicking {
         guard index >= 0, index <= text.length else { return nil }
         let parts = text.lineParts(at: index)
         guard index >= parts.content.location, index <= NSMaxRange(parts.content) else { return nil }
+        // A date inside a multiline comment or math block is plain text, like for the typing context.
+        guard !isInMultilineBlock(in: text, at: index) else { return nil }
         let line = text.substring(with: parts.content)
         let local = index - parts.content.location
         // A line alone that is indented would be taken for code: the item is tokenized from its marker on.

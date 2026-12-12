@@ -111,7 +111,12 @@ public final class VaultLockModel {
     @ObservationIgnored var runningTransitions = 0
     /// The crash recovery while it runs: a new transition waits for it.
     @ObservationIgnored var recovery: Task<Void, Never>?
-    @ObservationIgnored private(set) var session: LockSession?
+    @ObservationIgnored private(set) var session: LockSession? {
+        didSet { sessionHolder.set(session) }
+    }
+    /// The session for code that runs off the main thread and may outlive the lock (the reader of an editor that was
+    /// closed with unsaved text): it holds nothing once the vault is locked, so no private key stays reachable.
+    @ObservationIgnored let sessionHolder = LockSessionHolder()
     @ObservationIgnored private var lastActivity: Date
     /// Called before the key leaves the memory: the vault session saves and closes the open locked note. `false`
     /// postpones the locking.
@@ -412,4 +417,14 @@ enum KeySetupLock {
         defer { flock(descriptor, LOCK_UN) }
         return try body()
     }
+}
+
+/// The session of the unlocked vault as it is now, readable from any thread; empty while the vault is locked.
+final class LockSessionHolder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var session: LockSession?
+
+    var current: LockSession? { lock.withLock { session } }
+
+    func set(_ value: LockSession?) { lock.withLock { session = value } }
 }

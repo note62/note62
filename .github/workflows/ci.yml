@@ -53,8 +53,9 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           set -eu
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-packages-changed.py
           if [ "$EVENT" = pull_request ]; then
-            git diff --name-only "origin/$BASE_REF...HEAD" | sed 's/^/changed: /' || true
+            git diff --name-only --no-renames "origin/$BASE_REF...HEAD" | sed 's/^/changed: /' || true
             python3 scripts/packages.py plan --base "origin/$BASE_REF" > plan.txt
           else
             python3 scripts/packages.py plan --all > plan.txt

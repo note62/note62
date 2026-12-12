@@ -377,9 +377,11 @@ struct LineScanner {
     }
 
     private func isTocLine(from i: Int) -> Bool {
-        let toc: Scalars = ["$", "{", "t", "o", "c", "}"]
-        guard i + toc.count <= s.count, Array(s[i..<(i + toc.count)]) == toc else { return false }
-        return s[(i + toc.count)...].allSatisfy(isSpace)
+        // `${toc}`, compared in place: this runs for every text line.
+        guard i + 6 <= s.count, s[i] == "$", s[i + 1] == "{", s[i + 2] == "t", s[i + 3] == "o", s[i + 4] == "c",
+            s[i + 5] == "}"
+        else { return false }
+        return s[(i + 6)...].allSatisfy(isSpace)
     }
 
     /// The next line is the delimiter row of a table whose header has `cells` cells.
@@ -407,7 +409,7 @@ struct LineScanner {
 
     // MARK: Comments and inline text
 
-    private var lastMask: [Bool]?
+    private var lastMask: ScanMask?
 
     /// Toggles the `%%` comment state over the line and scans the text between comments for inline elements.
     mutating func emitText(
@@ -457,7 +459,7 @@ struct LineScanner {
         }
     }
 
-    private mutating func emitSeparators(from start: Int, mask: [Bool]?) {
+    private mutating func emitSeparators(from start: Int, mask: ScanMask?) {
         for pipe in unescapedPipes(s, from: start) where !(mask?[pipe] ?? false) {
             out.tokens.append(RawToken(kind: .tableSeparator, lo: pipe, hi: pipe + 1))
         }

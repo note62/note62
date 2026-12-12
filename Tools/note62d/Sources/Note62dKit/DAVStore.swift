@@ -440,13 +440,16 @@ final class DAVStore: Sendable {
         }
     }
 
-    /// Moves a file or a folder. Returns whether the destination was created (not replaced).
+    /// Moves a file or a folder. Returns whether the destination was created (not replaced). A `condition` that
+    /// does not hold for the source is `preconditionFailed` (412) and nothing is touched.
     ///
     /// Refused (403) before anything is touched: the same path, a destination inside the source or the source inside the
     /// destination, a folder with a hidden folder in it (as source or as the destination to replace). A file replaces a
     /// file with one atomic `rename`; a folder replacing a folder is set aside first and deleted only after the move
     /// worked. The kinds must match (409). A rename that only changes the case of a name is a rename, not a replace.
-    func move(from source: String, to destination: String, overwrite: Bool) async throws -> Bool {
+    func move(
+        from source: String, to destination: String, overwrite: Bool, condition: Condition = .none
+    ) async throws -> Bool {
         try await run(on: changes) { [self] in
             guard let from = Self.components(of: source), !from.isEmpty,
                 let to = Self.components(of: destination), !to.isEmpty
@@ -462,6 +465,8 @@ final class DAVStore: Sendable {
             let sourceURL = try resolve(from)
             let destinationURL = try resolve(to)
             guard let sourceEntry = try attributes(sourceURL, path: "") else { throw Failure.notFound }
+            // `If-Match` of MOVE is about the source: checked here, in the same serialized step as the rename.
+            try check(condition, existing: sourceEntry)
             guard let folder = try attributes(try resolve(Array(to.dropLast())), path: ""), folder.isDirectory else {
                 throw Failure.conflict
             }
@@ -511,8 +516,10 @@ final class DAVStore: Sendable {
     func moveItem(_ from: URL, _ to: URL) throws {
         guard renamer(from.path, to.path) == 0 else { throw Failure.io(String(cString: strerror(errno))) }
     }
+}
 
-    private func check(_ condition: Condition, existing: Entry?) throws {
+extension DAVStore {
+    func check(_ condition: Condition, existing: Entry?) throws {
         switch condition {
         case .none: break
         case .createOnly:
@@ -529,9 +536,6 @@ final class DAVStore: Sendable {
         !candidate.hasPrefix("W/") && candidate == etag
     }
 
-}
-
-extension DAVStore {
     /// Writes the entry of the folder itself to disk (the rename is only durable after this).
     fileprivate func syncFolder(_ url: URL) {
         let descriptor = open(url.path, O_RDONLY)

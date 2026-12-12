@@ -165,7 +165,7 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
     // MARK: - A change nobody has reported yet
 
     /// The watcher reports a change after a short delay (FSEvents: 0.1 s). A save that happens in that window does
-    /// not know about the change yet: the editor writes with `Vault.writeNote`, which replaces whatever is there.
+    /// not know about the change yet: the save is checked against the file at the moment of the replacement.
     /// Here the watcher is made so slow that it never reports in time, which is the window made long.
     @Test(.timeLimit(.minutes(1)))
     func aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange() async throws {
@@ -178,17 +178,11 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
         try folder.replaceByRename("A.md", "# A\ntheirs, written before the save\n")
 
         note.saveNow()
-        #expect(await eventually { note.status != .saving && note.status != .unsaved })
-
-        let survives =
-            try (folder.readText("A.md") == "# A\ntheirs, written before the save\n")
-            || FileManager.default.contentsOfDirectory(atPath: folder.url.path).contains {
-                (try? folder.readText($0))?.contains("theirs, written before the save") == true && $0 != "A.md"
-            }
-        // #223: the editor's write is unconditional, so a change
-        // made by another program in the short time before the watcher reports it is lost without a trace.
-        withKnownIssue("#223: a change that the watcher has not reported yet is overwritten by the save") {
-            #expect(survives, "the other program's text must exist somewhere after the save")
-        }
+        // The save finds the file changed: nothing is written, the user is asked.
+        #expect(await eventually { note.conflict != nil })
+        #expect(try folder.readText("A.md") == "# A\ntheirs, written before the save\n")
+        #expect(note.isDirty)
+        #expect(buffer.text.contains("and mine"))
+        #expect(note.conflict?.disk == "# A\ntheirs, written before the save\n")
     }
 }

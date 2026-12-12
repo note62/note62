@@ -5,12 +5,12 @@ import SwiftUI
 import SyncKit
 
 /// The synchronization of the vault whose window is in front, for the Settings window (a scene of its own that
-/// does not know the windows of the vaults). Each window tells it when its vault opens.
+/// does not know the windows of the vaults). Each window tells it when its vault opens and when it comes to the front.
 @MainActor
 @Observable
 final class ActiveSync {
     var service: SyncService?
-    /// The session of the vault opened last: the Security settings (docs/16) work on its lock keys.
+    /// The session of the window the user was in last (`ActiveVaultPolicy`): the Security settings (docs/16) work on its lock keys.
     var session: VaultSession?
     /// The vault whose conflicts the conflict window shows: the one it was opened from, whatever is opened later.
     /// Cleared when that vault is closed.
@@ -101,7 +101,7 @@ struct SyncPill: View {
         case .off: "icloud.slash"
         case .synced: "checkmark.icloud"
         case .syncing: "arrow.triangle.2.circlepath.icloud"
-        case .error, .conflicts: "exclamationmark.icloud"
+        case .error, .conflicts, .incomplete: "exclamationmark.icloud"
         }
     }
 
@@ -112,6 +112,7 @@ struct SyncPill: View {
         case .syncing: "Syncing…"
         case .error: "Sync Error"
         case .conflicts: "Sync Conflicts"
+        case .incomplete: "Not Fully Synchronized"
         }
     }
 
@@ -140,7 +141,7 @@ struct SyncPill: View {
             return PillStyle(chrome.accent, chrome.accentSoft, chrome.accentText)
         case .error:
             return PillStyle(chrome.danger, chrome.danger.opacity(dark ? 0.18 : 0.12), chrome.dangerText)
-        case .conflicts:
+        case .conflicts, .incomplete:
             return dark
                 ? PillStyle(Color(hex: 0xF0A13A), Color(hex: 0xF0A13A).opacity(0.16), Color(hex: 0xF6C57E))
                 : PillStyle(Color(hex: 0xE8920E), Color(hex: 0xFFF1DB), Color(hex: 0x8A5200))
@@ -201,6 +202,7 @@ struct SyncPopover: View {
         case .syncing: "Synchronizing…"
         case .error: "Synchronization Failed"
         case .conflicts: "Conflicts Need Your Attention"
+        case .incomplete: "Some Notes Are Not Synchronized"
         }
     }
 
@@ -224,6 +226,7 @@ struct SyncPopover: View {
                     }
                 }
             }
+            if !service.collisions.isEmpty { CollisionRows(groups: service.collisions) }
             if let last = service.lastRun {
                 row("Last Sync", Text(last, format: .relative(presentation: .named)))
                 if let report = service.lastReport { ReportRows(report: report) }
@@ -247,6 +250,33 @@ struct SyncPopover: View {
             value
         } label: {
             Text(label).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The names that differ only in letter case: what they are and what to do about them.
+private struct CollisionRows: View {
+    let groups: [[String]]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(
+                "\(groups.reduce(0) { $0 + $1.count }) notes have names that differ only in letter case",
+                systemImage: "exclamationmark.triangle"
+            )
+            .fontWeight(.medium)
+            .foregroundStyle(.orange)
+            Text(
+                "These notes are skipped: a Mac treats names that differ only in letter case as one file. Rename all but one in each group."
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            ForEach(groups, id: \.self) { group in
+                Text(group.joined(separator: " · "))
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
         }
     }
 }

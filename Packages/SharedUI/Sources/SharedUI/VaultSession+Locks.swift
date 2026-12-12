@@ -1,3 +1,4 @@
+import CryptoKit
 import EditorKit
 import Foundation
 import LockKit
@@ -67,20 +68,23 @@ extension VaultSession {
         }
         let vault = vault
         let key = unlocked.encryptionKey
+        let sessions = locks.sessionHolder
         noteTask = Task { [weak self] in
-            let result = await OffMain.job { () -> Result<String, NoteFailure> in
+            let result = await OffMain.job { () -> Result<(String, OpenNote.Access), NoteFailure> in
                 do {
                     let data = try Data(contentsOf: try vault.url(for: path))
                     guard let text = NoteText.decode(try unlocked.decrypt(data)) else { return .failure(.notUTF8) }
-                    return .success(text)
+                    let access = Self.lockedAccess(
+                        vault: vault, path: path, key: key, sessions: sessions, seen: data)
+                    return .success((text, access))
                 } catch let error as LockError {
                     return .failure(.other(String(describing: error)))
                 } catch { return .failure(NoteFailure(error)) }
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
             switch result {
-            case .success(let text):
-                self.present(text, at: path, writer: Self.lockedWriter(vault: vault, path: path, key: key))
+            case .success(let (text, access)):
+                self.present(text, at: path, access: access)
             case .failure(let failure):
                 self.note = .failed(path: path, failure)
                 self.pendingReveal = nil
@@ -91,13 +95,76 @@ extension VaultSession {
 
     /// Saves a locked note: encrypt to the public key of the vault, replace the file atomically. Needs no
     /// unlocked key, so the last save after the key was dropped still works.
-    nonisolated static func lockedWriter(vault: Vault, path: String, key: LockPublicKey) -> OpenNote.Writer {
-        { text in
+    ///
+    /// The save is checked like the one of a plain note: the file must still be the one that was read or written last
+    /// (its bytes are remembered as a SHA-256, the text cannot be compared without the key). The file is read just
+    /// before the atomic replacement; unlike a plain note there is no exchange, so the window between the two is the
+    /// time of one write (docs/16).
+    nonisolated static func lockedAccess(
+        vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, seen: Data
+    ) -> OpenNote.Access {
+        let state = LockedFileState(seen)
+        let writer: OpenNote.GuardedWriter = { text, _ in
+            let url = try vault.url(for: path)
+            switch Self.kind(of: url) {
+            case .file:
+                // An error of the read is an error of the write, not a note that is gone.
+                if !state.matches(try Data(contentsOf: url)) { throw VaultError.conflict(path) }
+            case .missing:
+                // A note that is gone is written again, as a plain note is, unless an ordinary note took its place.
+                let isLockedName = !OpenNote.lockedSuffix(of: path).isEmpty
+                let plain = String(path.dropLast(Vault.lockedSuffix.count))
+                if isLockedName, Self.kind(of: try vault.url(for: plain)) != .missing {
+                    throw VaultError.conflict(path)
+                }
+            case .other:
+                throw VaultError.invalidPath(path)
+            }
             let normalized = NoteText.normalized(text)
             let encrypted = try LockedFile.encrypt(Data(normalized.utf8), to: key)
-            try encrypted.write(to: try vault.url(for: path), options: .atomic)
+            try encrypted.write(to: url, options: .atomic)
+            state.set(encrypted)
             return normalized
         }
+        let reader: OpenNote.DiskReader = {
+            let url = try vault.url(for: path)
+            // The note was unlocked elsewhere: what is in its place now is the ordinary note.
+            if Self.kind(of: url) == .missing, !OpenNote.lockedSuffix(of: path).isEmpty {
+                return OpenNote.DiskRead(try vault.readNote(at: String(path.dropLast(Vault.lockedSuffix.count))))
+            }
+            let data = try Data(contentsOf: url)
+            // The session is asked for now and not kept: an editor that outlives the lock holds no private key.
+            guard let unlocked = sessions.current else { throw LockError.io("the notes are locked") }
+            guard let text = NoteText.decode(try unlocked.decrypt(data)) else { throw VaultError.notUTF8(path) }
+            // Off the main thread: the state the writer checks against moves only when the editor takes this
+            // version in (`adopt`, main actor), never here, or a write could pass against a version nobody saw.
+            return OpenNote.DiskRead(text, adopt: { state.set(data) })
+        }
+        // The copy of a note that is closed with a conflict is encrypted too, never a readable file.
+        let copy: OpenNote.CopyWriter = { text, copyPath in
+            let encrypted = try LockedFile.encrypt(Data(text.utf8), to: key)
+            try vault.createFile(encrypted, at: copyPath)
+        }
+        return OpenNote.Access(writer: writer, reader: reader, copy: copy)
+    }
+
+    /// Writes a copy of a plain note that was locked elsewhere meanwhile: encrypted to the public key (no unlock
+    /// needed), never replacing a file. `nil` when the vault has no key.
+    func lockedCopyWriter() -> OpenNote.CopyWriter? {
+        guard let key = try? locks.publicKey() else { return nil }
+        let vault = vault
+        return { text, copyPath in
+            try vault.createFile(try LockedFile.encrypt(Data(text.utf8), to: key), at: copyPath)
+        }
+    }
+
+    private enum FileState { case missing, file, other }
+
+    /// What is at `url` now, without following a link: nothing, a regular file, or something else (a folder, a link).
+    private nonisolated static func kind(of url: URL) -> FileState {
+        var info = stat()
+        if lstat(url.path, &info) != 0 { return errno == ENOENT ? .missing : .other }
+        return info.st_mode & S_IFMT == S_IFREG ? .file : .other
     }
 
     // MARK: - Automatic locking
@@ -110,6 +177,8 @@ extension VaultSession {
             if open.isDirty && open.conflict != nil { return false }
             open.flushNow()
             if case .failed = open.status { return false }
+            // The file was changed by somebody else: the typed text is not written and has to stay in the editor.
+            if open.isDirty, open.conflict != nil || open.writeBlocked { return false }
             let path = open.path
             noteTask?.cancel()
             closeOpenNote()
@@ -277,8 +346,9 @@ extension VaultSession {
         guard locks.state != .notConfigured else { throw NoteLockFailure.notConfigured }
         let key: LockPublicKey
         do { key = try locks.publicKey() } catch { throw NoteLockFailure.failed("the lock keys cannot be read") }
-        let reopened = try closeOpenNote(in: paths)
+        // Before the open note is closed: a refusal must leave it open.
         try settleClosedNotes(in: paths)
+        let reopened = try closeOpenNote(in: paths)
         // Until the plain files are gone nothing may open or write them (a late autosave would bring one back).
         let locking = Set(paths.map(VaultPath.normalized))
         pathsBeingLocked.formUnion(locking)
@@ -368,9 +438,12 @@ extension VaultSession {
         guard let open = openNote,
             paths.contains(where: { VaultPath.normalized($0) == VaultPath.normalized(open.path) })
         else { return nil }
-        if open.isDirty && open.conflict != nil { throw NoteLockFailure.conflict(open.path) }
+        if open.isDirty && (open.conflict != nil || open.writeBlocked) { throw NoteLockFailure.conflict(open.path) }
         open.flushNow()
         if case .failed = open.status { throw NoteLockFailure.failed("the open note could not be saved") }
+        // The save found the file changed by somebody else (the watcher has not reported it yet): the typed text is
+        // not written, and no readable copy of it may be made while the note is being locked.
+        if open.isDirty && (open.conflict != nil || open.writeBlocked) { throw NoteLockFailure.conflict(open.path) }
         let path = open.path
         noteTask?.cancel()
         closeOpenNote()
@@ -385,7 +458,8 @@ extension VaultSession {
         let kept = unsavedClosedNotes.filter { keys.contains(VaultPath.normalized($0.path)) }
         for note in kept {
             note.flushNow()
-            if note.isDirty { throw NoteLockFailure.failed("a closed note could not be saved") }
+            if note.isDirty && (note.conflict != nil || note.writeBlocked) { throw NoteLockFailure.conflict(note.path) }
+            if note.isDirty { throw NoteLockFailure.failed("the text of a closed note could not be saved") }
         }
         unsavedClosedNotes.removeAll { !$0.isDirty }
     }
@@ -490,5 +564,27 @@ extension VaultSession {
         guard let url = try? vault.url(for: path), (try? Data(contentsOf: url)) == data else {
             throw NoteLockFailure.failed("the written file could not be verified")
         }
+    }
+}
+
+/// The bytes of a locked note that were read or written last, as a hash.
+final class LockedFileState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hash: SHA256.Digest
+
+    init(_ data: Data) { hash = SHA256.hash(data: data) }
+
+    func set(_ data: Data) {
+        let value = SHA256.hash(data: data)
+        lock.lock()
+        hash = value
+        lock.unlock()
+    }
+
+    func matches(_ data: Data) -> Bool {
+        let value = SHA256.hash(data: data)
+        lock.lock()
+        defer { lock.unlock() }
+        return hash == value
     }
 }

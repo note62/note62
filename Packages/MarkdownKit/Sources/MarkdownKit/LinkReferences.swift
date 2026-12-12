@@ -91,6 +91,10 @@ enum LinkReferences {
         var label: Range<Int>
         var destination: Range<Int>
         var key: String
+        /// The title without its quotes, nil when there is none.
+        var title: Range<Int>?
+        /// The end of the definition without the white space after it.
+        var end: Int
     }
 
     static func definition(_ s: Scalars, from: Int) -> Definition? {
@@ -99,9 +103,10 @@ enum LinkReferences {
         else { return nil }
         var j = close + 2
         while j < s.count, isSpace(s[j]) { tick(); j += 1 }
-        guard let target = definitionDestination(s, from: j), hasOnlyATitleAfter(s, target.end) else { return nil }
+        guard let target = definitionDestination(s, from: j), let title = titleAfter(s, target.end) else { return nil }
         return Definition(
-            label: (from + 1)..<close, destination: target.range, key: key(s[(from + 1)..<close]))
+            label: (from + 1)..<close, destination: target.range, key: key(s[(from + 1)..<close]),
+            title: title.range, end: title.end ?? target.end)
     }
 
     /// The destination of a definition at `start`: `<...>` (possibly empty) or a non-empty one without brackets.
@@ -112,15 +117,17 @@ enum LinkReferences {
         return plain
     }
 
-    /// Only white space, or a title (after a space) and then only white space, follows the destination.
-    private static func hasOnlyATitleAfter(_ s: Scalars, _ destinationEnd: Int) -> Bool {
+    /// What follows the destination of a definition: only white space, or a title (after a space) and then only
+    /// white space. Nil when it is something else; `range` is the title without its quotes and `end` where the
+    /// title ends (both nil without a title).
+    private static func titleAfter(_ s: Scalars, _ destinationEnd: Int) -> (range: Range<Int>?, end: Int?)? {
         var end = destinationEnd
         while end < s.count, isSpace(s[end]) { tick(); end += 1 }
-        if end == s.count { return true }
+        if end == s.count { return (nil, nil) }
         guard end > destinationEnd, s[end] == "\"" || s[end] == "'" || s[end] == "(",
-            let titleEnd = titleEnd(s, end, s.count)
-        else { return false }
-        return s[titleEnd...].allSatisfy(isSpace)
+            let titleEnd = titleEnd(s, end, s.count), s[titleEnd...].allSatisfy(isSpace)
+        else { return nil }
+        return ((end + 1)..<(titleEnd - 1), titleEnd)
     }
 
     /// A footnote definition `[^name]: text` at `from`: the end of `[^name]:` and the key.

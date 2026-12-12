@@ -6,7 +6,8 @@ extension ViewDefinition {
         var lines = ["type: \(layout.typeName)"]
         var source: [String] = []
         if let folder = self.source.folder { source.append("folder:\(folder)") }
-        source += self.source.tags.map { "tag:\($0)" }
+        // The parser drops one `#` of a tag, so a tag that starts with one gets a second.
+        source += self.source.tags.map { "tag:" + ($0.hasPrefix("#") ? "#" : "") + $0 }
         if !source.isEmpty { lines.append("source: " + source.map(Self.item).joined(separator: ", ")) }
         if !self.source.includesSubfolders { lines.append("subfolders: no") }
         if !filters.isEmpty { lines.append("filter: " + filters.map(Self.render).joined(separator: " and ")) }

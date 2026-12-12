@@ -235,10 +235,12 @@ public struct VaultLocalStore: SyncLocalStore {
         }
     }
 
-    /// A folder with no file anywhere below it (what the deletion of its files leaves behind) is removed, so that a
+    /// A folder with no file anywhere below it, except Finder's `.DS_Store` and `._*` files (what the deletion of its files leaves behind) is removed, so that a
     /// file of the same name can take its place; nothing is lost with it. The folders go bottom-up with `rmdir`,
     /// which refuses a folder that is not empty: a file saved there after the listing is never deleted (it was not
     /// synchronized or put into the history), and the replacement waits for the next run (`false`).
+    private static func isFinderJunk(_ name: String) -> Bool { name == ".DS_Store" || name.hasPrefix("._") }
+
     static func removeFolderWithoutFiles(at url: URL, beforeRemoving: () -> Void = {}) -> Bool {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue,
@@ -246,12 +248,21 @@ public struct VaultLocalStore: SyncLocalStore {
                 at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [])
         else { return false }
         var folders = [url]
+        var junk: [URL] = []
         for case let entry as URL in walker {
             let isFolder = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            if !isFolder { return false }
-            folders.append(entry)
+            if isFolder {
+                folders.append(entry)
+            } else if Self.isFinderJunk(entry.lastPathComponent) {
+                junk.append(entry)
+            } else {
+                return false
+            }
         }
         beforeRemoving()
+        // Finder's `.DS_Store` and the `._*` files of foreign volumes are no notes and are never synchronized, but
+        // they keep a folder from being empty.
+        for file in junk { unlink(file.path) }
         // Children have longer paths than their parents, so the longest paths come first.
         for folder in folders.sorted(by: { $0.path.count > $1.path.count }) where rmdir(folder.path) != 0 {
             return false

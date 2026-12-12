@@ -29,15 +29,37 @@ extension NoteServer {
         return router
     }
 
+    /// The checks of the HTTP side apply to the handshake as well (it is the first request of the connection and
+    /// does not pass the router): the lockout of a client that sent too many wrong secrets, the count of a wrong
+    /// one, the requests per token and the metrics. The WebSocket library answers a refusal itself, so the status
+    /// that is counted is the one the plain request would get.
     private func allowNotifications(_ request: Request, _ context: NotifyContext) async -> RouterShouldUpgrade {
         let route = route(path: request.uri.path, prefix: publicPrefix(of: request))
-        guard !route.malformed, route.rest == ["dav", DAVStore.reservedName, "notify"],
+        guard !route.malformed, route.rest == ["dav", DAVStore.reservedName, "notify"] else { return .dontUpgrade }
+        guard
             originAllowed(
-                origin: request.headers[.origin], host: request.head.authority, allowed: configuration.allowedOrigins),
-            let (service, token) = authenticated(request, route, basic: true), let notify = service.notify,
-            let reservation = await notify.limiter.reserve(token.name)
-        else { return .dontUpgrade }
+                origin: request.headers[.origin], host: request.head.authority, allowed: configuration.allowedOrigins)
+        else { return refuseUpgrade(.forbidden) }
+        let client = clientKey(request, context.remoteAddress)
+        if await lockoutWait(request, route, .dav, client) != nil {
+            metrics.rateLimited("lockout")
+            return refuseUpgrade(.tooManyRequests)
+        }
+        guard let (service, token) = authenticated(request, route, basic: true) else {
+            if request.headers[.authorization] != nil { recordFailure(client, .dav) }
+            return refuseUpgrade(.unauthorized)
+        }
+        if admit(token, scope: .dav) != nil { return refuseUpgrade(.tooManyRequests) }
+        guard let notify = service.notify, let reservation = await notify.limiter.reserve(token.name) else {
+            return refuseUpgrade(.notFound)
+        }
         context.reservation.set(notify, reservation)
+        metrics.request(.dav, status: 101)
         return .upgrade()
+    }
+
+    private func refuseUpgrade(_ status: HTTPResponse.Status) -> RouterShouldUpgrade {
+        metrics.request(.dav, status: Int(status.code))
+        return .dontUpgrade
     }
 }
