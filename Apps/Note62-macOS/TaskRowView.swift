@@ -100,14 +100,7 @@ struct TaskRowView: View {
             datePopover = true
         } label: {
             if let due = task.due {
-                Text(verbatim: TaskDueText.text(due))
-                    .chromeFont(11.5, .medium)
-                    .foregroundStyle(row.isOverdue ? chrome.dangerText : chrome.accentText)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4).fill(
-                            row.isOverdue ? chrome.danger.opacity(0.14) : chrome.accentSoft))
+                TaskDueChip(due: due, isOverdue: row.isOverdue)
             } else {
                 Image(systemName: "calendar")
                     .chromeFont(12)
@@ -208,6 +201,23 @@ struct TaskRowView: View {
         if let priority = task.priority { parts.append(priority.token) }
         parts.append(row.noteName)
         return Text(verbatim: parts.joined(separator: ", "))
+    }
+}
+
+/// The due date as a chip (soft accent, red when overdue): in the list of tasks and on the cards of a board.
+struct TaskDueChip: View {
+    let due: TaskDue
+    let isOverdue: Bool
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        Text(verbatim: TaskDueText.text(due))
+            .chromeFont(11.5, .medium)
+            .foregroundStyle(isOverdue ? chrome.dangerText : chrome.accentText)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(
+                RoundedRectangle(cornerRadius: 4).fill(isOverdue ? chrome.danger.opacity(0.14) : chrome.accentSoft))
     }
 }
 

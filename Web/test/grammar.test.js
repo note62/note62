@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { grammar, tokenRegExp } from "../src/task-grammar.js";
-import { markOverdue } from "../src/hydrate.js";
+import { dueText, markOverdue } from "../src/hydrate.js";
 import { render } from "./helpers.js";
 
 describe("shared task grammar (task-grammar.json, the same cases run in the Swift selftest)", () => {
@@ -52,5 +52,25 @@ describe("overdue marking with a time", () => {
     expect(chip("2026-12-11")("2026-12-11", "23:59")).toBe(false);
     expect(chip("2026-12-11")("2026-12-12", "00:00")).toBe(true);
     expect(chip("2026-12-11 08:00")("2026-12-11", "")).toBe(false);
+  });
+});
+
+describe("due date text", () => {
+  const labels = { today: "Dnes", tomorrow: "Zítra" };
+  it("says today and tomorrow, else the day and month, and keeps the time", () => {
+    expect(dueText("2026-12-10", undefined, "2026-12-10", labels)).toBe("Dnes");
+    expect(dueText("2026-12-11", "07:00", "2026-12-10", labels)).toBe("Zítra 07:00");
+    expect(dueText("2026-12-20", undefined, "2026-12-10", labels)).toMatch(/20/);
+    expect(dueText("2027-01-05", undefined, "2026-12-10", labels)).toMatch(/2027/);
+    expect(dueText("2026-12-20", undefined, "2026-12-10", labels)).not.toMatch(/2026-/);
+  });
+  it("rewrites the chips of a note when the labels are known, not without them", () => {
+    const root = document.createElement("div");
+    root.innerHTML =
+      '<ul><li class="task task-open"><span class="chip chip-date" data-date="2026-12-11" data-time="07:00">2026-12-11 07:00</span></li></ul>';
+    markOverdue(root, "2026-12-10");
+    expect(root.querySelector(".chip-date").textContent).toBe("2026-12-11 07:00");
+    markOverdue(root, "2026-12-10", "", labels);
+    expect(root.querySelector(".chip-date").textContent).toBe("Zítra 07:00");
   });
 });
