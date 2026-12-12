@@ -8,8 +8,14 @@
 [vault]
 path = "/data/vault"          # NOTE62D_VAULT; the folder needs .note62/vault.json (Note62 creates it)
 index_dir = "/data/index"     # NOTE62D_INDEX_DIR; only the search index lives here, it can be deleted any time
+# state_dir = "/data/state"   # NOTE62D_STATE_DIR; version history of agent writes and audit.log (outside the vault)
 exclude = ["Private"]         # NOTE62D_EXCLUDE; folders hidden from agents and from the calendars
 # allow_init = false          # NOTE62D_ALLOW_INIT; true opens a folder that is not a vault yet
+
+# Audit log of the write tools of MCP (state_dir/audit.log): token name, time, tool, path, summary, never note text.
+# [audit]
+# max_bytes = 5242880          # NOTE62D_AUDIT_MAX_BYTES; the log rotates to audit.log.1 … at this size
+# keep = 5                     # how many rotated files to keep
 
 # Several vaults in one instance: use [[vaults]] instead of [vault] (docs/13, "Více vaultů"). Addresses are then
 # /v/<name>/dav, /v/<name>/mcp and /v/<name>/ical/<token>/..., and every token and feed names its vault:
@@ -41,7 +47,8 @@ timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "tod
 [[tokens]]
 name = "claude"
 token = "change-me-read-token-from-openssl"
-permission = "read"           # read: read-only tools, WebDAV read; write: all tools, WebDAV write
+permission = "read"           # read: read-only tools, WebDAV read; write: all tools, WebDAV write;
+                              # propose: write tools only leave a proposal with a diff in Inbox/
 # vaults = ["main"]           # the vaults the token opens (required with several vaults)
 # scopes = ["mcp"]            # mcp (default) or dav; give the sync token of the app its own token with ["dav"]
 

@@ -74,14 +74,19 @@ public final class NoteServer: Sendable {
                 try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
                 ?? Self.defaultIndexDirectory(
                     vaultID: vault.id, name: entry.name, shared: configuration.vaults.count > 1)
-            opened.append(OpenedVault(configuration: entry, vault: vault, index: directory))
+            opened.append(
+                OpenedVault(
+                    configuration: entry, vault: vault, index: directory,
+                    state: try Self.stateDirectory(for: entry, vault: vault, shared: configuration.vaults.count > 1)))
         }
         try Self.checkIsolation(
-            opened.map { VaultPlace(name: $0.configuration.name, root: $0.vault.rootURL, index: $0.index) })
+            opened.map {
+                VaultPlace(name: $0.configuration.name, root: $0.vault.rootURL, index: $0.index, state: $0.state)
+            })
         let services = try opened.map {
             try VaultService(
-                configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, server: configuration,
-                extraTools: extraTools, log: log)
+                configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, stateDirectory: $0.state,
+                server: configuration, extraTools: extraTools, log: log)
         }
         self.services = services
         servicesByName = Dictionary(uniqueKeysWithValues: services.map { ($0.name, $0) })
@@ -98,10 +103,21 @@ public final class NoteServer: Sendable {
         return shared ? single.deletingLastPathComponent().appendingPathComponent("index-" + name) : single
     }
 
+    /// Where the version history and the audit log of a vault live (see ``VaultState``).
+    static func stateDirectory(for entry: VaultConfiguration, vault: Vault, shared: Bool) throws -> URL {
+        let index =
+            try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? defaultIndexDirectory(vaultID: vault.id, name: entry.name, shared: shared)
+        return VaultState.defaultDirectory(
+            configured: entry.stateDirectory, index: index, indexIsDefault: entry.indexDirectory == nil,
+            name: entry.name, shared: shared)
+    }
+
     struct OpenedVault {
         var configuration: VaultConfiguration
         var vault: Vault
         var index: URL
+        var state: URL
     }
 
     struct VaultPlace {
@@ -109,6 +125,8 @@ public final class NoteServer: Sendable {
         var root: URL
         /// Where the index lives, when that is known.
         var index: URL?
+        /// Where the history and the audit log live, when that is known.
+        var state: URL?
     }
 
     /// The components of a path with its symbolic links resolved: the nearest folder that exists is resolved with
@@ -134,6 +152,24 @@ public final class NoteServer: Sendable {
     static func checkIsolation(_ vaults: [VaultPlace]) throws {
         let roots = vaults.map { canonicalComponents($0.root) }
         let indexes = vaults.map { $0.index.map(canonicalComponents) }
+        let states = vaults.map { $0.state.map(canonicalComponents) }
+        // The audit log and the history must be out of reach of every client of every vault (WebDAV and the MCP tools
+        // see everything inside a vault), and two vaults must not share them.
+        for (number, state) in states.enumerated() {
+            guard let state else { continue }
+            for (other, root) in roots.enumerated() where state.starts(with: root) {
+                throw ConfigurationError(
+                    "The state folder (history and audit log) of the vault '\(vaults[number].name)' lies inside the "
+                        + "vault '\(vaults[other].name)'. Set state_dir to a folder outside of every vault.")
+            }
+            for other in states.indices where other > number {
+                if let theirs = states[other], theirs == state {
+                    throw ConfigurationError(
+                        "The vaults '\(vaults[number].name)' and '\(vaults[other].name)' would share one state "
+                            + "folder; set a different state_dir for each.")
+                }
+            }
+        }
         for first in vaults.indices {
             for second in vaults.indices where second > first {
                 let a = roots[first]

@@ -19,14 +19,18 @@ final class VaultService: Sendable {
     let calendar: CalendarEndpoint
     let dav: DAVEndpoint?
     let changes: ChangeLog
+    /// The audit log of the writes of agents, outside of the vault (see ``VaultState``).
+    let audit: AuditLog
     private let log: @Sendable (String) -> Void
 
     /// - Parameters:
     ///   - vault: the opened vault (``NoteServer`` opens all of them first, to check them against each other).
     ///   - indexDirectory: where its index lives; no other vault may use the same one.
+    ///   - stateDirectory: where its version history and audit log live; outside of every vault.
     init(
         configuration vaultConfiguration: VaultConfiguration, vault: Vault, indexDirectory: URL,
-        server: ServerConfiguration, extraTools: [MCPTool], log: @escaping @Sendable (String) -> Void
+        stateDirectory: URL, server: ServerConfiguration, extraTools: [MCPTool],
+        log: @escaping @Sendable (String) -> Void
     ) throws {
         name = vaultConfiguration.name
         let prefix = server.vaults.count > 1 ? "[\(vaultConfiguration.name)] " : ""
@@ -45,13 +49,31 @@ final class VaultService: Sendable {
         var notes = NoteToolsConfiguration(
             vault: vault, index: index, excludedFolders: vaultConfiguration.excludedFolders)
         notes.timeZone = server.timeZone
+        changes = ChangeLog()
+        store = DAVStore(root: root, excludedFolders: vaultConfiguration.excludedFolders, log: log)
+        let vaultState = VaultState(directory: stateDirectory)
+        audit = AuditLog(
+            vault: vaultConfiguration.name, directory: stateDirectory, maxBytes: server.auditMaxBytes,
+            keep: server.auditKeep)
+        var writes = NoteWriteConfiguration(
+            notes: notes, serializer: DAVWriteSerializer(store: store),
+            history: AgentHistory(directory: vaultState.historyDirectory), audit: audit)
+        writes.log = log
+        let writeConfiguration = writes
         mcp = MCPEndpoint(
             tools: readOnlyNoteTools(notes) + extraTools,
+            writeTools: { token in
+                noteWriteTools(
+                    writeConfiguration,
+                    actor: WriteActor(name: token.name, proposalsOnly: token.writeMode == .proposals))
+            },
             info: MCPServerInfo(name: "note62d", title: "Note62", version: NoteServer.version),
             instructions: """
                 Access to a Note62 vault of Markdown notes. Use search_notes to find notes, read_note to read one \
                 (long notes come in parts), list_notes to browse folders, get_backlinks for links between notes and \
-                list_tasks for the tasks. Locked notes cannot be read.
+                list_tasks for the tasks. Locked notes cannot be read. A token with the write permission can also \
+                create_note, append_to_note, edit_note, add_task, update_task and move_note; every change is kept in \
+                the version history and logged.
                 """,
             log: log)
         calendar = CalendarEndpoint(
@@ -59,8 +81,6 @@ final class VaultService: Sendable {
             index: index, vaultName: vault.name,
             timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
             access: NoteAccess(configuration: notes))
-        changes = ChangeLog()
-        store = DAVStore(root: root, excludedFolders: vaultConfiguration.excludedFolders, log: log)
         if server.davEnabled {
             // Temporary files a crash left behind; nothing is being written yet.
             store.removeOrphanedTemporaryFiles()

@@ -19,6 +19,14 @@ public struct AccessToken: Sendable, Equatable {
     /// What the token may be used for. A token without scopes is an MCP token only: the sync token of the app
     /// (WebDAV reads and writes the whole vault, attachments and locked files included) is a token of its own.
     public var scopes: Set<Scope>
+    /// What a `write` token's changes do: `direct` changes the vault, `proposals` leaves each change as a proposal note in
+    /// the inbox (configuration `permission = "propose"`).
+    public var writeMode: WriteMode
+
+    public enum WriteMode: String, Sendable, Equatable {
+        case direct
+        case proposals
+    }
 
     public enum Scope: String, Sendable, Equatable, CaseIterable {
         case mcp
@@ -27,13 +35,14 @@ public struct AccessToken: Sendable, Equatable {
 
     public init(
         name: String, secret: String, permission: Permission, vaults: [String]? = nil,
-        scopes: Set<Scope> = [.mcp]
+        scopes: Set<Scope> = [.mcp], writeMode: WriteMode = .direct
     ) {
         self.name = name
         self.secret = secret
         self.permission = permission
         self.vaults = vaults
         self.scopes = scopes
+        self.writeMode = writeMode
     }
 
     func opens(_ vault: String) -> Bool {
@@ -49,12 +58,18 @@ public struct VaultConfiguration: Sendable, Equatable {
     public var path: String
     public var indexDirectory: String?
     public var excludedFolders: [String] = []
+    /// Where the version history of agent writes and the audit log live (docs/13); never inside a vault.
+    public var stateDirectory: String?
 
-    public init(name: String, path: String, indexDirectory: String? = nil, excludedFolders: [String] = []) {
+    public init(
+        name: String, path: String, indexDirectory: String? = nil, excludedFolders: [String] = [],
+        stateDirectory: String? = nil
+    ) {
         self.name = name
         self.path = path
         self.indexDirectory = indexDirectory
         self.excludedFolders = excludedFolders
+        self.stateDirectory = stateDirectory
     }
 }
 
@@ -156,6 +171,9 @@ public struct ServerConfiguration: Sendable, Equatable {
     public var allowedOrigins: [String] = []
     public var tokens: [AccessToken] = []
     public var feeds: [CalendarFeed] = []
+    /// The audit log rotates when it grows over this many bytes and keeps this many older files.
+    public var auditMaxBytes = 5 * 1_048_576
+    public var auditKeep = 5
 
     public init(vaultPath: String) {
         vaults = [VaultConfiguration(name: Self.defaultVaultName, path: vaultPath)]
@@ -195,13 +213,14 @@ public struct ServerConfiguration: Sendable, Equatable {
         let vault = try section("vault", in: file)
         let server = try section("server", in: file)
         let dav = try section("dav", in: file)
-        try reject(unknown: vault, allowed: ["path", "index_dir", "exclude", "allow_init"], in: "[vault]")
+        try reject(unknown: vault, allowed: ["path", "index_dir", "state_dir", "exclude", "allow_init"], in: "[vault]")
         try reject(
             unknown: server,
             allowed: ["host", "port", "timezone", "allowed_origins", "trust_forwarded_headers", "public_path"],
             in: "[server]")
         try reject(unknown: dav, allowed: ["enabled", "max_request_bytes"], in: "[dav]")
-        try reject(unknown: file, allowed: ["vault", "vaults", "server", "dav", "tokens", "ical"], in: "the file")
+        try reject(
+            unknown: file, allowed: ["vault", "vaults", "server", "dav", "audit", "tokens", "ical"], in: "the file")
 
         func env(_ name: String) -> String? {
             let value = environment["NOTE62D_" + name]
@@ -256,6 +275,8 @@ public struct ServerConfiguration: Sendable, Equatable {
             throw ConfigurationError("max_request_bytes must be at least 1024.")
         }
 
+        try applyAudit(file: file, maxBytes: env("AUDIT_MAX_BYTES"), to: &result)
+
         result.tokens = try tokens(file["tokens"], environment: env("TOKENS"))
         result.feeds = try feeds(file["ical"], environment: env("ICAL_FEEDS"))
         try result.validateVaultReferences()
@@ -274,18 +295,20 @@ public struct ServerConfiguration: Sendable, Equatable {
         if let path = try env("VAULT") ?? string("path", in: vault, "[vault]") {
             var single = VaultConfiguration(name: defaultVaultName, path: path)
             single.indexDirectory = try env("INDEX_DIR") ?? string("index_dir", in: vault, "[vault]")
+            single.stateDirectory = try env("STATE_DIR") ?? string("state_dir", in: vault, "[vault]")
             single.excludedFolders = try exclusions(
                 try env("EXCLUDE").map(list) ?? strings("exclude", in: vault, "[vault]") ?? [])
             vaults.append(single)
             defaultVault = defaultVaultName
         }
         for item in try tables(file["vaults"], "[[vaults]]") {
-            try reject(unknown: item, allowed: ["name", "path", "index_dir", "exclude"], in: "[[vaults]]")
+            try reject(unknown: item, allowed: ["name", "path", "index_dir", "state_dir", "exclude"], in: "[[vaults]]")
             guard let name = try string("name", in: item, "[[vaults]]"),
                 let path = try string("path", in: item, "[[vaults]]")
             else { throw ConfigurationError("Every [[vaults]] entry needs name and path.") }
             var entry = VaultConfiguration(name: try validatedVaultName(name), path: path)
             entry.indexDirectory = try string("index_dir", in: item, "[[vaults]]")
+            entry.stateDirectory = try string("state_dir", in: item, "[[vaults]]")
             entry.excludedFolders = try exclusions(try strings("exclude", in: item, "[[vaults]]") ?? [])
             vaults.append(entry)
         }
@@ -378,16 +401,17 @@ public struct ServerConfiguration: Sendable, Equatable {
                 let secret = try string("token", in: item, "[[tokens]]")
             else { throw ConfigurationError("Every [[tokens]] entry needs name and token.") }
             let permission = try string("permission", in: item, "[[tokens]]") ?? "read"
+            let (level, mode) = try parsePermission(permission, name)
             result.append(
                 AccessToken(
-                    name: name, secret: secret, permission: try parsePermission(permission, name),
+                    name: name, secret: secret, permission: level,
                     vaults: try strings("vaults", in: item, "[[tokens]]"),
-                    scopes: try scopes(try strings("scopes", in: item, "[[tokens]]"), name)))
+                    scopes: try scopes(try strings("scopes", in: item, "[[tokens]]"), name), writeMode: mode))
         }
         for entry in try environment.map(list) ?? [] {
             let parts = entry.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
             guard parts.count == 3, !parts[0].isEmpty else {
-                throw ConfigurationError("NOTE62D_TOKENS entries are name:read|write:secret.")
+                throw ConfigurationError("NOTE62D_TOKENS entries are name:read|write|propose:secret.")
             }
             // `name@vault1+vault2#mcp+dav`: the vaults and the scopes of the token (both optional).
             let scopeSplit = parts[0].split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
@@ -403,10 +427,11 @@ public struct ServerConfiguration: Sendable, Equatable {
                 throw ConfigurationError(
                     "NOTE62D_TOKENS entries are name[@vault+vault][#scope+scope]:read|write:secret.")
             }
+            let (level, mode) = try parsePermission(parts[1], owner[0])
             result.append(
                 AccessToken(
-                    name: owner[0], secret: parts[2], permission: try parsePermission(parts[1], owner[0]),
-                    vaults: vaults, scopes: try scopes(listed, owner[0])))
+                    name: owner[0], secret: parts[2], permission: level, vaults: vaults,
+                    scopes: try scopes(listed, owner[0]), writeMode: mode))
         }
         return result
     }
@@ -422,13 +447,6 @@ public struct ServerConfiguration: Sendable, Equatable {
             result.insert(scope)
         }
         return result
-    }
-
-    private static func parsePermission(_ text: String, _ name: String) throws -> Permission {
-        guard let permission = Permission(rawValue: text) else {
-            throw ConfigurationError("Token '\(name)': permission must be read or write, not '\(text)'.")
-        }
-        return permission
     }
 
     private static func feeds(_ value: TOMLValue?, environment: String?) throws -> [CalendarFeed] {
@@ -503,7 +521,7 @@ public struct ServerConfiguration: Sendable, Equatable {
 
     // MARK: Typed access
 
-    private static func section(_ key: String, in table: [String: TOMLValue]) throws -> [String: TOMLValue] {
+    static func section(_ key: String, in table: [String: TOMLValue]) throws -> [String: TOMLValue] {
         guard let value = table[key] else { return [:] }
         guard let section = value.tableValue else { throw ConfigurationError("[\(key)] must be a table.") }
         return section
@@ -518,7 +536,7 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
     }
 
-    private static func reject(unknown table: [String: TOMLValue], allowed: Set<String>, in place: String) throws {
+    static func reject(unknown table: [String: TOMLValue], allowed: Set<String>, in place: String) throws {
         if let key = table.keys.sorted().first(where: { !allowed.contains($0) }) {
             throw ConfigurationError("Unknown setting '\(key)' in \(place).")
         }
@@ -530,7 +548,7 @@ public struct ServerConfiguration: Sendable, Equatable {
         return text
     }
 
-    private static func int(_ key: String, in table: [String: TOMLValue], _ place: String) throws -> Int? {
+    static func int(_ key: String, in table: [String: TOMLValue], _ place: String) throws -> Int? {
         guard let value = table[key] else { return nil }
         guard let number = value.intValue else { throw ConfigurationError("\(key) in \(place) must be a number.") }
         return number

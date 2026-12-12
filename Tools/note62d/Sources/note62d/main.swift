@@ -12,14 +12,20 @@ import Glibc
 
 let usage = """
     Usage: note62d [--config <file>]
+           note62d history <path> [--vault <name>] [--config <file>]
+           note62d restore <path> [--version <id>] [--vault <name>] [--config <file>]
 
       --config <file>   the configuration file (default: $NOTE62D_CONFIG, else ./note62d.toml when it exists)
       --version         print the version
       --help            this text
 
+    history lists the saved versions of a note (what the writes of agents replaced), newest first; restore puts
+    one back (the newest when --version is not given) and keeps the text it replaces as a version too.
+
     Settings come from the file and from NOTE62D_* environment variables (the environment wins):
-    NOTE62D_VAULT, NOTE62D_INDEX_DIR, NOTE62D_EXCLUDE, NOTE62D_ALLOW_INIT, NOTE62D_HOST, NOTE62D_PORT,
-    NOTE62D_TIMEZONE, NOTE62D_ALLOWED_ORIGINS, NOTE62D_TOKENS (name:read|write:secret, comma separated),
+    NOTE62D_VAULT, NOTE62D_INDEX_DIR, NOTE62D_STATE_DIR, NOTE62D_AUDIT_MAX_BYTES, NOTE62D_EXCLUDE,
+    NOTE62D_ALLOW_INIT, NOTE62D_HOST, NOTE62D_PORT,
+    NOTE62D_TIMEZONE, NOTE62D_ALLOWED_ORIGINS, NOTE62D_TOKENS (name:read|write|propose:secret, comma separated),
     NOTE62D_ICAL_FEEDS (name:secret, comma separated), NOTE62D_DAV, NOTE62D_DAV_MAX_REQUEST_BYTES,
     NOTE62D_TRUST_FORWARDED, NOTE62D_PUBLIC_PATH. Several vaults need the file ([[vaults]]). See docs/13-headless.md.
     """
@@ -32,8 +38,25 @@ func fail(_ message: String) -> Never {
 let environment = ProcessInfo.processInfo.environment
 var configPath = environment["NOTE62D_CONFIG"]
 var arguments = CommandLine.arguments.dropFirst()
+var command: String?
+var commandPath: String?
+var vaultName: String?
+var versionID: String?
 while let argument = arguments.popFirst() {
     switch argument {
+    case "history", "restore":
+        guard command == nil else { fail("Unknown argument: \(argument)\n\n\(usage)") }
+        command = argument
+        guard let path = arguments.popFirst(), !path.hasPrefix("--") else {
+            fail("\(argument) needs the path of a note")
+        }
+        commandPath = path
+    case "--vault":
+        guard let value = arguments.popFirst() else { fail("--vault needs a value") }
+        vaultName = value
+    case "--version" where command == "restore":
+        guard let value = arguments.popFirst() else { fail("--version needs a version id") }
+        versionID = value
     case "--config":
         guard let value = arguments.popFirst() else { fail("--config needs a value") }
         configPath = value
@@ -62,6 +85,21 @@ do {
         text = try String(contentsOfFile: "note62d.toml", encoding: .utf8)
     }
     let configuration = try ServerConfiguration.parse(fileText: text, environment: environment)
+    if let command, let commandPath {
+        let history = try VaultHistory(configuration: configuration, vault: vaultName)
+        let versions = try await history.versions(of: commandPath)
+        if command == "history" {
+            if versions.isEmpty { print("No saved versions of \(commandPath).") }
+            for version in versions {
+                print(
+                    "\(version.id)  \(version.time.ISO8601Format())  \(version.size) bytes  \(version.reason.rawValue)")
+            }
+        } else {
+            let restored = try await history.restore(commandPath, versionID: versionID)
+            print("Restored \(commandPath) to the version of \(restored.time.ISO8601Format()) (\(restored.id)).")
+        }
+        exit(0)
+    }
     if configuration.tokens.isEmpty && configuration.feeds.isEmpty {
         FileHandle.standardError.write(
             Data("note62d: no tokens and no calendar feeds are configured, every request will be refused\n".utf8))

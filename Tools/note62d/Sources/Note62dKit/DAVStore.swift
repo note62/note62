@@ -63,7 +63,7 @@ final class DAVStore: Sendable {
     private let identity: @Sendable (URL) -> FileID?
     private let renamer: @Sendable (String, String) -> Int32
     private let log: @Sendable (String) -> Void
-    private let changes = DispatchQueue(label: "note62d.dav.changes")
+    let changes = DispatchQueue(label: "note62d.dav.changes")
     private let reads = DispatchQueue(label: "note62d.dav.reads", attributes: .concurrent)
 
     /// - Parameter excludedFolders: vault-relative folders that are not served (the exclusions of the configuration).
@@ -193,7 +193,7 @@ final class DAVStore: Sendable {
         return Entry(path: path, isDirectory: isDirectory, size: size, modified: modified, etag: tag)
     }
 
-    private func run<T: Sendable>(
+    func run<T: Sendable>(
         on queue: DispatchQueue, _ work: @escaping @Sendable () throws -> T
     ) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
