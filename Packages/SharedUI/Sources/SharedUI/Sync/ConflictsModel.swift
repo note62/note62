@@ -55,6 +55,8 @@ public enum ConflictContent: Sendable, Equatable {
     case undecryptable
     /// The file is gone (deleted since the conflict was found, or the content is no longer stored).
     case missing
+    /// Too big to read and compare in the window (see ``ConflictsModel/maxTextBytes``): only the size is known.
+    case tooLarge(byteCount: Int)
 
     public var text: String? {
         if case .text(let text) = self { return text }
@@ -73,14 +75,25 @@ public struct ConflictPreview: Sendable, Equatable {
     public var base: String?
     /// The local file changed after the conflict was found.
     public var mineChangedSinceConflict: Bool
-    /// When the local file was last changed (shown for files that are not texts).
+    /// When the local file was last changed (shown when the versions are not compared).
     public var mineModified: Date?
-    /// When the conflict was found, that is when the remote version arrived (shown for files that are not texts).
+    /// When the conflict was found, that is when the remote version arrived (shown when the versions are not compared).
     public var remoteReceived: Date?
     /// Mine against remote line by line, when both are texts.
     public var rows: [ConflictDiffRow]
 
     public var isHidden: Bool { mine == .locked || remote == .locked }
+
+    /// The versions are not compared, only their size and time are shown (not a text, or too large).
+    public var isSizeOnly: Bool {
+        func sizeOnly(_ content: ConflictContent) -> Bool {
+            switch content {
+            case .binary, .tooLarge: true
+            default: false
+            }
+        }
+        return (sizeOnly(mine) || sizeOnly(remote)) && !isHidden && mine != .undecryptable && remote != .undecryptable
+    }
 }
 
 /// Why an action did not happen (the app turns it into a sentence).
@@ -108,6 +121,32 @@ public enum ConflictNoteState: Sendable, Equatable {
     case blocked
 }
 
+/// What the disk says about a file.
+public struct ConflictFileInfo: Sendable, Equatable {
+    public var size: Int64
+    public var modified: Date?
+
+    public init(size: Int64, modified: Date? = nil) {
+        self.size = size
+        self.modified = modified
+    }
+}
+
+/// How the model reaches the engine: one call is one action, which the service runs alone, never next to a
+/// synchronization (``SyncService/withConflictEngine(_:)``).
+public protocol ConflictEngineAccess: Sendable {
+    func withEngine<T: Sendable>(_ body: @Sendable (SyncEngine) async throws -> T) async throws -> T
+}
+
+/// An engine that nobody else uses (tests).
+struct DirectConflictAccess: ConflictEngineAccess {
+    let engine: @Sendable () async throws -> SyncEngine
+
+    func withEngine<T: Sendable>(_ body: @Sendable (SyncEngine) async throws -> T) async throws -> T {
+        try await body(try await engine())
+    }
+}
+
 /// What the model needs from the window and the vault: whether notes are locked, the keys, the open note.
 @MainActor
 public struct ConflictEnvironment {
@@ -117,17 +156,17 @@ public struct ConflictEnvironment {
     public var noteState: @MainActor (String) -> ConflictNoteState
     /// Writes the unsaved changes of the open note through the editor; `false` when the write failed.
     public var saveNote: @MainActor (String) async -> Bool
-    /// When the file at a path was last changed; `nil` when unknown.
-    public var modified: @MainActor (String) -> Date?
+    /// Size and time of the file at a path, read from the disk without reading the file; `nil` when it is gone.
+    public var fileInfo: @MainActor (String) -> ConflictFileInfo?
 
     public init(
         isLocked: @escaping @MainActor (String) -> Bool = { $0.hasSuffix(".n62lock") },
         decrypt: @escaping @MainActor () -> (@Sendable (Data) throws -> Data)? = { nil },
         noteState: @escaping @MainActor (String) -> ConflictNoteState = { _ in .closed },
         saveNote: @escaping @MainActor (String) async -> Bool = { _ in true },
-        modified: @escaping @MainActor (String) -> Date? = { _ in nil }
+        fileInfo: @escaping @MainActor (String) -> ConflictFileInfo? = { _ in nil }
     ) {
-        self.modified = modified
+        self.fileInfo = fileInfo
         self.isLocked = isLocked
         self.decrypt = decrypt
         self.noteState = noteState
@@ -138,6 +177,12 @@ public struct ConflictEnvironment {
 @MainActor
 @Observable
 public final class ConflictsModel {
+    /// The largest file (bytes) whose versions are read and compared in the window; a bigger one shows only its
+    /// size, time and the choice.
+    nonisolated public static let maxTextBytes = 1_000_000
+    /// The most lines of a text that are compared (the comparison is quadratic).
+    nonisolated public static let maxTextLines = 20_000
+
     /// Open conflicts, oldest first.
     public private(set) var open: [ConflictRow] = []
     /// Conflicts settled in the last 30 days, newest first; they can be taken back.
@@ -145,6 +190,8 @@ public final class ConflictsModel {
     public private(set) var selection: String?
     public private(set) var preview: ConflictPreview?
     public private(set) var isLoading = false
+    /// The list was read at least once (before that the window shows that it is loading, not "no conflicts").
+    public private(set) var hasLoaded = false
     /// An action is in progress (the buttons are disabled).
     public private(set) var isWorking = false
     public private(set) var problem: ConflictProblem?
@@ -155,7 +202,7 @@ public final class ConflictsModel {
         return environment.noteState(row.path) == .dirty || environment.noteState(row.copyPath) == .dirty
     }
 
-    @ObservationIgnored private let engine: @Sendable () async throws -> SyncEngine
+    @ObservationIgnored private let access: any ConflictEngineAccess
     @ObservationIgnored private let environment: ConflictEnvironment
     @ObservationIgnored private let didChange: @MainActor (_ openCount: Int) -> Void
     @ObservationIgnored private let busyRetries: Int
@@ -163,15 +210,25 @@ public final class ConflictsModel {
     @ObservationIgnored private var previewGeneration = 0
 
     public init(
-        engine: @escaping @Sendable () async throws -> SyncEngine, environment: ConflictEnvironment = .init(),
+        access: any ConflictEngineAccess, environment: ConflictEnvironment = .init(),
         busyRetries: Int = 8, busyPause: Duration = .milliseconds(400),
         didChange: @escaping @MainActor (_ openCount: Int) -> Void = { _ in }
     ) {
-        self.engine = engine
+        self.access = access
         self.environment = environment
         self.didChange = didChange
         self.busyRetries = busyRetries
         self.busyPause = busyPause
+    }
+
+    convenience init(
+        engine: @escaping @Sendable () async throws -> SyncEngine, environment: ConflictEnvironment = .init(),
+        busyRetries: Int = 8, busyPause: Duration = .milliseconds(400),
+        didChange: @escaping @MainActor (_ openCount: Int) -> Void = { _ in }
+    ) {
+        self.init(
+            access: DirectConflictAccess(engine: engine), environment: environment, busyRetries: busyRetries,
+            busyPause: busyPause, didChange: didChange)
     }
 
     public var selectedRow: ConflictRow? {
@@ -188,17 +245,33 @@ public final class ConflictsModel {
         await loadPreview()
     }
 
-    /// Reads the list again (the engine is busy while a synchronization runs: it waits a little).
+    /// Reads the list again (the service lets the engine go first to a synchronization that is running; this call
+    /// waits for it).
     public func reload() async {
         isLoading = true
         defer { isLoading = false }
         do {
             let all = try await withBusyRetry { engine in try await engine.conflicts(includeResolved: true) }
             apply(all)
+            hasLoaded = true
             if problem == .busy { problem = nil }
         } catch {
             problem = Self.problem(for: error)
         }
+        await loadPreview()
+    }
+
+    /// The window is closed: nothing that was read (and may have been decrypted) stays in memory.
+    public func discardPreview() {
+        previewGeneration += 1
+        preview = nil
+    }
+
+    /// The vault was locked or unlocked. What was decrypted for the window goes away at once (the preview of a locked
+    /// note is dropped before anything else happens), then the preview is made again from what the keys allow now.
+    public func vaultLockDidChange() async {
+        previewGeneration += 1
+        if selectedRow?.isLocked == true { preview = nil }
         await loadPreview()
     }
 
@@ -229,10 +302,21 @@ public final class ConflictsModel {
             preview = nil
             return
         }
+        let decrypt = environment.decrypt()
+        let mineInfo = environment.fileInfo(row.path)
+        let copyInfo = environment.fileInfo(row.copyPath)
+        // Nothing is read when it would show nothing (a locked note, a file that is not a text, a huge file).
+        if let early = Self.preview(without: row, decrypt: decrypt != nil, mine: mineInfo, copy: copyInfo) {
+            preview = early
+            return
+        }
         do {
             let detail = try await withBusyRetry { engine in try await engine.detail(of: row.id) }
+            let made = await OffMain.job {
+                Self.makePreview(detail, row: row, decrypt: decrypt, mine: mineInfo)
+            }.value
             guard generation == previewGeneration else { return }
-            preview = makePreview(detail, row: row)
+            preview = made
         } catch {
             guard generation == previewGeneration else { return }
             preview = nil
@@ -240,32 +324,76 @@ public final class ConflictsModel {
         }
     }
 
-    private func makePreview(_ detail: ConflictDetail, row: ConflictRow) -> ConflictPreview {
-        let locked = row.isLocked
-        let decrypt = environment.decrypt()
+    /// Notes and other texts that the window compares (the others show only what the disk says).
+    static func isText(_ path: String) -> Bool {
+        let name = VaultPath.name(of: path)
+        if LockedNoteName.isLocked(name) { return true }
+        return ["md", "markdown", "mdown", "txt", "text", "csv", "json", "yaml", "yml", "xml", "html"]
+            .contains((name as NSString).pathExtension.lowercased())
+    }
+
+    /// The preview of a conflict that needs no content: nothing to read for a locked note while the vault is
+    /// locked, for a file that is not a text and for one that is too large. `nil` when the content is needed.
+    private static func preview(
+        without row: ConflictRow, decrypt: Bool, mine: ConflictFileInfo?, copy: ConflictFileInfo?
+    ) -> ConflictPreview? {
+        func made(_ left: ConflictContent, _ right: ConflictContent) -> ConflictPreview {
+            ConflictPreview(
+                id: row.id, mine: left, remote: right, base: nil, mineChangedSinceConflict: false,
+                mineModified: mine?.modified, remoteReceived: row.createdAt, rows: [])
+        }
+        if row.isLocked, !decrypt { return made(.locked, .locked) }
+        func sized(_ info: ConflictFileInfo?, large: Bool) -> ConflictContent {
+            guard let info else { return .missing }
+            return large ? .tooLarge(byteCount: Int(info.size)) : .binary(byteCount: Int(info.size))
+        }
+        if !isText(row.path) { return made(sized(mine, large: false), sized(copy, large: false)) }
+        if [mine, copy].contains(where: { ($0?.size ?? 0) > maxTextBytes }) {
+            return made(sized(mine, large: true), sized(copy, large: true))
+        }
+        return nil
+    }
+
+    /// Decodes the versions and compares them; runs off the main thread (a large text takes a while).
+    nonisolated private static func makePreview(
+        _ detail: ConflictDetail, row: ConflictRow, decrypt: (@Sendable (Data) throws -> Data)?,
+        mine mineInfo: ConflictFileInfo?
+    ) -> ConflictPreview {
         func content(_ data: Data?) -> ConflictContent {
             guard let data else { return .missing }
             var plain = data
-            if locked {
+            if row.isLocked {
                 // A locked note shows nothing without the key: not even a prefix of the encrypted bytes.
                 guard let decrypt else { return .locked }
                 guard let decrypted = try? decrypt(data) else { return .undecryptable }
                 plain = decrypted
             }
+            if plain.count > maxTextBytes { return .tooLarge(byteCount: plain.count) }
             guard let text = String(data: plain, encoding: .utf8) else { return .binary(byteCount: plain.count) }
             return .text(text)
         }
-        let mine = content(detail.currentLocal)
-        let remote = content(detail.remote)
+        var mine = content(detail.currentLocal)
+        var remote = content(detail.remote)
         var base: String?
-        if let data = detail.base, !locked { base = content(data).text }
+        if let data = detail.base, !row.isLocked { base = content(data).text }
         var rows: [ConflictDiffRow] = []
-        if let left = mine.text, let right = remote.text { rows = ConflictDiff.rows(mine: left, remote: right) }
+        if let left = mine.text, let right = remote.text {
+            if lineCount(left) > maxTextLines || lineCount(right) > maxTextLines {
+                mine = .tooLarge(byteCount: left.utf8.count)
+                remote = .tooLarge(byteCount: right.utf8.count)
+                base = nil
+            } else {
+                rows = ConflictDiff.rows(mine: left, remote: right)
+            }
+        }
+        if let text = base, lineCount(text) > maxTextLines { base = nil }
         return ConflictPreview(
             id: row.id, mine: mine, remote: remote, base: base,
             mineChangedSinceConflict: detail.currentLocal != nil && detail.currentLocal != detail.local,
-            mineModified: environment.modified(row.path), remoteReceived: row.createdAt, rows: rows)
+            mineModified: mineInfo?.modified, remoteReceived: row.createdAt, rows: rows)
     }
+
+    nonisolated private static func lineCount(_ text: String) -> Int { text.utf8.reduce(0) { $1 == 10 ? $0 + 1 : $0 } }
 
     // MARK: Actions
 
@@ -277,28 +405,14 @@ public final class ConflictsModel {
         defer { isWorking = false }
         problem = nil
         let touched = choice == .keepRemote ? [row.path, row.copyPath] : choice == .keepMine ? [row.copyPath] : []
-        for path in touched {
-            switch environment.noteState(path) {
-            case .closed, .clean: continue
-            case .blocked:
-                problem = .unsavedNote(path)
-                return
-            case .dirty:
-                if await !environment.saveNote(path) {
-                    problem = .unsavedNote(path)
-                    return
-                }
-            }
-        }
+        guard await saveNotes(at: touched) else { return }
         do {
             try await withBusyRetry { engine in try await engine.resolve(row.id, with: choice.resolution) }
         } catch {
-            problem = Self.problem(for: error)
-            if problem == .alreadyResolved { await reload() }
+            await failed(error)
             return
         }
-        let next = open.first { $0.id != row.id }?.id
-        selection = next
+        selection = open.first { $0.id != row.id }?.id
         await reload()
     }
 
@@ -308,10 +422,14 @@ public final class ConflictsModel {
         isWorking = true
         defer { isWorking = false }
         problem = nil
+        // Undo writes the file again like a resolution does: the open note goes through the editor first.
+        if let row = (open + resolved).first(where: { $0.id == id }), row.resolution != .keepBoth {
+            guard await saveNotes(at: [row.path]) else { return }
+        }
         do {
             try await withBusyRetry { engine in try await engine.undoResolution(of: id) }
         } catch {
-            problem = Self.problem(for: error)
+            await failed(error)
             return
         }
         selection = id
@@ -322,13 +440,40 @@ public final class ConflictsModel {
 
     // MARK: Internals
 
-    /// Runs `body` on the engine; while the engine is busy with a synchronization the call is repeated after a pause.
+    /// Writes the unsaved changes of the open notes at `paths` through the editor; `false` (and the problem set)
+    /// when a note could not be saved or the editor has a conflict of its own.
+    private func saveNotes(at paths: [String]) async -> Bool {
+        for path in paths {
+            switch environment.noteState(path) {
+            case .closed, .clean: continue
+            case .blocked:
+                problem = .unsavedNote(path)
+                return false
+            case .dirty:
+                if await !environment.saveNote(path) {
+                    problem = .unsavedNote(path)
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    /// An action stopped with an error. The engine may have done a part of it (the file replaced, the copy not yet
+    /// moved), so the list and the preview are read again and show what is true now.
+    private func failed(_ error: any Error) async {
+        let failure = Self.problem(for: error)
+        if failure != .busy { await reload() }
+        problem = failure
+    }
+
+    /// Runs `body` on the engine, as one action of the service; while a synchronization or another change of the
+    /// account is in the way the call is repeated after a pause (the engine is taken anew each time).
     private func withBusyRetry<T: Sendable>(_ body: @Sendable (SyncEngine) async throws -> T) async throws -> T {
-        let engine = try await engine()
         var attempt = 0
         while true {
             do {
-                return try await body(engine)
+                return try await access.withEngine(body)
             } catch ConflictError.busy where attempt < busyRetries {
                 attempt += 1
                 try await Task.sleep(for: busyPause)

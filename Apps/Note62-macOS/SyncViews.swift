@@ -12,6 +12,9 @@ final class ActiveSync {
     var service: SyncService?
     /// The session of the vault opened last: the Security settings (docs/16) work on its lock keys.
     var session: VaultSession?
+    /// The vault whose conflicts the conflict window shows: the one it was opened from, whatever is opened later.
+    /// Cleared when that vault is closed.
+    var conflictsSession: VaultSession?
 }
 
 /// Where the Settings window opens: the tab is remembered, and the top bar sets it to Synchronization before it
@@ -70,7 +73,7 @@ struct SyncPill: View {
                 SyncPopover(
                     service: service,
                     showConflicts: {
-                        active.session = session
+                        active.conflictsSession = session
                         openWindow(id: WindowID.conflicts)
                     },
                     dismiss: { showsPopover = false }
@@ -86,7 +89,7 @@ struct SyncPill: View {
             if DebugSync.conflicts {
                 // The conflicts appear after the second run (see `DebugSync`); then the window opens.
                 try? await Task.sleep(for: .seconds(18))
-                active.session = session
+                active.conflictsSession = session
                 openWindow(id: WindowID.conflicts)
             }
             #endif

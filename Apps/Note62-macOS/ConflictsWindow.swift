@@ -12,18 +12,23 @@ struct ConflictsWindowView: View {
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dismissWindow) private var dismissWindow
 
     private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
 
     var body: some View {
         Group {
-            if let session = active.session, let model = ConflictsModelCache.model(for: session) {
-                ConflictsContent(model: model, service: session.sync)
+            if let session = active.conflictsSession, let model = ConflictsModelCache.model(for: session) {
+                ConflictsContent(model: model, service: session.sync, vaultName: session.vault.name)
+                    .id(ObjectIdentifier(session))
             } else {
                 ContentUnavailableView(
                     "No Synchronization", systemImage: "arrow.triangle.2.circlepath",
                     description: Text("Open a vault with synchronization to see its conflicts."))
             }
+        }
+        .onChange(of: active.conflictsSession == nil) { _, closed in
+            if closed { dismissWindow(id: WindowID.conflicts) }
         }
         .frame(minWidth: 820, minHeight: 460)
         .background(chrome.background)
@@ -57,40 +62,66 @@ private enum ConflictsModelCache {
 private struct ConflictsContent: View {
     let model: ConflictsModel
     let service: SyncService?
+    let vaultName: String
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         HStack(spacing: 0) {
-            ConflictList(model: model)
+            ConflictList(model: model, vaultName: vaultName)
                 .frame(width: 270)
             chrome.hairline.frame(width: 1)
             Group {
                 if let row = model.selectedRow {
                     ConflictDetailView(model: model, row: row)
                 } else {
-                    EmptyConflicts(hasResolved: !model.resolved.isEmpty)
+                    EmptyConflicts(model: model)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .task { await model.reload() }
-        // A run that found (or settled) conflicts changes the number in the pill: the list follows.
+        // Nothing that was decrypted for the window stays in memory when it is closed.
+        .onDisappear { model.discardPreview() }
+        // A run that found (or settled) conflicts changes the number in the pill, and the list is read again when a
+        // run ends (the window may have been opened during it).
         .onChange(of: service?.openConflicts) { _, _ in
             Task { await model.reload() }
+        }
+        .onChange(of: service?.isRunning) { was, running in
+            if was == true, running == false { Task { await model.reload() } }
         }
     }
 }
 
+/// Nothing is selected: the list is loading, could not be read (and why), or really is empty.
 private struct EmptyConflicts: View {
-    let hasResolved: Bool
+    let model: ConflictsModel
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
-        ContentUnavailableView(
-            "No Conflicts", systemImage: "checkmark.circle",
-            description: Text(
-                hasResolved
-                    ? "All conflicts are settled. A settled conflict can be taken back from the list for 30 days."
-                    : "A note that changed on two devices at once shows up here, with both versions to choose from."))
+        if let problem = model.problem {
+            ContentUnavailableView {
+                Label("The Conflicts Could Not Be Read", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(problem.message)
+            } actions: {
+                Button("Try Again") { Task { await model.reload() } }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+            }
+        } else if !model.hasLoaded {
+            VStack(spacing: 10) {
+                ProgressView()
+                Text("Loading conflicts… A synchronization may be running.").foregroundStyle(chrome.muted)
+            }
+        } else {
+            ContentUnavailableView(
+                "No Conflicts", systemImage: "checkmark.circle",
+                description: Text(
+                    !model.resolved.isEmpty
+                        ? "All conflicts are settled. A settled conflict can be taken back from the list for 30 days."
+                        : "A note that changed on two devices at once shows up here, with both versions to choose from."
+                ))
+        }
     }
 }
 
@@ -98,11 +129,16 @@ private struct EmptyConflicts: View {
 
 private struct ConflictList: View {
     let model: ConflictsModel
+    let vaultName: String
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
+                Text(vaultName).chromeFont(13, .semibold).foregroundStyle(chrome.text)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 2)
                 header(Text("\(model.open.count) conflicts"))
                 ForEach(model.open) { row in item(row) }
                 if !model.resolved.isEmpty {
@@ -289,7 +325,9 @@ extension ConflictProblem {
         switch self {
         case .busy: "Synchronization is running. Try again in a moment."
         case .alreadyResolved: "This conflict was changed elsewhere in the meantime. The list is up to date."
-        case .changedMeanwhile: "The file changed while it was being settled. Nothing was changed; look at it again."
+        case .changedMeanwhile:
+            // swiftlint:disable:next line_length
+            "The note changed while the conflict was being settled. The conflict is still open and shows what the note is now; the version that was replaced is in the history."
         case .unsavedNote:
             "The open note could not be saved, or the editor has a conflict of its own. Deal with that first."
         case .contentMissing: "A version of this note is no longer stored."
@@ -331,8 +369,8 @@ private struct ComparisonView: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        if case .binary = preview.mine, case .binary = preview.remote {
-            BinaryComparison(preview: preview)
+        if preview.isSizeOnly {
+            SizeOnlyComparison(preview: preview)
         } else if let message = placeholder {
             VStack(spacing: 8) {
                 Image(systemName: message.symbol).font(.largeTitle).foregroundStyle(chrome.faint)
@@ -386,8 +424,6 @@ private struct ComparisonView: View {
             return ("lock.fill", "This note is locked.")
         case (.undecryptable, _), (_, .undecryptable):
             return ("lock.trianglebadge.exclamationmark", "The unlocked keys cannot open this version.")
-        case (.binary, _), (_, .binary):
-            return ("doc", "Not a text file.")
         case (.missing, .missing):
             return ("questionmark.folder", "Neither version is there any more.")
         case (.text, .text):
@@ -428,16 +464,26 @@ private struct ComparisonView: View {
 
 /// A file that is not a text (an image, a PDF, an archive): no comparison of content, only what is known about each
 /// version, so the user can choose.
-private struct BinaryComparison: View {
+private struct SizeOnlyComparison: View {
     let preview: ConflictPreview
     @Environment(\.chrome) private var chrome
+
+    private var isLarge: Bool {
+        if case .tooLarge = preview.mine { return true }
+        if case .tooLarge = preview.remote { return true }
+        return false
+    }
 
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "doc").font(.largeTitle).foregroundStyle(chrome.faint)
-            Text("Not a text file. The versions cannot be compared; choose the one to keep.")
-                .foregroundStyle(chrome.muted)
-                .multilineTextAlignment(.center)
+            Text(
+                isLarge
+                    ? "The file is too large to compare here. Choose the version to keep."
+                    : "Not a text file. The versions cannot be compared; choose the one to keep."
+            )
+            .foregroundStyle(chrome.muted)
+            .multilineTextAlignment(.center)
             HStack(alignment: .top, spacing: 14) {
                 card("My Version", content: preview.mine, date: preview.mineModified, dateLabel: "Changed")
                 card("Remote Version", content: preview.remote, date: preview.remoteReceived, dateLabel: "Received")
@@ -452,8 +498,13 @@ private struct BinaryComparison: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).fontWeight(.semibold).foregroundStyle(chrome.text)
-            if case .binary(let count) = content {
+            switch content {
+            case .binary(let count), .tooLarge(let count):
                 Text(Int64(count), format: .byteCount(style: .file)).foregroundStyle(chrome.muted)
+            case .missing:
+                Text("Not there any more").foregroundStyle(chrome.muted)
+            default:
+                EmptyView()
             }
             if let date {
                 HStack(spacing: 4) {

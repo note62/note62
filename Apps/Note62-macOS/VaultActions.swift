@@ -146,7 +146,7 @@ struct Note62Commands: Commands {
             Divider()
             Button("Sync Conflicts…") {
                 if let session = model?.session {
-                    activeSync.session = session
+                    activeSync.conflictsSession = session
                     openWindow(id: WindowID.conflicts)
                 }
             }

@@ -1,17 +1,32 @@
 import Foundation
 import LockKit
+import Observation
 import SyncKit
+import VaultKit
+
+/// Runs the actions of the conflict window as actions of the service of the vault: one after another and never next
+/// to a synchronization (``SyncService/withConflictEngine(_:)``).
+private struct ServiceConflictAccess: ConflictEngineAccess {
+    let service: SyncService
+
+    func withEngine<T: Sendable>(_ body: @Sendable (SyncEngine) async throws -> T) async throws -> T {
+        try await service.withConflictEngine(body)
+    }
+}
 
 extension VaultSession {
     /// The model of the conflict window of this vault; `nil` when the app has no synchronization.
     ///
     /// The open note is changed only through the editor: the model asks for its unsaved changes to be written
     /// (``OpenNote/flushNow()``) before a resolution replaces the file, and the file that the engine writes reaches
-    /// the editor like any change from outside (``OpenNote/diskDidChange(_:)``).
+    /// the editor like any change from outside (``OpenNote/diskDidChange(_:)``). The model follows the lock of the
+    /// vault: when it is locked, what was decrypted for the window is dropped (docs/16).
     public func makeConflictsModel() -> ConflictsModel? {
         guard let sync else { return nil }
+        let root = vault.rootURL
         let environment = ConflictEnvironment(
-            isLocked: { [weak self] path in self?.isLockedPath(path) ?? false },
+            // By the name alone, so that it stays true (safe) whatever happens to the session.
+            isLocked: { path in LockedNoteName.isLocked(VaultPath.name(of: path)) },
             decrypt: { [weak self] in
                 guard let session = self?.locks.currentSession else { return nil }
                 return { data in try session.decrypt(data) }
@@ -26,13 +41,34 @@ extension VaultSession {
                 open.flushNow()
                 return !open.isDirty
             },
-            modified: { [weak self] path in
-                guard let root = self?.vault.rootURL else { return nil }
-                let url = root.appendingPathComponent(path)
-                return (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            fileInfo: { path in
+                let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+                guard let values = try? root.appendingPathComponent(path).resourceValues(forKeys: keys),
+                    let size = values.fileSize
+                else { return nil }
+                return ConflictFileInfo(size: Int64(size), modified: values.contentModificationDate)
             })
-        return ConflictsModel(
-            engine: { try await sync.conflictEngine() }, environment: environment,
+        let model = ConflictsModel(
+            access: ServiceConflictAccess(service: sync), environment: environment,
             didChange: { [weak sync] count in sync?.conflictsDidChange(open: count) })
+        Self.followLock(of: locks) { [weak model] in
+            guard let model else { return false }
+            await model.vaultLockDidChange()
+            return true
+        }
+        return model
+    }
+
+    /// Calls `react` whenever the vault is locked or unlocked, until it answers `false` (the model is gone).
+    static func followLock(of locks: VaultLockModel, _ react: @escaping @MainActor () async -> Bool) {
+        withObservationTracking {
+            _ = locks.state
+        } onChange: { [weak locks] in
+            // The change is reported before it is made: `react` looks after the current turn has ended.
+            Task { @MainActor in
+                guard let locks, await react() else { return }
+                followLock(of: locks, react)
+            }
+        }
     }
 }

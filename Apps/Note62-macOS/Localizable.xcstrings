@@ -4105,6 +4105,22 @@
         }
       }
     },
+    "Found on %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nalezeno na zařízení %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found on %@"
+          }
+        }
+      }
+    },
     "From the server": {
       "localizations": {
         "cs": {
@@ -5045,6 +5061,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Load from Disk"
+          }
+        }
+      }
+    },
+    "Loading conflicts… A synchronization may be running.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načítám konflikty… Může běžet synchronizace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading conflicts… A synchronization may be running."
           }
         }
       }
@@ -6777,6 +6809,22 @@
         }
       }
     },
+    "Not there any more": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Už tam není"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not there any more"
+          }
+        }
+      }
+    },
     "Note62 follows the language of the system when it has it, otherwise it is in English.": {
       "localizations": {
         "cs": {
@@ -8181,6 +8229,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reading vault…"
+          }
+        }
+      }
+    },
+    "Received": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přijato"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received"
           }
         }
       }
@@ -10841,6 +10905,22 @@
         }
       }
     },
+    "The Conflicts Could Not Be Read": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikty se nepodařilo načíst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Conflicts Could Not Be Read"
+          }
+        }
+      }
+    },
     "The content of a locked note is not shown. Unlock the notes to compare the versions; the conflict can be settled without it.": {
       "localizations": {
         "cs": {
@@ -10873,18 +10953,18 @@
         }
       }
     },
-    "The file changed while it was being settled. Nothing was changed; look at it again.": {
+    "The file is too large to compare here. Choose the version to keep.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Soubor se změnil během vyřešení. Nic se nezměnilo; podívejte se na něj znovu."
+            "value": "Soubor je na porovnání tady příliš velký. Vyberte verzi, kterou chcete ponechat."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file changed while it was being settled. Nothing was changed; look at it again."
+            "value": "The file is too large to compare here. Choose the version to keep."
           }
         }
       }
@@ -11973,6 +12053,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note changed while it was processed. Both files were kept; “%@” holds the earlier text."
+          }
+        }
+      }
+    },
+    "The note changed while the conflict was being settled. The conflict is still open and shows what the note is now; the version that was replaced is in the history.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se změnila, zatímco se konflikt řešil. Konflikt zůstává otevřený a ukazuje, jaká poznámka je teď; nahrazená verze je v historii."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note changed while the conflict was being settled. The conflict is still open and shows what the note is now; the version that was replaced is in the history."
           }
         }
       }
@@ -13445,6 +13541,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Translate Selection"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkusit znovu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
           }
         }
       }

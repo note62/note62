@@ -4,6 +4,22 @@ import Testing
 
 @testable import SharedUI
 
+/// The history of the tests; a test can make something happen while the engine saves a file there (a user editing
+/// at the wrong moment).
+final class HookedHistory: SyncHistory, @unchecked Sendable {
+    let inner = InMemorySyncHistory()
+    private let lock = NSLock()
+    private var hook: (@Sendable (String) async -> Void)?
+
+    func onPreserve(_ hook: @escaping @Sendable (String) async -> Void) { lock.withLock { self.hook = hook } }
+
+    func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws {
+        try await inner.preserve(path: path, data: data, reason: reason)
+        let hook = lock.withLock { self.hook }
+        await hook?(path)
+    }
+}
+
 /// A phone and a Mac over a server in memory; the phone is the device under test and found the conflict on
 /// `Notes/a.md` (base "a b c", Mac "a MAC c", phone "a PHONE c").
 @MainActor
@@ -11,7 +27,7 @@ private struct ConflictRig {
     let server = InMemoryRemoteServer()
     let clock = SyncKit.TestClock()
     let local: InMemoryLocalStore
-    let history = InMemorySyncHistory()
+    let history = HookedHistory()
     let engine: SyncEngine
     let mac: SyncEngine
     let macLocal: InMemoryLocalStore
@@ -102,7 +118,7 @@ private struct ConflictRig {
         #expect(model.problem == nil)
         #expect(await rig.local.text("Notes/a.md") == "a\nMAC\nc\n")
         #expect(await rig.local.text(copy) == nil)
-        let saved = await rig.history.records.filter { $0.reason == .beforeConflictResolution }.map(\.data)
+        let saved = await rig.history.inner.records.filter { $0.reason == .beforeConflictResolution }.map(\.data)
         #expect(saved.contains(Data("a\nPHONE\nc\n".utf8)))
         #expect(model.resolved.first?.resolution == .keepRemote)
     }
@@ -164,7 +180,7 @@ private struct ConflictRig {
         await model.resolve(.keepRemote)
         #expect(saved == ["Notes/a.md"])
         // The typed text was not lost: it is in the history, and the remote version replaced the file.
-        let kept = await rig.history.records.filter { $0.reason == .beforeConflictResolution }.map(\.data)
+        let kept = await rig.history.inner.records.filter { $0.reason == .beforeConflictResolution }.map(\.data)
         #expect(model.problem == nil)
         #expect(kept.contains(Data("a\nTYPED\nc\n".utf8)))
         #expect(await rig.local.text("Notes/a.md") == "a\nMAC\nc\n")
@@ -290,16 +306,114 @@ private struct ConflictRig {
         #expect(model.preview?.mineChangedSinceConflict == true)
     }
 
-    @Test func aBinaryFileShowsOnlyItsSize() async throws {
+    @Test func aBinaryFileShowsOnlyItsSizeAndIsNeverRead() async throws {
         let bytes = Data([0xFF, 0xFE, 0x00, 0x81])
         let rig = try await ConflictRig(
             path: "Images/p.png", base: Data([1]), mine: bytes, theirs: Data([0xFF, 0xFE, 0x00]))
+        let copy = try await rig.copyPath()
+        let when = Date(timeIntervalSince1970: 1_000)
+        let infos = ["Images/p.png": ConflictFileInfo(size: 4, modified: when), copy: ConflictFileInfo(size: 3)]
+        let model = rig.model(environment: ConflictEnvironment(fileInfo: { infos[$0] }))
+        await model.reload()
+        let preview = try #require(model.preview)
+        #expect(preview.mine == .binary(byteCount: 4) && preview.remote == .binary(byteCount: 3))
+        #expect(preview.isSizeOnly && preview.rows.isEmpty && preview.base == nil)
+        #expect(preview.mineModified == when)
+        #expect(preview.remoteReceived == model.selectedRow?.createdAt)
+    }
+
+    // MARK: Large files
+
+    @Test func aTextOverTheLimitShowsOnlyItsSize() async throws {
+        let rig = try await ConflictRig()
+        let copy = try await rig.copyPath()
+        let big = Int64(ConflictsModel.maxTextBytes + 1)
+        let infos = ["Notes/a.md": ConflictFileInfo(size: big), copy: ConflictFileInfo(size: 12)]
+        let model = rig.model(environment: ConflictEnvironment(fileInfo: { infos[$0] }))
+        await model.reload()
+        let preview = try #require(model.preview)
+        #expect(preview.mine == .tooLarge(byteCount: Int(big)) && preview.remote == .tooLarge(byteCount: 12))
+        #expect(preview.isSizeOnly && preview.rows.isEmpty)
+        // The choice is still there.
+        await model.resolve(.keepMine)
+        #expect(model.problem == nil && model.open.isEmpty)
+    }
+
+    @Test func aTextWithTooManyLinesIsNotCompared() async throws {
+        let lines = (0...ConflictsModel.maxTextLines).map { "line \($0)" }.joined(separator: "\n") + "\n"
+        let rig = try await ConflictRig(base: Data("x\n".utf8), mine: Data(lines.utf8), theirs: Data("y\n".utf8))
         let model = rig.model()
         await model.reload()
-        #expect(model.preview?.mine == .binary(byteCount: 4))
-        #expect(model.preview?.remote == .binary(byteCount: 3))
-        #expect(model.preview?.remoteReceived == model.selectedRow?.createdAt)
-        #expect(model.preview?.rows.isEmpty == true)
+        let preview = try #require(model.preview)
+        #expect(preview.mine == .tooLarge(byteCount: lines.utf8.count) && preview.remote == .tooLarge(byteCount: 2))
+        #expect(preview.rows.isEmpty && preview.base == nil)
+    }
+
+    // MARK: Lock
+
+    @Test func lockingTheVaultDropsWhatWasDecryptedForTheWindow() async throws {
+        let rig = try await lockedRig()
+        let keys = KeyBox(Self.decrypt)
+        let model = rig.model(environment: ConflictEnvironment(decrypt: { keys.value }))
+        await model.reload()
+        #expect(model.preview?.mine == .text("my secret"))
+        keys.value = nil  // ⌘L or the automatic locking
+        await model.vaultLockDidChange()
+        let preview = try #require(model.preview)
+        #expect(preview.mine == .locked && preview.remote == .locked && preview.rows.isEmpty && preview.base == nil)
+        keys.value = Self.decrypt  // unlocked again
+        await model.vaultLockDidChange()
+        #expect(model.preview?.mine == .text("my secret"))
+    }
+
+    @Test func aClosedWindowKeepsNoPreview() async throws {
+        let rig = try await lockedRig()
+        let model = rig.model(environment: ConflictEnvironment(decrypt: { Self.decrypt }))
+        await model.reload()
+        #expect(model.preview != nil)
+        model.discardPreview()
+        #expect(model.preview == nil)
+    }
+
+    // MARK: When an action fails halfway
+
+    @Test func aFailureAfterTheFileWasReplacedShowsWhatIsTrueNow() async throws {
+        let rig = try await ConflictRig()
+        let copy = try await rig.copyPath()
+        let model = rig.model()
+        await model.reload()
+        // The copy is edited while the engine saves it to the history: it must not be trashed unseen.
+        rig.history.onPreserve { [local = rig.local] path in
+            if path == copy { await local.put(copy, "edited by hand\n") }
+        }
+        await model.resolve(.keepRemote)
+        #expect(model.problem == .changedMeanwhile(copy))
+        // The remote version already replaced the file; the conflict is still open and the preview says so.
+        #expect(model.open.count == 1)
+        #expect(await rig.local.text("Notes/a.md") == "a\nMAC\nc\n")
+        #expect(model.preview?.mine == .text("a\nMAC\nc\n"))
+        #expect(model.preview?.mineChangedSinceConflict == true)
+        #expect(await rig.history.inner.records.contains { $0.data == Data("a\nPHONE\nc\n".utf8) })
+    }
+
+    @Test func anUndoOfAnOpenNoteSavesTheEditorFirst() async throws {
+        let rig = try await ConflictRig()
+        let saved = Tally()
+        let model = rig.model(
+            environment: ConflictEnvironment(
+                noteState: { $0 == "Notes/a.md" ? .dirty : .closed },
+                saveNote: { _ in
+                    saved.add(); return true
+                }))
+        await model.reload()
+        let id = try #require(model.open.first?.id)
+        await model.resolve(.keepBoth)
+        await model.undo(id)
+        #expect(saved.taken == 0)  // keepBoth changed no file, so nothing to save
+        await model.resolve(.keepRemote)
+        #expect(saved.taken == 1)
+        await model.undo(id)
+        #expect(saved.taken == 2 && model.problem == nil)
     }
 }
 
@@ -319,4 +433,24 @@ private struct ConflictRig {
     @Test func anEmptySideIsAllAdded() {
         #expect(ConflictDiff.rows(mine: "", remote: "a\nb").map(\.kind) == [.onlyRemote, .onlyRemote])
     }
+}
+
+/// The keys of the vault as the test changes them.
+private final class KeyBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var keys: (@Sendable (Data) throws -> Data)?
+
+    init(_ keys: (@Sendable (Data) throws -> Data)?) { self.keys = keys }
+
+    var value: (@Sendable (Data) throws -> Data)? {
+        get { lock.withLock { keys } }
+        set { lock.withLock { keys = newValue } }
+    }
+}
+
+private final class Tally: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    var taken: Int { lock.withLock { value } }
+    func add() { lock.withLock { value += 1 } }
 }
