@@ -34,7 +34,7 @@ struct WindowStatusBar: View {
             Spacer(minLength: 0)
             if let note {
                 Text(verbatim: "Markdown")
-                if session.index != nil {
+                if showsBacklinks(of: note) {
                     StatusItemButton(
                         help: "Show the backlinks of the note", action: { showCard(.backlinks) },
                         label: {
@@ -74,10 +74,17 @@ struct WindowStatusBar: View {
                 backlinks = 0
                 return
             }
-            backlinks = await session.backlinkCount(for: path)
+            let count = await session.backlinkCount(for: path)
+            guard !Task.isCancelled else { return }
+            backlinks = count
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Status Bar"))
+    }
+
+    /// Not for a locked note (the index leaves it out) and not before the index is ready for the first time.
+    private func showsBacklinks(of note: OpenNote) -> Bool {
+        session.indexState == .ready && session.index != nil && session.root.item(at: note.path)?.isLocked != true
     }
 
     private struct BacklinkKey: Hashable {
