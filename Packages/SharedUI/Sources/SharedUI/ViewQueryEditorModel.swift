@@ -16,6 +16,7 @@ public final class ViewQueryEditorModel {
     public private(set) var form: ViewQueryForm
     /// Why the last change of the visual editor was refused (the text and the view stayed as they were).
     public private(set) var rejection: ViewDefinitionError?
+    @ObservationIgnored private var pending: Task<Void, Never>?
 
     public init(panel: ViewPanelModel) {
         self.panel = panel
@@ -43,18 +44,24 @@ public final class ViewQueryEditorModel {
     }
 
     /// The text field was edited. A valid text becomes the definition of the view; an invalid one only shows its
-    /// error.
-    public func setText(_ newText: String) async {
+    /// error. The text and what the editors can do with it change at once (the field is bound to them while the user
+    /// types); the view is evaluated afterwards, see ``settle()``.
+    public func setText(_ newText: String) {
         guard newText != text else { return }
         text = newText
         rejection = nil
         form = ViewQueryForm.analyze(newText)
         switch form {
         case .visual(let definition), .textOnly(let definition, _):
-            await apply(definition)
+            pending = Task { await apply(definition) }
         case .invalid:
             break
         }
+    }
+
+    /// Waits until the view follows the last text.
+    public func settle() async {
+        await pending?.value
     }
 
     /// A change of the visual editor. It is written to the text only when the definition it makes is valid;

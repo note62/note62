@@ -11,7 +11,9 @@ private func editor(_ text: String) async throws -> (ViewQueryEditorModel, TempF
     try folder.write("P/Zahrada.md", "---\nstatus: active\nprice: 10\n---\n# Zahrada\n")
     try folder.write("P/Kolo.md", "---\nstatus: idea\nprice: 5\n---\n# Kolo\n")
     let session = try await makeIndexedSession(folder)
-    guard case .success(let definition) = ViewDefinition.parse(block: text) else { throw CocoaError(.fileReadCorruptFile) }
+    guard case .success(let definition) = ViewDefinition.parse(block: text) else {
+        throw CocoaError(.fileReadCorruptFile)
+    }
     let panel = ViewPanelModel(vault: session.vault, index: session.index, definition: definition, now: session.now)
     await panel.reload()
     return (ViewQueryEditorModel(panel: panel), folder)
@@ -38,7 +40,8 @@ private func titles(_ panel: ViewPanelModel) -> [String] {
 
     @Test func aChangeOfTheTextShowsInTheVisualEditorAndInTheView() async throws {
         let (model, _) = try await editor("type: table\nsource: folder:P\ncolumns: [title, status]\nsort: title")
-        await model.setText("type: table\nsource: folder:P\nfilter: status = idea\ncolumns: [title]")
+        model.setText("type: table\nsource: folder:P\nfilter: status = idea\ncolumns: [title]")
+        await model.settle()
         #expect(model.editableDefinition?.filters == [ViewFilter(field: "status", condition: .equals("idea"))])
         #expect(model.panel.definition == model.editableDefinition)
         #expect(titles(model.panel) == ["Kolo"])
@@ -47,7 +50,8 @@ private func titles(_ panel: ViewPanelModel) -> [String] {
     @Test func anInvalidTextKeepsTheViewAndTurnsTheVisualEditorOff() async throws {
         let (model, _) = try await editor("type: table\nsource: folder:P\ncolumns: [title]")
         let before = model.panel.definition
-        await model.setText("type: table\nsource: folder:P\nfilter: status =")
+        model.setText("type: table\nsource: folder:P\nfilter: status =")
+        await model.settle()
         #expect(model.textError != nil)
         #expect(model.editableDefinition == nil)
         #expect(model.panel.definition == before)
@@ -55,7 +59,8 @@ private func titles(_ panel: ViewPanelModel) -> [String] {
         await model.edit { $0.limit = 1 }
         #expect(model.text == "type: table\nsource: folder:P\nfilter: status =")
         // A text that is valid again turns it back on.
-        await model.setText("type: table\nsource: folder:P\nlimit: 1")
+        model.setText("type: table\nsource: folder:P\nlimit: 1")
+        await model.settle()
         #expect(model.textError == nil)
         #expect(model.editableDefinition?.limit == 1)
     }
@@ -63,7 +68,8 @@ private func titles(_ panel: ViewPanelModel) -> [String] {
     @Test func aDefinitionTheEditorCannotHoldStaysTextOnlyAndIsNotRewritten() async throws {
         let text = "# note to self\ntype: table\nsource: folder:P\ncolumns: [title, price:number]\ntotals: price sum"
         let (model, _) = try await editor("type: table")
-        await model.setText(text)
+        model.setText(text)
+        await model.settle()
         #expect(model.editableDefinition == nil)
         #expect(model.textOnlyReasons == [.comment, .columnTypes, .totals])
         // The view follows the text, the editor does not touch it.
