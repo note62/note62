@@ -95,6 +95,7 @@ struct MainWindowView: View {
         .navigationTitle(session.vault.name)
         .withoutWindowToolbarChrome()
         .onAppear {
+            TextSizeControl.startMonitoring()
             host.showEditor = { viewMode = .editor }
             connectLinks()
         }

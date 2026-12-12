@@ -149,13 +149,13 @@ struct Note62Commands: Commands {
             .disabled(viewMode == nil)
         }
         CommandGroup(after: .toolbar) {
-            Button("Increase Text Size") { fontSize = TextSize.clamped(fontSize + 1) }
+            Button("Increase Text Size") { TextSizeControl.apply(.increase) }
                 .keyboardShortcut("+")
                 .disabled(TextSize.clamped(fontSize) >= TextSize.range.upperBound)
-            Button("Decrease Text Size") { fontSize = TextSize.clamped(fontSize - 1) }
+            Button("Decrease Text Size") { TextSizeControl.apply(.decrease) }
                 .keyboardShortcut("-")
                 .disabled(TextSize.clamped(fontSize) <= TextSize.range.lowerBound)
-            Button("Default Text Size") { fontSize = TextSize.default }
+            Button("Default Text Size") { TextSizeControl.apply(.reset) }
                 .keyboardShortcut("0")
                 .disabled(TextSize.clamped(fontSize) == TextSize.default)
         }
