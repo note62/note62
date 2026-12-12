@@ -365,14 +365,17 @@ public final class PreviewController {
         // follows; a newer render of the same note (the environment changed) only refines this one
         if update.notePath == documentNote { reveal() }
         sentEnvironmentVersion = version
-        // A line queued while this render was on its way is newer than the one to restore: it wins.
-        let restore = restoreLine
-        restoreLine = nil
-        if let line = pendingScrollLine {
-            pendingScrollLine = nil
-            moveToLine(line)
-        } else if let line = restore {
-            moveToLine(line)
+        // Only the render of the document that is shown now uses what was queued while it was on its way: a line
+        // queued for the next note stays for the render of that note. It is newer than the line to restore.
+        if update.notePath == documentNote {
+            let restore = restoreLine
+            restoreLine = nil
+            if let line = pendingScrollLine {
+                pendingScrollLine = nil
+                moveToLine(line)
+            } else if let line = restore {
+                moveToLine(line)
+            }
         }
         func number(_ key: String) -> Double { (result[key] as? NSNumber)?.doubleValue ?? 0 }
         return PreviewRenderReport(
