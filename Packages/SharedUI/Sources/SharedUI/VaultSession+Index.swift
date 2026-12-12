@@ -462,7 +462,8 @@ final class EnrichmentJob {
     @ObservationIgnored var isRunning = false
     @ObservationIgnored var enricher: IndexEnricher?
     @ObservationIgnored var settle: Task<Void, Never>?
-    /// The last read of the aliases and tags after a change of the index (`indexDidChange()`); kept here because
-    /// `VaultSession.swift` is at its length limit.
+    /// Further state of reads from the index that `VaultSession.swift` has no room for: the last read of the aliases
+    /// and tags after a change of the index (`indexDidChange()`), and the number of the last task-count refresh.
     @ObservationIgnored var linkAliases: Task<Void, Never>?
+    @ObservationIgnored var taskCountsGeneration = 0
 }
