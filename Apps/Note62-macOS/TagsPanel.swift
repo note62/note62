@@ -21,7 +21,7 @@ struct TagsPanel: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
-                        if session.openNote != nil {
+                        if session.openNote != nil, !session.showsNonNote {
                             PanelSectionTitle(title: "In This Note", count: noteTags.count)
                             if noteTags.isEmpty {
                                 Text("This note has no tags.").chromeFont(12).foregroundStyle(chrome.muted)
@@ -38,8 +38,8 @@ struct TagsPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: session.indexRevision) { vaultTags = await session.vaultTags() }
-        .task(id: session.openNote?.text) {
-            guard let text = session.openNote?.text else {
+        .task(id: session.showsNonNote ? nil : session.openNote?.text) {
+            guard !session.showsNonNote, let text = session.openNote?.text else {
                 noteTags = []
                 return
             }

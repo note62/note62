@@ -15,12 +15,12 @@ struct PropertiesPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             PanelHeader(title: "Properties") {
-                if session.openNote != nil, !isInvalid { addMenu }
+                if session.openNote != nil, !session.showsNonNote, !isInvalid { addMenu }
             }
-            if let note = session.openNote {
+            if let note = session.openNote, !session.showsNonNote {
                 content(note)
             } else {
-                PanelEmpty(symbol: "doc.text", title: "No note selected", text: "Pick a note in the sidebar.")
+                PanelNoNote(session: session)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

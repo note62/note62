@@ -50,7 +50,7 @@ Oproti původnímu pořadí (0 prototypy → 1 Mac → 2 sync → 3 iOS → 4 p�
 | P2 | Náhled | markdown-it + pluginy + mermaid + KaTeX + @plantuml/core ve WKWebView přes `note62://` | všechny prvky z `Fixtures` se vykreslí, aktualizace do 100 ms, PlantUML funguje nebo je rozhodnutá záloha |
 | P3 | WebDAV | Jak se chovají běžné servery (Nextcloud, Apache, nginx, `rclone`): ETag souborů i složek, `If-Match`, `Depth`, `MOVE` | tabulka chování serverů, rozhodnutí o minimálních požadavcích na server |
 | P4 | Sandbox a CLI agent | spustí Mac App Store sandbox `claude-code-acp` přes `Process`? | ano / ne → rozhodnutí, co umí App Store verze |
-| P5 | Swift na Linuxu | GRDB + Hummingbird na Raspberry Pi, paměť a rychlost indexace | build a běh na Pi, index 5 000 poznámek pod 100 MB RAM |
+| P5 | Swift na Linuxu | GRDB + Hummingbird na Linuxu (kontejner), paměť a rychlost indexace | build a běh v kontejneru, měření paměti a doby indexace 5 000 poznámek |
 
 Pořadí: P1 a P2 první (jádro uživatelského zážitku), P3 a P5 paralelně, P4 kdykoli. Při neúspěchu P1 nebo P2 se návrh upraví, než začne fáze 2.
 
@@ -139,7 +139,7 @@ Po fázi 5 se Note62 stane jedinou aplikací na poznámky během vývoje (na Mac
 2. iCal export úkolů (nejjednodušší, hned užitečné).
 3. MCP server: nástroje pro čtení, potom pro zápis s auditním logem.
 4. WebDAV sync server s rozšířeními Note62 (změny od tokenu, WebSocket s oznámením), viz [13](13-headless.md). Do té doby aplikace používají libovolný WebDAV server.
-5. Návod na nasazení (Docker, Raspberry Pi, reverse proxy s TLS), monitoring.
+5. Návod na nasazení (kontejner, systemd, reverse proxy s TLS), monitoring.
 
 Výjimka z pořadí: **iCal a MCP jen pro čtení jdou udělat hned po fázi 3** nad vaultem ve složce (varianta C), pokud budou chybět dřív.
 

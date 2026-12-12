@@ -47,6 +47,15 @@ public struct BacklinksResult: Sendable, Equatable {
 }
 
 extension VaultSession {
+    /// How many other notes link to the note at `path` (the number the status bar shows): one query of the index,
+    /// no reading of notes. Zero until the index is ready and for a locked note.
+    public func backlinkCount(for path: String) async -> Int {
+        guard let index, !isLockedPath(path), let note = try? await index.note(atPath: path) else { return 0 }
+        let found = (try? await index.backlinks(to: note.id)) ?? []
+        let own = VaultPath.normalized(path)
+        return Set(found.map { VaultPath.normalized($0.source.path) }).subtracting([own]).count
+    }
+
     /// The backlinks and the unlinked mentions of the note at `path`. Empty until the index is ready.
     public func backlinks(for path: String) async -> BacklinksResult {
         guard let index, !isLockedPath(path), let note = try? await index.note(atPath: path) else {
