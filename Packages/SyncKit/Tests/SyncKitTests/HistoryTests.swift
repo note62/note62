@@ -43,7 +43,8 @@ import VaultKit
         try await history.preserve(path: "b.md", data: Data("same".utf8), reason: .replacedByRemote)
         #expect(try await history.versions(of: "a.md").count == 1)
         #expect(try await history.versions(of: "b.md").count == 1)
-        #expect(try await storage.blobHashes().count == 1)  // deduplicated by hash
+        let blobs = try await storage.blobHashes()
+        #expect(blobs.count == 1)  // deduplicated by hash
     }
 
     @Test func saveSnapshotsAreLimitedToOnePerTenMinutes() async throws {
@@ -122,7 +123,8 @@ import VaultKit
         try await history.preserve(path: "old.md", data: Data("fresh".utf8), reason: .saved)
         _ = try await history.prune()
         #expect(try await history.versions(of: "old.md").count == 1)  // the old one went
-        #expect(try await storage.blobHashes().count == 2)  // "shared" stays for new.md, "fresh" for old.md
+        let blobs = try await storage.blobHashes()
+        #expect(blobs.count == 2)  // "shared" stays for new.md, "fresh" for old.md
         let shared = try #require(try await history.versions(of: "new.md").first)
         #expect(try await history.data(for: shared) == Data("shared".utf8))
     }
