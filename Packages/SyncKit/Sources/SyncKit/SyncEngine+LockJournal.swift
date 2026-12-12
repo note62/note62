@@ -48,6 +48,7 @@ extension SyncEngine {
         records.sort { ($0.time, $0.id) < ($1.time, $1.id) }
         let known = Set(records.map(\.id))
         let cancelled = Self.cancelledItems(in: records)
+        let unlocks = Self.latestUnlocks(in: records, cancelled: cancelled)
 
         let ackPath = LockJournalAcks.path(device: lock.deviceID)
         var seen = Set<String>()
@@ -70,6 +71,9 @@ extension SyncEngine {
             if record.direction == .lock {
                 for item in record.items where item.mode == .inPlace {
                     guard !cancelled.contains(Self.cancelKey(record.id, item.from)) else { continue }
+                    // A later unlock of the same note that has finished makes this lock history: it must not hold
+                    // the (ordinary, readable again) note.
+                    if isSuperseded(item, by: unlocks[VaultPath.normalized(item.to)], after: record) { continue }
                     if try await applyLock(item, recent: recent, support: lock) == false { complete = false }
                 }
             }
@@ -86,6 +90,35 @@ extension SyncEngine {
             for item in cancel.items { result.insert(cancelKey(cancel.cancels, item.from)) }
         }
         return result
+    }
+
+    /// The newest in-place unlock per encrypted path (`X.n62lock`), not withdrawn: `(time, id)` of its record.
+    private static func latestUnlocks(
+        in records: [LockJournalRecord], cancelled: Set<String>
+    ) -> [String: (time: Date, id: String)] {
+        var result: [String: (time: Date, id: String)] = [:]
+        for record in records where record.kind == .transition && record.direction == .unlock {
+            for item in record.items where item.mode == .inPlace {
+                guard !cancelled.contains(cancelKey(record.id, item.from)) else { continue }
+                let key = VaultPath.normalized(item.from)
+                if let known = result[key], (known.time, known.id) >= (record.time, record.id) { continue }
+                result[key] = (record.time, record.id)
+            }
+        }
+        return result
+    }
+
+    /// A lock followed by a finished unlock of the same note (the readable file is on the server, the encrypted
+    /// twin is gone): nothing is left to apply, and nothing to hold.
+    private func isSuperseded(
+        _ item: LockJournalRecord.Item, by unlock: (time: Date, id: String)?, after record: LockJournalRecord
+    ) -> Bool {
+        guard let unlock, (unlock.time, unlock.id) > (record.time, record.id) else { return false }
+        let from = VaultPath.normalized(item.from)
+        guard case .present = initialRemote(from), case .absent = initialRemote(VaultPath.normalized(item.to)) else {
+            return false
+        }
+        return true
     }
 
     private static func cancelKey(_ record: String?, _ path: String) -> String { "\(record ?? "")\u{0}\(path)" }
@@ -132,7 +165,13 @@ extension SyncEngine {
         // Only what the app writes (`X` to `X.n62lock`); anything else is not a lock of this file.
         guard to == from + "." + LockedFile.pathExtension, inScope(from) else { return true }
         guard !skippedPaths.contains(from) else { return wait(for: from, recent) }
-        guard case .present(let hash) = try await localState(from, fresh: true).state else { return true }
+        guard case .present(let hash) = try await localState(from, fresh: true).state else {
+            // Not here yet (a first sync, or deleted here) while the other device is still in the middle of the
+            // transition: the ordinary loop would download the readable file, and its later deletion would put
+            // the plain content into the history and the trash. It waits for the removal on the server instead.
+            if case .present = initialRemote(from) { return wait(for: from, recent) }
+            return true
+        }
         // The other device is in the middle of the transition (the readable file is still on the server): wait. The
         // file is held, not just left unacknowledged: otherwise the ordinary comparison would upload an edit made
         // here readable and move the base, and the next run would take the edit for unchanged and erase it.

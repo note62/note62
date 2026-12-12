@@ -196,4 +196,27 @@ extension ProtectedAttachmentsTests {
         #expect(PreviewHost.attachmentPath("attachments/missing.pdf", in: tree) == nil)
         #expect(PreviewHost.attachmentPath("N.md", in: tree) == nil)
     }
+
+    // MARK: - Redirecting links does not overwrite a concurrent change
+
+    @Test func redirectingLinksKeepsAChangeMadeAfterTheNoteWasRead() throws {
+        let folder = try TempFolder()
+        try folder.write("Ref.md", "![](attachments/pic.png)\n")
+        try folder.writeBytes("attachments/pic.png", imageBytes("a"))
+        let vault = try Vault.open(at: folder.url)
+        guard case .success(let tree) = VaultSession.scanAll(vault) else { throw CancellationError() }
+
+        // The note is edited (here: by another process) between reading and writing.
+        let kept = AttachmentProtection.redirectLinks(
+            vault: vault, tree: tree, note: "Ref.md", renames: ["attachments/pic.png": "pic-2.png"],
+            beforeWrite: { try? folder.write("Ref.md", "![](attachments/pic.png)\n\nnew paragraph\n") })
+        #expect(!kept)
+        #expect(try folder.readText("Ref.md") == "![](attachments/pic.png)\n\nnew paragraph\n")
+
+        // Unchanged since it was read: the link is redirected.
+        let done = AttachmentProtection.redirectLinks(
+            vault: vault, tree: tree, note: "Ref.md", renames: ["attachments/pic.png": "pic-2.png"])
+        #expect(done)
+        #expect(try folder.readText("Ref.md").contains("attachments/pic-2.png"))
+    }
 }

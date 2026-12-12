@@ -140,7 +140,10 @@ public actor SyncEngine {
             try await processGuarded(path)
         }
 
-        if report.failed.isEmpty && report.deferred.isEmpty && !remoteScopeNarrowed && !journalFetchFailed {
+        // A completed remote lock that is deferred (no key yet, no encrypted backup) keeps the token: an incremental
+        // listing would not name the removed readable file again, and the transition would never finish.
+        let finished = report.failed.isEmpty && report.deferred.isEmpty && report.lockDeferred.isEmpty
+        if finished && !remoteScopeNarrowed && !journalFetchFailed {
             state.remoteToken = listing.token
             state.remoteTokenScope = listing.token == nil ? nil : tokenScope
         }

@@ -370,9 +370,10 @@ enum AttachmentProtection {
 
     /// Writes the links of the plain note `note` that point to the attachments in `renames` (path to new plain name,
     /// same folder) with the new name. Only the file name inside the link changes; a `#page=3` and everything else stay.
-    /// Returns `false` when the note could not be read or written (it is left as it was).
+    /// Returns `false` when the note could not be read or written, or when it changed after it was read (it is left
+    /// as it was: a concurrent edit is never overwritten). `beforeWrite` runs between reading and writing (tests).
     static func redirectLinks(
-        vault: Vault, tree: TreeItem, note: String, renames: [String: String]
+        vault: Vault, tree: TreeItem, note: String, renames: [String: String], beforeWrite: (() -> Void)? = nil
     ) -> Bool {
         guard !renames.isEmpty, let url = try? vault.url(for: note), let data = try? Data(contentsOf: url),
             let text = NoteText.decode(data)
@@ -395,7 +396,11 @@ enum AttachmentProtection {
             result.replaceCharacters(in: edit.range, with: edit.replacement)
         }
         let hadBOM = data.starts(with: [0xEF, 0xBB, 0xBF])
-        do { try vault.replaceNote((hadBOM ? "\u{FEFF}" : "") + (result as String), at: note) } catch { return false }
+        beforeWrite?()
+        // Only while the note is still the text the links were found in.
+        do {
+            try vault.replaceNote((hadBOM ? "\u{FEFF}" : "") + (result as String), at: note, ifUnchangedFrom: text)
+        } catch { return false }
         return true
     }
 

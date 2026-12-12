@@ -19,8 +19,8 @@ extension LockJournalSyncTests {
         try await mac.sync()
         let before = await mac.storage.state?.remoteToken
         #expect(before != nil)
-        // A record of another device appears; it cannot be downloaded.
-        let entry = try record("a.md", "a.md.n62lock", by: "phone")
+        // A record of another device (of a note that is not here) appears; it cannot be downloaded.
+        let entry = try record("x.md", "x.md.n62lock", by: "phone")
         await server.put(entry.path, entry.data)
         await server.put("b.md", "other\n")
 
@@ -37,6 +37,85 @@ extension LockJournalSyncTests {
         #expect(record != nil)
         let moved = await mac.storage.state?.remoteToken
         #expect(moved != before)
+    }
+
+    @Test func aLockFollowedByAFinishedUnlockDoesNotHoldTheNote() async throws {
+        let mac = device("Mac")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        // Both records reach the Mac at once: the note was locked and unlocked again, the readable file is back.
+        let locking = try LockJournalRecord.transition(
+            .lock, items: [.init(from: "Secret.md", to: "Secret.md.n62lock", mode: .inPlace)], device: "phone",
+            time: Date(timeIntervalSince1970: 1_800_000_000))
+        let unlocking = try LockJournalRecord.transition(
+            .unlock, items: [.init(from: "Secret.md.n62lock", to: "Secret.md", mode: .inPlace)], device: "phone",
+            time: Date(timeIntervalSince1970: 1_800_000_100))
+        await server.put(locking.relativePath, try encoded(locking))
+        await server.put(unlocking.relativePath, try encoded(unlocking))
+        await server.put("Secret.md", "two\n")
+
+        let report = try await mac.sync()
+        #expect(report.lockDeferred.isEmpty)
+        #expect(report.lockErased.isEmpty)
+        #expect(await mac.local.text("Secret.md") == "two\n")
+        let ack = try #require(await mac.local.data(LockJournalAcks.path(device: "mac")))
+        #expect(LockJournalAcks.processed(in: ack, device: "mac").contains(locking.id))
+    }
+
+    @Test func aLockThatIsStillRunningWhileTheNoteIsNotHereYetIsNotDownloadedReadable() async throws {
+        let mac = device("Mac")  // first sync: Secret.md is not here
+        let entry = try record("Secret.md", "Secret.md.n62lock", by: "phone")
+        let id = try #require(LockJournalRecord.decode(entry.data, at: entry.path)).id
+        await server.put(entry.path, entry.data)
+        await server.put("Secret.md", "readable\n")
+        await server.put("Secret.md.n62lock", cipher)
+
+        let report = try await mac.sync()
+        #expect(await mac.local.data("Secret.md") == nil)
+        #expect(report.lockDeferred == ["Secret.md"])
+        let first = try #require(await mac.local.data(LockJournalAcks.path(device: "mac")))
+        #expect(!LockJournalAcks.processed(in: first, device: "mac").contains(id))
+
+        // The other device removes the readable file: nothing readable was ever here, in the trash or the history.
+        await server.remove("Secret.md")
+        try await mac.sync()
+        #expect(await mac.local.data("Secret.md") == nil)
+        #expect(await mac.local.data("Secret.md.n62lock") == cipher)
+        #expect(await mac.local.trashed.isEmpty)
+        #expect(await mac.history.records.filter { $0.path == "Secret.md" }.isEmpty)
+        let ack = try #require(await mac.local.data(LockJournalAcks.path(device: "mac")))
+        #expect(LockJournalAcks.processed(in: ack, device: "mac").contains(id))
+    }
+
+    @Test func theChangeTokenStaysWhileACompletedLockIsDeferred() async throws {
+        let hooks = AdapterHooks()
+        let missing = RefusalSwitch()  // `refuses` stands for "the key is not here yet"
+        let kid = throwAway.kid
+        let support = SyncLockSupport(
+            deviceID: "mac", encrypt: { Data("ENC:".utf8) + Data($0.reversed()) },
+            hasKey: { !missing.refuses && $0 == kid })
+        let adapter = InMemorySyncAdapter(
+            server: server, capabilities: [.conditionalWrite, .changeToken], hooks: hooks)
+        let mac = TestDevice("Mac", clock: clock, adapter: adapter, hooks: hooks, lock: support)
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await mac.sync()
+        let before = await mac.storage.state?.remoteToken
+        #expect(before != nil)
+        // The other device finished the lock: the readable file is gone from the server.
+        let entry = try record("Secret.md", "Secret.md.n62lock", by: "phone")
+        await server.put(entry.path, entry.data)
+        await server.put("Secret.md.n62lock", cipher)
+        await server.remove("Secret.md")
+
+        let held = try await mac.sync()
+        #expect(held.lockDeferred == ["Secret.md"])
+        #expect(await mac.storage.state?.remoteToken == before, "the deletion would not be listed again")
+
+        missing.refuses = false
+        let done = try await mac.sync()
+        #expect(done.lockErased == ["Secret.md"])
+        #expect(await mac.local.data("Secret.md") == nil)
     }
 
     /// A conflict of a locked note: the Mac edited `Secret.md`, the phone locked it.
