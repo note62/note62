@@ -182,6 +182,18 @@ private struct FixedAnswerModel: OnDeviceModel {
         #expect(await listed(setup).first?.date == saved)
     }
 
+    /// Quitting the app does not close the window first: what was not written yet is written by `shutdown`.
+    @Test func shuttingTheWindowDownWritesWhatWasNotWrittenYet() async throws {
+        let setup = try await setup([[.text("Answer.")]])
+        defer { finish(setup) }
+        setup.panel.draft = "Question"
+        setup.panel.send()
+        #expect(await eventually { !setup.panel.isRunning })
+        setup.panel.shutdown()
+        #expect(files(setup).count == 1)
+        #expect(!filesContaining("Question", below: setup.history).isEmpty)
+    }
+
     @Test func aConversationCanBeDeletedOneByOneAndAllAtOnce() async throws {
         let setup = try await setup([[.text("A.")], [.text("B.")], [.text("C.")]])
         defer { finish(setup) }

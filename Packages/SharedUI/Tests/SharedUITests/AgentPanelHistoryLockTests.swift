@@ -72,6 +72,55 @@ extension AgentPanelHistoryTests {
         #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
     }
 
+    /// A conversation that is open when its note is protected goes on without anything the agent held of it: no live
+    /// session, no history for the next message, nothing handed over when the person switches the agent.
+    @Test func sealingTheOpenConversationEndsWhatTheAgentHolds() async throws {
+        let setup = try await setup([[.text("It says \(secret).")], [.text("More.")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        #expect(setup.panel.built != nil)
+
+        try await setup.session.lockNote("Secret.md")
+
+        #expect(setup.panel.built == nil)
+        #expect(setup.panel.entries.last?.kind == .notice(.freshAgentContext))
+        setup.note.path = nil
+        #expect(await ask(setup, "And more"))
+        let request = try #require(setup.provider.requests.last)
+        #expect(request.messages.count == 1)
+        #expect(!request.messages.map(\.text).joined().contains(secret))
+        setup.panel.selectBackend(.onDevice)
+        #expect(!setup.panel.handoff.contains { $0.text.contains(secret) || $0.text.contains("Tell me about") })
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+    }
+
+    /// The same when the note was attached to the message and was protected before the agent answered anything.
+    @Test func aNoteProtectedBeforeTheFirstAnswerNeverReachesTheNextTurn() async throws {
+        let setup = try await setup([[.text("Fine.")], [.text("More.")]], lock: true)
+        defer { finish(setup) }
+        setup.note.path = "Secret.md"
+        setup.panel.draft = "Tell me about this note"
+        setup.panel.send()
+        try await setup.session.lockNote("Secret.md")
+        #expect(await eventually { !setup.panel.isRunning })
+        setup.note.path = nil
+        #expect(await ask(setup, "And more"))
+        let request = try #require(setup.provider.requests.last)
+        #expect(!request.messages.map(\.text).joined().contains("Tell me about this note"))
+        setup.panel.selectBackend(.onDevice)
+        #expect(!setup.panel.handoff.contains { $0.text.contains("Tell me about this note") })
+    }
+
+    @Test func aNoteProtectedAfterTheQuestionEndsTheConversationBeforeTheAgentAnswered() async throws {
+        let setup = try await setup([[.text("Fine.")]], lock: true)
+        defer { finish(setup) }
+        // The question is in the transcript, the agent has not said anything yet (no excluded folders are known).
+        setup.panel.noteTranscriptStart(.user(text: "Question", note: nil, selectionCharacters: nil))
+        #expect(setup.panel.transcriptExcluded == nil)
+        setup.protectedPaths.override = ["Public.md" + Vault.lockedSuffix]
+        #expect(setup.panel.endStaleTranscript())
+    }
+
     @Test func lockingAllNotesClosesTheOpenLockedConversation() async throws {
         let setup = try await setup([[.text("It says \(secret).")]], lock: true)
         defer { finish(setup) }

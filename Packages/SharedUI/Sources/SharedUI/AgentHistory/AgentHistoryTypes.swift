@@ -94,3 +94,14 @@ final class ConversationState {
         isDirty = updatedAt == nil
     }
 }
+
+/// The ids of the conversation that is open and the one that is shown, safe to read from any queue.
+final class ShownConversationIDs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var open: UUID?
+    private var viewed: UUID?
+
+    func update(open id: UUID?) { lock.withLock { open = id } }
+    func update(viewed id: UUID?) { lock.withLock { viewed = id } }
+    var all: Set<UUID> { lock.withLock { Set([open, viewed].compactMap { $0 }) } }
+}

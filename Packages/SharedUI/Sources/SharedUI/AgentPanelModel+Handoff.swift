@@ -101,15 +101,15 @@ extension AgentPanelModel {
     /// hold text from a folder that is excluded now, and a switch of the agent would send it on (whether or not a
     /// session is alive, a crashed agent leaves its transcript). Returns whether it ended.
     func endStaleTranscript() -> Bool {
-        guard let excluded = transcriptExcluded else { return false }
         // What is protected anew is not what was protected when the transcript began (a note that was unprotected in the
-        // meantime and protected again).
+        // meantime and protected again). This holds before the agent said anything too (the person's message may carry a
+        // note that was locked before the first answer).
         let protected = protectedPaths()
         transcriptProtected?.formIntersection(protected)
-        let newlyProtected = !protected.isSubset(of: transcriptProtected ?? [])
-        guard excluded != effective.excludedFolders || newlyProtected else { return false }
-        resetConversation(
-            notice: entries.isEmpty ? nil : excluded != effective.excludedFolders ? .foldersChanged : .notesProtected)
+        let newlyProtected = transcriptProtected.map { !protected.isSubset(of: $0) } ?? false
+        let foldersChanged = transcriptExcluded.map { $0 != effective.excludedFolders } ?? false
+        guard foldersChanged || newlyProtected else { return false }
+        resetConversation(notice: entries.isEmpty ? nil : foldersChanged ? .foldersChanged : .notesProtected)
         return true
     }
 

@@ -66,12 +66,18 @@ public final class AgentPanelModel {
     /// The files of the history; `nil` without a history or when its folder cannot be made.
     @ObservationIgnored var historyStore: AgentHistoryStore?
     /// The record of the open conversation: made with its first message, `nil` for a conversation opened for reading only.
-    @ObservationIgnored var conversation: ConversationState?
+    @ObservationIgnored var conversation: ConversationState? { didSet { shownIDs.update(open: conversation?.id) } }
     /// A conversation of the history that is shown but not continued (the excluded folders changed since it was saved):
     /// the next message starts a new conversation.
     @ObservationIgnored var viewingOnly = false
     /// The record of the conversation that is shown only (it is watched like the open one: a note protected later closes it).
-    @ObservationIgnored var viewed: ConversationState?
+    @ObservationIgnored var viewed: ConversationState? { didSet { shownIDs.update(viewed: viewed?.id) } }
+    /// The ids of the conversations that are open or shown, readable from the queue of the history (what is on the screen
+    /// is never purged, whatever its date, even when it was opened after the purge was queued).
+    @ObservationIgnored let shownIDs = ShownConversationIDs()
+    /// Counts the reads of the list, and which one is on the screen: the result of an older one does not replace a newer one.
+    @ObservationIgnored var historyRefreshes = 0
+    @ObservationIgnored var historyShownRefresh = 0
     /// Everything the history does with its files runs here, one thing after another.
     @ObservationIgnored let historyQueue = DispatchQueue(label: "note62.agent-history")
     /// How many conversations were removed because they held a note that is protected now and could not be encrypted

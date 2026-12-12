@@ -57,20 +57,35 @@ extension AgentPanelModel {
         return (result.named, result.unknown || hasFolder)
     }
 
+    /// The path in the vault for an absolute path of the agent, also when it goes through a symbolic link or differs in
+    /// the case of the letters (the same file on a volume that does not tell them apart). A path that is outside the vault
+    /// in both readings is `nil`: it holds no note, so it is no evidence (nothing is sealed for it).
+    static func vaultPath(ofAbsolute path: String, root: URL) -> String? {
+        if let direct = relativePath(path, root: root) { return direct }
+        guard path.hasPrefix("/") else { return nil }
+        let base = VaultPath.components(root.resolvingSymlinksInPath().path)
+        let parts = VaultPath.components(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
+        guard parts.count > base.count,
+            zip(parts, base).allSatisfy({ $0.caseInsensitiveCompare($1) == .orderedSame })
+        else { return nil }
+        return parts.dropFirst(base.count).joined(separator: "/")
+    }
+
     /// What a call of an ACP agent put into the conversation: the notes it names, and whether it may have read others.
     /// A call the agent may not make (a protected note) read nothing.
     private func namedEvidence(of card: AgentToolCard, input: JSONValue?, step: AgentStep) -> (
         named: [String], unknown: Bool
     ) {
         if step.isProtected { return ([], false) }
-        var named = card.locations.compactMap { Self.relativePath($0, root: vault.rootURL) }
+        var named = card.locations.compactMap { Self.vaultPath(ofAbsolute: $0, root: vault.rootURL) }
         // The path the agent named in the arguments, when the update has no locations.
         var givenPaths = card.locations
         for key in ["path", "file_path", "filePath", "notebook_path"] {
             guard let value = input?[key]?.stringValue, !value.isEmpty else { continue }
             givenPaths.append(value)
             if card.locations.isEmpty {
-                named.append(value.hasPrefix("/") ? Self.relativePath(value, root: vault.rootURL) ?? "" : value)
+                named.append(
+                    value.hasPrefix("/") ? Self.vaultPath(ofAbsolute: value, root: vault.rootURL) ?? "" : value)
             }
         }
         named.removeAll { $0.isEmpty }

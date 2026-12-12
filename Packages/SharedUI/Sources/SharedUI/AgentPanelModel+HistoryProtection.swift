@@ -49,7 +49,7 @@ extension AgentPanelModel {
             let evidence = currentEvidence(state)
             let isAffected = evidence.isAffected(protected: protected, started: state.started, exists: exists)
             if !state.isSealed && isAffected {
-                sealOpenConversation(state, store: store, config: config)
+                sealOpenConversation(state, protected: protected, store: store, config: config)
                 changed = true
             }
         }
@@ -62,8 +62,8 @@ extension AgentPanelModel {
             for item in store.list() {
                 guard case .plain(let id, let header, _) = item, id != openID else { continue }
                 guard let header, let evidence = header.evidence else {
-                    // A file that cannot be read may hold text too.
-                    found.append((id, false))
+                    // A file that cannot be read may hold text too, but with nothing protected there is nothing to hold.
+                    if !protected.isEmpty { found.append((id, false)) }
                     continue
                 }
                 let started = Set(header.started ?? []).intersection(digests)
@@ -113,9 +113,18 @@ extension AgentPanelModel {
     }
 
     private func sealOpenConversation(
-        _ state: ConversationState, store: AgentHistoryStore, config: AgentHistoryConfiguration
+        _ state: ConversationState, protected: Set<String>, store: AgentHistoryStore, config: AgentHistoryConfiguration
     ) {
         state.isSealed = true
+        // The agent must not go on with what it holds of the protected notes: the sessions end, nothing is resumed or
+        // handed over, and the next message starts a fresh context (as when an encrypted conversation is opened).
+        state.acpSessionID = nil
+        state.acpResume = nil
+        handoff = []
+        stopConversation()
+        // What is being protected counts as known from here, so the sealed conversation is not ended once more for it.
+        transcriptProtected = protected
+        if !entries.isEmpty { append(.notice(.freshAgentContext)) }
         let key = config.publicKey()
         let snapshot = makeSnapshot(state)
         let written = historyQueue.sync { () -> Bool in

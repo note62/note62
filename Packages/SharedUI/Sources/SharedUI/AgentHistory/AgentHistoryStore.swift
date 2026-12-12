@@ -93,9 +93,20 @@ struct AgentHistoryStore: Sendable {
         var items: [Item] = []
         for id in locked {
             if plain.contains(id) { Self.shred(plainURL(id)) }
-            let header = readHeader(id)
-            let date = header?.isLocked == true ? header?.updatedAt : nil
-            items.append(.locked(id: id, modified: date ?? Self.modified(lockedURL(id))))
+            var header = readHeader(id)
+            if let stale = header, stale.isLocked != true {
+                // A sealing that was interrupted (or two windows at once) left the header of the plain conversation, which
+                // names it, next to the encrypted one: it shrinks to the date.
+                Self.shred(metaURL(id))
+                let shrunk = ConversationHeader.locked(id: id, updatedAt: stale.updatedAt)
+                try? writeHeader(shrunk)
+                header = shrunk
+            } else if header == nil, metas.contains(id) {
+                // A header that cannot be read (damaged, or of another version) next to an encrypted conversation: it may
+                // name notes, and the date comes from the file.
+                Self.shred(metaURL(id))
+            }
+            items.append(.locked(id: id, modified: header?.updatedAt ?? Self.modified(lockedURL(id))))
         }
         for id in plain where !locked.contains(id) {
             items.append(.plain(id: id, header: plainHeader(id), modified: Self.modified(plainURL(id))))
@@ -114,12 +125,13 @@ struct AgentHistoryStore: Sendable {
     /// Whether the conversation is encrypted on the disk.
     func isLocked(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: lockedURL(id).path) }
 
-    /// Temporary files of writes that never finished. They may hold a conversation, so they go at once (the writes of a
-    /// window are one after another, so none of its own is under way; another window whose write is lost saves again).
-    func removeStrayTemporaryFiles() {
+    /// Temporary files of writes that never finished. They may hold a conversation, so they go soon: a write takes
+    /// milliseconds, so one older than `age` is not under way (the file of another window's write is not touched).
+    func removeStrayTemporaryFiles(olderThan age: TimeInterval = 30) {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
         for name in names where name.hasPrefix(".") && name.hasSuffix(".tmp") {
-            Self.shred(directory.appendingPathComponent(name))
+            let url = directory.appendingPathComponent(name)
+            if Date().timeIntervalSince(Self.modified(url)) >= age { Self.shred(url) }
         }
     }
 
@@ -195,8 +207,10 @@ struct AgentHistoryStore: Sendable {
     /// Writes the conversation and its header.
     func writePlain(_ record: ConversationRecord, evidence: ConversationEvidence, started: Set<String>) throws {
         try prepare()
-        try Self.atomicWrite(try Self.encode(record), to: plainURL(record.id), in: directory)
+        // The header first: when the conversation does not follow, the header names at least as many notes as it holds
+        // (the evidence only grows), never fewer.
         try writeHeader(.plain(of: record, evidence: evidence, started: started))
+        try Self.atomicWrite(try Self.encode(record), to: plainURL(record.id), in: directory)
     }
 
     /// Writes only the header of a plain conversation (the notes it holds moved, or less is protected now).
@@ -219,9 +233,11 @@ struct AgentHistoryStore: Sendable {
         try Self.atomicWrite(sealed, to: lockedURL(id), in: directory)
         // The encrypted file is on the disk and readable: only now the plain ones go.
         guard (try? Data(contentsOf: lockedURL(id))) == sealed else { throw StoreError.encryptionFailed }
-        // The header of the plain conversation names it: it is overwritten with the date alone.
+        // The conversation is encrypted and readable now, so what follows may not fail the sealing (a missing header only
+        // costs the date, which then comes from the file). The header of the plain conversation names it: it is
+        // overwritten with the date alone.
         Self.shred(metaURL(id))
-        try writeHeader(.locked(id: id, updatedAt: updatedAt))
+        try? writeHeader(.locked(id: id, updatedAt: updatedAt))
         Self.shred(plainURL(id))
     }
 
@@ -262,9 +278,11 @@ struct AgentHistoryStore: Sendable {
             let id: UUID
             let date: Date
             switch item {
-            case .plain(let itemID, let header, let modified):
+            case .plain(let itemID, let header, _):
+                // An unreadable header (damaged, or of a newer version) is never judged by a date: it is not ours to delete.
+                guard let header else { continue }
                 id = itemID
-                date = header?.updatedAt ?? modified
+                date = header.updatedAt
             case .locked(let itemID, let modified):
                 id = itemID
                 date = modified

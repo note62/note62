@@ -155,15 +155,22 @@ extension AgentPanelModel {
         }
         let days = effective.historyRetentionDays
         let now = historyConfig?.now() ?? Date()
-        let keeping = Set([conversation?.id, viewed?.id].compactMap { $0 })
-        let found = await onHistoryQueue { () -> [AgentHistoryStore.Item] in
+        historyRefreshes += 1
+        let refresh = historyRefreshes
+        let shown = shownIDs
+        // What is shown is read when the work runs, so a conversation opened after this was queued is not purged.
+        let found = await onHistoryQueue { () -> (items: [AgentHistoryStore.Item], keeping: Set<UUID>) in
             if days > 0 {
-                store.purge(before: now.addingTimeInterval(-Double(days) * 86_400), keeping: keeping)
+                store.purge(before: now.addingTimeInterval(-Double(days) * 86_400), keeping: shown.all)
             }
-            return store.list()
+            return (store.list(), shown.all)
         }
+        // A newer read was shown in the meantime: this result is older than what is on the screen.
+        guard refresh > historyShownRefresh else { return }
+        historyShownRefresh = refresh
+        let keeping = found.keeping
         var items: [AgentHistoryItem] = []
-        for item in found {
+        for item in found.items {
             switch item {
             case .plain(let id, let header?, _) where !keeping.contains(id):
                 guard let title = header.title, let agent = header.agent else { continue }

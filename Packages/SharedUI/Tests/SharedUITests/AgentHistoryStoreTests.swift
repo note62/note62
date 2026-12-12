@@ -7,20 +7,20 @@ import Testing
 
 /// The files of the history (docs/08, "Historie konverzací"): atomic, private, resilient, encrypted without a password.
 extension AgentHistoryStore {
-    fileprivate func writePlain(_ record: ConversationRecord) throws {
+    func writePlain(_ record: ConversationRecord) throws {
         try writePlain(record, evidence: ConversationEvidence(), started: [])
     }
 }
 
 @Suite struct AgentHistoryStoreTests {
-    private let marker = "pomeranc-v-lednici"
+    let marker = "pomeranc-v-lednici"
 
-    private func makeStore() throws -> (AgentHistoryStore, TempFolder) {
+    func makeStore() throws -> (AgentHistoryStore, TempFolder) {
         let folder = try TempFolder()
         return (AgentHistoryStore(directory: folder.url.appendingPathComponent("history.noindex")), folder)
     }
 
-    private func record(
+    func record(
         _ id: UUID = UUID(), title: String = "Hello", text: String? = nil,
         updated: Date = Date(timeIntervalSince1970: 1_800_000_000)
     ) -> ConversationRecord {
@@ -34,7 +34,7 @@ extension AgentHistoryStore {
             ])
     }
 
-    private func lockKey() throws -> (LockPublicKey, UnlockedKey) {
+    func lockKey() throws -> (LockPublicKey, UnlockedKey) {
         let created = try LockKeyFile.create(
             password: "pw", kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)), policy: .testing)
         let key = try created.file.unlock(password: "pw", policy: .testing)
@@ -300,14 +300,20 @@ extension AgentHistoryStore {
         #expect(store.list().isEmpty)
     }
 
-    @Test func aTemporaryFileLeftByACrashGoesAtOnce() throws {
+    @Test func aTemporaryFileLeftByACrashGoesButOneBeingWrittenStays() throws {
         let (store, folder) = try makeStore()
         defer { withExtendedLifetime(folder) {} }
         try store.prepare()
         let stray = store.directory.appendingPathComponent(".\(UUID().uuidString).tmp")
+        let fresh = store.directory.appendingPathComponent(".\(UUID().uuidString).tmp")
         try Data(marker.utf8).write(to: stray)
+        try Data("another write".utf8).write(to: fresh)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-120)], ofItemAtPath: stray.path)
         store.removeStrayTemporaryFiles()
         #expect(filesContaining(marker, below: store.directory).isEmpty)
+        // The file of a write that is under way (perhaps of another window) is not touched.
+        #expect(FileManager.default.fileExists(atPath: fresh.path))
     }
 
     @Test func aFileOfANewerVersionIsSealedAndNeverDeletedByTheStore() throws {

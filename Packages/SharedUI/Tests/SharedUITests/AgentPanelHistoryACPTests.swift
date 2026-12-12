@@ -223,4 +223,61 @@ import VaultKit
         #expect(!sent.contains(secret))
         #expect(filesContaining(secret, below: history).isEmpty)
     }
+
+    /// A conversation that was opened from the history and holds a session of the agent loses it when its note is
+    /// protected: the next message neither loads the session nor sends the earlier text.
+    @Test func aNoteProtectedWhileAnOpenedConversationIsOpenDropsTheSessionOfTheAgent() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
+        settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
+        settings.setDefaultAgent("fake")
+        let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
+        func make(_ agent: ScriptedACPAgent) -> AgentPanelModel {
+            AgentPanelModel(
+                session: session, settings: settings,
+                acpLauncher: { command, directory in
+                    try await agent.launcher(command, directory)
+                }, isSandboxed: false, mcpServers: { _ in [] }, historyDirectory: history)
+        }
+        let first = make(ScriptedACPAgent([[.read(path: "Secret.md"), .text("It says \(secret).")]]))
+        #expect(await ask(first, "Read Secret"))
+        first.newConversation()
+        first.shutdown()
+
+        let agent = ScriptedACPAgent([[.text("Fresh.")]], loadableSessions: ["scripted-1"])
+        let second = make(agent)
+        defer {
+            second.shutdown()
+            session.stop()
+            try? FileManager.default.removeItem(at: history)
+        }
+        await second.refreshHistory()
+        #expect(second.openConversation(try #require(second.historyItems.first?.id)) == .opened)
+        try await session.lockNote("Secret.md")
+        #expect(second.conversation?.acpResume == nil)
+        #expect(second.conversation?.acpSessionID == nil)
+        #expect(await ask(second, "Next question"))
+        #expect(!agent.outcomes.contains { $0.hasPrefix("load:") })
+        let sent = promptText(agent)
+        #expect(sent.contains("Next question"))
+        #expect(!sent.contains("Read Secret"))
+        #expect(!sent.contains(secret))
+    }
+
+    @Test func aPathThroughASymbolicLinkOrWithOtherCaseIsStillANoteOfTheVault() throws {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "# Garden\n")
+        let link = folder.url.deletingLastPathComponent().appendingPathComponent("link-" + UUID().uuidString)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.url)
+        defer { try? FileManager.default.removeItem(at: link) }
+        let root = folder.url
+        #expect(
+            AgentPanelModel.vaultPath(ofAbsolute: link.appendingPathComponent("Garden.md").path, root: root)
+                == "Garden.md")
+        let upper = root.path.uppercased() + "/Garden.md"
+        #expect(AgentPanelModel.vaultPath(ofAbsolute: upper, root: root) == "Garden.md")
+        #expect(AgentPanelModel.vaultPath(ofAbsolute: "/etc/hosts", root: root) == nil)
+    }
 }
