@@ -423,6 +423,7 @@ extension AgentPanelModel {
             card = AgentToolCard(id: call.id, title: "", kind: .other, status: .pending, detail: nil, paths: [])
         }
         if let title = call.title ?? call.name, !title.isEmpty { card.title = Self.display(title, root: vault.rootURL) }
+        if let name = call.name { card.name = name }
         if let kind = call.kind { card.kind = AgentToolCard.Kind(kind) }
         switch call.status {
         case .pending?: card.status = .pending
@@ -431,33 +432,31 @@ extension AgentPanelModel {
         case .failed?: card.status = .failed
         case .unknown?, nil: break
         }
-        if let content = call.content, let detail = Self.detail(of: content, root: vault.rootURL) {
-            card.detail = detail
-        }
         if let locations = call.locations {
             card.paths = locations.compactMap { Self.relativePath($0.path, root: vault.rootURL) }
+            card.locations = locations.map(\.path)
+        }
+        if let input = call.rawInput { card.rawInput = input }
+        // What the step is in words. A step the agent may not see keeps no detail: the line only says so.
+        let step = AgentStepDescriber.describe(
+            AgentStepCall(
+                kind: card.kind, name: card.name, title: card.title, paths: card.locations, input: card.rawInput),
+            visibility: stepVisibility())
+        card.step = step
+        if step.isProtected {
+            card.input = nil
+            card.detail = nil
+        } else {
+            card.input = Self.inputDetail(of: card, root: vault.rootURL)
+            if let content = call.content, let detail = Self.detail(of: content, root: vault.rootURL) {
+                card.detail = detail
+            }
         }
         if let existing {
             entries[existing].kind = .toolCall(card)
         } else {
             append(.toolCall(card))
         }
-    }
-
-    /// A short text of the result, or the file a diff is about.
-    private static func detail(of content: [ACPToolContent], root: URL) -> String? {
-        for item in content {
-            switch item {
-            case .text(let text):
-                let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !line.isEmpty { return display(String(line.prefix(400)), root: root) }
-            case .diff(let path, _, _):
-                return relativePath(path, root: root) ?? display(path, root: root)
-            case .terminal, .other:
-                continue
-            }
-        }
-        return nil
     }
 
     /// A text of the agent with the paths shortened: a file of the vault is shown relative to it

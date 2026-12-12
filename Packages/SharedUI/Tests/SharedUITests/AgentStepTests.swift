@@ -1,0 +1,298 @@
+import AgentKit
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// What a tool call of the agent is described as (docs/08): the meaning, the privacy of the names, the shell commands,
+/// the wording and the merging of lines.
+@Suite struct AgentStepTests {
+    static let root = URL(fileURLWithPath: "/vaults/Main")
+
+    static func visibility(hidden: Set<String> = ["Private", "Secret/Diary"]) -> AgentStepVisibility {
+        AgentStepVisibility(root: root) { path in
+            let parts = VaultPath.components(path)
+            return hidden.contains { entry in
+                let prefix = VaultPath.components(entry)
+                return parts.count >= prefix.count && Array(parts.prefix(prefix.count)) == prefix
+            }
+        }
+    }
+
+    func command(_ text: String, hidden: Set<String> = ["Private", "Secret/Diary"]) -> AgentStep {
+        AgentStepDescriber.describe(command: text, visibility: Self.visibility(hidden: hidden))
+    }
+
+    // MARK: Shell commands
+
+    @Test func catOfANoteReadsTheNoteByItsPathWithoutTheExtension() {
+        #expect(command("cat Journal/2026-12-12.md") == AgentStep(.readNote, [.note("Journal/2026-12-12")]))
+        #expect(command(#"cat "Journal/2026-12-12.md""#) == AgentStep(.readNote, [.note("Journal/2026-12-12")]))
+        #expect(command("cat /vaults/Main/Plan.md") == AgentStep(.readNote, [.note("Plan")]))
+        #expect(command("head -n 20 Plan.md") == AgentStep(.readNote, [.note("Plan")]))
+        #expect(command("tail -c 200 Plan.md") == AgentStep(.readNote, [.note("Plan")]))
+        #expect(command("sed -n '1,40p' Plan.md") == AgentStep(.readNote, [.note("Plan")]))
+        #expect(command("cat Plan.md 2>/dev/null") == AgentStep(.readNote, [.note("Plan")]))
+    }
+
+    @Test func severalFilesAreSeveralNotes() {
+        let step = command("cat A.md B.md Sub/C.md")
+        #expect(step == AgentStep(.readNote, [.note("A"), .note("B"), .note("Sub/C")]))
+        #expect(step.count == 3)
+        #expect(AgentStepText.title(step, state: .done) == "Read 3 notes")
+    }
+
+    @Test func aFileThatIsNotMarkdownIsAFile() {
+        #expect(command("cat data/table.csv") == AgentStep(.readNote, [.file("data/table.csv")]))
+    }
+
+    @Test func listingsAndSearches() {
+        #expect(command("ls") == AgentStep(.listFolder, [.folder("")]))
+        #expect(command("ls -la Projects") == AgentStep(.listFolder, [.folder("Projects")]))
+        #expect(command("find Projects -type f") == AgentStep(.listFolder, [.folder("Projects")]))
+        #expect(command(#"find . -name "*.md""#) == AgentStep(.searchNotes, [.query("*.md")]))
+        #expect(command(#"rg -n "garden plan" Projects"#) == AgentStep(.searchNotes, [.query("garden plan")]))
+        #expect(command("rg -i -g '*.md' apples") == AgentStep(.searchNotes, [.query("apples")]))
+        #expect(command("grep -rn -e needle .") == AgentStep(.searchNotes, [.query("needle")]))
+        #expect(command("grep -r needle . | head -20") == AgentStep(.searchNotes, [.query("needle")]))
+    }
+
+    @Test func aCommandAfterChangeDirectoryUsesThatFolder() {
+        #expect(command("cd Projects && cat Plan.md") == AgentStep(.readNote, [.note("Projects/Plan")]))
+        #expect(command("cd /vaults/Main/Projects && ls") == AgentStep(.listFolder, [.folder("Projects")]))
+    }
+
+    @Test func aShellWrapperIsLookedThrough() {
+        #expect(command(#"bash -lc "cat Plan.md""#) == AgentStep(.readNote, [.note("Plan")]))
+    }
+
+    @Test func theCommandListOfRawInputIsUnderstood() {
+        let input: JSONValue = .object(["command": .array(["bash", "-lc", "cat Plan.md"])])
+        let call = AgentStepCall(kind: .execute, name: nil, title: nil, paths: [], input: input)
+        #expect(
+            AgentStepDescriber.describe(call, visibility: Self.visibility()) == AgentStep(.readNote, [.note("Plan")]))
+    }
+
+    @Test func anythingElseIsACommandWithTheNameOfTheProgram() {
+        #expect(command("git status") == AgentStep(.runCommand, [.program("git")]))
+        #expect(command("FOO=1 /usr/bin/env python3 run.py") == AgentStep(.runCommand, [.program("env")]))
+        #expect(command("") == AgentStep(.runCommand))
+        // Writing is never described as reading.
+        #expect(command("cat Plan.md > Copy.md") == AgentStep(.runCommand, [.program("cat")]))
+        #expect(command("sed -i '' s/a/b/ Plan.md") == AgentStep(.runCommand, [.program("sed")]))
+        #expect(command("cat Plan.md && rm Plan.md") == AgentStep(.runCommand, [.program("cat")]))
+        #expect(command("cat $(ls)") == AgentStep(.runCommand, [.program("cat")]))
+        #expect(command("cat Notes/*.md") == AgentStep(.runCommand, [.program("cat")]))
+        #expect(command("cat Plan.md | tee Copy.md") == AgentStep(.runCommand, [.program("cat")]))
+        #expect(command("find . -name '*.tmp' -delete") == AgentStep(.runCommand, [.program("find")]))
+        #expect(command("cat 'unterminated") == AgentStep(.runCommand))
+    }
+
+    // MARK: Paths and privacy
+
+    @Test func aPathOutsideTheVaultIsMarkedAndNotNamed() {
+        #expect(command("cat /etc/hosts") == AgentStep(.readNote, [.outsideVault]))
+        #expect(command("cat ../Other/Plan.md") == AgentStep(.readNote, [.outsideVault]))
+        #expect(command("cat ~/Documents/secret.md") == AgentStep(.readNote, [.outsideVault]))
+        #expect(
+            AgentStepText.title(AgentStep(.readNote, [.outsideVault]), state: .running)
+                == "Reading a file outside the vault")
+        // `..` that stays inside the vault is fine.
+        #expect(command("cat Projects/../Plan.md") == AgentStep(.readNote, [.note("Plan")]))
+    }
+
+    @Test func lockedExcludedAndInternalPathsAreNotNamed() {
+        for text in [
+            "cat Private/Plan.md", "cat Secret/Diary/2026.md", "cat Plan.md.n62lock", "cat .note62/index.db",
+            "ls Private", "rg -n x Private",
+        ] {
+            let step = command(text)
+            if step.action == .searchNotes { continue }
+            #expect(step.isProtected, "\(text)")
+            #expect(!AgentStepText.title(step, state: .done).contains("Private"), "\(text)")
+            #expect(!AgentStepText.title(step, state: .done).contains("Diary"), "\(text)")
+        }
+        #expect(
+            AgentStepText.title(AgentStep(.readNote, [.protected]), state: .done) == "Read a protected item")
+        #expect(command("cat Secret/Other.md") == AgentStep(.readNote, [.note("Secret/Other")]))
+    }
+
+    // MARK: Tools of Note62
+
+    @Test func theToolsOfNote62() {
+        func describe(_ name: String, _ input: JSONValue) -> AgentStep {
+            AgentStepDescriber.describe(note62: name, input: input, visibility: Self.visibility())
+        }
+        #expect(
+            describe("read_note", ["path": "Journal/2026-12-12.md"])
+                == AgentStep(.readNote, [.note("Journal/2026-12-12")]))
+        #expect(describe("search_notes", ["query": "apples"]) == AgentStep(.searchNotes, [.query("apples")]))
+        #expect(describe("list_notes", ["folder": "Projects"]) == AgentStep(.listFolder, [.folder("Projects")]))
+        #expect(describe("list_notes", ["tag": "garden"]) == AgentStep(.searchNotes, [.query("#garden")]))
+        #expect(describe("get_backlinks", ["path": "Plan.md"]) == AgentStep(.backlinks, [.note("Plan")]))
+        #expect(describe("list_tasks", [:]) == AgentStep(.listTasks))
+        #expect(describe("list_tags", [:]) == AgentStep(.listTags))
+        #expect(
+            describe("propose_edit", ["path": "Plan.md", "old_text": "a", "new_text": "b", "summary": "s"])
+                == AgentStep(.proposeEdit, [.note("Plan")]))
+        #expect(
+            describe("create_note", ["path": "New.md", "content": "x", "summary": "s"])
+                == AgentStep(.createNote, [.note("New")]))
+        #expect(describe("read_note", ["path": "Private/Plan.md"]).isProtected)
+        #expect(describe("no_such_tool", [:]) == AgentStep(.other))
+    }
+
+    @Test func theDetailOfAToolNeverHoldsTheTextOfANote() {
+        let input: JSONValue = [
+            "path": "Plan.md", "old_text": "secret old text", "new_text": "secret new text", "summary": "s",
+        ]
+        let text = AgentSteps.inputText(tool: "propose_edit", input: input) ?? ""
+        #expect(text == "propose_edit\npath: Plan.md")
+        #expect(!text.contains("secret"))
+    }
+
+    // MARK: ACP kinds
+
+    @Test func aToolCallOfAnAcpAgentIsDescribedByItsKindAndPaths() {
+        func describe(
+            _ kind: AgentToolCard.Kind, paths: [String] = [], input: JSONValue? = nil, title: String? = nil
+        ) -> AgentStep {
+            AgentStepDescriber.describe(
+                AgentStepCall(kind: kind, name: nil, title: title, paths: paths, input: input),
+                visibility: Self.visibility())
+        }
+        #expect(
+            describe(.read, paths: ["/vaults/Main/Journal/Day.md"]) == AgentStep(.readNote, [.note("Journal/Day")]))
+        #expect(describe(.read, input: ["file_path": "Plan.md"]) == AgentStep(.readNote, [.note("Plan")]))
+        #expect(describe(.read, paths: ["/tmp/x.txt"]) == AgentStep(.readNote, [.outsideVault]))
+        #expect(describe(.read) == AgentStep(.readNote))
+        #expect(describe(.edit, paths: ["/vaults/Main/Plan.md"]) == AgentStep(.editNote, [.note("Plan")]))
+        #expect(describe(.search, input: ["pattern": "apples"]) == AgentStep(.searchNotes, [.query("apples")]))
+        #expect(describe(.execute, input: ["command": "cat Plan.md"]) == AgentStep(.readNote, [.note("Plan")]))
+        #expect(describe(.execute, input: ["command": "make test"]) == AgentStep(.runCommand, [.program("make")]))
+        #expect(describe(.execute, title: "`ls Projects`") == AgentStep(.listFolder, [.folder("Projects")]))
+        #expect(describe(.execute, title: "Install the dependencies") == AgentStep(.runCommand))
+        #expect(describe(.fetch) == AgentStep(.fetch))
+        #expect(describe(.think) == AgentStep(.think))
+        #expect(describe(.other, title: "Something") == AgentStep(.other))
+        // A tool of the MCP server of Note62.
+        let call = AgentStepCall(
+            kind: .other, name: "mcp__note62__read_note", title: nil, paths: [], input: ["path": "Plan.md"])
+        #expect(
+            AgentStepDescriber.describe(call, visibility: Self.visibility()) == AgentStep(.readNote, [.note("Plan")]))
+    }
+
+    // MARK: Wording
+
+    @Test func theLineHasAFormForEachState() {
+        let step = AgentStep(.readNote, [.note("Journal/2026-12-12")])
+        #expect(AgentStepText.title(step, state: .running) == "Reading note “Journal/2026-12-12”")
+        #expect(AgentStepText.title(step, state: .done) == "Read note “Journal/2026-12-12”")
+        #expect(AgentStepText.title(step, state: .failed) == "Reading note “Journal/2026-12-12” – failed")
+        #expect(
+            AgentStepText.title(AgentStep(.searchNotes, [.query("apples")]), state: .done) == "Searched for “apples”")
+        #expect(AgentStepText.title(AgentStep(.listTasks), state: .running) == "Loading tasks")
+        #expect(
+            AgentStepText.title(AgentStep(.proposeEdit, [.note("Plan")]), state: .running)
+                == "Proposing a change of note “Plan”")
+        #expect(AgentStepText.title(AgentStep(.createNote, [.note("New")]), state: .running) == "Creating note “New”")
+        #expect(AgentStepText.title(AgentStep(.runCommand), state: .running) == "Running a command")
+        #expect(
+            AgentStepText.title(AgentStep(.runCommand, [.program("git")]), state: .done) == "Ran command git")
+    }
+
+    @Test func aLongPathKeepsItsEnd() {
+        let path = String(repeating: "Folder/", count: 20) + "Note"
+        let title = AgentStepText.title(AgentStep(.readNote, [.note(path)]), state: .done)
+        #expect(title.hasSuffix("Folder/Note”"))
+        #expect(title.contains("…"))
+        #expect(title.count < 70)
+    }
+
+    // MARK: Lines
+
+    private func tool(
+        _ id: Int, _ name: String, finished: Bool = true, error: Bool = false, step: AgentStep? = nil
+    ) -> AgentChatEntry {
+        AgentChatEntry(id: id, kind: .tool(name: name, isFinished: finished, isError: error), step: step)
+    }
+
+    @Test func consecutiveReadsAreOneLine() {
+        let entries = [
+            AgentChatEntry(id: 1, kind: .user(text: "Q", note: nil, selectionCharacters: nil)),
+            tool(2, "read_note", step: AgentStep(.readNote, [.note("A")])),
+            tool(3, "read_note", step: AgentStep(.readNote, [.note("B")])),
+            tool(4, "read_note", step: AgentStep(.readNote, [.note("C")])),
+            tool(5, "read_note", finished: false, step: AgentStep(.readNote, [.note("D")])),
+        ]
+        let items = AgentSteps.lines(entries)
+        #expect(items.count == 2)
+        guard case .steps(let row) = items[1] else {
+            Issue.record("no line")
+            return
+        }
+        #expect(row.items.count == 4)
+        #expect(row.count == 4)
+        #expect(row.state == .running)
+        #expect(row.title == "Reading 4 notes")
+        #expect(row.hasDetail)
+    }
+
+    @Test func aFinishedLineSaysRead() {
+        let entries = (1...4).map { tool($0, "read_note", step: AgentStep(.readNote, [.note("N\($0)")])) }
+        guard case .steps(let row)? = AgentSteps.lines(entries).first else {
+            Issue.record("no line")
+            return
+        }
+        #expect(row.title == "Read 4 notes")
+        #expect(row.state == .done)
+    }
+
+    @Test func differentKindsAndInterruptionsStartANewLine() {
+        let entries = [
+            tool(1, "read_note", step: AgentStep(.readNote, [.note("A")])),
+            tool(2, "search_notes", step: AgentStep(.searchNotes, [.query("x")])),
+            tool(3, "read_note", step: AgentStep(.readNote, [.note("B")])),
+            AgentChatEntry(id: 4, kind: .assistant(text: "Hm")),
+            tool(5, "read_note", step: AgentStep(.readNote, [.note("C")])),
+            tool(6, "list_tasks", step: AgentStep(.listTasks)),
+            tool(7, "list_tasks", step: AgentStep(.listTasks)),
+        ]
+        let items = AgentSteps.lines(entries)
+        // Two task listings are not merged: only the kinds that repeat in a run (reads, listings, searches,
+        // commands) are.
+        #expect(items.count == 7)
+    }
+
+    @Test func aFailedCallMakesTheLineFailedButStaysInItsCount() {
+        let entries = [
+            tool(1, "read_note", step: AgentStep(.readNote, [.note("A")])),
+            tool(2, "read_note", error: true, step: AgentStep(.readNote, [.note("B")])),
+        ]
+        guard case .steps(let row)? = AgentSteps.lines(entries).first else {
+            Issue.record("no line")
+            return
+        }
+        #expect(row.state == .failed)
+        #expect(row.title == "Read 2 notes")
+        #expect(row.items[1].title == "Reading note “B” – failed")
+    }
+
+    @Test func aProtectedStepKeepsNoDetail() {
+        var card = AgentToolCard(
+            id: "t", title: "cat Private/Plan.md", kind: .execute, status: .completed, detail: "the text of the note",
+            paths: [])
+        card.step = AgentStep(.readNote, [.protected])
+        card.input = "cat Private/Plan.md"
+        let entry = AgentChatEntry(id: 1, kind: .toolCall(card))
+        let item = AgentSteps.stepItem(entry)
+        #expect(item?.input == nil)
+        #expect(item?.output == nil)
+    }
+
+    @Test func aToolWithoutArgumentsYetIsDescribedByItsName() {
+        let item = AgentSteps.stepItem(tool(1, "read_note", finished: false))
+        #expect(item?.title == "Reading a note")
+    }
+}

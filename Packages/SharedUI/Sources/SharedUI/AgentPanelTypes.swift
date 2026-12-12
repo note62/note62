@@ -114,6 +114,10 @@ public struct AgentChatEntry: Identifiable, Equatable, Sendable {
 
     public let id: Int
     public var kind: Kind
+    /// What a `tool` entry does in words (set when the arguments of the call are known).
+    public var step: AgentStep?
+    /// The arguments of the call for the detail of the line (never the text of a note).
+    public var stepInput: String?
 }
 
 /// What the composer attaches: the open note and what is selected in it.

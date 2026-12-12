@@ -42,6 +42,16 @@ public struct AgentToolCard: Equatable, Sendable, Identifiable {
     public var detail: String?
     /// Vault-relative paths the call touches.
     public var paths: [String]
+    /// The name of the tool and its arguments as the agent sent them: the panel describes the step from them and does
+    /// not show them.
+    var name: String?
+    var rawInput: JSONValue?
+    /// The paths of the call as the agent gave them (absolute, or relative to the vault).
+    var locations: [String] = []
+    /// What the call does in words, resolved when the update arrived (a path the agent may not see is not named).
+    public var step: AgentStep?
+    /// The command or the arguments for the detail of the line (`nil` for a step the agent may not see).
+    public var input: String?
 }
 
 /// `session/request_permission` as a card: the agent asks and offers choices (docs/08).

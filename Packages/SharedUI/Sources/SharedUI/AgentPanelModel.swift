@@ -398,10 +398,15 @@ public final class AgentPanelModel {
         case .textDelta: break
         case .toolCallStarted(let name):
             append(.tool(name: name, isFinished: false, isError: false))
+        case .toolCallInput(let name, let input):
+            // The calls of a round run one after the other, so the first one without arguments is this one.
+            if let index = firstUnfinishedTool(name, withoutStep: true) {
+                let step = AgentStepDescriber.describe(note62: name, input: input, visibility: stepVisibility())
+                entries[index].step = step
+                entries[index].stepInput = step.isProtected ? nil : AgentSteps.inputText(tool: name, input: input)
+            }
         case .toolCallFinished(let name, let isError):
-            if let index = entries.lastIndex(where: {
-                if case .tool(let toolName, false, _) = $0.kind { toolName == name } else { false }
-            }) {
+            if let index = firstUnfinishedTool(name, withoutStep: false) {
                 entries[index].kind = .tool(name: name, isFinished: true, isError: isError)
             }
         case .proposal(let proposal):
