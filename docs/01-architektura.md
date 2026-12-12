@@ -65,7 +65,7 @@ Strukturu vaultu Note62 nevynucuje. Uživatel může složkám přiřadit **role
 }
 ```
 
-- Role jsou `inbox`, `projects`, `areas`, `resources`, `archive`. Každá role má nejvýš jednu složku a každá složka nejvýš jednu roli. Žádná role není povinná. Neznámý klíč role se při čtení ignoruje a při zápisu zachová (novější verze aplikace).
+- Role jsou `inbox`, `projects`, `areas`, `resources`, `archive`. Každá role má nejvýš jednu složku a každá složka nejvýš jednu roli. Žádná role není povinná. Když soubor přiřadí jednu složku dvěma rolím, nechá si ji role, která je dřív v pořadí `inbox`, `projects`, `areas`, `resources`, `archive`. Neznámý klíč role se při čtení ignoruje a při zápisu zachová (novější verze aplikace).
 - Role je vázaná na **cestu složky** od kořene vaultu (ne na její název). Hodnota musí být cesta existující složky bez `.`, `..` a skrytých částí; neplatná hodnota ve vlastním souboru se při čtení vynechá. Složka s rolí smí ležet i hlouběji (`Para/Oblasti`).
 - **Přejmenování a přesun:** `Vault.move(from:to:)` při přesunu složky (nebo jejího nadřazeného) přepíše cesty rolí pod ní, takže role přežije. Přesun do koše roli odebere. Změna mimo aplikaci (Finder, jiné zařízení bez Note62) role neopraví; cesta pak ukazuje na neexistující složku a nastavení vaultu to ukáže (role je „bez složky“), úkoly se seskupí, jako by role nebyla.
 - **Kompatibilita:** soubor bez `folderRoles` (starší vault) se čte jako „žádné role“ a nezmění se, dokud uživatel roli nenastaví. Formát se kvůli tomu nezvyšuje (`formatVersion` zůstává 1): starší build klíč ignoruje.
