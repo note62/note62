@@ -134,21 +134,30 @@ struct MCPPermissionTests {
             let read = toolNames(try await post(client, rpc("tools/list"), secret: readSecret))
             #expect(read == ["search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags"])
             let write = toolNames(try await post(client, rpc("tools/list"), secret: writeSecret))
-            #expect(write == read + ["create_note"])
+            #expect(
+                write
+                    == read + ["create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note"])
         }
     }
 
     @Test func aReadTokenCannotCallAWriteTool() async throws {
         let env = try await Env()
         try await env.run { client in
-            let call = rpc("tools/call", ["name": "create_note", "arguments": [:]])
-            let refused = try await post(client, call, secret: readSecret)
-            #expect(refused.status == .forbidden)
-            #expect(json(refused)?["error"]?["code"] == -32001)
-            #expect(json(refused)?["id"] == 1)
-            let allowed = try await post(client, call, secret: writeSecret)
+            let arguments: JSONValue = ["path": "Nová poznámka.md", "content": "Text"]
+            for tool in ["create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note"] {
+                let call = rpc("tools/call", ["name": .string(tool), "arguments": arguments])
+                let refused = try await post(client, call, secret: readSecret)
+                #expect(refused.status == .forbidden, "\(tool)")
+                #expect(json(refused)?["error"]?["code"] == -32001)
+                #expect(json(refused)?["id"] == 1)
+            }
+            // Nothing was written by the refused calls.
+            #expect(!FileManager.default.fileExists(atPath: env.root.appendingPathComponent("Nová poznámka.md").path))
+            let allowed = try await post(
+                client, rpc("tools/call", ["name": "create_note", "arguments": arguments]), secret: writeSecret)
             #expect(allowed.status == .ok)
             #expect(json(allowed)?["result"]?["isError"] == false)
+            #expect(FileManager.default.fileExists(atPath: env.root.appendingPathComponent("Nová poznámka.md").path))
         }
     }
 

@@ -41,18 +41,22 @@ public final class OpenNote {
     /// What the writes of this editor stored (by hash, a short while): the watcher reports a write more than once, and
     /// a read of the file can arrive late, so a report is not used up by being seen. Cleared when somebody else
     /// changes the file.
-    @ObservationIgnored private let saves = OwnWrites(lifetime: 10)
+    @ObservationIgnored private let saves: OwnWrites
     /// The text (normalized, as bytes) the newest write stored.
     @ObservationIgnored private var newestSave: [UInt8]?
     /// Writes that were started and have not finished; a read made meanwhile can have seen the file before them.
     @ObservationIgnored private var activeWrites = 0
+    /// The texts (normalized, as bytes) of the writes that have not finished. A write can take longer than `saves`
+    /// remembers (a slow disk, a busy main thread), and its echo is still the app's own write.
+    @ObservationIgnored private var pendingSaves: [[UInt8]] = []
     @ObservationIgnored private var lastWriteFinished = Date.distantPast
     @ObservationIgnored private var closed = false
 
     public init(
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
-        maxDelay: Duration = .seconds(10), writer: Writer? = nil
+        maxDelay: Duration = .seconds(10), echoLifetime: TimeInterval = 10, writer: Writer? = nil
     ) {
+        saves = OwnWrites(lifetime: echoLifetime)
         self.writer = writer ?? { text in try vault.writeNote(text, to: path) }
         self.vault = vault
         isPlain = writer == nil
@@ -128,12 +132,12 @@ public final class OpenNote {
         case .success(let written):
             // Already expected (see `save`); only a writer that stores something else adds an entry.
             if written != NoteText.normalized(request.text) { expectEcho(of: written) }
-            writeFinished()
+            writeFinished(NoteText.normalized(request.text), stored: true)
             editor.didSave(request)
             status = editor.isDirty ? .unsaved : .saved
         case .failure(let failure):
             // Nothing was stored; an echo that is reported anyway is a read of the file as it was.
-            writeFinished()
+            writeFinished(NoteText.normalized(request.text), stored: false)
             editor.saveFailed(request)
             status = .failed(failure.message)
         }
@@ -164,11 +168,15 @@ public final class OpenNote {
 
     private func writeStarted(_ predicted: String) {
         activeWrites += 1
+        pendingSaves.append(Array(predicted.utf8))
         expectEcho(of: predicted)
     }
 
-    private func writeFinished() {
+    private func writeFinished(_ predicted: String, stored: Bool) {
         activeWrites = max(0, activeWrites - 1)
+        if let index = pendingSaves.firstIndex(of: Array(predicted.utf8)) { pendingSaves.remove(at: index) }
+        // The echo can come any time from now on: the write is remembered from its end, not from its start.
+        if stored { saves.record(predicted, at: path) }
         lastWriteFinished = Date()
     }
 
@@ -223,7 +231,8 @@ public final class OpenNote {
         guard !closed else { return }
         let bytes = Array(NoteText.normalized(disk).utf8)
         let mayBeOlder = activeWrites > 0 || readStartedAt < lastWriteFinished
-        if saves.contains(disk, at: path), bytes == newestSave || mayBeOlder {
+        let isOwnSave = pendingSaves.contains(bytes) || saves.contains(disk, at: path)
+        if isOwnSave, bytes == newestSave || mayBeOlder {
             // The echo of a write of this editor (the newest one, or an older one that was read late): nothing
             // changed. The disk has the text of the editor only normalized (the final newline): that is the
             // baseline, and loading it would only add the newline to the text the user is typing in.

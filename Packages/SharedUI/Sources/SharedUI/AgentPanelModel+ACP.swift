@@ -197,6 +197,7 @@ extension AgentPanelModel {
                 // Stopped while the agent was starting: nothing was sent.
                 append(.notice(.cancelled))
                 await syncProposals()
+                interruptUnfinishedSteps()
                 isRunning = false
                 runTask = nil
                 return
@@ -223,6 +224,7 @@ extension AgentPanelModel {
         guard turn == generation else { return }
         await syncProposals()
         if turn == generation {
+            interruptUnfinishedSteps()
             isRunning = false
             runTask = nil
         }
@@ -423,41 +425,35 @@ extension AgentPanelModel {
             card = AgentToolCard(id: call.id, title: "", kind: .other, status: .pending, detail: nil, paths: [])
         }
         if let title = call.title ?? call.name, !title.isEmpty { card.title = Self.display(title, root: vault.rootURL) }
+        if let name = call.name { card.name = name }
         if let kind = call.kind { card.kind = AgentToolCard.Kind(kind) }
-        switch call.status {
-        case .pending?: card.status = .pending
-        case .inProgress?: card.status = .running
-        case .completed?: card.status = .completed
-        case .failed?: card.status = .failed
-        case .unknown?, nil: break
-        }
-        if let content = call.content, let detail = Self.detail(of: content, root: vault.rootURL) {
-            card.detail = detail
-        }
+        card.status = Self.status(after: call.status, current: card.status)
         if let locations = call.locations {
             card.paths = locations.compactMap { Self.relativePath($0.path, root: vault.rootURL) }
+            card.locations = locations.map(\.path)
+        }
+        let visibility = stepVisibility()
+        let known = card.step
+        let wasUnsafe = card.rawUnsafe
+        if let input = call.rawInput {
+            // What the arguments hold beyond what the line needs (the text of a note that is written) is not kept.
+            card.rawUnsafe = card.rawUnsafe || !AgentStepDescriber.isSafeInput(input, visibility: visibility)
+            card.rawInput = AgentStepDescriber.trimmed(input)
+        }
+        let step = refreshedStep(of: card, known: known, wasUnsafe: wasUnsafe, visibility: visibility)
+        card.step = step
+        if card.rawUnsafe || step.isProtected { card.rawInput = nil }
+        card.input = step.showsInput ? Self.inputDetail(of: card, root: vault.rootURL) : nil
+        if !step.showsOutput {
+            card.detail = nil
+        } else if let content = call.content, let detail = Self.detail(of: content, root: vault.rootURL) {
+            card.detail = detail
         }
         if let existing {
             entries[existing].kind = .toolCall(card)
         } else {
             append(.toolCall(card))
         }
-    }
-
-    /// A short text of the result, or the file a diff is about.
-    private static func detail(of content: [ACPToolContent], root: URL) -> String? {
-        for item in content {
-            switch item {
-            case .text(let text):
-                let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !line.isEmpty { return display(String(line.prefix(400)), root: root) }
-            case .diff(let path, _, _):
-                return relativePath(path, root: root) ?? display(path, root: root)
-            case .terminal, .other:
-                continue
-            }
-        }
-        return nil
     }
 
     /// A text of the agent with the paths shortened: a file of the vault is shown relative to it

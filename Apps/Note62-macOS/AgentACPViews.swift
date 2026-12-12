@@ -17,36 +17,6 @@ private struct CardBackground: ViewModifier {
     }
 }
 
-private extension AgentToolCard.Kind {
-    var symbol: String {
-        switch self {
-        case .read: "doc.text"
-        case .edit: "pencil"
-        case .delete: "trash"
-        case .move: "arrow.right.doc.on.clipboard"
-        case .search: "magnifyingglass"
-        case .execute: "terminal"
-        case .think: "brain"
-        case .fetch: "globe"
-        case .other: "wrench.and.screwdriver"
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .read: String(localized: "Read")
-        case .edit: String(localized: "Edit")
-        case .delete: String(localized: "Delete")
-        case .move: String(localized: "Move")
-        case .search: String(localized: "Search")
-        case .execute: String(localized: "Run")
-        case .think: String(localized: "Think")
-        case .fetch: String(localized: "Fetch")
-        case .other: String(localized: "Tool")
-        }
-    }
-}
-
 // MARK: - Plan
 
 struct AgentPlanCard: View {
@@ -93,57 +63,141 @@ struct AgentPlanCard: View {
     }
 }
 
-// MARK: - Tool calls
+// MARK: - Steps
 
-struct AgentToolCallCard: View {
-    let card: AgentToolCard
+private extension AgentStep.Action {
+    var symbol: String {
+        switch self {
+        case .readNote: "doc.text"
+        case .listFolder: "folder"
+        case .searchNotes: "magnifyingglass"
+        case .listTasks: "checklist"
+        case .listTags: "tag"
+        case .backlinks: "link"
+        case .proposeEdit, .editNote: "pencil"
+        case .createNote: "doc.badge.plus"
+        case .deleteNote: "trash"
+        case .moveNote: "arrow.right.doc.on.clipboard"
+        case .runCommand: "terminal"
+        case .fetch: "globe"
+        case .think: "brain"
+        case .other: "wrench.and.screwdriver"
+        }
+    }
+}
+
+/// One step of the agent as a line: what it does, in words, with the state; the command, the arguments and the
+/// start of the result are behind a click on the line (docs/08, docs/09).
+struct AgentStepRowView: View {
+    let row: AgentStepRow
+    #if DEBUG
+    // `-N62AgentStepsOpen YES` for screenshots (no clicking in the app).
+    @State private var isExpanded = UserDefaults.standard.bool(forKey: "N62AgentStepsOpen")
+    #else
+    @State private var isExpanded = false
+    #endif
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: card.kind.symbol)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(chrome.muted)
-                .frame(width: 16, height: 16)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                // The agent's own words, shown as written.
-                Text(card.title.isEmpty ? card.kind.label : card.title)
-                    .chromeFont(11.5, .medium).foregroundStyle(chrome.text).lineLimit(2)
-                if let detail = card.detail {
-                    Text(detail).chromeFont(10.5).foregroundStyle(chrome.muted).lineLimit(3)
+        VStack(alignment: .leading, spacing: 4) {
+            if row.hasDetail {
+                Button {
+                    isExpanded.toggle()
+                } label: {
+                    line
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text(isExpanded ? "Hides the detail" : "Shows the detail"))
+            } else {
+                line
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            status
+            if isExpanded { detail }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .modifier(CardBackground())
+        .accessibilityElement(children: .contain)
+    }
+
+    private var line: some View {
+        HStack(spacing: 6) {
+            Image(systemName: row.action.symbol)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(chrome.muted)
+                .frame(width: 14)
+                .accessibilityHidden(true)
+            Text(row.title)
+                .chromeFont(11).foregroundStyle(row.state == .failed ? chrome.dangerText : chrome.muted)
+                .lineLimit(1).truncationMode(.middle)
+            status
+            if row.hasDetail {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 8, weight: .semibold)).foregroundStyle(chrome.muted)
+                    .accessibilityHidden(true)
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(row.title))
         .accessibilityValue(Text(spoken))
     }
 
     @ViewBuilder private var status: some View {
-        switch card.status {
-        case .pending, .running:
-            ProgressView().controlSize(.mini).accessibilityHidden(true)
-        case .completed:
-            Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+        switch row.state {
+        case .running:
+            ProgressView().controlSize(.mini).scaleEffect(0.7).frame(width: 12, height: 12)
+                .accessibilityHidden(true)
+        case .done:
+            Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold))
                 .foregroundStyle(chrome.addedText).accessibilityHidden(true)
         case .failed:
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9.5))
                 .foregroundStyle(chrome.danger).accessibilityHidden(true)
+        case .interrupted:
+            Image(systemName: "minus.circle").font(.system(size: 9.5))
+                .foregroundStyle(chrome.muted).accessibilityHidden(true)
         }
     }
 
+    /// The state for VoiceOver: the state of the line, how many calls of a merged line did not succeed, and whether
+    /// the detail is open.
     private var spoken: String {
-        switch card.status {
-        case .pending: String(localized: "Waiting")
-        case .running: String(localized: "In progress")
-        case .completed: String(localized: "Done")
-        case .failed: String(localized: "Failed")
+        var parts: [String] = []
+        switch row.state {
+        case .running: parts.append(String(localized: "In progress"))
+        case .done: parts.append(String(localized: "Done"))
+        case .failed: parts.append(String(localized: "Failed"))
+        case .interrupted: parts.append(String(localized: "Interrupted"))
         }
+        if row.items.count > 1, row.failedCount > 0 {
+            parts.append(String(localized: "\(row.failedCount) did not succeed"))
+        }
+        if row.hasDetail { parts.append(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed")) }
+        return parts.joined(separator: ", ")
+    }
+
+    private var detail: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(row.items) { item in
+                VStack(alignment: .leading, spacing: 2) {
+                    if row.items.count > 1 {
+                        Text(item.title).chromeFont(10.5, .medium).foregroundStyle(chrome.text)
+                    }
+                    ForEach(Array(item.objects.enumerated()), id: \.offset) { _, object in
+                        Text(object).chromeFont(10.5).foregroundStyle(chrome.muted)
+                    }
+                    if let input = item.input {
+                        Text(input).font(.system(size: 10, design: .monospaced)).foregroundStyle(chrome.text)
+                            .lineLimit(4).textSelection(.enabled)
+                    }
+                    if let output = item.output {
+                        Text(output).chromeFont(10).foregroundStyle(chrome.muted).lineLimit(5)
+                            .textSelection(.enabled)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.leading, 20)
+        .padding(.vertical, 2)
     }
 }
 
