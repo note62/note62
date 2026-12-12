@@ -64,6 +64,13 @@ describe("due date text", () => {
     expect(dueText("2027-01-05", undefined, "2026-12-10", labels)).toMatch(/2027/);
     expect(dueText("2026-12-20", undefined, "2026-12-10", labels)).not.toMatch(/2026-/);
   });
+  it("leaves a chip without a date of its own as it is, never turns it into undefined", () => {
+    const root = document.createElement("div");
+    root.innerHTML = '<div class="view-card"><span class="chip chip-date">soon</span></div>';
+    markOverdue(root, "2026-12-10", "", labels);
+    expect(root.querySelector(".chip-date").textContent).toBe("soon");
+    expect(root.querySelector(".chip-date").classList.contains("overdue")).toBe(false);
+  });
   it("rewrites the chips of a note when the labels are known, not without them", () => {
     const root = document.createElement("div");
     root.innerHTML =
