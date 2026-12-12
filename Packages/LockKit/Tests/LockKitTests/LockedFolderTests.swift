@@ -42,6 +42,8 @@ import Testing
         #expect(!LockedFolderStorage.isLocked(folder: "PrivateTwo", among: marked))
         #expect(!LockedFolderStorage.isLocked(folder: "Work", among: marked))
         #expect(!LockedFolderStorage.isLocked(folder: "", among: marked))
+        // A name that starts with a combining accent is still below its parent.
+        #expect(LockedFolderStorage.isLocked(folder: "Private/\u{301}Sub", among: marked))
         // The same folder on a case-insensitive volume.
         #expect(LockedFolderStorage.isLocked(folder: "private/Sub", among: marked))
         #expect(LockedFolderStorage.isLocked(folder: "WORK/deep", among: marked))

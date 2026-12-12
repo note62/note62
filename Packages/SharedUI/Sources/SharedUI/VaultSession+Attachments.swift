@@ -102,12 +102,25 @@ extension VaultSession {
             }
             if let path { stored.append(path) }
         }
+        lockImportedNotes(stored, into: folder)
         if let first = stored.first {
             if !folder.isEmpty { expanded.insert(folder) }
             expandAncestors(of: first)
             selection = first
         }
         return stored
+    }
+
+    /// Notes dropped into a protected folder are encrypted right after the copy (attachments are not, docs/16).
+    private func lockImportedNotes(_ paths: [String], into folder: String) {
+        refreshLockedFolders()
+        guard isInLockedFolder(folder), paths.contains(where: { $0.lowercased().hasSuffix(".md") }) else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            await reload()
+            let result = await lockMovedNotes(paths.map { (from: $0, to: $0) })
+            if !result.failed.isEmpty { unprotectedMovedNotes += result.failed }
+        }
     }
 
     // MARK: - Helpers

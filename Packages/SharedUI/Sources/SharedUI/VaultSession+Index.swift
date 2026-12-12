@@ -237,7 +237,7 @@ extension VaultSession {
     /// With `key` the note is written encrypted as `Name.md.n62lock` (a locked folder, docs/16); the path of that
     /// file is returned. A plain note of the name takes the name too.
     nonisolated static func writeNewNote(
-        vault: Vault, name: String, folder: String, text: String, key: LockPublicKey? = nil
+        vault: Vault, name: String, folder: String, text: String, key: LockPublicKey?
     ) -> String? {
         let base = fileName(forTitle: name)
         guard !base.isEmpty else { return nil }

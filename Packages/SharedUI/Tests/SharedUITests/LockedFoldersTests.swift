@@ -183,6 +183,35 @@ import VaultKit
         #expect(session.locks.state == .locked)
     }
 
+    @Test func aNoteDroppedIntoALockedFolderIsLocked() async throws {
+        let folder = try lockNotesFolder()
+        let outside = try TempFolder()
+        try outside.write("Dropped.md", "# Dropped\n\n\(secret)\n")
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Private")
+        session.importFiles([outside.url.appendingPathComponent("Dropped.md")], intoFolder: "Private")
+        #expect(
+            await eventually { folder.exists("Private/Dropped.md.n62lock") && !folder.exists("Private/Dropped.md") })
+        #expect(!dataContains(try fileBytes(folder, "Private/Dropped.md.n62lock"), secret))
+    }
+
+    @Test func aFailedMarkOfAMovedFolderKeepsTheOldMarkAndIsReported() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Private")
+        // The metadata folder cannot be written: the new mark fails, the old one stays.
+        let marks = folder.url.appendingPathComponent(".note62/locked-folders")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: marks.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: marks.path) }
+        let failed = session.remapLockedFolders([(from: "Private", to: "Moved")])
+        #expect(failed == ["Moved"])
+        #expect(session.lockedFolders == ["Private"])
+    }
+
     // MARK: - The Keychain failure is reported
 
     @Test func aFailedKeychainWriteIsReportedAndThePasswordStillWorks() async throws {

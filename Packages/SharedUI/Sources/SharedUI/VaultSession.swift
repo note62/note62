@@ -123,6 +123,8 @@ public final class VaultSession {
     /// Notes that were moved into a locked folder and could not be locked: they are plain files. The app tells
     /// the user and clears it.
     public var unprotectedMovedNotes: [String] = []
+    /// Folders that were renamed or moved and whose protection mark could not be written at the new place.
+    public var unmarkedFolders: [String] = []
     /// The synchronization of the vault (docs/06); `nil` when the app has none (tests, tools).
     public let sync: SyncService?
     /// This session uses ``sync`` (several windows of a vault share it; it stops with the last one).

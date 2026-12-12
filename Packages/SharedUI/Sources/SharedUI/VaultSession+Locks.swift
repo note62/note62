@@ -181,15 +181,24 @@ extension VaultSession {
     }
 
     /// The marks follow a renamed or moved folder.
-    func remapLockedFolders(_ moves: [(from: String, to: String)]) {
+    /// The new mark is written first and the old one removed after it; a folder whose mark could not be written
+    /// keeps the old one and is returned (it is not protected at its new place).
+    @discardableResult
+    func remapLockedFolders(_ moves: [(from: String, to: String)]) -> [String] {
         let storage = LockedFolderStorage(vaultRoot: vault.rootURL)
+        var failed: [String] = []
         for folder in lockedFolders {
             let target = Self.moved(folder, by: moves)
             guard target != folder else { continue }
-            try? storage.unmark(folder)
-            try? storage.mark(target)
+            do {
+                try storage.mark(target)
+                try storage.unmark(folder)
+            } catch {
+                failed.append(target)
+            }
         }
         refreshLockedFolders()
+        return failed
     }
 
     // MARK: - Locking notes

@@ -223,7 +223,8 @@ extension VaultSession {
             changes.append(.subtreeChanged(VaultPath.parent(of: move.to)))
         }
         await handle(changes)
-        remapLockedFolders(moves)
+        let unmarked = remapLockedFolders(moves)
+        if !unmarked.isEmpty { unmarkedFolders = unmarked }
         let autoLock = await lockMovedNotes(moves)
         if !autoLock.failed.isEmpty { unprotectedMovedNotes = autoLock.failed }
         indexRevision += 1

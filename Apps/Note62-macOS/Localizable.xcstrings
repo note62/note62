@@ -9097,6 +9097,22 @@
         }
       }
     },
+    "Some folders are not protected": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé složky nejsou chráněné"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some folders are not protected"
+          }
+        }
+      }
+    },
     "Some notes are not protected": {
       "localizations": {
         "cs": {
@@ -11189,6 +11205,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The property “%@” holds a nested value, which a view cannot edit."
+          }
+        }
+      }
+    },
+    "The protection of these folders could not be moved with them, so new notes in them are not protected: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochranu těchto složek se nepodařilo přenést spolu s nimi, takže nové poznámky v nich nejsou chráněné: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The protection of these folders could not be moved with them, so new notes in them are not protected: %@"
           }
         }
       }

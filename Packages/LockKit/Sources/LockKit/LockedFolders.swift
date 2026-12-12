@@ -83,9 +83,13 @@ public struct LockedFolderStorage: Sendable {
     public static func isLocked(folder: String, among marked: some Collection<String>) -> Bool {
         let folder = comparable(folder)
         guard !folder.isEmpty else { return false }
+        // By Unicode scalars, like VaultKit splits paths: `hasPrefix` compares grapheme clusters, so a name that starts
+        // with a combining character would not be seen below its parent.
+        let scalars = folder.unicodeScalars
         return marked.contains {
             let mark = comparable($0)
-            return !mark.isEmpty && (folder == mark || folder.hasPrefix(mark + "/"))
+            guard !mark.isEmpty else { return false }
+            return scalars.elementsEqual(mark.unicodeScalars) || scalars.starts(with: (mark + "/").unicodeScalars)
         }
     }
 }
