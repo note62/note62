@@ -367,6 +367,9 @@ public enum NoteText {
     /// Normalizes text the way ``Vault/writeNote(_:to:)`` stores it: drops a BOM, converts `\r\n` and `\r`
     /// to `\n`, and ends a non-empty text with exactly one `\n` (empty or newline-only text becomes empty).
     public static func normalized(_ text: String) -> String {
+        // Most text is stored in this form already (and is normalized again on every save): one scan of the bytes
+        // is enough to see that.
+        if isNormalized(text) { return text }
         var output = String.UnicodeScalarView()
         var previousWasCR = false
         for (index, scalar) in text.unicodeScalars.enumerated() {
@@ -382,6 +385,18 @@ public enum NoteText {
         while output.last == "\n" { output.removeLast() }
         if !output.isEmpty { output.append("\n") }
         return String(output)
+    }
+
+    /// Whether ``normalized(_:)`` would return `text` as it is.
+    private static func isNormalized(_ text: String) -> Bool {
+        var text = text
+        return text.withUTF8 { bytes in
+            guard bytes.count != 1 else { return false }
+            if bytes.isEmpty { return true }
+            if bytes[bytes.count - 1] != 0x0A || bytes[bytes.count - 2] == 0x0A { return false }
+            if bytes.count >= 3, bytes[0] == 0xEF, bytes[1] == 0xBB, bytes[2] == 0xBF { return false }
+            return !bytes.contains(0x0D)
+        }
     }
 
     /// Decodes file content as strict UTF-8 (a leading BOM is dropped). Returns `nil` for invalid UTF-8.
@@ -411,6 +426,17 @@ extension Vault {
         return text
     }
 
+    /// Like ``readNote(at:maxBytes:)``, and tells whether the file started with a UTF-8 BOM (it is not in the text).
+    /// For edits that write the note back with ``replaceNote(_:at:ifUnchangedFrom:)`` and must keep the BOM: the BOM
+    /// and the text come from one read, so they cannot disagree.
+    public func readNoteKeepingBOM(at path: String, maxBytes: Int? = nil) throws -> (text: String, hasBOM: Bool) {
+        _ = try url(for: path)
+        let data = try readFileData(
+            components: try VaultPath.validatedComponents(path), path: path, maxBytes: maxBytes)
+        guard let text = NoteText.decode(data) else { throw VaultError.notUTF8(path) }
+        return (text, data.starts(with: [0xEF, 0xBB, 0xBF]))
+    }
+
     /// Writes a note atomically (temporary file next to it, then `rename`), creating missing folders.
     /// The text is stored normalized, see ``NoteText/normalized(_:)``. Returns the normalized text that was
     /// written, so the caller can compare it with what is on disk later.
@@ -432,6 +458,47 @@ extension Vault {
             Data(normalized.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
         ownWrites.record(normalized, at: path)
         return normalized
+    }
+
+    /// Writes a note like ``writeNote(_:to:)`` (normalized text, atomically), but only while the file is still what
+    /// the caller last saw: `expected` is compared with the file after ``NoteText/normalized(_:)`` on both sides, as
+    /// in ``replaceNote(_:at:ifUnchangedFrom:)``, which does the check at the moment of the replacement. This is the
+    /// save of an editor: a change made by another program that nobody has reported yet is not overwritten.
+    ///
+    /// A note that does not exist is created (the editor keeps the text of a note that was deleted or renamed away
+    /// and writes it again), but never over a file that appeared meanwhile.
+    /// - Returns: The normalized text that was written.
+    /// - Throws: ``VaultError/conflict(_:)`` when the file differs from `expected`, ``VaultError/invalidPath(_:)``
+    ///   when the path is a folder or a link, and what ``writeNote(_:to:)`` throws.
+    @discardableResult
+    public func writeNote(_ text: String, to path: String, ifUnchangedFrom expected: String) throws -> String {
+        let url = try url(for: path)
+        let normalized = NoteText.normalized(text)
+        // A note can disappear between the two cases; the second round then creates it.
+        for _ in 0..<3 {
+            switch FileKind.of(path: url.path) {
+            case .file:
+                do {
+                    try replaceNote(normalized, at: path, ifUnchangedFrom: expected)
+                    return normalized
+                } catch VaultError.notFound {
+                    continue
+                }
+            case .missing:
+                if FileKind.of(path: url.path + Self.lockedSuffix) != .missing { throw VaultError.alreadyExists(path) }
+                do {
+                    try createFile(Data(normalized.utf8), at: path)
+                } catch VaultError.alreadyExists {
+                    // Somebody created the note after the check: that is their change.
+                    throw VaultError.conflict(path)
+                }
+                ownWrites.record(normalized, at: path)
+                return normalized
+            default:
+                throw VaultError.invalidPath(path)
+            }
+        }
+        throw VaultError.conflict(path)
     }
 
     /// Creates a file with arbitrary content (an attachment) atomically and never replaces: the content is
@@ -485,13 +552,18 @@ extension Vault {
         let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
         defer { close(directory) }
         let wantedBytes = Array(NoteText.normalized(expected).utf8)
+        let wantedData = Data(wantedBytes)
         let target = AtomicFile.ReplaceTarget(
             directory: directory, name: parts[parts.count - 1], path: path, hookKey: url.path)
         try AtomicFile.replaceIfUnchanged(
             Data(text.utf8), in: target,
             // Compared by bytes: `String ==` treats canonically equivalent text (NFC and NFD) as equal and would
             // hide a change that only recomposes characters.
-            matches: { data in NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes })
+            // A file that already has the normalized form (most notes) is compared as it is, without decoding it.
+            matches: { data in
+                data == wantedData
+                    || NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes
+            })
         ownWrites.record(text, at: path)
     }
 
