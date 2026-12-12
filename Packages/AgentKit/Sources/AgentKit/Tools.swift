@@ -228,7 +228,7 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
         while true {
             try Task.checkCancellation()
             let hits = try await config.index.search(query, limit: fetch, folder: folder.isEmpty ? nil : folder)
-            visible = hits.filter { config.access.canUse($0.note.path) && config.access.isPresent($0.note.path) }
+            visible = hits.filter { config.access.canUseNow($0.note.path) }
             if visible.count >= limit || hits.count < fetch || fetch >= 500 { break }
             fetch = min(500, fetch * 3)
         }
@@ -294,8 +294,7 @@ private func listTasksTool(_ config: VaultToolsConfiguration) -> AgentTool {
         let groups = try await config.index.tasks(query, context: context)
         var items: [JSONValue] = []
         for group in groups {
-            for task in group.tasks where config.access.canUse(task.notePath) {
-                guard config.access.isPresent(task.notePath) else { continue }
+            for task in group.tasks where config.access.canUseNow(task.notePath) {
                 items.append(taskJSON(task, group: group.kind))
             }
         }

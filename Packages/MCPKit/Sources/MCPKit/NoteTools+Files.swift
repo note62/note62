@@ -188,7 +188,7 @@ private func readText(_ path: String, _ indexedSize: Int?, _ config: Config, not
         // The limit is enforced while reading, so a large or fast-growing file is never loaded whole.
         let text = try config.vault.readNote(at: path, maxBytes: config.maxFileBytes)
         // A locked note has another extension; this guards against a locked payload saved under `.md`.
-        if text.hasPrefix("N62LOCK ") { throw ToolError(lockedMessage) }
+        if text.drop(while: { $0 == "\u{FEFF}" }).hasPrefix("N62LOCK ") { throw ToolError(lockedMessage) }
         return text
     } catch let error as ToolError {
         throw error

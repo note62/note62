@@ -328,7 +328,7 @@ public actor AgentSession {
             let path = try? access?.normalizedPath(selection.path)
             // The source note must still be a plaintext note: a selection of a note that was locked meanwhile
             // is not sent.
-            let allowed = path.flatMap { access?.canUse($0) == true && access?.isPresent($0) == true } ?? false
+            let allowed = path.flatMap { access?.canUseNow($0) == true } ?? false
             if let path, allowed {
                 sections.append(
                     "<selection path=\"\(escape(path))\">\n"
