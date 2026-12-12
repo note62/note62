@@ -71,7 +71,7 @@ struct TaskViewPanel: View {
             TaskFilterBar(model: model)
         }
         .padding(.horizontal, 20)
-        .padding(.top, 14)
+        .padding(.top, ContentMetrics.topInset)
         .padding(.bottom, 8)
     }
 

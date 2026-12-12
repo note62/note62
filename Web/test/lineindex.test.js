@@ -36,3 +36,59 @@ describe("LineIndex", () => {
     expect(idx.find(4).el.textContent).toBe("inner");
   });
 });
+
+describe("LineIndex at the top of a note with frontmatter", () => {
+  // the note starts with 7 frontmatter lines (0-6) that the preview does not show: the first block is line 8
+  const html = '<h1 data-line="8" data-line-end="9">T</h1><p data-line="10" data-line-end="11">a</p>';
+  const setScroll = (y) => Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+  const place = (idx, tops) => {
+    // jsdom has no layout: give the blocks a position (document coordinates) relative to the scroll offset
+    idx.root.querySelectorAll("[data-line]").forEach((el, i) => {
+      el.getBoundingClientRect = () => ({
+        top: tops[i] - window.scrollY,
+        bottom: tops[i] + 30 - window.scrollY,
+        height: 30,
+      });
+    });
+  };
+  let target = null;
+  window.scrollTo = (x, y) => {
+    target = y;
+  };
+
+  it("maps the frontmatter lines to the top of the page", () => {
+    const idx = build(html);
+    setScroll(0);
+    place(idx, [28, 90]);
+    idx.scrollToLine(0);
+    expect(target).toBe(0);
+    idx.scrollToLine(6.5);
+    expect(target).toBe(0);
+  });
+
+  it("maps the first line after the frontmatter to the first block", () => {
+    const idx = build(html);
+    setScroll(0);
+    place(idx, [28, 90]);
+    idx.scrollToLine(8);
+    expect(target).toBe(28);
+  });
+
+  it("reports line 0 at scrollTop 0 and the first block line once scrolled", () => {
+    const idx = build(html);
+    setScroll(0);
+    place(idx, [28, 90]);
+    expect(idx.lineAtTop()).toBe(0);
+    setScroll(28);
+    expect(idx.lineAtTop()).toBe(8);
+  });
+
+  it("a note without frontmatter keeps line 0 at the top", () => {
+    const idx = build('<h1 data-line="0" data-line-end="1">T</h1>');
+    setScroll(0);
+    place(idx, [28]);
+    expect(idx.lineAtTop()).toBe(0);
+    idx.scrollToLine(0);
+    expect(target).toBe(28);
+  });
+});

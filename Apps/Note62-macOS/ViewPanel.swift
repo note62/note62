@@ -1,6 +1,7 @@
 import SharedUI
 import SwiftUI
 import TasksKit
+import ThemeKit
 import UniformTypeIdentifiers
 import VaultKit
 import ViewsKit
@@ -177,7 +178,8 @@ struct ViewPanel: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.top, ContentMetrics.topInset)
+        .padding(.bottom, 8)
     }
 
     @ViewBuilder private var content: some View {

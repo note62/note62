@@ -1,0 +1,33 @@
+import Foundation
+import Testing
+
+@testable import PreviewKit
+
+/// The top inset of the page and the first scroll position (docs/09).
+@MainActor
+@Suite(.serialized) struct ContentInsetTests {
+    @Test func firstBlockStartsAtTheContentInset() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        harness.controller.contentTopInset = 28
+        _ = try await harness.render("# Nadpis\n\nOdstavec.\n", note: "A.md")
+        // the heading adds no margin of its own: the top of the page is the inset and nothing else
+        let top = harness.number(
+            await harness.js("return document.querySelector('h1').getBoundingClientRect().top + window.scrollY"))
+        #expect(abs(top - 28) < 1, "top of the first block: \(top)")
+    }
+
+    @Test func firstRenderIsScrolledBeforeItIsShown() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let chapters = (1...40).map { PagePreviewTests.chapter($0) }.joined(separator: "\n")
+        // 7 frontmatter lines, then the content: a line inside the frontmatter keeps the page at the top ...
+        harness.controller.scrollWithNextRender(toLine: 3)
+        _ = try await harness.render("---\na: 1\nb: 2\nc: 3\nd: 4\ne: 5\n---\n\n" + chapters, note: "B.md")
+        #expect(harness.number(await harness.js("return Math.round(window.scrollY)")) == 0)
+        // ... and a line of the content is already in place when the render returns
+        harness.controller.scrollWithNextRender(toLine: 60)
+        _ = try await harness.render("---\na: 1\nb: 2\nc: 3\nd: 4\ne: 5\n---\n\n" + chapters + "\n", note: "B.md")
+        #expect(harness.number(await harness.js("return Math.round(window.scrollY)")) > 100)
+    }
+}

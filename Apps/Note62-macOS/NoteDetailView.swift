@@ -20,7 +20,8 @@ struct NoteDetailView: View {
             TabBarView(
                 session: session, sidebarVisible: $sidebarVisible, agentPanelVisible: $agentPanelVisible,
                 isFullScreen: isFullScreen)
-            NoteBarView(session: session, mode: $mode)
+            // The tasks and the views have neither a path nor modes: no empty bar above them.
+            if session.taskView == nil && session.openView == nil { NoteBarView(session: session, mode: $mode) }
             content
         }
         // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a
@@ -57,11 +58,11 @@ struct NoteDetailView: View {
             AttachmentView(session: session, path: attachment)
         } else if let note = session.openNote {
             NoteWorkspace(session: session, note: note, mode: mode, host: host) { theme in
-                // The text of the design (docs/09): 13.5 pt on 24 pt lines, 48 pt from the sides, 28 pt from the top.
+                // The text of the design (docs/09): 13.5 pt on 24 pt lines, 48 pt from the sides, `ContentMetrics.topInset` (28 pt) from the top, like the preview and the views.
                 EditorConfiguration(
                     theme: theme.theme, fontSize: 13.5, lineWidth: nil, accent: theme.accent,
-                    horizontalMargin: 48, verticalMargin: 28, lineHeight: 24, contextMenu: contextMenu,
-                    showsLineNumbers: lineNumbers)
+                    horizontalMargin: 48, verticalMargin: ContentMetrics.topInset, lineHeight: 24,
+                    contextMenu: contextMenu, showsLineNumbers: lineNumbers)
             }
             .id(note.path)
         } else {
