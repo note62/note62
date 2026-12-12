@@ -227,7 +227,8 @@ private struct TaskFilterBar: View {
     }
 }
 
-/// A chip of the design (26 pt high, rounded, 12 pt text); a filter that is on is tinted with the accent.
+/// A filter: a button with a menu in the one style of the app (`AppButtonStyle`); a filter that is on is tinted
+/// with the accent.
 private struct FilterChip<Content: View>: View {
     let title: Text
     let isOn: Bool
@@ -238,21 +239,14 @@ private struct FilterChip<Content: View>: View {
         Menu {
             menu
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 title.lineLimit(1)
-                Image(systemName: "chevron.down").chromeFont(8, .semibold)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
             }
-            .chromeFont(12, .medium)
-            .foregroundStyle(isOn ? chrome.accentText : chrome.text)
-            .padding(.horizontal, 9)
-            .frame(height: 22)
-            .background(Capsule().fill(isOn ? chrome.accentSoft : chrome.background))
-            .overlay(Capsule().strokeBorder(isOn ? chrome.accent : chrome.border))
-            .contentShape(Capsule())
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(.plain)
+        .buttonStyle(AppButtonStyle(isOn ? .selected : .secondary, palette: chrome))
         .fixedSize()
     }
 }

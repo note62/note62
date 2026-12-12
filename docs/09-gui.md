@@ -255,6 +255,8 @@ Logika je v `SharedUI` (`VaultSession+Links`, `VaultSession+Refactor`, `Refactor
 
 ## Pohledy v okně (Mac)
 
+**Tlačítka a pozadí:** všechna tlačítka aplikace mají jeden styl, `AppButtonStyle` (`ThemeKit`): zaoblený obdélník s malým poloměrem (6 pt), výška 24 pt; filtry pohledů úkolů (Složka, Tag, Priorita) a tlačítka výběru data ho používají (zapnutý filtr je podbarvený akcentem). Okno Nastavení má vlastní lištu karet (ikona nad názvem, vybraná karta podbarvená jako vybrané tlačítko) na plném pozadí místo systémového toolbaru `TabView`, který je průsvitný. Plochy aplikace (popovery, paleta příkazů, lišta vrácení přejmenování) mají plné pozadí v barvě chrome (`solidPopover()`), bez `.glassEffect` a průsvitných materiálů.
+
 Pohled ([18](18-pohledy.md)) se otevře ve vlastní kartě (název, ikona; stejný pohled se neotevře dvakrát, zavření karty ho zavře, ⌘[ ⌘] a obnova karet po spuštění fungují i pro pohledy) z ikon ribbonu (Kanban úkolů, Kalendář úkolů) nebo z palety příkazů („Kanban úkolů“, „Kalendář úkolů“). **Uložené pohledy a editor definice v okně nejsou**: pohledy se neukládají a nemají text k úpravě (blok ` ```view ` v poznámce a jeho pojmenované pohledy z `.note62/views` se dál vykreslují v náhledu). Logika je ve `SharedUI` (`ViewPanelModel`).
 
 - **Záhlaví:** typ a název a zavření. Pohled se po změně indexu vyhodnotí znovu.

@@ -40,7 +40,7 @@ extension EditorController {
                 guard let self else { return }
                 textView.window?.makeFirstResponder(textView)
             }
-            view = DatePopupView(model: model)
+            view = DatePopupView(model: model, palette: DatePanelPalette(tokens: core.style.tokens))
             textView.addSubview(view)
             datePopup = view
         }
@@ -48,7 +48,7 @@ extension EditorController {
     }
 
     private func position(_ view: DatePopupView, at caret: Int) {
-        let size = DatePopupView.size
+        let size = view.frame.size
         var caretRect = NSRect(x: textView.textContainerInset.width, y: 0, width: 1, height: 16)
         if let window = textView.window {
             var actual = NSRange()
