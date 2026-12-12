@@ -46,11 +46,31 @@ Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `TasksKit` (opakova
 
 | Soubor | Obsah | Synchronizuje se |
 | --- | --- | --- |
-| `vault.json` | `vaultID`, verze formátu, název | ano |
+| `vault.json` | `vaultID`, verze formátu, název, volitelně `folderRoles` (role složek, viz níže) | ano |
 | `settings.json` | nastavení vaultu (složka denních poznámek, šablony, výchozí čas notifikací); klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`, viz [03](03-editor.md) | ano |
 | `themes/`, `snippets/` | vlastní témata a CSS úryvky pro náhled | ano |
 | `templates/` | jen pokud uživatel nechce šablony ve viditelné složce | ano |
 | `workspace-<zařízení>.json` | otevřené karty, rozbalené složky | ne |
+
+### Role složek
+
+Strukturu vaultu Note62 nevynucuje. Uživatel může složkám přiřadit **role**, podle kterých se pak seskupují úkoly ([07](07-ukoly.md)). Role jsou v `vault.json` pod klíčem `folderRoles`:
+
+```json
+{
+  "vaultID": "…",
+  "formatVersion": 1,
+  "name": "Moje poznámky",
+  "folderRoles": { "inbox": "Inbox", "projects": "Projekty", "areas": "Oblasti", "resources": "Zdroje", "archive": "Archiv" }
+}
+```
+
+- Role jsou `inbox`, `projects`, `areas`, `resources`, `archive`. Každá role má nejvýš jednu složku a každá složka nejvýš jednu roli. Žádná role není povinná. Neznámý klíč role se při čtení ignoruje a při zápisu zachová (novější verze aplikace).
+- Role je vázaná na **cestu složky** od kořene vaultu (ne na její název). Hodnota musí být cesta existující složky bez `.`, `..` a skrytých částí; neplatná hodnota ve vlastním souboru se při čtení vynechá. Složka s rolí smí ležet i hlouběji (`Para/Oblasti`).
+- **Přejmenování a přesun:** `Vault.move(from:to:)` při přesunu složky (nebo jejího nadřazeného) přepíše cesty rolí pod ní, takže role přežije. Přesun do koše roli odebere. Změna mimo aplikaci (Finder, jiné zařízení bez Note62) role neopraví; cesta pak ukazuje na neexistující složku a nastavení vaultu to ukáže (role je „bez složky“), úkoly se seskupí, jako by role nebyla.
+- **Kompatibilita:** soubor bez `folderRoles` (starší vault) se čte jako „žádné role“ a nezmění se, dokud uživatel roli nenastaví. Formát se kvůli tomu nezvyšuje (`formatVersion` zůstává 1): starší build klíč ignoruje.
+- **Sync:** `vault.json` se synchronizuje jako ostatní soubory ve vaultu; souběžná změna rolí na dvou zařízeních jde běžným řešením konfliktů ([06](06-sync.md)).
+- **Šablona PARA** (volitelná při zakládání vaultu): vytvoří složky a rovnou jim přiřadí role. Názvy složek jsou v jazyce aplikace: en `Inbox`, `Projects`, `Areas`, `Resources`, `Archive`; cs `Inbox`, `Projekty`, `Oblasti`, `Zdroje`, `Archiv`. Jazyk volí aplikace, VaultKit dostane názvy parametrem. Existující složka se stejným názvem se použije (nic se nepřepisuje), jméno obsazené souborem je chyba. Lokalizují se jen názvy rolí v rozhraní a názvy složek šablony.
 
 Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**. Leží v `Application Support/Note62/<vaultID>/` (index ve vlastní podsložce `index/`, aby ho šlo přestavět, aniž by se dotklo ostatních dat), aby je nepřenášela synchronizace. Liší se tím, co se smí smazat:
 
