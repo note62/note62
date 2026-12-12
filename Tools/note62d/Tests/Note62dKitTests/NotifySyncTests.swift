@@ -191,9 +191,11 @@ struct NotifyURLSessionTests {
             defer { socket.close() }
             let hello = try await socket.receive()
             #expect(hello.contains("\"hello\""))
+            // URLSession delivers the pong only while a read is pending, as the notifier's read loop keeps one.
+            async let next = socket.receive()
             try await socket.ping()
             _ = try await phone.adapter.write("Přes URLSession.md", data: Data("u".utf8), condition: .createOnly)
-            #expect(try await socket.receive().contains("\"changed\""))
+            #expect(try await next.contains("\"changed\""))
         }
     }
 
