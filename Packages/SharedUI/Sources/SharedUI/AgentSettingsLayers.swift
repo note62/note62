@@ -72,6 +72,9 @@ extension AgentSettingsModel {
 
     /// The settings a vault has of its own, `nil` when it uses the global ones.
     public func override(for vault: UUID) -> AgentSettings? {
+        // The cache is not observed; the revision is, so a view that reads the settings of a vault is redrawn when
+        // they change.
+        _ = overrideRevision
         if let cached = overrideCache[vault] { return cached }
         let loaded = store.loadOverride(for: vault)
         overrideCache[vault] = .some(loaded)
@@ -124,5 +127,43 @@ extension AgentSettingsModel {
             settings.disabledAgents.removeAll { $0 == key }
             if !enabled { settings.disabledAgents.append(key) }
         }
+    }
+
+    // MARK: Provider of the vault
+
+    /// The model of a provider in the settings that apply to a vault.
+    public func model(for kind: ProviderKind, vault: UUID?) -> String {
+        let current = settings(for: vault)
+        if kind == .anthropic { return current.model }
+        let stored = current.providerModels[ProviderChoice(kind).rawValue]
+        return stored.flatMap { $0.isEmpty ? nil : $0 } ?? kind.defaultModel
+    }
+
+    /// Sets the model of a provider in the settings that apply to a vault; an empty ID brings the default back.
+    public func setModel(_ id: String, for kind: ProviderKind, vault: UUID?) {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        updateSettings(for: vault) {
+            if kind == .anthropic {
+                $0.model = trimmed.isEmpty ? ClaudeConfiguration.defaultModel : trimmed
+            } else {
+                $0.providerModels[ProviderChoice(kind).rawValue] = trimmed.isEmpty ? nil : trimmed
+            }
+        }
+    }
+
+    /// The address of Ollama in the settings that apply to a vault.
+    public func ollamaURL(vault: UUID?) -> URL { settings(for: vault).ollamaURL ?? ProviderKind.ollama.defaultBaseURL }
+
+    /// Sets the address of Ollama in the settings that apply to a vault (see `setOllamaURL(_:)`).
+    @discardableResult
+    public func setOllamaURL(_ text: String, vault: UUID?) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            updateSettings(for: vault) { $0.ollamaURL = nil }
+            return true
+        }
+        guard let url = URL(string: trimmed), ProviderCatalog.isValidOllamaEndpoint(url) else { return false }
+        updateSettings(for: vault) { $0.ollamaURL = url == ProviderKind.ollama.defaultBaseURL ? nil : url }
+        return true
     }
 }
