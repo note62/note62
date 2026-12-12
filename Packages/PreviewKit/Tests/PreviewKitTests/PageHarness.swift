@@ -20,8 +20,16 @@ final class PageHarness: PreviewControllerDelegate {
 
     private var window: AnyObject?
     var toggled: [Int] = []
+    struct ViewToggle: Equatable {
+        var path: String
+        var line: Int
+        var source: String
+    }
+    var toggledInNotes: [ViewToggle] = []
     var edited: [Int] = []
+    var openedViewBlocks: [String] = []
     var opened: [(path: String?, target: String)] = []
+    var openedAtLine: [(path: String, line: Int)] = []
     var urls: [URL] = []
     var scrolls: [Double] = []
 
@@ -77,9 +85,16 @@ final class PageHarness: PreviewControllerDelegate {
     // MARK: delegate
 
     func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) { toggled.append(line) }
+    func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String) {
+        toggledInNotes.append(ViewToggle(path: path, line: line, source: source))
+    }
     func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
         opened.append((path, target))
     }
+    func preview(_ preview: PreviewController, openNote path: String, atLine line: Int) {
+        openedAtLine.append((path, line))
+    }
+    func preview(_ preview: PreviewController, openViewBlock key: String) { openedViewBlocks.append(key) }
     func preview(_ preview: PreviewController, openURL url: URL) { urls.append(url) }
     func preview(_ preview: PreviewController, editLine line: Int) { edited.append(line) }
     func preview(_ preview: PreviewController, didScrollToLine line: Double) { scrolls.append(line) }

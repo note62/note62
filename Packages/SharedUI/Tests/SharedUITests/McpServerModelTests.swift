@@ -1,0 +1,378 @@
+import AgentKit
+import Foundation
+import MCPKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+private typealias JSONValue = MCPKit.JSONValue
+
+@MainActor
+@Suite(.serialized) struct McpServerModelTests {
+    private let defaults: UserDefaults
+    private let suite = "note62-mcp-tests-" + UUID().uuidString
+
+    init() {
+        defaults = UserDefaults(suiteName: suite)!
+    }
+
+    /// A free port: the system picks one, the probe server gives it back.
+    private func freePort() throws -> UInt16 {
+        let probe = LocalMCPServer(token: "probe", port: 0)
+        let port = try probe.start()
+        probe.stop()
+        return port
+    }
+
+    private func makeModel(store: InMemoryMCPTokenStore = InMemoryMCPTokenStore()) throws -> McpServerModel {
+        defaults.set(Int(try freePort()), forKey: McpServerModel.portKey)
+        return McpServerModel(store: store, defaults: defaults)
+    }
+
+    private func post(
+        _ model: McpServerModel, _ method: String, _ params: [String: JSONValue] = [:], token: String?
+    ) async throws -> (status: Int, json: JSONValue?) {
+        let url = try #require(model.serverDescription?.url ?? URL(string: "http://127.0.0.1:\(model.port)/mcp"))
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        var params = params
+        params["_meta"] = [
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": [:],
+        ]
+        let message: JSONValue = ["jsonrpc": "2.0", "id": 1, "method": .string(method), "params": .object(params)]
+        request.httpBody = message.serialized()
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, JSONValue.parse(data))
+    }
+
+    private func call(
+        _ model: McpServerModel, _ tool: String, _ arguments: [String: JSONValue], token: String
+    ) async throws -> JSONValue? {
+        let reply = try await post(
+            model, "tools/call", ["name": .string(tool), "arguments": .object(arguments)], token: token)
+        #expect(reply.status == 200)
+        return reply.json?["result"]
+    }
+
+    // MARK: Switching
+
+    @Test func isOffUntilTheUserTurnsItOn() throws {
+        let model = try makeModel()
+        model.startIfEnabled()
+        #expect(model.state == .off)
+        #expect(model.serverDescription == nil)
+        #expect(model.token == nil)
+        #expect(model.clientConfiguration(for: .claudeCode) == nil)
+    }
+
+    @Test func turningOnStartsOnTheLoopbackAndKeepsTheTokenInTheStore() throws {
+        let store = InMemoryMCPTokenStore()
+        let model = try makeModel(store: store)
+        model.setEnabled(true)
+        guard case .running(let port) = model.state else {
+            Issue.record("not running: \(model.state)")
+            return
+        }
+        #expect(port == model.port)
+        let token = try #require(model.token)
+        #expect(store.token() == token)
+        let description = try #require(model.serverDescription)
+        #expect(description.url.absoluteString == "http://127.0.0.1:\(port)/mcp")
+        #expect(description.token == token)
+        // The setting survives a restart of the app, and so does the token.
+        let again = McpServerModel(store: store, defaults: defaults)
+        #expect(again.isEnabled)
+        #expect(again.port == port)
+        model.setEnabled(false)
+        again.startIfEnabled()
+        #expect(again.token == token)
+        again.setEnabled(false)
+    }
+
+    @Test func turningOffClosesThePort() async throws {
+        let model = try makeModel()
+        model.setEnabled(true)
+        let token = try #require(model.token)
+        #expect(try await post(model, "ping", token: token).status == 503)
+        model.setEnabled(false)
+        #expect(model.state == .off)
+        #expect(model.serverDescription == nil)
+        try await Task.sleep(for: .milliseconds(500))
+        var refused = false
+        do { _ = try await post(model, "ping", token: token) } catch { refused = true }
+        #expect(refused)
+    }
+
+    @Test func aTakenPortFailsWithoutCrashing() throws {
+        let holder = LocalMCPServer(token: "x", port: 0)
+        let port = try holder.start()
+        defer { holder.stop() }
+        defaults.set(Int(port), forKey: McpServerModel.portKey)
+        let model = McpServerModel(store: InMemoryMCPTokenStore(), defaults: defaults)
+        model.setEnabled(true)
+        guard case .failed(.cannotListen(let failedPort, _)) = model.state else {
+            Issue.record("expected failure, got \(model.state)")
+            return
+        }
+        #expect(failedPort == port)
+        #expect(model.serverDescription == nil)
+    }
+
+    @Test func aTokenThatCannotBeStoredKeepsTheServerOff() throws {
+        struct Broken: MCPTokenStore {
+            func token() throws -> String? { nil }
+            func setToken(_ token: String) throws { throw MCPTokenStoreError(message: "no keychain") }
+            func removeToken() throws {}
+        }
+        defaults.set(Int(try freePort()), forKey: McpServerModel.portKey)
+        let model = McpServerModel(store: Broken(), defaults: defaults)
+        model.setEnabled(true)
+        #expect(model.state == .failed(.tokenStore("no keychain")))
+        #expect(model.serverDescription == nil)
+    }
+
+    @Test func portsBelowTheUserRangeAreRefused() throws {
+        let model = try makeModel()
+        let before = model.port
+        #expect(!model.setPort(80))
+        #expect(model.port == before)
+        let next = try freePort()
+        #expect(model.setPort(next))
+        #expect(model.port == next)
+        #expect(defaults.integer(forKey: McpServerModel.portKey) == Int(next))
+    }
+
+    // MARK: Token
+
+    @Test func aNewTokenLocksOutTheOldOne() async throws {
+        let store = InMemoryMCPTokenStore()
+        let model = try makeModel(store: store)
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let old = try #require(model.token)
+        model.regenerateToken()
+        let new = try #require(model.token)
+        #expect(new != old)
+        #expect(store.token() == new)
+        #expect(model.serverDescription?.token == new)
+        #expect(try await post(model, "ping", token: old).status == 401)
+        #expect(try await post(model, "ping", token: new).status == 503)
+    }
+
+    @Test func theScreenTextHidesTheTokenAndTheCopiedTextHasIt() throws {
+        let model = try makeModel()
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let token = try #require(model.token)
+        for client in MCPServerDescription.Client.allCases {
+            let copied = try #require(model.clientConfiguration(for: client))
+            let shown = try #require(model.clientConfiguration(for: client, revealToken: false))
+            #expect(copied.contains(token))
+            #expect(!shown.contains(token))
+            #expect(shown.contains(McpServerModel.hiddenToken))
+        }
+    }
+
+    // MARK: The vault
+
+    @Test func theServerWorksOnTheLiveIndexOfTheOpenVault() async throws {
+        let folder = try TempFolder()
+        try folder.write("Zahrada.md", "# Zahrada\n\nTulipány na jaře.\n")
+        try folder.write("Soukrome/Denik.md", "# Deník\n\nTulipány tajně.\n")
+        let session = try await makeIndexedSession(folder)
+        let model = try makeModel()
+        model.excludedFolders = { _ in ["Soukrome"] }
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let token = try #require(model.token)
+        let owner = NSObject()
+
+        // No window serves a vault yet.
+        #expect(try await post(model, "tools/list", token: token).status == 503)
+        model.attach(session: session, owner: owner)
+        #expect(model.servedVaultName == session.vault.name)
+
+        let found = try await call(model, "search_notes", ["query": "tulipany"], token: token)
+        let paths = found?["structuredContent"]?["items"]?.arrayValue?.compactMap { $0["path"]?.stringValue }
+        #expect(paths == ["Zahrada.md"])
+        let hidden = try await call(model, "read_note", ["path": "Soukrome/Denik.md"], token: token)
+        #expect(hidden?["isError"] == true)
+
+        // A note that appears later is found through the index the app keeps current, with no restart.
+        try folder.write("Nova.md", "# Nova\n\nTulipány znovu.\n")
+        let indexer = try #require(session.indexer)
+        _ = try await indexer.sync()
+        let again = try await call(model, "search_notes", ["query": "tulipany"], token: token)
+        let all = again?["structuredContent"]?["items"]?.arrayValue?.compactMap { $0["path"]?.stringValue } ?? []
+        #expect(Set(all) == ["Zahrada.md", "Nova.md"])
+
+        model.detach(owner: owner)
+        #expect(model.servedVaultName == nil)
+        #expect(try await post(model, "tools/list", token: token).status == 503)
+        session.stop()
+    }
+
+    @Test func aWindowWithoutAVaultOnlyReleasesTheServerItHeld() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let session = try await makeIndexedSession(folder)
+        let model = try makeModel()
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let first = NSObject()
+        let second = NSObject()
+        model.attach(session: session, owner: first)
+        model.attach(session: nil, owner: second)
+        #expect(model.servedVaultName == session.vault.name)
+        model.attach(session: nil, owner: first)
+        #expect(model.servedVaultName == nil)
+        session.stop()
+    }
+
+    @Test func aBackgroundWindowWhoseIndexOpensLateDoesNotTakeTheServer() async throws {
+        let folderA = try TempFolder()
+        try folderA.write("A.md", "# A\n")
+        let folderB = try TempFolder()
+        try folderB.write("B.md", "# B\n")
+        let sessionA = try await makeIndexedSession(folderA)
+        let sessionB = try await makeIndexedSession(folderB)
+        let model = try makeModel()
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let front = NSObject()
+        let back = NSObject()
+        model.attach(session: sessionB, owner: front)
+        #expect(model.servedVaultName == sessionB.vault.name)
+        // The window in the background gets its index: it does not replace the front one...
+        model.attach(session: sessionA, owner: back, isForeground: false)
+        #expect(model.servedVaultName == sessionB.vault.name)
+        // ...until it comes to the front.
+        model.attach(session: sessionA, owner: back)
+        #expect(model.servedVaultName == sessionA.vault.name)
+        sessionA.stop()
+        sessionB.stop()
+    }
+
+    // MARK: Windows, excluded folders and ACP
+
+    private struct RawReply {
+        var status: Int
+        var session: String?
+        var json: JSONValue?
+    }
+
+    private func rawPost(
+        _ model: McpServerModel, _ message: JSONValue, token: String, session: String? = nil
+    ) async throws -> RawReply {
+        let url = try #require(model.serverDescription?.url)
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = message.serialized()
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let session { request.setValue(session, forHTTPHeaderField: "Mcp-Session-Id") }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let http = response as? HTTPURLResponse
+        return RawReply(
+            status: http?.statusCode ?? 0, session: http?.value(forHTTPHeaderField: "Mcp-Session-Id"),
+            json: JSONValue.parse(data))
+    }
+
+    @Test func aWindowComingToTheFrontDoesNotEndTheSessionsOfTheClients() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let session = try await makeIndexedSession(folder)
+        let model = try makeModel()
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let token = try #require(model.token)
+        let owner = NSObject()
+        model.attach(session: session, owner: owner)
+
+        let initialize: JSONValue = [
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": [
+                "protocolVersion": "2025-11-25", "capabilities": [:], "clientInfo": ["name": "t", "version": "1"],
+            ],
+        ]
+        let opened = try await rawPost(model, initialize, token: token)
+        let id = try #require(opened.session)
+
+        // The window is activated again (and another window without a vault is too): same vault, nothing changes.
+        model.attach(session: session, owner: owner)
+        model.attach(session: nil, owner: NSObject())
+        let list = try await rawPost(
+            model, ["jsonrpc": "2.0", "id": 2, "method": "tools/list"], token: token, session: id)
+        #expect(list.status == 200, "the client lost its session")
+        session.stop()
+    }
+
+    @Test func theServerUsesTheFoldersExcludedInTheAgentSettings() async throws {
+        let folder = try TempFolder()
+        try folder.write("Zahrada.md", "# Zahrada\n\nTulipány na jaře.\n")
+        try folder.write("Soukrome/Denik.md", "# Deník\n\nTulipány tajně.\n")
+        let session = try await makeIndexedSession(folder)
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
+        settings.addExcludedFolder("Soukrome")
+        let model = try makeModel()
+        model.follow(settings)
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let token = try #require(model.token)
+        model.attach(session: session, owner: NSObject())
+
+        func paths() async throws -> [String] {
+            let found = try await call(model, "search_notes", ["query": "tulipany"], token: token)
+            return found?["structuredContent"]?["items"]?.arrayValue?.compactMap { $0["path"]?.stringValue } ?? []
+        }
+        #expect(try await paths() == ["Zahrada.md"])
+
+        // Taking the folder off the list shows it to the running server without a restart, and putting it
+        // back hides it again.
+        settings.removeExcludedFolder("Soukrome")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(Set(try await paths()) == ["Zahrada.md", "Soukrome/Denik.md"])
+        settings.addExcludedFolder("Soukrome")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try await paths() == ["Zahrada.md"])
+        session.stop()
+    }
+
+    @Test func theAgentGetsTheServerOnlyForTheVaultItWorksOn() async throws {
+        let folderA = try TempFolder()
+        try folderA.write("A.md", "# A\n")
+        let folderB = try TempFolder()
+        try folderB.write("B.md", "# B\n")
+        let sessionA = try await makeIndexedSession(folderA)
+        let sessionB = try await makeIndexedSession(folderB)
+        let model = try makeModel()
+        var http = ACPAgentCapabilities()
+        http.mcpHTTP = true
+
+        // Off: nothing to hand over.
+        model.attach(session: sessionA, owner: NSObject())
+        #expect(model.acpServers(for: sessionA, capabilities: http).isEmpty)
+
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let owner = NSObject()
+        model.attach(session: sessionA, owner: owner)
+        let token = try #require(model.token)
+        let servers = model.acpServers(for: sessionA, capabilities: http)
+        #expect(
+            servers == [
+                .http(
+                    name: "note62", url: try #require(model.serverDescription).url.absoluteString,
+                    headers: ["Authorization": "Bearer \(token)"])
+            ])
+        // An agent of the other window must not read this vault, and an agent without HTTP gets nothing.
+        #expect(model.acpServers(for: sessionB, capabilities: http).isEmpty)
+        #expect(model.acpServers(for: sessionA, capabilities: ACPAgentCapabilities()).isEmpty)
+        sessionA.stop()
+        sessionB.stop()
+    }
+}

@@ -4,8 +4,8 @@ Pohledy zobrazují poznámky a úkoly jinak než jako seznam. Zdrojem pravdy jso
 
 ## Kde pohledy žijí
 
-- **V levém panelu** v sekci Pohledy (uložené pohledy).
-- **V poznámce** jako blok, který se v náhledu vykreslí interaktivně (stejně jako ` ```tasks ` v 07):
+- **V okně (Mac)** jako Kanban úkolů a Kalendář úkolů z ribbonu (karta s pohledem; uložené pohledy a jejich editor v okně nejsou, viz [09](09-gui.md)).
+- **V poznámce** jako blok, který se v náhledu vykreslí jako pohled (stejně jako ` ```tasks ` v 07, viz „Blok `view` v náhledu“ níže):
 
 ````markdown
 ```view
@@ -18,6 +18,22 @@ sort: modified desc
 ````
 
 - Uložené pohledy jsou soubory `.note62/views/<název>.json` (synchronizují se), takže je vidí všechna zařízení. Soubor má `formatVersion`, `name` (shodné s názvem souboru) a `definition`: text definice stejný jako tělo bloku ` ```view `, takže blok a uložený pohled se parsují jedním kódem a ruční úprava souboru je čitelná. Název nesmí být prázdný, začínat tečkou ani obsahovat `/` a `\`. Novější `formatVersion`, než zná aplikace, se ukáže jako nečitelný pohled, nikdy se nepřepíše.
+
+## Blok `view` v náhledu
+
+Blok se v náhledu poznámky (04) vyhodnotí nad indexem stejným kódem jako pohled v okně (`ViewEngine`) a vykreslí se jako statické HTML: tabulka, kanban nebo měsíční kalendář (měsíc dnešního dne, týdny po–ne). Texty, formát hodnot, název měsíce a dnů jdou v jazyce aplikace.
+
+- **Definice** je buď text bloku, nebo jediný řádek `view: <název>` (volitelně v uvozovkách), který odkazuje na uložený pohled; pohled se čte při každém vyhodnocení, takže změna uloženého pohledu se v poznámkách projeví. Chybějící nebo nečitelný uložený pohled ukáže chybu.
+- **Chyba** definice (řádek a sloupec v těle bloku, jako v okně) se ukáže v bloku místo pohledu.
+- **Náhled je jen čtení.** Klik na název poznámky nebo karty a na den s denní poznámkou ji otevře; tlačítko „Otevřít jako pohled“ otevře týž pohled v okně, kde jde upravovat (buňky, přetažení karet a úkolů) přes `ViewEditor`. Z náhledu se nic nezapisuje. Stránka při kliku neposílá žádná data z DOM: poznámky se v datech od Swiftu odkazují indexem a stránka cestu najde v tom, co dodal Swift (blok napsaný v poznámce jako surové HTML nemůže otevřít cizí poznámku).
+- **Znovu se vyhodnotí** po každé změně indexu, textu poznámky a při změně dne, jen když se výsledek liší, překreslí se náhled.
+- **Zamčené poznámky** v indexu nejsou (jen jako název přílohy, 16), takže se v žádném pohledu neobjeví, ani jejich úkoly.
+- **Velikost:** nejvýš 500 řádků nebo karet na blok, zbytek se jen spočítá („N dalších se nezobrazuje“).
+- **Export** HTML a PDF kreslí blok, jak ho ukazuje náhled, bez tlačítka a odkazů; blok, který se v náhledu ještě nevyhodnotil, je v exportu zástupný text s prvním řádkem definice (jako `tasks`). Bez indexu je blok zástupný text i v náhledu.
+
+![Tabulka v bloku view](screenshots/f3-2b-blok-view-tabulka.jpg)
+![Kanban a chyba definice v bloku view](screenshots/f3-2b-blok-view-kanban-chyba.jpg)
+![Kalendář v bloku view](screenshots/f3-2b-blok-view-kalendar.jpg)
 
 ## Definice pohledu (blok ` ```view `)
 
@@ -70,7 +86,7 @@ Složka nebo tag jako tabulka podle vlastností z frontmatteru.
   - Mění se jen řádky dotčeného klíče: ostatní klíče, komentáře, prázdné řádky a tělo poznámky zůstanou znak po znaku stejné. Mezery za dvojtečkou a komentář na řádku se zachovají (`status: active   # pozn` → `status: done   # pozn`), blokový seznam zůstane blokový se stejným odsazením, jinak se píše `[a, b]`. Chybí-li klíč, přidá se na konec frontmatteru; poznámka bez frontmatteru ho dostane. Prázdná hodnota (`key:`) i odebrání klíče jsou povolené.
   - Zápis se po sestavení přečte znovu: klíč musí mít novou hodnotu a všechny ostatní klíče tu, kterou měly. Text, který by YAML přečetl jako jiný typ (`"007"`, `"true"`, `"2026-12-10"` jako text), se zapíše v uvozovkách. Co se nedá zapsat tak, aby se četlo stejně, se odmítne a soubor se nezmění.
   - Odmítne se také neplatný YAML (chyba má řádek a sloupec) a vnořená hodnota (mapa, seznam map). Úprava nese hodnotu, kterou buňka měla, když ji uživatel začal měnit; když se mezitím soubor změnil, úprava se odmítne místo přepsání cizí změny.
-  - Soubor se zapisuje přes `Vault.writeNote` (atomicky, 01): poznámka uložená jinak než normalizovaně (CRLF, BOM, bez posledního `\n`) se první úpravou normalizuje, jinak se mění jen dotčené řádky.
+  - Soubor se zapisuje přes `Vault.replaceNote(_:at:ifUnchangedFrom:)` s normalizovaným textem (atomicky a jen když se poznámka mezi čtením a zápisem nezměnila, jinak `VaultError.conflict`, 01): poznámka uložená jinak než normalizovaně (CRLF, BOM, bez posledního `\n`) se první úpravou normalizuje, jinak se mění jen dotčené řádky.
 - Hromadná úprava: výběr více řádků → nastavit hodnotu.
 - Výkon: hodnoty se čtou z indexu (frontmatter je v tabulce `notes` jako JSON), ne ze souborů.
 

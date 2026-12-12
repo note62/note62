@@ -4,13 +4,104 @@ import SwiftUI
 import ThemeKit
 import VaultKit
 
-/// Left panel (docs/09): the vault switcher, the task views with their counts, the tree of notes and the button for
-/// a new note. Drawn by hand instead of a `List`, so that the rows look like the design (the selection is a soft
-/// accent tile with a dot, not the system highlight); the keyboard (arrows) works as in a list.
+/// The panel next to the ribbon (docs/09): a header at the height of the top bar, the content of the section the
+/// ribbon picked and the vault switcher at the bottom. Drawn by hand instead of a `List`, so that the rows look
+/// like the design (the selection is a soft accent tile, not the system highlight); the keyboard (arrows) works
+/// as in a list.
 struct SidebarView: View {
     let session: VaultSession
     let model: AppModel
+    let section: SidebarSection
     let width: CGFloat
+    @Binding var lockFlow: LockFlow?
+    @Binding var refactor: RefactorModel?
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SidebarHeader(session: session, section: section)
+            Group {
+                switch section {
+                case .files: FilesSidebar(session: session, lockFlow: $lockFlow, refactor: $refactor)
+                case .tasks: TaskViewsSection(session: session)
+                case .tags: TagsSection(session: session)
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(width: width)
+        .frame(maxHeight: .infinity)
+        .background(chrome.chrome)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Vault"))
+    }
+}
+
+/// The top of the panel, 44 pt like the top bar. The traffic lights hang over its left end, so the title of a
+/// section starts after them; the icons of the files sit at the right end.
+private struct SidebarHeader: View {
+    let session: VaultSession
+    let section: SidebarSection
+    @Environment(\.chrome) private var chrome
+    @AppStorage("sidebarSort") private var sortRaw = TreeSortOrder.nameAscending.rawValue
+
+    private var sort: TreeSortOrder { TreeSortOrder(rawValue: sortRaw) ?? .nameAscending }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if section == .files {
+                Spacer(minLength: 0)
+                HeaderIconButton(symbol: "square.and.pencil", label: "New Note", help: "New Note (⌘N)") {
+                    Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
+                }
+                HeaderIconButton(symbol: "folder.badge.plus", label: "New Folder") {
+                    let name = String(localized: "New Folder")
+                    Task { await session.createFolder(named: name, in: session.newNoteFolder) }
+                }
+                sortMenu
+                HeaderIconButton(symbol: "chevron.up.chevron.down", label: "Collapse All") {
+                    session.collapseAll()
+                }
+            } else {
+                Text(section.title)
+                    .chromeFont(13, .semibold)
+                    .foregroundStyle(chrome.text)
+                    .padding(.leading, 38)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: WindowChrome.barHeight)
+        .background { WindowDragArea() }
+        .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("Sort", selection: $sortRaw) {
+                Text("Name (A to Z)").tag(TreeSortOrder.nameAscending.rawValue)
+                Text("Name (Z to A)").tag(TreeSortOrder.nameDescending.rawValue)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HeaderIcon(symbol: "arrow.up.arrow.down")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("Sort")
+        .accessibilityLabel(Text("Sort"))
+        .onChange(of: sortRaw, initial: true) { session.sortOrder = sort }
+    }
+}
+
+/// The compact tree of the vault: icons per kind, a chevron on folders, the active item tinted. Drag and drop,
+/// the keyboard and the context menus work as before.
+private struct FilesSidebar: View {
+    let session: VaultSession
     @Binding var lockFlow: LockFlow?
     @Binding var refactor: RefactorModel?
     @Environment(AppearanceModel.self) private var appearance
@@ -27,18 +118,15 @@ struct SidebarView: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        VaultMenu(session: session, model: model)
-                        TaskViewsSection(counts: session.taskCounts)
-                        VStack(alignment: .leading, spacing: 0) {
-                            SectionHeader(title: "Notes")
-                            ForEach(session.rows) { row in
-                                treeRow(row, boldFolders: boldFolders, dimmed: dimmed)
-                            }
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        ForEach(session.rows) { row in
+                            treeRow(row, boldFolders: boldFolders, dimmed: dimmed)
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 14)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 8)
+                    // The empty space below the rows is the vault itself: files dropped there go to its root.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .dropDestination(for: DraggedItem.self) { items, _ in move(items, into: "") }
                     .dropDestination(for: URL.self) { urls, _ in drop(urls, into: "") }
                 }
@@ -68,15 +156,7 @@ struct SidebarView: View {
                 }
             }
             status
-            NewNoteButton {
-                Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
-            }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 14)
         }
-        .frame(width: width)
-        .frame(maxHeight: .infinity)
-        .background(chrome.chrome)
         .overlay {
             if session.isLoading {
                 ProgressView("Reading vault…")
@@ -87,14 +167,17 @@ struct SidebarView: View {
                     description: Text("Add Markdown files to this folder and they will show up here."))
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Vault"))
+    }
+
+    /// A row is dimmed when its path, or the path of a folder above it, is in the list of the option.
+    private static func isDimmed(_ path: String, in dimmed: Set<String>) -> Bool {
+        dimmed.contains { $0 == path || path.hasPrefix($0 + "/") }
     }
 
     private func treeRow(_ row: TreeRow, boldFolders: Bool, dimmed: Set<String>) -> some View {
         SidebarRow(
             row: row, isSelected: session.selection == row.id, boldFolder: boldFolders && row.item.isFolder,
-            dimmed: dimmed.contains(row.id)
+            dimmed: Self.isDimmed(row.id, in: dimmed)
         ) {
             choose(row.id)
             if row.item.isFolder, row.isExpandable, !NSEvent.modifierFlags.contains(.command) {
@@ -104,40 +187,43 @@ struct SidebarView: View {
         } toggle: {
             session.toggle(row.id)
         }
-        .contextMenu {
-            switch row.item.kind {
-            case .note:
-                Button("Open") { session.open(row.id) }
-                Button("Open in New Tab") { session.open(row.id, inNewTab: true) }
-                Divider()
-                renameAndMove(row)
-                Divider()
-                if row.item.isLocked {
-                    Button("Unlock Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: false) }
-                        .disabled(session.locks.state != .unlocked)
-                } else {
-                    Button("Lock…") { lockFlow = .lock(path: row.id, isFolder: false) }
-                }
-            case .attachment:
-                Button("Open") { AttachmentOpener.open(row.id, in: session) }
-                Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
-                Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
-                Divider()
-                renameAndMove(row)
-            case .folder:
-                renameAndMove(row)
-                Divider()
-                Button("Lock Folder…") { lockFlow = .lock(path: row.id, isFolder: true) }
-                Button("Unlock Folder Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: true) }
-                    .disabled(session.locks.state != .unlocked)
-            }
-        }
+        .id(row.id)
+        .contextMenu { contextMenu(for: row) }
         .draggable(DraggedItem(path: row.id))
         .dropDestination(for: DraggedItem.self) { items, _ in
             move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
         }
         .dropDestination(for: URL.self) { urls, _ in
             drop(urls, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
+        }
+    }
+
+    @ViewBuilder private func contextMenu(for row: TreeRow) -> some View {
+        switch row.item.kind {
+        case .note:
+            Button("Open") { session.open(row.id) }
+            Button("Open in New Tab") { session.open(row.id, inNewTab: true) }
+            Divider()
+            renameAndMove(row)
+            Divider()
+            if row.item.isLocked {
+                Button("Unlock Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: false) }
+                    .disabled(session.locks.state != .unlocked)
+            } else {
+                Button("Lock…") { lockFlow = .lock(path: row.id, isFolder: false) }
+            }
+        case .attachment:
+            Button("Open") { AttachmentOpener.open(row.id, in: session) }
+            Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
+            Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
+            Divider()
+            renameAndMove(row)
+        case .folder:
+            renameAndMove(row)
+            Divider()
+            Button("Lock Folder…") { lockFlow = .lock(path: row.id, isFolder: true) }
+            Button("Unlock Folder Permanently…") { lockFlow = .unlockForGood(path: row.id, isFolder: true) }
+                .disabled(session.locks.state != .unlocked)
         }
     }
 
@@ -187,96 +273,22 @@ struct SidebarView: View {
             Label("Indexing…", systemImage: "arrow.triangle.2.circlepath")
                 .font(.caption)
                 .foregroundStyle(chrome.muted)
-                .padding(8)
+                .padding(6)
         } else if session.scanFailure != nil {
             Label("The vault folder cannot be read.", systemImage: "exclamationmark.triangle")
                 .font(.caption)
                 .foregroundStyle(chrome.muted)
-                .padding(8)
+                .padding(6)
         } else if session.watcherFailed {
             Label("Changes on disk are not tracked.", systemImage: "exclamationmark.triangle")
                 .font(.caption)
                 .foregroundStyle(chrome.muted)
-                .padding(8)
+                .padding(6)
         }
     }
 }
 
-/// "VIEWS" and "NOTES": small capitals above a group of rows.
-private struct SectionHeader: View {
-    let title: LocalizedStringKey
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        Text(title)
-            .chromeFont(11, .semibold)
-            .tracking(0.66)
-            .textCase(.uppercase)
-            .foregroundStyle(chrome.muted)
-            .padding(.horizontal, 10)
-            .padding(.bottom, 6)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// Today, Overdue, In Progress and Upcoming with the number of tasks, from the index of the vault (docs/07). The
-/// views of tasks themselves are not in the app yet, so the rows only show the numbers.
-private struct TaskViewsSection: View {
-    let counts: TaskViewCounts
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Views")
-            row("Today", count: counts.today, marker: .filled(chrome.accent))
-            row("Overdue", count: counts.overdue, marker: .filled(chrome.danger), alert: true)
-            row("In Progress", count: counts.inProgress, marker: .half(chrome.accent))
-            row("Upcoming", count: counts.upcoming, marker: .ring(chrome.faint))
-        }
-    }
-
-    private func row(_ title: LocalizedStringKey, count: Int, marker: Marker, alert: Bool = false) -> some View {
-        HStack(spacing: 8) {
-            marker
-            Text(title).frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: String(count))
-                .chromeFont(12, alert && count > 0 ? .semibold : .regular)
-                .foregroundStyle(alert && count > 0 ? chrome.dangerText : chrome.muted)
-                .monospacedDigit()
-        }
-        .chromeFont(13)
-        .foregroundStyle(chrome.text)
-        .padding(.horizontal, 10)
-        .frame(height: 28)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// The 8 pt marker in front of a view: a filled, a half filled or an empty circle.
-    private enum Marker: View {
-        case filled(Color)
-        case half(Color)
-        case ring(Color)
-
-        var body: some View {
-            switch self {
-            case .filled(let color):
-                Circle().fill(color).frame(width: 8, height: 8)
-            case .half(let color):
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            stops: [.init(color: color, location: 0.5), .init(color: .clear, location: 0.5)],
-                            startPoint: .leading, endPoint: .trailing)
-                    )
-                    .overlay(Circle().strokeBorder(color, lineWidth: 2))
-                    .frame(width: 8, height: 8)
-            case .ring(let color):
-                Circle().strokeBorder(color, lineWidth: 2).frame(width: 8, height: 8)
-            }
-        }
-    }
-}
-
+/// One row of the tree, 24 pt: the chevron of a folder, the icon of the kind and the name.
 private struct SidebarRow: View {
     let row: TreeRow
     let isSelected: Bool
@@ -287,10 +299,10 @@ private struct SidebarRow: View {
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
-    static func symbol(for item: TreeItem) -> String? {
+    static func symbol(for item: TreeItem) -> String {
         switch item.kind {
-        case .folder: nil
-        case .note: item.isLocked ? "lock.fill" : nil
+        case .folder: "folder"
+        case .note: item.isLocked ? "lock" : "doc.text"
         case .attachment:
             switch item.attachmentKind {
             case .image: "photo"
@@ -301,37 +313,39 @@ private struct SidebarRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             if row.item.isFolder {
                 Button(action: toggle) {
-                    Image(systemName: row.isExpanded ? "chevron.down" : "chevron.right")
-                        .chromeFont(9, .semibold)
-                        .frame(width: 12, height: 16)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
+                        .frame(width: 14, height: 20)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(chrome.muted)
-                .opacity(row.isExpandable ? 1 : 0.35)
+                .foregroundStyle(chrome.faint)
+                .opacity(row.isExpandable ? 1 : 0.3)
                 .disabled(!row.isExpandable)
                 .accessibilityLabel(row.isExpanded ? Text("Collapse") : Text("Expand"))
-            } else if isSelected {
-                Circle().fill(chrome.accent).frame(width: 7, height: 7)
+            } else {
+                Color.clear.frame(width: 14, height: 20)
             }
-            if let symbol = Self.symbol(for: row.item) {
-                Image(systemName: symbol).chromeFont(11).foregroundStyle(chrome.muted)
-            }
+            Image(systemName: Self.symbol(for: row.item))
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(isSelected ? chrome.accentText : chrome.muted)
+                .frame(width: 15)
             Text(row.item.displayName)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-        .chromeFont(13, isSelected || boldFolder ? .semibold : .regular)
+        .chromeFont(12.5, isSelected || boldFolder ? .semibold : .regular)
         .foregroundStyle(isSelected ? chrome.accentText : chrome.text)
         .opacity(dimmed ? 0.55 : 1)
-        .padding(.leading, 10 + CGFloat(row.depth) * 18)
-        .padding(.trailing, 10)
-        .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
+        .padding(.leading, 2 + CGFloat(row.depth) * 13)
+        .padding(.trailing, 6)
+        .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 7).fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
+            RoundedRectangle(cornerRadius: 6).fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
         )
         .contentShape(Rectangle())
         .onTapGesture(perform: choose)
@@ -339,88 +353,5 @@ private struct SidebarRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, choose)
-    }
-}
-
-/// "New Note ⌘N" at the bottom of the panel.
-private struct NewNoteButton: View {
-    let action: () -> Void
-    @Environment(\.chrome) private var chrome
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: "plus").chromeFont(13, .medium)
-                Text("New Note")
-                Spacer(minLength: 0)
-                Text(verbatim: "⌘N").chromeFont(11.5).foregroundStyle(chrome.muted)
-            }
-            .chromeFont(13)
-            .foregroundStyle(chrome.text.opacity(0.8))
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 7).fill(hovering ? chrome.hover : .clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help("New Note (⌘N)")
-    }
-}
-
-/// The vault switcher: switch between remembered vaults, open a folder, create a vault.
-private struct VaultMenu: View {
-    let session: VaultSession
-    let model: AppModel
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        Menu {
-            ForEach(model.recents) { recent in
-                Button {
-                    Task { await model.open(recent: recent) }
-                } label: {
-                    if recent.id == session.vault.id {
-                        Label(recent.name, systemImage: "checkmark")
-                    } else {
-                        Text(recent.name)
-                    }
-                }
-            }
-            if !model.recents.isEmpty { Divider() }
-            Button("Open Folder…") { VaultActions.openExistingFolder(in: model) }
-            Button("New Vault…") { VaultActions.createNewVault(in: model) }
-            Divider()
-            Toggle(
-                "Show Attachment Folders",
-                isOn: Binding(get: { session.showsAttachmentFolders }, set: { session.showsAttachmentFolders = $0 }))
-            Button("Close Vault") { model.closeVault() }
-        } label: {
-            HStack(spacing: 10) {
-                Text(String(session.vault.name.prefix(1)).uppercased())
-                    .chromeFont(11)
-                    .foregroundStyle(chrome.background)
-                    .frame(width: 22, height: 22)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(chrome.text))
-                Text(session.vault.name)
-                    .chromeFont(13, .semibold)
-                    .foregroundStyle(chrome.text)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.down").chromeFont(10, .semibold).foregroundStyle(
-                    chrome.muted)
-            }
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 38, maxHeight: 38, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 9).fill(chrome.background))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(chrome.border))
-            .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
-        .accessibilityLabel(Text("Vaults"))
     }
 }

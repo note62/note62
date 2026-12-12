@@ -8,6 +8,8 @@
 | **Mac App Store** | App Store, TestFlight | ano | přímá API, vzdálený ACP; lokální CLI jen pokud to sandbox dovolí (fáze 0) |
 | **Mac přímá verze** | note62.com, notarizovaná (Developer ID) | ne (Hardened Runtime) | vše včetně lokálních CLI agentů přes stdio |
 
+- Sandbox (iOS, Mac App Store) potřebuje pro přímé API entitlement `com.apple.security.network.client` (viz [ADR 0004](adr/0004-sandbox-agent.md)); přímá verze bez sandboxu ho nepotřebuje. Klíč API je jen v Keychainu.
+- Sandbox v Macu navíc potřebuje `com.apple.security.network.server` pro lokální MCP server na `127.0.0.1` (viz [08](08-agent.md), „MCP server v aplikaci“); jen target macOS, iOS ho nemá. Přímá verze bez sandboxu ho nepotřebuje.
 - Jeden Xcode projekt, dva macOS targety, které se liší jen entitlements a příznakem `NOTE62_DIRECT` v kódu.
 - Přímá verze se aktualizuje přes Sparkle 2 (EdDSA podpis, appcast na note62.com).
 - CloudKit funguje v obou Mac verzích (stejný kontejner `iCloud.com.note62.app`, Developer ID aplikace může CloudKit používat s provisioning profilem – ověřit).
@@ -31,7 +33,10 @@ Navazuje otázka 1 v [12](12-otevrene-otazky.md).
 
 ## Identifikátory (návrh)
 
-- Bundle ID: `com.note62.app` (iOS i Mac App Store), `com.note62.app.direct` (přímá verze) – nebo stejné ID pro obě Mac verze, aby sdílely nastavení. Ověřit dopad na CloudKit a App Group.
+- Bundle ID: `com.note62.app` (iOS i Mac App Store), `com.note62.app.direct` (přímá verze). **Rozhodnuto (F7-7a):** přímá verze má vlastní ID. Sdílet ID mezi Mac App Store a Developer ID buildem by znamenalo sdílet i kontejner v `~/Library/Containers` a CloudKit/App Group, které se u sandboxové a nesandboxové aplikace liší (jiné podpisové profily, jiná cesta k datům), a bez ověření na podepsaných buildech to není bezpečné. Nastavení se proto mezi verzemi nesdílí (vault i poznámky jsou v souborech, takže se nic neztrácí). Otevřené: ověřit na podepsaných buildech, zda jde sdílet CloudKit kontejner a App Group a případně ID sjednotit.
+- Cíle v `project.yml`: `Note62-macOS` (Mac App Store, App Sandbox) a `Note62-macOS-Direct` (Developer ID, Hardened Runtime, bez App Sandboxu). Sdílejí zdroje z `Apps/Note62-macOS` a liší se jen entitlements (`Apps/Note62-macOS-Direct/`), bundle ID a podmínkou kompilace `NOTE62_DIRECT`. Sestavení: `make build-macos-direct` (ve výchozím stavu bez podpisu). V přímé verzi fungují lokální ACP agenti přes stdio; sandboxová verze hlásí, že je nespustí (ADR 0004). Sparkle, notarizace, DMG a appcast jsou mimo (F7-7b).
+- Entitlements přímé verze jsou prázdné (bez sandboxu netřeba soubory ani síť, Hardened Runtime je v nastavení targetu). **Otevřené pro F7-7b:** aplikace používá Keychain s `kSecUseDataProtectionKeychain`, který u nesandboxové aplikace vyžaduje `keychain-access-groups` (a `com.apple.application-identifier`) z Developer ID provisioning profilu; bez něj podepsaný build hlásí `errSecMissingEntitlement` (-34018) a nejde uložit klíče API, token MCP ani klíč zámku. Bez Team ID to nejde ověřit ani doplnit, proto je to až při podepisování.
+- Oba targety dávají `Note62.app`, proto `make build-macos-direct` sestavuje do vlastní složky `.build/xcode-direct` (jinak by se produkty v jedné DerivedData přepisovaly).
 - App Group: `group.com.note62.app` (widgety, Share extension).
 - CloudKit kontejner: `iCloud.com.note62.app`.
 
@@ -67,7 +72,17 @@ Rozhodnuto: `note62d` **přibalí vlastní SQLite** (GRDB sestavený s vlastní 
 
 ## CI/CD
 
-- GitHub Actions na macOS runneru: build všech targetů, `swift test` pro balíčky, testy JS bundlu, lint.
+- GitHub Actions: macOS runner (lint, `swift test` balíčků, build aplikací macOS a iOS, testy JS bundlu), Linux (jádro a nástroje), integrační testy WebDAV a S3.
+- **Co se spouští, rozhoduje skript `scripts/packages.py`** (job `Changes`). Na push do `main` běží všechno. Na PR jen to, čeho se změna týká:
+  - Balíčky se hledají automaticky (`Packages/*`, `Tools/*` s `Package.swift`), závislosti se čtou z `.package(path:)`. Testují se změněné balíčky a všechny, které na nich závisí. Nový balíček se přidá bez úpravy `ci.yml`.
+  - Linux staví a testuje všechny balíčky a nástroje, které nemají v `Package.swift` řádek `// ci: apple-only` (teď PreviewKit, SharedUI, ThemeKit). Seznam se nevede ve skriptu, značku nese sám balíček. Balíček závislý na AppKit/UIKit/WebKit/SwiftUI bez `#if canImport` značku dostane, jinak selže Linux build. Opačná chyba (zapomenutá značka u Linux-ready balíčku) nevzniká: bez značky se balíček na Linuxu testuje.
+  - Aplikace macOS a iOS se staví při změně jejich zdrojů (`Apps/…`), `project.yml`, `Config/`, `Brand/` nebo balíčku, na kterém závisí (čte se z `project.yml`).
+  - Lint při změně `.swift`, testy JS bundlu při změně `Web/` nebo `PreviewKit`, integrační sync při změně SyncKit (a balíčků pod ním) nebo `Prototypes/WebDAV/`.
+  - Změna `ci.yml`, `scripts/`, `Makefile`, `Fixtures/`, `.swiftlint.yml`, `.swift-format` nebo neznámého souboru spustí všechno. Nejde-li změnu porovnat s base větví, spustí se také všechno. Změna jen v `docs/` nespustí nic.
+  - Přeskočený job (`if` na úrovni jobu) se v ochraně větve počítá jako splněný, názvy jobů se proto nemění. Selže-li samotné plánování, joby neskončí přeskočením (to by prošlo), ale selháním.
+- Balíčky se testují postupně v jedné sdílené build složce (`.build/spm`, `scripts/test-packages.sh`), závislosti první, SharedUI (časově citlivé testy) poslední a samostatně. Lokálně totéž dělá `make test`, jde zúžit: `make test TEST_PACKAGES="Packages/VaultKit"`.
+- Nový push do PR zruší předchozí běh (`concurrency`). Každý běh na `main` má vlastní skupinu (podle commitu), takže se nezruší ani nenahradí ve frontě.
+- Cache (stažené závislosti a build složky) čtou PR, zapisuje ji jen push do `main` při změně `Package.swift`, `project.yml` nebo verze Xcode.
 - TestFlight: Xcode Cloud nebo fastlane z GitHub Actions (návrh: Xcode Cloud – jednodušší podpisy).
 - Přímá verze: GitHub Actions → podpis Developer ID → notarizace (`notarytool`) → DMG → appcast → nahrání na note62.com.
 

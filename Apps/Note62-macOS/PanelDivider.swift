@@ -1,3 +1,4 @@
+import SharedUI
 import SwiftUI
 
 /// The divider between a side panel and the note (docs/09): a hairline with a wider grab area. Dragging changes
@@ -56,7 +57,7 @@ struct PanelDivider: View {
 
 /// The widths of the side panels, remembered for the whole app (the settings of the app, not of one window).
 enum PanelWidth {
-    static let sidebarDefault = 264.0
+    static let sidebarDefault = 240.0
     static let sidebarRange = 200.0...420.0
     static let agentDefault = 340.0
     static let agentRange = 240.0...480.0

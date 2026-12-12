@@ -1,43 +1,5 @@
 import Foundation
 
-/// The text of an editor as the session sees it. The platform text view implements it; tests use a string.
-@MainActor
-public protocol EditorBuffer: AnyObject {
-    /// The whole current text.
-    var text: String { get }
-    /// Replaces a part of the text by program (a merged change from disk), not as an edit of the user: the
-    /// selection moves with it and the session is not told about an edit.
-    func replace(_ range: NSRange, with replacement: String)
-    /// Replaces the whole text (a note was opened) and forgets the undo history.
-    func load(_ text: String)
-    /// Applies an edit as if the user typed it (undoable, the session hears about it through
-    /// `EditorSession.userDidEdit()`), keeping the selection where it was. The default replaces the text
-    /// without any of that; the text views override it.
-    func applyUserEdit(_ edit: TextEdit)
-    /// The same, but the selection becomes `edit.selection` (a command of the editor, such as accepting a
-    /// suggestion). The default is `applyUserEdit(_:)`.
-    func applyCommand(_ edit: TextEdit)
-    /// Selects `range`, scrolls it into view and points it out. The default does nothing.
-    func reveal(_ range: NSRange)
-    /// The states of the links (see `EditorSession.linkStateProvider`) may have changed: draw them again. The
-    /// default does nothing.
-    func linksDidChange()
-}
-
-extension EditorBuffer {
-    public func reveal(_ range: NSRange) {}
-
-    public func linksDidChange() {}
-
-    public func applyCommand(_ edit: TextEdit) {
-        applyUserEdit(edit)
-    }
-
-    public func applyUserEdit(_ edit: TextEdit) {
-        replace(edit.range, with: edit.replacement)
-    }
-}
-
 /// A request to write the note: the app writes `text` to the file and answers with `didSave(_:)`.
 public struct SaveRequest: Sendable, Equatable {
     public enum Reason: Sendable, Equatable {
@@ -117,6 +79,23 @@ public final class EditorSession {
     public var linkStateProvider: ((EditorLink) -> EditorLinkState)?
     /// The suggestions for the `[[` the caret is in; empty hides the list. Without it there is no list.
     public var suggestionProvider: ((LinkCompletionContext) -> [LinkSuggestion])?
+    /// The tags of the vault with their counts, for the suggestions after `#` (docs/03). Without it the list
+    /// has no tags.
+    public var tagProvider: (() -> [EditorTag])?
+    private var tagCache: (tags: [EditorTag], index: TagIndex)?
+
+    /// The prepared tags; rebuilt only when the provider returns other tags than the last time.
+    private func tagIndex() -> TagIndex {
+        let tags = tagProvider?() ?? []
+        if let cache = tagCache, cache.tags == tags { return cache.index }
+        let index = TagIndex(tags)
+        tagCache = (tags, index)
+        return index
+    }
+    /// The templates of the vault for the slash menu (`SlashMenu`); without it there is no such command.
+    public var templateProvider: (() -> [SlashTemplate])?
+    /// The text of the template at `path` (the app fills in its variables) for the slash menu.
+    public var templateText: ((String) -> String?)?
     /// Called after a suggestion was put into the text (to create the note of a "create" suggestion).
     public var suggestionAccepted: ((LinkSuggestion) -> Void)?
 
@@ -134,7 +113,7 @@ public final class EditorSession {
     public internal(set) var selection = NSRange(location: 0, length: 0)
     private var pendingRevealLine: Int?
 
-    private weak var buffer: (any EditorBuffer)?
+    weak var buffer: (any EditorBuffer)?
     /// The text of the buffer that was taken away (`detach()`), for the next one.
     private var detachedText: String?
     private var generation = 0
@@ -189,6 +168,25 @@ public final class EditorSession {
         return true
     }
 
+    /// Replaces the text by `updated`, which somebody else computed from the current text (a task changed in a
+    /// view, docs/07): the change is one edit of the user, so it is saved and can be undone. Without a text view
+    /// the retained text changes (and is saved as an edit of the user), so a note with unsaved edits never gets
+    /// a second writer. Returns `false`, and changes nothing, when the text is the same.
+    @discardableResult
+    public func applyTextChange(to updated: String) -> Bool {
+        guard let buffer else {
+            guard currentText != updated else { return false }
+            detachedText = updated
+            userDidEdit()
+            return true
+        }
+        guard buffer.text != updated else { return false }
+        let caret = min(selection.location, (updated as NSString).length)
+        buffer.applyUserEdit(
+            TextEdit.replacing(buffer.text, with: updated, selection: NSRange(location: caret, length: 0)))
+        return true
+    }
+
     /// Connects the text view. A first one shows `initialText`; one that replaces another shows what the other
     /// has (the edits are not lost when the view is created again).
     public func attach(_ buffer: any EditorBuffer) {
@@ -207,6 +205,9 @@ public final class EditorSession {
             reveal(line: line)
         }
     }
+
+    /// The source line at the top after the user scrolled the editor (side by side with the preview, docs/09).
+    public var onScroll: ((Double) -> Void)?
 
     /// Selects the 0-based `line` and scrolls it into view (opening a search result). Before a text view is
     /// attached the request waits for it; a line beyond the end of the text selects the last line.
@@ -256,18 +257,68 @@ public final class EditorSession {
         buffer?.linksDidChange()
     }
 
-    /// The suggestions for the caret at `caret`, with the context they belong to; `nil` for none.
+    /// The completion the caret is in: a link, the recurrence behind `every `, a tag behind `#`.
+    func completionContext(at caret: Int) -> LinkCompletionContext? {
+        guard let buffer else { return nil }
+        let text = buffer.text as NSString
+        return LinkCompletion.context(in: text, caret: caret) ?? TokenCompletion.context(in: text, caret: caret)
+            ?? slashContext(in: text, caret: caret).map {
+                LinkCompletionContext(stage: .slash, isEmbed: false, query: $0.query, range: $0.range, trailing: .open)
+            }
+    }
+
+    /// The suggestions for the caret at `caret`, with the context they belong to; `nil` for none. Links need the
+    /// `suggestionProvider`; `every …` and `#tag` are suggested by the session itself (tags from `tagProvider`).
+    /// A suggestion that is what was typed already is left out, so Return after it still breaks the line.
     public func suggestions(at caret: Int) -> (context: LinkCompletionContext, suggestions: [LinkSuggestion])? {
-        guard let provider = suggestionProvider, let buffer,
-            let context = LinkCompletion.context(in: buffer.text as NSString, caret: caret)
-        else { return nil }
-        let found = provider(context)
+        guard let context = completionContext(at: caret) else { return nil }
+        var found: [LinkSuggestion]
+        switch context.stage {
+        case .recurrence:
+            found = TokenCompletion.recurrenceSuggestions(query: context.query)
+        case .tag:
+            found = tagIndex().suggestions(query: context.query)
+        case .note, .heading, .block:
+            guard let provider = suggestionProvider else { return nil }
+            found = provider(context)
+        case .slash:
+            guard let buffer, let slash = slashContext(in: buffer.text as NSString, caret: caret) else { return nil }
+            found = SlashMenu.items(
+                matching: slash.query, isLineStart: slash.isLineStart, templates: templateProvider?() ?? []
+            ).map { LinkSuggestion(kind: .command, title: $0.title(), insertText: $0.id, symbol: $0.symbol) }
+        }
+        if context.stage == .recurrence || context.stage == .tag {
+            found.removeAll { $0.insertText == context.query }
+        }
         return found.isEmpty ? nil : (context, found)
+    }
+
+    // MARK: Date and time
+
+    /// The date popover for the caret: a `@` typed (with `typingOnly`, what is shown after an edit) or a date
+    /// the caret is in (a click on it).
+    public func dateContext(at caret: Int, typingOnly: Bool = false) -> DatePickContext? {
+        guard let buffer else { return nil }
+        let text = buffer.text as NSString
+        return typingOnly
+            ? DatePicking.typingContext(in: text, caret: caret) : DatePicking.context(in: text, caret: caret)
+    }
+
+    /// Puts the chosen date, time and recurrence into the text as one edit (one step of undo); the caret goes
+    /// behind the date.
+    public func applyDate(_ value: DatePickerValue, in context: DatePickContext) {
+        guard let buffer, let edit = DatePicking.edit(applying: value, in: context, text: buffer.text as NSString)
+        else { return }
+        buffer.applyCommand(edit)
     }
 
     /// Puts a suggestion into the text like a typed edit (undoable); the caret goes behind the link.
     public func accept(_ suggestion: LinkSuggestion, in context: LinkCompletionContext) {
         guard let buffer else { return }
+        if suggestion.kind == .command {
+            acceptCommand(suggestion.insertText, in: context, buffer: buffer)
+            return
+        }
         buffer.applyCommand(LinkCompletion.edit(accepting: suggestion, in: context))
         suggestionAccepted?(suggestion)
     }
@@ -423,12 +474,32 @@ public final class EditorSession {
 
     // MARK: Changes on disk
 
+    /// The file on disk is known to hold `disk`, the text of the editor in its saved form (for example with the final
+    /// newline added): it becomes the baseline, so that later reports of the same file are recognized, while the
+    /// buffer is left as it is.
+    public func acknowledgeDisk(_ disk: String) {
+        baseline = disk
+    }
+
+    /// The app itself changed the file to `disk` (not the editor: a view, a link refactor) and `merged` is the text
+    /// of the editor with that change made in it. The buffer takes `merged` as one edit of the user (so it is saved
+    /// and can be undone) and `disk` becomes the baseline: that change is known, not a conflict. Returns `false`
+    /// during a conflict, which has to be settled first.
+    @discardableResult
+    public func absorbOwnChange(disk: String, merged: String) -> Bool {
+        guard conflict == nil else { return false }
+        applyTextChange(to: merged)
+        baseline = disk
+        overtakeWrite()
+        return true
+    }
+
     /// The app read a file that changed outside the editor. Without unsaved changes the new text goes into the
     /// buffer (as the smallest replacement, so the caret stays), with them it is a conflict.
     @discardableResult
     public func externalChange(_ disk: String) -> ExternalChangeResult {
         let local = buffer?.text ?? detachedText ?? initialText
-        if disk == local {
+        if Self.same(disk, local) {
             // The disk has what the editor has: nothing is unsaved, and an open conflict is gone.
             baseline = disk
             conflict = nil
@@ -440,8 +511,8 @@ public final class EditorSession {
         // The echo of our own write, or nothing new.
         // The text of a write that was overtaken is not an echo: the disk changed under a conflict or a merge.
         let echo = inFlightIsStale ? nil : inFlight?.text
-        if disk == baseline || disk == echo {
-            if conflict != nil, disk == baseline {
+        if Self.same(disk, baseline) || echo.map({ Self.same(disk, $0) }) == true {
+            if conflict != nil, Self.same(disk, baseline) {
                 // The disk went back to the text the editor started from: no conflict, saving continues.
                 conflict = nil
                 overtakeWrite()
@@ -473,6 +544,12 @@ public final class EditorSession {
         cancelTimers()
         onEvent?(.conflictDetected(found))
         return .conflict(found)
+    }
+
+    /// Whether two texts are the same scalars. `String ==` also treats canonically equivalent text (NFC and NFD)
+    /// as equal and would hide a change that only recomposes characters.
+    private static func same(_ first: String, _ second: String) -> Bool {
+        first.unicodeScalars.elementsEqual(second.unicodeScalars)
     }
 
     /// Settles a conflict. Saving continues afterwards.

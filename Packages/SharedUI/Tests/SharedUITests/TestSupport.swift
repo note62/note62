@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import VaultKit
 
 @testable import SharedUI
@@ -13,7 +14,12 @@ final class TempFolder: @unchecked Sendable {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
-    deinit { try? FileManager.default.removeItem(at: url) }
+    /// Removed off the calling thread: a test ends on the main actor, and removing thousands of files there blocks
+    /// every other test of the run (and the timeouts they wait with) for seconds.
+    deinit {
+        let url = url
+        DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: url) }
+    }
 
     func write(_ path: String, _ text: String = "text\n") throws {
         let file = url.appendingPathComponent(path)
@@ -51,15 +57,98 @@ final class TempFolder: @unchecked Sendable {
     }
 }
 
-/// Waits until `condition` holds (polling the main actor), at most `timeout` seconds.
+/// Reports (to stderr, `MAINSTALL`) every time the main thread did not answer for two seconds: the suites are
+/// `@MainActor`, so one test that keeps the main thread busy delays every other test and its timeouts.
+enum MainThreadWatchdog {
+    static let start: Void = {
+        let thread = Thread {
+            while true {
+                let sent = Date()
+                let answered = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async { answered.signal() }
+                answered.wait()
+                let late = Date().timeIntervalSince(sent)
+                if late > 2 {
+                    let seconds = String(format: "%.1f", late)
+                    let from = String(format: "%.2f", sent.timeIntervalSince1970)
+                    FileHandle.standardError.write(Data("MAINSTALL \(seconds) s from \(from)\n".utf8))
+                }
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+        }
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }()
+}
+
+/// Waits until `condition` holds (polling the main actor) for `timeout` seconds. Time in which the main actor did
+/// not run this loop (other tests keep it busy) does not count: the condition could not be seen during it, and a
+/// change that happened meanwhile is seen right after.
 @MainActor
 func eventually(timeout: Double = 10, _ condition: @MainActor () -> Bool) async -> Bool {
-    let deadline = Date().addingTimeInterval(timeout)
-    while Date() < deadline {
+    _ = MainThreadWatchdog.start
+    let step = 0.03
+    var waited = 0.0
+    while waited < timeout {
         if condition() { return true }
+        let before = Date()
         try? await Task.sleep(for: .milliseconds(30))
+        // A stall counts for at most a step, so only responsive time uses up the timeout.
+        waited += min(Date().timeIntervalSince(before), step * 2)
     }
     return condition()
+}
+
+/// Waits until `condition` holds without polling: it is checked again each time something that `watch` reads
+/// changes (Observation), so the wait ends on the change itself and cannot miss a state that is replaced soon after.
+/// There is no timeout of its own; a test that waits for something that never happens has a `.timeLimit`.
+@MainActor
+func waitUntil(watching watch: @MainActor @escaping () -> Void, _ condition: @MainActor () -> Bool) async {
+    while !condition() {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            // Registered in the same main-actor turn as the check above, so no change falls between them.
+            withObservationTracking(watch) { continuation.resume() }
+        }
+    }
+}
+
+/// ``waitUntil(watching:_:)`` with both closures labeled (a call with two trailing closures does not lint).
+@MainActor
+func waitUntil(watching watch: @MainActor @escaping () -> Void, until condition: @MainActor () -> Bool) async {
+    await waitUntil(watching: watch, condition)
+}
+
+/// A note writer that fails the first `failures` times and then stores through the vault; it counts the attempts.
+final class FlakyWriter: @unchecked Sendable {
+    struct Failure: Error {}
+
+    private let lock = NSLock()
+    private var remaining: Int
+    private var count = 0
+    private let vault: Vault
+    private let path: String
+
+    init(vault: Vault, path: String, failures: Int) {
+        self.vault = vault
+        self.path = path
+        remaining = failures
+    }
+
+    var attempts: Int { lock.withLock { count } }
+
+    /// From now on the writes succeed.
+    func recover() { lock.withLock { remaining = 0 } }
+
+    func write(_ text: String) throws -> String {
+        let fail = lock.withLock {
+            count += 1
+            guard remaining > 0 else { return false }
+            remaining -= 1
+            return true
+        }
+        if fail { throw Failure() }
+        return try vault.writeNote(text, to: path)
+    }
 }
 
 @MainActor

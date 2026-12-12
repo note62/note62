@@ -11,6 +11,9 @@ public struct VaultManifest: Codable, Sendable, Equatable {
     public var formatVersion: Int
     /// Display name (the folder name when the vault was created).
     public var name: String
+    /// Folder roles by role name, each value a vault path (docs/01, "Role složek"); `nil` for a vault that has
+    /// none, which keeps the file as it was. Use ``FolderRoles`` to read it; unknown keys are kept as written.
+    public var folderRoles: [String: String]?
 }
 
 /// A folder opened as a Note62 vault.
@@ -29,9 +32,15 @@ public struct Vault: Sendable {
 
     public let rootURL: URL
     public let manifest: VaultManifest
+    /// The folder roles, shared by all copies of this value and kept current by ``setFolderRole(_:to:)`` and by
+    /// moves, see ``folderRoles``. (`manifest` stays as it was read when the vault was opened.)
+    let folderRoleStore: FolderRoleStore
     public let ignoreRules: IgnoreRules
     /// Open descriptor of the root folder, shared by all copies of this value, see ``verifyRoot()``.
     let rootHandle: RootHandle
+    /// The notes this app wrote lately, shared by all copies of this value: what the watcher reports back of them
+    /// is no change by somebody else.
+    public let ownWrites = OwnWrites()
 
     public var id: UUID { manifest.vaultID }
     public var name: String { manifest.name }
@@ -40,6 +49,7 @@ public struct Vault: Sendable {
         self.rootHandle = rootHandle
         self.rootURL = rootURL
         self.manifest = manifest
+        folderRoleStore = FolderRoleStore(FolderRoles(stored: manifest.folderRoles))
         self.ignoreRules = ignoreRules
     }
 
@@ -97,7 +107,7 @@ public struct Vault: Sendable {
 
     /// Reads the manifest of an existing vault. An empty or half-written file (another opener is just
     /// creating it on a file system without atomic publishing) is retried briefly before it is an error.
-    private static func readManifest(at url: URL) throws -> VaultManifest {
+    static func readManifest(at url: URL) throws -> VaultManifest {
         var attempt = 0
         while true {
             do {
@@ -128,7 +138,7 @@ public struct Vault: Sendable {
         return manifest
     }
 
-    private static func encodeManifest(_ manifest: VaultManifest) throws -> Data {
+    static func encodeManifest(_ manifest: VaultManifest) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         do {

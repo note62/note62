@@ -40,7 +40,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
   },
   "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" },
   "options": [
-    { "id": "tintedChrome", "label": "Tónovaný rámec", "type": "toggle", "default": true },
+    { "id": "tintedChrome", "label": "Tónovaný rámec", "description": "Obarví postranní panel a lišty akcentovou barvou.", "type": "toggle", "default": false },
     { "id": "chromeAmount", "label": "Síla tónování", "type": "slider", "min": 0, "max": 0.3, "default": 0.1 },
     { "id": "boldFolders", "label": "Tučné složky", "type": "toggle", "default": true },
     { "id": "dimFolders", "label": "Ztlumené složky", "type": "folders", "default": [] },
@@ -52,13 +52,15 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 - Tokeny mohou odkazovat na jiné tokeny (`"heading": "accent"`) a míchat barvy (`mix` v prostoru OKLCH, `alpha`). Odvozené barvy se tak samy přizpůsobí změně akcentu.
 - Chybějící tokeny se doplní z výchozího tématu Note62, takže téma může měnit jen pár věcí.
 - `options` vytvoří v Nastavení → Vzhled ovládací prvky (přepínač, posuvník, výběr barvy, výběr ze seznamu, výběr složek). Hodnoty se ukládají zvlášť od tématu, takže aktualizace tématu je nepřepíše.
+- Volba má volitelný `description` (krátký popisek pod ovládacím prvkem, nejvýše 300 znaků). Sekce voleb se v Nastavení nezobrazí, když téma žádné nemá.
+- **Co volby dělají** (vestavěná témata): `tintedChrome` a `chromeAmount` smíchají akcent do pozadí postranního panelu a lišt (síla 0 až 0,3, výchozí vypnuto); `boldFolders` zobrazí názvy složek v postranním panelu tučně; `dimFolders` zeslabí uvedené složky i vše v nich (cesty od kořene vaultu); `headingRule` nakreslí v náhledu linku pod H1 a H2 (CSS proměnná `--n62-opt-heading-rule`).
 - Schéma `theme.json` je verzované a validované. Neplatné téma se nenačte a aplikace řekne proč.
 
 ### Upřesnění formátu (ThemeKit)
 
 - **Verze schématu:** volitelný klíč `"schemaVersion": 1` (bez něj platí 1; rozhodnuto). Novější verzi starší aplikace odmítne s vysvětlením. `version` je verze samotného tématu (`1`, `1.2` nebo `1.2.3`).
 - **`id`:** malá písmena, číslice a jednotlivé pomlčky, nejvýše 64 znaků; shoduje se s názvem složky tématu. `appearances` je povinné (`light`, `dark` nebo obojí); `tokens` smí obsahovat jen deklarované vzhledy.
-- **Tokeny:** pevná sada, neznámý klíč je chyba (s cestou, např. `tokens.dark.tag.bg`). Názvy `syntax.*` odpovídají druhům tokenů `MarkdownKit`: `marker` (`syntaxMarker`, `headingMarker`, `listMarker`, …), `emphasis`, `strong`, `strikethrough`, `code` (`inlineCode`, `codeBlock`), `codeLanguage`, `link` (odkazy, wikilinky, URL), `linkTarget`, `quote`, `callout`, `math`, `comment`, `frontmatter`, `frontmatterKey`, `priority`, `blockId` (`blockID`; token se jmenuje `syntax.blockId`, rozhodnuto). Čipy mají vlastní skupiny `tag`, `date`, `badge`, `highlight` (`fg`, `bg`, u `highlight` navíc `bold`), dále `code.bg` a `quote.bar`. Přehled je v `ColorToken` (`Packages/ThemeKit`).
+- **Tokeny:** pevná sada, neznámý klíč je chyba (s cestou, např. `tokens.dark.tag.bg`). Názvy `syntax.*` odpovídají druhům tokenů `MarkdownKit`: `marker` (`syntaxMarker`, `headingMarker`, `listMarker`, …), `emphasis`, `strong`, `strikethrough`, `code` (`inlineCode`, `codeBlock`), `codeLanguage`, `link` (odkazy, wikilinky, URL), `linkTarget`, `quote`, `callout`, `math`, `comment`, `frontmatter`, `frontmatterKey`, `priority`, `blockId` (`blockID`; token se jmenuje `syntax.blockId`, rozhodnuto). Čipy mají vlastní skupiny `tag`, `date`, `badge`, `highlight` (`fg`, `bg`, u `highlight` navíc `bold`), dále `code.bg` a `quote.bar`. Čísla řádků v editoru mají skupinu `gutter` (`fg`, `current`: číslo řádku s kurzorem); chybí-li v tématu, převezme se z výchozího. Přehled je v `ColorToken` (`Packages/ThemeKit`).
 - **Hodnota barvy:** `#RGB`, `#RRGGBB`, `#RRGGBBAA`, název jiného tokenu stejného vzhledu, nebo `{ "mix": [a, b, množství] }` (`množství` 0 až 1: 0 dá `a`, 1 dá `b`) či `{ "alpha": [a, průhlednost] }` (nahradí průhlednost). Operandy mohou být zase výrazy (do hloubky 8). Cyklus v odkazech je chyba a hlásí celý řetězec (`accent → heading → accent`).
 - **Míchání:** v prostoru OKLCH (Ottossonovy vzorce Oklab, přenosová funkce sRGB). Světlost a sytost se interpolují lineárně, odstín nejkratším obloukem; u bezbarvé barvy se použije odstín druhé. Výsledek mimo gamut sRGB se vrátí do gamutu snížením sytosti při zachování světlosti a odstínu (půlení intervalu). Průhlednost se interpoluje lineárně.
 - **Výchozí téma Note62** odpovídá návrhu hlavního okna ([09](09-gui.md)): okno bere barvy z `chrome`, `border`, `text`, `textMuted`, `accent` a ze skupiny `date`. Nadpisy v editoru mají barvu textu (token `heading` platí jen pro náhled), `syntax.marker` a `syntax.strikethrough` jsou záměrně tlumené (kontrast jen 2,4 : 1 a 3 : 1, ostatní dvojice drží AA), `tag` je fialový bez pozadí a `date` modrý. Písmo editoru je výchozí monospace (`fonts.editor`: `system-mono`).

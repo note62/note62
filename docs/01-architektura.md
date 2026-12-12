@@ -33,7 +33,7 @@ Note62/
     └── SharedUI/              # společné view modely (okno, strom vaultu, otevřená poznámka, rychlé otevření, hledání, paleta příkazů), SwiftUI komponenty, barvy, písma
 ```
 
-Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `ViewsKit` → `IndexKit` + `TasksKit` + `VaultKit` + `MarkdownKit`, `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit` (+ `EditorKit`, `PreviewKit`, `ThemeKit`, `IndexKit`), `MCPKit` → `VaultKit` + `IndexKit` + `TasksKit` (`AgentKit` a `note62d` ho jen spouštějí, neimplementuje se v něm). Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
+Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `TasksKit` (opakované úkoly v editoru) + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `ViewsKit` → `IndexKit` + `TasksKit` + `VaultKit` + `MarkdownKit`, `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit` (+ `EditorKit`, `PreviewKit`, `ViewsKit`, `TasksKit`, `ThemeKit`, `IndexKit`; `ViewsKit` a `PreviewKit` na `SharedUI` ani `EditorKit` nezávisí, takže cyklus nevzniká), `MCPKit` → `VaultKit` + `IndexKit` + `TasksKit` (`AgentKit` a `note62d` ho jen spouštějí, neimplementuje se v něm). Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
 
 Mimo `Apps/` a `Packages/` leží `Tools/`: samostatné Swift balíčky s příkazy (`n62`, `note62-mcp`, `gen-vault`) a **headless server `Tools/note62d`** ([13](13-headless.md)). Ten je spustitelný target (`note62d`) a knihovna `Note62dKit` (konfigurace, HTTP trasy, MCP přes Streamable HTTP, iCal), kterou testy volají bez socketu. Závisí na `MCPKit`, `VaultKit`, `IndexKit`, `TasksKit` a na Hummingbirdu; žádná z knihoven v `Packages/` na něm nezávisí. Je to balíček v `Tools/` a ne v `Packages/`, protože je to spustitelná služba s vlastním `Dockerfile`, ne sdílená knihovna; `make test` (jen `Packages/`) ho proto nespouští, testuje ho Linux job v CI.
 
@@ -48,11 +48,31 @@ Mimo `Apps/` a `Packages/` leží `Tools/`: samostatné Swift balíčky s přík
 
 | Soubor | Obsah | Synchronizuje se |
 | --- | --- | --- |
-| `vault.json` | `vaultID`, verze formátu, název | ano |
+| `vault.json` | `vaultID`, verze formátu, název, volitelně `folderRoles` (role složek, viz níže) | ano |
 | `settings.json` | nastavení vaultu (složka denních poznámek, šablony, výchozí čas notifikací); klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`, viz [03](03-editor.md) | ano |
 | `themes/`, `snippets/` | vlastní témata a CSS úryvky pro náhled | ano |
 | `templates/` | jen pokud uživatel nechce šablony ve viditelné složce | ano |
 | `workspace-<zařízení>.json` | otevřené karty, rozbalené složky | ne |
+
+### Role složek
+
+Strukturu vaultu Note62 nevynucuje. Uživatel může složkám přiřadit **role**, podle kterých se pak seskupují úkoly ([07](07-ukoly.md)). Role jsou v `vault.json` pod klíčem `folderRoles`:
+
+```json
+{
+  "vaultID": "…",
+  "formatVersion": 1,
+  "name": "Moje poznámky",
+  "folderRoles": { "inbox": "Inbox", "projects": "Projekty", "areas": "Oblasti", "resources": "Zdroje", "archive": "Archiv" }
+}
+```
+
+- Role jsou `inbox`, `projects`, `areas`, `resources`, `archive`. Každá role má nejvýš jednu složku a každá složka nejvýš jednu roli. Žádná role není povinná. Když soubor přiřadí jednu složku dvěma rolím, nechá si ji role, která je dřív v pořadí `inbox`, `projects`, `areas`, `resources`, `archive`. Neznámý klíč role se při čtení ignoruje a při zápisu zachová (novější verze aplikace).
+- Role je vázaná na **cestu složky** od kořene vaultu (ne na její název). Hodnota musí být cesta existující složky bez `.`, `..` a skrytých částí; neplatná hodnota ve vlastním souboru se při čtení vynechá. Složka s rolí smí ležet i hlouběji (`Para/Oblasti`).
+- **Přejmenování a přesun:** `Vault.move(from:to:)` při přesunu složky (nebo jejího nadřazeného) přepíše cesty rolí pod ní, takže role přežije. Přesun do koše roli odebere. Změna mimo aplikaci (Finder, jiné zařízení bez Note62) role neopraví; cesta pak ukazuje na neexistující složku a nastavení vaultu to ukáže (role je „bez složky“), úkoly se seskupí, jako by role nebyla.
+- **Kompatibilita:** soubor bez `folderRoles` (starší vault) se čte jako „žádné role“ a nezmění se, dokud uživatel roli nenastaví. Formát se kvůli tomu nezvyšuje (`formatVersion` zůstává 1): starší build klíč ignoruje.
+- **Sync:** `vault.json` se synchronizuje jako ostatní soubory ve vaultu; souběžná změna rolí na dvou zařízeních jde běžným řešením konfliktů ([06](06-sync.md)).
+- **Šablona PARA** (volitelná při zakládání vaultu): vytvoří složky a rovnou jim přiřadí role. Názvy složek jsou v jazyce aplikace: en `Inbox`, `Projects`, `Areas`, `Resources`, `Archive`; cs `Inbox`, `Projekty`, `Oblasti`, `Zdroje`, `Archiv`. Jazyk volí aplikace, VaultKit dostane názvy parametrem. Existující složka se stejným názvem se použije (nic se nepřepisuje), jméno obsazené souborem je chyba. Lokalizují se jen názvy rolí v rozhraní a názvy složek šablony.
 
 Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**. Leží v `Application Support/Note62/<vaultID>/` (index ve vlastní podsložce `index/`, aby ho šlo přestavět, aniž by se dotklo ostatních dat), aby je nepřenášela synchronizace. Liší se tím, co se smí smazat:
 
@@ -76,6 +96,7 @@ Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**
 
 - Automaticky, 1 s po poslední úpravě a při ztrátě fokusu nebo přepnutí poznámky. Ruční ⌘S jen vynutí okamžitý zápis.
 - Atomický zápis (dočasný soubor + `replaceItemAt`). Konce řádků `\n`, kódování UTF-8 bez BOM, na konci souboru jeden `\n`.
+- **Podmíněné nahrazení** (`Vault.replaceNote(_:at:ifUnchangedFrom:)`): nahradí existující poznámku, jen když má stále obsah, který volající viděl (porovnává se po `NoteText.normalized` po bajtech UTF-8, takže konce řádků a poslední `\n` nejsou změna, ale přeskládání znaků NFC/NFD ano); jinak `VaultError.conflict` a nic se nezapíše. Používá ho schvalování návrhů agenta (08), zápisy `ViewEditor` (18), přepis odkazů v `LinkRefactor` a převod zmínky na odkaz. Kontrola není samostatný krok před zápisem, protože jádro nemá „nahraď, jen když se nezměnilo“. Nový soubor se proto vymění s poznámkou jedním atomickým krokem (macOS a iOS `renameatx_np` s `RENAME_SWAP`, Linux `renameat2` s `RENAME_EXCHANGE`) a pak se zkontroluje, co se vyměnilo ven. Je-li to jiný obsah (někdo zapsal po první kontrole), výměna se zopakuje a jeho soubor se vrátí celý. Nejde-li vrátit (poznámka mezitím zmizela, nebo ji někdo podruhé nahradil), zůstane jeho soubor pod dočasným jménem `.n62tmp-…` místo smazání a chyba na to upozorní. Zbytkové riziko: (1) na souborovém systému nebo jádře bez výměny (FAT, exFAT, některé síťové svazky, Linux před 3.15) se obsah znovu zkontroluje těsně před obyčejným `renameat` a okno zůstává jen mezi touto kontrolou a `renameat` (mikrosekundy), úplně se zavřít nedá; (2) kdo drží starý soubor otevřený a zapíše do něj na místě až po poslední kontrole, o tom nevíme (platí u každého přejmenování); (3) při výměně zpět na zlomek okamžiku vidí čtenář nový obsah. Poznámka zamčená (`.n62lock`) obyčejný soubor nemá, takže nahrazení skončí `notFound`.
 
 ## Index (IndexKit)
 

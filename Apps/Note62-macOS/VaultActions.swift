@@ -1,6 +1,7 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 /// Folder pickers for opening and creating vaults. A folder chosen in `NSOpenPanel` comes with
@@ -27,8 +28,20 @@ enum VaultActions {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
+        // Off by default: the structure is a suggestion, not a rule (docs/01, "Role složek").
+        let paraBox = NSButton(
+            checkboxWithTitle: String(localized: "Create PARA structure"), target: nil, action: nil)
+        paraBox.state = .off
+        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 36))
+        paraBox.frame = NSRect(x: 12, y: 8, width: 296, height: 20)
+        accessory.addSubview(paraBox)
+        panel.accessoryView = accessory
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task { await model.open(folder: url, createWelcomeNote: true) }
+        let withPara = paraBox.state == .on
+        Task {
+            await model.open(folder: url, createWelcomeNote: true)
+            if withPara { try? model.session?.vault.applyParaTemplate(names: .forApp) }
+        }
     }
 }
 
@@ -49,6 +62,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.noteActions) private var noteActions
     @FocusedValue(\.lockFlow) private var lockFlow
     @AppStorage(LockServices.idleMinutesKey) private var idleMinutes = 5
+    @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     @Environment(\.openWindow) private var openWindow
 
     private var canLockOpenNote: Bool {
@@ -97,7 +111,7 @@ struct Note62Commands: Commands {
                 if let model { VaultActions.createNewVault(in: model) }
             }
             .disabled(model == nil)
-            Button("Open Folder…") {
+            Button("Open Vault…") {
                 if let model { VaultActions.openExistingFolder(in: model) }
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
@@ -145,6 +159,17 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
             .disabled(viewMode == nil)
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Increase Text Size") { TextSizeControl.apply(.increase) }
+                .keyboardShortcut("+")
+                .disabled(TextSize.clamped(fontSize) >= TextSize.range.upperBound)
+            Button("Decrease Text Size") { TextSizeControl.apply(.decrease) }
+                .keyboardShortcut("-")
+                .disabled(TextSize.clamped(fontSize) <= TextSize.range.lowerBound)
+            Button("Default Text Size") { TextSizeControl.apply(.reset) }
+                .keyboardShortcut("0")
+                .disabled(TextSize.clamped(fontSize) == TextSize.default)
         }
         CommandGroup(after: .toolbar) {
             Picker(

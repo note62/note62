@@ -13,7 +13,7 @@ aliases: [Note 62]
 ---
 ```
 
-- Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu) a `cssclasses` (třída pro náhled).
+- Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu), `cssclasses` (třída pro náhled) a `task_area` (oblast úkolů poznámky, viz [07](07-ukoly.md)).
 - V editoru je frontmatter zvýrazněný jako YAML. V náhledu se zobrazí jako sbalitelná tabulka vlastností, výchozí stav je sbalený (návrh).
 
 ## Odkazy
@@ -65,7 +65,7 @@ Typy: `note`, `info`, `tip`, `success`, `question`, `warning`, `danger`, `bug`, 
 
 ## Badge
 
-`[text]{.badge .green}` – Pandoc bracketed spans. Barvy: `gray`, `blue`, `green`, `yellow`, `orange`, `red`, `purple`. Bez barvy šedá. V editoru se zobrazí jako barevný chip, dokud v něm není kurzor.
+`[text]{.badge .green}` – Pandoc bracketed spans. Barvy: `gray`, `blue`, `green`, `yellow`, `orange`, `red`, `purple`. Bez barvy šedá. V editoru se zobrazí jako barevný chip, dokud v něm není kurzor. Vkládá se příkazem „Vložit štítek“ nebo `/` a „Štítek“ (nabídka barev), barvu změní klik na štítek, viz [03](03-editor.md).
 
 ## Tabulky
 

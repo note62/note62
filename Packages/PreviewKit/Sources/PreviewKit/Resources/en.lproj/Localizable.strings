@@ -17,3 +17,12 @@
 "transclusion.limit" = "Embedded note not rendered (cycle or too deep)";
 "tasks.placeholder" = "Task view";
 "tasks.empty" = "No tasks";
+"tasks.error" = "Error in the tasks block";
+"view.placeholder" = "View";
+"view.empty" = "No notes match";
+"view.error" = "Error in the view block";
+"view.open" = "Open as a view";
+"view.more" = "%d more not shown";
+"view.undated" = "Undated";
+"due.today" = "Today";
+"due.tomorrow" = "Tomorrow";

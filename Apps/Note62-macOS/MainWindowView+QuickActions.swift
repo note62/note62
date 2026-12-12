@@ -1,0 +1,61 @@
+import EditorKit
+import IntelligenceKit
+import SharedUI
+import SwiftUI
+
+extension MainWindowView {
+    /// Insert Badge: inserts a badge at the caret of the editor and asks for its color (docs/03).
+    var insertBadgeCommand: PaletteCommand {
+        PaletteCommand(
+            id: "insertBadge", title: String(localized: "Insert Badge"),
+            isEnabled: session.openNote != nil && viewMode != .preview
+        ) {
+            // the palette closes first: the list of colors needs the editor to be the first responder
+            Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                session.openNote?.editor.insertBadge()
+            }
+        }
+    }
+
+    /// A command for each quick action on the selection and on the note (docs/08). The context is read when the
+    /// palette opens, so only what can run now is listed.
+    var quickActionCommands: [PaletteCommand] {
+        guard let agent else { return [] }
+        agent.refreshContext()
+        return QuickAction.allCases.flatMap { action in
+            QuickActionTarget.allCases.map { target in
+                PaletteCommand(
+                    id: "quick.\(action.rawValue).\(target == .selection ? "selection" : "note")",
+                    title: QuickActionText.title(action, target), isEnabled: agent.canRunQuickAction(on: target)
+                ) {
+                    runQuickAction(action, target)
+                }
+            }
+        }
+    }
+
+    /// The submenu "AI" of the context menu of the editor, made when the menu opens (so it follows the selection).
+    func editorContextMenu() -> EditorContextMenu? {
+        guard let agent else { return nil }
+        agent.refreshContext()
+        let items = QuickActionTarget.allCases.flatMap { target in
+            QuickAction.allCases.map { action in
+                EditorMenuItem(
+                    title: QuickActionText.title(action, target), isEnabled: agent.canRunQuickAction(on: target)
+                ) {
+                    runQuickAction(action, target)
+                }
+            }
+        }
+        return EditorContextMenu(title: String(localized: "AI Actions"), items: items)
+    }
+
+    /// Shows the agent panel, where the proposal appears, and starts the action.
+    func runQuickAction(_ action: QuickAction, _ target: QuickActionTarget) {
+        guard let agent else { return }
+        agentPanelVisible = true
+        inspectorTab = .agent
+        agent.runQuickAction(action, on: target)
+    }
+}

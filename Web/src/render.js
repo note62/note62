@@ -14,6 +14,7 @@ import commentsPlugin from "./plugins/comments.js";
 import wikilinksPlugin from "./plugins/wikilinks.js";
 import calloutsPlugin from "./plugins/callouts.js";
 import tasksPlugin from "./plugins/tasks.js";
+import viewsPlugin from "./plugins/views.js";
 import { badgePlugin, blockIdPlugin, dataLinePlugin, fencesPlugin, linksPlugin, tagsPlugin } from "./plugins/blocks.js";
 import { frontmatterSpan, own, slugify } from "./util.js";
 
@@ -79,6 +80,7 @@ function create({ nested }) {
     restrictTocToOwnLine(md);
   }
   md.use(tasksPlugin);
+  md.use(viewsPlugin);
   md.use(blockIdPlugin);
   md.use(linksPlugin);
   md.use(dataLinePlugin);
@@ -173,15 +175,12 @@ export function prepare(text) {
   return { body: "\n".repeat(fm.lines) + src.slice(fm.end), frontmatter: fm.inner, frontmatterLines: fm.lines };
 }
 
-export function frontmatterHTML(yaml, labels) {
-  const rows = [];
-  for (const line of yaml.split("\n")) {
-    const m = /^([^\s#:][^:]*):\s*(.*)$/.exec(line);
-    if (m) rows.push(`<tr><th>${esc(m[1])}</th><td>${esc(m[2])}</td></tr>`);
-    else if (line.trim() && rows.length) rows[rows.length - 1] = rows[rows.length - 1].replace(/<\/td><\/tr>$/, " " + esc(line.trim()) + "</td></tr>");
-  }
-  const title = own(labels, "properties") || "Properties";
-  return `<details class="frontmatter" data-line="0"><summary>${esc(title)}</summary><table><tbody>${rows.join("")}</tbody></table></details>\n`;
+/**
+ * The frontmatter is not part of the preview: the properties of a note belong to the Properties tab of the
+ * right panel (docs/09). The lines it takes are still skipped by `prepare`, so line numbers stay true.
+ */
+export function frontmatterHTML() {
+  return "";
 }
 
 let shared = null;

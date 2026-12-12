@@ -11,9 +11,13 @@ final class EditorTextView: NSTextView {
     /// A click with ⌘ held: gets the insertion point index and whether ⌥ is held too; returns `true` when it was
     /// used (a link was opened).
     var linkClickHandler: ((Int, Bool) -> Bool)?
+    /// A plain click that left the caret at an index (a click on a date chip opens the date popover).
+    var plainClickHandler: ((Int) -> Void)?
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
     /// Takes files or an image that were pasted or dropped (at the range); returns `true` when it was used.
     var attachmentHandler: ((EditorAttachment, NSRange) -> Bool)?
+    /// An extra submenu of the context menu, made when the menu opens.
+    var contextMenuProvider: (@MainActor () -> EditorContextMenu?)?
 
     private static let specialKeys: [UInt16: String] = [36: "return", 76: "return", 48: "tab", 126: "up", 125: "down"]
 
@@ -52,6 +56,30 @@ final class EditorTextView: NSTextView {
         let index = characterIndexForInsertion(at: point)
         if flags.contains(.command), linkClickHandler?(index, flags.contains(.option)) == true { return }
         super.mouseDown(with: event)
+        let plain = flags.isDisjoint(with: [.command, .shift, .option, .control])
+        if plain, event.clickCount == 1, isEditable, selectedRange().length == 0 {
+            plainClickHandler?(selectedRange().location)
+        }
+    }
+
+    // MARK: Context menu
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard isEditable, let extra = contextMenuProvider?(), !extra.items.isEmpty
+        else { return menu }
+        let submenu = NSMenu(title: extra.title)
+        submenu.autoenablesItems = false
+        for item in extra.items {
+            let entry = ClosureMenuItem(title: item.title, handler: item.action)
+            entry.isEnabled = item.isEnabled
+            submenu.addItem(entry)
+        }
+        let parent = NSMenuItem(title: extra.title, action: nil, keyEquivalent: "")
+        parent.submenu = submenu
+        menu?.addItem(.separator())
+        menu?.addItem(parent)
+        return menu
     }
 
     // MARK: Attachments
@@ -110,6 +138,24 @@ final class EditorTextView: NSTextView {
     }
 }
 
+/// A menu item that runs a closure.
+@MainActor
+private final class ClosureMenuItem: NSMenuItem {
+    private let handler: @MainActor () -> Void
+
+    init(title: String, handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func fire() {
+        handler()
+    }
+}
+
 /// Owns the text view and everything around it. `EditorView` creates one per editor.
 @MainActor
 final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
@@ -120,8 +166,23 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     private var isProgrammatic = false
     var popup: CompletionPopupView?
     var completion: LinkCompletionContext?
+    /// The badge whose list of colors is shown (instead of the suggestions of a link).
+    var badgeSpan: BadgeSpan?
     var completionCheck: Task<Void, Never>?
+    var datePopup: DatePopupView?
+    var dateContext: DatePickContext?
+    /// The next edit is the one that put a suggestion or a date into the text: no list is shown for it.
+    var suppressCompletion = false
     var decorationTask: Task<Void, Never>?
+    /// Redraws the date chips every minute (a time that has come turns the chip overdue).
+    private var chipClock: MinuteTicker?
+    /// The gutter with the line numbers; it is created when they are first shown.
+    private var lineNumbers: LineNumberRulerView?
+    /// Where the lines start, for the scrolling together with the preview; built when it is needed, dropped when
+    /// the text changes.
+    private var scrollIndex: LineIndex?
+    /// Scrolling by `scroll(toTopLine:)` is not reported for a moment (the scroll comes back as bounds changes).
+    private var scrollSuppressedUntil = Date.distantPast
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
         textView = EditorTextView(usingTextLayoutManager: true)
@@ -136,6 +197,13 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         scrollView.contentInsets = NSEdgeInsets()
         scrollView.drawsBackground = true
         scrollView.documentView = textView
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(clipDidScroll), name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(textStorageChanged), name: NSTextStorage.didProcessEditingNotification,
+            object: textView.textStorage)
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
@@ -151,21 +219,34 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.delegate = self
         textView.textLayoutManager?.delegate = core.fragmentFactory
+        chipClock = MinuteTicker { [weak self] in
+            guard let self else { return false }
+            textView.needsDisplay = true
+            return true
+        }
         textView.setAccessibilityLabel(String(localized: "editor.accessibility.label", bundle: .module))
         textView.shortcutHandler = { [weak self] chord in self?.handle(chord) ?? false }
         textView.horizontalInsetProvider = { [weak self] width in
             guard let core = self?.core else { return 24 }
-            return core.horizontalInset(forWidth: width, minimum: core.configuration.horizontalMargin ?? 24)
+            let margin = core.configuration.horizontalMargin ?? 24
+            // The gutter has its own space left of the numbers: the text starts close to it.
+            return core.horizontalInset(forWidth: width, minimum: core.configuration.showsLineNumbers ? 6 : margin)
         }
         textView.linkClickHandler = { [weak self] index, newTab in
             self?.core.session.openLink(at: index, inNewTab: newTab) ?? false
         }
+        textView.plainClickHandler = { [weak self] index in
+            self?.showDatePopup(forClickAt: index)
+            self?.showBadgeMenu(forClickAt: index)
+        }
+        textView.contextMenuProvider = { [weak self] in self?.core.configuration.contextMenu?() }
         textView.registerForDraggedTypes([.fileURL, .png, .tiff])
         textView.attachmentHandler = { [weak self] payload, range in
             self?.insertAttachment(payload, replacing: range) ?? false
         }
         core.clipboardURL = { EditorController.pasteboardURL() }
         applyStyle()
+        applyLineNumbers()
         session.attach(self)
     }
 
@@ -184,8 +265,28 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     }
 
     func update(configuration: EditorConfiguration, appearance: Appearance) {
-        if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
+        if core.update(configuration: configuration, appearance: appearance) {
+            applyStyle()
+            applyLineNumbers()
+        }
         textView.isEditable = configuration.isEditable
+    }
+
+    /// Shows or hides the gutter (⌘ the setting of the editor) and gives it the colors of the theme.
+    private func applyLineNumbers() {
+        guard core.configuration.showsLineNumbers else {
+            scrollView.rulersVisible = false
+            return
+        }
+        if let lineNumbers {
+            lineNumbers.update(style: core.style)
+        } else {
+            let ruler = LineNumberRulerView(scrollView: scrollView, textView: textView, style: core.style)
+            scrollView.hasVerticalRuler = true
+            scrollView.verticalRulerView = ruler
+            lineNumbers = ruler
+        }
+        scrollView.rulersVisible = true
     }
 
     private func applyStyle() {
@@ -257,6 +358,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func textViewDidChangeSelection(_ notification: Notification) {
         if popup != nil { validateCompletion() }
+        if datePopup != nil { validateDate() }
+        lineNumbers?.selectionDidChange()
         core.selectionDidChange(to: textView.selectedRange()) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -288,6 +391,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     }
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if datePopup != nil, handleDateCommand(commandSelector) { return true }
         if popup != nil, handleCompletionCommand(commandSelector) { return true }
         switch commandSelector {
         case #selector(NSResponder.insertNewline(_:)): return run(.newline)
@@ -322,6 +426,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func load(_ text: String) {
         hideCompletion()
+        hideDate()
         scheduleLinkDecoration()
         isProgrammatic = true
         core.highlight.load(text)
@@ -334,8 +439,64 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         apply(edit)
     }
 
+    func currentSelection() -> NSRange? {
+        textView.selectedRange()
+    }
+
     func linksDidChange() {
         scheduleLinkDecoration()
+    }
+
+    // MARK: Scrolling together with the preview
+
+    @objc private func textStorageChanged() { scrollIndex = nil }
+
+    @objc private func clipDidScroll() {
+        guard Date() >= scrollSuppressedUntil, core.session.onScroll != nil else { return }
+        core.session.onScroll?(topLine())
+    }
+
+    private func lines() -> LineIndex {
+        if let scrollIndex { return scrollIndex }
+        let built = LineIndex(textView.string as NSString)
+        scrollIndex = built
+        return built
+    }
+
+    /// The source line at the top of the view: the number of the paragraph (a source line is one layout fragment)
+    /// and how far into it the top edge is.
+    func topLine() -> Double {
+        guard let manager = textView.textLayoutManager, let content = manager.textContentManager else { return 0 }
+        let origin = textView.textContainerOrigin
+        let y = max(0, textView.visibleRect.minY - origin.y)
+        guard let fragment = manager.textLayoutFragment(for: NSPoint(x: 0, y: y)) else { return 0 }
+        let frame = fragment.layoutFragmentFrame
+        let offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        let fraction = frame.height > 0 ? min(max((y - frame.minY) / frame.height, 0), 1) : 0
+        return Double(lines().line(at: offset)) + Double(fraction)
+    }
+
+    func scroll(toTopLine line: Double) {
+        guard line.isFinite, line >= 0, let manager = textView.textLayoutManager,
+            let content = manager.textContentManager
+        else { return }
+        let index = lines()
+        let whole = min(Int(line), max(index.count - 1, 0))
+        let fraction = whole == Int(line) ? line - Double(whole) : 0
+        guard
+            let location = content.location(content.documentRange.location, offsetBy: index.start(ofLine: whole)),
+            let fragment = manager.textLayoutFragment(for: location)
+        else { return }
+        manager.ensureLayout(for: NSTextRange(location: location))
+        let frame = fragment.layoutFragmentFrame
+        let top = frame.minY + CGFloat(fraction) * frame.height + textView.textContainerOrigin.y
+        let clip = scrollView.contentView
+        let maximum = max(0, textView.frame.height - clip.bounds.height)
+        let target = min(max(0, top), maximum)
+        guard abs(clip.bounds.origin.y - target) > 0.5 else { return }
+        scrollSuppressedUntil = Date().addingTimeInterval(0.4)
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: target))
+        scrollView.reflectScrolledClipView(clip)
     }
 
     func reveal(_ range: NSRange) {

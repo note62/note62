@@ -115,13 +115,13 @@ const deps = { sanitize: (html) => sanitize(DOMPurify, html, { RETURN_DOM_FRAGME
 const doc = new PreviewDocument(content, deps);
 
 /** What Swift handed over last: the text, and the environment (links, notes, labels ...) of the render. */
-let current = { text: "", note: null, env: null, today: null };
+let current = { text: "", note: null, env: null, today: null, time: "" };
 
 /** Static post-processing of nodes that were just rendered (`nodes` null: the whole page). */
-function hydrateStatic(nodes, today) {
+function hydrateStatic(nodes, today, time) {
   const roots = nodes === null ? [content] : nodes.filter((n) => n.nodeType === 1);
-  if (nodes === null) markOverdue(content, today);
-  else markOverdueIn(roots, today);
+  if (nodes === null) markOverdue(content, today, time, labels);
+  else markOverdueIn(roots, today, time, labels);
   for (const root of roots) {
     const placeholders = root.matches(".embed-pdf:not([data-ready])") ? [root] : [];
     for (const el of root.querySelectorAll(".embed-pdf:not([data-ready])")) placeholders.push(el);
@@ -152,7 +152,7 @@ async function update(payload) {
   if (payload.environment && typeof payload.environment === "object") {
     const e = payload.environment;
     labels = e.labels && typeof e.labels === "object" ? e.labels : {};
-    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews };
+    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews, viewBlocks: e.viewBlocks };
     envChanged = true;
   }
   if (!current.env) {
@@ -164,7 +164,9 @@ async function update(payload) {
   shown = { rev: Number.isInteger(payload.rev) ? payload.rev : null, note };
   // "today" comes from Swift (the local calendar of the task editor), so both sides agree
   const today = /^\d{4}-\d{2}-\d{2}$/.test(payload.today || "") ? payload.today : localISODate();
-  const todayChanged = today !== current.today;
+  // the minute now (HH:MM) from Swift as well: a due time that has come makes the date overdue
+  const time = /^\d{2}:\d{2}$/.test(payload.time || "") ? payload.time : "";
+  const todayChanged = today !== current.today || time !== current.time;
   const theme = payload.theme || document.documentElement.dataset.theme || systemTheme();
   setDiagramTheme(theme, labels);
 
@@ -175,11 +177,16 @@ async function update(payload) {
     around: (fn, hint) => withScrollAnchor(fn, hint),
   });
   const t2 = performance.now();
-  current = { ...current, text, note, today };
+  current = { ...current, text, note, today, time };
 
   const scope = result.changed;
-  hydrateStatic(scope === null || todayChanged ? null : scope, today);
+  hydrateStatic(scope === null || todayChanged ? null : scope, today, time);
   lineIndex.invalidate();
+  // the position the host wants the page at (side by side: where the editor is): set before the page is shown,
+  // so the preview never appears at the top and then jumps
+  if (typeof payload.scrollLine === "number" && Number.isFinite(payload.scrollLine) && payload.scrollLine >= 0) {
+    lineIndex.scrollToLine(payload.scrollLine);
+  }
   // diagrams: cache hits are applied synchronously, new ones render in the background
   const diagrams = hydrateDiagrams(content, (apply) => withScrollAnchor(apply), scope);
   const t3 = performance.now();
@@ -246,11 +253,46 @@ document.addEventListener("click", (event) => {
   const circle = target.closest("button.task-circle");
   if (circle) {
     const li = circle.closest("li.task");
+    const viewItem = circle.closest("li[data-task-block]");
+    if (viewItem && viewItem.closest(".tasks-view")) {
+      // A task of a ```tasks block: it may be in another note, so the message carries that note and the line. They
+      // are not read from the page (raw HTML of a note could forge them) but looked up in what Swift supplied.
+      const views = current.env && current.env.taskViews;
+      const view = views && Object.hasOwn(views, viewItem.dataset.taskBlock) ? views[viewItem.dataset.taskBlock] : null;
+      const items = view && (Array.isArray(view) ? view : view.items);
+      const index = Number(viewItem.dataset.taskIndex);
+      const item = Array.isArray(items) && Number.isInteger(index) ? items[index] : null;
+      if (item && typeof item.path === "string" && Number.isInteger(item.line) && item.line >= 0) {
+        post(forDocument({ type: "toggleViewTask", path: item.path, line: item.line, source: String(item.source || "") }));
+      }
+      event.preventDefault();
+      return;
+    }
     const line = li ? sourceLine(li) : null;
     if (line !== null && !li.closest(".transclusion")) {
       post(forDocument({ type: "toggleTask", line, state: circle.dataset.state }));
     }
     event.preventDefault();
+    return;
+  }
+
+  // ```view blocks: a note of the view, or the button that opens it in the window. Both are answered from what Swift
+  // supplied (env.viewBlocks): the page only says which block and which item, never a path.
+  const viewButton = target.closest("button.view-open");
+  const viewLink = viewButton ? null : target.closest("a.view-note");
+  const viewBlock = (viewButton || viewLink) && (viewButton || viewLink).closest(".view-block");
+  if (viewBlock) {
+    event.preventDefault();
+    const key = viewBlock.dataset.viewBlock;
+    const views = current.env && current.env.viewBlocks;
+    const data = typeof key === "string" && views && Object.hasOwn(views, key) ? views[key] : null;
+    if (!data) return;
+    if (viewButton) {
+      post(forDocument({ type: "openViewBlock", key }));
+    } else {
+      const path = Array.isArray(data.notes) ? data.notes[Number(viewLink.dataset.viewNote)] : null;
+      if (typeof path === "string") post({ type: "openNote", target: path, path, fragment: "" });
+    }
     return;
   }
 
@@ -283,6 +325,12 @@ document.addEventListener("click", (event) => {
   }
   if (link.classList.contains("wikilink") || link.classList.contains("md-link") || link.classList.contains("embed-file")) {
     event.preventDefault();
+    // The source link of a task in a ```tasks block opens the note at the line of the task.
+    const taskLine = link.classList.contains("task-note") ? Number(link.dataset.taskLine) : NaN;
+    if (Number.isInteger(taskLine) && taskLine >= 0 && link.dataset.path) {
+      post({ type: "openNoteAtLine", path: link.dataset.path, line: taskLine });
+      return;
+    }
     post({
       type: "openNote",
       target: link.dataset.target || "",
@@ -322,6 +370,8 @@ window.note62 = {
     const root = document.createElement("div");
     const fresh = new PreviewDocument(root, deps);
     fresh.update(current.text, current.renderEnv || { notePath: "", links: {}, notes: {}, noteLinks: {} }, { envChanged: true });
+    // the chips are written like the page shows them (hydration after the render)
+    markOverdue(root, current.today, current.time, labels);
     const a = canonicalChildren(content);
     const b = canonicalChildren(root);
     let at = 0;

@@ -23,6 +23,14 @@ extension VaultSession {
         editor.suggestionProvider = { [weak self] context in
             self?.linkSuggestions(for: context, from: path) ?? []
         }
+        editor.tagProvider = { [weak self] in self?.editorTags ?? [] }
+        // the slash menu offers the templates of the vault; their text is filled in like for a new note
+        editor.templateProvider = { [weak self] in
+            self?.templates.map { SlashTemplate(name: $0.name, path: $0.path) } ?? []
+        }
+        editor.templateText = { [weak self] templatePath in
+            self?.insertableTemplateText(at: templatePath, noteTitle: VaultPath.name(of: path))
+        }
         editor.suggestionAccepted = { [weak self] suggestion in
             guard suggestion.kind == .create else { return }
             self?.createLinkedNote(named: suggestion.insertText, besides: path)
@@ -30,8 +38,25 @@ extension VaultSession {
         editor.linkStatesDidChange()
     }
 
+    /// The text of the template at `path` for pasting into a note: variables filled in, the frontmatter and the
+    /// `{{cursor}}` mark left out (the caret goes behind the text). `nil` when it cannot be read.
+    func insertableTemplateText(at path: String, noteTitle: String) -> String? {
+        guard let source = try? vault.readNote(at: path) else { return nil }
+        let moment = now()
+        var text = NoteTemplate.render(source, title: noteTitle, date: moment, now: moment, settings: settings).text
+        text = Self.withoutFrontmatter(text)
+        return text.trimmingCharacters(in: .newlines)
+    }
+
+    private static func withoutFrontmatter(_ text: String) -> String {
+        let lines = text.components(separatedBy: "\n")
+        guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") else { return text }
+        return lines[(end + 1)...].joined(separator: "\n")
+    }
+
     /// The index has new content: aliases and titles are read again.
     func indexDidChange() {
+        refreshOpenView()
         guard let index else { return }
         refreshTaskCounts()
         Task { [weak self] in
@@ -45,6 +70,7 @@ extension VaultSession {
                 }
             }
             linkAliases = aliases
+            editorTags = ((try? await index.tags()) ?? []).map { EditorTag(name: $0.name, count: $0.noteCount) }
             linkCandidatesCache = nil
             openNote?.editor.linkStatesDidChange()
         }
@@ -125,6 +151,24 @@ extension VaultSession {
         return true
     }
 
+    /// Opens the note a link value written in a property points to (`[[Note]]`, `[[Note#Heading|alias]]` or a bare
+    /// name); an address (`https://…`) is not a note. `false` when it points to no note.
+    @discardableResult
+    public func openLink(written value: String, inNewTab: Bool = false) -> Bool {
+        guard let from = openNotePath else { return false }
+        var inner = value.trimmingCharacters(in: .whitespaces)
+        if inner.hasPrefix("[["), inner.hasSuffix("]]") { inner = String(inner.dropFirst(2).dropLast(2)) }
+        let name =
+            inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        let target =
+            name.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        guard !target.isEmpty, let found = linkIndex.resolve(target, from: from),
+            root.item(at: found.path)?.kind == .note
+        else { return false }
+        open(found.path, inNewTab: inNewTab)
+        return true
+    }
+
     /// The 0-based line of the heading or block a link points into (nothing for a link to the whole note).
     func targetLine(of link: EditorLink, in path: String) -> Int? {
         guard link.heading != nil || link.blockID != nil else { return nil }
@@ -164,6 +208,9 @@ extension VaultSession {
             return headingSuggestions(of: name, query: context.query, from: note)
         case .block(let name):
             return blockSuggestions(of: name, query: context.query, from: note)
+        case .recurrence, .tag, .slash:
+            // suggested by the editor itself (`every …`, tags from `tagProvider`, the commands of the slash menu)
+            return []
         }
     }
 
@@ -272,7 +319,7 @@ extension VaultSession {
         let vault = vault
         let folder = VaultPath.parent(of: note)
         Task { [weak self] in
-            let path = await Task.detached(priority: .userInitiated) {
+            let path = await OffMain.job {
                 Self.writeNewNote(vault: vault, name: name, folder: folder, text: "")
             }.value
             guard let path, let self else { return }

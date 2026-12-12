@@ -8,12 +8,13 @@ struct RootView: View {
     @State private var model = AppModel(
         store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
         recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore,
-        lockServices: .app)
+        lockServices: .app, syncServices: Self.syncServices)
     @State private var agentPanelVisible = false
     @State private var inspectorTab = InspectorTab.agent
     @State private var overlay: WindowOverlay?
     @AppStorage("viewMode") private var viewMode = ViewMode.editor
     @Environment(AppearanceModel.self) private var appearance
+    @Environment(ActiveSync.self) private var activeSync
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -38,6 +39,16 @@ struct RootView: View {
         .task(id: model.session?.vault.rootURL) {
             appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
         }
+        .modifier(McpAttachment(model: model))
+        // The Settings window shows the synchronization of the vault that was opened last.
+        .onChange(of: model.session?.vault.id, initial: true) { old, _ in
+            if let service = model.session?.sync {
+                activeSync.service = service
+            } else if activeSync.service?.vault.id == old {
+                activeSync.service = nil
+            }
+        }
+        .taskNotifications(for: model)
         .focusedSceneValue(\.appModel, model)
         .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
         .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)
@@ -50,6 +61,7 @@ struct RootView: View {
         // The task views are relative to today: back in the app, the counts are read again.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.session?.refreshTaskCounts()
+            model.session?.sync?.appDidBecomeActive()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             model.shutdown()
@@ -80,9 +92,19 @@ struct RootView: View {
         return UserDefaultsWorkspaceStore()
     }
 
+    /// Accounts of the vaults in `Application Support`, the secrets in the Keychain. Debug runs with
+    /// `-N62DebugSync` use a server in memory (see `DebugSync`).
+    private static var syncServices: SyncServices {
+        #if DEBUG
+        if DebugSync.isOn { return DebugSync.services() }
+        #endif
+        return .live()
+    }
+
     private func start() async {
         #if DEBUG
         DebugScreenshot.scheduleIfRequested()
+        DebugSync.openSettingsIfRequested()
         // Automation and screenshots: `-N62OpenVault <folder> [-N62OpenNote <path in vault>] [-N62Agent YES]`.
         if let folder = UserDefaults.standard.string(forKey: "N62OpenVault") {
             let started = ContinuousClock.now
@@ -124,6 +146,7 @@ struct RootView: View {
             // `-N62OpenDaily YES` opens (and creates) today's daily note, `-N62NewFromTemplate <path>` creates a note
             // from that template.
             if UserDefaults.standard.bool(forKey: "N62OpenDaily") { await model.session?.openDailyNote() }
+            openDebugView()
             if let template = UserDefaults.standard.string(forKey: "N62NewFromTemplate") {
                 await model.session?.createNote(fromTemplate: template, named: "Untitled")
             }
@@ -149,32 +172,59 @@ struct RootView: View {
         #endif
         await model.restoreLastVault()
     }
-}
 
-extension WelcomeNote {
-    /// The sample note of a new vault in the language of the app.
-    static func localized() -> WelcomeNote {
-        WelcomeNote(
-            fileName: String(localized: "welcome.note.fileName"),
-            text: String(localized: "welcome.note.body"))
-    }
-}
-
-enum OpenFailureText {
-    static func title(_ failure: OpenFailure?) -> String {
-        String(localized: "Cannot open vault “\(failure?.vaultName ?? "")”")
-    }
-
-    static func message(_ failure: OpenFailure) -> String {
-        switch failure {
-        case .bookmarkUnresolvable:
-            String(localized: "Note62 no longer has access to this folder. Choose it again with Open Folder.")
-        case .folderMissing:
-            String(localized: "The folder no longer exists or was moved. Choose it again with Open Folder.")
-        case .newerFormat:
-            String(localized: "This vault was created by a newer version of Note62. Update the app to open it.")
-        case .other(_, let message):
-            message
+    #if DEBUG
+    /// Debug runs: opens the view that `-N62ViewDefinition`, `-N62OpenView` or `-N62TaskView` asks for.
+    private func openDebugView() {
+        // `-N62OpenView table|noteBoard|taskBoard|calendar` opens a new view, `-N62ViewDefinition "<text>"` (lines
+        // separated by `\n`) opens one made from that definition (docs/18).
+        if let definition = UserDefaults.standard.string(forKey: "N62ViewDefinition") {
+            model.session?.openNewView(definition: definition.replacingOccurrences(of: "\\n", with: "\n"))
+        } else if let kind = UserDefaults.standard.string(forKey: "N62OpenView").flatMap(NewViewKind.init) {
+            model.session?.openNewView(kind)
         }
+        // `-N62DebugSwitchNote <path>` opens that note 5 s after the start (a switch from the open note, to look at
+        // the preview while it changes; with `-N62Screenshot` it is drawn between the two screenshots).
+        if let path = UserDefaults.standard.string(forKey: "N62DebugSwitchNote") {
+            Task {
+                try? await Task.sleep(for: .seconds(5.5))
+                model.session?.open(path, line: nil)
+            }
+        }
+        // `-N62TaskView today|overdue|upcoming|in-progress|no-date|done|tag:<name>` shows a view of tasks.
+        if let name = UserDefaults.standard.string(forKey: "N62TaskView") {
+            let kinds: [String: TaskViewKind] = [
+                "today": .today, "overdue": .overdue, "upcoming": .upcoming, "in-progress": .inProgress,
+                "no-date": .noDate, "done": .done, "by-area": .byArea,
+            ]
+            if let kind = kinds[name] ?? (name.hasPrefix("tag:") ? .tag(String(name.dropFirst(4))) : nil) {
+                model.session?.showTaskView(kind)
+            }
+        }
+    }
+    #endif
+}
+
+/// The MCP server works on the vault (and its live index) of the window that was in front last (docs/08).
+private struct McpAttachment: ViewModifier {
+    let model: AppModel
+    @Environment(McpServerModel.self) private var mcp
+    @Environment(AgentSettingsModel.self) private var agentSettings
+    @Environment(\.controlActiveState) private var controlActiveState
+
+    func body(content: Content) -> some View {
+        content
+            .task {
+                mcp.follow(agentSettings)
+                mcp.startIfEnabled()
+            }
+            .onChange(of: model.session?.index.map(ObjectIdentifier.init), initial: true) {
+                // A background window whose index opens late must not take the server from the front one.
+                mcp.attach(session: model.session, owner: model, isForeground: controlActiveState == .key)
+            }
+            .onChange(of: controlActiveState) {
+                if controlActiveState == .key { mcp.attach(session: model.session, owner: model) }
+            }
+            .onDisappear { mcp.detach(owner: model) }
     }
 }

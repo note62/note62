@@ -78,6 +78,13 @@ public enum JSONValue: Sendable, Hashable, Codable {
         return (try? encoder.encode(self)) ?? Data("null".utf8)
     }
 
+    /// Indented JSON with sorted keys, for text a person reads or pastes (a configuration file).
+    public func prettyPrinted() -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]
+        return (try? encoder.encode(self)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "null"
+    }
+
     public func serializedString() -> String {
         String(bytes: serialized(), encoding: .utf8) ?? "null"
     }

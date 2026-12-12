@@ -1,32 +1,93 @@
 name: CI
 
+# What runs is decided by scripts/packages.py (job `changes`): on a pull request only the packages touched by
+# the change and the packages that depend on them; on a push to main everything. Jobs that are not needed are
+# skipped (a job skipped by its own `if` counts as passed for branch protection; the job names stay the same). If
+# the plan itself fails, every job below fails too (a job skipped only because `needs` failed would count as
+# passed). Packages are found automatically, nothing in this file lists them. Details: docs/11-distribuce.md.
+
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
+# A new push to a pull request cancels the run of the previous one. Every run on main has its own group (the commit),
+# so none of them is cancelled or replaced while it waits in the queue (a shared group keeps only one waiting run).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Changes (what to run)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run_macos: ${{ steps.plan.outputs.run_macos }}
+      macos_packages: ${{ steps.plan.outputs.macos_packages }}
+      build_macos: ${{ steps.plan.outputs.build_macos }}
+      build_macos_direct: ${{ steps.plan.outputs.build_macos_direct }}
+      build_ios: ${{ steps.plan.outputs.build_ios }}
+      web: ${{ steps.plan.outputs.web }}
+      lint: ${{ steps.plan.outputs.lint }}
+      run_linux: ${{ steps.plan.outputs.run_linux }}
+      linux_packages: ${{ steps.plan.outputs.linux_packages }}
+      run_sync_integration: ${{ steps.plan.outputs.run_sync_integration }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # A pull request is compared with its base branch (full history, so the merge base is found); a push to
+      # main runs everything, so a force push or a first commit cannot lose a run. If the diff cannot be made,
+      # the script runs everything. The output goes through a file so that a failing script fails the step.
+      - name: Plan
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -eu
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only "origin/$BASE_REF...HEAD" | sed 's/^/changed: /' || true
+            python3 scripts/packages.py plan --base "origin/$BASE_REF" > plan.txt
+          else
+            python3 scripts/packages.py plan --all > plan.txt
+          fi
+          cat plan.txt
+          grep -q '^run_macos=' plan.txt
+          cat plan.txt >> "$GITHUB_OUTPUT"
+
   macos:
     name: macOS (build, test, lint)
+    needs: changes
+    # Pull requests run only the Linux job (the macOS runners are scarce); the full macOS build, tests and lint run
+    # on main after the merge and on demand (workflow_dispatch). A break on main is fixed right away.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.run_macos == 'true') }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
+      - name: Fail when the plan failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "::error::The plan (job 'changes') failed, so nothing can be decided; failing instead of skipping."
+          exit 1
+
       - uses: actions/checkout@v4
 
       - name: Select Xcode
+        id: xcode
         run: |
           echo "Available Xcode:"; ls -d /Applications/Xcode*.app
           # Newest full Xcode (not beta): Swift 6 and SDKs for macOS 15 / iOS 18.
           XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
           [ -n "$XCODE" ] || XCODE=/Applications/Xcode.app
           echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"
+          echo "name=$(basename "$XCODE" .app)" >> "$GITHUB_OUTPUT"
           echo "Selected: $XCODE"
 
       - name: Tool versions
@@ -34,84 +95,142 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Cache SwiftPM
-        uses: actions/cache@v4
+      # The cache holds the downloaded dependencies (GRDB) and the build folders. Compiled code of our own packages
+      # is rebuilt anyway (a fresh checkout changes file times), so the cache is keyed by the manifests and by the
+      # compiler only. Pull requests only read it; a push to main writes it when the key is new.
+      - name: Restore cache
+        id: cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
-            .build
-            Packages/*/.build
-          key: spm-macos-${{ runner.os }}-${{ hashFiles('Packages/*/Package.swift', 'project.yml') }}
-          restore-keys: spm-macos-${{ runner.os }}-
+            .build/spm
+            .build/xcode
+            .build/xcode-direct
+          key: spm-macos-v2-${{ runner.arch }}-${{ steps.xcode.outputs.name }}-${{ hashFiles('Packages/*/Package.swift', 'project.yml') }}
+          restore-keys: |
+            spm-macos-v2-${{ runner.arch }}-${{ steps.xcode.outputs.name }}-
 
       - name: Install tools
-        run: brew install xcodegen swiftlint swift-format
+        env:
+          NEED_XCODEGEN: ${{ needs.changes.outputs.build_macos == 'true' || needs.changes.outputs.build_macos_direct == 'true' || needs.changes.outputs.build_ios == 'true' }}
+          NEED_LINT: ${{ needs.changes.outputs.lint }}
+        run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
+          tools=""
+          [ "$NEED_XCODEGEN" = true ] && tools="$tools xcodegen"
+          [ "$NEED_LINT" = true ] && tools="$tools swiftlint swift-format"
+          for t in $tools; do command -v "$t" >/dev/null || brew install "$t"; done
+
+      # Cheap checks first, so that a style error fails the run in seconds.
+      - name: SwiftLint
+        if: needs.changes.outputs.lint == 'true'
+        run: swiftlint lint --strict
+
+      - name: swift-format
+        if: needs.changes.outputs.lint == 'true'
+        run: swift-format lint --strict -r Apps Packages Tools
+
+      # All affected packages one after another in one shared build folder (.build/spm), dependencies first,
+      # SharedUI (timing-sensitive tests) last and alone.
+      - name: Package tests
+        if: needs.changes.outputs.macos_packages != ''
+        env:
+          TEST_PACKAGES: ${{ needs.changes.outputs.macos_packages }}
+        run: make test TEST_PACKAGES="$TEST_PACKAGES"
 
       - name: Generate project
+        if: needs.changes.outputs.build_macos == 'true' || needs.changes.outputs.build_macos_direct == 'true' || needs.changes.outputs.build_ios == 'true'
         run: make generate
 
       - name: Build macOS
+        if: needs.changes.outputs.build_macos == 'true'
         run: make build-macos
 
+      - name: Build macOS (direct version)
+        if: needs.changes.outputs.build_macos_direct == 'true'
+        run: make build-macos-direct
+
       - name: Build iOS (simulator)
+        if: needs.changes.outputs.build_ios == 'true'
         run: make build-ios
 
       - name: "Preview bundle (Web/) - tests and is it current"
+        if: needs.changes.outputs.web == 'true'
         run: |
           cd Web
           npm ci
           npm test
           npm run bundle:check
 
-      - name: Package tests
-        run: make test
-
-      - name: SwiftLint
-        run: swiftlint lint --strict
-
-      - name: swift-format
-        run: swift-format lint --strict -r Apps Packages Tools
+      - name: Save cache
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            .build/spm
+            .build/xcode
+            .build/xcode-direct
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   linux:
     name: Linux (core)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_linux == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     container: swift:6.2-noble
     steps:
+      - name: Fail when the plan failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "::error::The plan (job 'changes') failed, so nothing can be decided; failing instead of skipping."
+          exit 1
+
       - uses: actions/checkout@v4
 
-      - name: Cache SwiftPM
-        uses: actions/cache@v4
+      - name: Restore cache
+        id: cache
+        uses: actions/cache/restore@v4
         with:
-          path: |
-            Packages/*/.build
-            Tools/gen-vault/.build
-            Tools/note62-mcp/.build
-            Tools/n62/.build
-          key: spm-linux-swift62-${{ hashFiles('Packages/*/Package.swift', 'Tools/*/Package.swift') }}
-          restore-keys: spm-linux-swift62-
+          path: .build/spm
+          key: spm-linux-swift62-v2-${{ hashFiles('Packages/*/Package.swift', 'Tools/*/Package.swift') }}
+          restore-keys: spm-linux-swift62-v2-
 
       - name: System libraries
         # GRDB (IndexKit) builds against the system SQLite on Linux.
         run: apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev
 
+      # Packages that build on Linux and the tools are found by scripts/packages.py (everything except the
+      # packages marked `// ci: apple-only` in Package.swift). Tools without tests (note62-mcp) are only built.
       - name: Build and test core packages
+        env:
+          LINUX_PACKAGES: ${{ needs.changes.outputs.linux_packages }}
         run: |
-          set -e
           swift --version
-          for p in Packages/VaultKit Packages/MarkdownKit Packages/IndexKit Packages/TasksKit Packages/ViewsKit Packages/LockKit Packages/SyncKit Packages/EditorKit Packages/MCPKit Tools/gen-vault Tools/n62 Tools/note62d; do
-            echo "== $p"
-            swift build --package-path "$p"
-            swift test --package-path "$p"
-          done
-          # The command line tool for trying out the MCP server (no tests of its own).
-          swift build --package-path Tools/note62-mcp
+          scripts/test-packages.sh $LINUX_PACKAGES
+
+      - name: Save cache
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/spm
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   webdav:
     name: WebDAV (integration)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_sync_integration == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: Fail when the plan failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "::error::The plan (job 'changes') failed, so nothing can be decided; failing instead of skipping."
+          exit 1
+
       - uses: actions/checkout@v4
 
       # Servers are started with `docker run` (not `services:`), because the Apache config and the rclone
@@ -157,9 +276,17 @@ jobs:
 
   s3:
     name: S3 (integration)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_sync_integration == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: Fail when the plan failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "::error::The plan (job 'changes') failed, so nothing can be decided; failing instead of skipping."
+          exit 1
+
       - uses: actions/checkout@v4
 
       # Garage (single node) is started with `docker run`: it needs a config file and, after the start, a layout,

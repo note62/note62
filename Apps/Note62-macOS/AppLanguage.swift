@@ -1,0 +1,92 @@
+import AppKit
+import SwiftUI
+import ThemeKit
+
+/// The language of the app (docs/09): the language of the system when the app has it (Czech, English), else English
+/// (the development region), unless the person chose one in Settings › General. macOS reads the languages of an app
+/// when it starts (`AppleLanguages` of the app's own defaults), so a choice shows after a restart. "Follow System"
+/// removes `AppleLanguages` of the app.
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case english = "en"
+    case czech = "cs"
+    case system
+
+    var id: String { rawValue }
+
+    static let storageKey = "appLanguage"
+
+    /// The choice; "Follow System" until the person chooses.
+    static var stored: AppLanguage {
+        UserDefaults.standard.string(forKey: storageKey).flatMap(AppLanguage.init) ?? .system
+    }
+
+    /// The names of the languages are written in the language itself, so that they can be found from any other.
+    var title: Text {
+        switch self {
+        case .english: Text(verbatim: "English")
+        case .czech: Text(verbatim: "Čeština")
+        case .system: Text("Follow System")
+        }
+    }
+
+    /// Remembers the choice and gives it to macOS for the next start.
+    static func choose(_ language: AppLanguage) {
+        UserDefaults.standard.set(language.rawValue, forKey: storageKey)
+        apply(language)
+    }
+
+    private static func apply(_ language: AppLanguage) {
+        switch language {
+        case .system: UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        default: UserDefaults.standard.set([language.rawValue], forKey: "AppleLanguages")
+        }
+    }
+
+    /// Starts the app again (a second instance) and ends this one.
+    static func relaunch() {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
+    }
+}
+
+/// Settings › General: the language of the app.
+struct GeneralSettingsView: View {
+    @Environment(\.chrome) private var chrome
+    @State private var language = AppLanguage.stored
+    /// The language the running app started with, to tell whether the choice differs from it.
+    @State private var running = Bundle.main.preferredLocalizations.first ?? "en"
+
+    /// The choice is not the language the app runs in ("Follow System": the language of the system is).
+    private var needsRestart: Bool {
+        let system = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "en"
+        return (language == .system ? system : language.rawValue) != running
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Language") {
+                    AppPopup(options: AppLanguage.allCases.map { ($0, $0.title) }, selection: $language)
+                }
+                .onChange(of: language) { AppLanguage.choose(language) }
+                if needsRestart {
+                    HStack {
+                        Text("The language changes when Note62 is started again.")
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                        Button("Restart Now") { AppLanguage.relaunch() }
+                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    }
+                }
+            } footer: {
+                Text("Note62 follows the language of the system when it has it, otherwise it is in English.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+    }
+}

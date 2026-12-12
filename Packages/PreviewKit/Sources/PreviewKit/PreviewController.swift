@@ -7,8 +7,16 @@ import WebKit
 public protocol PreviewControllerDelegate: AnyObject {
     /// A task circle was clicked. The host edits the line (TasksKit) and shows the new text; the preview then updates.
     func preview(_ preview: PreviewController, toggleTaskAtLine line: Int)
+    /// A circle in a ```` ```tasks ```` block was clicked. The task is on `line` (0-based) of the note `path`; `source`
+    /// is the line as the view saw it, so the host can refuse a change made on stale data.
+    func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String)
+    /// The button of a ```` ```view ```` block was clicked. `key` is the key of the block in
+    /// ``PreviewEnvironment/viewBlocks`` (the text of the block, `PreviewTaskView.key(forBlock:)`).
+    func preview(_ preview: PreviewController, openViewBlock key: String)
     /// A link to a note or an attachment was clicked. `path` is what the host's link map resolved, nil when it did not.
     func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String)
+    /// The source link of a task in a ```` ```tasks ```` block was clicked: show the note `path` at `line` (0-based).
+    func preview(_ preview: PreviewController, openNote path: String, atLine line: Int)
     /// A web or mail link was clicked (only `http`, `https` and `mailto` ever arrive here).
     func preview(_ preview: PreviewController, openURL url: URL)
     /// A block was double-clicked: the editor should jump to this line.
@@ -19,7 +27,10 @@ public protocol PreviewControllerDelegate: AnyObject {
 
 extension PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) {}
+    public func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String) {}
+    public func preview(_ preview: PreviewController, openViewBlock key: String) {}
     public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {}
+    public func preview(_ preview: PreviewController, openNote path: String, atLine line: Int) {}
     public func preview(_ preview: PreviewController, openURL url: URL) {}
     public func preview(_ preview: PreviewController, editLine line: Int) {}
     public func preview(_ preview: PreviewController, didScrollToLine line: Double) {}
@@ -105,6 +116,8 @@ public final class PreviewController {
 
     /// Source of today's date for overdue marks (`yyyy-MM-dd`, local calendar). Replaceable for tests.
     public var todayProvider: @MainActor () -> String = { PreviewController.todayString() }
+    /// Source of the minute now for overdue marks (`HH:mm`): a due time that has come makes the date overdue.
+    public var timeProvider: @MainActor () -> String = { PreviewController.timeString() }
 
     /// Revision of the text of the note: every `setDocument` bumps it. A click in a preview that was rendered from
     /// an older revision (or from another note) refers to stale line numbers and is dropped.
@@ -135,11 +148,32 @@ public final class PreviewController {
     private var page: (units: [UInt16], revision: Int)?
     private var environmentVersion = 1
     private var sentEnvironmentVersion = 0
+    /// The day and the minute the page was last given (`yyyy-MM-dd HH:mm`).
+    private var sentClock = ""
+
+    /// The gap above the first block of the page (points); the host gives it the value of the editor.
+    public var contentTopInset: CGFloat = 28 {
+        didSet { if isReady, contentTopInset != oldValue { applyTheme() } }
+    }
+
+    /// The size of the text of the page (CSS pixels); the host derives it from the size of the editor font.
+    public var fontSize: CGFloat = 15 {
+        didSet { if isReady, fontSize != oldValue { applyTheme() } }
+    }
 
     private var theme = PreviewTheme()
     private var colorScheme = PreviewColorScheme.system
     private var scrollSuppressedUntil = Date.distantPast
+    /// The line the next render puts the page at (sent with the text, applied before the page is shown).
+    private var pendingScrollLine: Double?
+    /// Whether the web view has been shown: it stays invisible until the first document is rendered, so that it never
+    /// appears empty or at the wrong place.
+    private var isRevealed = false
     private var callCounter = 0
+    #if DEBUG
+    /// When the note changed, for `-N62DebugPreviewTiming`: the time until the new note is drawn is printed.
+    private var noteChangeStarted: Date?
+    #endif
     private var resultWaiters: [Int: JSContinuation] = [:]
 
     /// - Parameters:
@@ -161,6 +195,7 @@ public final class PreviewController {
         #if DEBUG
         webView.isInspectable = true
         #endif
+        setWebViewVisible(false)
         bridge.controller = self
         webView.navigationDelegate = bridge
         load()
@@ -196,8 +231,14 @@ public final class PreviewController {
 
     // MARK: rendering
 
-    /// Shows this text after `updateDelay` without further calls (the editor calls this on every change).
+    /// Shows this text. Typing in the same note is shown after `updateDelay` without further calls (the editor calls
+    /// this on every change); another note is drawn at once, and until then the page is hidden, so that it never
+    /// shows the old note next to the new one.
     public func setDocument(text: String, notePath: String) {
+        let changedNote = notePath != documentNote
+        #if DEBUG
+        if changedNote { noteChangeStarted = Date() }
+        #endif
         documentRevision += 1
         documentNote = notePath
         lastText = text
@@ -205,11 +246,23 @@ public final class PreviewController {
         pendingNote = notePath
         pendingRevision = documentRevision
         debounce?.cancel()
+        if changedNote {
+            if page != nil { hide() }
+            flush()
+            return
+        }
         debounce = Task { [weak self] in
             try? await Task.sleep(for: Self.updateDelay)
             guard !Task.isCancelled else { return }
             self?.flush()
         }
+    }
+
+    /// Renders the shown text again when the day or the minute is not the one the page was given: the overdue marks
+    /// of the date chips depend on them, also in a note whose text and blocks did not change.
+    public func refreshClock() {
+        guard let text = lastText, sentClock != "\(todayProvider()) \(timeProvider())" else { return }
+        setDocument(text: text, notePath: documentNote)
     }
 
     private func flush() {
@@ -224,6 +277,7 @@ public final class PreviewController {
                 _ = try await self.perform(text: text, notePath: note, revision: revision)
             } catch {
                 self.log.error("preview update failed: \(String(describing: error), privacy: .public)")
+                self.reveal()
             }
             self.isUpdating = false
             if self.pendingText != nil { self.flush() }  // typed more while rendering
@@ -274,9 +328,19 @@ public final class PreviewController {
 
     private func send(_ update: Update, allowPatch: Bool) async throws -> PreviewRenderReport {
         let started = Date()
-        var payload: [String: Any] = ["rev": update.revision, "notePath": update.notePath, "today": todayProvider()]
+        let today = todayProvider()
+        let time = timeProvider()
+        sentClock = "\(today) \(time)"
+        var payload: [String: Any] = [
+            "rev": update.revision, "notePath": update.notePath, "today": today, "time": time,
+        ]
         let version = environmentVersion
         if version != sentEnvironmentVersion { payload["environment"] = environment.json }
+        if let line = pendingScrollLine {
+            pendingScrollLine = nil
+            payload["scrollLine"] = line
+            scrollSuppressedUntil = Date().addingTimeInterval(Self.scrollEchoWindow)
+        }
         var transport = PreviewRenderReport.Transport.text
         if allowPatch, let patch = patchPayload(for: update.units) {
             payload["patch"] = patch
@@ -287,6 +351,10 @@ public final class PreviewController {
         let value = try await callJS("return await window.note62.update(payload)", arguments: ["payload": payload])
         let result = value as? [String: Any] ?? [:]
         page = (update.units, update.revision)
+        reportNoteChangeTiming(update.notePath)
+        // a render of another note (the note changed while it was drawn) must not show the page: the newer one
+        // follows; a newer render of the same note (the environment changed) only refines this one
+        if update.notePath == documentNote { reveal() }
         sentEnvironmentVersion = version
         if let line = restoreLine {
             restoreLine = nil
@@ -308,6 +376,42 @@ public final class PreviewController {
     }
 
     // MARK: scrolling
+
+    /// The page is scrolled to this (fractional) source line together with the next render, before it is shown, so
+    /// that side by side it appears where the editor is and does not jump afterwards. A page that already shows
+    /// a document is scrolled at once as well.
+    public func scrollWithNextRender(toLine line: Double) {
+        guard line.isFinite, line >= 0, line <= Double(BridgeMessage.maxLine) else { return }
+        pendingScrollLine = line
+        if page != nil { scroll(toLine: line) }
+    }
+
+    private func hide() { setRevealed(false) }
+    private func reveal() { setRevealed(true) }
+
+    private func setRevealed(_ revealed: Bool) {
+        guard isRevealed != revealed else { return }
+        isRevealed = revealed
+        setWebViewVisible(revealed)
+    }
+
+    /// Debug builds: prints the time from a change of note to its drawing (stderr, for measuring).
+    private func reportNoteChangeTiming(_ note: String) {
+        #if DEBUG
+        guard let started = noteChangeStarted, note == documentNote else { return }
+        noteChangeStarted = nil
+        let ms = Int(Date().timeIntervalSince(started) * 1000)
+        FileHandle.standardError.write(Data("N62PreviewTiming note change -> drawn: \(ms) ms (\(note))\n".utf8))
+        #endif
+    }
+
+    private func setWebViewVisible(_ visible: Bool) {
+        #if os(macOS)
+        webView.alphaValue = visible ? 1 : 0
+        #else
+        webView.alpha = visible ? 1 : 0
+        #endif
+    }
 
     /// Scrolls the preview so that this (fractional) source line is at the top.
     public func scroll(toLine line: Double) {
@@ -334,7 +438,9 @@ public final class PreviewController {
     }
 
     private func applyTheme() {
-        let variables = theme.variables
+        var variables = theme.variables
+        variables["--n62-content-top"] = "\(Int(contentTopInset))px"
+        variables["--n62-font-size"] = "\(Int(fontSize.rounded()))px"
         let scheme = colorScheme.rawValue
         Task { [weak self] in
             _ = try? await self?.callJS(
@@ -416,7 +522,9 @@ public final class PreviewController {
         let waiters = readyWaiters
         readyWaiters = []
         waiters.forEach { $0.resume() }
-        if !theme.variables.isEmpty || colorScheme != .system { applyTheme() }
+        // nothing to show (yet): there is no first render to wait for
+        if lastText == nil { reveal() }
+        applyTheme()
         // the page was reloaded: show the document again
         if let text = lastText, page == nil, pendingText == nil { setDocument(text: text, notePath: documentNote) }
     }
@@ -436,10 +544,16 @@ public final class PreviewController {
         switch message {
         case .toggleTask(let line, let stamp):
             if isCurrent(stamp) { delegate?.preview(self, toggleTaskAtLine: line) }
+        case .toggleViewTask(let path, let line, let source, let stamp):
+            if isCurrent(stamp) { delegate?.preview(self, toggleTaskInNote: path, line: line, source: source) }
+        case .openViewBlock(let key, let stamp):
+            if isCurrent(stamp) { delegate?.preview(self, openViewBlock: key) }
         case .editLine(let line, let stamp):
             if isCurrent(stamp) { delegate?.preview(self, editLine: line) }
         case .openNote(let path, let target, let fragment):
             delegate?.preview(self, openNote: path, target: target, fragment: fragment)
+        case .openNoteAtLine(let path, let line):
+            delegate?.preview(self, openNote: path, atLine: line)
         case .openURL(let url):
             delegate?.preview(self, openURL: url)
         case .scrolled(let line):
@@ -461,76 +575,5 @@ public final class PreviewController {
         for (_, waiter) in resultWaiters { waiter.resume(throwing: URLError(.networkConnectionLost)) }
         resultWaiters = [:]
         load()
-    }
-
-    // MARK: navigation policy
-
-    /// The page never navigates away: links are handled through messages. Allowed are the initial load of the
-    /// app page, jumps to a fragment inside it (headings, table of contents, footnotes) and navigation inside
-    /// sub-frames (PDF viewer).
-    nonisolated static func allowsNavigation(to url: URL?, current: URL?, isMainFrame: Bool) -> Bool {
-        if !isMainFrame { return true }
-        guard let url else { return false }
-        func bare(_ url: URL) -> String {
-            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            components?.fragment = nil
-            return components?.string ?? url.absoluteString
-        }
-        guard bare(url) == PreviewSchemeHandler.pageURL else { return false }
-        // first load (no current page yet) or a fragment of the current page; a reload of the same page is fine too
-        guard let current else { return true }
-        return bare(current) == bare(url)
-    }
-
-    /// Today as `yyyy-MM-dd` in the local calendar.
-    /// Always the Gregorian calendar (task dates are ISO dates, whatever calendar the user's region uses), in the
-    /// given time zone.
-    public nonisolated static func todayString(now: Date = Date(), timeZone: TimeZone = .current) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let parts = calendar.dateComponents([.year, .month, .day], from: now)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
-    }
-}
-
-/// The page's side of the bridge: receives its messages and decides on navigation. A separate object, because
-/// `WKUserContentController` retains its handlers and the web view only weakly holds its delegate.
-@MainActor
-final class PageBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
-    static let name = "note62"
-    static let diagnosticsScript = """
-        (function () {
-          const post = (o) => window.webkit.messageHandlers.note62.postMessage(o);
-          const report = (text) => post({type: 'console', text: text});
-          window.addEventListener('error', (e) =>
-            report('error: ' + e.message + ' @' + (e.filename || '') + ':' + e.lineno));
-          window.addEventListener('unhandledrejection', (e) =>
-            report('rejection: ' + ((e.reason && e.reason.message) || e.reason)));
-          document.addEventListener('securitypolicyviolation', (e) =>
-            report('csp: ' + e.violatedDirective + ' ' + e.blockedURI));
-          const original = console.error;
-          console.error = function () {
-            report('console.error: ' + Array.from(arguments).join(' '));
-            original.apply(console, arguments);
-          };
-        })();
-        """
-
-    weak var controller: PreviewController?
-
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        // Only the preview page itself may talk to the host; a frame (e.g. an embedded vault file) may not.
-        guard let parsed = BridgeMessage.parse(message.body, isMainFrame: message.frameInfo.isMainFrame) else { return }
-        controller?.handle(parsed)
-    }
-
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        let allowed = PreviewController.allowsNavigation(
-            to: action.request.url, current: webView.url, isMainFrame: action.targetFrame?.isMainFrame ?? true)
-        return allowed ? .allow : .cancel
-    }
-
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        controller?.pageProcessTerminated()
     }
 }

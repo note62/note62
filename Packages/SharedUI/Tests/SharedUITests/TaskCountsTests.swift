@@ -22,7 +22,7 @@ import Testing
             """)
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
-        for _ in 0..<100 where session.taskCounts == TaskViewCounts() { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(await eventually { session.taskCounts != TaskViewCounts() })
         #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 1, inProgress: 1, upcoming: 2))
     }
 
@@ -40,13 +40,23 @@ import Testing
             """)
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
-        for _ in 0..<100 where session.taskCounts == TaskViewCounts() { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(await eventually { session.taskCounts != TaskViewCounts() })
         #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 1, inProgress: 0, upcoming: 1))
         // The next day nothing changed on disk, but "today" is another day: what was due today is overdue now.
         let nextDay = try #require(Calendar.current.date(byAdding: .day, value: 1, to: Date()))
         session.refreshTaskCounts(now: nextDay)
-        for _ in 0..<100 where session.taskCounts.today == 1 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(await eventually { session.taskCounts.overdue >= 2 })
         #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 2, inProgress: 0, upcoming: 0))
+    }
+
+    @Test func aDayChangeTellsTheViews() async throws {
+        let folder = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let before = session.dayRevision
+        session.dayNotifications.post(name: .NSCalendarDayChanged, object: nil)
+        #expect(await eventually { session.dayRevision != before })
+        #expect(session.dayRevision == before + 1)
     }
 
     @Test func theSessionWatchesTheDayWhileItRuns() async throws {

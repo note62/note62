@@ -19,6 +19,8 @@
   --n62-highlight-bg: #FFE600;
   --n62-code-bg: #EDEDED;
   --n62-quote-bar: #000000;
+  --n62-gutter-fg: #333333;
+  --n62-gutter-current: #000000;
   --n62-syntax-marker: #333333;
   --n62-syntax-emphasis: #000000;
   --n62-syntax-strong: #000000;

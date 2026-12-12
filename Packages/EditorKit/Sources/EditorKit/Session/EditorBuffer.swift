@@ -1,0 +1,57 @@
+import Foundation
+
+/// The text of an editor as the session sees it. The platform text view implements it; tests use a string.
+@MainActor
+public protocol EditorBuffer: AnyObject {
+    /// The whole current text.
+    var text: String { get }
+    /// Replaces a part of the text by program (a merged change from disk), not as an edit of the user: the
+    /// selection moves with it and the session is not told about an edit.
+    func replace(_ range: NSRange, with replacement: String)
+    /// Replaces the whole text (a note was opened) and forgets the undo history.
+    func load(_ text: String)
+    /// Applies an edit as if the user typed it (undoable, the session hears about it through
+    /// `EditorSession.userDidEdit()`), keeping the selection where it was. The default replaces the text
+    /// without any of that; the text views override it.
+    func applyUserEdit(_ edit: TextEdit)
+    /// The same, but the selection becomes `edit.selection` (a command of the editor, such as accepting a
+    /// suggestion). The default is `applyUserEdit(_:)`.
+    func applyCommand(_ edit: TextEdit)
+    /// Selects `range`, scrolls it into view and points it out. The default does nothing.
+    func reveal(_ range: NSRange)
+    /// The (fractional) 0-based source line at the top of the view; 0 by default.
+    func topLine() -> Double
+    /// Scrolls so that this (fractional) source line is at the top, without moving the caret. It is not reported
+    /// back through `EditorSession.onScroll`. The default does nothing.
+    func scroll(toTopLine line: Double)
+    /// The states of the links (see `EditorSession.linkStateProvider`) may have changed: draw them again. The
+    /// default does nothing.
+    func linksDidChange()
+    /// Opens the list of colors of the badge the caret is in (a badge was just inserted); the choice goes to
+    /// ``EditorSession/recolorBadge(_:to:)``. The default does nothing.
+    func showBadgeMenu(at location: Int)
+    /// The selection of the view, for the commands that work on it; `nil` when the buffer has none.
+    func currentSelection() -> NSRange?
+}
+
+extension EditorBuffer {
+    public func reveal(_ range: NSRange) {}
+
+    public func topLine() -> Double { 0 }
+
+    public func scroll(toTopLine line: Double) {}
+
+    public func linksDidChange() {}
+
+    public func showBadgeMenu(at location: Int) {}
+
+    public func currentSelection() -> NSRange? { nil }
+
+    public func applyCommand(_ edit: TextEdit) {
+        applyUserEdit(edit)
+    }
+
+    public func applyUserEdit(_ edit: TextEdit) {
+        replace(edit.range, with: edit.replacement)
+    }
+}

@@ -2,10 +2,15 @@
 "theme.name.paper" = "Papír";
 "theme.name.high-contrast" = "Vysoký kontrast";
 "theme.option.tintedChrome" = "Tónovaný rámec";
+"theme.option.tintedChrome.hint" = "Obarví postranní panel a lišty akcentovou barvou.";
 "theme.option.chromeAmount" = "Síla tónování";
+"theme.option.chromeAmount.hint" = "Jak silně akcentová barva obarví postranní panel a lišty.";
 "theme.option.boldFolders" = "Tučné složky";
+"theme.option.boldFolders.hint" = "Zobrazí názvy složek v postranním panelu tučně.";
 "theme.option.dimFolders" = "Ztlumené složky";
+"theme.option.dimFolders.hint" = "Zeslabí tyto složky a vše v nich v postranním panelu. Cesty od kořene vaultu, oddělené čárkami.";
 "theme.option.headingRule" = "Linka pod H1 a H2";
+"theme.option.headingRule.hint" = "Nakreslí v náhledu tenkou linku pod nadpisy první a druhé úrovně.";
 "package.error.unreadable" = "Soubor není čitelný archiv .note62theme (zip).";
 "package.error.archiveTooLarge" = "Archiv je příliš velký (nejvýše 1 MiB).";
 "package.error.tooManyEntries" = "Archiv obsahuje příliš mnoho položek.";

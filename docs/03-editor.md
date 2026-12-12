@@ -5,8 +5,9 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 ## Základ
 
 - macOS `NSTextView`, iOS `UITextView`, obojí s TextKit 2 (`NSTextLayoutManager`). Společná logika (zvýraznění, příkazy, našeptávání) je v `EditorKit` nad protokolem, platformní je jen tenký obal.
-- Výchozí neproporcionální písmo prostředí (SF Mono na Macu, systémový monospace na iOS; aplikace žádné písmo nepřibaluje). Rodinu nastavuje téma (`fonts.editor`, [14](14-temata.md)), velikost je nastavení aplikace, výchozí 14 pt na Macu (okno podle makety 13,5 pt na řádku 24 pt) a 16 pt na iOS. Volitelně proporcionální písmo pro text a monospace jen pro kód – rozhodne prototyp.
-- Šířka řádku omezená na čitelnou míru (výchozí 72 znaků, nastavitelné, nebo přes celou šířku).
+- Výchozí neproporcionální písmo prostředí (SF Mono na Macu, systémový monospace na iOS; aplikace žádné písmo nepřibaluje). Rodinu nastavuje téma (`fonts.editor`, [14](14-temata.md)), velikost je nastavení aplikace (Nastavení › Editor, 11 až 20 pt, ⌘+ / ⌘− / ⌘0), výchozí 13 pt na Macu s řádkem 23 pt a okrajem 48 pt (výška řádku a okraj se odvozují poměrem, náhled má 15 px při 13 pt a sleduje stejné nastavení) a 16 pt na iOS. Volitelně proporcionální písmo pro text a monospace jen pro kód – rozhodne prototyp.
+- Šířka řádku omezená na čitelnou míru (výchozí 72 znaků, nastavitelné, nebo přes celou šířku). Sloupec textu začíná vždy u levého okraje s běžným vnitřním odsazením, nikdy se nevycentruje (na Macu je řádek přes celou šířku, `lineWidth` jen omezuje zalamování).
+- **Čísla řádků (macOS):** v levém okraji editoru (`LineNumberRulerView`, `NSRulerView` nad TextKit 2). Šedá, o stupeň menší než text (82 % velikosti písma) a zarovnaná vpravo k textu; číslo řádku s kurzorem je o stupeň výraznější. Počítají se logické řádky (po `\n`): zalomené pokračování číslo nemá, protože se číslo kreslí jednou za layout fragment (odstavec), u jeho prvního řádku. Kreslí se jen fragmenty ve výřezu, takže cena nezávisí na velikosti poznámky. Řádek fragmentu se hledá půlením v `LineIndex`, který se při úpravě textu neskenuje znovu, jen upraví dotčené záznamy a posune ty za nimi (vektorově, 500 tisíc řádků bez znatelného zpoždění psaní). Barvy z tokenů `gutter.fg` a `gutter.current` ([14](14-temata.md)), světlý i tmavý režim. Zapnuté ve výchozím stavu, vypíná se v Nastavení › Editor nebo příkazem „Skrýt čísla řádků“ v paletě (`EditorConfiguration.showsLineNumbers`). Sbalování sekcí zatím není; až bude, číslo se bere ze skutečného posunu v textu, takže zůstane správné.
 - Měkké zalamování, odsazené pokračování odrážek (pokračující řádek odrážky začíná pod textem, ne pod `-`).
 
 ## Zvýraznění syntaxe
@@ -26,9 +27,9 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 | `**tučně**`, `*kurzíva*`, `~~přeškrtnutí~~`, `==zvýraznění==` | styl aplikovaný na text, značky šedé |
 | `[[odkaz]]` | celý odkaz včetně závorek v barvě odkazu, nevyřešený odkaz čárkovaně podtržený, nejednoznačný oranžově |
 | `#tag` | fialový text (chip bez pozadí) |
-| `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený, dnes oranžový |
+| `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený (i dnes, když čas termínu už nastal), dnes oranžový |
 | `!`, `!!`, `!!!` | oranžová až červená |
-| `- [ ]`, `- [@]`, `- [x]`, `- [-]` | značka zůstává viditelným textem: `[ ]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací kroužky jsou jen v [náhledu](04-nahled.md) |
+| `- [ ]`, `- [@]`, `- [x]`, `- [-]` | značka zůstává viditelným textem: `[ ]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací čtverečky jsou jen v [náhledu](04-nahled.md) |
 | callout `> [!warning]` | značka `[!warning]` a `>` v akcentové barvě, text běžný |
 | kód | monospace, blok bez pozadí; inline kód s jemným pozadím |
 | frontmatter | bez pozadí, šedé hodnoty, klíče fialově |
@@ -56,11 +57,23 @@ Podrobnosti, které tabulka neříká (implementace v `EditorKit`, `Logic/`):
 - **Enter** pokračuje i v položce uvnitř citace (`> - a` → `> - `), očísluje další položku (`9.` → `10.`) a úkol po hotovém nebo zrušeném úkolu začne otevřený. Enter uprostřed textu přenese zbytek řádku do nové položky. Enter ve značce položky (kurzor před textem) ani s výběrem se nemění. Prázdná položka v citaci nechá `> `.
 - **Tab / ⇧Tab** odsadí o 4 mezery (jedna úroveň), předsadí o až 4 mezery nebo jeden tabulátor; platí pro všechny vybrané řádky seznamu. Mimo seznam a tabulku se nic nemění (výchozí chování). V tabulce vybere obsah další (předchozí) buňky, přeskočí oddělovací řádek, mezi řádky přechází; v první a poslední buňce tabulky klávesu jen spotřebuje.
 - **⌥↑ / ⌥↓** přesune řádek, vybrané řádky, nebo položku seznamu i s podpoložkami. Položka zůstane pod svým rodičem (z posledního sourozence se nepřesune ven). Funguje i na poslední řádek bez konce řádku a zachová `\r\n`.
-- **⌘Enter** přepne úkol otevřený/rozpracovaný → hotový (před blokové ID se doplní `done:YYYY-MM-DD`, gregoriánské datum v časovém pásmu uživatele bez ohledu na zobrazený kalendář) a hotový/zrušený → otevřený (`done:` se odstraní; platí první `done:` mimo kód, odkaz a komentář, jako v [07](07-ukoly.md)); z obyčejné odrážky udělá otevřený úkol. V editoru se na značku neklikne, stav se mění jen zkratkami; klik na kroužek v náhledu dělá totéž. Opakovaný úkol (`every …`) vyžaduje také nový výskyt, který umí `TasksKit`; `EditorConfiguration.taskToggle` proto dovolí aplikaci převzít přepnutí kliknutím i ⌘Enter.
+- **⌘Enter** přepne úkol otevřený/rozpracovaný → hotový (před blokové ID se doplní `done:YYYY-MM-DD`, gregoriánské datum v časovém pásmu uživatele bez ohledu na zobrazený kalendář) a hotový/zrušený → otevřený (`done:` se odstraní; platí první `done:` mimo kód, odkaz a komentář, jako v [07](07-ukoly.md)); z obyčejné odrážky udělá otevřený úkol. V editoru se na značku neklikne, stav se mění jen zkratkami; klik na kroužek v náhledu dělá totéž. Opakovaný úkol (`every …`) dostane i nový výskyt: `EditorCommands` zavolá `TaskItem.completeRecurring` z `TasksKit` a výsledek převede na jednu úpravu (`TextEdit.replacing`, mění se jen to, co se liší), takže jde vrátit jedním ⌘Z; `EditorConfiguration.taskToggle` zůstává pro aplikace, které chtějí přepnutí převzít. Změnu textu spočítanou jinde (úkol změněný v pohledu) vloží do otevřené poznámky `EditorSession.applyTextChange(to:)` také jako jednu úpravu uživatele.
 - **Párování**: bez výběru se doplní `)`, `]` a `` ` ``, ne před slovem (`(slovo`) a ne jako třetí `` ` `` ohrady; napsání zavíracího znaku přeskočí doplněný (zavírací `)` a `]` jen když je v řádku otevřená závorka). Backspace v prázdném páru smaže oba znaky. S výběrem `(`, `[`, `` ` ``, `"`, `*`, `_`, `=` výběr obalí.
 - **⌘B, ⌘I, ⌘⇧X, ⌘⇧H** obalení také odebere (znaky kolem výběru nebo uvnitř něj); bez výběru vloží dvojici se kurzorem uprostřed. **⌘/** přepíná `%% %%` nad výběrem, jinak nad celým řádkem.
 
 Vim režim není v plánu pro první verzi (otevřená otázka).
+
+## Lomítkové menu
+
+`/` na začátku řádku nebo po mezeře otevře u kurzoru seznam příkazů ve stylu našeptávání (plné pozadí, bez Liquid Glass). Psaním za `/` se seznam filtruje podle názvu a klíčových slov česky i anglicky, bez ohledu na velikost písmen a diakritiku (`/stit`, `/štítek` i `/badge` najdou Štítek), ↑ ↓ vybírají, Return nebo Tab vloží, Esc zavře a `/` zůstane v textu. Seznam se neotevře uprostřed slova ani v cestě a adrese (`a/b`, `https://…`), v kódu, v komentáři ani ve frontmatteru; slovo za `/` má nejvýše 24 znaků a po mezeře se menu zavře.
+
+- **Bloky** (jen když před `/` na řádku nic není): Nadpis 1 až 3, Úkol, Seznam, Číslovaný seznam, Citace, Callout (poznámka, tip, varování, nebezpečí), Tabulka (2 sloupce, kurzor v hlavičce), Kódový blok, Mermaid, Matematika, Oddělovač, `${toc}` a Šablona: název (jeden příkaz na každou šablonu ze složky šablon vaultu, bez frontmatteru, s doplněnými proměnnými).
+- **Vnitřní příkazy** (i za textem): Dnešní datum (vloží `@` a otevře se výběr data), Štítek (vloží `[]{.badge .gray}` s kurzorem v závorkách a nabídne barvu), Odkaz na poznámku (vloží `[[]]` a otevře se našeptávání odkazů).
+- Logika (kdy se menu otevře, filtr, vložený text a poloha kurzoru) jsou čisté funkce `SlashMenu` v EditorKit s testy. Seznam kreslí stejné okno jako našeptávání odkazů (`CompletionPopup`), takže je zatím jen na Macu; iOS našeptávání vůbec nemá.
+
+## Štítek (badge)
+
+Příkaz **Vložit štítek** (lomítkové menu a paleta příkazů) vloží `[text]{.badge .barva}`; vybraný text na jednom řádku obalí, jinak vloží prázdný štítek s kurzorem v závorkách. Hned se otevře nabídka sedmi barev (šedá, modrá, zelená, žlutá, oranžová, červená, fialová) s náhledem chipu. Klik na hotový štítek (kurzor skončí v něm) otevře stejnou nabídku s aktuální barvou vybranou a s volbou **Odstranit štítek** (zůstane text). Změna barvy zachová další třídy v `{…}`, je jeden krok zpět. Čisté funkce jsou `BadgeCommands` (`span`, `insert`, `recolor`, `remove`).
 
 ## Našeptávání
 
@@ -73,11 +86,15 @@ Jedno společné rozhraní (popover u kurzoru na Macu, lišta nad klávesnicí n
 | `#` | existující tagy podle četnosti |
 | `@` | výběr data a času (viz [07](07-ukoly.md)) |
 | `every ` | `day`, `week`, `month`, `year`, `2 weeks` … |
-| `/` na začátku prázdného řádku | příkazy: tabulka, callout, kódový blok, mermaid, úkol, `${toc}`, dnešní datum, šablona (návrh, otevřená otázka zda `/` nepřekáží) |
+| `/` na začátku řádku nebo po mezeře | lomítkové menu příkazů (viz „Lomítkové menu“ níže) |
 
 Fuzzy hledání pracuje bez diakritiky a podle začátků slov (`appn` najde „app Note62“).
 
 **Implementace (EditorKit):** kontext `[[` (`LinkCompletion.context`: fáze poznámka / nadpis `#` / blok `#^`, rozsah, který návrh nahradí, a zda už následuje `]]` nebo `|`) a přijetí návrhu (`LinkCompletion.edit`, doplní `]]` a kurzor dá za odkaz) jsou čisté funkce. Obsah návrhů, stav odkazů a otevření odkazu dodává aplikace přes `EditorSession` (`suggestionProvider`, `suggestionAccepted`, `linkStateProvider`, `linkOpener`); Mac nad tím kreslí seznam pod kurzorem (podview textového pohledu, ↑ ↓ Enter Tab Esc) a podtržení nevyřešených odkazů. Seznam se nabídne jen v běžném textu (ne v kódu a frontmatteru) a až po úpravě, ne při pouhém pohybu kurzoru přes odkaz. Hák je i pro iOS, seznam nad klávesnicí na něm zatím chybí.
+
+**`every …` a `#tag`** používají stejný seznam a stejné klávesy. Kontext (`TokenCompletion.context`) a návrhy jsou čisté funkce v EditorKit; `every ` se nabízí jen na řádku úkolu, `#` jen u slova, které je tag (začíná písmenem; prázdné `#` na začátku řádku je nadpis, `#1` číslo, `[[Poznámka#nadpis` a URL s `#` tag nejsou). Návrh, který je přesně to, co už je napsané, se vynechá, takže Return za dopsaným tagem nebo `every week` zalomí řádek. Tagy dodává aplikace přes `EditorSession.tagProvider` (z indexu, s počtem poznámek); vnořený tag `a/b/c` nabídne i rodiče `a` a `a/b` (počet je součet toho, co je pod nimi), tagy se liší velikostí písmen i diakritikou (`Kolo` ≠ `kolo`), jen hledání napsaného slova je ignoruje; slovo se hledá na začátku tagu nebo některé jeho úrovně, s napsaným `/` jen od začátku cesty. Řazení podle počtu; index tagů (`TagIndex`) se skládá jednou a znovu jen při změně tagů, takže klávesa nic neřadí. V inline kódu, odkazu, wikilinku a URL se `@`, `#` ani `every` nenabízí. Přijetí nahradí celé slovo (i část za kurzorem), nic nepřidává a je jeden krok ⌘Z.
+
+**Datum po `@`** (viz [07](07-ukoly.md)): `DatePicking` (čistě, bez UI) najde kontext (`@` na začátku slova s napsaným začátkem data, nebo existující `@datum` pod kurzorem po kliknutí na čip), rozumí slovům (`zítra`, `po`, `pátek`, `tomorrow`, `fri`, ISO datum) a z hodnoty (datum, čas, opakování) složí jednu úpravu textu. Mac ukáže popover (podview pod kurzorem s `NSDatePicker`, rychlými volbami, polem času a nabídkou opakování); klávesy: ← → den, ↑ ↓ týden, PgUp PgDn měsíc, Tab pole času, Return vloží, Esc zavře.
 
 ## Vkládání a přetahování
 
@@ -95,6 +112,7 @@ Fuzzy hledání pracuje bez diakritiky a podle začátků slov (`appn` najde „
   - editor nemá neuložené změny → nový text se sloučí do bufferu **nejmenší náhradou** (společný začátek a konec zůstanou), takže kurzor a posun zůstanou, a vyšle se `externalChangeMerged`; změna se nepočítá za úpravu uživatele, nespustí ukládání a nejde vrátit zpět (historie zpět se vymaže);
   - disk se vrátí na text, se kterým se editor otevřel, nebo se shoduje s textem v editoru → případný konflikt zaniká a ukládání pokračuje;
   - editor má neuložené změny a disk je jiný → **konflikt**: v bufferu se nic nemění, automatické ukládání se pozastaví a vyšle se `conflictDetected(ExternalConflict)` s verzemi base / lokální / disk. UI rozhodne (zatím žádné dialogy): `resolveConflict(.keepLocal)` (příští uložení přepíše disk) nebo `.useDisk`. Třícestné sloučení po řádcích podle [06](06-sync.md) pro editor zatím není.
+- **Vlastní zápisy aplikace nejsou „změna na disku“** (`OpenNote.diskDidChange`): watcher hlásí jeden zápis i vícekrát a čtení souboru může dorazit pozdě. `Vault` proto eviduje otisky (SHA-256 normalizovaného textu, po bytech) všeho, co aplikace zapsala (`Vault.ownWrites`, 30 s, lookup záznam nespotřebuje), a `OpenNote` si totéž vede o vlastním ukládání (10 s). Ozvěna posledního zápisu editoru, pozdě přečtená starší verze vlastního zápisu (čtení začalo před koncem zápisu) a opakované hlášení se ignorují. Zápis jiné části aplikace do otevřené poznámky s neuloženými změnami (pohled, přepis odkazů, akce z oznámení) se do editoru sloučí třícestně (`Diff3`, `EditorSession.absorbOwnChange`), dotaz se položí jen při překryvu změn. Cizí změna (jiná aplikace, jiná verze textu) se dál nabídne uživateli. `EditorSession.externalChange` porovnává texty po skalárech, ne kanonicky (NFC a NFD jsou různé texty).
 - **Výkon:** zvýraznění po úpravě přepočítá jen dotčené řádky (`MarkdownTokenizer.replace` s rozpočtem 300 řádků, zbytek po změně kontextu po časových řezech do 6 ms); otevření vykreslí prvních 20 000 znaků hned, zbytek také po řezech. Měření a limity testů jsou v `Tests/EditorKitTests/PerformanceTests.swift`.
 
 ## Hledání v poznámce

@@ -81,11 +81,11 @@ import WebKit
             note: "Uvod.md")
         #expect(report.mode == "full" && report.blocks == 3)
         let lines = harness.number(await harness.js("return document.querySelectorAll('[data-line]').length"))
-        #expect(lines > 4)
+        #expect(lines >= 3)
         #expect(harness.controller.consoleMessages.isEmpty, "\(harness.controller.consoleMessages)")
-        let title =
-            await harness.js("return document.querySelector('details.frontmatter summary').textContent") as? String
-        #expect(title == PreviewLabels.localized()["properties"])
+        // The properties are in the right panel, not in the preview.
+        let details = harness.number(await harness.js("return document.querySelectorAll('details').length"))
+        #expect(details == 0)
     }
 
     // MARK: bridge
@@ -330,5 +330,102 @@ import WebKit
         harness.controller.scroll(toLine: .nan)  // refused, does not start a window
         harness.controller.handle(.scrolled(line: 8))
         #expect(harness.scrolls == [7, 8])
+    }
+
+    @Test func tasksBlockShowsTheIndexAndItsCirclesReachTheHost() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let block = "view: tag\ntag: kolo"
+        let item = PreviewTaskItem(
+            state: "open", text: "Promazat řetěz", path: "Projects/Kolo.md", line: 7,
+            source: "- [ ] Promazat řetěz @2026-12-11 #kolo", note: "Kolo", due: "2026-12-11", isOverdue: true,
+            priority: 1, repeatText: "every week", group: "Dnes")
+        harness.controller.environment = PreviewEnvironment(
+            taskViews: [
+                PreviewTaskView.key(forBlock: block): PreviewTaskView(items: [item]),
+                PreviewTaskView.key(forBlock: "foo: 1"): PreviewTaskView(error: "unknown key"),
+            ])
+        try await harness.render("```tasks\n\(block)\n```\n\n```tasks\nfoo: 1\n```\n", note: "N.md")
+        let text =
+            await harness.js(
+                "return [...document.querySelectorAll('.tasks-block')].map((b) => b.textContent).join('|')") as? String
+        #expect(text?.contains("Promazat řetěz") == true && text?.contains("every week") == true, "\(text ?? "")")
+        #expect(text?.contains("unknown key") == true, "\(text ?? "")")
+
+        _ = await harness.js("document.querySelector('.tasks-view button.task-circle').click(); return 1")
+        await harness.sleep(0.15)
+        #expect(harness.toggled.isEmpty, "a task of a view is not a task of this note")
+        #expect(harness.toggledInNotes.count == 1)
+        #expect(harness.toggledInNotes.first?.path == "Projects/Kolo.md" && harness.toggledInNotes.first?.line == 7)
+        #expect(harness.toggledInNotes.first?.source == "- [ ] Promazat řetěz @2026-12-11 #kolo")
+    }
+
+    @Test func viewBlockIsDrawnFromTheHostAndAnswersClicksFromWhatTheHostSupplied() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let body = "type: table\ncolumns: [title, status]"
+        let evil = "<img src=x onerror=alert(1)>"
+        let table = PreviewViewBlock.Table(
+            columns: [.init(label: "title", isNumeric: false), .init(label: "status", isNumeric: false)],
+            groups: [
+                .init(
+                    title: nil, count: 2,
+                    rows: [
+                        .init(note: 0, title: "Kolo", cells: ["Kolo", "idea"]),
+                        .init(note: 1, title: evil, cells: [evil, "active"]),
+                    ], totals: nil)
+            ], totals: nil, rowCount: 2)
+        harness.controller.environment = PreviewEnvironment(
+            viewBlocks: [
+                PreviewTaskView.key(forBlock: body): PreviewViewBlock(
+                    content: .table(table), notes: ["P/Kolo.md", "P/Zahrada.md"], savedName: "Projekty"),
+                PreviewTaskView.key(forBlock: "type: tabel"): PreviewViewBlock(error: "1:7: invalid value"),
+            ])
+        try await harness.render("```view\n\(body)\n```\n\n```view\ntype: tabel\n```\n", note: "N.md")
+        let page =
+            await harness.js(
+                "return [...document.querySelectorAll('.view-block')].map((b) => b.textContent).join('|')") as? String
+        #expect(page?.contains("Kolo") == true && page?.contains("Projekty") == true, "\(page ?? "")")
+        #expect(page?.contains("1:7: invalid value") == true, "\(page ?? "")")
+        // text from a note or a property never becomes an element
+        let images = await harness.js("return document.querySelectorAll('.view-block img').length") as? Int
+        #expect(images == 0)
+        let rows = await harness.js("return document.querySelectorAll('.view-grid tbody tr').length") as? Int
+        #expect(rows == 2)
+
+        _ = await harness.js("document.querySelectorAll('a.view-note')[1].click(); return 1")
+        await harness.sleep(0.15)
+        #expect(harness.opened.map(\.path) == ["P/Zahrada.md"], "the path is the one the host supplied")
+        _ = await harness.js("document.querySelector('button.view-open').click(); return 1")
+        await harness.sleep(0.15)
+        #expect(harness.openedViewBlocks == [PreviewTaskView.key(forBlock: body)])
+    }
+
+    @Test func rawHTMLCannotForgeAViewBlockClick() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let forged =
+            "<a class=\"view-note\" data-view-note=\"0\" data-path=\"Secret.md\" href=\"#\">x</a>"
+            + "<div class=\"view-block\" data-view-block=\"nothing\"><a class=\"view-note\" data-view-note=\"0\" "
+            + "data-path=\"Secret.md\" href=\"#\">y</a><button type=\"button\" class=\"view-open\">z</button></div>\n"
+        try await harness.render(forged, note: "N.md")
+        _ = await harness.js("document.querySelectorAll('a.view-note').forEach((a) => a.click()); return 1")
+        _ = await harness.js("document.querySelector('button.view-open').click(); return 1")
+        await harness.sleep(0.15)
+        #expect(harness.opened.isEmpty, "only a block of the host can open a note")
+        #expect(harness.openedViewBlocks.isEmpty)
+    }
+
+    @Test func rawHTMLCannotForgeATaskOfAnotherNote() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let forged =
+            "<ul class=\"tasks-view\"><li class=\"task\" data-task-path=\"Secret.md\" data-task-line=\"0\" "
+            + "data-task-source=\"- [ ] a\" data-task-block=\"view: today\" data-task-index=\"0\">"
+            + "<button type=\"button\" class=\"task-circle\" data-state=\"open\"></button></li></ul>\n"
+        try await harness.render(forged, note: "N.md")
+        _ = await harness.js("document.querySelector('.tasks-view button.task-circle').click(); return 1")
+        await harness.sleep(0.15)
+        #expect(harness.toggledInNotes.isEmpty, "only what the host supplied for a block can be toggled")
     }
 }

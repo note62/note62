@@ -5,6 +5,7 @@ import VaultKit
 
 @testable import MCPKit
 
+@Suite(.timeLimit(.minutes(1)))
 struct ReviewFixTests {
     @Test func exclusionIgnoresCaseAndUnicodeSpelling() async throws {
         let env = try await Env(excluded: ["Resources"])
@@ -150,6 +151,10 @@ struct ReviewFixTests {
         let server = stubServer()
         let transport = StdioTransport(input: input.fileHandleForReading, output: output.fileHandleForWriting)
         let run = Task { await transport.run(server: server) }
+        // Drain the output while the server runs: 500 answers exceed the pipe buffer (64 KiB on Linux), and a
+        // server blocked on a full pipe would never finish (and would hold a thread of the cooperative pool).
+        let reader = output.fileHandleForReading
+        let drained = Task.detached { reader.readDataToEndOfFile() }
         let request: JSONValue = [
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": ["name": "stub", "arguments": [:], "_meta": Env.modernMeta],
@@ -159,7 +164,7 @@ struct ReviewFixTests {
         try input.fileHandleForWriting.close()
         await run.value
         try output.fileHandleForWriting.close()
-        let answers = output.fileHandleForReading.readDataToEndOfFile().split(separator: 0x0A)
+        let answers = await drained.value.split(separator: 0x0A)
         #expect(answers.count == 500)
     }
 
@@ -284,5 +289,45 @@ struct ReviewFixTests {
             (await env.call("list_notes", ["folder": "PROJ", "tag": "zzcase", "recursive": false])).paths == [
                 "Proj/A.md"
             ])
+    }
+}
+
+@Suite(.timeLimit(.minutes(1)))
+struct StatelessRequestTests {
+    private func request(_ body: JSONValue) -> HTTPRequest {
+        HTTPRequest(
+            method: "POST", target: "/mcp",
+            headers: ["Host": "127.0.0.1:9", "Content-Type": "application/json", "Authorization": "Bearer t"],
+            body: body.serialized(), localPort: 9)
+    }
+
+    private func call(id: Int) -> JSONValue {
+        [
+            "jsonrpc": "2.0", "id": .int(id), "method": "tools/call",
+            "params": ["name": "stub", "arguments": [:], "_meta": Env.modernMeta],
+        ]
+    }
+
+    @Test func twoClientsWithTheSameRequestIdDoNotCollideOrCancelEachOther() async throws {
+        let endpoint = MCPHTTPEndpoint(token: "t") {
+            stubServer { _ in
+                try await Task.sleep(for: .milliseconds(300))
+                return ToolOutput(["ok": true])
+            }
+        }
+        async let first = endpoint.handle(request(call(id: 1)))
+        async let second = endpoint.handle(request(call(id: 1)))
+        try await Task.sleep(for: .milliseconds(100))
+        // Two running calls have id 1: the cancellation is ambiguous, so it is not delivered to either.
+        let cancel = await endpoint.handle(
+            request(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": 1]]))
+        #expect(cancel.status == 202)
+        let (a, b) = await (first, second)
+        #expect(a.status == 200)
+        #expect(b.status == 200)
+        #expect(parse(a.body)?["error"] == nil)
+        #expect(parse(b.body)?["error"] == nil)
+        #expect(parse(a.body)?["result"]?["isError"] == false)
+        #expect(parse(b.body)?["result"]?["isError"] == false)
     }
 }

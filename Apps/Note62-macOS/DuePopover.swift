@@ -1,0 +1,62 @@
+import EditorKit
+import SharedUI
+import SwiftUI
+import TasksKit
+import ThemeKit
+
+/// The popover that changes the due date of a task in a view (docs/07, "Výběr data a času"). It is the date picker
+/// of the editor (`DatePickerPanel`): quick choices, the calendar, the time, and the buttons "Remove date", "Cancel"
+/// and "Set". A quick choice of a day applies at once. The window is as wide as the calendar, on a solid background
+/// (no translucent material).
+struct DuePopover: View {
+    let due: TaskDue?
+    let apply: (TaskDue?) -> Void
+    @Environment(\.chrome) private var chrome
+    @Environment(\.dismiss) private var dismiss
+    @State private var model: DatePopupModel
+
+    init(due: TaskDue?, apply: @escaping (TaskDue?) -> Void) {
+        self.due = due
+        self.apply = apply
+        let today = TaskDates.day(Date()) ?? due?.date ?? TaskDate(year: 1970, month: 1, day: 1)!
+        let model = DatePopupModel(
+            value: DatePickerValue(date: due?.date ?? today, time: due?.time), allowsRecurrence: false, today: today,
+            mode: .edit(canRemove: due != nil))
+        model.onAccept = { value in apply(TaskDue(date: value.date, time: value.time)) }
+        model.onRemove = { apply(nil) }
+        _model = State(initialValue: model)
+    }
+
+    var body: some View {
+        DatePickerPanel(model: model, palette: Self.palette(chrome), capturesKeys: true)
+            .solidPopover()
+            .onAppear { model.onCancel = { dismiss() } }
+    }
+
+    /// The colors of the date picker from the palette of the window.
+    static func palette(_ chrome: ChromePalette) -> DatePanelPalette {
+        DatePanelPalette(
+            background: chrome.chrome, text: chrome.text, muted: chrome.muted, faint: chrome.faint,
+            accent: chrome.accent, border: chrome.border, field: chrome.control, danger: chrome.dangerText,
+            buttons: AppButtonColors(chrome))
+    }
+}
+
+// MARK: - Solid popovers
+
+extension View {
+    /// The window of a popover is the solid color of the chrome, not the translucent material of the system.
+    func solidPopover() -> some View {
+        modifier(SolidPopover())
+    }
+}
+
+private struct SolidPopover: ViewModifier {
+    @Environment(\.chrome) private var chrome
+
+    func body(content: Content) -> some View {
+        content
+            .background(chrome.chrome)
+            .presentationBackground(chrome.chrome)
+    }
+}

@@ -1,0 +1,268 @@
+import Foundation
+import IndexKit
+import Observation
+import TasksKit
+import VaultKit
+import ViewsKit
+
+/// The model of one open view (docs/18): a table, a kanban board or a calendar over the notes of a vault. It
+/// evaluates the definition over the index and turns what the user does (a cell typed, a card or a task
+/// dragged) into ``ViewEdit``s that ``ViewEditor`` writes to the files. The UI shows the result and nothing
+/// else, so the logic is the same for every UI.
+@MainActor
+@Observable
+public final class ViewPanelModel: Identifiable {
+    public let id = UUID()
+    /// The name of the saved view; `nil` for a view that was not saved.
+    public internal(set) var name: String?
+    public private(set) var definition: ViewDefinition
+    /// The definition as it is stored in the saved view (`nil` for a view that was not saved).
+    public private(set) var savedText: String?
+    public private(set) var result: ViewResult?
+    /// Why the view could not be evaluated (a database error); `noIndex` has no message.
+    public private(set) var loadFailure: LoadFailure?
+    /// The last edit that was refused or failed; the UI clears it with ``dismissFailure()``.
+    public private(set) var actionFailure: (any Error)?
+    public private(set) var isLoading = false
+    /// The first day of the month the calendar shows.
+    public private(set) var month: TaskDate
+
+    public enum LoadFailure: Equatable, Sendable {
+        case noIndex
+        case failed(String)
+    }
+
+    let vault: Vault
+    @ObservationIgnored var index: VaultIndex?
+    @ObservationIgnored private let now: @MainActor () -> Date
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var scheduledReload: Task<Void, Never>?
+    /// How many times the definition was evaluated (for tests).
+    @ObservationIgnored private(set) var reloadCount = 0
+
+    public init(
+        vault: Vault, index: VaultIndex?, definition: ViewDefinition, name: String? = nil,
+        now: @escaping @MainActor () -> Date = { Date() }
+    ) {
+        self.vault = vault
+        self.index = index
+        self.definition = definition
+        self.name = name
+        self.savedText = name == nil ? nil : definition.blockText
+        self.now = now
+        let today = ViewContext(now: now())?.today
+        self.month =
+            today.flatMap { TaskDate(year: $0.year, month: $0.month, day: 1) } ?? TaskDate(
+                year: 2000, month: 1, day: 1)!
+    }
+
+    /// Whether the definition differs from the saved one (a view that was not saved always does).
+    public var hasUnsavedChanges: Bool { savedText != definition.blockText }
+
+    private var context: ViewContext {
+        ViewContext(now: now()) ?? ViewContext(today: month)
+    }
+
+    public var today: TaskDate { context.today }
+
+    // MARK: Loading
+
+    /// Evaluates the definition again. A slower evaluation that was overtaken by a newer one is dropped.
+    public func reload() async {
+        reloadCount += 1
+        generation += 1
+        let mine = generation
+        guard let index else {
+            loadFailure = .noIndex
+            result = nil
+            return
+        }
+        isLoading = true
+        let outcome: Result<ViewResult, any Error>
+        do {
+            outcome = .success(
+                try await ViewEngine(index: index, context: context)
+                    .evaluate(definition, calendarRange: calendarRange))
+        } catch {
+            outcome = .failure(error)
+        }
+        guard mine == generation else { return }
+        isLoading = false
+        switch outcome {
+        case .success(let value):
+            result = value
+            loadFailure = nil
+        case .failure(let error):
+            result = nil
+            loadFailure = .failed((error as NSError).localizedDescription)
+        }
+    }
+
+    /// Evaluates the definition again after a short pause. The index changes in many small steps while a vault is
+    /// indexed or synchronized; evaluating a view over 10 000 notes after each of them would keep the CPU busy, so
+    /// a new request replaces the one that is waiting.
+    func scheduleReload(after delay: Duration = .milliseconds(300)) {
+        scheduledReload?.cancel()
+        scheduledReload = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            await self?.reload()
+        }
+    }
+
+    /// Whole weeks (Monday to Sunday) around the month, so the grid has no gaps.
+    var calendarRange: CalendarRange { Self.calendarRange(month: month) }
+
+    /// Whole weeks (Monday to Sunday) around the month that starts on `month`.
+    static func calendarRange(month: TaskDate) -> CalendarRange {
+        let last = month.adding(months: 1).flatMap { $0.adding(days: -1) } ?? month
+        let lead = TaskWeekday.allCases.firstIndex(of: month.weekday) ?? 0
+        let trail = 6 - (TaskWeekday.allCases.firstIndex(of: last.weekday) ?? 6)
+        return (month.adding(days: -lead) ?? month)...(last.adding(days: trail) ?? last)
+    }
+
+    // MARK: Definition
+
+    public var definitionText: String { definition.blockText }
+
+    /// Replaces the definition with the one the text describes (the body of a `view` block).
+    /// - Returns: the error in the text (with line and column), or `nil` when it was applied.
+    @discardableResult
+    public func setDefinition(text: String) async -> ViewDefinitionError? {
+        switch ViewDefinition.parse(block: text) {
+        case .failure(let error):
+            return error
+        case .success(let parsed):
+            definition = parsed
+            await reload()
+            return nil
+        }
+    }
+
+    // MARK: Calendar
+
+    public func showMonth(offset: Int) async {
+        guard let next = month.adding(months: offset) else { return }
+        month = next
+        await reload()
+    }
+
+    public func showCurrentMonth() async {
+        let today = context.today
+        month = TaskDate(year: today.year, month: today.month, day: 1) ?? month
+        await reload()
+    }
+
+    // MARK: Edits
+
+    /// Columns the table can edit: the properties of the frontmatter, not what the index computes.
+    public func canEdit(column: String) -> Bool {
+        !ViewNote.builtinColumns.contains(column) || column == "created"
+    }
+
+    /// Whether a text can be stored in a cell of the column (`abc` is not a number).
+    public func accepts(_ text: String, inColumn column: String) -> Bool {
+        guard let type = tableResult?.columns.first(where: { $0.name == column })?.type else { return true }
+        return type == .text || ViewValue.parse(text, as: type) != nil
+    }
+
+    /// Stores the text typed in a cell. Blank removes the value of the property.
+    /// - Returns: whether the cell now holds the text; `false` when the edit was refused or failed (the UI
+    ///   shows the stored value again, not the text that was not written).
+    @discardableResult
+    public func setCell(row: TableRow, column: String, text: String) async -> Bool {
+        guard let table = tableResult, let position = table.columns.firstIndex(where: { $0.name == column }),
+            row.cells.indices.contains(position), canEdit(column: column)
+        else { return false }
+        let value = ViewValue.parse(text, as: table.columns[position].type) ?? ViewValue.infer(text)
+        guard value != row.cells[position] else { return true }
+        return await perform(
+            .setProperty(
+                notePath: row.path, key: column, value: value.isEmpty ? nil : value,
+                expected: .value(row.cells[position])))
+    }
+
+    /// The identity of the vault of the view. What is dragged carries it, so a card or a task dropped on a view of
+    /// another vault is refused (the ids of cards are paths, which two vaults can share).
+    public var vaultIdentity: UUID { vault.id }
+
+    /// Remembers what the view shows now, for a drag that starts. The drop builds its edit from this snapshot, not
+    /// from what the view shows by then: when the note changed meanwhile, the edit is refused instead of replacing
+    /// the other change.
+    public func dragSnapshot() -> UUID {
+        ViewDragSnapshots.shared.register(result)
+    }
+
+    /// Whether a card of a board with `layout` can be dropped here: the same kind of cards, grouped the same way.
+    /// The edit is built from the source board, so a board grouped by another property (or by other lane tags)
+    /// would have the lane written to the wrong place.
+    private func acceptsDrop(of layout: KanbanLayout) -> Bool {
+        guard case .kanban(let mine) = definition.layout, mine.items == layout.items, mine.by == layout.by else {
+            return false
+        }
+        if case .tag = mine.by { return mine.lanes == layout.lanes }
+        return true
+    }
+
+    public func moveCard(_ cardID: String, fromVault source: UUID, snapshot: UUID, toLane lane: String?) async {
+        guard source == vaultIdentity, case .kanban(let board)? = ViewDragSnapshots.shared.result(snapshot),
+            acceptsDrop(of: board.layout)
+        else { return }
+        do {
+            await perform(try board.edit(movingCard: cardID, toLane: lane))
+        } catch {
+            actionFailure = error
+        }
+    }
+
+    public func moveEntry(_ entryID: String, fromVault source: UUID, snapshot: UUID, toDay day: TaskDate) async {
+        guard source == vaultIdentity, case .calendar(let calendar)? = ViewDragSnapshots.shared.result(snapshot) else {
+            return
+        }
+        do {
+            await perform(try calendar.edit(movingEntry: entryID, toDay: day))
+        } catch {
+            actionFailure = error
+        }
+    }
+
+    public func dismissFailure() { actionFailure = nil }
+
+    /// Shows an error that is not of an edit (a view that could not be saved) in the same place.
+    public func report(_ error: any Error) { actionFailure = error }
+
+    private var tableResult: TableResult? {
+        if case .table(let table)? = result { return table }
+        return nil
+    }
+
+    @discardableResult
+    private func perform(_ edit: ViewEdit) async -> Bool {
+        let vault = vault
+        var done = true
+        do {
+            _ = try await Task.detached(priority: .userInitiated) {
+                try ViewEditGate.perform { try ViewEditor(vault: vault).apply(edit) }
+            }.value
+            actionFailure = nil
+        } catch {
+            actionFailure = error
+            done = false
+        }
+        await reload()
+        return done
+    }
+
+    // MARK: Saving
+
+    func didSave(as name: String) {
+        self.name = name
+        savedText = definition.blockText
+    }
+
+    /// The saved view was deleted: what is open is a view that was not saved.
+    func didDelete() {
+        name = nil
+        savedText = nil
+    }
+}

@@ -1,11 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// Turns the title bar of the window into the top bar of the design (docs/09): no title, no system toolbar, the
-/// window content reaches under it and the traffic lights sit in the middle of its 52 pt. As the background of the
-/// top bar it is also the part of the window that drags it (a double click zooms, like a title bar does).
+/// Turns the title bar of the window into the bars of the columns (docs/09): no title, no system toolbar, the
+/// window content reaches under it and the traffic lights sit in the middle of the 40 pt of the first bar. It
+/// draws nothing and takes no clicks; the bars drag the window with `WindowDragArea`.
 struct WindowChrome: NSViewRepresentable {
-    static let barHeight: CGFloat = 52
+    static let barHeight: CGFloat = 40
 
     /// Whether the window that holds this top bar is in full screen (the traffic lights are gone then).
     @Binding var isFullScreen: Bool
@@ -24,10 +24,8 @@ struct WindowChrome: NSViewRepresentable {
         }
     }
 
-    final class ChromeView: NSView {
-        private var observers: [any NSObjectProtocol] = []
-        var fullScreenChanged: (Bool) -> Void = { _ in }
-
+    /// Empty space that drags the window; a double click zooms it, like a title bar does.
+    class DragView: NSView {
         override var mouseDownCanMoveWindow: Bool { true }
 
         override func mouseDown(with event: NSEvent) {
@@ -37,6 +35,14 @@ struct WindowChrome: NSViewRepresentable {
                 window?.performDrag(with: event)
             }
         }
+    }
+
+    final class ChromeView: NSView {
+        private var observers: [any NSObjectProtocol] = []
+        var fullScreenChanged: (Bool) -> Void = { _ in }
+
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -86,5 +92,21 @@ struct WindowChrome: NSViewRepresentable {
                 button.setFrameOrigin(NSPoint(x: 18 + CGFloat(index) * 20, y: middle - button.frame.height / 2))
             }
         }
+    }
+}
+
+/// A part of the top of the window that only drags it (the traffic lights hang over it).
+struct WindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> WindowChrome.DragView { WindowChrome.DragView() }
+    func updateNSView(_ view: WindowChrome.DragView, context: Context) {}
+}
+
+extension View {
+    /// No title and no background of the system window toolbar. The title bar is the app's own top bar
+    /// (`WindowChrome`); the toolbar background (a blur with the scroll edge effect) would be drawn over it
+    /// and cover all but its bottom edge.
+    func withoutWindowToolbarChrome() -> some View {
+        toolbar(removing: .title)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     }
 }

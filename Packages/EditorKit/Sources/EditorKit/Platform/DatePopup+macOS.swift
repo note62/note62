@@ -1,0 +1,463 @@
+#if canImport(AppKit)
+import AppKit
+import Observation
+import SwiftUI
+import TasksKit
+import ThemeKit
+
+/// The state of the date picker: the editor's popover under the caret and the popover of the due date of a task
+/// use the same one. The logic (quick choices, time, edit) is in `DatePicking`.
+@MainActor
+@Observable
+public final class DatePopupModel {
+    /// What the buttons at the bottom do: the editor inserts a date, the chip of a task sets or removes it.
+    public enum Mode: Sendable {
+        case insert
+        case edit(canRemove: Bool)
+    }
+
+    public var value: DatePickerValue
+    public var timeText: String
+    public var allowsRecurrence: Bool
+    public var mode: Mode
+    var focusTime = false
+    @ObservationIgnored public var today: TaskDate
+    @ObservationIgnored public var onAccept: (DatePickerValue) -> Void = { _ in }
+    @ObservationIgnored public var onCancel: () -> Void = {}
+    @ObservationIgnored public var onRemove: () -> Void = {}
+    /// Gives the keys back to the text view after a click in the popover.
+    @ObservationIgnored public var onRefocus: () -> Void = {}
+
+    public init(value: DatePickerValue, allowsRecurrence: Bool = false, today: TaskDate, mode: Mode = .insert) {
+        self.value = value
+        self.allowsRecurrence = allowsRecurrence
+        self.today = today
+        self.mode = mode
+        timeText = value.time?.description ?? ""
+    }
+
+    /// An empty field is "no time"; text that is not a time blocks the insertion.
+    public var isTimeValid: Bool {
+        timeText.trimmingCharacters(in: .whitespaces).isEmpty || DatePicking.parseTime(timeText) != nil
+    }
+
+    public func move(days: Int) {
+        if let date = value.date.adding(days: days) { value.date = date }
+    }
+
+    public func move(months: Int) {
+        if let date = value.date.adding(months: months) { value.date = date }
+    }
+
+    /// A click on a day of the grid: it only selects the day (the confirm button or Enter inserts it).
+    public func select(_ date: TaskDate) {
+        value.date = date
+        onRefocus()
+    }
+
+    public func choose(_ choice: DateQuickChoice) {
+        // A quick choice of a day inserts at once, so a time that is not valid blocks it as it blocks `accept()`
+        // (the field must not be silently emptied). "No time" and "Cancel" stay available.
+        if choice.picksDay, !isTimeValid {
+            focusTime = true
+            return
+        }
+        guard let result = choice.apply(to: currentValue, today: today) else {
+            onCancel()
+            return
+        }
+        value = result
+        timeText = result.time?.description ?? ""
+        if choice.picksDay { accept() }
+    }
+
+    private var currentValue: DatePickerValue {
+        var current = value
+        current.time = DatePicking.parseTime(timeText)
+        return current
+    }
+
+    public func accept() {
+        guard isTimeValid else {
+            focusTime = true
+            return
+        }
+        onAccept(currentValue)
+    }
+}
+
+/// The colors of the date picker. The editor builds them from the tokens of its style, the app from the palette of
+/// its window; the buttons share `AppButtonStyle` with the rest of the app.
+public struct DatePanelPalette: Sendable {
+    public var background: Color
+    public var text: Color
+    public var muted: Color
+    public var faint: Color
+    public var accent: Color
+    public var border: Color
+    /// The field of the time.
+    public var field: Color
+    public var danger: Color
+    public var buttons: AppButtonColors
+
+    public init(
+        background: Color, text: Color, muted: Color, faint: Color, accent: Color, border: Color, field: Color,
+        danger: Color, buttons: AppButtonColors
+    ) {
+        self.background = background
+        self.text = text
+        self.muted = muted
+        self.faint = faint
+        self.accent = accent
+        self.border = border
+        self.field = field
+        self.danger = danger
+        self.buttons = buttons
+    }
+
+    public init(tokens: ResolvedTokens) {
+        let text = tokens[.text].color
+        self.init(
+            background: tokens[.chrome].color, text: text, muted: tokens[.textMuted].color,
+            faint: tokens[.syntaxMarker].color, accent: tokens[.accent].color, border: tokens[.border].color,
+            field: text.opacity(0.06), danger: tokens[.accent].color, buttons: AppButtonColors(tokens: tokens))
+    }
+}
+
+/// The month grid: a header with the month and the arrows, the names of the days and six rows of days that take the
+/// whole width. A click selects a day; the keys are handled by the text view, which keeps the focus. Weekends look
+/// like other days; only the days of the other months are faint, today is a colored number, the chosen day a filled
+/// rounded square in the accent.
+private struct MonthGridView: View {
+    let model: DatePopupModel
+    let palette: DatePanelPalette
+    private let firstWeekday = Calendar.current.firstWeekday
+
+    var body: some View {
+        VStack(spacing: 4) {
+            header
+            HStack(spacing: 0) {
+                ForEach(MonthGrid.weekdays(firstWeekday: firstWeekday), id: \.self) { weekday in
+                    Text(Self.symbol(of: weekday))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(palette.faint)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            VStack(spacing: 2) {
+                ForEach(
+                    Array(MonthGrid.weeks(of: model.value.date, firstWeekday: firstWeekday).enumerated()), id: \.offset
+                ) { _, week in
+                    HStack(spacing: 2) {
+                        ForEach(week, id: \.date) { day in cell(day) }
+                    }
+                }
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 2) {
+            Text(Self.title(of: model.value.date))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(palette.text)
+                .lineLimit(1)
+            Spacer()
+            arrow("chevron.left", "date.previousMonth") {
+                model.move(months: -1)
+                model.onRefocus()
+            }
+            arrow("chevron.right", "date.nextMonth") {
+                model.move(months: 1)
+                model.onRefocus()
+            }
+        }
+    }
+
+    private func arrow(_ symbol: String, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(palette.muted)
+                .frame(width: 24, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label, bundle: .module))
+    }
+
+    private func cell(_ day: MonthGridDay) -> some View {
+        let selected = day.date == model.value.date
+        let isToday = day.date == model.today
+        return Button {
+            model.select(day.date)
+        } label: {
+            Text("\(day.date.day)")
+                .font(.system(size: 12, weight: selected || isToday ? .semibold : .regular).monospacedDigit())
+                .foregroundStyle(foreground(day, selected: selected, isToday: isToday))
+                .frame(maxWidth: .infinity)
+                .frame(height: 24)
+                .background {
+                    if selected { RoundedRectangle(cornerRadius: 7).fill(palette.accent) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(day.date.description))
+    }
+
+    private func foreground(_ day: MonthGridDay, selected: Bool, isToday: Bool) -> Color {
+        if selected { return .white }
+        if isToday { return palette.accent }
+        return day.inMonth ? palette.text : palette.faint
+    }
+
+    private static func title(of day: TaskDate) -> String {
+        var calendar = Calendar.gregorianLocal
+        calendar.locale = .current
+        guard let date = calendar.date(from: DateComponents(year: day.year, month: day.month, day: 1)) else {
+            return ""
+        }
+        let text = date.formatted(.dateTime.month(.wide).year().locale(.current))
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    /// The one-letter name of the day (P Ú S Č P S N).
+    private static func symbol(of weekday: TaskWeekday) -> String {
+        let index = [TaskWeekday.sun, .mon, .tue, .wed, .thu, .fri, .sat].firstIndex(of: weekday) ?? 0
+        return Calendar.current.veryShortStandaloneWeekdaySymbols[index].uppercased()
+    }
+}
+
+/// The date picker (docs/07, "Výběr data a času"): the quick choices in a 2×2 grid, the calendar, a form with the
+/// time and the repeat in a column of labels, and the buttons at the bottom. The one component of the popover of
+/// the editor and of the popover of the due date of a task; it is as wide as its calendar.
+public struct DatePickerPanel: View {
+    /// The width of the whole panel: the seven columns of the calendar and the margins.
+    public static let width: CGFloat = 248
+
+    @Bindable var model: DatePopupModel
+    let palette: DatePanelPalette
+    /// Draws its own solid background and outline (the popover of the editor); the system popover has its own.
+    let framed: Bool
+    /// Handles the keys itself (arrows, Page Up and Down, Return, Escape): in a popover that holds the focus. The
+    /// editor keeps the focus in its text view and sends the keys.
+    let capturesKeys: Bool
+    @FocusState private var timeFocused: Bool
+    @FocusState private var panelFocused: Bool
+
+    public init(model: DatePopupModel, palette: DatePanelPalette, framed: Bool = false, capturesKeys: Bool = false) {
+        self.model = model
+        self.palette = palette
+        self.framed = framed
+        self.capturesKeys = capturesKeys
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            quickChoices
+            MonthGridView(model: model, palette: palette)
+            palette.border.frame(height: 1)
+            form
+            footer
+        }
+        .padding(12)
+        .frame(width: Self.width)
+        .background(framed ? palette.background : .clear)
+        .clipShape(RoundedRectangle(cornerRadius: framed ? 10 : 0))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(framed ? palette.border : .clear))
+        .onChange(of: model.focusTime) { _, wanted in
+            if wanted { timeFocused = true }
+            model.focusTime = false
+        }
+        .focusable(capturesKeys)
+        .focused($panelFocused)
+        .focusEffectDisabled()
+        .onAppear { if capturesKeys { panelFocused = true } }
+        .onKeyPress(.leftArrow) { key { model.move(days: -1) } }
+        .onKeyPress(.rightArrow) { key { model.move(days: 1) } }
+        .onKeyPress(.upArrow) { key { model.move(days: -7) } }
+        .onKeyPress(.downArrow) { key { model.move(days: 7) } }
+        .onKeyPress(.pageUp) { key { model.move(months: -1) } }
+        .onKeyPress(.pageDown) { key { model.move(months: 1) } }
+        .onKeyPress(.return) { key { model.accept() } }
+        .onKeyPress(.escape) { key { model.onCancel() } }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Runs a key command when the panel handles keys itself.
+    private func key(_ action: () -> Void) -> KeyPress.Result {
+        guard capturesKeys, !timeFocused else { return .ignored }
+        action()
+        return .handled
+    }
+
+    private var buttonStyle: AppButtonStyle { AppButtonStyle(.secondary, colors: palette.buttons) }
+
+    private var quickChoices: some View {
+        Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+            GridRow {
+                quick("date.today", .today)
+                quick("date.tomorrow", .tomorrow)
+            }
+            GridRow {
+                quick("date.inAWeek", .inAWeek)
+                quick("date.nextMonday", .nextMonday)
+            }
+        }
+    }
+
+    private func quick(_ title: LocalizedStringKey, _ choice: DateQuickChoice) -> some View {
+        Button {
+            model.choose(choice)
+        } label: {
+            Text(title, bundle: .module).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(buttonStyle)
+    }
+
+    /// The labels in one column, the controls next to them, all as high as a button.
+    private var form: some View {
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
+            GridRow {
+                label("date.time")
+                HStack(spacing: 6) {
+                    timeField
+                    Button {
+                        model.choose(.noTime)
+                    } label: {
+                        Text("date.noTime", bundle: .module)
+                    }
+                    .buttonStyle(buttonStyle)
+                    .disabled(model.timeText.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            if model.allowsRecurrence {
+                GridRow {
+                    label("date.repeat")
+                    repeatMenu
+                }
+            }
+        }
+    }
+
+    private func label(_ key: LocalizedStringKey) -> some View {
+        Text(key, bundle: .module)
+            .font(.system(size: 12))
+            .foregroundStyle(palette.muted)
+            .frame(width: 52, alignment: .leading)
+    }
+
+    private var timeField: some View {
+        TextField(text: $model.timeText, prompt: Text("date.timePlaceholder", bundle: .module)) { EmptyView() }
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(.center)
+            .font(.system(size: 12).monospacedDigit())
+            .foregroundStyle(model.isTimeValid ? palette.text : palette.danger)
+            .frame(width: 64, height: AppButtonStyle.height)
+            .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(palette.field))
+            .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(palette.border))
+            .focused($timeFocused)
+            .onSubmit { model.accept() }
+            .onKeyPress(.escape) {
+                model.onCancel()
+                return .handled
+            }
+    }
+
+    private var repeatMenu: some View {
+        Menu {
+            Picker(selection: $model.value.recurrence) {
+                ForEach(
+                    Array(DatePicking.recurrenceChoices(current: model.value.recurrence).enumerated()), id: \.offset
+                ) {
+                    Text(Self.title(of: $0.element)).tag($0.element)
+                }
+            } label: {
+                EmptyView()
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 5) {
+                Text(Self.title(of: model.value.recurrence))
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(buttonStyle)
+        .fixedSize()
+    }
+
+    private var footer: some View {
+        HStack(spacing: 6) {
+            if case .edit(let canRemove) = model.mode, canRemove {
+                Button {
+                    model.onRemove()
+                } label: {
+                    Text("date.remove", bundle: .module)
+                }
+                .buttonStyle(AppButtonStyle(.text, colors: palette.buttons))
+            }
+            Spacer(minLength: 0)
+            Button {
+                model.onCancel()
+            } label: {
+                Text("date.cancel", bundle: .module)
+            }
+            .buttonStyle(buttonStyle)
+            .help(Text("date.hint", bundle: .module))
+            Button {
+                model.accept()
+            } label: {
+                Text(confirmTitle, bundle: .module)
+            }
+            .buttonStyle(AppButtonStyle(.primary, colors: palette.buttons))
+            .opacity(model.isTimeValid ? 1 : 0.5)
+        }
+    }
+
+    private var confirmTitle: LocalizedStringKey {
+        if case .edit = model.mode { return "date.set" }
+        return "date.insert"
+    }
+
+    private static func title(of recurrence: TaskRecurrence?) -> String {
+        switch recurrence {
+        case nil: String(localized: "date.repeat.none", bundle: .module)
+        case .interval(1, .day): String(localized: "date.repeat.day", bundle: .module)
+        case .interval(1, .week): String(localized: "date.repeat.week", bundle: .module)
+        case .interval(1, .month): String(localized: "date.repeat.month", bundle: .module)
+        case .interval(1, .year): String(localized: "date.repeat.year", bundle: .module)
+        case .some(let other): other.token
+        }
+    }
+}
+
+/// The date popover, a subview of the text view that sits under the caret (like the list of suggestions, so it
+/// moves with the text and is part of the window).
+@MainActor
+final class DatePopupView: NSView {
+    let model: DatePopupModel
+    private let host: NSHostingView<DatePickerPanel>
+
+    init(model: DatePopupModel, palette: DatePanelPalette) {
+        self.model = model
+        host = NSHostingView(rootView: DatePickerPanel(model: model, palette: palette, framed: true))
+        host.frame = NSRect(x: 0, y: 0, width: DatePickerPanel.width, height: 500)
+        let size = NSSize(width: DatePickerPanel.width, height: host.fittingSize.height)
+        super.init(frame: NSRect(origin: .zero, size: size))
+        host.frame = bounds
+        host.autoresizingMask = [.width, .height]
+        addSubview(host)
+        wantsLayer = true
+        shadow = NSShadow()
+        layer?.shadowOpacity = 0.25
+        layer?.shadowRadius = 6
+        layer?.shadowOffset = CGSize(width: 0, height: -2)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+}
+#endif

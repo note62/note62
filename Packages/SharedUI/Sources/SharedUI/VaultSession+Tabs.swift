@@ -1,5 +1,6 @@
 import Foundation
 import VaultKit
+import ViewsKit
 
 // Tabs, back / forward and the restored workspace of a `VaultSession` (docs/09).
 //
@@ -45,12 +46,148 @@ extension VaultSession {
     /// A note was opened in the active tab (a tab is created when there is none): it goes into its history.
     func navigate(to path: String) {
         guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else { return }
+        // A note that another tab shows is not opened twice: that tab is activated.
+        if let existing = tabShowing(path), existing != activeTabID {
+            focusTab(existing, line: nil)
+            return
+        }
         if activeTabIndex == nil { insertTab() }
         guard let index = activeTabIndex else { return }
         recordCaret()
         tabs[index].history.visit(path)
         startOpening(path)
         persistWorkspace()
+    }
+
+    /// The tab whose current note is `path`, preferring the active tab.
+    func tabShowing(_ path: String) -> UUID? {
+        let key = VaultPath.normalized(path)
+        let matches = tabs.filter { $0.path.map { VaultPath.normalized($0) } == key }
+        return matches.first { $0.id == activeTabID }?.id ?? matches.first?.id
+    }
+
+    /// The tab whose current place is the view, preferring the active tab.
+    func tabShowing(view: ViewTarget) -> UUID? {
+        let matches = tabs.filter { $0.view == view }
+        return matches.first { $0.id == activeTabID }?.id ?? matches.first?.id
+    }
+
+    /// Opens a view in a tab of its own (an empty active tab is used); a view that a tab shows already is
+    /// activated instead.
+    func openInTab(_ target: ViewTarget) {
+        if let existing = tabShowing(view: target) {
+            focusTab(existing, line: nil)
+            return
+        }
+        recordCaret()
+        if let index = activeTabIndex, tabs[index].history.entries.isEmpty {
+            // The empty tab takes the view.
+        } else {
+            insertTab()
+        }
+        guard let index = activeTabIndex else { return }
+        tabs[index].history.visit(view: target)
+        showView(target)
+        persistWorkspace()
+    }
+
+    /// Shows a view in the middle column without touching the history. Only notes have an editor, so the open
+    /// note is closed (its unsaved changes are written first).
+    func showView(_ target: ViewTarget) {
+        noteTask?.cancel()
+        pendingReveal = nil
+        openAttachmentPath = nil
+        closeOpenNote()
+        note = .none
+        switch target {
+        case .tasks(let kind):
+            openView = nil
+            if let taskView {
+                taskView.select(kind)
+            } else {
+                taskView = TaskViewModel(session: self, kind: kind)
+            }
+        case .saved(let name):
+            taskView = nil
+            guard let saved = try? SavedViewStore(vault: vault).load(name: name),
+                case .success(let definition) = saved.parsedDefinition()
+            else {
+                openView = nil
+                return
+            }
+            present(ViewPanelModel(vault: vault, index: index, definition: definition, name: name, now: now))
+        case .draft(let id):
+            taskView = nil
+            guard let model = draftViews[id] else {
+                openView = nil
+                return
+            }
+            present(model)
+        }
+    }
+
+    /// The view of tasks of the active tab shows another one (another tag was chosen in its filter): the tab's
+    /// place follows, and a tab that shows that view already is merged with it.
+    func taskViewKindDidChange(to kind: TaskViewKind) {
+        guard let index = activeTabIndex, case .tasks? = tabs[index].view else { return }
+        tabs[index].history.setCurrentView(.tasks(kind))
+        mergeDuplicateTabs()
+        persistWorkspace()
+    }
+
+    private func present(_ model: ViewPanelModel) {
+        // The index may have been opened while the view was in a tab that was not shown.
+        model.index = index
+        openView = model
+        selection = nil
+        Task { await model.reload() }
+    }
+
+    /// Forgets the drafts that no tab can show any more.
+    func pruneDrafts() {
+        var used: Set<UUID> = []
+        for tab in tabs {
+            for case .draft(let id)? in tab.history.entries.map(\.view) { used.insert(id) }
+        }
+        draftViews = draftViews.filter { used.contains($0.key) }
+    }
+
+    /// Switches to a tab that shows the note already; `line` (0-based) moves its position in the note.
+    func focusTab(_ id: UUID, line: Int?) {
+        guard let target = tabs.firstIndex(where: { $0.id == id }) else { return }
+        recordCaret()
+        if let line { tabs[target].history.updateCurrentLine(line) }
+        activeTabID = id
+        if let location = tabs[target].history.current {
+            showLocation(location)
+            // A line past the top is revealed by showLocation; the top (line 0) is asked for here.
+            if line == 0, location.view == nil {
+                pendingReveal = (location.path, 0)
+                applyPendingReveal(location.path)
+            }
+        }
+        persistWorkspace()
+    }
+
+    /// Closes tabs that show the same note as another one (a tab restored, a note renamed or moved). The
+    /// active tab is the one that stays, otherwise the first. Returns whether a tab was closed.
+    @discardableResult
+    func mergeDuplicateTabs() -> Bool {
+        func key(_ tab: NoteTab) -> String? {
+            if let view = tab.view { return "view:\(view)" }
+            return tab.path.map { "note:" + VaultPath.normalized($0) }
+        }
+        var keepers: [String: UUID] = [:]
+        for tab in tabs {
+            guard let key = key(tab) else { continue }
+            if keepers[key] == nil || tab.id == activeTabID { keepers[key] = tab.id }
+        }
+        let before = tabs.count
+        tabs.removeAll { tab in
+            guard let key = key(tab) else { return false }
+            return keepers[key] != tab.id
+        }
+        return tabs.count != before
     }
 
     /// Adds an empty tab after the active one and makes it active. The shown note stays until the tab opens
@@ -75,7 +212,9 @@ extension VaultSession {
 
     /// Makes a tab the active one and shows its note.
     public func activateTab(_ id: UUID) {
-        guard id != activeTabID, let tab = tabs.first(where: { $0.id == id }) else { return }
+        // The active tab is activated again to leave a task view or a saved view and show its note.
+        guard id != activeTabID || taskView != nil || openView != nil, let tab = tabs.first(where: { $0.id == id })
+        else { return }
         recordCaret()
         activeTabID = id
         if let location = tab.history.current { showLocation(location) } else { showEmpty() }
@@ -103,6 +242,7 @@ extension VaultSession {
         let wasActive = id == activeTabID
         if wasActive { recordCaret() }
         tabs.remove(at: index)
+        pruneDrafts()
         if wasActive {
             if tabs.isEmpty {
                 activeTabID = nil
@@ -121,11 +261,16 @@ extension VaultSession {
         guard let kept = tabs.first(where: { $0.id == id }) else { return }
         activateTab(id)
         tabs = [kept]
+        pruneDrafts()
         persistWorkspace()
     }
 
     /// Shows the note of a history entry without touching the history.
     func showLocation(_ location: NoteLocation) {
+        if let view = location.view {
+            showView(view)
+            return
+        }
         expandAncestors(of: location.path)
         selection = location.path
         startOpening(location.path, line: location.line)
@@ -136,6 +281,8 @@ extension VaultSession {
         noteTask?.cancel()
         pendingReveal = nil
         openAttachmentPath = nil
+        taskView = nil
+        openView = nil
         closeOpenNote()
         note = .none
     }
@@ -178,6 +325,7 @@ extension VaultSession {
         tabs = restored
         let active = restored.first { $0.id == saved.activeTab } ?? restored[0]
         activeTabID = active.id
+        mergeDuplicateTabs()
         if let location = active.history.current { showLocation(location) } else { showEmpty() }
     }
 }

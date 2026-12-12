@@ -66,7 +66,7 @@ extension VaultSession {
         let vault = vault
         let key = unlocked.encryptionKey
         noteTask = Task { [weak self] in
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<String, NoteFailure> in
+            let result = await OffMain.job { () -> Result<String, NoteFailure> in
                 do {
                     let data = try Data(contentsOf: try vault.url(for: path))
                     guard let text = NoteText.decode(try unlocked.decrypt(data)) else { return .failure(.notUTF8) }
@@ -174,7 +174,7 @@ extension VaultSession {
         let locking = Set(paths.map(VaultPath.normalized))
         pathsBeingLocked.formUnion(locking)
         let vault = vault
-        let outcomes = await Task.detached(priority: .userInitiated) {
+        let outcomes = await OffMain.job {
             paths.map { path in (path, Self.encryptInPlace(vault: vault, path: path, key: key)) }
         }.value
         pathsBeingLocked.subtract(locking)
@@ -203,7 +203,7 @@ extension VaultSession {
         }
         let reopened = try closeOpenNote(in: paths)
         let vault = vault
-        let outcomes = await Task.detached(priority: .userInitiated) {
+        let outcomes = await OffMain.job {
             paths.map { path in (path, Self.decryptInPlace(vault: vault, path: path, session: unlocked)) }
         }.value
         return await finish(outcomes, reopen: reopened)
@@ -253,6 +253,7 @@ extension VaultSession {
                 result.failures.append(.init(path: path, reason: reason))
             }
         }
+        mergeDuplicateTabs()
         await reload()
         if let reopen {
             // The note that was open: its new file (or the old one when it failed) is shown again.

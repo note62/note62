@@ -23,10 +23,106 @@ public struct PreviewTaskItem: Sendable, Hashable {
     /// `open`, `progress`, `done` or `cancelled`.
     public var state: String
     public var text: String
+    /// The note of the task, its 0-based line and the line as the index knew it. Without a path the circle does nothing.
+    public var path: String?
+    public var line: Int
+    public var source: String
+    /// Title of the note, for the link to it.
+    public var note: String
+    /// The due date as it is shown (`2026-12-11 09:30`) and whether it is before today.
+    public var due: String?
+    public var isOverdue: Bool
+    /// 0 for none, 1 to 3 for `!` to `!!!`.
+    public var priority: Int
+    /// The recurrence as written (`every week`).
+    public var repeatText: String?
+    /// `2/5` when the task has subtasks.
+    public var subtasks: String?
+    /// The heading of the group the task is in (`Overdue`, a day ...); the page starts a list at every change.
+    public var group: String
+    /// What the circle is for a screen reader.
+    public var label: String
 
-    public init(state: String, text: String) {
+    public init(
+        state: String, text: String, path: String? = nil, line: Int = 0, source: String = "", note: String = "",
+        due: String? = nil, isOverdue: Bool = false, priority: Int = 0, repeatText: String? = nil,
+        subtasks: String? = nil, group: String = "", label: String = ""
+    ) {
         self.state = state
         self.text = text
+        self.path = path
+        self.line = line
+        self.source = source
+        self.note = note
+        self.due = due
+        self.isOverdue = isOverdue
+        self.priority = priority
+        self.repeatText = repeatText
+        self.subtasks = subtasks
+        self.group = group
+        self.label = label
+    }
+
+    var json: [String: Any] {
+        var result: [String: Any] = ["state": state, "text": text, "group": group]
+        if let path {
+            result["path"] = path
+            result["line"] = line
+            result["source"] = source
+            result["note"] = note
+        }
+        if let due {
+            result["due"] = due
+            result["overdue"] = isOverdue
+        }
+        if priority > 0 { result["priority"] = priority }
+        if let repeatText { result["repeat"] = repeatText }
+        if let subtasks { result["subtasks"] = subtasks }
+        if !label.isEmpty { result["label"] = label }
+        return result
+    }
+}
+
+/// What a ```` ```tasks ```` block shows: the tasks of its query, or why the query is wrong.
+public struct PreviewTaskView: Sendable, Hashable {
+    public var items: [PreviewTaskItem]
+    public var error: String?
+
+    public init(items: [PreviewTaskItem] = [], error: String? = nil) {
+        self.items = items
+        self.error = error
+    }
+
+    /// The key of a block in `PreviewEnvironment.taskViews`: its non-empty lines, trimmed, joined by a line feed
+    /// (the page computes the same from the text of the block).
+    public static func key(forBlock content: String) -> String {
+        var lines: [String] = []
+        var line = String.UnicodeScalarView()
+        func flush() {
+            let trimmed = String(line).trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty { lines.append(trimmed) }
+            line = String.UnicodeScalarView()
+        }
+        var previousWasReturn = false
+        for scalar in content.unicodeScalars {
+            if scalar == "\n" {
+                if !previousWasReturn { flush() }
+                previousWasReturn = false
+            } else if scalar == "\r" {
+                flush()
+                previousWasReturn = true
+            } else {
+                line.append(scalar)
+                previousWasReturn = false
+            }
+        }
+        flush()
+        return lines.joined(separator: "\n")
+    }
+
+    var json: [String: Any] {
+        if let error { return ["error": error] }
+        return ["items": items.map(\.json)]
     }
 }
 
@@ -40,8 +136,10 @@ public struct PreviewEnvironment: Sendable, Equatable {
     public var noteLinks: [String: [String: PreviewLinkTarget]]
     /// Text of the notes that are embedded (`![[Note]]`), by path.
     public var embeddedNotes: [String: String]
-    /// Results of ```` ```tasks ```` blocks by view name.
-    public var taskViews: [String: [PreviewTaskItem]]
+    /// Results of ```` ```tasks ```` blocks by the key of the block (`PreviewTaskView.key(forBlock:)`).
+    public var taskViews: [String: PreviewTaskView]
+    /// Results of ```` ```view ```` blocks (docs/18) by the key of the block, the same as for `taskViews`.
+    public var viewBlocks: [String: PreviewViewBlock]
     /// Strings the page shows itself (callout titles, task states ...). Defaults to the localised ones.
     public var labels: [String: String]
 
@@ -49,13 +147,15 @@ public struct PreviewEnvironment: Sendable, Equatable {
         links: [String: PreviewLinkTarget] = [:],
         noteLinks: [String: [String: PreviewLinkTarget]] = [:],
         embeddedNotes: [String: String] = [:],
-        taskViews: [String: [PreviewTaskItem]] = [:],
+        taskViews: [String: PreviewTaskView] = [:],
+        viewBlocks: [String: PreviewViewBlock] = [:],
         labels: [String: String] = PreviewLabels.localized()
     ) {
         self.links = links
         self.noteLinks = noteLinks
         self.embeddedNotes = embeddedNotes
         self.taskViews = taskViews
+        self.viewBlocks = viewBlocks
         self.labels = labels
     }
 
@@ -65,7 +165,8 @@ public struct PreviewEnvironment: Sendable, Equatable {
             "links": links.mapValues(\.json),
             "noteLinks": noteLinks.mapValues { $0.mapValues(\.json) },
             "notes": embeddedNotes,
-            "taskViews": taskViews.mapValues { $0.map { ["state": $0.state, "text": $0.text] } },
+            "taskViews": taskViews.mapValues(\.json),
+            "viewBlocks": viewBlocks.mapValues(\.json),
             "labels": labels,
         ]
     }
@@ -82,11 +183,19 @@ public enum PreviewLabels {
         for state in ["open", "progress", "done", "cancelled"] {
             labels["task.\(state)"] = string("task.\(state)")
         }
+        // The page writes dates like the app does (the same ICU locale, region included).
+        labels["locale"] = Locale.current.identifier(.bcp47)
+        labels["today"] = string("due.today")
+        labels["tomorrow"] = string("due.tomorrow")
         labels["diagramError"] = string("diagram.error")
         labels["properties"] = string("frontmatter.properties")
         labels["transclusionLimit"] = string("transclusion.limit")
         labels["tasksPlaceholder"] = string("tasks.placeholder")
         labels["tasksEmpty"] = string("tasks.empty")
+        labels["tasksError"] = string("tasks.error")
+        for name in ["placeholder", "empty", "error", "open", "more", "undated"] {
+            labels["view.\(name)"] = string("view.\(name)")
+        }
         return labels
     }
 

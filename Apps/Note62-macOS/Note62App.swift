@@ -3,6 +3,7 @@ import EditorKit
 import IndexKit
 import IntelligenceKit
 import LockKit
+import MCPKit
 import MarkdownKit
 import PreviewKit
 import SharedUI
@@ -16,21 +17,49 @@ import ViewsKit
 @main
 struct Note62App: App {
     @State private var appearance = AppearanceSetup.makeModel()
+    @State private var mcp = McpServerSetup.makeModel()
+    @State private var activeSync = ActiveSync()
+    @State private var taskNotifications = TaskNotificationSetup.makeService()
+    @State private var agentSettings = AgentSetup.makeSettings()
 
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
             RootView()
                 .environment(appearance)
+                .environment(mcp)
+                .environment(activeSync)
+                .environment(taskNotifications)
+                .environment(agentSettings)
         }
         .defaultSize(width: 1100, height: 700)
         .commands { Note62Commands(appearance: appearance) }
         Settings {
             SettingsView()
                 .environment(appearance)
+                .environment(mcp)
+                .environment(activeSync)
+                .environment(taskNotifications)
+                .environment(agentSettings)
         }
     }
 }
 
 enum WindowID {
     static let main = "main"
+}
+
+enum McpServerSetup {
+    /// The MCP server of the app (docs/08); the token is kept in the Keychain.
+    @MainActor static func makeModel() -> McpServerModel {
+        #if DEBUG
+        // Screenshots and automation: `-N62McpToken <text>` keeps a fixed token in memory instead of the Keychain,
+        // and `-N62McpEnabled YES` turns the server on for that run.
+        if let token = UserDefaults.standard.string(forKey: "N62McpToken") {
+            let model = McpServerModel(store: InMemoryMCPTokenStore(token))
+            if UserDefaults.standard.bool(forKey: "N62McpEnabled") { model.setEnabled(true) }
+            return model
+        }
+        #endif
+        return McpServerModel(store: KeychainMCPTokenStore())
+    }
 }

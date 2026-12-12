@@ -1,0 +1,137 @@
+import AgentKit
+import Foundation
+import IntelligenceKit
+import VaultKit
+
+/// Why a turn failed, for the panel to word in the language of the app. The details come from `AgentError`, whose
+/// messages never contain the API key.
+public enum AgentFailure: Equatable, Sendable {
+    case missingAPIKey
+    case network(String)
+    case api(status: Int, message: String)
+    case contextTooLarge
+    case toolRoundLimit(Int)
+    /// The build is sandboxed (Mac App Store): local agents cannot be started (ADR 0004).
+    case acpSandboxed
+    /// The chosen ACP agent is not in the settings any more.
+    case acpAgentMissing
+    /// The agent could not be started (not found, not executable).
+    case acpLaunch(String)
+    /// The agent exited or the connection broke; the text is the end of its error output when it had one.
+    case acpDisconnected(String)
+    /// A quick action could not make a proposal (nothing selected in the note, no change, text too long).
+    case quickAction(QuickActionError)
+    /// The model of the device failed or cannot be used.
+    case onDevice(OnDeviceError)
+    /// The note is locked, excluded from the agent or cannot be read.
+    case noteNotAvailable
+    case other(String)
+
+    init(_ error: any Error) {
+        if let error = error as? QuickActionError {
+            self = .quickAction(error)
+            return
+        }
+        if let error = error as? OnDeviceError {
+            self = .onDevice(error)
+            return
+        }
+        if case .notAllowed? = error as? ProposalError {
+            self = .noteNotAvailable
+            return
+        }
+        switch error as? AgentError {
+        case .missingAPIKey?: self = .missingAPIKey
+        case .network(let message)?: self = .network(message)
+        case .api(let status, _, let message, _)?: self = .api(status: status, message: message)
+        case .contextTooLarge?: self = .contextTooLarge
+        case .toolRoundLimit(let rounds)?: self = .toolRoundLimit(rounds)
+        case let known?: self = .other(known.description)
+        case nil: self = .other((error as NSError).localizedDescription)
+        }
+    }
+}
+
+/// Something the panel tells the user that is not an answer.
+public enum AgentNotice: Equatable, Sendable {
+    /// The turn was cancelled; what had arrived stays on screen.
+    case cancelled
+    /// The answer stopped at the output limit.
+    case outputLimit
+    /// The model declined to answer.
+    case refusal
+    /// The excluded folders changed, so the conversation started again (its text could contain what is excluded now).
+    case foldersChanged
+    /// The open note could not be written, so the agent would read an older text than the editor shows; the
+    /// message was not sent (the draft is still there).
+    case noteNotSaved
+    /// The agent stopped because it reached its limit of requests in one turn.
+    case turnLimit
+    /// A quick action did not run on the device; the provider of the settings did (docs/17).
+    case onDeviceFallback(QuickActionFallback)
+}
+
+/// What goes wrong when a proposal is approved, apart from a conflict (that is the status of the proposal).
+public enum ProposalProblem: Equatable, Sendable {
+    /// The path is locked, ignored or excluded from the agent now.
+    case notAllowed
+    case writeFailed(String)
+    /// The note is open in the editor with changes that could not be written (or with an unsettled conflict), so
+    /// the proposal would be checked against an older text than the one on screen.
+    case noteNotSaved
+}
+
+/// One line of the conversation as the panel shows it.
+public struct AgentChatEntry: Identifiable, Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        /// What the user wrote, and the note the context came from (the chip).
+        case user(text: String, note: String?, selectionCharacters: Int?)
+        /// The streamed answer; it grows while the turn runs.
+        case assistant(text: String)
+        /// A tool the agent used (`read_note`, `search_notes`, ...).
+        case tool(name: String, isFinished: Bool, isError: Bool)
+        case proposal(EditProposal, problem: ProposalProblem?, isBusy: Bool)
+        /// A note of the context was left out (locked, excluded, missing).
+        case skipped(path: String)
+        case failure(AgentFailure)
+        case notice(AgentNotice)
+        /// The plan of an ACP agent; the agent sends it whole every time, so it is replaced in place.
+        case plan([AgentPlanItem])
+        /// A tool call of an ACP agent (a card that changes status while the agent works).
+        case toolCall(AgentToolCard)
+        /// `session/request_permission`: the agent asks and offers choices.
+        case permission(AgentPermissionCard)
+        /// Notes that changed in the vault during the turn and not through ACP: the agent wrote them with its own
+        /// tools (docs/08, "Riziko"). `rescan` says the watcher lost events, so there may be more.
+        case externalChanges(paths: [String], rescan: Bool)
+    }
+
+    public let id: Int
+    public var kind: Kind
+}
+
+/// What the composer attaches: the open note and what is selected in it.
+public struct AgentComposerContext: Equatable, Sendable {
+    public var note: String?
+    public var selection: AgentContext.Selection?
+
+    public init(note: String? = nil, selection: AgentContext.Selection? = nil) {
+        self.note = note
+        self.selection = selection
+    }
+}
+
+/// What the panel can do right now.
+public enum AgentAvailability: Equatable, Sendable {
+    case ready
+    /// An ACP agent is chosen in a sandboxed build, which cannot start it (ADR 0004).
+    case acpSandboxed
+    /// The chosen ACP agent was removed from the settings.
+    case acpAgentMissing
+    /// There is no usable API key: the panel asks for one in the settings.
+    case needsAPIKey
+    /// The search index of the vault is not ready (the tools need it).
+    case needsIndex
+    /// The model of the device is chosen but cannot be used (docs/17); the panel says why.
+    case onDeviceUnavailable(OnDeviceUnavailableReason)
+}

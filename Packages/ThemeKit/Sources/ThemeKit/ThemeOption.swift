@@ -52,7 +52,19 @@ public struct ThemeOption: Sendable, Equatable {
     /// Letters and digits, starting with a letter (`chromeAmount`).
     public var id: String
     public var label: ThemeText
+    /// A short explanation shown under the control (`description` in `theme.json`), if the theme gives one.
+    public var hint: ThemeText?
     public var kind: Kind
+
+    /// The longest `description` of an option.
+    public static let maxHintLength = 300
+
+    public init(id: String, label: ThemeText, hint: ThemeText? = nil, kind: Kind) {
+        self.id = id
+        self.label = label
+        self.hint = hint
+        self.kind = kind
+    }
 
     /// The value used until the user changes it.
     public var defaultValue: OptionValue {
@@ -133,10 +145,12 @@ enum ThemeOptionParser {
             return nil
         }
         reportUnknownKeys(
-            object, allowed: Set(["id", "label", "type", "default"]).union(extra), path: path, issues: &issues)
+            object, allowed: Set(["id", "label", "description", "type", "default"]).union(extra), path: path,
+            issues: &issues)
         let before = issues.issues.count
         let id = parseID(object["id"], path: path + ".id", issues: &issues)
         let label = parseLabel(object["label"], path: path + ".label", issues: &issues)
+        let hint = parseHint(object["description"], path: path + ".description", issues: &issues)
         let kind: ThemeOption.Kind?
         switch type {
         case "toggle": kind = parseToggle(object, path: path, issues: &issues)
@@ -146,7 +160,7 @@ enum ThemeOptionParser {
         default: kind = parseFolders(object, path: path, issues: &issues)
         }
         guard let id, let label, let kind, issues.issues.count == before else { return nil }
-        return ThemeOption(id: id, label: label, kind: kind)
+        return ThemeOption(id: id, label: label, hint: hint, kind: kind)
     }
 
     private static func parseID(_ value: JSONValue?, path: String, issues: inout Issues) -> String? {
@@ -171,6 +185,19 @@ enum ThemeOptionParser {
             return nil
         }
         return .literal(label)
+    }
+
+    private static func parseHint(_ value: JSONValue?, path: String, issues: inout Issues) -> ThemeText? {
+        guard let value else { return nil }
+        guard case .string(let text) = value, !text.isEmpty, text.count <= ThemeOption.maxHintLength else {
+            issues.add(path, "expected a non-empty string of at most \(ThemeOption.maxHintLength) characters")
+            return nil
+        }
+        if text.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) {
+            issues.add(path, "must not contain control characters")
+            return nil
+        }
+        return .literal(text)
     }
 
     private static func number(_ value: JSONValue?, path: String, issues: inout Issues) -> Double? {

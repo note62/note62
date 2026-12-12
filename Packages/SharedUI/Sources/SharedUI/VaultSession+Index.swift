@@ -17,7 +17,7 @@ extension VaultSession {
         let (stream, continuation) = AsyncStream<[VaultChange]>.makeStream()
         indexEvents = continuation
         indexTask = Task { [weak self] in
-            let opened = await Task.detached(priority: .utility) { () -> Result<VaultIndex, IndexOpenFailure> in
+            let opened = await OffMain.job { () -> Result<VaultIndex, IndexOpenFailure> in
                 do {
                     if case .directory(let directory) = location {
                         return .success(try VaultIndex.open(vault: vault, directory: directory))
@@ -102,7 +102,7 @@ extension VaultSession {
     public func quickOpenCandidates() async -> [QuickOpenCandidate] {
         let tree = root
         let indexed = (try? await index?.notes()) ?? []
-        return await Task.detached(priority: .userInitiated) {
+        return await OffMain.job {
             Self.candidates(tree: tree, indexed: indexed)
         }.value
     }
@@ -144,25 +144,17 @@ extension VaultSession {
 
     /// Opens a note from quick open, a search result or a link, and shows `line` (0-based) when given. The note
     /// replaces the one in the active tab, or goes to a tab of its own with `inNewTab` (⌘Enter, ⌘-click); a
-    /// note that a tab shows already is not opened twice then, that tab is activated.
+    /// note that a tab shows already is never opened twice, that tab is activated.
     public func open(_ path: String, line: Int? = nil, inNewTab: Bool = false) {
         guard root.item(at: path)?.kind == .note else { return }
-        if let line {
-            pendingReveal = (path, line)
-        } else {
-            pendingReveal = nil
+        // A note that a tab shows already is not opened twice: that tab is activated and shows `line`.
+        if let existing = tabShowing(path) {
+            pendingReveal = line.map { (path, $0) }
+            focusTab(existing, line: line)
+            return
         }
-        if inNewTab {
-            let normalized = VaultPath.normalized(path)
-            if let existing = tabs.first(where: { $0.path.map { VaultPath.normalized($0) } == normalized }) {
-                activateTab(existing.id)
-                expandAncestors(of: path)
-                selection = path
-                applyPendingReveal(path)
-                return
-            }
-            insertTab()
-        }
+        pendingReveal = line.map { (path, $0) }
+        if inNewTab { insertTab() }
         reveal(path)
         applyPendingReveal(path)
     }
@@ -197,12 +189,33 @@ extension VaultSession {
     @discardableResult
     public func createNote(named name: String, in folder: String = "", text: String = "") async -> String? {
         let vault = vault
-        let path = await Task.detached(priority: .userInitiated) {
+        let path = await OffMain.job {
             Self.writeNewNote(vault: vault, name: name, folder: folder, text: text)
         }.value
         guard let path else { return nil }
         await handle([.changed(path)])
         open(path)
+        return path
+    }
+
+    /// Creates a folder called `name` (a number is added when the name is taken) in `folder`, expands the folders
+    /// above it and selects it. Returns its path, or `nil` when it could not be created.
+    @discardableResult
+    public func createFolder(named name: String, in folder: String = "") async -> String? {
+        let vault = vault
+        let path = await OffMain.job { () -> String? in
+            let base = Self.fileName(forTitle: name)
+            guard !base.isEmpty else { return nil }
+            for number in 1..<1000 {
+                let path = VaultPath.join(folder, number == 1 ? base : "\(base) \(number)")
+                if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { continue }
+                return (try? vault.createDirectory(at: path)) == nil ? nil : path
+            }
+            return nil
+        }.value
+        guard let path else { return nil }
+        await reload()
+        reveal(path)
         return path
     }
 

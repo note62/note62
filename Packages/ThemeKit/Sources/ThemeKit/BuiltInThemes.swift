@@ -35,7 +35,10 @@ extension Theme {
     fileprivate func localizingBuiltIn() -> Theme {
         let translated = options.map { option -> ThemeOption in
             var copy = option
-            if case .literal(let key) = option.label { copy.label = .localized(key: key) }
+            if case .literal(let key) = option.label {
+                copy.label = .localized(key: key)
+                copy.hint = .localized(key: key + ".hint")
+            }
             return copy
         }
         return Theme(
@@ -71,6 +74,7 @@ enum BuiltInThemeSources {
               "highlight": { "bg": "#FFF3B0", "fg": "#5C4400", "bold": true },
               "code": { "bg": { "mix": ["background", "#000000", 0.04] } },
               "quote": { "bar": { "mix": ["background", "text", 0.55] } },
+              "gutter": { "fg": { "mix": ["background", "text", 0.5] }, "current": { "mix": ["background", "text", 0.75] } },
               "syntax": {
                 "marker": "#9AA1AD",
                 "emphasis": "text",
@@ -106,6 +110,7 @@ enum BuiltInThemeSources {
               "highlight": { "bg": "#5C4400", "fg": "#FFF3B0", "bold": true },
               "code": { "bg": { "mix": ["background", "#FFFFFF", 0.06] } },
               "quote": { "bar": { "mix": ["background", "text", 0.45] } },
+              "gutter": { "fg": { "mix": ["background", "text", 0.5] }, "current": { "mix": ["background", "text", 0.75] } },
               "syntax": {
                 "marker": "#6E7681",
                 "emphasis": "text",
@@ -128,7 +133,7 @@ enum BuiltInThemeSources {
           },
           "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" },
           "options": [
-            { "id": "tintedChrome", "label": "theme.option.tintedChrome", "type": "toggle", "default": true },
+            { "id": "tintedChrome", "label": "theme.option.tintedChrome", "type": "toggle", "default": false },
             { "id": "chromeAmount", "label": "theme.option.chromeAmount", "type": "slider", "min": 0, "max": 0.3, "default": 0.1 },
             { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
             { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
@@ -215,6 +220,7 @@ enum BuiltInThemeSources {
               "highlight": { "bg": "#FFE600", "fg": "#000000", "bold": true },
               "code": { "bg": "#EDEDED" },
               "quote": { "bar": "#000000" },
+              "gutter": { "fg": "textMuted", "current": "text" },
               "syntax": {
                 "marker": "textMuted",
                 "strikethrough": "textMuted",
@@ -241,6 +247,7 @@ enum BuiltInThemeSources {
               "highlight": { "bg": "#FFE600", "fg": "#000000", "bold": true },
               "code": { "bg": "#1A1A1A" },
               "quote": { "bar": "#FFFFFF" },
+              "gutter": { "fg": "textMuted", "current": "text" },
               "syntax": {
                 "marker": "textMuted",
                 "strikethrough": "textMuted",

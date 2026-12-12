@@ -1,100 +1,37 @@
 import SharedUI
 import SwiftUI
 
-/// The tabs of the right panel (docs/09). Properties come with their own task.
-enum InspectorTab: String, CaseIterable, Identifiable {
-    case agent
-    case backlinks
-    case outline
-
-    var id: String { rawValue }
-
-    var title: LocalizedStringKey {
-        switch self {
-        case .agent: "Agent"
-        case .backlinks: "Backlinks"
-        case .outline: "Outline"
-        }
-    }
-}
-
-extension InspectorTab {
-    /// ⇧⌘A and ⌥⌘O: shows the panel on this tab, or hides it when it shows this tab already.
-    func toggle(visible: Binding<Bool>, current: Binding<InspectorTab>) {
-        if visible.wrappedValue && current.wrappedValue == self {
-            visible.wrappedValue = false
-        } else {
-            current.wrappedValue = self
-            visible.wrappedValue = true
-        }
-    }
-}
-
-extension FocusedValues {
-    @Entry var inspectorTab: Binding<InspectorTab>?
-}
-
-/// The right panel: a switch between its tabs and the tab itself.
-struct InspectorPanel: View {
-    let session: VaultSession
-    @Binding var tab: InspectorTab
-    let mode: ViewMode
-    let host: PreviewHost
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Picker("Panel", selection: $tab) {
-                ForEach(InspectorTab.allCases) { tab in
-                    Text(tab.title).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 16)
-            .frame(height: 52)
-            chrome.hairline.frame(height: 1)
-            switch tab {
-            case .agent:
-                AgentPanelPlaceholder()
-            case .backlinks:
-                BacklinksPanel(session: session)
-            case .outline:
-                OutlinePanel(session: session, mode: mode, host: host)
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(chrome.chrome.opacity(0.5).background(chrome.background))
-    }
-}
-
-/// Outline of the open note: its headings, a click scrolls the editor and the preview to the heading, the
-/// section the caret is in is highlighted.
+/// Outline of the open note (docs/09): a compact tree of its headings, indented by level. A click scrolls the
+/// editor and the preview to the heading, the section the caret is in is highlighted.
 struct OutlinePanel: View {
     let session: VaultSession
     let mode: ViewMode
     let host: PreviewHost
     @State private var outline = OutlineModel()
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
-        Group {
-            if let note = session.openNote {
-                if outline.items.isEmpty {
-                    ContentUnavailableView(
-                        "No headings",
-                        systemImage: "list.bullet.indent",
-                        description: Text("Headings of the note show up here."))
-                } else {
-                    list(note: note)
+        VStack(spacing: 0) {
+            PanelHeader(title: "Outline") {
+                if !outline.items.isEmpty {
+                    Text(verbatim: String(outline.items.count)).chromeFont(11).foregroundStyle(chrome.muted)
                 }
-            } else {
-                ContentUnavailableView(
-                    "No note selected",
-                    systemImage: "doc.text",
-                    description: Text("Pick a note in the sidebar."))
             }
+            Group {
+                if let note = session.openNote {
+                    if outline.items.isEmpty {
+                        PanelEmpty(
+                            symbol: "list.bullet.indent", title: "No headings",
+                            text: "Headings of the note show up here.")
+                    } else {
+                        list(note: note)
+                    }
+                } else {
+                    PanelEmpty(symbol: "doc.text", title: "No note selected", text: "Pick a note in the sidebar.")
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: session.openNote?.text, initial: true) { outline.update(text: session.openNote?.text ?? "") }
         .onChange(of: session.openNote?.path) { outline.currentLine = 0 }
         // The loop reads `mode` of the value it started with: it starts again when the view mode changes.
@@ -108,30 +45,35 @@ struct OutlinePanel: View {
         let current = outline.current
         let base = outline.baseLevel
         return ScrollViewReader { proxy in
-            List(outline.items) { item in
-                Button {
-                    jump(to: item, in: note)
-                } label: {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(item == current ? Color.accentColor : .clear)
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
-                        Text(item.title)
-                            .lineLimit(2)
-                            .fontWeight(item == current ? .semibold : .regular)
-                            .font(item.level == base ? .body : .callout)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    ForEach(outline.items) { item in
+                        let isCurrent = item == current
+                        Button {
+                            jump(to: item, in: note)
+                        } label: {
+                            Text(item.title)
+                                .lineLimit(2)
+                                .chromeFont(
+                                    item.level == base ? 12.5 : 12,
+                                    isCurrent || item.level == base ? .semibold : .regular
+                                )
+                                .foregroundStyle(
+                                    isCurrent ? chrome.accentText : (item.level == base ? chrome.text : chrome.muted)
+                                )
+                                .padding(.leading, CGFloat(max(0, item.level - base)) * 12)
+                                .padding(.vertical, 3)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .panelRow(isSelected: isCurrent)
+                        }
+                        .buttonStyle(.plain)
+                        .id(item.id)
+                        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                        .accessibilityLabel(Text(item.title))
                     }
-                    .padding(.leading, CGFloat(max(0, item.level - base)) * 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .id(item.id)
-                .accessibilityAddTraits(item == current ? .isSelected : [])
-                .accessibilityLabel(Text(item.title))
+                .padding(.vertical, 4)
             }
-            .listStyle(.sidebar)
             .onChange(of: current) {
                 if let current { withAnimation { proxy.scrollTo(current.id) } }
             }

@@ -63,6 +63,15 @@ import PDFKit
                 == "<a class=\"wikilink\">A</a> <a href=\"https://example.com\">x</a>")
     }
 
+    @Test func theButtonThatOpensAViewBlockIsNotExported() {
+        let html =
+            "<div class=\"view-head\"><button type=\"button\" class=\"view-open\">Open as a view</button></div>"
+            + "<button type=\"button\">x</button>"
+        #expect(
+            PreviewExporter.withoutViewButtons(html)
+                == "<div class=\"view-head\"></div><button type=\"button\">x</button>")
+    }
+
     @Test func noVaultNoChange() {
         let html = "<img src=\"note62://vault/a.png\">"
         #expect(PreviewExporter.inlineImages(in: html, vaultRoot: nil) == html)
@@ -95,6 +104,29 @@ import PDFKit
         #expect(!html.contains("note62://vault"))
         #expect(!html.contains("<script"))
         #expect(!html.contains("@font-face"))
+    }
+
+    @Test func htmlHasAViewBlockAsStaticTextOrAPlaceholder() async throws {
+        let body = "type: table"
+        let table = PreviewViewBlock.Table(
+            columns: [.init(label: "title", isNumeric: false)],
+            groups: [.init(title: nil, count: 1, rows: [.init(note: 0, title: "Kolo", cells: ["Kolo"])], totals: nil)],
+            totals: nil, rowCount: 1)
+        let theme = PreviewTheme(css: ":root { --n62-background: #ffffff; --n62-text: #111111; }")
+        let text = "```view\n\(body)\n```\n\n```view\ntype: kanban\n```\n"
+        let shown = PreviewExporter(
+            vaultRoot: nil,
+            environment: PreviewEnvironment(
+                viewBlocks: [
+                    PreviewTaskView.key(forBlock: body): PreviewViewBlock(content: .table(table), notes: ["P/Kolo.md"])
+                ]), theme: theme, colorScheme: .light)
+        try await shown.load(text: text, notePath: "N.md")
+        let html = try await shown.html(title: "t")
+        #expect(html.contains("<td><a class=\"view-note\" data-view-note=\"0\">Kolo</a></td>"), "\(html.prefix(2000))")
+        #expect(!html.contains("<button type=\"button\" class=\"view-open\""))
+        #expect(!html.contains("note62://vault"))
+        // the block that the host did not evaluate is a placeholder with the first line of its definition
+        #expect(html.contains("view-placeholder"))
     }
 
     @Test func pdfHasTheTextAndMoreThanOnePageForALongNote() async throws {

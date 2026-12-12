@@ -1,8 +1,10 @@
+import AgentKit
 import AppKit
 import LockKit
 import PreviewKit
 import SharedUI
 import SwiftUI
+import TasksKit
 import ThemeKit
 
 /// The window with a vault: the top bar over sidebar | note | agent panel (docs/09).
@@ -20,11 +22,20 @@ struct MainWindowView: View {
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
     @State private var refactor: RefactorModel?
+    /// The text the search of the vault starts with (a tag clicked in the right panel).
+    @State private var searchSeed = ""
+    @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage("sidebarVisible") private var sidebarVisible = true
+    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
+    /// The conversation with the agent: it lives with the window, so hiding the panel or switching its tab keeps it.
+    @State var agent: AgentPanelModel?
+    @Environment(AgentSettingsModel.self) private var agentSettings
+    @Environment(McpServerModel.self) private var mcp
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -47,39 +58,49 @@ struct MainWindowView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBarView(
-                session: session, sidebarVisible: $sidebarVisible, viewMode: $viewMode,
-                agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, overlay: $overlay,
-                isFullScreen: $isFullScreen)
             HStack(spacing: 0) {
+                RibbonView(
+                    session: session, section: $sidebarSection, sidebarVisible: $sidebarVisible, overlay: $overlay)
                 if sidebarVisible {
                     SidebarView(
-                        session: session, model: model, width: clampedSidebarWidth, lockFlow: $lockFlow,
-                        refactor: $refactor)
+                        session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
+                        lockFlow: $lockFlow, refactor: $refactor)
                     PanelDivider(
                         width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
                         defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
                 }
-                NoteDetailView(session: session, mode: viewMode, host: host)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                NoteDetailView(
+                    session: session, mode: $viewMode, sidebarVisible: $sidebarVisible,
+                    agentPanelVisible: $agentPanelVisible, isFullScreen: isFullScreen, host: host,
+                    contextMenu: { editorContextMenu() }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if agentPanelVisible {
                     PanelDivider(
                         width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
                         defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
-                    InspectorPanel(session: session, tab: $inspectorTab, mode: viewMode, host: host)
-                        .frame(width: clampedAgentWidth)
+                    InspectorPanel(
+                        session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host,
+                        openTag: showTag, hide: { agentPanelVisible = false }
+                    )
+                    .frame(width: clampedAgentWidth)
                 }
             }
+            WindowStatusBar(session: session, model: model)
         }
+        .background { WindowChrome(isFullScreen: $isFullScreen).allowsHitTesting(false) }
         .background(chrome.background)
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.chrome, chrome)
         .navigationTitle(session.vault.name)
-        .toolbar(removing: .title)
+        .withoutWindowToolbarChrome()
         .onAppear {
+            TextSizeControl.startMonitoring()
             host.showEditor = { viewMode = .editor }
             connectLinks()
         }
+        .onChange(of: ObjectIdentifier(session), initial: true) { makeAgent() }
+        .onDisappear { agent?.shutdown() }
         .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
         .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
         .alert(
@@ -109,9 +130,44 @@ struct MainWindowView: View {
             RefactorSheet(session: session, model: item) { refactor = nil }
         }
         .lockLifecycle(session: session)
+        // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
+        // are outside the first one and would fall back to the light colors (docs/09).
+        .environment(\.chrome, chrome)
         #if DEBUG
         .task { await debugLock() }
         .task { await debugRefactor() }
+        #endif
+    }
+
+    /// A conversation for the vault of this window (a new vault in the window starts a new one).
+    private func makeAgent() {
+        agent?.shutdown()
+        #if DEBUG
+        let factory = AgentDemo.isOn ? AgentDemo.makeFactory() : nil
+        let scripted = AgentDemo.makeACP(vault: session.vault)
+        #else
+        let factory: AgentPanelModel.ProviderFactory? = nil
+        #endif
+        let mcpServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { [mcp] capabilities in
+            mcp.acpServers(for: session, capabilities: capabilities)
+        }
+        #if DEBUG
+        let panel =
+            scripted.map {
+                AgentPanelModel(
+                    session: session, settings: agentSettings, providerFactory: factory, acpLauncher: $0.launcher,
+                    isSandboxed: false, mcpServers: mcpServers)
+            }
+            ?? AgentPanelModel(
+                session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
+        #else
+        let panel = AgentPanelModel.forBuild(
+            session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
+        #endif
+        agent = panel
+        Task { await agentSettings.refreshAllKeys() }
+        #if DEBUG
+        if AgentDemo.isOn || AgentDemo.acpMode != nil { Task { await AgentDemo.ask(panel, vault: session.vault) } }
         #endif
     }
 
@@ -120,6 +176,12 @@ struct MainWindowView: View {
     private func connectLinks() {
         session.attachmentOpener = { path in AttachmentOpener.open(path, in: session) }
         session.createNoteSuggestionTitle = { String(localized: "Create note “\($0)”") }
+        var texts = TaskTexts()
+        texts.overdue = String(localized: "Overdue")
+        texts.today = String(localized: "Today")
+        texts.queryError = Self.taskQueryErrorText
+        session.taskTexts = texts
+        session.viewBlockTexts = .localized()
     }
 
     @ViewBuilder private var overlayPanel: some View {
@@ -129,7 +191,9 @@ struct MainWindowView: View {
                 case .quickOpen:
                     QuickOpenView(session: session, initialQuery: Self.debugQuery, onClose: closeOverlay)
                 case .search:
-                    VaultSearchView(session: session, initialQuery: Self.debugQuery, onClose: closeOverlay)
+                    VaultSearchView(
+                        session: session, initialQuery: Self.debugQuery.isEmpty ? searchSeed : Self.debugQuery,
+                        onClose: closeOverlay)
                 case .commands:
                     CommandPaletteView(commands: commands, initialQuery: Self.debugQuery, onClose: closeOverlay)
                 }
@@ -137,8 +201,6 @@ struct MainWindowView: View {
             .id(overlay)
         }
     }
-
-    private func closeOverlay() { overlay = nil }
 
     #if DEBUG
     /// `-N62Export <file.html|file.pdf>` writes the open note to that file once it is open and quits the app
@@ -243,12 +305,16 @@ struct MainWindowView: View {
         return modes + themes
     }
 
-    private static func modeTitle(_ mode: AppearanceMode) -> String {
-        switch mode {
-        case .system: String(localized: "Appearance: Follow System")
-        case .light: String(localized: "Appearance: Light")
-        case .dark: String(localized: "Appearance: Dark")
-        }
+    /// The board and the calendar of tasks, like the icons of the ribbon.
+    private var viewCommands: [PaletteCommand] {
+        [
+            PaletteCommand(id: "taskBoard", title: String(localized: "Kanban Board of Tasks")) {
+                session.openFixedView(.taskBoard)
+            },
+            PaletteCommand(id: "taskCalendar", title: String(localized: "Calendar of Tasks")) {
+                session.openFixedView(.calendar)
+            },
+        ]
     }
 
     /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.
@@ -259,6 +325,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
                 Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
             },
+            insertBadgeCommand,
             PaletteCommand(id: "newWindow", title: String(localized: "New Window"), shortcut: "⇧⌘N") {
                 openWindow(id: WindowID.main)
             },
@@ -314,7 +381,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "newVault", title: String(localized: "New Vault…")) {
                 VaultActions.createNewVault(in: model)
             },
-            PaletteCommand(id: "openFolder", title: String(localized: "Open Folder…"), shortcut: "⇧⌘O") {
+            PaletteCommand(id: "openFolder", title: String(localized: "Open Vault…"), shortcut: "⇧⌘O") {
                 VaultActions.openExistingFolder(in: model)
             },
             PaletteCommand(id: "save", title: String(localized: "Save"), shortcut: "⌘S", isEnabled: hasNote) {
@@ -352,9 +419,15 @@ struct MainWindowView: View {
                 viewMode = .split
             },
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                openSettings()
             },
-        ] + themeCommands + [
+        ] + themeCommands + viewCommands + quickActionCommands + [
+            PaletteCommand(
+                id: "lineNumbers",
+                title: lineNumbers ? String(localized: "Hide Line Numbers") : String(localized: "Show Line Numbers")
+            ) {
+                lineNumbers.toggle()
+            },
             PaletteCommand(
                 id: "agentPanel",
                 title: agentPanelVisible && inspectorTab == .agent
@@ -376,6 +449,40 @@ struct MainWindowView: View {
     }
 }
 
+extension MainWindowView {
+    /// A tag clicked in the right panel: the search of the vault for the notes with it.
+    fileprivate func showTag(_ name: String) {
+        searchSeed = "tag:\(name)"
+        overlay = .search
+    }
+
+    fileprivate func closeOverlay() {
+        overlay = nil
+        searchSeed = ""
+    }
+
+    /// The explanation of an error of a `tasks` block, localized (the position is added by the session).
+    nonisolated static func taskQueryErrorText(_ kind: TaskQueryError.Kind) -> String {
+        switch kind {
+        case .malformedLine: String(localized: "expected `key: value`")
+        case .unknownKey(let key): String(localized: "unknown key `\(key)`")
+        case .duplicateKey(let key): String(localized: "duplicate key `\(key)`")
+        case .emptyValue(let key): String(localized: "empty value of `\(key)`")
+        case .invalidValue(let key): String(localized: "invalid value of `\(key)`")
+        case .missingView: String(localized: "missing key `view`")
+        case .missingTag: String(localized: "`view: tag` needs a `tag` key")
+        }
+    }
+
+    static func modeTitle(_ mode: AppearanceMode) -> String {
+        switch mode {
+        case .system: String(localized: "Appearance: Follow System")
+        case .light: String(localized: "Appearance: Light")
+        case .dark: String(localized: "Appearance: Dark")
+        }
+    }
+}
+
 /// Path to the open note in the top bar; a click on a folder opens it in the sidebar.
 struct BreadcrumbView: View {
     let session: VaultSession
@@ -384,9 +491,6 @@ struct BreadcrumbView: View {
     var body: some View {
         let crumbs = session.breadcrumb
         HStack(spacing: 6) {
-            if crumbs.isEmpty {
-                Text(session.vault.name).foregroundStyle(chrome.muted)
-            }
             ForEach(Array(crumbs.enumerated()), id: \.offset) { index, crumb in
                 if index > 0 {
                     Image(systemName: "chevron.right")
@@ -406,16 +510,5 @@ struct BreadcrumbView: View {
         .chromeFont(13)
         .lineLimit(1)
         .accessibilityElement(children: .contain)
-    }
-}
-
-/// Placeholder of the right panel; the agent, backlinks and outline come in later tasks.
-struct AgentPanelPlaceholder: View {
-    var body: some View {
-        ContentUnavailableView(
-            "Agent",
-            systemImage: "sparkles",
-            description: Text("The agent panel will appear here.")
-        )
     }
 }

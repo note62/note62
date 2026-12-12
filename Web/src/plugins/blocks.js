@@ -1,4 +1,4 @@
-// Block-level glue: data-line, block IDs (`^id`), fenced blocks (diagrams, tasks), link and
+// Block-level glue: data-line, block IDs (`^id`), fenced blocks (diagrams, tasks, views), link and
 // image rewriting, badge colours, tags.
 
 import { hashString, resolveRelative, vaultURL } from "../util.js";
@@ -67,6 +67,7 @@ export function fencesPlugin(md) {
       );
     }
     if (lang === "tasks") return md.renderer.rules.note62_tasks_block(tokens, idx, _opts, env, self);
+    if (lang === "view") return md.renderer.rules.note62_view_block(tokens, idx, _opts, env, self);
     const cls = lang ? ` class="language-${esc(lang)}"` : "";
     return `<pre${lineAttr}><code${cls}>${esc(tok.content)}</code></pre>\n`;
   };

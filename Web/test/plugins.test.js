@@ -135,7 +135,7 @@ describe("tasks", () => {
   });
   it("tokens in any order, first date only, chips", () => {
     const h = render("- [ ] Obráceně #kolo every week !!! @2026-12-11 09:30\n");
-    expect(h).toContain('data-date="2026-12-11">2026-12-11 09:30');
+    expect(h).toContain('data-date="2026-12-11" data-time="09:30">2026-12-11 09:30');
     expect(h).toContain("chip-priority p3");
     expect(h).toContain("chip-repeat");
     expect(h).toContain('data-tag="kolo"');
@@ -172,6 +172,30 @@ describe("tasks", () => {
     expect(h).toContain("tasks-view");
     expect(h).toContain("Zavolat");
     expect(render("```tasks\nview: today\n```\n")).toContain("tasks-block");
+  });
+  it("tasks block is found by the text of the block and shows the tasks of the index", () => {
+    const item = { state: "progress", text: "Zavolat <b>", path: "Projects/A.md", line: 4, source: "- [@] Zavolat", due: "2026-12-11 09:30", overdue: true, priority: 2, repeat: "every week", note: "A", group: "Po termínu" };
+    const h = render("```tasks\nview: tag\n  tag: kolo\n```\n", { taskViews: { "view: tag\ntag: kolo": { items: [item, { ...item, state: "done", group: "Dnes" }] } } });
+    expect(h).toContain('<div class="tasks-group">Po termínu</div>');
+    expect(h).toContain('<div class="tasks-group">Dnes</div>');
+    expect(h).toContain('data-task-block="view: tag\ntag: kolo" data-task-index="0"');
+    // the note, line and source of a task are looked up from what Swift supplied, not written into the page
+    expect(h).not.toContain("data-task-path");
+    expect(h).not.toContain("data-task-source");
+    expect(h).toContain("Zavolat &lt;b&gt;");
+    expect(h).toContain("chip-date overdue");
+    // hydration recomputes the overdue mark from the date-only attribute, so it must be there
+    expect(h).toContain('class="chip chip-date overdue" data-date="2026-12-11" data-time="09:30">2026-12-11 09:30');
+    expect(h).toContain("chip-priority p2");
+    expect(h).toContain("chip-repeat");
+    expect(h).toMatch(/<button type="button" class="task-circle" data-state="progress"/);
+    expect(h).toContain('class="wikilink task-note"');
+    // the source link carries the line of the task, so the note opens there
+    expect(h).toContain('data-task-line="4"');
+  });
+  it("tasks block shows the error of the query and an empty list", () => {
+    expect(render("```tasks\nfoo: 1\n```\n", { taskViews: { "foo: 1": { error: "unknown key" } }, labels: { tasksError: "Chyba" } })).toContain("Chyba: unknown key");
+    expect(render("```tasks\nview: done\n```\n", { taskViews: { "view: done": { items: [] } }, labels: { tasksEmpty: "Nic" } })).toContain("Nic");
   });
 });
 
@@ -281,16 +305,16 @@ describe("data-line", () => {
 });
 
 describe("frontmatter and odd files", () => {
-  it("shows properties collapsed", () => {
+  it("does not show the properties (they are in the right panel)", () => {
     const h = renderNote("format/Frontmatter.md");
-    expect(h).toMatch(/^<details class="frontmatter"/);
+    expect(h).not.toContain("<details");
     expect(h).not.toContain("<hr");
   });
   it("empty, BOM, CRLF, no trailing newline, invalid frontmatter do not throw", () => {
     for (const n of ["Prazdna", "BOM", "CRLF", "Bez koncoveho radku", "Frontmatter neplatny", "Frontmatter minimalni", "Bez frontmatteru"]) {
       expect(() => renderNote(`format/${n}.md`)).not.toThrow();
     }
-    expect(renderNote("format/Frontmatter neplatny.md")).toContain("<td>[kolo, servis</td>"); // still a frontmatter block, shown as it is
+    expect(renderNote("format/Frontmatter neplatny.md")).not.toContain("[kolo, servis"); // not shown either
   });
   it("relative links and images resolve against the note folder and never leave the vault", () => {
     const h = render("[a](../x/y%20z.md#H) ![i](p.png) [out](../../../etc/passwd)", { notePath: "A/B/N.md" });
