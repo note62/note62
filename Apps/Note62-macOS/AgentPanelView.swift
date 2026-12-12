@@ -374,6 +374,12 @@ private struct EntryView: View {
         case .readOnlyHistory:
             String(
                 localized: "This conversation was saved with other excluded folders, so it is shown for reading only.")
+        case .freshAgentContext:
+            String(
+                localized: """
+                    The agent gets nothing from this conversation: it starts with a new context, because the earlier \
+                    messages may quote a note that is protected now.
+                    """)
         case .turnLimit: String(localized: "The agent stopped at its limit of requests in one turn.")
         case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
         }

@@ -6,6 +6,12 @@ import Testing
 @testable import SharedUI
 
 /// The files of the history (docs/08, "Historie konverzací"): atomic, private, resilient, encrypted without a password.
+extension AgentHistoryStore {
+    fileprivate func writePlain(_ record: ConversationRecord) throws {
+        try writePlain(record, evidence: ConversationEvidence(), started: [])
+    }
+}
+
 @Suite struct AgentHistoryStoreTests {
     private let marker = "pomeranc-v-lednici"
 
@@ -16,13 +22,12 @@ import Testing
 
     private func record(
         _ id: UUID = UUID(), title: String = "Hello", text: String? = nil,
-        updated: Date = Date(timeIntervalSince1970: 1_800_000_000),
-        evidence: ConversationEvidence = ConversationEvidence(), protectedAtStart: [String] = []
+        updated: Date = Date(timeIntervalSince1970: 1_800_000_000)
     ) -> ConversationRecord {
         ConversationRecord(
             id: id, createdAt: updated, updatedAt: updated, title: title,
             agent: StoredAgent(backend: "api", provider: "anthropic", acpID: nil, name: "Claude"),
-            evidence: evidence, excludedFolders: [], protectedAtStart: protectedAtStart, acpSessionID: nil,
+            excludedFolders: [], acpSessionID: nil,
             entries: [
                 Lossy(.user(text: text ?? title, note: nil, selectionCharacters: nil)),
                 Lossy(.assistant(text: text ?? "Answer")),
@@ -48,7 +53,7 @@ import Testing
         }
         #expect(id == saved.id)
         #expect(header.title == "Plan the garden")
-        #expect(header.agent.name == "Claude")
+        #expect(header.agent?.name == "Claude")
     }
 
     @Test func theFilesAreForTheUserOnlyAndOutOfTheBackups() throws {
@@ -79,8 +84,8 @@ import Testing
         defer { withExtendedLifetime(folder) {} }
         let saved = record()
         for _ in 0..<3 { try store.writePlain(saved) }
-        let names = try FileManager.default.contentsOfDirectory(atPath: store.directory.path)
-        #expect(names == [saved.id.uuidString + ".json"])
+        let names = try FileManager.default.contentsOfDirectory(atPath: store.directory.path).sorted()
+        #expect(names == [saved.id.uuidString + ".json", saved.id.uuidString + ".meta"].sorted())
     }
 
     @Test func aDamagedOrNewerFileDoesNotBreakTheList() throws {
@@ -137,8 +142,8 @@ import Testing
 
         #expect(filesContaining(marker, below: store.directory).isEmpty)
         #expect(filesContaining("Secret plans", below: store.directory).isEmpty)
-        let names = try FileManager.default.contentsOfDirectory(atPath: store.directory.path)
-        #expect(names == [saved.id.uuidString + ".json.n62lock"])
+        let names = try FileManager.default.contentsOfDirectory(atPath: store.directory.path).sorted()
+        #expect(names == [saved.id.uuidString + ".json.n62lock", saved.id.uuidString + ".meta"].sorted())
         guard case .locked(let id, _)? = store.list().first else {
             Issue.record("expected a locked conversation")
             return
@@ -225,6 +230,96 @@ import Testing
         let read = try store.readPlain(big.id)
         #expect(read.entries.count < 12)
         #expect(read.entries.last?.value == big.entries.last?.value)
+    }
+
+    @Test func theListReadsTheHeadersAndNotTheConversations() throws {
+        let (store, folder) = try makeStore()
+        defer { withExtendedLifetime(folder) {} }
+        let saved = record(title: "Plan the garden")
+        var evidence = ConversationEvidence()
+        evidence.add("Garden.md")
+        try store.writePlain(saved, evidence: evidence, started: ["abc"])
+        // The conversation itself is damaged: the list does not look at it.
+        try Data("{ broken".utf8).write(to: store.directory.appendingPathComponent(saved.id.uuidString + ".json"))
+        guard case .plain(_, let header?, _)? = store.list().first else {
+            Issue.record("expected the header")
+            return
+        }
+        #expect(header.title == "Plan the garden")
+        #expect(header.evidence?.paths == ["Garden.md"])
+        #expect(header.started == ["abc"])
+        #expect(throws: AgentHistoryStore.StoreError.unreadable) { try store.readPlain(saved.id) }
+    }
+
+    @Test func aConversationWithoutAHeaderGetsOneThatHoldsAnyNote() throws {
+        let (store, folder) = try makeStore()
+        defer { withExtendedLifetime(folder) {} }
+        let saved = record(title: "Plan")
+        try store.writePlain(saved)
+        try FileManager.default.removeItem(at: store.directory.appendingPathComponent(saved.id.uuidString + ".meta"))
+        guard case .plain(_, let header?, _)? = store.list().first else {
+            Issue.record("expected a header made from the conversation")
+            return
+        }
+        #expect(header.title == "Plan")
+        #expect(header.evidence?.isOpenEnded == true)
+    }
+
+    @Test func theHeaderOfAnEncryptedConversationHoldsOnlyTheDate() throws {
+        let (store, folder) = try makeStore()
+        defer { withExtendedLifetime(folder) {} }
+        let (publicKey, _) = try lockKey()
+        let saved = record(title: "Secret plans", text: marker)
+        var evidence = ConversationEvidence()
+        evidence.add("Diary.md")
+        try store.writePlain(saved, evidence: evidence, started: ["abc"])
+        try store.seal(saved.id, key: publicKey)
+        for name in try FileManager.default.contentsOfDirectory(atPath: store.directory.path) {
+            let bytes = try Data(contentsOf: store.directory.appendingPathComponent(name))
+            #expect(!dataContains(bytes, "Secret plans"), "\(name)")
+            #expect(!dataContains(bytes, "Diary"), "\(name)")
+            #expect(!dataContains(bytes, marker), "\(name)")
+        }
+        // Sealing does not make it newer.
+        guard case .locked(_, let date)? = store.list().first else {
+            Issue.record("expected an encrypted conversation")
+            return
+        }
+        #expect(date == saved.updatedAt)
+    }
+
+    @Test func anOldEncryptedConversationIsStillPurgedOnTime() throws {
+        let (store, folder) = try makeStore()
+        defer { withExtendedLifetime(folder) {} }
+        let (publicKey, _) = try lockKey()
+        let now = Date()
+        let old = record(title: "Old", updated: now.addingTimeInterval(-100 * 86_400))
+        try store.writePlain(old)
+        try store.seal(old.id, key: publicKey)
+        #expect(store.purge(before: now.addingTimeInterval(-90 * 86_400)) == 1)
+        #expect(store.list().isEmpty)
+    }
+
+    @Test func aTemporaryFileLeftByACrashGoesAtOnce() throws {
+        let (store, folder) = try makeStore()
+        defer { withExtendedLifetime(folder) {} }
+        try store.prepare()
+        let stray = store.directory.appendingPathComponent(".\(UUID().uuidString).tmp")
+        try Data(marker.utf8).write(to: stray)
+        store.removeStrayTemporaryFiles()
+        #expect(filesContaining(marker, below: store.directory).isEmpty)
+    }
+
+    @Test func aFileOfANewerVersionIsSealedAndNeverDeletedByTheStore() throws {
+        let (store, folder) = try makeStore()
+        defer { withExtendedLifetime(folder) {} }
+        let (publicKey, key) = try lockKey()
+        try store.prepare()
+        let id = UUID()
+        let future = Data("{\"version\":99,\"text\":\"\(marker)\"}".utf8)
+        try future.write(to: store.directory.appendingPathComponent("\(id).json"))
+        try store.seal(id, key: publicKey)
+        #expect(try key.decrypt(try store.readLocked(id)) == future)
     }
 
     @Test func whatThePanelMayNotShowIsNotSaved() {

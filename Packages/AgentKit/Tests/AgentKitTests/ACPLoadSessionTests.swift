@@ -65,7 +65,8 @@ struct ACPLoadSessionTests {
     }
 
     @Test func notesTheAgentReadsAreReported() async throws {
-        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n", "Personal/Diary.md": "p\n"], excluded: ["Personal"])
+        let rig = try await ACPHarness.make(
+            files: ["Plan.md": "one\n", "Personal/Diary.md": "p\n"], excluded: ["Personal"])
         _ = try await rig.openSession()
         _ = await rig.agent.call("fs/read_text_file", ["sessionId": "sess-1", "path": .string(rig.path("Plan.md"))])
         // A note the agent may not read is not in the conversation.

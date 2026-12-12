@@ -11,7 +11,7 @@ struct AgentHistoryButton: View {
 
     var body: some View {
         Button {
-            model.refreshHistory()
+            Task { await model.refreshHistory() }
             open.toggle()
         } label: {
             Image(systemName: "clock.arrow.circlepath").font(.system(size: 14, weight: .medium))
@@ -25,7 +25,7 @@ struct AgentHistoryButton: View {
         .popover(isPresented: $open, arrowEdge: .bottom) {
             AgentHistoryPopover(model: model) { open = false }.solidPopover()
         }
-        .task { model.refreshHistory() }
+        .task { await model.refreshHistory() }
     }
 
     /// Debug builds: `-N62OpenHistoryPopover YES` opens the popover at once (for the screenshots).
@@ -73,6 +73,18 @@ private struct AgentHistoryPopover: View {
                     .padding(.vertical, 4)
                 }
                 .frame(maxHeight: 320)
+            }
+            if model.historyRemovals > 0 {
+                chrome.hairline.frame(height: 1)
+                HStack(alignment: .top, spacing: 8) {
+                    Text(removalsMessage)
+                        .chromeFont(11).foregroundStyle(chrome.dangerText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("OK") { model.acknowledgeHistoryRemovals() }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .accessibilityElement(children: .combine)
             }
             if let problem {
                 chrome.hairline.frame(height: 1)
@@ -127,6 +139,13 @@ private struct AgentHistoryPopover: View {
             .accessibilityLabel(Text("Delete the conversation “\(title(item))”"))
             .padding(.trailing, 8)
         }
+    }
+
+    /// Said until the person has seen that conversations were removed (they could not be encrypted, docs/16).
+    private var removalsMessage: LocalizedStringKey {
+        let count = model.historyRemovals
+        return
+            "\(count) saved conversations held a note that is protected now and could not be encrypted, so they were removed."
     }
 
     private func isDimmed(_ item: AgentHistoryItem) -> Bool {

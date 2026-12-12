@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import VaultKit
 
@@ -23,7 +24,7 @@ struct ConversationEvidence: Codable, Equatable, Sendable {
         return result
     }
 
-    private static func key(_ path: String) -> String {
+    fileprivate static func key(_ path: String) -> String {
         VaultPath.components(path).map(VaultPath.folded).joined(separator: "/")
     }
 
@@ -48,19 +49,23 @@ struct ConversationEvidence: Codable, Equatable, Sendable {
         paths = moved
     }
 
-    /// Whether protecting `added` may put the text of a note of this conversation out of reach of the agent: a note
-    /// of the list is protected (itself or by its folder), the list is open ended, or a note of the list is not where
-    /// it was (moved or deleted outside the app, so it cannot be told whether it is the protected one).
+    /// Whether the text of a note that is protected now may be in the conversation.
+    ///
+    /// A note of the list that is protected now (itself or by its folder) is in it: the text entered while the note was
+    /// not protected (the agent never gets a protected one), so whenever the note was protected since, it is affected.
+    /// The rest cannot be told by name: an open ended list, and a note of the list that is not where it was (moved or
+    /// deleted outside the app) may hide any note that is protected now and was not when the conversation began.
     ///
     /// - Parameters:
-    ///   - added: the notes and folders protected since the conversation began, as `VaultSession.protectedPaths` names
-    ///     them (`Note.md.n62lock`, `folder:Path`).
+    ///   - protected: the notes and folders protected now, as `VaultSession.protectedPaths` names them
+    ///     (`Note.md.n62lock`, `folder:Path`), with the ones that are about to be.
+    ///   - started: the `ProtectionDigest`s of what was protected when the conversation began (`nil`: not known, so
+    ///     everything protected counts as new).
     ///   - exists: whether a vault-relative path is a file now.
-    func isAffected(by added: Set<String>, exists: (String) -> Bool) -> Bool {
-        guard !added.isEmpty else { return false }
-        if isOpenEnded { return true }
-        let notes = Set(added.filter { !$0.hasPrefix("folder:") }.map { Self.key(Self.plain($0)) })
-        let folders = added.filter { $0.hasPrefix("folder:") }.map {
+    func isAffected(protected: Set<String>, started: Set<String>?, exists: (String) -> Bool) -> Bool {
+        guard !protected.isEmpty else { return false }
+        let notes = Set(protected.filter { !$0.hasPrefix("folder:") }.map { Self.key(Self.plain($0)) })
+        let folders = protected.filter { $0.hasPrefix("folder:") }.map {
             VaultPath.components(String($0.dropFirst(7))).map(VaultPath.folded)
         }
         for path in paths {
@@ -69,8 +74,24 @@ struct ConversationEvidence: Codable, Equatable, Sendable {
             if folders.contains(where: { $0.count <= parts.count && zip($0, parts).allSatisfy { $0 == $1 } }) {
                 return true
             }
-            if !exists(path) && !exists(path + Vault.lockedSuffix) { return true }
         }
-        return false
+        let hasNew = protected.contains { !(started?.contains(ProtectionDigest.of($0)) ?? false) }
+        guard hasNew else { return false }
+        if isOpenEnded { return true }
+        return paths.contains { !exists($0) && !exists($0 + Vault.lockedSuffix) }
     }
+}
+
+/// A short digest of a protected path: the files of the history keep what was protected when a conversation began
+/// without the names of the protected notes, and small however many notes are protected.
+enum ProtectionDigest {
+    static func of(_ protected: String) -> String {
+        let isFolder = protected.hasPrefix("folder:")
+        let path = isFolder ? String(protected.dropFirst(7)) : ConversationEvidence.plain(protected)
+        let key =
+            (isFolder ? "folder:" : "note:") + VaultPath.components(path).map(VaultPath.folded).joined(separator: "/")
+        return SHA256.hash(data: Data(key.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func set(_ protected: Set<String>) -> Set<String> { Set(protected.map(of)) }
 }

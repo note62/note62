@@ -70,6 +70,13 @@ public final class AgentPanelModel {
     /// A conversation of the history that is shown but not continued (the excluded folders changed since it was saved):
     /// the next message starts a new conversation.
     @ObservationIgnored var viewingOnly = false
+    /// The record of the conversation that is shown only (it is watched like the open one: a note protected later closes it).
+    @ObservationIgnored var viewed: ConversationState?
+    /// Everything the history does with its files runs here, one thing after another.
+    @ObservationIgnored let historyQueue = DispatchQueue(label: "note62.agent-history")
+    /// How many conversations were removed because they held a note that is protected now and could not be encrypted
+    /// (the list of the history says so until the person has seen it).
+    public internal(set) var historyRemovals = 0
     @ObservationIgnored var historySaveTask: Task<Void, Never>?
     /// What was protected when the history was last checked for conversations that hold the text of a protected note.
     @ObservationIgnored var lastReconciled: Set<String>?
@@ -378,6 +385,7 @@ public final class AgentPanelModel {
         // What was said stays in the history (nothing is deleted); the next message starts a new record.
         saveConversation()
         conversation = nil
+        viewed = nil
         viewingOnly = false
         handoff = []
         transcriptExcluded = nil
@@ -503,70 +511,10 @@ public final class AgentPanelModel {
         nextID += 1
         entries.append(AgentChatEntry(id: nextID, kind: kind))
         if case .user = kind { startRecord() }
+        recordEvidence(ofNew: kind)
         scheduleHistorySave()
     }
 
-    // MARK: Proposals
-
-    /// Approves a proposal: the note is written (atomically, and only if it is still what the proposal saw).
-    public func approve(_ id: UUID) async {
-        // The excluded folders may have changed while the panel was not on screen (nothing watched the settings):
-        // a proposal of the old conversation must not be written into a folder that is excluded now.
-        applySettings()
-        // The store compares the proposal with the file: what was typed in the note must be in the file first.
-        if let index = proposalIndex(id), case .proposal(let proposal, _, false) = entries[index].kind {
-            guard willSend(proposal.path) else {
-                entries[index].kind = .proposal(proposal, problem: .noteNotSaved, isBusy: false)
-                return
-            }
-        }
-        await resolve(id) { store in _ = try await store.approve(id: id) }
-    }
-
-    public func reject(_ id: UUID) async {
-        await resolve(id) { store in try await store.reject(id: id) }
-    }
-
-    private func resolve(_ id: UUID, _ action: (ProposalStore) async throws -> Void) async {
-        guard let index = proposalIndex(id), case .proposal(_, _, false) = entries[index].kind else { return }
-        // The proposal lives in the store of the conversation or in the one of the quick actions.
-        var holder = activeProposals
-        if await holder?.proposal(id: id) == nil { holder = quickProposals }
-        guard let store = holder else { return }
-        let turn = generation
-        setBusy(id, true)
-        var problem: ProposalProblem?
-        do {
-            try await action(store)
-        } catch let error as ProposalError {
-            switch error {
-            case .notAllowed: problem = .notAllowed
-            case .vault(let failure): problem = .writeFailed("\(failure)")
-            case .conflict, .alreadyResolved, .unknownProposal: break
-            }
-        } catch {
-            problem = .writeFailed((error as NSError).localizedDescription)
-        }
-        // The store is the truth: it says whether the proposal is applied, rejected or conflicted.
-        guard turn == generation, let fresh = await store.proposal(id: id), turn == generation,
-            let position = proposalIndex(id)
-        else { return }
-        entries[position].kind = .proposal(fresh, problem: problem, isBusy: false)
-        // A note the agent created exists now, and its text is in the conversation.
-        if fresh.status == .applied { recordProposal(fresh) }
-        scheduleHistorySave()
-    }
-
-    func proposalIndex(_ id: UUID) -> Int? {
-        entries.firstIndex { if case .proposal(let proposal, _, _) = $0.kind { proposal.id == id } else { false } }
-    }
-
-    private func setBusy(_ id: UUID, _ busy: Bool) {
-        guard let index = proposalIndex(id), case .proposal(let proposal, let problem, _) = entries[index].kind else {
-            return
-        }
-        entries[index].kind = .proposal(proposal, problem: problem, isBusy: busy)
-    }
 }
 
 /// The provider and model the requests use, readable from the provider's task.
@@ -597,38 +545,5 @@ struct LiveProvider: AgentProvider {
             }
         }
         return provider.respond(to: request)
-    }
-}
-
-extension AgentPanelModel {
-    /// A model for a vault window: the open note and its selection come from the session.
-    public convenience init(
-        session: VaultSession, settings: AgentSettingsModel, providerFactory: ProviderFactory? = nil,
-        providerBuilder: ProviderBuilder? = nil,
-        onDevice: any OnDeviceModel = SystemOnDeviceModel.make(),
-        acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system, isSandboxed: Bool = ACPSupport.isSandboxed,
-        mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] },
-        historyDirectory: URL? = nil
-    ) {
-        self.init(
-            vault: session.vault, settings: settings,
-            indexProvider: { [weak session] in
-                // Only a finished synchronization makes the index complete: the tools read it without waiting.
-                session?.indexState == .ready ? session?.index : nil
-            },
-            context: { [weak session] in
-                guard let note = session?.openNote else { return AgentComposerContext() }
-                let selection = note.selectedText.map { AgentContext.Selection(path: note.path, text: $0) }
-                return AgentComposerContext(note: note.path, selection: selection)
-            },
-            willSend: { [weak session] path in
-                // `saveNow()` only queues the write; the agent reads the file, so the write has to be done.
-                guard let note = session?.openNote, path == nil || note.path == path else { return true }
-                note.flushNow()
-                return !note.isDirty
-            }, providerFactory: providerFactory, providerBuilder: providerBuilder, onDevice: onDevice,
-            acpLauncher: acpLauncher, isSandboxed: isSandboxed, mcpServers: mcpServers,
-            vaultChanges: session.changes(), protectedPaths: { [weak session] in session?.protectedPaths ?? [] },
-            history: historyDirectory.map { AgentHistoryConfiguration(session: session, directory: $0) })
     }
 }

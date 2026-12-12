@@ -63,25 +63,34 @@ public enum AgentHistoryOpenResult: Equatable, Sendable {
 final class ConversationState {
     let id: UUID
     let createdAt: Date
+    /// When the conversation last changed (not when it was opened or saved).
+    var updatedAt: Date
     var evidence: ConversationEvidence
-    /// What was protected when the conversation began (or was opened), see `ConversationRecord.protectedAtStart`.
-    var protectedAtStart: Set<String>
+    /// The `ProtectionDigest`s of what was protected when the conversation began (or was opened), and still is: see
+    /// `ConversationEvidence.isAffected`.
+    var started: Set<String>
     /// The session of the ACP agent of the conversation.
     var acpSessionID: String?
     /// The session to try to load with the first message (`session/load`).
     var acpResume: String?
     /// The conversation is encrypted: it is saved only encrypted.
     var isSealed: Bool
+    /// It changed since it was handed to the disk.
+    var isDirty = true
 
     init(
-        id: UUID = UUID(), createdAt: Date, evidence: ConversationEvidence = ConversationEvidence(),
-        protectedAtStart: Set<String>, acpSessionID: String? = nil, isSealed: Bool = false
+        id: UUID = UUID(), createdAt: Date, updatedAt: Date? = nil,
+        evidence: ConversationEvidence = ConversationEvidence(), started: Set<String>, acpSessionID: String? = nil,
+        isSealed: Bool = false
     ) {
         self.id = id
         self.createdAt = createdAt
+        self.updatedAt = updatedAt ?? createdAt
         self.evidence = evidence
-        self.protectedAtStart = protectedAtStart
+        self.started = started
         self.acpSessionID = acpSessionID
         self.isSealed = isSealed
+        // A conversation that was opened is as it is on the disk until it changes.
+        isDirty = updatedAt == nil
     }
 }

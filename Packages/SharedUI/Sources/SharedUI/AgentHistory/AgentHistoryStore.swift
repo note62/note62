@@ -11,8 +11,10 @@ import Darwin
 /// - Where: `Application Support/Note62/<vaultID>/agent-history.noindex/`, outside the vault, so it is not
 ///   synchronized. The suffix `.noindex` keeps Spotlight out, and the folder is excluded from backups (a backup would
 ///   keep the text of a conversation that was encrypted later).
-/// - One file per conversation: `<id>.json`, or `<id>.json.n62lock` when the conversation holds the text of a note that
-///   was protected with a password (the container of docs/16, encrypted with the public key of the vault).
+/// - Per conversation: `<id>.json` (the conversation) with `<id>.meta` (the header the list and the protection of notes
+///   read: the title, the date, the notes it holds), or `<id>.json.n62lock` when the conversation holds the text of a
+///   note that was protected with a password (the container of docs/16, encrypted with the public key of the vault),
+///   with a `<id>.meta` that holds only the date.
 /// - Every write is atomic (a temporary file in the folder, `fsync`, `rename`), the files are readable by the user only.
 /// - A damaged or unknown file never breaks the list: it is skipped.
 /// - A plain file that was replaced by an encrypted one is overwritten with zeros before it is removed. A file system
@@ -22,6 +24,9 @@ struct AgentHistoryStore: Sendable {
 
     static let plainSuffix = ".json"
     static let lockedSuffix = ".json.n62lock"
+    static let metaSuffix = ".meta"
+    /// A header larger than this is not read.
+    static let maximumMetaBytes = 256 * 1_024
     /// Files larger than this are not read (a damaged or hostile file).
     static let maximumFileBytes = 32 * 1_048_576
     /// A conversation larger than this loses its oldest entries when it is saved.
@@ -36,8 +41,9 @@ struct AgentHistoryStore: Sendable {
 
     /// What a file of the history is.
     enum Item: Sendable {
-        /// A plain conversation; the header is `nil` when the file cannot be read (damaged, or a newer version).
-        case plain(id: UUID, header: ConversationRecord.Header?, modified: Date)
+        /// A plain conversation; the header is `nil` when the files cannot be read (damaged, or a newer version).
+        case plain(id: UUID, header: ConversationHeader?, modified: Date)
+        /// An encrypted conversation and the date it was last changed.
         case locked(id: UUID, modified: Date)
     }
 
@@ -65,42 +71,55 @@ struct AgentHistoryStore: Sendable {
 
     // MARK: Listing
 
-    /// The conversations in the folder. A plain file next to an encrypted one of the same conversation is what a sealing
-    /// that was interrupted left: it is removed.
+    private func metaURL(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + Self.metaSuffix) }
+
+    /// The conversations in the folder, read from the small headers (the conversation itself is read only when there is
+    /// no header). A plain file next to an encrypted one of the same conversation is what a sealing that was interrupted
+    /// left: it is removed.
     func list() -> [Item] {
-        let manager = FileManager.default
-        guard let names = try? manager.contentsOfDirectory(atPath: directory.path) else { return [] }
-        var plain: [UUID: URL] = [:]
-        var locked: [UUID: URL] = [:]
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return [] }
+        var plain: Set<UUID> = []
+        var locked: Set<UUID> = []
+        var metas: Set<UUID> = []
         for name in names where !name.hasPrefix(".") {
-            if name.hasSuffix(Self.lockedSuffix),
-                let id = UUID(uuidString: String(name.dropLast(Self.lockedSuffix.count)))
-            {
-                locked[id] = directory.appendingPathComponent(name)
-            } else if name.hasSuffix(Self.plainSuffix),
-                let id = UUID(uuidString: String(name.dropLast(Self.plainSuffix.count)))
-            {
-                plain[id] = directory.appendingPathComponent(name)
+            if let id = Self.id(of: name, suffix: Self.lockedSuffix) {
+                locked.insert(id)
+            } else if let id = Self.id(of: name, suffix: Self.plainSuffix) {
+                plain.insert(id)
+            } else if let id = Self.id(of: name, suffix: Self.metaSuffix) {
+                metas.insert(id)
             }
         }
-        removeStrayTemporaryFiles(names)
         var items: [Item] = []
-        for (id, url) in locked { items.append(.locked(id: id, modified: Self.modified(url))) }
-        for (id, url) in plain {
-            if locked[id] != nil {
-                Self.shred(url)
-                continue
-            }
-            items.append(.plain(id: id, header: Self.header(at: url), modified: Self.modified(url)))
+        for id in locked {
+            if plain.contains(id) { Self.shred(plainURL(id)) }
+            let header = readHeader(id)
+            let date = header?.isLocked == true ? header?.updatedAt : nil
+            items.append(.locked(id: id, modified: date ?? Self.modified(lockedURL(id))))
         }
+        for id in plain where !locked.contains(id) {
+            items.append(.plain(id: id, header: plainHeader(id), modified: Self.modified(plainURL(id))))
+        }
+        // A header of a conversation that is gone says what was in it.
+        for id in metas where !plain.contains(id) && !locked.contains(id) { Self.shred(metaURL(id)) }
         return items
     }
 
-    /// Temporary files of writes that never finished (older than an hour: another window may be writing now).
-    private func removeStrayTemporaryFiles(_ names: [String]) {
+    /// The conversation a file name belongs to (`<id><suffix>`).
+    private static func id(of name: String, suffix: String) -> UUID? {
+        guard name.hasSuffix(suffix) else { return nil }
+        return UUID(uuidString: String(name.dropLast(suffix.count)))
+    }
+
+    /// Whether the conversation is encrypted on the disk.
+    func isLocked(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: lockedURL(id).path) }
+
+    /// Temporary files of writes that never finished. They may hold a conversation, so they go at once (the writes of a
+    /// window are one after another, so none of its own is under way; another window whose write is lost saves again).
+    func removeStrayTemporaryFiles() {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
         for name in names where name.hasPrefix(".") && name.hasSuffix(".tmp") {
-            let url = directory.appendingPathComponent(name)
-            if Date().timeIntervalSince(Self.modified(url)) > 3_600 { Self.shred(url) }
+            Self.shred(directory.appendingPathComponent(name))
         }
     }
 
@@ -108,17 +127,28 @@ struct AgentHistoryStore: Sendable {
         (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
     }
 
-    private static func header(at url: URL) -> ConversationRecord.Header? {
-        guard let data = readBounded(url),
-            let header = try? ConversationRecord.makeDecoder().decode(ConversationRecord.Header.self, from: data),
-            header.version == ConversationRecord.currentVersion
+    /// The header file as it is (the one of an encrypted conversation holds only the date).
+    private func readHeader(_ id: UUID) -> ConversationHeader? {
+        guard let data = Self.readBounded(metaURL(id), limit: Self.maximumMetaBytes),
+            let header = try? ConversationRecord.makeDecoder().decode(ConversationHeader.self, from: data),
+            header.version == ConversationRecord.currentVersion, header.id == id
         else { return nil }
         return header
     }
 
-    private static func readBounded(_ url: URL) -> Data? {
+    /// The header of a plain conversation. Without a readable header file it is made from the conversation, and what it
+    /// held is not known: the evidence is open ended, so any note protected later counts (fail closed).
+    func plainHeader(_ id: UUID) -> ConversationHeader? {
+        if let header = readHeader(id), header.isLocked != true, header.evidence != nil { return header }
+        guard let record = try? readPlain(id) else { return nil }
+        var evidence = ConversationEvidence()
+        evidence.isOpenEnded = true
+        return .plain(of: record, evidence: evidence, started: [])
+    }
+
+    private static func readBounded(_ url: URL, limit: Int = maximumFileBytes) -> Data? {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard size <= maximumFileBytes, let data = try? Data(contentsOf: url) else { return nil }
+        guard size <= limit, let data = try? Data(contentsOf: url) else { return nil }
         return data
     }
 
@@ -162,39 +192,60 @@ struct AgentHistoryStore: Sendable {
         return data
     }
 
-    func writePlain(_ record: ConversationRecord) throws {
+    /// Writes the conversation and its header.
+    func writePlain(_ record: ConversationRecord, evidence: ConversationEvidence, started: Set<String>) throws {
         try prepare()
         try Self.atomicWrite(try Self.encode(record), to: plainURL(record.id), in: directory)
+        try writeHeader(.plain(of: record, evidence: evidence, started: started))
     }
 
-    /// Writes the conversation encrypted with the public key of the lock and removes the plain file of it. The plain
+    /// Writes only the header of a plain conversation (the notes it holds moved, or less is protected now).
+    func writeHeader(_ header: ConversationHeader) throws {
+        try prepare()
+        let data = try ConversationRecord.makeEncoder().encode(header)
+        try Self.atomicWrite(data, to: metaURL(header.id), in: directory)
+    }
+
+    /// Writes the conversation encrypted with the public key of the lock and removes the plain files of it. The plain
     /// text is never written again for a conversation that is encrypted.
     func writeLocked(_ record: ConversationRecord, key: LockPublicKey) throws {
-        try writeLocked(try Self.encode(record), id: record.id, key: key)
+        try writeLocked(try Self.encode(record), id: record.id, updatedAt: record.updatedAt, key: key)
     }
 
-    private func writeLocked(_ plain: Data, id: UUID, key: LockPublicKey) throws {
+    private func writeLocked(_ plain: Data, id: UUID, updatedAt: Date, key: LockPublicKey) throws {
         try prepare()
         let sealed: Data
         do { sealed = try LockedFile.encrypt(plain, to: key) } catch { throw StoreError.encryptionFailed }
         try Self.atomicWrite(sealed, to: lockedURL(id), in: directory)
-        // The encrypted file is on the disk and readable: only now the plain one goes.
+        // The encrypted file is on the disk and readable: only now the plain ones go.
         guard (try? Data(contentsOf: lockedURL(id))) == sealed else { throw StoreError.encryptionFailed }
+        // The header of the plain conversation names it: it is overwritten with the date alone.
+        Self.shred(metaURL(id))
+        try writeHeader(.locked(id: id, updatedAt: updatedAt))
         Self.shred(plainURL(id))
     }
 
     /// Encrypts a plain file as it is (without reading the conversation: a file that cannot be read may hold text too).
+    /// The date of the conversation stays the one it had.
     func seal(_ id: UUID, key: LockPublicKey) throws {
         guard let data = try? Data(contentsOf: plainURL(id)) else { throw StoreError.unreadable }
-        try writeLocked(data, id: id, key: key)
+        let date = plainHeader(id)?.updatedAt ?? Self.modified(plainURL(id))
+        try writeLocked(data, id: id, updatedAt: date, key: key)
     }
 
     // MARK: Deleting
 
-    func delete(_ id: UUID) {
+    /// Removes the conversation (and overwrites it); returns whether there was anything to remove.
+    @discardableResult
+    func delete(_ id: UUID) -> Bool {
+        let existed = hasPlain(id) || isLocked(id)
         Self.shred(plainURL(id))
         Self.shred(lockedURL(id))
+        Self.shred(metaURL(id))
+        return existed
     }
+
+    func hasPlain(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: plainURL(id).path) }
 
     func deleteAll() {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
@@ -253,9 +304,8 @@ struct AgentHistoryStore: Sendable {
     /// something else reuses them (and with snapshots or copy-on-write it may anyway; nothing here can reach those).
     static func shred(_ url: URL) {
         let manager = FileManager.default
-        if let size = (try? manager.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 0,
-            let handle = try? FileHandle(forWritingTo: url)
-        {
+        let size = (try? manager.attributesOfItem(atPath: url.path))?[.size] as? Int ?? 0
+        if size > 0, let handle = try? FileHandle(forWritingTo: url) {
             let zeros = Data(count: min(size, 1 << 20))
             var left = size
             while left > 0 {

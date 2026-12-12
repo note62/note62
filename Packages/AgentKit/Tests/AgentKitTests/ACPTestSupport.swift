@@ -247,7 +247,8 @@ struct ACPHarness {
     ) async throws -> ACPHarness {
         let env = try await Env(files: files, excluded: excluded)
         let (clientTransport, agentTransport) = makePipePair()
-        let agent = FakeAgent(transport: agentTransport, handler: scriptedAgent(mcpHTTP: mcpHTTP, loadSession: loadSession, other: other))
+        let agent = FakeAgent(
+            transport: agentTransport, handler: scriptedAgent(mcpHTTP: mcpHTTP, loadSession: loadSession, other: other))
         await agent.start()
         var configuration = ACPClientConfiguration()
         configuration.cancelGrace = cancelGrace

@@ -1,10 +1,25 @@
 import AgentKit
 import Foundation
+import IntelligenceKit
 @_spi(Testing) import LockKit
 import Testing
 import VaultKit
 
 @testable import SharedUI
+
+/// A model of the device that answers with a fixed text.
+private struct FixedAnswerModel: OnDeviceModel {
+    let answer: String
+    var availability: OnDeviceAvailability { .available }
+
+    func respond(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
+        let answer = answer
+        return AsyncThrowingStream { continuation in
+            continuation.yield(answer)
+            continuation.finish()
+        }
+    }
+}
 
 /// The history of conversations in the panel (docs/08): saving, opening, deleting, the retention, and the conversations
 /// that held a note protected later (docs/16). Every agent here is a script.
@@ -21,6 +36,8 @@ import VaultKit
         let provider: ScriptedAgentProvider
         let panel: AgentPanelModel
         let note: NoteBox
+        let clock: TestClock
+        let protectedPaths: ProtectedBox
     }
 
     /// The note the "editor" has open.
@@ -29,19 +46,31 @@ import VaultKit
         var selection: String?
     }
 
-    private func setup(
-        _ answers: [[ScriptedAgentProvider.Step]], lock: Bool = false, files: [String: String] = [:]
+    /// What the panel believes is protected, when a test wants to move it by hand (as a synchronization would).
+    @MainActor final class ProtectedBox {
+        var override: Set<String>?
+    }
+
+    func setup(
+        _ answers: [[ScriptedAgentProvider.Step]], lock: Bool = false, hooks: Bool = true,
+        history reusedHistory: URL? = nil, folder reusedFolder: TempFolder? = nil, onDevice: String? = nil
     ) async throws -> Setup {
-        let folder = try lockNotesFolder()
-        for (path, text) in files { try folder.write(path, text) }
+        let folder = try reusedFolder ?? lockNotesFolder()
         let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
         if lock { _ = try await session.locks.setUp(password: "pw", withRecovery: false) }
         let settings = AgentSettingsModel(
             store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore([Self.account: "sk-ant-test-key"]))
         await settings.refreshKey()
         let provider = ScriptedAgentProvider(answers)
-        let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
+        let history =
+            reusedHistory
+            ?? folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
         let note = NoteBox()
+        let clock = TestClock()
+        let box = ProtectedBox()
+        var configuration = AgentHistoryConfiguration(session: session, directory: history, now: { clock.now })
+        // Without the hook the history learns about protected notes only by looking (a synchronization, the command line).
+        if !hooks { configuration.observeProtection = { _ in {} } }
         let panel = AgentPanelModel(
             vault: session.vault, settings: settings, indexProvider: { [weak session] in session?.index },
             context: {
@@ -49,22 +78,22 @@ import VaultKit
                     note: note.path,
                     selection: note.selection.flatMap { text in note.path.map { .init(path: $0, text: text) } })
             },
-            providerFactory: { _, _ in provider },
-            protectedPaths: { [weak session] in session?.protectedPaths ?? [] },
-            history: AgentHistoryConfiguration(session: session, directory: history))
+            providerFactory: { _, _ in provider }, onDevice: FixedAnswerModel(answer: onDevice ?? "Done."),
+            protectedPaths: { [weak session] in box.override ?? session?.protectedPaths ?? [] },
+            history: configuration)
         return Setup(
             folder: folder, history: history, session: session, settings: settings, provider: provider, panel: panel,
-            note: note)
+            note: note, clock: clock, protectedPaths: box)
     }
 
-    private func finish(_ setup: Setup) {
+    func finish(_ setup: Setup) {
         setup.panel.shutdown()
         setup.session.stop()
         try? FileManager.default.removeItem(at: setup.history)
         withExtendedLifetime(setup.folder) {}
     }
 
-    private func ask(_ setup: Setup, _ text: String) async -> Bool {
+    func ask(_ setup: Setup, _ text: String) async -> Bool {
         setup.panel.draft = text
         setup.panel.send()
         let done = await eventually { !setup.panel.isRunning }
@@ -72,8 +101,28 @@ import VaultKit
         return done
     }
 
-    private func files(_ setup: Setup) -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: setup.history.path)) ?? []).sorted()
+    func files(_ setup: Setup) -> [String] {
+        setup.panel.flushHistory()
+        return ((try? FileManager.default.contentsOfDirectory(atPath: setup.history.path)) ?? []).sorted()
+            .filter { $0.hasSuffix(".json") || $0.hasSuffix(".json.n62lock") }
+    }
+
+    func store(_ setup: Setup) -> AgentHistoryStore { AgentHistoryStore(directory: setup.history) }
+
+    func firstHeader(_ setup: Setup) throws -> ConversationHeader {
+        setup.panel.flushHistory()
+        guard case .plain(_, let header?, _)? = store(setup).list().first else {
+            throw TestFailure("expected a plain conversation")
+        }
+        return header
+    }
+
+    struct TestFailure: Error { let message: String; init(_ message: String) { self.message = message } }
+
+    func listed(_ setup: Setup) async -> [AgentHistoryItem] {
+        setup.panel.flushHistory()
+        await setup.panel.refreshHistory()
+        return setup.panel.historyItems
     }
 
     // MARK: Saving and opening
@@ -83,15 +132,14 @@ import VaultKit
         defer { finish(setup) }
         #expect(await ask(setup, "  Plan the garden  "))
         // The open conversation is not in the list; it is already on disk.
-        setup.panel.refreshHistory()
-        #expect(setup.panel.historyItems.isEmpty)
+        #expect(await listed(setup).isEmpty)
         #expect(files(setup).count == 1)
 
         setup.panel.newConversation()
         #expect(setup.panel.entries.isEmpty)
-        setup.panel.refreshHistory()
-        #expect(setup.panel.historyItems.count == 1)
-        guard case .conversation(let title, _)? = setup.panel.historyItems.first?.content else {
+        let items = await listed(setup)
+        #expect(items.count == 1)
+        guard case .conversation(let title, _)? = items.first?.content else {
             Issue.record("expected a readable conversation")
             return
         }
@@ -103,10 +151,7 @@ import VaultKit
         defer { finish(setup) }
         #expect(await ask(setup, "First question"))
         setup.panel.newConversation()
-        let id = try #require(
-            { () -> UUID? in
-                setup.panel.refreshHistory(); return setup.panel.historyItems.first?.id
-            }())
+        let id = try #require(await listed(setup).first?.id)
 
         #expect(setup.panel.openConversation(id) == .opened)
         #expect(
@@ -123,6 +168,20 @@ import VaultKit
         #expect(files(setup).count == 1)
     }
 
+    @Test func openingAConversationDoesNotMakeItNewer() async throws {
+        let setup = try await setup([[.text("Hello.")]])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Question"))
+        let saved = try firstHeader(setup).updatedAt
+        setup.panel.newConversation()
+        setup.clock.advance(30 * 86_400)
+        let id = try #require(await listed(setup).first?.id)
+        #expect(setup.panel.openConversation(id) == .opened)
+        setup.panel.newConversation()
+        #expect(try firstHeader(setup).updatedAt == saved)
+        #expect(await listed(setup).first?.date == saved)
+    }
+
     @Test func aConversationCanBeDeletedOneByOneAndAllAtOnce() async throws {
         let setup = try await setup([[.text("A.")], [.text("B.")], [.text("C.")]])
         defer { finish(setup) }
@@ -130,8 +189,7 @@ import VaultKit
             #expect(await ask(setup, question))
             setup.panel.newConversation()
         }
-        setup.panel.refreshHistory()
-        #expect(setup.panel.historyItems.count == 3)
+        #expect(await listed(setup).count == 3)
         let first = try #require(setup.panel.historyItems.first?.id)
         setup.panel.deleteConversation(first)
         #expect(setup.panel.historyItems.count == 2)
@@ -158,8 +216,7 @@ import VaultKit
         #expect(await ask(setup, "one"))
         setup.panel.newConversation()
         try Data("{ broken".utf8).write(to: setup.history.appendingPathComponent("\(UUID()).json"))
-        setup.panel.refreshHistory()
-        #expect(setup.panel.historyItems.count == 1)
+        #expect(await listed(setup).count == 1)
         #expect(setup.panel.openConversation(UUID()) == .unavailable)
     }
 
@@ -168,37 +225,37 @@ import VaultKit
     @Test func oldConversationsAreDeletedAfterTheTimeOfTheSettings() async throws {
         let setup = try await setup([])
         defer { finish(setup) }
-        let store = AgentHistoryStore(directory: setup.history)
+        let store = store(setup)
         let old = Date().addingTimeInterval(-100 * 86_400)
         let fresh = Date().addingTimeInterval(-10 * 86_400)
         func record(_ title: String, _ date: Date) -> ConversationRecord {
             ConversationRecord(
                 id: UUID(), createdAt: date, updatedAt: date, title: title,
                 agent: StoredAgent(backend: "api", provider: "anthropic", acpID: nil, name: "Claude"),
-                evidence: ConversationEvidence(), excludedFolders: [], protectedAtStart: [], acpSessionID: nil,
+                excludedFolders: [], acpSessionID: nil,
                 entries: [Lossy(.user(text: title, note: nil, selectionCharacters: nil))])
         }
-        try store.writePlain(record("old", old))
-        try store.writePlain(record("fresh", fresh))
+        func put(_ title: String, _ date: Date) throws {
+            try store.writePlain(record(title, date), evidence: ConversationEvidence(), started: [])
+        }
+        try put("old", old)
+        try put("fresh", fresh)
         // The default is 90 days.
         #expect(setup.settings.settings(for: setup.session.vault.id).historyRetentionDays == 90)
-        setup.panel.refreshHistory()
-        #expect(setup.panel.historyItems.count == 1)
+        #expect(await listed(setup).count == 1)
 
         // "Never" keeps everything.
-        try store.writePlain(record("old again", old))
+        try put("old again", old)
         setup.settings.setHistoryRetention(days: 0, for: setup.session.vault.id)
         setup.panel.applySettings()
-        setup.panel.refreshHistory()
-        #expect(setup.panel.historyItems.count == 2)
+        #expect(await listed(setup).count == 2)
         // A shorter time takes the next one.
         setup.settings.setHistoryRetention(days: 7, for: setup.session.vault.id)
         setup.panel.applySettings()
-        setup.panel.refreshHistory()
-        #expect(setup.panel.historyItems.isEmpty)
+        #expect(await listed(setup).isEmpty)
     }
 
-    // MARK: Notes that the conversation holds
+    // MARK: What the conversation holds
 
     @Test func theNotesThatEnteredTheConversationAreRecorded() async throws {
         let setup = try await setup([
@@ -207,167 +264,63 @@ import VaultKit
         defer { finish(setup) }
         setup.note.path = "Private/One.md"
         #expect(await ask(setup, "Look"))
-        let id = try #require(files(setup).first.flatMap { UUID(uuidString: String($0.prefix(36))) })
-        let record = try AgentHistoryStore(directory: setup.history).readPlain(id)
-        #expect(record.evidence.paths == ["Private/One.md", "Public.md"])
-        #expect(!record.evidence.isOpenEnded)
+        let evidence = try #require(try firstHeader(setup).evidence)
+        #expect(evidence.paths == ["Private/One.md", "Public.md"])
+        #expect(!evidence.isOpenEnded)
     }
 
+    /// Docs/16: the text of a protected note never goes to the agent: not as the open note, not as the selection, not
+    /// through a tool, not through a search.
     @Test func aProtectedNoteNeverEntersTheConversation() async throws {
-        let setup = try await setup([[.text("One.")], [.text("Two.")]], lock: true)
+        let setup = try await setup(
+            [
+                [
+                    .tool(name: "read_note", input: .object(["path": .string("Secret.md")])),
+                    .tool(name: "read_note", input: .object(["path": .string("Secret.md.n62lock")])),
+                    .tool(name: "search_notes", input: .object(["query": .string("wifi")])),
+                ], [.text("Nothing found.")],
+            ], lock: true)
         defer { finish(setup) }
         try await setup.session.lockNote("Secret.md")
-        // The open note and the selection of a note that is protected now.
-        setup.note.path = "Secret.md"
+        #expect(
+            FileManager.default.fileExists(atPath: setup.folder.url.appendingPathComponent("Secret.md.n62lock").path))
+        // The note that is open in the editor, and the selection in it, name the protected note as it is on the disk.
+        setup.note.path = "Secret.md.n62lock"
         setup.note.selection = secret
+        setup.panel.refreshContext()
         #expect(setup.panel.attachedContext.currentNote == nil)
         #expect(setup.panel.attachedContext.selection == nil)
+
         #expect(await ask(setup, "What is in the note?"))
         let sent = setup.provider.requests.flatMap(\.messages).map(\.text).joined()
         #expect(!sent.contains(secret))
+        let evidence = try #require(try firstHeader(setup).evidence)
+        #expect(!evidence.paths.contains { $0.contains("Secret") })
         #expect(filesContaining(secret, below: setup.history).isEmpty)
-        // Nor does the tool: the note is not there for it.
-        let session = AgentHistoryStore(directory: setup.history)
-        #expect(session.list().count == 1)
     }
 
-    // MARK: Locked notes
-
-    private func plainConversationAbout(_ note: String, _ setup: Setup, answer: String) async -> Bool {
-        setup.note.path = note
-        return await ask(setup, "Tell me about this note")
-    }
-
-    @Test func aConversationThatHeldANoteProtectedLaterIsEncryptedAndShowsNoTitle() async throws {
-        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+    @Test func aQuickActionOnANoteIsEvidenceAndASealedConversationHoldsNoReadableText() async throws {
+        let setup = try await setup([], lock: true, onDevice: "# Secret\n\nTranslated \(secret)\n")
         defer { finish(setup) }
-        #expect(await plainConversationAbout("Secret.md", setup, answer: secret))
-        #expect(!filesContaining(secret, below: setup.history).isEmpty)
-        setup.panel.newConversation()
-
-        try await setup.session.lockNote("Secret.md")
-
-        // Nothing readable is left on the disk, neither the answer nor the title, and the old file is gone.
-        #expect(filesContaining(secret, below: setup.history).isEmpty)
-        #expect(filesContaining("Tell me about this note", below: setup.history).isEmpty)
-        #expect(files(setup).count == 1)
-        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
-        setup.panel.refreshHistory()
-        #expect(setup.panel.historyItems.map(\.content) == [.locked])
-    }
-
-    @Test func aLockedConversationOpensOnlyWhileTheNotesAreUnlockedAndStaysEncrypted() async throws {
-        let setup = try await setup([[.text("It says \(secret).")], [.text("More.")]], lock: true)
-        defer { finish(setup) }
-        #expect(await plainConversationAbout("Secret.md", setup, answer: secret))
-        setup.panel.newConversation()
-        try await setup.session.lockNote("Secret.md")
-        setup.panel.refreshHistory()
-        let id = try #require(setup.panel.historyItems.first?.id)
-
-        #expect(setup.session.locks.state == .locked)
-        #expect(setup.panel.openConversation(id) == .needsUnlock)
-        #expect(setup.panel.entries.isEmpty)
-
-        try await setup.session.locks.unlock(password: "pw")
-        #expect(setup.panel.openConversation(id) == .opened)
+        setup.note.path = "Secret.md"
+        setup.panel.runQuickAction(.fixSpelling, on: .note)
         #expect(
-            setup.panel.entries.contains { $0.kind == .assistant(text: "It says \(secret).") })
-        // Going on with it writes it encrypted again.
+            await eventually {
+                !setup.panel.isRunning
+                    && setup.panel.entries.contains { if case .proposal = $0.kind { true } else { false } }
+            })
+        let found = try #require(
+            setup.panel.entries.compactMap { entry -> EditProposal? in
+                if case .proposal(let proposal, _, _) = entry.kind { proposal } else { nil }
+            }.first)
+        await setup.panel.reject(found.id)
+        setup.panel.saveHistoryNow()
+        // The file holds the text of the note (the proposal keeps the whole text) and the note is in the evidence.
+        #expect(!filesContaining(secret, below: setup.history).isEmpty)
+        #expect(try #require(try firstHeader(setup).evidence).paths == ["Secret.md"])
+
         setup.note.path = nil
-        #expect(await ask(setup, "And more"))
-        #expect(filesContaining("And more", below: setup.history).isEmpty)
-        #expect(filesContaining(secret, below: setup.history).isEmpty)
-        #expect(files(setup).count == 1)
-        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
-    }
-
-    @Test func lockingAllNotesClosesTheOpenLockedConversation() async throws {
-        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
-        defer { finish(setup) }
-        #expect(await plainConversationAbout("Secret.md", setup, answer: secret))
-        setup.panel.newConversation()
         try await setup.session.lockNote("Secret.md")
-        try await setup.session.locks.unlock(password: "pw")
-        setup.panel.refreshHistory()
-        let id = try #require(setup.panel.historyItems.first?.id)
-        #expect(setup.panel.openConversation(id) == .opened)
-        #expect(!setup.panel.entries.isEmpty)
-
-        #expect(setup.session.lockNotes())
-        setup.panel.applySettings()
-        // It is gone from the memory of the panel and from the screen.
-        #expect(!setup.panel.entries.contains { $0.kind == .assistant(text: "It says \(secret).") })
-        #expect(setup.panel.entries.allSatisfy { if case .assistant = $0.kind { false } else { true } })
-        #expect(setup.panel.conversation == nil)
-    }
-
-    @Test func protectingAnUnrelatedNoteLeavesTheConversationAlone() async throws {
-        let setup = try await setup([[.text("Nothing special.")]], lock: true)
-        defer { finish(setup) }
-        #expect(await plainConversationAbout("Public.md", setup, answer: ""))
-        setup.panel.newConversation()
-        try await setup.session.lockNote("Secret.md")
-        #expect(files(setup).allSatisfy { $0.hasSuffix(".json") })
-        setup.panel.refreshHistory()
-        guard case .conversation? = setup.panel.historyItems.first?.content else {
-            Issue.record("expected a readable conversation")
-            return
-        }
-    }
-
-    @Test func protectingAFolderEncryptsTheConversationsThatHeldItsNotes() async throws {
-        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
-        defer { finish(setup) }
-        #expect(await plainConversationAbout("Private/Deep/Two.md", setup, answer: secret))
-        setup.panel.newConversation()
-        _ = try await setup.session.lockFolder("Private")
-        #expect(filesContaining(secret, below: setup.history).isEmpty)
-        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
-    }
-
-    @Test func removingTheProtectionDoesNotDecryptTheConversation() async throws {
-        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
-        defer { finish(setup) }
-        #expect(await plainConversationAbout("Secret.md", setup, answer: secret))
-        setup.panel.newConversation()
-        try await setup.session.lockNote("Secret.md")
-        try await setup.session.locks.unlock(password: "pw")
-        try await setup.session.unlockNotePermanently("Secret.md.n62lock")
-        setup.panel.refreshHistory()
-        #expect(setup.panel.historyItems.map(\.content) == [.locked])
-        #expect(filesContaining(secret, below: setup.history).isEmpty)
-        // It can be deleted as any other.
-        setup.panel.deleteConversation(try #require(setup.panel.historyItems.first?.id))
-        #expect(files(setup).isEmpty)
-    }
-
-    @Test func aNoteThatWasMovedStillCountsForTheConversation() async throws {
-        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
-        defer { finish(setup) }
-        #expect(await plainConversationAbout("Secret.md", setup, answer: secret))
-        setup.panel.newConversation()
-        let rename = try #require(setup.session.renameModel(for: "Secret.md"))
-        rename.name = "Moved"
-        await rename.submit()
-        await rename.confirm()
-        #expect(FileManager.default.fileExists(atPath: setup.folder.url.appendingPathComponent("Moved.md").path))
-
-        try await setup.session.lockNote("Moved.md")
-        #expect(filesContaining(secret, below: setup.history).isEmpty)
-        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
-    }
-
-    @Test func aNoteThatCannotBeFoundAnymoreMakesTheConversationFailClosed() async throws {
-        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
-        defer { finish(setup) }
-        #expect(await plainConversationAbout("Secret.md", setup, answer: secret))
-        setup.panel.newConversation()
-        // Moved outside the app: the evidence names a note that is not there.
-        try FileManager.default.moveItem(
-            at: setup.folder.url.appendingPathComponent("Secret.md"),
-            to: setup.folder.url.appendingPathComponent("Elsewhere.md"))
-        try await setup.session.lockNote("Public.md")
         #expect(filesContaining(secret, below: setup.history).isEmpty)
         #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
     }

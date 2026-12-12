@@ -18,28 +18,12 @@ struct ConversationRecord: Codable, Equatable, Sendable {
     /// The title the list shows: the beginning of the first message.
     var title: String
     var agent: StoredAgent
-    /// The notes whose text entered the conversation (docs/16).
-    var evidence: ConversationEvidence
     /// The folders excluded from agents that applied: the conversation may hold text from folders that are not
     /// excluded now, and the other way round.
     var excludedFolders: [String]
-    /// What was protected by a password when the conversation began (or was opened last): only a note protected after it
-    /// can have been read before.
-    var protectedAtStart: [String]
     /// The session of an ACP agent that kept it (`session/load`), `nil` for the other agents.
     var acpSessionID: String?
     var entries: [Lossy<StoredEntry>]
-
-    /// What the list of the history needs; decoded without the entries.
-    struct Header: Decodable, Equatable, Sendable {
-        var version: Int
-        var id: UUID
-        var updatedAt: Date
-        var title: String
-        var agent: StoredAgent
-        var evidence: ConversationEvidence
-        var protectedAtStart: [String]
-    }
 
     static func makeEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
@@ -59,6 +43,37 @@ struct ConversationRecord: Codable, Equatable, Sendable {
         let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.count > 80 ? String(trimmed.prefix(79)) + "…" : trimmed
+    }
+}
+
+/// What the list of the history and the protection of notes need to know about a conversation, kept next to the
+/// conversation in `<id>.meta` so that neither has to read the whole file. It names the notes the conversation holds
+/// (the title and the names of the notes are of the same kind as the text of the conversation): when the conversation is
+/// encrypted, the header shrinks to the date.
+struct ConversationHeader: Codable, Equatable, Sendable {
+    var version = ConversationRecord.currentVersion
+    var id: UUID
+    var updatedAt: Date
+    /// `true` for the header of an encrypted conversation: nothing else is in it.
+    var isLocked: Bool?
+    var title: String?
+    var agent: StoredAgent?
+    /// The notes whose text entered the conversation (docs/16).
+    var evidence: ConversationEvidence?
+    /// What was protected when the conversation began, as `ProtectionDigest`s: only a note protected after it can have
+    /// been read before (when the evidence is open ended or names a note that is gone). Shrinks with the protection.
+    var started: [String]?
+
+    static func plain(
+        of record: ConversationRecord, evidence: ConversationEvidence, started: Set<String>
+    ) -> ConversationHeader {
+        ConversationHeader(
+            id: record.id, updatedAt: record.updatedAt, title: record.title, agent: record.agent, evidence: evidence,
+            started: started.sorted())
+    }
+
+    static func locked(id: UUID, updatedAt: Date) -> ConversationHeader {
+        ConversationHeader(id: id, updatedAt: updatedAt, isLocked: true)
     }
 }
 
@@ -140,6 +155,7 @@ enum StoredNotice: Codable, Equatable, Sendable {
     case cancelled, outputLimit, refusal, foldersChanged, notesProtected, permissionChanged, noteNotSaved, turnLimit
     case switchedTo(String)
     case readOnlyHistory
+    case freshAgentContext
 }
 
 // MARK: - Conversion
@@ -236,6 +252,7 @@ extension StoredNotice {
         case .noteNotSaved: self = .noteNotSaved
         case .turnLimit: self = .turnLimit
         case .readOnlyHistory: self = .readOnlyHistory
+        case .freshAgentContext: self = .freshAgentContext
         case .onDeviceFallback: return nil
         }
     }
@@ -252,6 +269,7 @@ extension StoredNotice {
         case .turnLimit: .turnLimit
         case .switchedTo(let name): .switchedTo(name)
         case .readOnlyHistory: .readOnlyHistory
+        case .freshAgentContext: .freshAgentContext
         }
     }
 }

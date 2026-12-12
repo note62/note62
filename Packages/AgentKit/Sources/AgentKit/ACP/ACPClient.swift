@@ -156,15 +156,7 @@ public actor ACPClient {
     /// `session/new` with the vault root as the working directory.
     public func newSession(mcpServers: [ACPMCPServer] = []) async throws -> ACPSessionID {
         guard let initializeResult else { throw ACPError.notInitialized }
-        for server in mcpServers {
-            switch server {
-            case .stdio: break
-            case .http where initializeResult.capabilities.mcpHTTP: break
-            case .sse where initializeResult.capabilities.mcpSSE: break
-            case .http: throw ACPError.unsupported("MCP over HTTP")
-            case .sse: throw ACPError.unsupported("MCP over SSE")
-            }
-        }
+        try ACPMCPServer.validate(mcpServers, against: initializeResult.capabilities)
         let result = try await connection.request(
             "session/new", ["cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))])
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
@@ -172,39 +164,6 @@ public actor ACPClient {
         }
         sessions[id] = SessionState()
         return id
-    }
-
-    /// `session/load`: the agent takes up a session it kept (`ACPAgentCapabilities.loadSession`) and answers when it is
-    /// loaded. Before that it replays the whole conversation as `session/update` notifications; the client drops them,
-    /// because the panel shows the conversation from its own record. Throws `ACPError.unsupported` when the agent
-    /// cannot load sessions, and the error of the agent when it does not know this one (the caller starts a new session).
-    public func loadSession(_ id: ACPSessionID, mcpServers: [ACPMCPServer] = []) async throws {
-        guard let initializeResult else { throw ACPError.notInitialized }
-        guard initializeResult.capabilities.loadSession else { throw ACPError.unsupported("session/load") }
-        guard sessions[id] == nil else { throw ACPError.malformed("The session is already open.") }
-        for server in mcpServers {
-            switch server {
-            case .stdio: break
-            case .http where initializeResult.capabilities.mcpHTTP: break
-            case .sse where initializeResult.capabilities.mcpSSE: break
-            case .http: throw ACPError.unsupported("MCP over HTTP")
-            case .sse: throw ACPError.unsupported("MCP over SSE")
-            }
-        }
-        var state = SessionState()
-        state.replaying = true
-        sessions[id] = state
-        do {
-            // The notifications of the replay are handled before this response (the connection dispatches the
-            // messages in the order they came), so the flag is still set for all of them.
-            _ = try await connection.request(
-                "session/load",
-                ["sessionId": .string(id), "cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))])
-        } catch {
-            sessions[id] = nil
-            throw error
-        }
-        sessions[id]?.replaying = false
     }
 
     /// `session/prompt`: sends the message and waits for the end of the turn. The updates arrive in `events` meanwhile.
@@ -606,5 +565,34 @@ final class OneShot<Value: Sendable>: @unchecked Sendable {
                 lock.unlock()
             }
         }
+    }
+}
+
+// MARK: Sessions of the agent
+
+extension ACPClient {
+    /// `session/load`: the agent takes up a session it kept (`ACPAgentCapabilities.loadSession`) and answers when it is
+    /// loaded. Before that it replays the whole conversation as `session/update` notifications; the client drops them,
+    /// because the panel shows the conversation from its own record. Throws `ACPError.unsupported` when the agent
+    /// cannot load sessions, and the error of the agent when it does not know this one (the caller starts a new session).
+    public func loadSession(_ id: ACPSessionID, mcpServers: [ACPMCPServer] = []) async throws {
+        guard let initializeResult else { throw ACPError.notInitialized }
+        guard initializeResult.capabilities.loadSession else { throw ACPError.unsupported("session/load") }
+        guard sessions[id] == nil else { throw ACPError.malformed("The session is already open.") }
+        try ACPMCPServer.validate(mcpServers, against: initializeResult.capabilities)
+        var state = SessionState()
+        state.replaying = true
+        sessions[id] = state
+        do {
+            // The notifications of the replay are handled before this response (the connection dispatches the
+            // messages in the order they came), so the flag is still set for all of them.
+            _ = try await connection.request(
+                "session/load",
+                ["sessionId": .string(id), "cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))])
+        } catch {
+            sessions[id] = nil
+            throw error
+        }
+        sessions[id]?.replaying = false
     }
 }

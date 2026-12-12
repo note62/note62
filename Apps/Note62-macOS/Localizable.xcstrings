@@ -16432,15 +16432,51 @@
     "%lld days": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld dní"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld den"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dny"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dne"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dní"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld days"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days"
+                }
+              }
+            }
           }
         }
       }
@@ -16745,6 +16781,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlock the notes to open this conversation."
+          }
+        }
+      }
+    },
+    "%lld saved conversations held a note that is protected now and could not be encrypted, so they were removed.": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložená konverzace obsahovala nově chráněnou poznámku a nešla zašifrovat, proto byla odstraněna."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložené konverzace obsahovaly nově chráněnou poznámku a nešly zašifrovat, proto byly odstraněny."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložené konverzace obsahovaly nově chráněnou poznámku a nešly zašifrovat, proto byly odstraněny."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložených konverzací obsahovalo nově chráněnou poznámku a nešly zašifrovat, proto bylo odstraněno."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved conversation held a note that is protected now and could not be encrypted, so it was removed."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved conversations held a note that is protected now and could not be encrypted, so they were removed."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent z této konverzace nic nedostane: začíná s novým kontextem, protože dřívější zprávy mohou citovat poznámku, která je teď chráněná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now."
           }
         }
       }

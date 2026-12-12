@@ -52,9 +52,8 @@ import VaultKit
     }
 
     /// The first conversation, over, with the window closed.
-    private func firstConversation(_ setup: Setup, steps: [ScriptedACPAgent.Step] = [.text("Earlier answer.")]) async
-        -> Bool
-    {
+    private func firstConversation(_ setup: Setup, _ steps: [ScriptedACPAgent.Step]? = nil) async -> Bool {
+        let steps = steps ?? [.text("Earlier answer.")]
         let agent = ScriptedACPAgent([steps])
         let first = panel(setup, agent)
         let done = await ask(first, "Earlier question")
@@ -74,7 +73,7 @@ import VaultKit
             [[.text("Continued.")]], loadableSessions: ["scripted-1"], replay: ["Earlier answer."])
         let second = panel(setup, agent)
         defer { finish(setup, second) }
-        second.refreshHistory()
+        await second.refreshHistory()
         let id = try #require(second.historyItems.first?.id)
         #expect(second.openConversation(id) == .opened)
         #expect(await ask(second, "Next question"))
@@ -90,7 +89,7 @@ import VaultKit
         let agent = ScriptedACPAgent([[.text("Continued.")]])
         let second = panel(setup, agent)
         defer { finish(setup, second) }
-        second.refreshHistory()
+        await second.refreshHistory()
         #expect(second.openConversation(try #require(second.historyItems.first?.id)) == .opened)
         #expect(await ask(second, "Next question"))
         #expect(!agent.outcomes.contains { $0.hasPrefix("load:") })
@@ -106,7 +105,7 @@ import VaultKit
         let agent = ScriptedACPAgent([[.text("Continued.")]], loadableSessions: [])
         let second = panel(setup, agent)
         defer { finish(setup, second) }
-        second.refreshHistory()
+        await second.refreshHistory()
         #expect(second.openConversation(try #require(second.historyItems.first?.id)) == .opened)
         #expect(await ask(second, "Next question"))
         #expect(agent.outcomes.contains("load:scripted-1"))
@@ -125,9 +124,9 @@ import VaultKit
             Issue.record("expected a conversation")
             return
         }
-        let record = try store.readPlain(id)
-        #expect(record.evidence.paths.contains("Other.md"))
-        #expect(!record.evidence.isOpenEnded)
+        let evidence = try #require(store.plainHeader(id)?.evidence)
+        #expect(evidence.paths.contains("Other.md"))
+        #expect(!evidence.isOpenEnded)
     }
 
     @Test func aSearchTheAgentRanMakesTheEvidenceOpenEnded() async throws {
@@ -143,6 +142,85 @@ import VaultKit
             Issue.record("expected a conversation")
             return
         }
-        #expect(try store.readPlain(id).evidence.isOpenEnded)
+        #expect(try #require(store.plainHeader(id)?.evidence).isOpenEnded)
+    }
+
+    /// The text of a protected note never goes to an agent: it cannot be read through the agent, after the note was
+    /// encrypted, whether the note or the folder was protected.
+    @Test func aProtectedNoteOrFolderCannotBeReadThroughTheAgent() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try await session.lockNote("Secret.md")
+        _ = try await session.lockFolder("Private")
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
+        settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
+        settings.setDefaultAgent("fake")
+        let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
+        let agent = ScriptedACPAgent([[.read(path: "Secret.md"), .read(path: "Private/One.md"), .text("Tried.")]])
+        let panel = AgentPanelModel(
+            session: session, settings: settings,
+            acpLauncher: { command, directory in
+                try await agent.launcher(command, directory)
+            }, isSandboxed: false, mcpServers: { _ in [] }, historyDirectory: history)
+        defer {
+            panel.shutdown()
+            session.stop()
+            try? FileManager.default.removeItem(at: history)
+        }
+        #expect(await ask(panel, "Read the secrets"))
+        #expect(agent.outcomes.filter { $0.hasPrefix("read:error") }.count == 2)
+        #expect(!agent.outcomes.contains("read:ok"))
+        let store = AgentHistoryStore(directory: history)
+        guard case .plain(_, let header?, _)? = store.list().first else {
+            Issue.record("expected a conversation")
+            return
+        }
+        #expect(header.evidence?.paths.contains { $0.contains("Secret") || $0.contains("One") } == false)
+        #expect(filesContaining(secret, below: history).isEmpty)
+    }
+
+    /// An encrypted conversation of an ACP agent is never loaded into the agent (`session/load` would give it everything
+    /// that was said, including what it quoted from a note that is protected now), and nothing is sent as text.
+    @Test func anEncryptedConversationIsNeverLoadedIntoAnAgent() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
+        settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
+        settings.setDefaultAgent("fake")
+        let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
+        func make(_ agent: ScriptedACPAgent) -> AgentPanelModel {
+            AgentPanelModel(
+                session: session, settings: settings,
+                acpLauncher: { command, directory in
+                    try await agent.launcher(command, directory)
+                }, isSandboxed: false, mcpServers: { _ in [] }, historyDirectory: history)
+        }
+        let first = make(ScriptedACPAgent([[.read(path: "Secret.md"), .text("It says \(secret).")]]))
+        #expect(await ask(first, "Read Secret"))
+        first.newConversation()
+        first.shutdown()
+        try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")
+
+        let agent = ScriptedACPAgent([[.text("Fresh.")]], loadableSessions: ["scripted-1"])
+        let second = make(agent)
+        defer {
+            second.shutdown()
+            session.stop()
+            try? FileManager.default.removeItem(at: history)
+        }
+        await second.refreshHistory()
+        let id = try #require(second.historyItems.first?.id)
+        #expect(second.historyItems.first?.content == .locked)
+        #expect(second.openConversation(id) == .opened)
+        #expect(await ask(second, "Next question"))
+        #expect(!agent.outcomes.contains { $0.hasPrefix("load:") })
+        let sent = promptText(agent)
+        #expect(sent.contains("Next question"))
+        #expect(!sent.contains("Read Secret"))
+        #expect(!sent.contains(secret))
+        #expect(filesContaining(secret, below: history).isEmpty)
     }
 }

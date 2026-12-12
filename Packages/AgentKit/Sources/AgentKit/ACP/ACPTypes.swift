@@ -354,3 +354,18 @@ public enum ACPEvent: Sendable {
     /// The agent is gone. Always the last event.
     case disconnected(ACPError)
 }
+
+extension ACPMCPServer {
+    /// The MCP servers a session may be given: the transports the agent announced (`session/new`, `session/load`).
+    static func validate(_ servers: [ACPMCPServer], against capabilities: ACPAgentCapabilities) throws {
+        for server in servers {
+            switch server {
+            case .stdio: break
+            case .http where capabilities.mcpHTTP: break
+            case .sse where capabilities.mcpSSE: break
+            case .http: throw ACPError.unsupported("MCP over HTTP")
+            case .sse: throw ACPError.unsupported("MCP over SSE")
+            }
+        }
+    }
+}
