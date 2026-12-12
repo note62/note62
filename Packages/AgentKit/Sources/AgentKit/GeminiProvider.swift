@@ -7,15 +7,19 @@ public struct GeminiConfiguration: Sendable, Equatable {
     /// Account name of the API key in the `SecretStore`.
     public var apiKeyAccount: String
     public var retry: RetryPolicy
+    /// The thinking budget of the model (`thinkingConfig.thinkingBudget`); `nil` leaves it to the model.
+    public var effort: AgentEffort?
 
     public init(
         model: String = ProviderKind.gemini.defaultModel, baseURL: URL = ProviderKind.gemini.defaultBaseURL,
-        apiKeyAccount: String = ProviderKind.gemini.apiKeyAccount, retry: RetryPolicy = RetryPolicy()
+        apiKeyAccount: String = ProviderKind.gemini.apiKeyAccount, retry: RetryPolicy = RetryPolicy(),
+        effort: AgentEffort? = nil
     ) {
         self.model = model
         self.baseURL = baseURL
         self.apiKeyAccount = apiKeyAccount
         self.retry = retry
+        self.effort = effort
     }
 }
 
@@ -61,7 +65,9 @@ public struct GeminiProvider: AgentProvider {
         guard let key = try await ProviderKey.load(from: secrets, account: configuration.apiKeyAccount) else {
             throw AgentError.missingAPIKey
         }
-        guard let data = try? JSONEncoder().encode(Self.body(for: request, signatures: signatures)),
+        guard
+            let data = try? JSONEncoder().encode(
+                Self.body(for: request, signatures: signatures, effort: configuration.effort)),
             var components = URLComponents(
                 url: ProviderEndpoint.url(configuration.baseURL, path: "v1beta/models"), resolvingAgainstBaseURL: false)
         else { throw AgentError.malformedResponse("The request could not be encoded.") }
@@ -77,7 +83,9 @@ public struct GeminiProvider: AgentProvider {
         )
     }
 
-    static func body(for request: ProviderRequest, signatures: GeminiSignatures) -> JSONValue {
+    static func body(
+        for request: ProviderRequest, signatures: GeminiSignatures, effort: AgentEffort? = nil
+    ) -> JSONValue {
         // A function response carries the name of the function, which the conversation has only on the call.
         var names: [String: String] = [:]
         for message in request.messages {
@@ -88,6 +96,14 @@ public struct GeminiProvider: AgentProvider {
             "contents": .array(request.messages.compactMap { wire($0, names: names, signatures: signatures) }),
             "generationConfig": ["maxOutputTokens": .int(request.maxOutputTokens)],
         ]
+        if let effort {
+            // The output limit includes the thinking tokens: the budget is added to it, so the answer keeps its room.
+            let budget = ProviderKind.geminiThinkingBudget(effort)
+            object["generationConfig"] = [
+                "maxOutputTokens": .int(request.maxOutputTokens + budget),
+                "thinkingConfig": ["thinkingBudget": .int(budget)],
+            ]
+        }
         if !request.system.isEmpty {
             object["systemInstruction"] = ["parts": [["text": .string(request.system)]]]
         }

@@ -43,6 +43,7 @@ private struct AgentHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             AgentPicker(model: model, openSettings: openSettings)
+            if model.offersModelChoice { AgentModelButton(model: model) }
             Spacer(minLength: 0)
             Button {
                 model.newConversation()

@@ -15,7 +15,7 @@ import VaultKit
         let panel: AgentPanelModel
     }
 
-    private func setup(sandboxed: Bool = false) async throws -> Setup {
+    func setup(sandboxed: Bool = false) async throws -> Setup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n")
         let session = try await makeIndexedSession(folder)
@@ -28,7 +28,7 @@ import VaultKit
         return Setup(folder: folder, session: session, settings: settings, panel: panel)
     }
 
-    private func finish(_ setup: Setup) {
+    func finish(_ setup: Setup) {
         setup.panel.shutdown()
         setup.session.stop()
         withExtendedLifetime(setup.folder) {}

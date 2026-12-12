@@ -5,7 +5,12 @@ import VaultKit
 
 extension AgentPanelModel {
     /// The settings that apply to this vault: its own when it has them, otherwise the global ones.
-    var effective: AgentSettings { settings.settings(for: vault.id) }
+    var effective: AgentSettings {
+        // The settings of a vault are cached outside the observation; the revision is observed, so a view that reads
+        // `effective` is redrawn when they change.
+        _ = settings.overrideRevision
+        return settings.settings(for: vault.id)
+    }
 
     /// An ACP agent of the settings that apply to this vault.
     func acpAgent(_ id: String) -> ACPAgentSetting? { effective.acpAgents.first { $0.id == id } }
