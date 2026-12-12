@@ -468,4 +468,6 @@ final class EnrichmentJob {
     @ObservationIgnored var linkAliasesAgain = false
     @ObservationIgnored var taskCountsGeneration = 0
     @ObservationIgnored var taskCountsApplied = 0
+    /// True while a panel with the tags of tasks is on screen (`VaultSession.setTaskTagsShown(_:)`).
+    @ObservationIgnored var taskTagsShown = false
 }

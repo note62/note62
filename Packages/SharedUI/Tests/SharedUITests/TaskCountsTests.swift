@@ -49,6 +49,28 @@ import Testing
         #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 2, inProgress: 0, upcoming: 0))
     }
 
+    @Test func theTagsOfTasksAreReadOnlyWhileAPanelShowsThem() async throws {
+        let folder = try TempFolder()
+        let tomorrow = try #require(TaskDate(Date(), in: .current)?.adding(days: 1))
+        try folder.write("Tasks.md", "- [ ] one @\(tomorrow) #home\n- [ ] two #home #work\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        #expect(await eventually { session.taskCounts.upcoming == 1 })
+        await session.waitForIndex()
+        // The counts are there and the tags are not: nobody looks at them.
+        #expect(session.taskTags.isEmpty)
+        session.setTaskTagsShown(true)
+        #expect(
+            await eventually {
+                session.taskTags == [TaskTagCount(name: "home", count: 2), TaskTagCount(name: "work", count: 1)]
+            })
+        // A panel that closes stops the reading; the last list stays until it opens again.
+        session.setTaskTagsShown(false)
+        session.refreshTaskCounts()
+        #expect(await eventually { session.taskCounts.upcoming == 1 })
+        #expect(session.taskTags.count == 2)
+    }
+
     @Test func aDayChangeTellsTheViews() async throws {
         let folder = try TempFolder()
         let session = try await makeIndexedSession(folder)

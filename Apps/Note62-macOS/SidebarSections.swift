@@ -59,6 +59,13 @@ struct TagsSection: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
+        content
+            // The index counts the tags only while this panel is on screen.
+            .onAppear { session.setTaskTagsShown(true) }
+            .onDisappear { session.setTaskTagsShown(false) }
+    }
+
+    @ViewBuilder private var content: some View {
         if session.taskTags.isEmpty {
             SidebarEmptyText(
                 symbol: "tag", title: "No tags",
