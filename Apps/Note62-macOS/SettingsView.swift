@@ -111,6 +111,10 @@ struct AppearanceSettingsView: View {
             Section {
                 ForEach(theme.options, id: \.id) { option in
                     OptionRow(option: option, theme: theme)
+                        // the strength of the tint has no effect while the tint is off
+                        .disabled(
+                            option.id == "chromeAmount"
+                                && appearance.options(of: theme)["tintedChrome"]?.boolValue == false)
                 }
                 Button("Reset Options") { appearance.resetOptions(of: theme) }
             } header: {
@@ -190,6 +194,15 @@ struct OptionRow: View {
     private var label: String { option.label.resolved() }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            control
+            if let hint = option.hint?.resolved() {
+                Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var control: some View {
         switch option.kind {
         case .toggle:
             Toggle(label, isOn: binding(get: { $0.boolValue ?? false }, set: { .bool($0) }))
@@ -248,12 +261,13 @@ private struct FoldersField: View {
             Text(label)
             TextField("Folders, separated by commas", text: $text, prompt: Text("Projects, Archive/2024"))
                 .labelsHidden()
+                .textFieldStyle(.roundedBorder)
         }
         .onAppear {
             text = (appearance.options(of: theme)[option.id]?.foldersValue ?? []).joined(separator: ", ")
         }
         .onChange(of: text) {
-            let folders = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let folders = text.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " /")) }
             appearance.setOption(option.id, to: .strings(folders.filter { !$0.isEmpty }), theme: theme)
         }
     }
@@ -262,9 +276,26 @@ private struct FoldersField: View {
 /// The Editor pane: what the editor shows next to the text (docs/09).
 struct EditorSettingsView: View {
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
+    @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
 
     var body: some View {
         Form {
+            Section {
+                LabeledContent("Text Size") {
+                    HStack {
+                        Slider(
+                            value: Binding(get: { TextSize.clamped(fontSize) }, set: { fontSize = $0 }),
+                            in: TextSize.range, step: 1)
+                        Text("\(Int(TextSize.clamped(fontSize))) pt")
+                            .monospacedDigit()
+                            .frame(width: 44, alignment: .trailing)
+                        Button("Default Size") { fontSize = TextSize.default }
+                            .disabled(TextSize.clamped(fontSize) == TextSize.default)
+                    }
+                }
+            } footer: {
+                Text("Text size hint")
+            }
             Section {
                 Toggle("Line Numbers", isOn: $lineNumbers)
             } footer: {
@@ -280,4 +311,6 @@ struct EditorSettingsView: View {
 enum EditorSetting {
     /// On by default: the key is stored only once the user changes it.
     static let lineNumbersKey = "editorLineNumbers"
+    /// The size of the text of the editor in points (`TextSize`); the preview follows it. Stored once changed.
+    static let fontSizeKey = "editorFontSize"
 }

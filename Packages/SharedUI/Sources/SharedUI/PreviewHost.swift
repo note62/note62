@@ -23,10 +23,19 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// side by side).
     public var onScrollLine: ((Double) -> Void)?
 
+    /// The size of the text of the preview (CSS pixels). The web view is created only when the preview is shown, so a
+    /// change before that is kept and given to it when it is created.
+    public var textSize: CGFloat = 15 {
+        didSet { if isControllerCreated { controller.fontSize = textSize } }
+    }
+    private var isControllerCreated = false
+
     public private(set) lazy var controller: PreviewController = {
         let controller = PreviewController(vaultRoot: session?.vault.rootURL)
         controller.delegate = self
         controller.contentTopInset = ContentMetrics.topInset
+        controller.fontSize = textSize
+        isControllerCreated = true
         return controller
     }()
 

@@ -156,6 +156,11 @@ public final class PreviewController {
         didSet { if isReady, contentTopInset != oldValue { applyTheme() } }
     }
 
+    /// The size of the text of the page (CSS pixels); the host derives it from the size of the editor font.
+    public var fontSize: CGFloat = 15 {
+        didSet { if isReady, fontSize != oldValue { applyTheme() } }
+    }
+
     private var theme = PreviewTheme()
     private var colorScheme = PreviewColorScheme.system
     private var scrollSuppressedUntil = Date.distantPast
@@ -403,6 +408,7 @@ public final class PreviewController {
     private func applyTheme() {
         var variables = theme.variables
         variables["--n62-content-top"] = "\(Int(contentTopInset))px"
+        variables["--n62-font-size"] = "\(Int(fontSize.rounded()))px"
         let scheme = colorScheme.rawValue
         Task { [weak self] in
             _ = try? await self?.callJS(

@@ -45,7 +45,12 @@ public struct ThemePalette: Equatable, Sendable {
             active.theme.resolved(active.appearance, accent: active.accent)
             ?? Theme.note62.resolved(.light, accent: active.accent) ?? Self.fallbackTokens
         background = tokens[.background].color
-        chrome = tokens[.chrome].color
+        // Option `tintedChrome` (with `chromeAmount`): the accent mixed into the bars and the sidebar.
+        var chromeColor = tokens[.chrome]
+        if case .bool(true)? = active.options["tintedChrome"], case .number(let amount)? = active.options["chromeAmount"] {
+            chromeColor = tokens[.accent].withAlpha(min(max(amount, 0), 1)).composited(over: chromeColor)
+        }
+        chrome = chromeColor.color
         border = tokens[.border].color
         text = tokens[.text].color
         muted = tokens[.textMuted].color

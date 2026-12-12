@@ -1,6 +1,7 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 /// Folder pickers for opening and creating vaults. A folder chosen in `NSOpenPanel` comes with
@@ -49,6 +50,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.noteActions) private var noteActions
     @FocusedValue(\.lockFlow) private var lockFlow
     @AppStorage(LockServices.idleMinutesKey) private var idleMinutes = 5
+    @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     @Environment(\.openWindow) private var openWindow
 
     private var canLockOpenNote: Bool {
@@ -145,6 +147,17 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
             .disabled(viewMode == nil)
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Increase Text Size") { fontSize = TextSize.clamped(fontSize + 1) }
+                .keyboardShortcut("+")
+                .disabled(TextSize.clamped(fontSize) >= TextSize.range.upperBound)
+            Button("Decrease Text Size") { fontSize = TextSize.clamped(fontSize - 1) }
+                .keyboardShortcut("-")
+                .disabled(TextSize.clamped(fontSize) <= TextSize.range.lowerBound)
+            Button("Default Text Size") { fontSize = TextSize.default }
+                .keyboardShortcut("0")
+                .disabled(TextSize.clamped(fontSize) == TextSize.default)
         }
         CommandGroup(after: .toolbar) {
             Picker(

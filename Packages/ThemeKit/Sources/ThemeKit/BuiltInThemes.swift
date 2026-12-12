@@ -35,7 +35,10 @@ extension Theme {
     fileprivate func localizingBuiltIn() -> Theme {
         let translated = options.map { option -> ThemeOption in
             var copy = option
-            if case .literal(let key) = option.label { copy.label = .localized(key: key) }
+            if case .literal(let key) = option.label {
+                copy.label = .localized(key: key)
+                copy.hint = .localized(key: key + ".hint")
+            }
             return copy
         }
         return Theme(
@@ -130,7 +133,7 @@ enum BuiltInThemeSources {
           },
           "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" },
           "options": [
-            { "id": "tintedChrome", "label": "theme.option.tintedChrome", "type": "toggle", "default": true },
+            { "id": "tintedChrome", "label": "theme.option.tintedChrome", "type": "toggle", "default": false },
             { "id": "chromeAmount", "label": "theme.option.chromeAmount", "type": "slider", "min": 0, "max": 0.3, "default": 0.1 },
             { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
             { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
