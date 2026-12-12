@@ -16,6 +16,9 @@ public struct ACPClientConfiguration: Sendable {
     public var cancelGrace: Duration = .seconds(5)
     /// A selection sent with a prompt is cut to this many characters.
     public var maxSelectionCharacters = 40_000
+    /// Whether `fs/write_text_file` makes proposals. Off, the client does not advertise the capability and refuses
+    /// the request (the permission level "Read" of the settings).
+    public var allowsWrites = true
 
     public init() {}
 }
@@ -118,7 +121,7 @@ public actor ACPClient {
         let params: JSONValue = [
             "protocolVersion": .int(acpProtocolVersion),
             "clientCapabilities": [
-                "fs": ["readTextFile": true, "writeTextFile": true],
+                "fs": ["readTextFile": true, "writeTextFile": .bool(configuration.allowsWrites)],
                 "terminal": false,
             ],
             "clientInfo": [
@@ -387,8 +390,15 @@ public actor ACPClient {
         return ["content": .string(content)]
     }
 
+    private func requireWritesAllowed() throws {
+        guard configuration.allowsWrites else {
+            throw invalid("Writing is turned off in the settings (permission: read).")
+        }
+    }
+
     private func writeTextFile(_ params: JSONValue?) async throws -> JSONValue {
         let sessionID = try knownSession(params)
+        try requireWritesAllowed()
         let relative = try relativePath(params?["path"]?.stringValue)
         guard let content = params?["content"]?.stringValue else { throw invalid("Missing content.") }
         guard sessions[sessionID]?.cancelling != true else {

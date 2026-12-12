@@ -21,6 +21,8 @@ enum DebugScreenshot {
                         $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height
                     })
                 else { return }
+                // the keys of `osascript` (a test of the keyboard) go to the editor
+                window.makeFirstResponder(textView)
                 textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
                 textView.insertText(text, replacementRange: textView.selectedRange())
             }
@@ -79,7 +81,9 @@ enum DebugScreenshot {
             try? await Task.sleep(for: .seconds(4))
             await capture(to: "\(prefix)-1.png")
             captureSettingsWindow(to: "\(prefix)-settings.png")
-            try? await Task.sleep(for: .seconds(5))
+            // `-N62ScreenshotDelay <seconds>` waits longer for the second picture (an agent that answers slowly).
+            let extra = UserDefaults.standard.double(forKey: "N62ScreenshotDelay")
+            try? await Task.sleep(for: .seconds(5 + extra))
             await capture(to: "\(prefix)-2.png")
             NSApp.terminate(nil)
         }

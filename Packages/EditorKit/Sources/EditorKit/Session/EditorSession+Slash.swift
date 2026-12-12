@@ -1,0 +1,64 @@
+import Foundation
+
+// The slash menu and the badges of the editor (docs/03).
+
+extension EditorSession {
+    func slashContext(in text: NSString, caret: Int) -> SlashContext? {
+        SlashMenu.context(in: text, caret: caret)
+    }
+
+    /// A command of the slash menu: its text goes in place of the `/` and what was typed behind it. A badge then
+    /// asks for its color; a date and a link go on with the popover or the suggestions the text starts.
+    func acceptCommand(_ id: String, in context: LinkCompletionContext, buffer: EditorBuffer) {
+        guard let item = SlashMenu.items.first(where: { $0.id == id }) ?? templateItem(id) else { return }
+        let slash = SlashContext(range: context.range, query: context.query, isLineStart: true)
+        let template = id.hasPrefix("template:") ? templateText?(String(id.dropFirst("template:".count))) : nil
+        if id.hasPrefix("template:"), template == nil { return }
+        let edit = SlashMenu.edit(accepting: item, in: slash, templateText: template)
+        buffer.applyCommand(edit)
+        if item.followUp == .badge { buffer.showBadgeMenu(at: edit.selection.location) }
+    }
+
+    func templateItem(_ id: String) -> SlashItem? {
+        guard id.hasPrefix("template:") else { return nil }
+        return SlashItem(
+            id: id, english: id, czech: id, keywords: [], isBlock: true, symbol: "doc.badge.plus", followUp: .none)
+    }
+
+    /// Whether accepting the command `id` starts something that has to be looked at after the edit (the date
+    /// popover after `@`, the suggestions after `[[`).
+    public func commandContinues(_ id: String) -> Bool {
+        guard let item = SlashMenu.items.first(where: { $0.id == id }) else { return false }
+        return item.followUp == .date || item.followUp == .link
+    }
+
+    // MARK: Badges
+
+    /// The badge with the caret (or `location`) in it.
+    public func badgeSpan(at location: Int) -> BadgeSpan? {
+        guard let buffer else { return nil }
+        return BadgeCommands.span(in: buffer.text as NSString, at: location)
+    }
+
+    /// Inserts a badge at the selection (the selected text becomes its text) and asks for its color.
+    public func insertBadge() {
+        guard let buffer else { return }
+        let text = buffer.text as NSString
+        let selection = buffer.currentSelection() ?? NSRange(location: text.length, length: 0)
+        let edit = BadgeCommands.insert(color: .gray, in: text, selection: selection)
+        buffer.applyCommand(edit)
+        buffer.showBadgeMenu(at: edit.selection.location)
+    }
+
+    /// The badge gets another color (one step of undo).
+    public func recolorBadge(_ span: BadgeSpan, to color: BadgeColor) {
+        guard let buffer else { return }
+        buffer.applyCommand(BadgeCommands.recolor(span, to: color, in: buffer.text as NSString))
+    }
+
+    /// The badge becomes plain text.
+    public func removeBadge(_ span: BadgeSpan) {
+        guard let buffer else { return }
+        buffer.applyCommand(BadgeCommands.remove(span, in: buffer.text as NSString))
+    }
+}

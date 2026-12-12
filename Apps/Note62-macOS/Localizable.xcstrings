@@ -4169,6 +4169,22 @@
         }
       }
     },
+    "Insert Badge": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložit štítek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Badge"
+          }
+        }
+      }
+    },
     "Into folder": {
       "localizations": {
         "cs": {
@@ -10853,6 +10869,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The password is wrong."
+          }
+        }
+      }
+    },
+    "The permission level changed, so a new conversation started.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úroveň oprávnění se změnila, proto začala nová konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The permission level changed, so a new conversation started."
           }
         }
       }

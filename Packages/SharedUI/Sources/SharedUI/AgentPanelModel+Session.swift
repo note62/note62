@@ -1,0 +1,58 @@
+import AgentKit
+import Foundation
+import IntelligenceKit
+
+extension AgentPanelModel {
+    /// The settings that apply to this vault: its own when it has them, otherwise the global ones.
+    var effective: AgentSettings { settings.settings(for: vault.id) }
+
+    /// An ACP agent of the settings that apply to this vault.
+    func acpAgent(_ id: String) -> ACPAgentSetting? { effective.acpAgents.first { $0.id == id } }
+
+    func prepareSession() throws -> AgentSession {
+        guard let index = indexProvider() else { throw AgentError.malformedResponse("The index is not ready.") }
+        let current = effective
+        if let built, built.index === index {
+            let sameRestrictions =
+                built.excludedFolders == current.excludedFolders
+                && built.allowsProposals == current.permission.allowsProposals
+            if sameRestrictions { return built.session }
+        }
+        let excluded = effective.excludedFolders
+        let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
+        let configuration = VaultToolsConfiguration(
+            vault: vault, index: index, proposals: proposals, excludedFolders: excluded)
+        let provider: any AgentProvider =
+            backend == .onDevice
+            ? OnDeviceProvider(model: onDevice)
+            : LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
+        let allowsProposals = effective.permission.allowsProposals
+        // The "Read" level offers the agent no tool that changes a note.
+        let tools = vaultTools(configuration).filter {
+            allowsProposals || !["propose_edit", "create_note"].contains($0.spec.name)
+        }
+        let session = AgentSession(
+            provider: provider, tools: tools, proposals: proposals, access: configuration.access,
+            systemPrompt: AgentSession.systemPrompt(
+                instructions: effective.instructions, allowsProposals: allowsProposals))
+        built = Built(
+            session: session, proposals: proposals, excludedFolders: excluded, allowsProposals: allowsProposals,
+            index: index)
+        return session
+    }
+}
+
+extension AgentSettingsModel {
+    /// The command to start an ACP agent of the settings that apply to a vault, with the values of its secret
+    /// variables from the secret store.
+    func launchCommand(for id: String, vault: UUID) async -> ACPAgentCommand? {
+        guard let agent = settings(for: vault).acpAgents.first(where: { $0.id == id }) else { return nil }
+        var command = agent.command
+        for variable in agent.secretVariables {
+            if let value = try? await secrets.secret(for: secretAccount(agent: id, variable: variable)) {
+                command.environment[variable] = value
+            }
+        }
+        return command
+    }
+}

@@ -47,6 +47,12 @@ extension EditorController {
     /// The caret moved: the list stays only while it is in the same `[[`.
     func validateCompletion() {
         let selection = textView.selectedRange()
+        // The colors of a badge stay while the caret is in that badge.
+        if let span = badgeSpan {
+            let now = selection.length == 0 ? core.session.badgeSpan(at: selection.location) : nil
+            if let now, now.range.location == span.range.location { badgeSpan = now } else { hideCompletion() }
+            return
+        }
         guard let context = completion, selection.length == 0,
             let now = core.session.completionContext(at: selection.location),
             now.stage == context.stage, now.range.location == context.range.location
@@ -57,7 +63,7 @@ extension EditorController {
         completion = now
     }
 
-    private func show(_ suggestions: [LinkSuggestion], at caret: Int) {
+    fileprivate func show(_ suggestions: [LinkSuggestion], at caret: Int) {
         let view: CompletionPopupView
         if let existing = popup {
             view = existing
@@ -67,7 +73,7 @@ extension EditorController {
             textView.addSubview(view)
             popup = view
         }
-        let keepSelection = view.model.suggestions.first == suggestions.first
+        let keepSelection = view.model.suggestions.first == suggestions.first && badgeSpan == nil
         view.model.suggestions = suggestions
         if !keepSelection || view.model.selected >= suggestions.count { view.model.selected = 0 }
         let height = view.height
@@ -91,14 +97,63 @@ extension EditorController {
         popup?.removeFromSuperview()
         popup = nil
         completion = nil
+        badgeSpan = nil
     }
 
     private func acceptSuggestion(at index: Int) {
+        if let span = badgeSpan {
+            acceptBadge(at: index, span: span)
+            return
+        }
         guard let view = popup, let context = completion, view.model.suggestions.indices.contains(index) else { return }
+        let suggestion = view.model.suggestions[index]
+        // The date popover and the suggestions of `[[` start from the text a command inserts: they have to be seen.
+        let continues = suggestion.kind == .command && core.session.commandContinues(suggestion.insertText)
+        hideCompletion()
+        suppressCompletion = !continues
+        core.session.accept(suggestion, in: context)
+    }
+
+    // MARK: Badges
+
+    /// A click left the caret at `index`: in a badge the list of colors opens (and the badge can be removed).
+    func showBadgeMenu(forClickAt index: Int) {
+        guard !textView.hasMarkedText(), core.highlight.lineKind(at: index) == .plain,
+            core.session.badgeSpan(at: index) != nil
+        else { return }
+        showBadgeMenu(at: index)
+    }
+
+    /// The list of the colors of the badge at `location`, with the one it has now selected.
+    func showBadgeMenu(at location: Int) {
+        guard let span = core.session.badgeSpan(at: location) else { return }
+        hideDate()
+        hideCompletion()
+        var rows = BadgeColor.allCases.map { color in
+            LinkSuggestion(
+                kind: .badgeColor,
+                title: Bundle.module.localizedString(forKey: "badge.\(color.rawValue)", value: nil, table: nil),
+                insertText: color.rawValue)
+        }
+        rows.append(
+            LinkSuggestion(
+                kind: .badgeRemove, title: String(localized: "badge.remove", bundle: .module), insertText: "remove"))
+        badgeSpan = span
+        show(rows, at: span.range.location)
+        popup?.model.selected = BadgeColor.allCases.firstIndex(of: span.color) ?? 0
+    }
+
+    private func acceptBadge(at index: Int, span: BadgeSpan) {
+        guard let view = popup, view.model.suggestions.indices.contains(index) else { return }
         let suggestion = view.model.suggestions[index]
         hideCompletion()
         suppressCompletion = true
-        core.session.accept(suggestion, in: context)
+        if suggestion.kind == .badgeRemove {
+            core.session.removeBadge(span)
+        } else if let color = BadgeColor(rawValue: suggestion.insertText) {
+            core.session.recolorBadge(span, to: color)
+        }
+        textView.window?.makeFirstResponder(textView)
     }
 
     /// Arrow keys, Return, Tab and Escape while the list is shown. `true` when the key was used.
