@@ -226,22 +226,7 @@ private struct DocumentScan {
                 return
             }
         }
-        // Inside a display math block: it ends with a `$$` or with its container (then it was never closed).
-        if let depth = mathDepth {
-            if matched < depth {
-                mathDepth = nil
-                if let opener = mathOpener { unclosedMath.insert(opener) }
-                mathOpener = nil
-            } else {
-                if closesMath(s, from: cursor.index) {
-                    mathDepth = nil
-                    mathOpener = nil
-                }
-                attach(number)
-                previousParagraph = false
-                return
-            }
-        }
+        if continuesMath(number, matched: matched, from: cursor.index) { return }
         stack.removeLast(stack.count - matched)
 
         // 3. Comments: a line that starts inside one is not parsed as markdown.
@@ -293,17 +278,42 @@ private struct DocumentScan {
             previousParagraph = false
             return
         }
-        if indent < 4, !ignoredMath.contains(number), let closed = mathOpening(s, at: first.index) {
-            if !closed {
-                mathDepth = stack.count
-                mathOpener = number
-            }
-            attach(number)
-            previousParagraph = false
-            return
-        }
+        if indent < 4, opensMath(number, at: first.index) { return }
         toggleComments(number)
         finishTextLine(number, itemBullet: itemBullet, headingAt: indent < 4 ? first.index : nil)
+    }
+
+    /// Inside a display math block: it ends with a `$$` or with its container (then it was never closed). Returns
+    /// whether the line belongs to the block.
+    private mutating func continuesMath(_ number: Int, matched: Int, from: Int) -> Bool {
+        guard let depth = mathDepth else { return false }
+        if matched < depth {
+            mathDepth = nil
+            if let opener = mathOpener { unclosedMath.insert(opener) }
+            mathOpener = nil
+            return false
+        }
+        if closesMath(lines[number].content, from: from) {
+            mathDepth = nil
+            mathOpener = nil
+        }
+        attach(number)
+        previousParagraph = false
+        return true
+    }
+
+    /// A line that opens a display math block (or is one on its own); it is skipped like code.
+    private mutating func opensMath(_ number: Int, at index: Int) -> Bool {
+        guard !ignoredMath.contains(number), let closed = mathOpening(lines[number].content, at: index) else {
+            return false
+        }
+        if !closed {
+            mathDepth = stack.count
+            mathOpener = number
+        }
+        attach(number)
+        previousParagraph = false
+        return true
     }
 
     /// How many of the open containers this line continues; moves `cursor` past their markers and indentation.

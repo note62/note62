@@ -52,7 +52,8 @@ private func sampleNotes() -> [(String, String)] {
 }
 
 private func specExamples() -> [(String, String)] {
-    ["commonmark-0.31.2-spec.json", "gfm-0.29-extensions.json", "note62-extras.json"].flatMap { file -> [(String, String)] in
+    let files = ["commonmark-0.31.2-spec.json", "gfm-0.29-extensions.json", "note62-extras.json"]
+    return files.flatMap { file -> [(String, String)] in
         let url = fixtures.appendingPathComponent("Conformance").appendingPathComponent(file)
         guard let data = try? Data(contentsOf: url),
             let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
