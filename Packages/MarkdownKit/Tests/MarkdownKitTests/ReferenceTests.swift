@@ -255,8 +255,9 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
 
 @Test func linkTextMayHoldAnImage() {
     let note = MarkdownDocument("[![moon](moon.jpg)](/uri) and [![a](b.png)][ref]\n\n[ref]: /r\n")
-    #expect(note.links.map(\.kind) == [.markdown, .image, .image])
-    #expect(note.links.map(\.target) == ["/uri", "moon.jpg", "b.png"])
+    // The last one is the definition of `ref` (#222).
+    #expect(note.links.map(\.kind) == [.markdown, .image, .image, .markdown])
+    #expect(note.links.map(\.target) == ["/uri", "moon.jpg", "b.png", "/r"])
     #expect(texts(note.text, .imageReference).isEmpty)
     #expect(texts(note.text, .linkReference) == ["[![a](b.png)][ref]"])
 }

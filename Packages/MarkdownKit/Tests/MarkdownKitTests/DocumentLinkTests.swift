@@ -273,3 +273,69 @@ private func one(_ text: String) throws -> Link {
     #expect(decomposed.first?.noteReference == "Caf\u{E9}")
     #expect(decomposed.first?.target == "Cafe\u{301}.md")
 }
+
+// MARK: Reference links (#222)
+
+@Test func referenceDefinitionIsALink() throws {
+    let text = "Viz [kolo][a] a [servis].\n\n[a]: Kolo.md#Nadpis \"Titul\"\n[servis]: <Servis kola.md>\n"
+    let found = links(text)
+    try #require(found.count == 2, "\(found)")
+    let first = found[0]
+    #expect(first.kind == .markdown && first.target == "Kolo.md" && first.heading == "Nadpis")
+    #expect(first.text == "a" && first.title == "Titul" && !first.isExternal)
+    let units = Array(text.utf16)
+    func slice(_ range: Range<Int>?) -> String { range.map { String(decoding: units[$0], as: UTF16.self) } ?? "" }
+    #expect(slice(first.location.range) == "[a]: Kolo.md#Nadpis \"Titul\"")
+    #expect(slice(first.targetRange) == "Kolo.md#Nadpis")
+    #expect(slice(first.textRange) == "a")
+    #expect(found[1].target == "Servis kola.md" && slice(found[1].targetRange) == "Servis kola.md")
+    // The target range is inside the span of the link: that is what a rename rewrites.
+    for link in found {
+        let target = try #require(link.targetRange)
+        #expect(link.location.range.contains(target.lowerBound) && target.upperBound <= link.location.range.upperBound)
+    }
+}
+
+@Test func referenceDefinitionKinds() throws {
+    // Only images use the label: an image. A link uses it too: a link.
+    #expect(try one("![obr][i]\n\n[i]: obr.png\n").kind == .image)
+    #expect(try one("![obr][i] a [text][i]\n\n[i]: obr.png\n").kind == .markdown)
+    // Not used at all: still the link of the note (the destination is there).
+    #expect(try one("[x]: Poznámka.md\n").kind == .markdown)
+    #expect(try one("![a][B]\n\n[b]: o.png\n").kind == .image)
+    #expect(try one("![x]\n\n[x]: o.png\n").kind == .image)
+}
+
+@Test func referenceDefinitionExternalAndEncoded() throws {
+    let external = try one("[a]: https://example.com/a_b\n")
+    #expect(external.isExternal && external.target == "https://example.com/a_b")
+    let encoded = try one("[a]: Moje%20pozn%C3%A1mka.md\n")
+    #expect(encoded.target == "Moje poznámka.md" && !encoded.isExternal)
+}
+
+@Test func referenceDefinitionOnlyFirstOfALabelAndNoFootnotes() throws {
+    #expect(links("[a]: A.md\n[A]: B.md\n").map(\.target) == ["A.md"])
+    #expect(links("Text[^1].\n\n[^1]: /ne-odkaz\n").isEmpty)
+    // Note62 syntax that is not a definition stays what it was.
+    #expect(links("[Zdroj]: [[Kniha]]\n").map(\.kind) == [.wikilink])
+    #expect(links("- [x]: hotovo\n").isEmpty)
+    // An undefined label is no link, a definition in a quote and in a list item is.
+    #expect(links("[a][b]\n").isEmpty)
+    #expect(try one("> [a]: Poznámka.md\n").target == "Poznámka.md")
+    #expect(try one("- [a]: Poznámka.md\n").target == "Poznámka.md")
+}
+
+@Test func referenceDefinitionsStayInTextOrder() {
+    let text = "[[A]]\n\n[r]: R.md\n\n[[B]] and [m](M.md)\n"
+    #expect(links(text).map(\.target) == ["A", "R.md", "B", "M.md"])
+}
+
+@Test func referenceDefinitionAfterNonBmpText() throws {
+    // The ranges count UTF-16 units: an emoji takes two.
+    let text = "🚲 [a][r]\n\n> [r]: 🚲.md \"t 🚲\"\n"
+    let link = try one(text)
+    let units = Array(text.utf16)
+    let target = try #require(link.targetRange)
+    #expect(String(decoding: units[target], as: UTF16.self) == "🚲.md")
+    #expect(link.title == "t 🚲" && link.target == "🚲.md")
+}
