@@ -16,8 +16,51 @@ enum Schema {
         migrator.registerMigration("v1") { db in
             try db.execute(sql: v1)
         }
+        migrator.registerMigration("v2") { db in
+            try db.execute(sql: v2)
+        }
         return migrator
     }
+
+    /// Semantic search and the text of attachments (docs/17). Added as a migration, not as a new content version,
+    /// so that an existing index keeps the identities of its notes and tasks; the new tables are filled by the next
+    /// run of the indexer and of the background work.
+    private static let v2 = """
+        -- The parts of a note that are embedded. The text is kept for the embedding job and for the snippet.
+        CREATE TABLE chunks(
+          id INTEGER PRIMARY KEY,
+          note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+          ordinal INTEGER NOT NULL,
+          line INTEGER NOT NULL,
+          heading TEXT,
+          text TEXT NOT NULL,
+          text_hash TEXT NOT NULL
+        );
+        CREATE INDEX chunks_note ON chunks(note_id);
+
+        -- One vector per chunk (Float32, unit length) of the model named in `meta.embeddingModel`. A chunk without a
+        -- row here is waiting for the background job.
+        CREATE TABLE chunk_vectors(
+          chunk_id INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+          vector BLOB NOT NULL
+        );
+
+        -- The text recognized in an image or read from the text layer of a PDF. `path_key` is the key of the file in
+        -- `attachments`; a row exists once the file was looked at (also when it has no text).
+        CREATE TABLE attachment_text(
+          id INTEGER PRIMARY KEY,
+          path_key TEXT NOT NULL UNIQUE,
+          mtime REAL NOT NULL,
+          size INTEGER NOT NULL,
+          source TEXT NOT NULL,
+          text TEXT NOT NULL
+        );
+        CREATE VIRTUAL TABLE attachment_fts USING fts5(text, tokenize = 'unicode61 remove_diacritics 2');
+
+        -- The notes of an index made before this migration have no chunks: the next run of the indexer reads them
+        -- again (whatever their mtime says) and removes this mark. A new database has no notes and gets no mark.
+        INSERT OR REPLACE INTO meta(key, value) SELECT 'chunksPending', '1' WHERE EXISTS (SELECT 1 FROM notes);
+        """
 
     private static let v1 = """
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;

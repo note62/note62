@@ -1,0 +1,54 @@
+import Foundation
+import GRDB
+
+extension IndexWriter {
+    /// Replaces the chunks of a note. The vector of a chunk whose text did not change (same hash) is kept, so
+    /// editing one paragraph embeds that paragraph again and not the whole note.
+    static func replaceChunks(_ chunks: [NoteChunk], noteID: Int64, db: Database) throws {
+        var kept: [String: [Data]] = [:]
+        for row in try Row.fetchAll(
+            db,
+            sql: """
+                SELECT c.text_hash, v.vector FROM chunks c JOIN chunk_vectors v ON v.chunk_id = c.id
+                WHERE c.note_id = ? ORDER BY c.ordinal
+                """, arguments: [noteID])
+        {
+            kept[row["text_hash"], default: []].append(row["vector"])
+        }
+        try db.run("DELETE FROM chunks WHERE note_id = ?", [noteID])
+        for chunk in chunks {
+            try db.run(
+                "INSERT INTO chunks(note_id, ordinal, line, heading, text, text_hash) VALUES (?,?,?,?,?,?)",
+                [noteID, chunk.ordinal, chunk.line, chunk.heading, chunk.text, chunk.hash])
+            if var vectors = kept[chunk.hash], !vectors.isEmpty {
+                let vector = vectors.removeFirst()
+                kept[chunk.hash] = vectors
+                try db.run(
+                    "INSERT INTO chunk_vectors(chunk_id, vector) VALUES (?,?)", [db.lastInsertedRowID, vector])
+            }
+        }
+    }
+
+    /// Forgets the text found in an attachment (the file changed or is gone).
+    static func removeAttachmentText(pathKey: String, db: Database) throws {
+        guard let id = try Int64.fetchOne(db, sql: "SELECT id FROM attachment_text WHERE path_key = ?", arguments: [pathKey])
+        else { return }
+        try db.run("DELETE FROM attachment_fts WHERE rowid = ?", [id])
+        try db.run("DELETE FROM attachment_text WHERE id = ?", [id])
+    }
+
+    /// Stores the text of an attachment (an empty text says the file was looked at and has none).
+    static func storeAttachmentText(
+        pathKey: String, mtime: Double, size: Int, source: String, text: String, db: Database
+    ) throws {
+        try removeAttachmentText(pathKey: pathKey, db: db)
+        try db.run(
+            "INSERT INTO attachment_text(path_key, mtime, size, source, text) VALUES (?,?,?,?,?)",
+            [pathKey, mtime, size, source, text])
+        if !text.isEmpty {
+            try db.run(
+                "INSERT INTO attachment_fts(rowid, text) VALUES (?,?)",
+                [db.lastInsertedRowID, text.precomposedStringWithCanonicalMapping])
+        }
+    }
+}
