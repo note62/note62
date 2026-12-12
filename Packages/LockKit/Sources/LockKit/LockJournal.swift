@@ -1,0 +1,337 @@
+import Foundation
+
+/// One entry of the transition journal `.note62/lock-journal/` (docs/16, "Synchronizace a historie").
+///
+/// Every record is a separate file that is never changed after it was written, so two devices that work offline
+/// create different files and a synchronization just merges them. A record holds only paths, the direction, the
+/// time and the device: never text, never a hash of a content (a hash of a plain text would let anyone who sees the
+/// synchronized folder confirm a guess of what a protected note says). The names of protected notes are visible in
+/// the vault anyway (`Name.md.n62lock`).
+public struct LockJournalRecord: Codable, Sendable, Equatable {
+    public static let currentVersion = 1
+    /// Most items one record may carry (a protected folder with many notes); a larger set is split into records.
+    public static let maximumItems = 5_000
+
+    public enum Kind: String, Codable, Sendable {
+        /// Notes and attachments that were locked or unlocked.
+        case transition
+        /// A rename or move of a plain note or attachment that protected notes could not follow (their text was
+        /// not readable): their links are rewritten at the next unlock.
+        case rewrite
+    }
+
+    public enum Direction: String, Codable, Sendable {
+        /// `Note.md` became `Note.md.n62lock`.
+        case lock
+        /// `Note.md.n62lock` became `Note.md`.
+        case unlock
+    }
+
+    public enum Mode: String, Codable, Sendable {
+        /// The file was encrypted (or decrypted) in place: `from` is gone, `to` replaces it.
+        case inPlace
+        /// An encrypted copy for a protected note; the original stays (a shared attachment).
+        case copy
+    }
+
+    public struct Item: Codable, Sendable, Equatable {
+        public var from: String
+        public var to: String
+        public var mode: Mode
+        public var isAttachment: Bool
+
+        public init(from: String, to: String, mode: Mode = .inPlace, isAttachment: Bool = false) {
+            self.from = from
+            self.to = to
+            self.mode = mode
+            self.isAttachment = isAttachment
+        }
+    }
+
+    public struct Rewrite: Codable, Sendable, Equatable {
+        public var from: String
+        public var to: String
+
+        public init(from: String, to: String) {
+            self.from = from
+            self.to = to
+        }
+    }
+
+    public var version: Int
+    /// Lower case UUID.
+    public var id: String
+    public var kind: Kind
+    public var time: Date
+    /// The device that wrote the record (`[A-Za-z0-9_-]`, at most 64 characters).
+    public var device: String
+    /// Transitions only.
+    public var direction: Direction?
+    public var items: [Item]
+    /// Rewrites only.
+    public var rewrites: [Rewrite]
+
+    public init(
+        id: String = UUID().uuidString.lowercased(), kind: Kind, time: Date, device: String,
+        direction: Direction? = nil, items: [Item] = [], rewrites: [Rewrite] = []
+    ) throws {
+        self.version = Self.currentVersion
+        self.id = id
+        self.kind = kind
+        self.time = Self.wholeSeconds(time)
+        self.device = device
+        self.direction = direction
+        self.items = items
+        self.rewrites = rewrites
+        try validate()
+    }
+
+    /// A record of a transition.
+    public static func transition(
+        _ direction: Direction, items: [Item], device: String, time: Date = Date()
+    ) throws -> LockJournalRecord {
+        try LockJournalRecord(kind: .transition, time: time, device: device, direction: direction, items: items)
+    }
+
+    /// A record of deferred link rewrites.
+    public static func rewrite(
+        _ rewrites: [Rewrite], device: String, time: Date = Date()
+    ) throws -> LockJournalRecord {
+        try LockJournalRecord(kind: .rewrite, time: time, device: device, rewrites: rewrites)
+    }
+
+    /// Decoding validates everything: a damaged or foreign file never becomes a record.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        id = try container.decode(String.self, forKey: .id)
+        kind = try container.decode(Kind.self, forKey: .kind)
+        time = Self.wholeSeconds(try container.decode(Date.self, forKey: .time))
+        device = try container.decode(String.self, forKey: .device)
+        direction = try container.decodeIfPresent(Direction.self, forKey: .direction)
+        items = try container.decodeIfPresent([Item].self, forKey: .items) ?? []
+        rewrites = try container.decodeIfPresent([Rewrite].self, forKey: .rewrites) ?? []
+        try validate()
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version, id, kind, time, device, direction, items, rewrites
+    }
+
+    /// The file name and the stored time have a resolution of one second.
+    private static func wholeSeconds(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
+    }
+
+    private func validate() throws {
+        guard version == Self.currentVersion else { throw LockError.invalidKeyFile("journal version") }
+        guard LockBytes.isValidKeyID(device), UUID(uuidString: id) != nil, id == id.lowercased() else {
+            throw LockError.invalidKeyFile("journal record")
+        }
+        switch kind {
+        case .transition:
+            guard direction != nil, !items.isEmpty, items.count <= Self.maximumItems, rewrites.isEmpty,
+                items.allSatisfy({ Self.isSafe($0.from) && Self.isSafe($0.to) && $0.from != $0.to })
+            else { throw LockError.invalidKeyFile("journal transition") }
+        case .rewrite:
+            guard direction == nil, items.isEmpty, !rewrites.isEmpty, rewrites.count <= Self.maximumItems,
+                rewrites.allSatisfy({ Self.isSafe($0.from) && Self.isSafe($0.to) && $0.from != $0.to })
+            else { throw LockError.invalidKeyFile("journal rewrite") }
+        }
+    }
+
+    /// A vault-relative path that stays inside the vault and outside `.note62/`.
+    static func isSafe(_ path: String) -> Bool {
+        guard !path.isEmpty, path.utf8.count <= 2048, !path.contains("\u{0}"), !path.hasPrefix("/") else {
+            return false
+        }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return false }
+        return parts[0].lowercased() != ".note62"
+    }
+}
+
+/// The processed-records list of one device (`.note62/lock-journal/acks/<device>.json`). Only its own device writes
+/// it, so it never conflicts. It is what lets a record be removed once every known device has seen it.
+struct LockJournalAck: Codable, Equatable {
+    var version = 1
+    var device: String
+    var processed: [String]
+}
+
+/// The journal of a vault on disk. Records are written exclusively (never over an existing file); an in-flight
+/// transition of this device is kept in `.note62/lock-pending/` (not synchronized) until it is finished, so a crash
+/// in the middle can be completed or rolled back at the next start.
+public struct LockJournalStorage: Sendable {
+    public let vaultRoot: URL
+
+    /// Records older than this are removed once every known device has processed them (docs/16).
+    public static let retention: TimeInterval = 90 * 24 * 3600
+
+    public init(vaultRoot: URL) {
+        self.vaultRoot = vaultRoot
+    }
+
+    var directory: URL { vaultRoot.appendingPathComponent(".note62/lock-journal", isDirectory: true) }
+    var acksDirectory: URL { directory.appendingPathComponent("acks", isDirectory: true) }
+    var pendingDirectory: URL { vaultRoot.appendingPathComponent(".note62/lock-pending", isDirectory: true) }
+
+    /// `<time>-<device>-<uuid>.json`, the time as `20261212T101500Z` so the names sort by time.
+    public static func fileName(for record: LockJournalRecord) -> String {
+        "\(stamp(record.time))-\(record.device)-\(record.id).json"
+    }
+
+    static func stamp(_ date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        return String(
+            format: "%04d%02d%02dT%02d%02d%02dZ", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0,
+            parts.minute ?? 0, parts.second ?? 0)
+    }
+
+    // MARK: Records
+
+    /// Writes the record as a new file. Throws when a file of that name exists (a record is never replaced).
+    @discardableResult
+    public func append(_ record: LockJournalRecord) throws -> URL {
+        let url = directory.appendingPathComponent(Self.fileName(for: record))
+        try Self.createExclusively(try LockKeyStorage.encode(record), at: url)
+        return url
+    }
+
+    /// All valid records, oldest first. A damaged, foreign or misnamed file is skipped: it must not stop the others.
+    public func records() -> [LockJournalRecord] {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return [] }
+        var result: [LockJournalRecord] = []
+        for name in names.sorted() where name.hasSuffix(".json") && !name.hasPrefix(".") {
+            guard let data = try? Data(contentsOf: directory.appendingPathComponent(name)),
+                let record = Self.decode(LockJournalRecord.self, from: data),
+                name == Self.fileName(for: record)
+            else { continue }
+            result.append(record)
+        }
+        return result.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
+    }
+
+    public func record(id: String) -> LockJournalRecord? {
+        records().first { $0.id == id }
+    }
+
+    // MARK: Acknowledgements and clean-up
+
+    /// Remembers that `device` has processed the records (merged with what it acknowledged before; ids of records
+    /// that no longer exist are dropped, so the file stays small).
+    public func acknowledge(_ ids: Set<String>, device: String) throws {
+        guard LockBytes.isValidKeyID(device) else { throw LockError.invalidKeyID }
+        let existing = Set(records().map(\.id))
+        let merged = acknowledged(by: device).union(ids).intersection(existing)
+        let ack = LockJournalAck(device: device, processed: merged.sorted())
+        try LockAtomicFile.write(try LockKeyStorage.encode(ack), to: acksDirectory.appendingPathComponent("\(device).json"))
+    }
+
+    /// The ids `device` has processed.
+    public func acknowledged(by device: String) -> Set<String> {
+        guard LockBytes.isValidKeyID(device),
+            let data = try? Data(contentsOf: acksDirectory.appendingPathComponent("\(device).json")),
+            let ack = Self.decode(LockJournalAck.self, from: data), ack.version == 1, ack.device == device
+        else { return [] }
+        return Set(ack.processed)
+    }
+
+    /// Devices that left a trace in the journal: they wrote a record or an acknowledgement.
+    public func knownDevices() -> Set<String> {
+        var devices = Set(records().map(\.device))
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: acksDirectory.path)) ?? []
+        for name in names where name.hasSuffix(".json") && !name.hasPrefix(".") {
+            let device = String(name.dropLast(5))
+            if LockBytes.isValidKeyID(device) { devices.insert(device) }
+        }
+        return devices
+    }
+
+    /// Removes the records that are older than ``retention`` and that every known device has processed (the device
+    /// that wrote a record has, by definition). Returns the number of removed records.
+    @discardableResult
+    public func prune(now: Date = Date()) throws -> Int {
+        let devices = knownDevices()
+        let acks = Dictionary(uniqueKeysWithValues: devices.map { ($0, acknowledged(by: $0)) })
+        var removed = 0
+        for record in records() where now.timeIntervalSince(record.time) > Self.retention {
+            let processedByAll = devices.allSatisfy { $0 == record.device || acks[$0]?.contains(record.id) == true }
+            guard processedByAll else { continue }
+            let url = directory.appendingPathComponent(Self.fileName(for: record))
+            do { try FileManager.default.removeItem(at: url) } catch { throw LockError.io("cannot remove a record") }
+            removed += 1
+        }
+        return removed
+    }
+
+    // MARK: In-flight transitions of this device
+
+    /// Notes that the transition of `record` is going to change files. Written before the record itself and before
+    /// the first file is touched.
+    public func beginPending(_ record: LockJournalRecord) throws {
+        let url = pendingDirectory.appendingPathComponent("\(record.id).json")
+        try LockAtomicFile.write(try LockKeyStorage.encode(record), to: url)
+    }
+
+    /// The transitions that were begun and not finished (the app was closed or crashed in the middle).
+    public func pending() -> [LockJournalRecord] {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: pendingDirectory.path) else { return [] }
+        var result: [LockJournalRecord] = []
+        for name in names.sorted() where name.hasSuffix(".json") && !name.hasPrefix(".") {
+            guard let data = try? Data(contentsOf: pendingDirectory.appendingPathComponent(name)),
+                let record = Self.decode(LockJournalRecord.self, from: data), name == "\(record.id).json"
+            else { continue }
+            result.append(record)
+        }
+        return result.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
+    }
+
+    /// The transition is finished (or rolled back).
+    public func finishPending(id: String) {
+        guard UUID(uuidString: id) != nil else { return }
+        try? FileManager.default.removeItem(at: pendingDirectory.appendingPathComponent("\(id.lowercased()).json"))
+    }
+
+    // MARK: Helpers
+
+    private static func decode<T: Decodable>(_ type: T.Type, from data: Data) -> T? {
+        // swift-foundation's JSONDecoder traps on invalid UTF-8 (seen on Linux), so reject it first.
+        guard String(bytes: data, encoding: .utf8) != nil else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(type, from: data)
+    }
+
+    /// Writes a temporary file and publishes it with a hard link, which fails when the name is taken: the content
+    /// is complete when the name appears and an existing record is never replaced.
+    static func createExclusively(_ data: Data, at url: URL) throws {
+        let directory = url.deletingLastPathComponent()
+        let manager = FileManager.default
+        do { try manager.createDirectory(at: directory, withIntermediateDirectories: true) } catch {
+            throw LockError.io("cannot create \(directory.lastPathComponent)")
+        }
+        let temporary = directory.appendingPathComponent(".\(UUID().uuidString).tmp")
+        guard manager.createFile(atPath: temporary.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
+            throw LockError.io("cannot create temporary file")
+        }
+        defer { try? manager.removeItem(at: temporary) }
+        do {
+            let handle = try FileHandle(forWritingTo: temporary)
+            defer { try? handle.close() }
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+        } catch {
+            throw LockError.io("cannot write \(url.lastPathComponent)")
+        }
+        if link(temporary.path, url.path) != 0 {
+            if errno == EEXIST { throw LockError.io("\(url.lastPathComponent) exists") }
+            // A file system without hard links: the name carries a UUID, so a plain check is enough.
+            guard !manager.fileExists(atPath: url.path), rename(temporary.path, url.path) == 0 else {
+                throw LockError.io("cannot publish \(url.lastPathComponent)")
+            }
+        }
+    }
+}
