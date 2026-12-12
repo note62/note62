@@ -2,10 +2,15 @@
 "theme.name.paper" = "Paper";
 "theme.name.high-contrast" = "High contrast";
 "theme.option.tintedChrome" = "Tinted chrome";
+"theme.option.tintedChrome.hint" = "Tints the sidebar and the bars with the accent color.";
 "theme.option.chromeAmount" = "Tint strength";
+"theme.option.chromeAmount.hint" = "How strongly the accent color tints the sidebar and the bars.";
 "theme.option.boldFolders" = "Bold folders";
+"theme.option.boldFolders.hint" = "Shows the names of folders in bold in the sidebar.";
 "theme.option.dimFolders" = "Dimmed folders";
+"theme.option.dimFolders.hint" = "Fades these folders and everything in them in the sidebar. Paths relative to the vault, separated by commas.";
 "theme.option.headingRule" = "Rule under H1 and H2";
+"theme.option.headingRule.hint" = "Draws a thin line under first and second level headings in the preview.";
 "package.error.unreadable" = "The file is not a readable .note62theme (zip) archive.";
 "package.error.archiveTooLarge" = "The archive is too large (at most 1 MiB).";
 "package.error.tooManyEntries" = "The archive contains too many entries.";

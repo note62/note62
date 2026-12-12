@@ -317,6 +317,22 @@
         }
       }
     },
+    "%lld pt": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pt"
+          }
+        }
+      }
+    },
     "%lld tasks": {
       "localizations": {
         "cs": {
@@ -2681,6 +2697,22 @@
         }
       }
     },
+    "Decrease Text Size": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmenšit text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decrease Text Size"
+          }
+        }
+      }
+    },
     "Default": {
       "localizations": {
         "cs": {
@@ -2709,6 +2741,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Default Agent"
+          }
+        }
+      }
+    },
+    "Default Size": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Výchozí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default Size"
+          }
+        }
+      }
+    },
+    "Default Text Size": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Výchozí velikost textu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default Text Size"
           }
         }
       }
@@ -3861,6 +3925,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "In This Note"
+          }
+        }
+      }
+    },
+    "Increase Text Size": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvětšit text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase Text Size"
           }
         }
       }
@@ -9077,6 +9157,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Text"
+          }
+        }
+      }
+    },
+    "Text Size": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velikost textu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text Size"
+          }
+        }
+      }
+    },
+    "Text size hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velikost textu v editoru i v náhledu. Náhled ji následuje, stejně jako výška řádku a okraje. Jde změnit i zkratkami ⌘+, ⌘− a ⌘0."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The size of the text in the editor and in the preview. The preview follows it, and so do the line height and the margins. Change it also with ⌘+, ⌘− and ⌘0."
           }
         }
       }

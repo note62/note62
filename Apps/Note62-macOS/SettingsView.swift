@@ -78,6 +78,7 @@ struct SettingsView: View {
 
 /// Mode, themes for the light and dark appearance, the accent, the options of the themes and the user themes.
 struct AppearanceSettingsView: View {
+    @Environment(\.chrome) private var chrome
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -87,10 +88,11 @@ struct AppearanceSettingsView: View {
         let active = appearance.active(colorScheme, contrast)
         Form {
             Section {
-                Picker("Appearance", selection: Binding(get: { model.settings.mode }, set: { model.setMode($0) })) {
-                    ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
+                LabeledContent("Appearance") {
+                    AppSegmentedControl(
+                        options: AppearanceMode.allCases.map { ($0, Text($0.title)) },
+                        selection: Binding(get: { model.settings.mode }, set: { model.setMode($0) }))
                 }
-                .pickerStyle(.segmented)
                 themePicker("Light Theme", for: .light)
                 themePicker("Dark Theme", for: .dark)
                 Toggle(
@@ -108,6 +110,7 @@ struct AppearanceSettingsView: View {
                         supportsOpacity: false)
                     Spacer()
                     Button("Use Theme Accent") { model.setAccent(nil) }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                         .disabled(model.accent == nil)
                 }
             }
@@ -116,7 +119,8 @@ struct AppearanceSettingsView: View {
             Section {
                 HStack {
                     Spacer()
-                    Button("Reset Appearance", role: .destructive) { model.resetAll() }
+                    Button("Reset Appearance") { model.resetAll() }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 }
             }
         }
@@ -125,15 +129,12 @@ struct AppearanceSettingsView: View {
     }
 
     private func themePicker(_ title: LocalizedStringKey, for appearanceKind: Appearance) -> some View {
-        Picker(
-            title,
-            selection: Binding(
-                get: { appearance.selectedTheme(for: appearanceKind).id },
-                set: { appearance.select(theme: $0, for: appearanceKind) })
-        ) {
-            ForEach(appearance.themes(for: appearanceKind), id: \.id) { theme in
-                Text(theme.localizedName()).tag(theme.id)
-            }
+        LabeledContent(title) {
+            AppPopup(
+                options: appearance.themes(for: appearanceKind).map { ($0.id, Text(verbatim: $0.localizedName())) },
+                selection: Binding(
+                    get: { appearance.selectedTheme(for: appearanceKind).id },
+                    set: { appearance.select(theme: $0, for: appearanceKind) }))
         }
     }
 
@@ -144,8 +145,13 @@ struct AppearanceSettingsView: View {
             Section {
                 ForEach(theme.options, id: \.id) { option in
                     OptionRow(option: option, theme: theme)
+                        // the strength of the tint has no effect while the tint is off
+                        .disabled(
+                            option.id == "chromeAmount"
+                                && appearance.options(of: theme)["tintedChrome"]?.boolValue == false)
                 }
                 Button("Reset Options") { appearance.resetOptions(of: theme) }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             } header: {
                 Text("Options of “\(theme.localizedName())”")
             }
@@ -170,6 +176,7 @@ struct AppearanceSettingsView: View {
                 Button("Reload Themes") {
                     appearance.reloadUserThemes()
                 }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
         } header: {
             Text("Custom Themes")
@@ -223,6 +230,15 @@ struct OptionRow: View {
     private var label: String { option.label.resolved() }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            control
+            if let hint = option.hint?.resolved() {
+                Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var control: some View {
         switch option.kind {
         case .toggle:
             Toggle(label, isOn: binding(get: { $0.boolValue ?? false }, set: { .bool($0) }))
@@ -246,8 +262,10 @@ struct OptionRow: View {
                     }
                 ), supportsOpacity: false)
         case .select(let choices, _):
-            Picker(label, selection: binding(get: { $0.stringValue ?? "" }, set: { .string($0) })) {
-                ForEach(choices, id: \.id) { Text($0.label.resolved()).tag($0.id) }
+            LabeledContent(label) {
+                AppPopup(
+                    options: choices.map { ($0.id, Text(verbatim: $0.label.resolved())) },
+                    selection: binding(get: { $0.stringValue ?? "" }, set: { .string($0) }))
             }
         case .folders:
             FoldersField(label: label, option: option, theme: theme)
@@ -281,12 +299,13 @@ private struct FoldersField: View {
             Text(label)
             TextField("Folders, separated by commas", text: $text, prompt: Text("Projects, Archive/2024"))
                 .labelsHidden()
+                .textFieldStyle(.roundedBorder)
         }
         .onAppear {
             text = (appearance.options(of: theme)[option.id]?.foldersValue ?? []).joined(separator: ", ")
         }
         .onChange(of: text) {
-            let folders = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let folders = text.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " /")) }
             appearance.setOption(option.id, to: .strings(folders.filter { !$0.isEmpty }), theme: theme)
         }
     }
@@ -294,10 +313,29 @@ private struct FoldersField: View {
 
 /// The Editor pane: what the editor shows next to the text (docs/09).
 struct EditorSettingsView: View {
+    @Environment(\.chrome) private var chrome
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
+    @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
 
     var body: some View {
         Form {
+            Section {
+                LabeledContent("Text Size") {
+                    HStack {
+                        Slider(
+                            value: Binding(get: { TextSize.clamped(fontSize) }, set: { fontSize = $0 }),
+                            in: TextSize.range, step: 1)
+                        Text("\(Int(TextSize.clamped(fontSize))) pt")
+                            .monospacedDigit()
+                            .frame(width: 44, alignment: .trailing)
+                        Button("Default Size") { fontSize = TextSize.default }
+                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                            .disabled(TextSize.clamped(fontSize) == TextSize.default)
+                    }
+                }
+            } footer: {
+                Text("Text size hint")
+            }
             Section {
                 Toggle("Line Numbers", isOn: $lineNumbers)
             } footer: {
@@ -313,6 +351,8 @@ struct EditorSettingsView: View {
 enum EditorSetting {
     /// On by default: the key is stored only once the user changes it.
     static let lineNumbersKey = "editorLineNumbers"
+    /// The size of the text of the editor in points (`TextSize`); the preview follows it. Stored once changed.
+    static let fontSizeKey = "editorFontSize"
 }
 
 /// A tab of the Settings window: the icon over the name, the selected one tinted like a selected button of the app

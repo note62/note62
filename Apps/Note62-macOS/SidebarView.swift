@@ -169,10 +169,15 @@ private struct FilesSidebar: View {
         }
     }
 
+    /// A row is dimmed when its path, or the path of a folder above it, is in the list of the option.
+    private static func isDimmed(_ path: String, in dimmed: Set<String>) -> Bool {
+        dimmed.contains { $0 == path || path.hasPrefix($0 + "/") }
+    }
+
     private func treeRow(_ row: TreeRow, boldFolders: Bool, dimmed: Set<String>) -> some View {
         SidebarRow(
             row: row, isSelected: session.selection == row.id, boldFolder: boldFolders && row.item.isFolder,
-            dimmed: dimmed.contains(row.id)
+            dimmed: Self.isDimmed(row.id, in: dimmed)
         ) {
             choose(row.id)
             if row.item.isFolder, row.isExpandable, !NSEvent.modifierFlags.contains(.command) {

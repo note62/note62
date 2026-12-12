@@ -12,6 +12,7 @@ struct NoteDetailView: View {
     let isFullScreen: Bool
     let host: PreviewHost
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
+    @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     /// The AI quick actions in the context menu of the editor.
     var contextMenu: (@MainActor () -> EditorContextMenu?)?
 
@@ -27,6 +28,7 @@ struct NoteDetailView: View {
         // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a
         // closed tab, an attachment shown instead of the note).
         .onChange(of: previewIsHidden, initial: true) { if previewIsHidden { host.clear() } }
+        .onChange(of: fontSize, initial: true) { host.textSize = TextSize.previewPixels(for: fontSize) }
         // The column fills the space under the top bar and the tabs start at its top edge, whatever the content is.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
@@ -58,10 +60,13 @@ struct NoteDetailView: View {
             AttachmentView(session: session, path: attachment)
         } else if let note = session.openNote {
             NoteWorkspace(session: session, note: note, mode: mode, host: host) { theme in
-                // The text of the design (docs/09): 13.5 pt on 24 pt lines, 48 pt from the sides, `ContentMetrics.topInset` (28 pt) from the top, like the preview and the views.
+                // The text (docs/09): the size is the setting (13 pt by default); the lines and the side margins
+                // follow from it (23 pt and 48 pt at 13 pt). `ContentMetrics.topInset` (28 pt) from the top, like
+                // the preview and the views.
                 EditorConfiguration(
-                    theme: theme.theme, fontSize: 13.5, lineWidth: nil, accent: theme.accent,
-                    horizontalMargin: 48, verticalMargin: ContentMetrics.topInset, lineHeight: 24,
+                    theme: theme.theme, fontSize: CGFloat(TextSize.clamped(fontSize)), lineWidth: nil,
+                    accent: theme.accent, horizontalMargin: TextSize.horizontalMargin(for: fontSize),
+                    verticalMargin: ContentMetrics.topInset, lineHeight: TextSize.lineHeight(for: fontSize),
                     contextMenu: contextMenu, showsLineNumbers: lineNumbers)
             }
             .id(note.path)

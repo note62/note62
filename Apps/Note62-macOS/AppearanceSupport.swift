@@ -30,6 +30,24 @@ enum AppearanceSetup {
             if let mode = defaults.string(forKey: "N62Mode").flatMap(AppearanceMode.init) { model.setMode(mode) }
             if let theme = defaults.string(forKey: "N62Theme") { model.selectEverywhere(theme: theme) }
             if let hex = defaults.string(forKey: "N62Accent") { model.setAccent(RGBA(hex: hex)) }
+            // `-N62Option tintedChrome=1,chromeAmount=0.2,dimFolders=Areas|Daily` sets options of the shown theme.
+            if let list = defaults.string(forKey: "N62Option") {
+                let theme = model.selectedTheme(for: .light)
+                for pair in list.split(separator: ",") {
+                    let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                    guard parts.count == 2, let option = theme.options.first(where: { $0.id == parts[0] }) else {
+                        continue
+                    }
+                    let value: OptionValue
+                    switch option.kind {
+                    case .toggle: value = .bool(parts[1] == "1")
+                    case .slider: value = .number(Double(parts[1]) ?? 0)
+                    case .folders: value = .strings(parts[1].split(separator: "|").map(String.init))
+                    default: value = .string(parts[1])
+                    }
+                    model.setOption(option.id, to: value, theme: theme)
+                }
+            }
             return model
         }
         #endif

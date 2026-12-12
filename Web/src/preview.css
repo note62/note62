@@ -31,7 +31,7 @@ body {
   margin: 0;
   /* the top inset is shared with the editor and the task views (ContentMetrics.topInset, set by the app) */
   padding: var(--n62-content-top, 28px) 22px 80px;
-  font: 16px/1.55 var(--n62-font-preview);
+  font: var(--n62-font-size, 15px)/1.55 var(--n62-font-preview);
   color: var(--n62-text);
   background: var(--n62-background);
   -webkit-text-size-adjust: 100%;
@@ -42,6 +42,8 @@ body {
 /* the first block adds no margin of its own: the inset above is the whole gap */
 #content > :first-child { margin-top: 0; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.4em 0 0.5em; color: var(--n62-heading, var(--n62-text)); }
+/* option "headingRule" of the theme (1 or 0): a rule under H1 and H2 */
+h1, h2 { border-bottom: calc(var(--n62-opt-heading-rule, 0) * 1px) solid var(--n62-border); padding-bottom: calc(var(--n62-opt-heading-rule, 0) * 0.2em); }
 h1 { font-size: 1.8em; } h2 { font-size: 1.45em; } h3 { font-size: 1.2em; }
 a { color: var(--n62-accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
