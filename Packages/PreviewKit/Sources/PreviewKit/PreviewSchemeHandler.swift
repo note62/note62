@@ -14,6 +14,10 @@ public enum ProtectedResource: Sendable, Equatable {
 /// to disk, and the preview never caches the answer (`Cache-Control: no-store`).
 public typealias ProtectedResourceLoader = @Sendable (_ vaultPath: String) async -> ProtectedResource
 
+/// The name suffix of a protected (encrypted) file. PreviewKit does not depend on LockKit, so it spells the suffix
+/// itself; a test in SharedUI checks it against the format.
+public let protectedAttachmentSuffix = ".n62lock"
+
 /// Serves `note62://app/…` (the Web bundle from the package) and `note62://vault/…` (attachments of the
 /// vault). A path that leaves its root is refused with 403; the vault never provides a document that could
 /// run script (HTML and XML go out as plain text, every vault response is sandboxed).
@@ -76,7 +80,7 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     /// The suffix of an encrypted file (`LockedFile.pathExtension` in LockKit; a test in SharedUI keeps them equal).
-    nonisolated static let protectedSuffix = ".n62lock"
+    nonisolated static let protectedSuffix = protectedAttachmentSuffix
 
     /// Maps a request URL to a file below the matching root, or refuses it.
     nonisolated static func resolve(url: URL, appRoot: URL, vaultRoot: URL?) -> Resolution {

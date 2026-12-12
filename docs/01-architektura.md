@@ -33,7 +33,7 @@ Note62/
     └── SharedUI/              # společné view modely (okno, strom vaultu, otevřená poznámka, rychlé otevření, hledání, paleta příkazů), SwiftUI komponenty, barvy, písma
 ```
 
-Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `TasksKit` (opakované úkoly v editoru) + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `ViewsKit` → `IndexKit` + `TasksKit` + `VaultKit` + `MarkdownKit`, `SyncKit` → `VaultKit`, `SharedUI` → `VaultKit` (+ `EditorKit`, `PreviewKit`, `ViewsKit`, `TasksKit`, `ThemeKit`, `IndexKit`; `ViewsKit` a `PreviewKit` na `SharedUI` ani `EditorKit` nezávisí, takže cyklus nevzniká), `MCPKit` → `VaultKit` + `IndexKit` + `TasksKit` (`AgentKit` a `note62d` ho jen spouštějí, neimplementuje se v něm). Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
+Závislosti vedou jen dolů: `EditorKit` → `MarkdownKit` + `TasksKit` (opakované úkoly v editoru) + `ThemeKit` (barvy; jen pro AppKit/UIKit část, logika se bez něj staví i na Linuxu), `IndexKit` → `VaultKit` + `MarkdownKit` + `TasksKit` (identita úkolů a pohledy), `ViewsKit` → `IndexKit` + `TasksKit` + `VaultKit` + `MarkdownKit`, `SyncKit` → `VaultKit` + `LockKit` (jen záznamy žurnálu přechodů zámku), `SharedUI` → `VaultKit` (+ `EditorKit`, `PreviewKit`, `ViewsKit`, `TasksKit`, `ThemeKit`, `IndexKit`; `ViewsKit` a `PreviewKit` na `SharedUI` ani `EditorKit` nezávisí, takže cyklus nevzniká), `MCPKit` → `VaultKit` + `IndexKit` + `TasksKit` (`AgentKit` a `note62d` ho jen spouštějí, neimplementuje se v něm). Aplikace skládají moduly dohromady. Rozšíření (Share, Widget) používají jen `VaultKit`, `IndexKit` a `TasksKit` kvůli limitům paměti.
 
 Mimo `Apps/` a `Packages/` leží `Tools/`: samostatné Swift balíčky s příkazy (`n62`, `note62-mcp`, `gen-vault`) a **headless server `Tools/note62d`** ([13](13-headless.md)). Ten je spustitelný target (`note62d`) a knihovna `Note62dKit` (konfigurace, HTTP trasy, MCP přes Streamable HTTP, iCal), kterou testy volají bez socketu. Závisí na `MCPKit`, `VaultKit`, `IndexKit`, `TasksKit` a na Hummingbirdu; žádná z knihoven v `Packages/` na něm nezávisí. Je to balíček v `Tools/` a ne v `Packages/`, protože je to spustitelná služba s vlastním `Dockerfile`, ne sdílená knihovna; `make test` (jen `Packages/`) ho proto nespouští, testuje ho Linux job v CI.
 
@@ -53,6 +53,8 @@ Mimo `Apps/` a `Packages/` leží `Tools/`: samostatné Swift balíčky s přík
 | `themes/`, `snippets/` | vlastní témata a CSS úryvky pro náhled | ano |
 | `templates/` | jen pokud uživatel nechce šablony ve viditelné složce | ano |
 | `workspace-<zařízení>.json` | otevřené karty, rozbalené složky | ne |
+| `lock-journal/` | žurnál přechodů zámku: záznamy `<čas>-<zařízení>-<UUID>.json` a `acks/<zařízení>.json`, viz [16](16-zamcene-poznamky.md) | ano (jen tato složka a její `acks/`) |
+| `lock-pending/` | rozepsané přechody zámku tohoto zařízení | ne |
 
 ### Role složek
 

@@ -1,5 +1,6 @@
 import Foundation
 @_spi(Testing) import LockKit
+import PreviewKit
 import Testing
 import VaultKit
 
@@ -10,6 +11,13 @@ private let marker = "pixel-marker-0451"
 /// Bytes that look like an image to a search for `marker` (the bytes of a real file are not needed).
 private func imageBytes(_ extra: String = "") -> [UInt8] {
     [0x89, 0x50, 0x4E, 0x47] + Array((marker + extra).utf8) + Array(repeating: 7, count: 64)
+}
+
+/// PreviewKit does not depend on LockKit, so it spells the suffix itself: the two must not drift apart.
+@Suite struct ProtectedSuffixTests {
+    @Test func thePreviewAndTheFormatAgreeOnTheSuffix() {
+        #expect(protectedAttachmentSuffix == "." + LockedFile.pathExtension)
+    }
 }
 
 @MainActor

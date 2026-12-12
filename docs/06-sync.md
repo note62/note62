@@ -59,7 +59,7 @@ U Markdown souborů se navíc ukládá **obsah base verze** (`base/<hash>` vedle
 
 - `SyncEngine` (actor) pracuje jen přes protokoly: `SyncAdapter` (výpis `list(since:)` s tokenem nebo kompletní, `stat`, `read`, podmíněný `write`, `move` bez přepisu, `delete`; schopnosti `conditionalWrite`, `changeToken`, `folderVersions`, `serverSideMove`, `contentHash`), `SyncLocalStore` (implementace `VaultLocalStore` nad VaultKitem a `InMemoryLocalStore`), `SyncStateStorage` a `SyncHistory`. Adaptéry mají jména v NFC a složky skrývají.
 - Rozhodovací tabulka je čistá funkce `decideSync(base:local:remote:)`, třícestné sloučení `Diff3.merge` (po řádcích, po bajtech, nad limit velikosti porovnání vrací konflikt).
-- Soubory v `.note62/` (např. `settings.json`) se zatím nesynchronizují: VaultKit je přes `Vault` nevystavuje. Řeší se zvlášť, až bude potřeba.
+- Soubory v `.note62/` (např. `settings.json`) se zatím nesynchronizují: VaultKit je přes `Vault` nevystavuje. Výjimka je žurnál přechodů zámku: `VaultLocalStore(syncsLockJournal: true)` předá enginu jen `.note62/lock-journal/*.json` a `acks/*.json`, `SyncEngine` je (s `SyncLockSupport`) přenese a záznamy jiných zařízení zpracuje před porovnáním cest, aby zamknutí na jiném zařízení nebylo smazání plus nový soubor a nevznikla čitelná kopie nebo konflikt ([16](16-zamcene-poznamky.md)). Chyba přenosu žurnálu běh neshodí.
 - Testy: tabulka případů, diff3, přesuny, chyby sítě uprostřed běhu, 412 a náhodný (fuzz) test 2 až 3 zařízení se serverem v paměti. Seed je vidět ve výstupu při selhání; delší běh: `SYNCKIT_FUZZ_SEEDS=3000 SYNCKIT_FUZZ_STEPS=150 swift test --package-path Packages/SyncKit --filter fuzz`, jeden seed: `SYNCKIT_FUZZ_SEED=<seed> SYNCKIT_FUZZ_SEEDS=1`.
 
 ## Kdy se synchronizuje
