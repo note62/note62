@@ -28,6 +28,12 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var permission = AgentPermissionLevel.write
     /// Agents the person switched off for the panel, by `AgentChoiceKey` (`acp:<id>`, `api:<provider>`, `device`).
     public var disabledAgents: [String] = []
+    /// After how many days a saved conversation is deleted (docs/08, "Historie konverzací"); `0` keeps them for ever.
+    public var historyRetentionDays = AgentSettings.defaultRetentionDays
+
+    public static let defaultRetentionDays = 90
+    /// What the settings offer (`0`: never).
+    public static let retentionChoices = [7, 30, 90, 365, 0]
 
     public init() {}
 
@@ -50,6 +56,9 @@ public struct AgentSettings: Sendable, Codable, Equatable {
             .flatMap { AgentInstructions.stored($0) }
         permission = (try? container.decodeIfPresent(AgentPermissionLevel.self, forKey: .permission)) ?? .write
         disabledAgents = (try? container.decodeIfPresent([String].self, forKey: .disabledAgents)) ?? []
+        historyRetentionDays =
+            ((try? container.decodeIfPresent(Int.self, forKey: .historyRetentionDays)) ?? nil)
+            .flatMap { $0 >= 0 ? $0 : nil } ?? AgentSettings.defaultRetentionDays
     }
 }
 

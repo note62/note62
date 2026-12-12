@@ -9,10 +9,13 @@ public struct ToolOutput: Sendable {
     public var text: String
     /// Set by the tools that suggest a change (`propose_edit`, `create_note`).
     public var proposal: EditProposal?
+    /// The notes whose text (or a snippet of it) is in `text`: the conversation remembers them (docs/16).
+    public var notePaths: [String]
 
-    public init(_ text: String, proposal: EditProposal? = nil) {
+    public init(_ text: String, proposal: EditProposal? = nil, notePaths: [String] = []) {
         self.text = text
         self.proposal = proposal
+        self.notePaths = notePaths
     }
 }
 
@@ -191,7 +194,7 @@ private func readNoteTool(_ config: VaultToolsConfiguration) -> AgentTool {
         } else if taken < last {
             result["nextStartLine"] = .int(taken + 1)
         }
-        return ToolOutput(JSONValue.object(result).text)
+        return ToolOutput(JSONValue.object(result).text, notePaths: [path])
     }
 }
 
@@ -239,7 +242,9 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
                 "modified": .string(hit.note.modified.ISO8601Format()),
             ]
         }
-        return ToolOutput(JSONValue.object(["results": .array(Array(results))]).text)
+        return ToolOutput(
+            JSONValue.object(["results": .array(Array(results))]).text,
+            notePaths: visible.prefix(limit).map(\.note.path))
     }
 }
 
@@ -293,17 +298,19 @@ private func listTasksTool(_ config: VaultToolsConfiguration) -> AgentTool {
         let query = TaskQuery(view: view, folder: folder.isEmpty ? nil : folder, tag: tag)
         let groups = try await config.index.tasks(query, context: context)
         var items: [JSONValue] = []
+        var itemPaths: [String] = []
         for group in groups {
             for task in group.tasks where config.access.canUse(task.notePath) {
                 guard config.access.isPresent(task.notePath) else { continue }
                 items.append(taskJSON(task, group: group.kind))
+                itemPaths.append(task.notePath)
             }
         }
         let result: [String: JSONValue] = [
             "today": .string(context.today.description), "total": .int(items.count),
             "tasks": .array(Array(items.prefix(limit))),
         ]
-        return ToolOutput(JSONValue.object(result).text)
+        return ToolOutput(JSONValue.object(result).text, notePaths: Array(Set(itemPaths.prefix(limit))).sorted())
     }
 }
 
@@ -387,7 +394,7 @@ private func proposeEditTool(_ config: VaultToolsConfiguration) -> AgentTool {
             kind: .edit, path: path, summary: summary, base: base, proposed: proposed)
         return ToolOutput(
             "Proposal \(proposal.id.uuidString) recorded. Nothing was written: the user has to approve it.",
-            proposal: proposal)
+            proposal: proposal, notePaths: [path])
     }
 }
 

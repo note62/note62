@@ -12269,22 +12269,6 @@
         }
       }
     },
-    "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent vidí poznámky, které přečte svými nástroji, a poznámku a výběr, které připojíš v panelu. U přímého API odcházejí k vybranému poskytovateli; program agenta a jeho poskytovatel dostanou to, co agent přečte. Zamčené poznámky a složky níže se nikdy neposílají."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent."
-          }
-        }
-      }
-    },
     "The agent talks to %@ through its API. Your key is kept in the Keychain and is never written to a file.": {
       "localizations": {
         "cs": {
@@ -14121,22 +14105,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The task was not found where it was. Nothing was written."
-          }
-        }
-      }
-    },
-    "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text se zašifruje a nešifrovaný soubor se z vaultu odstraní. Kopie mimo Note62 zůstanou: zálohy, verze souborů na serveru, historie synchronizace. Pokud obsahovaly citlivý text, smažte je."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text."
           }
         }
       }
@@ -16537,6 +16505,446 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check for Updates…"
+          }
+        }
+      }
+    },
+    "%@, %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@"
+          }
+        }
+      }
+    },
+    "%lld days": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld den"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dny"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dne"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dní"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "1 year": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 rok"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 year"
+          }
+        }
+      }
+    },
+    "90 days": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 dní"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 days"
+          }
+        }
+      }
+    },
+    "Conversation History": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historie konverzací"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation History"
+          }
+        }
+      }
+    },
+    "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace se ukládají jen na tomto Macu, mimo vault: nesynchronizují se a nejsou součástí kopie vaultu. Konverzace, která obsahovala poznámku, kterou později chráníš heslem, se zašifruje a v seznamu je vidět jako zamčená konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation."
+          }
+        }
+      }
+    },
+    "Delete All": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat vše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete All"
+          }
+        }
+      }
+    },
+    "Delete Conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversation"
+          }
+        }
+      }
+    },
+    "Delete all saved conversations?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat všechny uložené konverzace?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all saved conversations?"
+          }
+        }
+      }
+    },
+    "Delete the conversation “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzaci „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the conversation “%@”"
+          }
+        }
+      }
+    },
+    "Forever": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navždy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forever"
+          }
+        }
+      }
+    },
+    "History": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historie"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History"
+          }
+        }
+      }
+    },
+    "Keep conversations": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uchovávat konverzace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep conversations"
+          }
+        }
+      }
+    },
+    "Locked Conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamčená konverzace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked Conversation"
+          }
+        }
+      }
+    },
+    "No saved conversations.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné uložené konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved conversations."
+          }
+        }
+      }
+    },
+    "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent.\n\nNote62 cannot influence two things: an agent program may keep its own record of its sessions outside Note62, and a provider of the direct API may keep what it receives, by its own rules. Deleting a conversation here deletes only the copy of Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent vidí poznámky, které přečte svými nástroji, a poznámku a výběr, které připojíš v panelu. U přímého API odcházejí k vybranému poskytovateli; program agenta a jeho poskytovatel dostanou to, co agent přečte. Zamčené poznámky a složky níže se nikdy neposílají.\n\nDvě věci Note62 ovlivnit nemůže: program agenta si může vést vlastní záznam svých relací mimo Note62 a poskytovatel přímého API může přijatá data uchovávat podle vlastních pravidel. Smazáním konverzace tady se smaže jen kopie v Note62."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent.\n\nNote62 cannot influence two things: an agent program may keep its own record of its sessions outside Note62, and a provider of the direct API may keep what it receives, by its own rules. Deleting a conversation here deletes only the copy of Note62."
+          }
+        }
+      }
+    },
+    "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text. A saved conversation with the agent that held the text of this note is encrypted too and opens only while the notes are unlocked. The records an agent program keeps on its own and what an API provider received are out of the reach of Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text se zašifruje a nešifrovaný soubor se z vaultu odstraní. Kopie mimo Note62 zůstanou: zálohy, verze souborů na serveru, historie synchronizace. Pokud obsahovaly citlivý text, smažte je. Uložená konverzace s agentem, která obsahovala text této poznámky, se zašifruje také a otevře se jen při odemčených poznámkách. Záznamy, které si vede program agenta sám, a data, která dostal poskytovatel API, Note62 ovlivnit nemůže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text. A saved conversation with the agent that held the text of this note is encrypted too and opens only while the notes are unlocked. The records an agent program keeps on its own and what an API provider received are out of the reach of Note62."
+          }
+        }
+      }
+    },
+    "They cannot be restored.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nelze je obnovit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They cannot be restored."
+          }
+        }
+      }
+    },
+    "This conversation can no longer be opened.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto konverzaci už nelze otevřít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation can no longer be opened."
+          }
+        }
+      }
+    },
+    "This conversation was saved with other excluded folders, so it is shown for reading only.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace byla uložena s jinými vyloučenými složkami, proto je jen ke čtení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation was saved with other excluded folders, so it is shown for reading only."
+          }
+        }
+      }
+    },
+    "Unlock the notes to open this conversation.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro otevření této konverzace odemkni poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes to open this conversation."
+          }
+        }
+      }
+    },
+    "%lld saved conversations held a note that is protected now and could not be encrypted, so they were removed.": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložená konverzace obsahovala nově chráněnou poznámku a nešla zašifrovat, proto byla odstraněna."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložené konverzace obsahovaly nově chráněnou poznámku a nešly zašifrovat, proto byly odstraněny."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložené konverzace obsahovaly nově chráněnou poznámku a nešly zašifrovat, proto byly odstraněny."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložených konverzací obsahovalo nově chráněnou poznámku a nešly zašifrovat, proto bylo odstraněno."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved conversation held a note that is protected now and could not be encrypted, so it was removed."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved conversations held a note that is protected now and could not be encrypted, so they were removed."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent z této konverzace nic nedostane: začíná s novým kontextem, protože dřívější zprávy mohou citovat poznámku, která je teď chráněná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now."
           }
         }
       }

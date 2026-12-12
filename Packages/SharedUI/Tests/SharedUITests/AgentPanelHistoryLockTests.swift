@@ -1,0 +1,455 @@
+import AgentKit
+import Foundation
+@_spi(Testing) import LockKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// The conversations that held a note protected later (docs/16), and what two windows do about them.
+extension AgentPanelHistoryTests {
+    // MARK: Notes protected later
+
+    func conversation(
+        about note: String, _ setup: Setup, answer: String = "", question: String = "Tell me about this note"
+    ) async -> Bool {
+        setup.note.path = note
+        return await ask(setup, question)
+    }
+
+    @Test func aConversationThatHeldANoteProtectedLaterIsEncryptedAndShowsNoTitle() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        #expect(!filesContaining(secret, below: setup.history).isEmpty)
+        let written = try firstHeader(setup).updatedAt
+        setup.panel.newConversation()
+        setup.clock.advance(5 * 86_400)
+
+        try await setup.session.lockNote("Secret.md")
+
+        // Nothing readable is left on the disk, neither the answer nor the title nor the name of the note.
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        #expect(filesContaining("Tell me about this note", below: setup.history).isEmpty)
+        #expect(filesContaining("Secret.md", below: setup.history).isEmpty)
+        #expect(files(setup).count == 1)
+        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
+        let items = await listed(setup)
+        #expect(items.map(\.content) == [.locked])
+        // The lock does not make it newer, so the time it is kept does not start again.
+        #expect(items.first?.date == written)
+    }
+
+    @Test func aLockedConversationOpensOnlyWhileUnlockedAndTheAgentStartsAnew() async throws {
+        let setup = try await setup([[.text("It says \(secret).")], [.text("More.")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        try await setup.session.lockNote("Secret.md")
+        let id = try #require(await listed(setup).first?.id)
+
+        #expect(setup.session.locks.state == .locked)
+        #expect(setup.panel.openConversation(id) == .needsUnlock)
+        #expect(setup.panel.entries.isEmpty)
+
+        try await setup.session.locks.unlock(password: "pw")
+        #expect(setup.panel.openConversation(id) == .opened)
+        #expect(setup.panel.entries.contains { $0.kind == .assistant(text: "It says \(secret).") })
+        #expect(setup.panel.entries.last?.kind == .notice(.freshAgentContext))
+        // Going on with it writes it encrypted again, and the agent gets nothing of what was said before.
+        setup.note.path = nil
+        #expect(await ask(setup, "And more"))
+        let request = try #require(setup.provider.requests.last)
+        #expect(request.messages.count == 1)
+        #expect(!request.messages.map(\.text).joined().contains(secret))
+        #expect(!request.messages.map(\.text).joined().contains("Tell me about this note"))
+        // Not even when the person switches to another agent.
+        setup.panel.selectBackend(.onDevice)
+        #expect(!setup.panel.handoff.contains { $0.text.contains(secret) })
+        #expect(filesContaining("And more", below: setup.history).isEmpty)
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        #expect(files(setup).count == 1)
+        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
+    }
+
+    /// A conversation that is open when its note is protected goes on without anything the agent held of it: no live
+    /// session, no history for the next message, nothing handed over when the person switches the agent.
+    @Test func sealingTheOpenConversationEndsWhatTheAgentHolds() async throws {
+        let setup = try await setup([[.text("It says \(secret).")], [.text("More.")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        #expect(setup.panel.built != nil)
+
+        try await setup.session.lockNote("Secret.md")
+
+        #expect(setup.panel.built == nil)
+        #expect(setup.panel.entries.last?.kind == .notice(.freshAgentContext))
+        setup.note.path = nil
+        #expect(await ask(setup, "And more"))
+        let request = try #require(setup.provider.requests.last)
+        #expect(request.messages.count == 1)
+        #expect(!request.messages.map(\.text).joined().contains(secret))
+        setup.panel.selectBackend(.onDevice)
+        #expect(!setup.panel.handoff.contains { $0.text.contains(secret) || $0.text.contains("Tell me about") })
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+    }
+
+    /// The same when the note was attached to the message and was protected before the agent answered anything.
+    @Test func aNoteProtectedBeforeTheFirstAnswerNeverReachesTheNextTurn() async throws {
+        let setup = try await setup([[.text("Fine.")], [.text("More.")]], lock: true)
+        defer { finish(setup) }
+        setup.note.path = "Secret.md"
+        setup.panel.draft = "Tell me about this note"
+        setup.panel.send()
+        try await setup.session.lockNote("Secret.md")
+        #expect(await eventually { !setup.panel.isRunning })
+        setup.note.path = nil
+        #expect(await ask(setup, "And more"))
+        let request = try #require(setup.provider.requests.last)
+        #expect(!request.messages.map(\.text).joined().contains("Tell me about this note"))
+        setup.panel.selectBackend(.onDevice)
+        #expect(!setup.panel.handoff.contains { $0.text.contains("Tell me about this note") })
+    }
+
+    @Test func aNoteProtectedAfterTheQuestionEndsTheConversationBeforeTheAgentAnswered() async throws {
+        let setup = try await setup([[.text("Fine.")]], lock: true)
+        defer { finish(setup) }
+        // The question is in the transcript, the agent has not said anything yet (no excluded folders are known).
+        setup.panel.noteTranscriptStart(.user(text: "Question", note: nil, selectionCharacters: nil))
+        #expect(setup.panel.transcriptExcluded == nil)
+        setup.protectedPaths.override = ["Public.md" + Vault.lockedSuffix]
+        #expect(setup.panel.endStaleTranscript())
+    }
+
+    @Test func lockingAllNotesClosesTheOpenLockedConversation() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        try await setup.session.lockNote("Secret.md")
+        try await setup.session.locks.unlock(password: "pw")
+        let id = try #require(await listed(setup).first?.id)
+        #expect(setup.panel.openConversation(id) == .opened)
+        #expect(!setup.panel.entries.isEmpty)
+
+        #expect(setup.session.lockNotes())
+        setup.panel.applySettings()
+        // It is gone from the memory of the panel and from the screen.
+        #expect(setup.panel.entries.isEmpty)
+        #expect(setup.panel.conversation == nil)
+    }
+
+    @Test func protectingAnUnrelatedNoteLeavesTheConversationAlone() async throws {
+        let setup = try await setup([[.text("Nothing special.")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Public.md", setup))
+        setup.panel.newConversation()
+        try await setup.session.lockNote("Secret.md")
+        #expect(files(setup).allSatisfy { $0.hasSuffix(".json") })
+        guard case .conversation? = await listed(setup).first?.content else {
+            Issue.record("expected a readable conversation")
+            return
+        }
+    }
+
+    @Test func protectingAFolderEncryptsTheConversationsThatHeldItsNotes() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Private/Deep/Two.md", setup))
+        setup.panel.newConversation()
+        _ = try await setup.session.lockFolder("Private")
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
+    }
+
+    @Test func removingTheProtectionDoesNotDecryptTheConversation() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        try await setup.session.lockNote("Secret.md")
+        try await setup.session.locks.unlock(password: "pw")
+        try await setup.session.unlockNotePermanently("Secret.md.n62lock")
+        #expect(await listed(setup).map(\.content) == [.locked])
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        // It can be deleted as any other.
+        setup.panel.deleteConversation(try #require(setup.panel.historyItems.first?.id))
+        #expect(files(setup).isEmpty)
+    }
+
+    @Test func aNoteThatWasMovedStillCountsForTheConversation() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        let rename = try #require(setup.session.renameModel(for: "Secret.md"))
+        rename.name = "Moved"
+        await rename.submit()
+        await rename.confirm()
+        #expect(FileManager.default.fileExists(atPath: setup.folder.url.appendingPathComponent("Moved.md").path))
+        // The evidence follows the note (the header is the only place it is kept).
+        #expect(try #require(try firstHeader(setup).evidence).paths == ["Moved.md"])
+
+        try await setup.session.lockNote("Moved.md")
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
+    }
+
+    @Test func aNoteThatCannotBeFoundAnymoreMakesTheConversationFailClosed() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        // Moved outside the app: the evidence names a note that is not there.
+        try FileManager.default.moveItem(
+            at: setup.folder.url.appendingPathComponent("Secret.md"),
+            to: setup.folder.url.appendingPathComponent("Elsewhere.md"))
+        try await setup.session.lockNote("Public.md")
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
+    }
+
+    // MARK: Protection that has no hook
+
+    @Test func aNoteProtectedBySomethingElseIsFoundByLookingAtTheHistory() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true, hooks: false)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        try await setup.session.lockNote("Secret.md")
+        // No hook ran: the conversation is still plain until the panel looks.
+        #expect(!filesContaining(secret, below: setup.history).isEmpty)
+        setup.panel.applySettings()
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
+    }
+
+    /// A note that was protected, unprotected, read by the agent and protected again (by a synchronization or the
+    /// command line) is protected anew.
+    @Test func aNoteProtectedAgainAfterTheAgentReadItIsFound() async throws {
+        let setup = try await setup([[.text("One.")], [.text("It says \(secret).")]], lock: true, hooks: false)
+        defer { finish(setup) }
+        try await setup.session.lockNote("Secret.md")
+        // The conversation begins while the note is protected.
+        setup.note.path = nil
+        #expect(await ask(setup, "Hello"))
+        try await setup.session.locks.unlock(password: "pw")
+        try await setup.session.unlockNotePermanently("Secret.md.n62lock")
+        setup.panel.applySettings()
+        #expect(await conversation(about: "Secret.md", setup, question: "What does it say?"))
+        setup.panel.newConversation()
+        #expect(!filesContaining(secret, below: setup.history).isEmpty)
+
+        try await setup.session.lockNote("Secret.md")
+        setup.panel.applySettings()
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
+    }
+
+    @Test func aConversationThatCannotBeEncryptedIsRemovedAndThePersonIsTold() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], hooks: false)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        // A file of a newer version, which this version cannot read, is never removed.
+        let future = setup.history.appendingPathComponent("\(UUID()).json")
+        try Data("{\"version\":99,\"text\":\"\(secret)\"}".utf8).write(to: future)
+        // The note is protected and there are no keys on this device: the conversation cannot be encrypted.
+        setup.protectedPaths.override = ["Secret.md.n62lock"]
+        setup.panel.applySettings()
+
+        #expect(files(setup).count == 1)
+        #expect(files(setup).first == future.lastPathComponent)
+        #expect(setup.panel.historyRemovals == 1)
+        setup.panel.acknowledgeHistoryRemovals()
+        #expect(setup.panel.historyRemovals == 0)
+    }
+
+    /// What an ACP agent read through a location relative to the vault counts: the conversation is encrypted when the note
+    /// is locked later.
+    @Test func aNoteReadThroughARelativeLocationIsEncryptedWhenItIsLockedLater() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(setup) }
+        #expect(await ask(setup, "Hello"))
+        var card = AgentToolCard(id: "t", title: "Read", kind: .read, status: .completed, detail: nil, paths: [])
+        card.locations = ["Secret.md"]
+        let step = setup.panel.refreshedStep(
+            of: card, known: nil, wasUnsafe: false, visibility: setup.panel.stepVisibility())
+        let touched = setup.panel.evidence(of: card, input: nil, step: step)
+        #expect(touched.named == ["Secret.md"])
+        setup.panel.recordEvidence(touched.named)
+        setup.panel.newConversation()
+        #expect(!filesContaining(secret, below: setup.history).isEmpty)
+
+        try await setup.session.lockNote("Secret.md")
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        #expect(files(setup).allSatisfy { $0.hasSuffix(".json.n62lock") })
+    }
+
+    // MARK: Shown for reading only
+
+    @Test func aConversationShownForReadingOnlyLeavesTheScreenWhenItsNoteIsProtected() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        // The excluded folders differ from the ones it was saved with: it is only shown.
+        setup.settings.addExcludedFolder("Elsewhere")
+        setup.panel.applySettings()
+        let id = try #require(await listed(setup).first?.id)
+        #expect(setup.panel.openConversation(id) == .opened)
+        #expect(setup.panel.viewingOnly)
+        #expect(setup.panel.entries.contains { $0.kind == .assistant(text: "It says \(secret).") })
+
+        try await setup.session.lockNote("Secret.md")
+        #expect(setup.panel.entries.isEmpty)
+        #expect(!setup.panel.viewingOnly)
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+    }
+
+    /// A quick action leaves a conversation that is only shown first: it neither adds to its transcript nor carries its
+    /// (decrypted) messages into the new, readable record.
+    @Test func aQuickActionLeavesAnEncryptedConversationShownForReadingOnly() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true, onDevice: "# Public\n\nfixed\n")
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        try await setup.session.lockNote("Secret.md")
+        try await setup.session.locks.unlock(password: "pw")
+        setup.settings.addExcludedFolder("Elsewhere")
+        setup.panel.applySettings()
+        let id = try #require(await listed(setup).first?.id)
+        #expect(setup.panel.openConversation(id) == .opened)
+        #expect(setup.panel.viewingOnly)
+
+        setup.note.path = "Public.md"
+        setup.panel.runQuickAction(.fixSpelling, on: .note)
+        #expect(!setup.panel.viewingOnly)
+        #expect(!setup.panel.entries.contains { $0.kind == .assistant(text: "It says \(secret).") })
+        #expect(await eventually { !setup.panel.isRunning })
+        setup.panel.saveHistoryNow()
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        #expect(filesContaining("Tell me about this note", below: setup.history).isEmpty)
+    }
+
+    /// Whatever adds to a transcript that is only shown leaves it first (one place: `append`).
+    @Test func nothingIsAddedToAConversationShownForReadingOnly() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Public.md", setup))
+        setup.panel.newConversation()
+        setup.settings.addExcludedFolder("Elsewhere")
+        setup.panel.applySettings()
+        let id = try #require(await listed(setup).first?.id)
+        #expect(setup.panel.openConversation(id) == .opened)
+        #expect(setup.panel.viewingOnly)
+        setup.panel.append(.notice(.noteNotSaved))
+        #expect(!setup.panel.viewingOnly)
+        #expect(setup.panel.entries.count == 1)
+    }
+
+    // MARK: Two windows
+
+    @Test func aWindowDoesNotWriteAConversationAnotherWindowEncrypted() async throws {
+        let first = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(first) }
+        #expect(await conversation(about: "Secret.md", first))
+        // The second window has the same conversation open (it was shown there before it was encrypted).
+        let second = try await setup(
+            [[.text("Later.")]], hooks: false, history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        let id = try #require(await listed(second).first?.id ?? (try firstHeader(first)).id)
+        first.panel.newConversation()
+        #expect(second.panel.openConversation(id) == .opened)
+
+        try await first.session.lockNote("Secret.md")
+        #expect(filesContaining(secret, below: first.history).isEmpty)
+
+        // The second window goes on, and its panel does not write the readable text back. It has not learned of the
+        // protection (its own session finds out by watching the folder, which is a matter of timing): pinned here, so the
+        // test always takes the order that is meant. The order in which it has learned is the next test.
+        second.protectedPaths.override = []
+        second.note.path = nil
+        #expect(await ask(second, "Still there?"))
+        second.panel.newConversation()
+        #expect(filesContaining(secret, below: first.history).isEmpty)
+        // The conversation stays encrypted, and what was said in it afterwards is in the encrypted file only.
+        #expect(files(first) == ["\(id).json.n62lock"])
+        #expect(filesContaining("Still there?", below: first.history).isEmpty)
+    }
+
+    /// The other order: the second window learns of the protection before its next message. Its conversation ends, and the
+    /// message starts a new one, which is readable (it holds no protected note). That is what the window should do, and
+    /// not a leak: the test of the order above may not expect the new message to be unreadable in this case.
+    @Test func aWindowThatKnowsOfTheProtectionStartsANewConversationAndKeepsTheOldOneEncrypted() async throws {
+        let first = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(first) }
+        #expect(await conversation(about: "Secret.md", first))
+        let second = try await setup(
+            [[.text("Later.")]], hooks: false, history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        let id = try #require(await listed(second).first?.id ?? (try firstHeader(first)).id)
+        first.panel.newConversation()
+        #expect(second.panel.openConversation(id) == .opened)
+        try await first.session.lockNote("Secret.md")
+        second.protectedPaths.override = ["Secret.md" + Vault.lockedSuffix]
+        second.note.path = nil
+        #expect(await ask(second, "Still there?"))
+        second.panel.newConversation()
+        second.panel.flushHistory()
+
+        #expect(filesContaining(secret, below: first.history).isEmpty)
+        #expect(files(first).contains("\(id).json.n62lock"))
+        #expect(!files(first).contains("\(id).json"))
+        // The readable file with the new message is another conversation, without the old text.
+        #expect(!filesContaining("Still there?", below: first.history).contains { $0.contains("\(id)") })
+        #expect(filesContaining("Tell me about this note", below: first.history).isEmpty)
+    }
+
+    /// Every window over the same folder shares one queue, whatever way the folder is spelled.
+    @Test func windowsOverTheSameFolderShareTheQueueOfTheHistory() async throws {
+        let setup = try await setup([[.text("x")]])
+        defer { finish(setup) }
+        let spelled = setup.history.appendingPathComponent("..").appendingPathComponent(setup.history.lastPathComponent)
+        let other = try await self.setup([[.text("y")]], history: spelled, folder: setup.folder)
+        defer {
+            other.panel.shutdown()
+            other.session.stop()
+        }
+        #expect(setup.panel.historyQueue === other.panel.historyQueue)
+        #expect(AgentHistoryStore.queue(for: setup.history) !== AgentHistoryStore.queue(for: setup.folder.url))
+    }
+
+    /// A save in one window right behind the sealing in another never brings the readable file back.
+    @Test func aSaveRightBehindTheSealingOfAnotherWindowLeavesNothingReadable() async throws {
+        for _ in 0..<5 {
+            let first = try await setup([[.text("It says \(secret).")]], lock: true)
+            defer { finish(first) }
+            #expect(await conversation(about: "Secret.md", first))
+            let second = try await setup(
+                [[.text("Later.")]], hooks: false, history: first.history, folder: first.folder)
+            defer {
+                second.panel.shutdown()
+                second.session.stop()
+            }
+            let id = try #require(try firstHeader(first).id)
+            first.panel.newConversation()
+            #expect(second.panel.openConversation(id) == .opened)
+            second.note.path = nil
+            second.panel.draft = "Another question"
+            second.panel.send()
+            try await first.session.lockNote("Secret.md")
+            second.panel.saveConversation()
+            second.panel.flushHistory()
+            #expect(await eventually { !second.panel.isRunning })
+            second.panel.saveHistoryNow()
+            #expect(filesContaining(secret, below: first.history).isEmpty)
+        }
+    }
+}

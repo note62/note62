@@ -56,6 +56,9 @@ public enum AgentEvent: Sendable, Equatable {
     case proposal(EditProposal)
     /// A note of the context was left out (locked, ignored, excluded, missing or unreadable).
     case contextSkipped(path: String)
+    /// The text of these notes (vault-relative paths) went into the conversation: attached as context, or returned by a
+    /// tool. The panel keeps the list with the saved conversation (docs/16: a note protected later closes it).
+    case contentEntered(paths: [String])
     /// The tokens used so far in this conversation.
     case usage(TokenUsage)
     /// The turn ended (always the last event of a successful turn).
@@ -275,6 +278,7 @@ public actor AgentSession {
             do {
                 let output = try await tool.run(call.input)
                 text = output.text
+                if !output.notePaths.isEmpty { emit(.contentEntered(paths: output.notePaths)) }
                 if let proposal = output.proposal { emit(.proposal(proposal)) }
             } catch let error as ToolError {
                 text = error.message
@@ -308,6 +312,7 @@ public actor AgentSession {
     ) throws -> String {
         var sections: [String] = []
         var seen = Set<String>()
+        var entered: [String] = []
         func attach(_ path: String, label: String) {
             guard seen.insert(path).inserted else { return }
             guard let access, let normalized = try? access.normalizedPath(path),
@@ -317,6 +322,7 @@ public actor AgentSession {
                 return
             }
             let content = NoteText.normalized(note)
+            entered.append(normalized)
             let cut = content.count > limits.maxAttachmentCharacters
             sections.append(
                 "<note path=\"\(escape(normalized))\" role=\"\(label)\">\n"
@@ -330,6 +336,7 @@ public actor AgentSession {
             // is not sent.
             let allowed = path.flatMap { access?.canUse($0) == true && access?.isPresent($0) == true } ?? false
             if let path, allowed {
+                entered.append(path)
                 sections.append(
                     "<selection path=\"\(escape(path))\">\n"
                         + String(selection.text.prefix(limits.maxAttachmentCharacters)) + "\n</selection>")
@@ -337,6 +344,7 @@ public actor AgentSession {
                 emit(.contextSkipped(path: selection.path))
             }
         }
+        if !entered.isEmpty { emit(.contentEntered(paths: entered)) }
         guard !sections.isEmpty else { return text }
         return "<context>\n" + sections.joined(separator: "\n") + "\n</context>\n\n" + text
     }

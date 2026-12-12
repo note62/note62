@@ -1,0 +1,175 @@
+import SharedUI
+import SwiftUI
+import ThemeKit
+
+/// The history button of the panel header (docs/09): a list of the saved conversations to open, delete or clear.
+/// The logic is in `AgentPanelModel`; this file only draws it.
+struct AgentHistoryButton: View {
+    let model: AgentPanelModel
+    @Environment(\.chrome) private var chrome
+    @State private var open = Self.opensAtStart
+
+    var body: some View {
+        Button {
+            Task { await model.refreshHistory() }
+            open.toggle()
+        } label: {
+            Image(systemName: "clock.arrow.circlepath").font(.system(size: 14, weight: .medium))
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(chrome.muted)
+        .help("Conversation History")
+        .accessibilityLabel(Text("Conversation History"))
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            AgentHistoryPopover(model: model) { open = false }.solidPopover()
+        }
+        .task { await model.refreshHistory() }
+    }
+
+    /// Debug builds: `-N62OpenHistoryPopover YES` opens the popover at once (for the screenshots).
+    private static var opensAtStart: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "N62OpenHistoryPopover")
+        #else
+        false
+        #endif
+    }
+}
+
+private struct AgentHistoryPopover: View {
+    let model: AgentPanelModel
+    let close: () -> Void
+    @Environment(\.chrome) private var chrome
+    @State private var confirmsClearing = false
+    @State private var problem: Problem?
+
+    private enum Problem {
+        case needsUnlock
+        case unavailable
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("History").chromeFont(12, .semibold).foregroundStyle(chrome.text)
+                Spacer()
+                Button("Delete All") { confirmsClearing = true }
+                    .buttonStyle(AppButtonStyle(.text, palette: chrome))
+                    .disabled(model.historyItems.isEmpty)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            chrome.hairline.frame(height: 1)
+            if model.historyItems.isEmpty {
+                Text("No saved conversations.").chromeFont(11.5).foregroundStyle(chrome.muted)
+                    .frame(maxWidth: .infinity).padding(.vertical, 22)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(model.historyItems) { item in row(item) }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .frame(maxHeight: 320)
+            }
+            if model.historyRemovals > 0 {
+                chrome.hairline.frame(height: 1)
+                HStack(alignment: .top, spacing: 8) {
+                    Text(removalsMessage)
+                        .chromeFont(11).foregroundStyle(chrome.dangerText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("OK") { model.acknowledgeHistoryRemovals() }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .accessibilityElement(children: .combine)
+            }
+            if let problem {
+                chrome.hairline.frame(height: 1)
+                Text(message(problem)).chromeFont(11).foregroundStyle(chrome.muted)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+            }
+        }
+        .frame(width: 320)
+        .confirmationDialog("Delete all saved conversations?", isPresented: $confirmsClearing) {
+            Button("Delete All", role: .destructive) { model.deleteAllConversations() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They cannot be restored.")
+        }
+    }
+
+    private func row(_ item: AgentHistoryItem) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                switch model.openConversation(item.id) {
+                case .opened: close()
+                case .needsUnlock: problem = .needsUnlock
+                case .unavailable: problem = .unavailable
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if case .locked = item.content {
+                        Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(chrome.faint)
+                            .frame(width: 14).accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title(item)).chromeFont(12).foregroundStyle(chrome.text).lineLimit(1)
+                        Text(caption(item)).chromeFont(10.5).foregroundStyle(chrome.faint).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 12)
+                .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(isDimmed(item) ? 0.55 : 1)
+            .accessibilityLabel(Text("\(title(item)), \(caption(item))"))
+            Button {
+                model.deleteConversation(item.id)
+            } label: {
+                Image(systemName: "trash").font(.system(size: 11)).foregroundStyle(chrome.faint)
+                    .frame(width: 26, height: 26).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Delete Conversation")
+            .accessibilityLabel(Text("Delete the conversation “\(title(item))”"))
+            .padding(.trailing, 8)
+        }
+    }
+
+    /// Said until the person has seen that conversations were removed (they could not be encrypted, docs/16).
+    private var removalsMessage: LocalizedStringKey {
+        let count = model.historyRemovals
+        return
+            "\(count) saved conversations held a note that is protected now and could not be encrypted, so they were removed."
+    }
+
+    private func isDimmed(_ item: AgentHistoryItem) -> Bool {
+        if case .locked = item.content { return !model.canOpenLockedConversations }
+        return false
+    }
+
+    private func title(_ item: AgentHistoryItem) -> String {
+        switch item.content {
+        case .conversation(let title, _): title
+        case .locked: String(localized: "Locked Conversation")
+        }
+    }
+
+    private func caption(_ item: AgentHistoryItem) -> String {
+        let date = item.date.formatted(date: .abbreviated, time: .shortened)
+        if case .conversation(_, let agent) = item.content { return "\(agent) · \(date)" }
+        return date
+    }
+
+    private func message(_ problem: Problem) -> String {
+        switch problem {
+        case .needsUnlock: String(localized: "Unlock the notes to open this conversation.")
+        case .unavailable: String(localized: "This conversation can no longer be opened.")
+        }
+    }
+}

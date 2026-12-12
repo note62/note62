@@ -205,8 +205,7 @@ public final class VaultSession {
     @ObservationIgnored var dayObservers: [any NSObjectProtocol] = []
     /// Wakes the session at the next moment a task due today with a time becomes overdue.
     @ObservationIgnored var overdueTimer: Task<Void, Never>?
-    /// Where the day-change notifications arrive (the system's center; a test gives each session its own, so a
-    /// notification posted by one test does not reach the sessions of the others that run in parallel).
+    /// Where the day-change notifications arrive (the system's center; a test gives each session its own).
     @ObservationIgnored let dayNotifications: NotificationCenter
     @ObservationIgnored var indexTask: Task<Void, Never>?
     @ObservationIgnored var indexFollowTask: Task<Void, Never>?
@@ -214,6 +213,7 @@ public final class VaultSession {
     @ObservationIgnored var indexEvents: AsyncStream<[VaultChange]>.Continuation?
     /// Subscribers to the watcher events (`changes()`).
     @ObservationIgnored var changeObservers: [UUID: AsyncStream<[VaultChange]>.Continuation] = [:]
+    @ObservationIgnored let observers = ProtectionObservers()
     let enrichmentJob = EnrichmentJob()
     /// The indexer of the open index (renames tell it about their moves).
     @ObservationIgnored var indexer: VaultIndexer?

@@ -30,6 +30,7 @@ struct AgentSettingsView: View {
                     .formStyle(.grouped)
                     .scrollDisabled(true)
                     .frame(minHeight: 260)
+                HistorySection(vaultID: vaultID)
                 PrivacySection(vaultID: vaultID)
             }
             .padding(16)
@@ -529,62 +530,6 @@ private struct PermissionSection: View {
         case .drafts: "The agent reads, and it can write drafts of changes that only you apply."
         case .write: "The agent proposes changes to your notes and you confirm each one."
         }
-    }
-}
-
-// MARK: - Privacy
-
-/// What the agent sees and where the data goes, and the folders it never sees.
-private struct PrivacySection: View {
-    let vaultID: UUID?
-    @Environment(AgentSettingsModel.self) private var settings
-    @Environment(\.chrome) private var chrome
-    @State private var folderField = ""
-
-    private var folders: [String] { settings.settings(for: vaultID).excludedFolders }
-
-    var body: some View {
-        SettingsCard(
-            title: "Privacy",
-            footer:
-                """
-                The agent sees the notes it reads with its tools, and the note and the selection you attach in the \
-                panel. With the direct API they go to the provider you chose; an agent program and its provider \
-                get what the agent reads. Locked notes and the folders below are never sent.
-                """
-        ) {
-            if folders.isEmpty {
-                Text("No folders are excluded.").chromeFont(12).foregroundStyle(chrome.muted)
-            }
-            ForEach(folders, id: \.self) { folder in
-                HStack {
-                    Label(folder, systemImage: "folder").chromeFont(12.5)
-                    Spacer()
-                    Button {
-                        settings.updateSettings(for: vaultID) { $0.excludedFolders.removeAll { $0 == folder } }
-                    } label: {
-                        Image(systemName: "minus.circle").foregroundStyle(chrome.faint)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Remove Folder")
-                    .accessibilityLabel(Text("Remove the folder “\(folder)”"))
-                }
-            }
-            HStack(spacing: 6) {
-                TextField("Folder", text: $folderField, prompt: Text("Personal"))
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(addFolder)
-                Button("Add Folder", action: addFolder)
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                    .disabled(folderField.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-    }
-
-    private func addFolder() {
-        guard let folder = AgentSettingsModel.normalizedFolder(folderField), !folders.contains(folder) else { return }
-        settings.updateSettings(for: vaultID) { $0.excludedFolders.append(folder) }
-        folderField = ""
     }
 }
 

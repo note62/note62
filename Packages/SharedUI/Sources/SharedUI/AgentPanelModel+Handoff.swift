@@ -25,6 +25,13 @@ extension AgentPanelModel {
     /// Switches to another agent: what runs ends and the sessions are dropped, but the conversation stays on screen
     /// with a divider, and the new agent gets it as context with its first message.
     func handOver() {
+        // A conversation that is only shown (the excluded folders changed since it was saved) is not handed on.
+        if viewingOnly {
+            resetConversation(notice: nil)
+            return
+        }
+        conversation?.acpSessionID = nil
+        conversation?.acpResume = nil
         let stores = [built?.proposals, acp.run?.proposals ?? acp.lastProposals].compactMap { $0 }
         let hasMessages = entries.contains {
             switch $0.kind {
@@ -46,15 +53,28 @@ extension AgentPanelModel {
             return
         }
         handoff = Self.handoffTurns(
-            of: entries, limit: Self.handoffLimit(backend: backend, provider: provider))
+            of: Array(entries[freshContextStart...]), limit: Self.handoffLimit(backend: backend, provider: provider))
         append(.notice(.switchedTo(currentAgentName)))
+        scheduleHistorySave()
         Task { await settleProposals(in: stores) }
     }
 
     /// Where the entries of the current agent begin: after the last divider of a switch.
     var currentAgentStart: Int {
-        let divider = entries.lastIndex { if case .notice(.switchedTo) = $0.kind { true } else { false } }
+        let divider = entries.lastIndex {
+            switch $0.kind {
+            case .notice(.switchedTo), .notice(.freshAgentContext): true
+            default: false
+            }
+        }
         return divider.map { $0 + 1 } ?? 0
+    }
+
+    /// What an agent that is switched to may get of the earlier conversation: nothing from before the point where an
+    /// encrypted conversation was opened (it may quote a note that is protected now, docs/16).
+    var freshContextStart: Int {
+        let notice = entries.lastIndex { if case .notice(.freshAgentContext) = $0.kind { true } else { false } }
+        return notice.map { $0 + 1 } ?? 0
     }
 
     /// Whether an entry holds what the agent read or wrote (and not just what the person typed or Note62 noted).
@@ -81,11 +101,15 @@ extension AgentPanelModel {
     /// hold text from a folder that is excluded now, and a switch of the agent would send it on (whether or not a
     /// session is alive, a crashed agent leaves its transcript). Returns whether it ended.
     func endStaleTranscript() -> Bool {
-        guard let excluded = transcriptExcluded else { return false }
-        let newlyProtected = !protectedPaths().isSubset(of: transcriptProtected ?? [])
-        guard excluded != effective.excludedFolders || newlyProtected else { return false }
-        resetConversation(
-            notice: entries.isEmpty ? nil : excluded != effective.excludedFolders ? .foldersChanged : .notesProtected)
+        // What is protected anew is not what was protected when the transcript began (a note that was unprotected in the
+        // meantime and protected again). This holds before the agent said anything too (the person's message may carry a
+        // note that was locked before the first answer).
+        let protected = protectedPaths()
+        transcriptProtected?.formIntersection(protected)
+        let newlyProtected = transcriptProtected.map { !protected.isSubset(of: $0) } ?? false
+        let foldersChanged = transcriptExcluded.map { $0 != effective.excludedFolders } ?? false
+        guard foldersChanged || newlyProtected else { return false }
+        resetConversation(notice: entries.isEmpty ? nil : foldersChanged ? .foldersChanged : .notesProtected)
         return true
     }
 
