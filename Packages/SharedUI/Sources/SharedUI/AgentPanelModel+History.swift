@@ -101,7 +101,7 @@ extension AgentPanelModel {
     /// Saves the conversation a little later (the answer streams in, and every piece would write the file). It is
     /// called when the conversation changes, so it also dates the change.
     func scheduleHistorySave() {
-        guard historyStore != nil, let state = conversation else { return }
+        guard historyStore != nil, !isShutDown, let state = conversation else { return }
         state.updatedAt = historyConfig?.now() ?? Date()
         state.isDirty = true
         guard historySaveTask == nil else { return }
@@ -121,7 +121,7 @@ extension AgentPanelModel {
         historySaveTask = nil
         guard let store = historyStore, let state = conversation, state.isDirty else { return }
         reconcileHistory()
-        if !state.isSealed, store.isLocked(state.id) { state.isSealed = true }
+        adoptSealingByAnotherWindow()
         guard let snapshot = makeSnapshot(state) else { return }
         if state.isSealed {
             // Nothing is written when the key cannot be read: the plain text must not be.
@@ -130,9 +130,31 @@ extension AgentPanelModel {
             historyQueue.async { try? store.writeLocked(snapshot.record, key: key) }
         } else {
             state.isDirty = false
-            historyQueue.async {
+            // A note that another window protects while this conversation holds newer evidence than the disk shows is
+            // found here, when the file is written (on the queue the other window seals on).
+            let directory = store.directory
+            let key = AgentHistoryStore.newlyProtected(for: directory).isEmpty ? nil : historyConfig?.publicKey()
+            let exists = Self.existence(in: vault)
+            historyQueue.async { [weak self] in
                 // Sealed by another window in the meantime: the plain text stays off the disk.
                 guard !store.isLocked(snapshot.record.id) else { return }
+                let protected = AgentHistoryStore.newlyProtected(for: directory)
+                let affected =
+                    !protected.isEmpty
+                    && snapshot.evidence.isAffected(protected: protected, started: snapshot.started, exists: exists)
+                if affected {
+                    if let key {
+                        try? store.writeLocked(snapshot.record, key: key)
+                    } else {
+                        // It cannot be encrypted: nothing readable is written, and the save is tried again.
+                        let id = snapshot.record.id
+                        Task { @MainActor in
+                            guard let self, self.conversation?.id == id else { return }
+                            self.scheduleHistorySave()
+                        }
+                    }
+                    return
+                }
                 try? store.writePlain(snapshot.record, evidence: snapshot.evidence, started: snapshot.started)
             }
         }

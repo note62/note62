@@ -57,41 +57,108 @@ extension AgentPanelModel {
         return (result.named, result.unknown || hasFolder)
     }
 
-    /// The note a path of the agent (absolute, relative to the vault, with `~` or `file://`) names, read as the steps
-    /// read it (symbolic links, the case of the letters). `unrecognized` is a path that cannot be placed: a relative one
-    /// that leaves the vault, or the vault itself. An absolute path that is clearly outside the vault holds no note of
-    /// it, so it is no evidence (nothing is sealed for it); a path the agent may not see reads nothing.
-    static func evidencePath(_ raw: String, visibility: AgentStepVisibility) -> (path: String?, unrecognized: Bool) {
+    /// The notes a path of the agent (absolute, relative to the vault, with `~` or `file://`) names, read as the steps
+    /// read it (symbolic links, the case of the letters); both the path as given and the one a symbolic link inside the
+    /// vault leads to. `unrecognized` is a path that cannot be placed: a relative one that leaves the vault, the vault
+    /// itself, `~name`, or an absolute one outside the vault that does not exist on this machine (an agent in a
+    /// container sees the vault under another path). An absolute path that exists and is another file than the vault's
+    /// holds no note of it, so it is no evidence (nothing is sealed for it); a path the agent may not see reads nothing.
+    static func evidencePath(_ raw: String, visibility: AgentStepVisibility) -> (paths: [String], unrecognized: Bool) {
         var target = AgentStepDescriber.target(path: raw, folder: false, visibility)
-        if target == .outsideVault, raw.hasPrefix("/") {
-            // The path may reach the vault through a symbolic link of its own (the steps do not follow that).
-            let real = URL(fileURLWithPath: raw).resolvingSymlinksInPath().path
-            if real != raw { target = AgentStepDescriber.target(path: real, folder: false, visibility) }
+        if target == .outsideVault {
+            switch outsidePath(raw, visibility: visibility) {
+            case .placed(let found): target = found
+            case .unplaceable: return ([], true)
+            case .elsewhere: return ([], false)
+            }
         }
+        let relative: String
         switch target {
-        case .note(let path): return (path + ".md", false)
-        case .file(let path): return (path, false)
-        case .folder(let path): return path.isEmpty ? (nil, true) : (path, false)
-        case .outsideVault:
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            let isAbsolute = trimmed.hasPrefix("/") || trimmed.hasPrefix("~") || trimmed.hasPrefix("file://")
-            return (nil, !isAbsolute)
-        default: return (nil, false)
+        case .note(let path): relative = path + ".md"
+        case .file(let path): relative = path
+        case .folder(let path):
+            if path.isEmpty { return ([], true) }
+            relative = path
+        default: return ([], false)
         }
+        var paths = [relative]
+        // A symbolic link inside the vault: the note is also the one it leads to (that is the one that gets locked).
+        let real = visibility.root.standardizedFileURL.appendingPathComponent(relative).resolvingSymlinksInPath()
+        let base = VaultPath.components(visibility.resolvedRoot.path)
+        let parts = VaultPath.components(real.path)
+        if parts.count > base.count, zip(parts, base).allSatisfy({ VaultPath.folded($0) == VaultPath.folded($1) }) {
+            let realRelative = parts.dropFirst(base.count).joined(separator: "/")
+            if VaultPath.folded(realRelative) != VaultPath.folded(relative) { paths.append(realRelative) }
+        }
+        return (paths, false)
+    }
+
+    private enum OutsidePath {
+        case placed(AgentStep.Target)
+        case unplaceable
+        case elsewhere
+    }
+
+    /// An absolute path the steps place outside the vault: through a symbolic link, or by the identity of a folder it
+    /// lies in (a firmlink, a bind), it may still be in the vault.
+    private static func outsidePath(_ raw: String, visibility: AgentStepVisibility) -> OutsidePath {
+        var path = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if path.hasPrefix("file://") { path = URL(string: path)?.path ?? String(path.dropFirst(7)) }
+        if path.hasPrefix("~"), path != "~", !path.hasPrefix("~/") { return .unplaceable }
+        if path == "~" || path.hasPrefix("~/") { path = NSHomeDirectory() + path.dropFirst() }
+        guard path.hasPrefix("/") else { return .unplaceable }
+        let url = URL(fileURLWithPath: path)
+        let real = url.resolvingSymlinksInPath().path
+        if real != path {
+            let target = AgentStepDescriber.target(path: real, folder: false, visibility)
+            if target != .outsideVault { return .placed(target) }
+        }
+        if let remainder = relativeByIdentity(url, root: visibility.root) {
+            let target = AgentStepDescriber.target(path: remainder, folder: false, visibility)
+            if target != .outsideVault { return .placed(target) }
+        }
+        return FileManager.default.fileExists(atPath: url.path) ? .elsewhere : .unplaceable
+    }
+
+    /// The path below the vault of `url` when a folder it lies in (or it itself) is the folder of the vault, found by
+    /// the identity of the files (not by the spelling of the path).
+    private static func relativeByIdentity(_ url: URL, root: URL) -> String? {
+        func identity(_ url: URL) -> (any NSObjectProtocol)? {
+            (try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier
+        }
+        guard let rootIdentity = identity(root) else { return nil }
+        var current = url
+        var tail: [String] = []
+        while current.path != "/", !current.path.isEmpty {
+            let isRoot =
+                FileManager.default.fileExists(atPath: current.path) && identity(current)?.isEqual(rootIdentity) == true
+            if isRoot { return tail.reversed().joined(separator: "/") }
+            tail.append(current.lastPathComponent)
+            current = current.deletingLastPathComponent()
+        }
+        return nil
     }
 
     /// What a call of an ACP agent put into the conversation: the notes it names, and whether it may have read others.
-    /// A call the agent may not make (a protected note) read nothing.
+    /// A step that touched something the agent may not see read nothing there, but it may have read other things that it
+    /// names badly (a search over several folders), so it counts as open ended.
     private func namedEvidence(of card: AgentToolCard, input: JSONValue?, step: AgentStep) -> (
         named: [String], unknown: Bool
     ) {
-        if step.isProtected { return ([], false) }
+        let result = namedEvidence(ofVisible: card, input: input)
+        // Names only, and a note that is recorded when its proposal is applied, read nothing of those that are protected.
+        let tool = AgentStepDescriber.note62Tool([card.name, card.title])
+        let namesOnly = tool == "list_notes" || tool == "list_tags" || tool == "create_note"
+        return (result.named, result.unknown || (step.isProtected && !namesOnly))
+    }
+
+    private func namedEvidence(ofVisible card: AgentToolCard, input: JSONValue?) -> (named: [String], unknown: Bool) {
         let visibility = stepVisibility()
         var named: [String] = []
         var unrecognized = false
         func add(_ raw: String) {
             let resolved = Self.evidencePath(raw, visibility: visibility)
-            if let path = resolved.path { named.append(path) }
+            named.append(contentsOf: resolved.paths)
             if resolved.unrecognized { unrecognized = true }
         }
         card.locations.forEach(add)

@@ -13,6 +13,7 @@ extension AgentPanelModel {
     func willProtect(_ paths: [String]) {
         guard !paths.isEmpty else { return }
         let added = Set(paths.map { ConversationEvidence.plain($0) + Vault.lockedSuffix })
+        if let directory = historyStore?.directory { AgentHistoryStore.noteProtected(added, for: directory) }
         sealAffected(protected: protectedPaths().union(added))
     }
 
@@ -29,7 +30,7 @@ extension AgentPanelModel {
     }
 
     /// A function that tells whether a note is a file now (it does not touch the model: it runs on the queue).
-    private static func existence(in vault: Vault) -> @Sendable (String) -> Bool {
+    static func existence(in vault: Vault) -> @Sendable (String) -> Bool {
         { path in
             guard let url = try? vault.url(for: path) else { return false }
             return FileManager.default.fileExists(atPath: url.path)
@@ -112,9 +113,8 @@ extension AgentPanelModel {
         if gone { resetConversation(notice: nil) }
     }
 
-    private func sealOpenConversation(
-        _ state: ConversationState, protected: Set<String>, store: AgentHistoryStore, config: AgentHistoryConfiguration
-    ) {
+    /// A conversation that is encrypted goes on without anything the agent holds of it.
+    func dropAgentContext(of state: ConversationState, protected: Set<String>) {
         state.isSealed = true
         // The agent must not go on with what it holds of the protected notes: the sessions end, nothing is resumed or
         // handed over, and the next message starts a fresh context (as when an encrypted conversation is opened).
@@ -125,6 +125,21 @@ extension AgentPanelModel {
         // What is being protected counts as known from here, so the sealed conversation is not ended once more for it.
         transcriptProtected = protected
         if !entries.isEmpty { append(.notice(.freshAgentContext)) }
+    }
+
+    /// Another window encrypted the open conversation: this window drops what its agent holds of it before it sends the
+    /// next message (a stale history or a session to load would carry the text of the protected note on).
+    func adoptSealingByAnotherWindow() {
+        guard let store = historyStore, let state = conversation, !state.isSealed, store.isLocked(state.id) else {
+            return
+        }
+        dropAgentContext(of: state, protected: protectedPaths())
+    }
+
+    private func sealOpenConversation(
+        _ state: ConversationState, protected: Set<String>, store: AgentHistoryStore, config: AgentHistoryConfiguration
+    ) {
+        dropAgentContext(of: state, protected: protected)
         let key = config.publicKey()
         let snapshot = makeSnapshot(state)
         let written = historyQueue.sync { () -> Bool in

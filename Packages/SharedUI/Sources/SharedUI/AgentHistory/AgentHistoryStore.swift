@@ -28,13 +28,30 @@ struct AgentHistoryStore: Sendable {
     /// The queue every use of the folder runs on, shared by all windows (models) of the same folder: a write of one
     /// window can then never run between the check and the sealing of another, so no readable copy is left behind.
     static func queue(for directory: URL) -> DispatchQueue {
-        let key = directory.resolvingSymlinksInPath().standardizedFileURL.path
+        let key = Self.key(of: directory)
         return queues.withLock {
             if let queue = queueByFolder[key] { return queue }
             let queue = DispatchQueue(label: "note62.agent-history")
             queueByFolder[key] = queue
             return queue
         }
+    }
+
+    private nonisolated(unsafe) static var protectedByFolder: [String: Set<String>] = [:]
+
+    private static func key(of directory: URL) -> String {
+        directory.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    /// Notes that were protected in this process while the folder was in use, whichever window did it. A window that has
+    /// not written its newest evidence to the disk yet checks it against these before it writes the conversation
+    /// readable: the sealing of the other window could only see the headers that were on the disk.
+    static func noteProtected(_ paths: Set<String>, for directory: URL) {
+        queues.withLock { protectedByFolder[key(of: directory), default: []].formUnion(paths) }
+    }
+
+    static func newlyProtected(for directory: URL) -> Set<String> {
+        queues.withLock { protectedByFolder[key(of: directory)] ?? [] }
     }
 
     static let plainSuffix = ".json"

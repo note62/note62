@@ -268,8 +268,11 @@ extension AgentPanelHistoryTests {
     /// What an ACP agent read through a location relative to the vault counts: the conversation is encrypted when the note
     /// is locked later.
     @Test func aNoteReadThroughARelativeLocationIsEncryptedWhenItIsLockedLater() async throws {
-        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        let setup = try await setup([[.text("Nothing yet.")]], lock: true)
         defer { finish(setup) }
+        // What the session finds protected while it scans the vault arrives at its own pace and would end the conversation
+        // before the evidence is recorded: pinned, the sealing still gets the note being locked from the hook.
+        setup.protectedPaths.override = []
         #expect(await ask(setup, "Hello"))
         var card = AgentToolCard(id: "t", title: "Read", kind: .read, status: .completed, detail: nil, paths: [])
         card.locations = ["Secret.md"]
@@ -277,8 +280,12 @@ extension AgentPanelHistoryTests {
             of: card, known: nil, wasUnsafe: false, visibility: setup.panel.stepVisibility())
         let touched = setup.panel.evidence(of: card, input: nil, step: step)
         #expect(touched.named == ["Secret.md"])
+        // The text and the evidence come together, as they do when the agent reads the note.
         setup.panel.recordEvidence(touched.named)
+        setup.panel.append(.assistant(text: "It says \(secret)."))
         setup.panel.newConversation()
+        // Written (the lock comes later than the write): the file holds the text and names the note.
+        setup.panel.flushHistory()
         #expect(!filesContaining(secret, below: setup.history).isEmpty)
 
         try await setup.session.lockNote("Secret.md")
@@ -361,6 +368,13 @@ extension AgentPanelHistoryTests {
             second.panel.shutdown()
             second.session.stop()
         }
+        // It has not learned of the protection (its own session finds out by watching the folder, which is a matter of
+        // timing): pinned before anything is locked, so the test always takes the order that is meant. The order in which
+        // it has learned is the next test.
+        second.protectedPaths.override = []
+        // Its notes are unlocked before anything happens, so the encrypted conversation can go on there (a locked window
+        // closes it, which is the next test).
+        try await second.session.locks.unlock(password: "pw")
         let id = try #require(await listed(second).first?.id ?? (try firstHeader(first)).id)
         first.panel.newConversation()
         #expect(second.panel.openConversation(id) == .opened)
@@ -368,22 +382,27 @@ extension AgentPanelHistoryTests {
         try await first.session.lockNote("Secret.md")
         #expect(filesContaining(secret, below: first.history).isEmpty)
 
-        // The second window goes on, and its panel does not write the readable text back. It has not learned of the
-        // protection (its own session finds out by watching the folder, which is a matter of timing): pinned here, so the
-        // test always takes the order that is meant. The order in which it has learned is the next test.
-        second.protectedPaths.override = []
+        // The second window goes on, and its panel does not write the readable text back.
         second.note.path = nil
         #expect(await ask(second, "Still there?"))
+        // The window dropped what its agent held of the conversation when it saw the other window had encrypted it.
+        #expect(second.panel.entries.contains { $0.kind == .notice(.freshAgentContext) })
         second.panel.newConversation()
-        #expect(filesContaining(secret, below: first.history).isEmpty)
-        // The conversation stays encrypted, and what was said in it afterwards is in the encrypted file only.
+        second.panel.flushHistory()
+        // The conversation stays encrypted, and what was said in it afterwards is in the encrypted file (not lost).
         #expect(files(first) == ["\(id).json.n62lock"])
         #expect(filesContaining("Still there?", below: first.history).isEmpty)
+        let opened = try second.session.locks.currentSession?.decrypt(try store(first).readLocked(id))
+        #expect(String(bytes: try #require(opened), encoding: .utf8)?.contains("Still there?") == true)
+        // The agent of the second window got nothing of what was said before the sealing.
+        let sent = try #require(second.provider.requests.last).messages.map(\.text).joined()
+        #expect(!sent.contains(secret))
+        #expect(!sent.contains("Tell me about this note"))
     }
 
-    /// The other order: the second window learns of the protection before its next message. Its conversation ends, and the
-    /// message starts a new one, which is readable (it holds no protected note). That is what the window should do, and
-    /// not a leak: the test of the order above may not expect the new message to be unreadable in this case.
+    /// The other order: the second window learns of the protection before its next message. Its window is locked, so the
+    /// encrypted conversation cannot go on there (`closeLockedConversationIfLocked`): it is closed, and the message starts
+    /// a new conversation, which is readable and holds no protected note. An unlocked window goes on encrypted.
     @Test func aWindowThatKnowsOfTheProtectionStartsANewConversationAndKeepsTheOldOneEncrypted() async throws {
         let first = try await setup([[.text("It says \(secret).")]], lock: true)
         defer { finish(first) }
@@ -407,9 +426,44 @@ extension AgentPanelHistoryTests {
         #expect(filesContaining(secret, below: first.history).isEmpty)
         #expect(files(first).contains("\(id).json.n62lock"))
         #expect(!files(first).contains("\(id).json"))
-        // The readable file with the new message is another conversation, without the old text.
-        #expect(!filesContaining("Still there?", below: first.history).contains { $0.contains("\(id)") })
         #expect(filesContaining("Tell me about this note", below: first.history).isEmpty)
+        // The readable file with the new message is another conversation, with no evidence of any note.
+        let readable = try #require(
+            filesContaining("Still there?", below: first.history).first { $0.hasSuffix(".json") })
+        let name = URL(fileURLWithPath: readable).lastPathComponent
+        #expect(name.hasSuffix(".json") && !name.contains("\(id)"))
+        let other = try #require(UUID(uuidString: String(name.dropLast(5))))
+        let header = try #require(store(first).plainHeader(other))
+        #expect(header.evidence?.paths.isEmpty == true)
+        let sent = try #require(second.provider.requests.last).messages.map(\.text).joined()
+        #expect(!sent.contains(secret))
+        #expect(!sent.contains("Tell me about this note"))
+    }
+
+    /// The evidence a window holds that is not on the disk yet is as good as any: another window protecting the note
+    /// finds only the headers on the disk, so the window itself checks before it writes the conversation readable.
+    @Test func aWindowWithNewerEvidenceThanTheDiskWritesEncryptedWhenAnotherWindowProtectedTheNote() async throws {
+        let first = try await setup([[.text("Nothing yet.")]], lock: true)
+        defer { finish(first) }
+        let second = try await setup(
+            [[.text("Hello.")]], hooks: false, history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        second.protectedPaths.override = []
+        second.note.path = nil
+        #expect(await ask(second, "Hello"))
+        // What the agent reads next is in the conversation of the second window, but not on the disk yet.
+        second.panel.recordEvidence(["Secret.md"])
+        second.panel.append(.assistant(text: "It says \(secret)."))
+
+        try await first.session.lockNote("Secret.md")
+        second.panel.saveHistoryNow()
+
+        #expect(filesContaining(secret, below: first.history).isEmpty)
+        #expect(files(first).allSatisfy { $0.hasSuffix(".json.n62lock") })
+        #expect(files(first).count == 1)
     }
 
     /// Every window over the same folder shares one queue, whatever way the folder is spelled.

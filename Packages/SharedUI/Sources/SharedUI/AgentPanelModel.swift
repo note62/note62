@@ -337,6 +337,7 @@ public final class AgentPanelModel {
     public func applySettings() {
         shownIDs.retentionDays = effective.historyRetentionDays
         reconcileHistory()
+        adoptSealingByAnotherWindow()
         closeLockedConversationIfLocked()
         if !providerChosenHere, provider != effective.provider, backend == .api || backend == .onDevice {
             // The default changed in the settings and nobody chose here: the panel follows it.

@@ -267,9 +267,9 @@ import VaultKit
     }
 
     private func evidence(
-        _ panel: AgentPanelModel, locations: [String], input: JSONValue? = nil
+        _ panel: AgentPanelModel, locations: [String], input: JSONValue? = nil, kind: AgentToolCard.Kind = .read
     ) -> (named: [String], unknown: Bool) {
-        var card = AgentToolCard(id: "t", title: "Read", kind: .read, status: .completed, detail: nil, paths: [])
+        var card = AgentToolCard(id: "t", title: "Read", kind: kind, status: .completed, detail: nil, paths: [])
         card.locations = locations
         let step = panel.refreshedStep(of: card, known: nil, wasUnsafe: false, visibility: panel.stepVisibility())
         return panel.evidence(of: card, input: input, step: step)
@@ -356,5 +356,55 @@ import VaultKit
         #expect(await eventually { status() == .completed })
         panel.saveHistoryNow()
         #expect(!filesContaining("\"completed\"", below: setup.history).isEmpty)
+    }
+
+    /// A step that touched something the agent may not see does not lose what else it read: that stays evidence, and the
+    /// step is open ended.
+    @Test func aStepThatTouchedAnExcludedFolderKeepsItsEvidenceAndIsOpenEnded() async throws {
+        let setup = try await setup()
+        setup.settings.addExcludedFolder("Excluded")
+        let panel = panel(setup, ScriptedACPAgent([]))
+        defer { finish(setup, panel) }
+        let read = evidence(panel, locations: ["Garden.md", "Excluded/x.md"])
+        #expect(read.named == ["Garden.md"])
+        #expect(read.unknown)
+        // A search over an excluded folder and a visible one: always open ended.
+        let search = evidence(panel, locations: ["Excluded"], kind: .execute)
+        #expect(search.unknown)
+        let plain = evidence(panel, locations: ["Garden.md"])
+        #expect(plain.named == ["Garden.md"])
+        #expect(!plain.unknown)
+    }
+
+    /// An absolute path outside the vault is only "clearly elsewhere" when it exists here and is another file.
+    @Test func anAbsolutePathThatCannotBePlacedMakesTheEvidenceOpenEnded() async throws {
+        let setup = try await setup()
+        let panel = panel(setup, ScriptedACPAgent([]))
+        defer { finish(setup, panel) }
+        // The vault as an agent in a container sees it: a path that does not exist on this machine.
+        #expect(evidence(panel, locations: ["/workspace/Garden.md"]).unknown)
+        #expect(evidence(panel, locations: ["~nobody/Garden.md"]).unknown)
+        let hosts = evidence(panel, locations: ["/etc/hosts"])
+        #expect(hosts.named.isEmpty)
+        #expect(!hosts.unknown)
+        // The same file under the firmlink of the data volume.
+        let real = setup.folder.url.resolvingSymlinksInPath().path
+        let firmlinked = "/System/Volumes/Data" + real + "/Garden.md"
+        if FileManager.default.fileExists(atPath: firmlinked) {
+            #expect(evidence(panel, locations: [firmlinked]).named == ["Garden.md"])
+        }
+    }
+
+    /// A note read through a symbolic link of the vault is evidence under both names: the one that gets locked is the real.
+    @Test func aNoteReadThroughASymbolicLinkIsEvidenceUnderItsRealPathToo() async throws {
+        let setup = try await setup()
+        try setup.folder.write("Real/Note.md", "# Note\n")
+        try FileManager.default.createSymbolicLink(
+            at: setup.folder.url.appendingPathComponent("Alias"),
+            withDestinationURL: setup.folder.url.appendingPathComponent("Real"))
+        let panel = panel(setup, ScriptedACPAgent([]))
+        defer { finish(setup, panel) }
+        let result = evidence(panel, locations: ["Alias/Note.md"])
+        #expect(Set(result.named) == ["Alias/Note.md", "Real/Note.md"])
     }
 }
