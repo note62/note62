@@ -43,7 +43,7 @@ public struct NoteAccess: Sendable {
     let vault: Vault
     let excluded: [String]
 
-    init(configuration: NoteToolsConfiguration) {
+    public init(configuration: NoteToolsConfiguration) {
         vault = configuration.vault
         excluded = configuration.excludedFolders.map { Self.key(VaultPath.components($0).joined(separator: "/")) }
             .filter { !$0.isEmpty }
@@ -80,7 +80,7 @@ public struct NoteAccess: Sendable {
     /// A note whose indexed content (title, snippet, task text, link) may be returned. The index can be behind
     /// the disk, so this looks at the disk: the note must still exist as a plain file, must not have been locked
     /// since (`X.md` replaced by `X.md.n62lock`) and must not carry a locked payload.
-    func canReveal(_ path: String) -> Bool {
+    public func canReveal(_ path: String) -> Bool {
         guard canList(path), !Self.isLocked(path), let url = try? vault.url(for: path) else { return false }
         guard let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType,
             type == .typeRegular

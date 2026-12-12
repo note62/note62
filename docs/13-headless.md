@@ -41,7 +41,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 
 ## MCP server
 
-- Transport **Streamable HTTP** (`/mcp`) pro vzdálené klienty, volitelně stdio (`note62d mcp`) pro lokální agenty na stejném stroji. Jádro protokolu, stdio transport a čtecí nástroje jsou v balíčku `MCPKit` ([01](01-architektura.md)); k vyzkoušení je `Tools/note62-mcp` (`note62-mcp --vault <cesta>`). HTTP transport přijde s `note62d`.
+- Transport **Streamable HTTP** (`/mcp`) pro vzdálené klienty, volitelně stdio (`note62d mcp`) pro lokální agenty na stejném stroji. Jádro protokolu, stdio transport a čtecí nástroje jsou v balíčku `MCPKit` ([01](01-architektura.md)); k vyzkoušení je `Tools/note62-mcp` (`note62-mcp --vault <cesta>`). HTTP transport je v `note62d` (viz Stav implementace).
 - Autentizace: bearer token (tokeny v konfiguraci, každý s názvem a oprávněním `read` / `write`).
 - Rozhodnuto: **jen lokální MCP server** (v aplikaci a v `note62d`), běží u uživatele. Žádný cloudový ani vzdálený prostředník (např. konektor, který by připojoval vault přes cizí službu); vzdálený klient se připojuje přímo na `note62d` uživatele.
 - Stejné nástroje jako MCP server v aplikaci (08) + navíc:
@@ -88,6 +88,46 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 - **Zdraví a provoz:** `/healthz`, metriky Prometheus (`/metrics`: počet poznámek, úkolů, doba indexace, chyby sync), logy na stdout.
 - **Zálohy:** historie verzí na serveru je zároveň záloha vaultu. Volitelně noční snapshot (tar.zst) do S3.
 - **Bezpečnost:** server vystavený do internetu jen za reverse proxy s TLS (např. Caddy, nginx). Rate limiting na tokeny, žádné výchozí heslo, tokeny generované při prvním spuštění.
+
+## Stav implementace
+
+Hotovo v první části (issue F6-1), kód v `Tools/note62d` ([01](01-architektura.md)):
+
+- spustitelný `note62d` + knihovna `Note62dKit`; Hummingbird 2, Swift 6, běží na macOS i Linuxu,
+- konfigurace `note62d.toml` + proměnné prostředí (níže),
+- `POST /mcp` – MCP přes Streamable HTTP s bearer tokenem a čtecími nástroji z `MCPKit`,
+- `GET /ical/<token>/tasks.ics` a `tasks-vtodo.ics` – iCal přes `ICalExport`,
+- `GET /healthz`,
+- index nad vaultem (`VaultIndexer`) a sledování změn přes `VaultWatcher` (inotify na Linuxu, FSEvents na macOS, záloha polling); `VaultKit` už inotify i polling má, v tomto kroku se jen použily,
+- `Dockerfile` (multi-arch; CI ho zatím nebuilduje).
+
+Nehotovo (vlastní issue): zápisové nástroje MCP a auditní log (F6-4), WebDAV sync server (F6-5), vlastní SQLite, Docker image v CI a návod na nasazení (F6-6). Zatím se také nedělá: `/metrics`, rate limiting tokenů, generování tokenů při prvním spuštění, stdio `note62d mcp` (na lokální agenty je `note62-mcp`), kanály iCal s `webcal://` a Basic autentizací, ochrana před přetečením limitu `fs.inotify.max_user_watches` kromě přechodu `VaultWatcher` na polling.
+
+### Konfigurace
+
+Soubor `--config <cesta>` (jinak `$NOTE62D_CONFIG`, jinak `./note62d.toml`, pokud existuje). Příklad je v `Tools/note62d/note62d.example.toml`. Proměnné prostředí mají přednost před souborem:
+
+| Soubor | Proměnná | Výchozí | Význam |
+| --- | --- | --- | --- |
+| `[vault] path` | `NOTE62D_VAULT` | – (povinné) | složka vaultu (musí mít `.note62/vault.json`, jinak `allow_init`) |
+| `[vault] index_dir` | `NOTE62D_INDEX_DIR` | adresář dat aplikace | kde leží `index.sqlite` (v kontejneru `/data/index`) |
+| `[vault] exclude` | `NOTE62D_EXCLUDE` | – | složky skryté před MCP i iCal (čárkou oddělené v proměnné) |
+| `[vault] allow_init` | `NOTE62D_ALLOW_INIT` | `false` | otevřít složku bez `.note62/vault.json` a založit ji |
+| `[server] host` | `NOTE62D_HOST` | `127.0.0.1` | adresa, na které se poslouchá (v kontejneru `0.0.0.0`) |
+| `[server] port` | `NOTE62D_PORT` | `8062` | port |
+| `[server] timezone` | `NOTE62D_TIMEZONE` | `UTC` | pásmo pro iCal a „dnes“ v pohledech úkolů |
+| `[server] allowed_origins` | `NOTE62D_ALLOWED_ORIGINS` | – | povolené hlavičky `Origin` mimo vlastní host |
+| `[[tokens]] name, token, permission` | `NOTE62D_TOKENS` | – | tokeny MCP, `permission` je `read` nebo `write`; v proměnné `jméno:read\|write:tajemství,…` |
+| `[[ical.feeds]] name, token, folder, tag, event_minutes, alarm_minutes, completed_days` | `NOTE62D_ICAL_FEEDS` | – | kanály iCal; v proměnné `jméno:tajemství,…` (všechny úkoly) |
+
+Tokeny a tajemství kanálů musí mít aspoň 20 znaků, nesmí být zástupný text z příkladu a nesmí se opakovat; token kanálu nikdy neotevře MCP (a naopak), protože leží v URL a ta se zapisuje do logů proxy. Server samotný URL do logu nepíše. Chyba v souboru (neznámý klíč, špatný typ) zastaví start s řádkem chyby, nikdy se tiše neignoruje.
+
+### HTTP rozhraní
+
+- **`POST /mcp`**: jedna zpráva JSON-RPC v těle, odpověď `application/json` (nebo `202` pro notifikaci). Bez tokenu `401`, špatná hlavička `Origin` `403`, před dokončením první indexace `503` s `Retry-After`. Klient staré revize po `initialize` dostane hlavičku `Mcp-Session-Id` (relace se drží v paměti, nejvýše 256, po hodině nečinnosti zanikají, patří tokenu, který je otevřel; `DELETE /mcp` ji ukončí). Moderní revize relaci nepotřebuje. `GET /mcp` je `405` (server neposílá vlastní stream).
+- **Oprávnění:** token `read` vidí jen nástroje označené jako čtecí a volání zápisového nástroje dostane `403` s chybou JSON-RPC (`-32001`); token `write` vidí všechny. Zápisové nástroje zatím neexistují, kontrola je hotová a otestovaná na zkušebním nástroji.
+- **`GET /ical/<token>/tasks.ics`** (`VEVENT`) a **`tasks-vtodo.ics`** (`VTODO`): kalendář kanálu. Neznámý token je `404`. `DTSTAMP` je pozdější z času poslední změny indexu a začátku dne v časovém pásmu serveru, takže se výstup nemění, dokud se nemění data; `ETag` je otisk obsahu, podporuje `If-None-Match` (`304`) a `Last-Modified`.
+- **`GET /healthz`**: `200 {"status":"ok"}` po první indexaci, `503` jako `starting` nebo `error`; bez přihlášení, ale beze jména vaultu a bez čísel.
 
 ## Fáze
 

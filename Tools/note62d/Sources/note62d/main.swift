@@ -1,0 +1,74 @@
+import Foundation
+import Note62dKit
+
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+// note62d: the headless server of Note62 (docs/13). Reads `note62d.toml` and the environment, serves the MCP
+// endpoint and the iCal feeds of a vault over HTTP until it gets SIGINT or SIGTERM.
+
+let usage = """
+    Usage: note62d [--config <file>]
+
+      --config <file>   the configuration file (default: $NOTE62D_CONFIG, else ./note62d.toml when it exists)
+      --version         print the version
+      --help            this text
+
+    Settings come from the file and from NOTE62D_* environment variables (the environment wins):
+    NOTE62D_VAULT, NOTE62D_INDEX_DIR, NOTE62D_EXCLUDE, NOTE62D_ALLOW_INIT, NOTE62D_HOST, NOTE62D_PORT,
+    NOTE62D_TIMEZONE, NOTE62D_ALLOWED_ORIGINS, NOTE62D_TOKENS (name:read|write:secret, comma separated),
+    NOTE62D_ICAL_FEEDS (name:secret, comma separated). See docs/13-headless.md.
+    """
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(2)
+}
+
+let environment = ProcessInfo.processInfo.environment
+var configPath = environment["NOTE62D_CONFIG"]
+var arguments = CommandLine.arguments.dropFirst()
+while let argument = arguments.popFirst() {
+    switch argument {
+    case "--config":
+        guard let value = arguments.popFirst() else { fail("--config needs a value") }
+        configPath = value
+    case "--version":
+        print("note62d \(NoteServer.version)")
+        exit(0)
+    case "--help", "-h":
+        print(usage)
+        exit(0)
+    default:
+        fail("Unknown argument: \(argument)\n\n\(usage)")
+    }
+}
+
+// Writing to a closed connection must be an error, not a signal that kills the server.
+signal(SIGPIPE, SIG_IGN)
+
+do {
+    var text: String?
+    if let configPath {
+        guard let contents = try? String(contentsOfFile: configPath, encoding: .utf8) else {
+            fail("Cannot read the configuration file \(configPath)")
+        }
+        text = contents
+    } else if FileManager.default.fileExists(atPath: "note62d.toml") {
+        text = try String(contentsOfFile: "note62d.toml", encoding: .utf8)
+    }
+    let configuration = try ServerConfiguration.parse(fileText: text, environment: environment)
+    if configuration.tokens.isEmpty && configuration.feeds.isEmpty {
+        FileHandle.standardError.write(
+            Data("note62d: no tokens and no calendar feeds are configured, every request will be refused\n".utf8))
+    }
+    let server = try NoteServer(configuration: configuration)
+    try await server.run()
+} catch let error as ConfigurationError {
+    fail("Configuration error: \(error)")
+} catch {
+    fail("Cannot start: \(error)")
+}
