@@ -1,7 +1,7 @@
 {
   "categories": {
     "autolinks": {
-      "description": "Extended autolinks of GFM for e-mail addresses (`xmpp:` with a path, a name with `+`): the preview uses linkify-it, whose rules for these addresses differ from the GFM spec (docs/02); MarkdownKit follows the spec.",
+      "description": "Extended autolinks of GFM for e-mail addresses (`xmpp:` with a path, a name with `+`): the preview uses linkify-it, whose rules for these addresses differ from the GFM spec (docs/02): it links no `xmpp:` address (nor an address after `:` or `/`) and reads a name with `+` differently. The editor follows the preview, so these examples of the spec are listed.",
       "kind": "intentional"
     },
     "bareURL": {
@@ -25,7 +25,7 @@
       "kind": "intentional"
     },
     "multilineInline": {
-      "description": "An inline element that goes over a line break (code span, emphasis, link destination, the text of a setext heading) is not recognised: the tokenizer works by lines so that typing scans one line only (docs/03).",
+      "description": "An inline element that goes over a line break (code span, emphasis, link destination) is not recognised: the tokenizer works by lines so that typing scans one line only (docs/03). A setext heading of several lines is a heading in both, its text is read as one line.",
       "kind": "intentional"
     },
     "other": {

@@ -73,7 +73,7 @@ private func specExamples() -> [(String, String)] {
 
 @Test func specExamplesHaveTheSameTasksInEditorAndList() {
     let examples = specExamples()
-    #expect(examples.count == 696)
+    #expect(examples.count == 704)
     for (name, text) in examples {
         expectSameTasks(text, name)
         // A task in front of, after and inside what the example opens (a list, a quote, a block that is still open).
