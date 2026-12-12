@@ -256,6 +256,8 @@ def plan(args):
     web = everything or any(f.startswith(("Web/", "Packages/PreviewKit/")) for f in files)
     swift_files = any(f.endswith(".swift") and f.startswith(("Apps/", "Packages/", "Tools/")) for f in files)
     lint = everything or swift_files
+    # The Docker image of note62d is built when the tool or something it depends on changes (issue #76).
+    image = "Tools/note62d" in affected
     sync = everything or "Packages/SyncKit" in affected or any(f.startswith("Prototypes/WebDAV/") for f in files)
 
     out = {
@@ -269,6 +271,7 @@ def plan(args):
         "run_linux": flag(bool(linux_packages)),
         "linux_packages": " ".join(linux_packages),
         "run_sync_integration": flag(sync),
+        "build_note62d_image": flag(image),
     }
     for k, v in out.items():
         print(f"{k}={v}")

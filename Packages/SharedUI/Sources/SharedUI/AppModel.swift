@@ -23,6 +23,7 @@ public final class AppModel {
     @ObservationIgnored private let welcomeNote: @MainActor () -> WelcomeNote
     @ObservationIgnored private let watcherBackend: VaultWatchBackend
     @ObservationIgnored private let indexLocation: IndexLocation
+    @ObservationIgnored private var enrichment: IndexEnrichment
     @ObservationIgnored private let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private let workspaceStore: (any WorkspaceStore)?
     @ObservationIgnored private let lockServices: LockServices
@@ -37,6 +38,7 @@ public final class AppModel {
         welcomeNote: @escaping @MainActor () -> WelcomeNote,
         watcherBackend: VaultWatchBackend = .automatic,
         indexLocation: IndexLocation = .none,
+        enrichment: IndexEnrichment = .none,
         recentsStore: (any NoteRecentsStore)? = nil,
         workspaceStore: (any WorkspaceStore)? = nil,
         lockServices: LockServices = LockServices(),
@@ -48,6 +50,7 @@ public final class AppModel {
         self.welcomeNote = welcomeNote
         self.watcherBackend = watcherBackend
         self.indexLocation = indexLocation
+        self.enrichment = enrichment
         self.recentsStore = recentsStore
         self.workspaceStore = workspaceStore
         self.lockServices = lockServices
@@ -60,6 +63,12 @@ public final class AppModel {
     public var session: VaultSession? {
         if case .vault(let session) = phase { return session }
         return nil
+    }
+
+    /// Switches the semantic search and the reading of attachments on or off, also in the vault that is open.
+    public func setEnrichment(_ new: IndexEnrichment) {
+        enrichment = new
+        session?.setEnrichment(new)
     }
 
     // MARK: - Opening
@@ -142,6 +151,7 @@ public final class AppModel {
                 vault: vault, scope: scope, watcherBackend: watcherBackend, indexLocation: indexLocation,
                 recentsStore: recentsStore, workspaceStore: workspaceStore,
                 lockServices: lockServices, sync: syncServices)
+            session.setEnrichment(enrichment)
             phase = .vault(session)
             await session.start()
             if let note, session.root.item(at: note.fileName) != nil { session.select(note.fileName) }

@@ -216,6 +216,7 @@ public final class VaultSession {
     @ObservationIgnored var indexEvents: AsyncStream<[VaultChange]>.Continuation?
     /// Subscribers to the watcher events (`changes()`).
     @ObservationIgnored var changeObservers: [UUID: AsyncStream<[VaultChange]>.Continuation] = [:]
+    let enrichmentJob = EnrichmentJob()
     /// The indexer of the open index (renames tell it about their moves).
     @ObservationIgnored var indexer: VaultIndexer?
     /// What the links of the editors are resolved with, built from the tree and the index on demand.
@@ -341,6 +342,7 @@ public final class VaultSession {
         indexTask = nil
         indexFollowTask?.cancel()
         indexFollowTask = nil
+        stopEnrichment()
         indexEvents?.finish()
         indexEvents = nil
         finishChangeObservers()
