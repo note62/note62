@@ -11,18 +11,37 @@ index_dir = "/data/index"     # NOTE62D_INDEX_DIR; only the search index lives h
 exclude = ["Private"]         # NOTE62D_EXCLUDE; folders hidden from agents and from the calendars
 # allow_init = false          # NOTE62D_ALLOW_INIT; true opens a folder that is not a vault yet
 
+# Several vaults in one instance: use [[vaults]] instead of [vault] (docs/13, "Více vaultů"). Addresses are then
+# /v/<name>/dav, /v/<name>/mcp and /v/<name>/ical/<token>/..., and every token and feed names its vault:
+#   [[vaults]]
+#   name = "main"
+#   path = "/data/main"
+#   [[vaults]]
+#   name = "sandbox"
+#   path = "/data/sandbox"
+#   (in [[tokens]]: vaults = ["main"]; in [[ical.feeds]]: vault = "main")
+
 [server]
 host = "127.0.0.1"            # NOTE62D_HOST; use 0.0.0.0 in a container, and put TLS in front (reverse proxy)
 port = 8062                   # NOTE62D_PORT
 timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "today" in task views
 # allowed_origins = ["https://notes.example.org"]   # NOTE62D_ALLOWED_ORIGINS; see docs/13
+# Behind a reverse proxy that serves note62d under a path and sets X-Forwarded-Prefix:
+# trust_forwarded_headers = true   # NOTE62D_TRUST_FORWARDED
+# public_path = "/notes"           # NOTE62D_PUBLIC_PATH; when the proxy sends no X-Forwarded-Prefix
+
+# WebDAV sync server for the Note62 app: <base>/dav/, same tokens (Basic with the token as the password, or Bearer).
+[dav]
+# enabled = true                   # NOTE62D_DAV
+# max_request_bytes = 104857600    # NOTE62D_DAV_MAX_REQUEST_BYTES; the largest file in one PUT, keep it under the proxy's limit
 
 # Tokens of the MCP endpoint (POST /mcp, header "Authorization: Bearer <token>").
 # NOTE62D_TOKENS="claude:read:<secret>,codex:write:<secret>"
 [[tokens]]
 name = "claude"
 token = "change-me-read-token-from-openssl"
-permission = "read"           # read: read-only tools; write: all tools
+permission = "read"           # read: read-only tools, WebDAV read; write: all tools, WebDAV write
+# vaults = ["main"]           # the vaults the token opens (required with several vaults)
 
 # Calendar feeds: GET /ical/<token>/tasks.ics (events) and /ical/<token>/tasks-vtodo.ics (to-dos).
 # The token is in the URL, so it must differ from the MCP tokens. NOTE62D_ICAL_FEEDS="name:<secret>,…"

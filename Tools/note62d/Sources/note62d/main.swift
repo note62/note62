@@ -8,7 +8,7 @@ import Glibc
 #endif
 
 // note62d: the headless server of Note62 (docs/13). Reads `note62d.toml` and the environment, serves the MCP
-// endpoint and the iCal feeds of a vault over HTTP until it gets SIGINT or SIGTERM.
+// endpoint, the iCal feeds and the WebDAV sync server of the vaults over HTTP until it gets SIGINT or SIGTERM.
 
 let usage = """
     Usage: note62d [--config <file>]
@@ -20,7 +20,8 @@ let usage = """
     Settings come from the file and from NOTE62D_* environment variables (the environment wins):
     NOTE62D_VAULT, NOTE62D_INDEX_DIR, NOTE62D_EXCLUDE, NOTE62D_ALLOW_INIT, NOTE62D_HOST, NOTE62D_PORT,
     NOTE62D_TIMEZONE, NOTE62D_ALLOWED_ORIGINS, NOTE62D_TOKENS (name:read|write:secret, comma separated),
-    NOTE62D_ICAL_FEEDS (name:secret, comma separated). See docs/13-headless.md.
+    NOTE62D_ICAL_FEEDS (name:secret, comma separated), NOTE62D_DAV, NOTE62D_DAV_MAX_REQUEST_BYTES,
+    NOTE62D_TRUST_FORWARDED, NOTE62D_PUBLIC_PATH. Several vaults need the file ([[vaults]]). See docs/13-headless.md.
     """
 
 func fail(_ message: String) -> Never {

@@ -20,12 +20,24 @@ enum ConstantTime {
 struct TokenAuthenticator: Sendable {
     let tokens: [AccessToken]
 
-    /// The token of an `Authorization: Bearer <secret>` header.
-    func authenticate(authorization header: String?) -> AccessToken? {
+    /// The token of an `Authorization: Bearer <secret>` header (and, with `allowBasic`, of `Basic`, where the
+    /// password is the secret and the user name is ignored: WebDAV clients ask people for both).
+    func authenticate(authorization header: String?, allowBasic: Bool = false) -> AccessToken? {
         guard let header else { return nil }
         let parts = header.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
-        guard parts.count == 2, parts[0].lowercased() == "bearer" else { return nil }
-        let secret = parts[1].trimmingCharacters(in: .whitespaces)
+        guard parts.count == 2 else { return nil }
+        let scheme = parts[0].lowercased()
+        let secret: String
+        if scheme == "bearer" {
+            secret = parts[1].trimmingCharacters(in: .whitespaces)
+        } else if allowBasic, scheme == "basic" {
+            guard let data = Data(base64Encoded: parts[1].trimmingCharacters(in: .whitespaces)),
+                let text = String(data: data, encoding: .utf8), let colon = text.firstIndex(of: ":")
+            else { return nil }
+            secret = String(text[text.index(after: colon)...])
+        } else {
+            return nil
+        }
         var found: AccessToken?
         for token in tokens where ConstantTime.equal(token.secret, secret) { found = token }
         return found

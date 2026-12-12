@@ -101,7 +101,9 @@ Hotovo v první části (issue F6-1), kód v `Tools/note62d` ([01](01-architektu
 - index nad vaultem (`VaultIndexer`) a sledování změn přes `VaultWatcher` (inotify na Linuxu, FSEvents na macOS, záloha polling); `VaultKit` už inotify i polling má, v tomto kroku se jen použily,
 - `Dockerfile` (multi-arch; CI ho zatím nebuilduje).
 
-Nehotovo (vlastní issue): zápisové nástroje MCP a auditní log (F6-4), WebDAV sync server (F6-5), vlastní SQLite, Docker image v CI a návod na nasazení (F6-6). Zatím se také nedělá: `/metrics`, rate limiting tokenů, generování tokenů při prvním spuštění, stdio `note62d mcp` (na lokální agenty je `note62-mcp`), kanály iCal s `webcal://` a Basic autentizací, ochrana před přetečením limitu `fs.inotify.max_user_watches` kromě přechodu `VaultWatcher` na polling.
+Hotovo v F6-5 (WebDAV) a #192 (více vaultů): WebDAV sync server s kanálem změn, více vaultů v jedné instanci, běh za reverzní proxy (viz níže).
+
+Nehotovo (vlastní issue): zápisové nástroje MCP a auditní log (F6-4), WebSocket s oznámením změn (`notify`), vlastní SQLite, Docker image v CI a návod na nasazení (F6-6). Zatím se také nedělá: `/metrics`, rate limiting tokenů, generování tokenů při prvním spuštění, stdio `note62d mcp` (na lokální agenty je `note62-mcp`), kanály iCal s `webcal://` a Basic autentizací, ochrana před přetečením limitu `fs.inotify.max_user_watches` kromě přechodu `VaultWatcher` na polling.
 
 ### Konfigurace
 
@@ -111,14 +113,19 @@ Soubor `--config <cesta>` (jinak `$NOTE62D_CONFIG`, jinak `./note62d.toml`, poku
 | --- | --- | --- | --- |
 | `[vault] path` | `NOTE62D_VAULT` | – (povinné) | složka vaultu (musí mít `.note62/vault.json`, jinak `allow_init`) |
 | `[vault] index_dir` | `NOTE62D_INDEX_DIR` | adresář dat aplikace | kde leží `index.sqlite` (v kontejneru `/data/index`) |
-| `[vault] exclude` | `NOTE62D_EXCLUDE` | – | složky skryté před MCP i iCal (čárkou oddělené v proměnné) |
+| `[vault] exclude` | `NOTE62D_EXCLUDE` | – | složky skryté před MCP, iCal i WebDAV (čárkou oddělené v proměnné) |
 | `[vault] allow_init` | `NOTE62D_ALLOW_INIT` | `false` | otevřít složku bez `.note62/vault.json` a založit ji |
 | `[server] host` | `NOTE62D_HOST` | `127.0.0.1` | adresa, na které se poslouchá (v kontejneru `0.0.0.0`) |
 | `[server] port` | `NOTE62D_PORT` | `8062` | port |
 | `[server] timezone` | `NOTE62D_TIMEZONE` | `UTC` | pásmo pro iCal a „dnes“ v pohledech úkolů |
 | `[server] allowed_origins` | `NOTE62D_ALLOWED_ORIGINS` | – | povolené hlavičky `Origin` mimo vlastní host |
-| `[[tokens]] name, token, permission` | `NOTE62D_TOKENS` | – | tokeny MCP, `permission` je `read` nebo `write`; v proměnné `jméno:read\|write:tajemství,…` |
-| `[[ical.feeds]] name, token, folder, tag, event_minutes, alarm_minutes, completed_days` | `NOTE62D_ICAL_FEEDS` | – | kanály iCal; v proměnné `jméno:tajemství,…` (všechny úkoly) |
+| `[[vaults]] name, path, index_dir, exclude` | – | – | další vaulty, viz „Více vaultů“ |
+| `[server] trust_forwarded_headers` | `NOTE62D_TRUST_FORWARDED` | `false` | věřit `X-Forwarded-Prefix` (jen za proxy, která ji nastavuje) |
+| `[server] public_path` | `NOTE62D_PUBLIC_PATH` | – | cesta, pod kterou je server vidět, když ji proxy neodebírá a neposílá `X-Forwarded-Prefix` |
+| `[dav] enabled` | `NOTE62D_DAV` | `true` | zapnout WebDAV |
+| `[dav] max_request_bytes` | `NOTE62D_DAV_MAX_REQUEST_BYTES` | 104857600 | největší soubor v jednom `PUT`; větší dostane `413` s textem |
+| `[[tokens]] name, token, permission, vaults` | `NOTE62D_TOKENS` | – | tokeny (MCP i WebDAV), `permission` je `read` nebo `write`, `vaults` vaulty, které token otevírá; v proměnné `jméno[@vault+vault]:read\|write:tajemství,…` |
+| `[[ical.feeds]] name, token, vault, folder, tag, event_minutes, alarm_minutes, completed_days` | `NOTE62D_ICAL_FEEDS` | – | kanály iCal; v proměnné `jméno:tajemství,…` (všechny úkoly) |
 
 Tokeny a tajemství kanálů musí mít aspoň 20 znaků, nesmí být zástupný text z příkladu a nesmí se opakovat; token kanálu nikdy neotevře MCP (a naopak), protože leží v URL a ta se zapisuje do logů proxy. Server samotný URL do logu nepíše. Chyba v souboru (neznámý klíč, špatný typ) zastaví start s řádkem chyby, nikdy se tiše neignoruje.
 
@@ -127,7 +134,64 @@ Tokeny a tajemství kanálů musí mít aspoň 20 znaků, nesmí být zástupný
 - **`POST /mcp`**: jedna zpráva JSON-RPC v těle, odpověď `application/json` (nebo `202` pro notifikaci). Bez tokenu `401`, špatná hlavička `Origin` `403`, před dokončením první indexace `503` s `Retry-After`. Klient staré revize po `initialize` dostane hlavičku `Mcp-Session-Id` (relace se drží v paměti, nejvýše 256, po hodině nečinnosti zanikají, patří tokenu, který je otevřel; `DELETE /mcp` ji ukončí). Moderní revize relaci nepotřebuje. `GET /mcp` je `405` (server neposílá vlastní stream).
 - **Oprávnění:** token `read` vidí jen nástroje označené jako čtecí a volání zápisového nástroje dostane `403` s chybou JSON-RPC (`-32001`); token `write` vidí všechny. Zápisové nástroje zatím neexistují, kontrola je hotová a otestovaná na zkušebním nástroji.
 - **`GET /ical/<token>/tasks.ics`** (`VEVENT`) a **`tasks-vtodo.ics`** (`VTODO`): kalendář kanálu. Neznámý token je `404`. `DTSTAMP` je pozdější z času poslední změny indexu a začátku dne v časovém pásmu serveru, takže se výstup nemění, dokud se nemění data; `ETag` je otisk obsahu, podporuje `If-None-Match` (`304`) a `Last-Modified`.
-- **`GET /healthz`**: `200 {"status":"ok"}` po první indexaci, `503` jako `starting` nebo `error`; bez přihlášení, ale beze jména vaultu a bez čísel.
+- **`GET /healthz`**: `200 {"status":"ok"}`, když jsou všechny vaulty zaindexované, jinak `503` jako `starting` nebo `error` (chyba jednoho vaultu neshodí ostatní, jen se tu ukáže). Bez přihlášení bez jmen vaultů a bez čísel; s platným tokenem je navíc `vaults` se stavem těch vaultů, které token otevírá.
+
+### Více vaultů
+
+Jedna instance může sloužit víc vaultů. Každý má jméno (`a-z`, `0-9`, `-`, `_`, nejvýš 64 znaků; názvy `v`, `healthz`, `mcp`, `ical`, `dav` jsou rezervované) a vlastní index, vyloučené složky, sledování změn, relace MCP, mezipaměť kalendářů a kanál změn. Nic z toho se mezi vaulty nesdílí.
+
+```toml
+[[vaults]]
+name = "main"
+path = "/data/main"
+index_dir = "/data/index/main"
+exclude = ["Private"]
+
+[[vaults]]
+name = "sandbox"
+path = "/data/sandbox"
+index_dir = "/data/index/sandbox"
+
+[[tokens]]
+name = "laptop"
+token = "<openssl rand -hex 24>"
+permission = "write"
+vaults = ["main", "sandbox"]
+
+[[tokens]]
+name = "test-agent"
+token = "<openssl rand -hex 24>"
+permission = "read"
+vaults = ["sandbox"]
+
+[[ical.feeds]]
+name = "main-tasks"
+token = "<openssl rand -hex 24>"
+vault = "main"
+```
+
+- **Adresy:** `/v/<jméno>/dav/`, `/v/<jméno>/mcp`, `/v/<jméno>/ical/<token>/tasks.ics`. Vault ze sekce `[vault]` (stará konfigurace s jedním vaultem, jméno `default`) je dostupný i bez předpony (`/dav/`, `/mcp`, `/ical/…`); v nové konfiguraci jen s `[[vaults]]` adresy bez předpony nejsou.
+- **Izolace:** token otevírá jen vaulty z `vaults`; při víc vaultech je seznam povinný, stejně jako `vault` u kanálu iCal. Tajemství jednoho vaultu je v jiném prostě špatné tajemství (`401`). Kanál iCal je vázaný na svůj vault. `MOVE` nikdy nepřekročí vault.
+- **Neznámý vault:** bez platného tokenu je odpověď `401` stejná pro vault, který existuje, i pro ten, který ne. Až platný token (pro nějaký vault) dostane u neexistujícího vaultu `404`. Adresa iCal je vždy `404`.
+- Chyba při otevření vaultu zastaví start (špatná konfigurace); chyba indexace jednoho vaultu za běhu ho označí `error` a ostatní běží dál.
+
+### WebDAV sync server
+
+`/dav/` (resp. `/v/<jméno>/dav/`) je sync server pro aplikaci Note62 (`WebDAVAdapter` v `SyncKit`) a čitelný i pro běžné WebDAV klienty. Metody: `OPTIONS`, `PROPFIND` (`Depth` 0 a 1; `infinity` je `403`), `GET`, `HEAD`, `PUT`, `DELETE`, `MKCOL`, `MOVE`. Zámky (`LOCK`) server neumí: aplikace nezamyká, píše podmíněně.
+
+- **Autentizace:** stejné tokeny jako MCP. `Authorization: Basic` (jméno se ignoruje, heslo je token) nebo `Bearer`. Bez přihlášení `401` s `WWW-Authenticate: Basic`; tajemství se porovnávají v konstantním čase a nejsou v logu. Token `read` smí jen číst, zápis má `403`.
+- **Verze a ochrana proti přepsání:** každý soubor má silný `ETag` (velikost, čas změny, inode; přepis stejně velkého souboru ho změní). `PUT` s `If-None-Match: *` na existující soubor a s `If-Match` na jinou verzi jsou `412` a nic nemění; `DELETE` totéž s `If-Match`; `MOVE` s `Overwrite: F` na existující cíl je `412`. Zápis jde přes dočasný soubor a `rename`, takže se nikdy nezapíše půlka souboru. Chybějící složka je `409`, `MKCOL` na existující `405`.
+- **Cesty:** žádné `.`/`..`, žádný symbolický odkaz na cestě (ani k souboru), nic se nečte ani nezapisuje mimo vault (`403`). Vyloučené složky a `.note62/` neexistují (`404` při čtení, `403` při zápisu, ve výpisu chybí), i ve variantě s jinou velikostí písmen či normalizací.
+- **Rozšíření Note62:** `OPTIONS` vrací `X-Note62-Server: note62d/<verze>` a `X-Note62-Features: changes`. `GET <dav>/.note62d/changes?since=<kurzor>` vrátí `{"cursor":…,"paths":[…],"reset":false}` s cestami, které se od kurzoru změnily přes WebDAV; `reset: true` (kurzor chybí, je z jiného běhu serveru nebo starší než ohraničený log) znamená „vypiš všechno“. Změny z jiných cest (Syncthing, ruční zásah) v kanálu nejsou. WebSocket `notify` zatím není; bez něj klient pravidelně volá `changes`.
+- **Velikost:** `max_request_bytes` omezuje jeden `PUT`; větší soubor dostane `413` a text s limitem, aplikace to hlásí jako příliš velký soubor. Nastav ho nejvýš na limit proxy před serverem.
+
+### Za reverzní proxy
+
+Server nepředpokládá konkrétní proxy. Poslouchá na `host:port` z konfigurace, TLS řeší proxy. Adresy v odpovědích `PROPFIND` (`href`) jsou absolutní cesty včetně předpony, pod kterou je server vidět: buď z `X-Forwarded-Prefix` (jen s `trust_forwarded_headers = true`), nebo z `public_path`. Předponu proxy může odebírat, nebo nechat v cestě, obojí funguje. Hlavička `Destination` u `MOVE` se čte jen jako cesta (host a schéma se ignorují, proxy je smí změnit), musí ležet ve stejném vaultu. Proxy má pro `PROPFIND`, `MKCOL`, `MOVE` a `OPTIONS` pustit všechny metody dál a nesmí přepisovat `If-Match`/`If-None-Match`, `Depth`, `Destination` a `Overwrite`. Chce-li přístupová brána před serverem vlastní hlavičky, `WebDAVAdapter` v `SyncKit` je umí posílat s každým požadavkem (`extraHeaders`; hodnoty patří do Klíčenky, ne do `.note62/`); nastavení v aplikaci zatím není.
+
+### Spuštění jako služba (Linux)
+
+`Tools/note62d/note62d.service` je obecná systemd jednotka (jeden proces obslouží všechny vaulty). Postup: binár do `/usr/local/bin/note62d`, uživatel `note62d`, konfigurace `/etc/note62d/note62d.toml` s právy `600` (tokeny), vault a indexy v lokálních složkách tohoto uživatele, `systemctl enable --now note62d`. TLS a přístup z internetu řeší reverzní proxy před serverem.
 
 ## Fáze
 

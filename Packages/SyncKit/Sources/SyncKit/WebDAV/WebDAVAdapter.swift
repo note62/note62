@@ -26,12 +26,16 @@ public actor WebDAVAdapter: SyncAdapter {
     ///   - baseURL: the vault folder on the server (for example `https://host/remote.php/dav/files/me/Vault/`).
     ///   - profile: the result of ``probe(baseURL:credentials:transport:sleep:)``, saved with the account.
     ///   - excludedFolderNames: folders that are not listed (never synchronized anyway).
+    ///   - extraHeaders: HTTP headers sent with every request, for an access gateway in front of the server. The
+    ///     values are secrets: keep them in the Keychain, not in the vault.
     public init(
         baseURL: URL, credentials: any WebDAVCredentialProvider, profile: WebDAVServerProfile,
         transport: any WebDAVTransport = URLSessionTransport(), excludedFolderNames: Set<String> = [".git", ".trash"],
+        extraHeaders: [String: String] = [:],
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
     ) {
-        session = WebDAVSession(baseURL: baseURL, credentials: credentials, transport: transport)
+        session = WebDAVSession(
+            baseURL: baseURL, credentials: credentials, transport: transport, extraHeaders: extraHeaders)
         var components = URLComponents(url: session.baseURL, resolvingAgainstBaseURL: false)
         components?.user = nil
         components?.password = nil
