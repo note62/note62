@@ -50,6 +50,8 @@ public actor ACPClient {
         var cancelling = false
         var proposals: Set<UUID> = []
         var permissions: [UUID: PermissionWait] = [:]
+        /// `session/load` is running: the agent replays the conversation as updates, which the panel already has.
+        var replaying = false
     }
 
     /// Updates, proposals, outside changes and the end of the connection. Has one consumer.
@@ -170,6 +172,39 @@ public actor ACPClient {
         }
         sessions[id] = SessionState()
         return id
+    }
+
+    /// `session/load`: the agent takes up a session it kept (`ACPAgentCapabilities.loadSession`) and answers when it is
+    /// loaded. Before that it replays the whole conversation as `session/update` notifications; the client drops them,
+    /// because the panel shows the conversation from its own record. Throws `ACPError.unsupported` when the agent
+    /// cannot load sessions, and the error of the agent when it does not know this one (the caller starts a new session).
+    public func loadSession(_ id: ACPSessionID, mcpServers: [ACPMCPServer] = []) async throws {
+        guard let initializeResult else { throw ACPError.notInitialized }
+        guard initializeResult.capabilities.loadSession else { throw ACPError.unsupported("session/load") }
+        guard sessions[id] == nil else { throw ACPError.malformed("The session is already open.") }
+        for server in mcpServers {
+            switch server {
+            case .stdio: break
+            case .http where initializeResult.capabilities.mcpHTTP: break
+            case .sse where initializeResult.capabilities.mcpSSE: break
+            case .http: throw ACPError.unsupported("MCP over HTTP")
+            case .sse: throw ACPError.unsupported("MCP over SSE")
+            }
+        }
+        var state = SessionState()
+        state.replaying = true
+        sessions[id] = state
+        do {
+            // The notifications of the replay are handled before this response (the connection dispatches the
+            // messages in the order they came), so the flag is still set for all of them.
+            _ = try await connection.request(
+                "session/load",
+                ["sessionId": .string(id), "cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))])
+        } catch {
+            sessions[id] = nil
+            throw error
+        }
+        sessions[id]?.replaying = false
     }
 
     /// `session/prompt`: sends the message and waits for the end of the turn. The updates arrive in `events` meanwhile.
@@ -298,6 +333,7 @@ public actor ACPClient {
                 eventSink.yield(.diagnostic("A session/update without a session or an update."))
                 return
             }
+            if sessions[sessionID]?.replaying == true { return }
             eventSink.yield(.update(sessionID: sessionID, ACPSessionUpdate(update)))
         default:
             // `$/…` notifications and extensions are optional for the receiver.
@@ -362,7 +398,7 @@ public actor ACPClient {
     private static let unavailable = "This path is not available to the agent."
 
     private func readTextFile(_ params: JSONValue?) throws -> JSONValue {
-        _ = try knownSession(params)
+        let sessionID = try knownSession(params)
         let relative = try relativePath(params?["path"]?.stringValue)
         let startLine = params?["line"].flatMap { $0 == .null ? nil : $0.intValue }
         let limit = params?["limit"].flatMap { $0 == .null ? nil : $0.intValue }
@@ -375,6 +411,7 @@ public actor ACPClient {
         } catch let error as ToolError {
             throw ACPError.rpc(code: ACPErrorCode.resourceNotFound, message: error.message)
         }
+        eventSink.yield(.noteRead(sessionID: sessionID, path: relative))
         guard startLine != nil || limit != nil else { return ["content": .string(text)] }
 
         // Swift reads "\r\n" as one character, so a plain split on "\n" would not see the lines of a CRLF note.
