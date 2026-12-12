@@ -210,6 +210,7 @@ jobs:
         run: |
           swift --version
           scripts/test-packages.sh $LINUX_PACKAGES
+          scripts/test-release-lib.sh
 
       - name: Save cache
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'

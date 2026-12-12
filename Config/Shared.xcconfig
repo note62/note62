@@ -1,4 +1,8 @@
 // Shared build settings for all targets (referenced from project.yml).
 // Developer-specific values go into Config/Local.xcconfig (not committed, see docs/11-distribuce.md).
+// Sparkle EdDSA public key of the direct version (not secret; the private key stays in the login Keychain).
+// Empty = the direct version has no update check. Set the real value in Config/Local.xcconfig (docs/11).
+SPARKLE_PUBLIC_ED_KEY =
+
 // The include is optional: without the file (e.g. in CI) the project builds unsigned.
 #include? "Local.xcconfig"
