@@ -42,4 +42,32 @@ extension AgentPanelACPTests {
         #expect(cut.last?.text.count == 50)
         #expect(cut.map(\.text).joined().count <= 54)
     }
+
+    @Test func aChangeOfTheExcludedFoldersEndsAConversationThatWasHandedOver() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        setup.panel.append(.user(text: "Hello", note: nil, selectionCharacters: nil))
+        setup.panel.append(.assistant(text: "Answer"))
+        setup.panel.selectBackend(.api)
+        #expect(!setup.panel.entries.isEmpty)
+
+        setup.settings.addExcludedFolder("Secret")
+        setup.panel.applySettings()
+        #expect(setup.panel.handoff.isEmpty)
+        #expect(setup.panel.entries.count == 1)
+        #expect(setup.panel.entries.last?.kind == .notice(.foldersChanged))
+    }
+
+    @Test func aPendingQuestionOfTheOldAgentIsCancelledWhenTheAgentIsSwitched() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        let card = AgentPermissionCard(
+            id: UUID(), title: "Run", kind: .execute, options: [], state: .pending)
+        setup.panel.append(.permission(card))
+        setup.panel.selectBackend(.api)
+        let cancelled = setup.panel.entries.contains {
+            if case .permission(let card) = $0.kind { card.state == .cancelled } else { false }
+        }
+        #expect(cancelled)
+    }
 }

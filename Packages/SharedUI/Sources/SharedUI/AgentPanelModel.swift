@@ -59,6 +59,9 @@ public final class AgentPanelModel {
     /// What was said before the person switched to another agent: the new agent gets it as context with its first
     /// message and it is cleared then.
     @ObservationIgnored var handoff: [HandoffTurn] = []
+    /// The excluded folders when the conversation was handed over: it holds text from before, so a change of the
+    /// folders ends it (the same protection a running session has).
+    @ObservationIgnored var handoffExcluded: [String] = []
     @ObservationIgnored var runTask: Task<Void, Never>?
     /// Changes with every new conversation; a turn of an older one does not touch the entries any more.
     @ObservationIgnored var generation = 0
@@ -307,6 +310,7 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
+        if endStaleHandoff() { return }
         guard let built else { return }
         if built.excludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)

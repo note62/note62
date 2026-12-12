@@ -275,7 +275,11 @@ struct AgentPicker: View {
     private var agents: [AgentBackend] {
         model.acpChoices.filter { choice in
             guard case .acp(let id) = choice, let executable = model.acpExecutable(id) else { return false }
-            let path = searchPath ?? ProcessInfo.processInfo.environment["PATH"] ?? ""
+            // The launcher's policy: the login shell's PATH, or the PATH of the app with the usual directories.
+            let path =
+                searchPath
+                ?? ([ProcessInfo.processInfo.environment["PATH"]].compactMap { $0 }
+                + LoginShellPath.fallbackDirectories).joined(separator: ":")
             return LoginShellPath.resolve(executable, searchPath: path) != nil
         }
     }

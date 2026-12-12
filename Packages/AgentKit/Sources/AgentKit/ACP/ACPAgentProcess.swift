@@ -67,7 +67,7 @@ public enum LoginShellPath {
 
     /// Directories where Homebrew and the common installers put binaries; the fallback when the shell cannot be
     /// asked.
-    static let fallbackDirectories = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+    public static let fallbackDirectories = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
 }
 
 /// The environment of an agent process: that of the application without what looks like a secret. The agent gets
