@@ -11,6 +11,10 @@ import VaultKit
 struct AgentSettingsView: View {
     @Environment(AgentSettingsModel.self) private var settings
     @Environment(ActiveSync.self) private var activeSync
+    /// The PATH of the login shell, where the agent programs are looked for. It is read for the whole pane here, as a
+    /// task on a row of the form would wait until the row is scrolled to.
+    @State private var searchPath: String?
+    @State private var detecting = true
 
     /// The vault whose settings the pane edits: the one opened last (the Settings window is a scene of its own).
     private var vault: Vault? { activeSync.service?.vault }
@@ -21,7 +25,7 @@ struct AgentSettingsView: View {
     var body: some View {
         Form {
             if let vault { scopeSection(vault) }
-            AgentListSection(vaultID: vaultID)
+            AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
             InstructionsSection(vaultID: vaultID)
             PermissionSection(vaultID: vaultID)
             McpSettingsSection()
@@ -31,6 +35,11 @@ struct AgentSettingsView: View {
         .padding(.vertical, 4)
         .frame(height: 640)
         .task { await settings.refreshAllKeys() }
+        .task {
+            if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
+            detecting = false
+        }
+        .task(id: vaultID) { await settings.refreshACPSecrets(for: vaultID) }
     }
 
     // MARK: Scope
@@ -64,11 +73,11 @@ struct AgentSettingsView: View {
 /// the ones the panel offers.
 private struct AgentListSection: View {
     let vaultID: UUID?
+    /// The PATH of the login shell and whether it is still being read (`AgentSettingsView`).
+    let searchPath: String?
+    let detecting: Bool
     @Environment(AgentSettingsModel.self) private var settings
     @Environment(\.chrome) private var chrome
-    @State private var searchPath: String?
-    @State private var detecting = true
-    @State private var detectionStarted = false
     @State private var customCommand = ""
 
     private var current: AgentSettings { settings.settings(for: vaultID) }
@@ -190,15 +199,6 @@ private struct AgentListSection: View {
                     .disabled(ACPArguments.parse(customCommand).isEmpty)
                     .help("The program is started without a shell")
             }
-        }
-        // Once, on the row that is always there (a task on the section would run for every row and after a scroll).
-        .task {
-            guard !detectionStarted else { return }
-            detectionStarted = true
-            detecting = true
-            if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
-            detecting = false
-            await settings.refreshACPSecrets(for: vaultID)
         }
     }
 
@@ -331,120 +331,6 @@ struct RadioDot: View {
     }
 }
 
-/// The key, the model and the address of the provider that is chosen.
-private struct ProviderDetails: View {
-    let kind: ProviderKind
-    let vaultID: UUID?
-    @Environment(AgentSettingsModel.self) private var settings
-    @Environment(\.chrome) private var chrome
-    @State private var keyField = ""
-    @State private var modelField = ""
-    @State private var addressField = ""
-    @FocusState private var addressFocused: Bool
-    @State private var addressInvalid = false
-    @State private var saving = false
-    @State private var loaded = false
-
-    var body: some View {
-        Group {
-            LabeledContent("API Key") {
-                HStack(spacing: 8) {
-                    SecureField("API Key", text: $keyField, prompt: Text(verbatim: Self.prompt(kind)))
-                        .labelsHidden()
-                        .multilineTextAlignment(.trailing)
-                        .onSubmit(saveKey)
-                    Button("Save Key", action: saveKey)
-                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                        .disabled(keyField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
-                    if settings.keyState(for: kind) == .stored {
-                        Button("Remove Key") { Task { await settings.removeKey(for: kind) } }
-                            .buttonStyle(AppButtonStyle(.text, palette: chrome))
-                    }
-                }
-            }
-            if case .unavailable(let detail) = settings.keyState(for: kind) {
-                Text("The key cannot be stored: \(detail)").chromeFont(11.5).foregroundStyle(chrome.danger)
-            }
-            // The loading hangs on this one row, which is always there; on the group it would run for every row,
-            // also for the ones that appear later (an error line), and wipe what was typed.
-            LabeledContent("Model") {
-                TextField("Model", text: $modelField, prompt: Text(verbatim: kind.defaultModel))
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
-                    .onSubmit(saveModel)
-                    .onChange(of: modelField) { saveModel() }
-            }
-            .onAppear { if !loaded { load() } }
-            .onChange(of: vaultID) { load() }
-            if kind == .ollama { addressRow }
-        }
-    }
-
-    /// Writes what was typed. It is written as it is typed (and not when the view goes away), so a text loaded from
-    /// one scope is never written to another.
-    private func saveModel() {
-        let typed = modelField.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard typed != settings.model(for: kind, vault: vaultID) else { return }
-        settings.setModel(typed, for: kind, vault: vaultID)
-    }
-
-    /// The address of Ollama: only a loopback address is accepted (Ollama runs on this Mac).
-    private var addressRow: some View {
-        Group {
-            LabeledContent("Address") {
-                TextField(
-                    "Address", text: $addressField,
-                    prompt: Text(verbatim: ProviderKind.ollama.defaultBaseURL.absoluteString)
-                )
-                .labelsHidden()
-                .multilineTextAlignment(.trailing)
-                .autocorrectionDisabled()
-                .focused($addressFocused)
-                .onSubmit(saveAddress)
-                // Leaving the field (another field, another provider, closing Settings) saves it as Return does.
-                .onChange(of: addressFocused) { if !addressFocused { saveAddress() } }
-                .onDisappear(perform: saveAddress)
-                .onChange(of: addressField) { addressInvalid = false }
-            }
-            if addressInvalid {
-                Text("Only an address on this Mac is accepted (localhost or 127.0.0.1).")
-                    .chromeFont(11.5).foregroundStyle(chrome.danger)
-            }
-        }
-    }
-
-    private func load() {
-        modelField = settings.model(for: kind, vault: vaultID)
-        let url = settings.ollamaURL(vault: vaultID)
-        addressField = url == ProviderKind.ollama.defaultBaseURL ? "" : url.absoluteString
-        addressInvalid = false
-        loaded = true
-    }
-
-    private func saveAddress() {
-        addressInvalid = !settings.setOllamaURL(addressField, vault: vaultID)
-    }
-
-    private func saveKey() {
-        let key = keyField
-        guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        saving = true
-        Task {
-            if await settings.saveKey(key, for: kind) { keyField = "" }
-            saving = false
-        }
-    }
-
-    private static func prompt(_ kind: ProviderKind) -> String {
-        switch kind {
-        case .anthropic: "sk-ant-…"
-        case .openAI: "sk-…"
-        case .gemini: "AIza…"
-        case .ollama: ""
-        }
-    }
-}
-
 // MARK: - Instructions
 
 /// The basic instructions of the agent (its system prompt): the text, the count of characters and the limit, Save and
@@ -455,6 +341,8 @@ private struct InstructionsSection: View {
     @Environment(\.chrome) private var chrome
     @State private var text = ""
     @State private var loaded = false
+    /// The saved text that was last loaded or taken over. A text that still equals it is not a draft.
+    @State private var baseline = ""
 
     private var saved: String { AgentInstructions.effective(settings.settings(for: vaultID)) }
     private var isDirty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines) != saved }
@@ -467,13 +355,11 @@ private struct InstructionsSection: View {
                 .frame(height: 150)
                 .accessibilityLabel(Text("Basic Instructions"))
                 // Loaded once, on this one row (on the section it would run per row and replace what is typed).
-                .onAppear { if !loaded { load() } }
+                .onAppear { if loaded { followSaved() } else { load() } }
                 .onChange(of: vaultID) { load() }
                 // What was saved changes (Save, Restore Default, another scope): an untouched text follows it, a
                 // draft the person is typing stays.
-                .onChange(of: saved) { old, new in
-                    if text.trimmingCharacters(in: .whitespacesAndNewlines) == old { text = new }
-                }
+                .onChange(of: saved) { followSaved() }
             HStack(spacing: 8) {
                 Text("\(text.count) / \(AgentInstructions.characterLimit)")
                     .chromeFont(11.5)
@@ -499,7 +385,16 @@ private struct InstructionsSection: View {
 
     private func load() {
         text = saved
+        baseline = saved
         loaded = true
+    }
+
+    /// Takes over a changed saved text unless the person has a draft; also when the editor was not on screen when it
+    /// changed (the scope was switched).
+    private func followSaved() {
+        guard baseline != saved else { return }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines) == baseline { text = saved }
+        baseline = saved
     }
 }
 

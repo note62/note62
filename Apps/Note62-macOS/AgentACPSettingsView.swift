@@ -41,9 +41,9 @@ struct AgentEditor: View {
     }
 
     @ViewBuilder private func fields(_ agent: ACPAgentSetting) -> some View {
-        field("Name", text: $name, prompt: "Name")
-        field("Command", text: $executable, prompt: "claude-agent-acp")
-        field("Arguments", text: $arguments, prompt: "--flag value")
+        field("Name", text: $name, prompt: Text("Name"))
+        field("Command", text: $executable, prompt: Text(verbatim: "claude-agent-acp"))
+        field("Arguments", text: $arguments, prompt: Text(verbatim: "--flag value"))
         VStack(alignment: .leading, spacing: 4) {
             Text("Environment variables").font(.callout)
             TextEditor(text: $environment)
@@ -68,9 +68,9 @@ struct AgentEditor: View {
     }
 
     /// A row of the form: the label on the left, the field on the right, like the other rows of the pane.
-    private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: LocalizedStringKey) -> some View {
+    private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: Text) -> some View {
         LabeledContent(title) {
-            TextField(title, text: text, prompt: Text(prompt))
+            TextField(title, text: text, prompt: prompt)
                 .labelsHidden()
                 .multilineTextAlignment(.trailing)
                 .autocorrectionDisabled()
