@@ -77,11 +77,8 @@ extension TaskViewModel {
         guard let entry = lingering.removeValue(forKey: id) else { return }
         // A task that someone else reopened (sync, another editor) meanwhile is not on its way out: the index shows
         // it open for good, so it must not be hidden until the view is left.
-        if !entry.isReverted,
-            session.noteHoldsTask(inNote: entry.shown.notePath, source: entry.shown.task.source)
-        {
-            departed.insert(id)
-        }
+        let stillDone = session.noteHoldsTask(inNote: entry.shown.notePath, source: entry.shown.task.source)
+        if !entry.isReverted, stillDone { departed.insert(id) }
         rebuild()
     }
 

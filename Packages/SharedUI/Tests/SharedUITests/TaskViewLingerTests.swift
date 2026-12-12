@@ -121,7 +121,8 @@ private func settle(_ model: TaskViewModel, until condition: () -> Bool) async -
         func site() -> TaskViewSection? { model.sections.first { $0.bucket?.key == .project("Site") } }
         model.toggle(try #require(site()?.rows.first { $0.task.text == "site" }))
         // The index follows the file: the held row is not in what it reports any more.
-        #expect(await settle(model) { (try? session.vault.readNote(at: "Projects/Site/c.md").contains("[x] site")) == true })
+        let note = "Projects/Site/c.md"
+        #expect(await settle(model) { (try? session.vault.readNote(at: note).contains("[x] site")) == true })
         try? await Task.sleep(for: .milliseconds(300))
         await model.reload()
         #expect(site()?.rows.map(\.task.text) == ["site", "more"])
