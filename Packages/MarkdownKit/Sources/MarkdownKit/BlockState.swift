@@ -33,10 +33,15 @@ struct Fence: Equatable, Sendable {
 struct BlockState: Equatable, Sendable {
     var stack: [Container] = []
     var fence: Fence?
+    /// Number of open containers when a display math block `$$` started, nil outside one.
+    var mathDepth: Int?
     var frontmatter = false
     var comment = false
     /// The previous line was paragraph text (it cannot be followed by indented code).
     var paragraph = false
+    /// The previous line is plain paragraph text (not a table row, a heading, `${toc}`...): an underline of `=` or
+    /// `-` on the next line makes it a setext heading.
+    var openText = false
     /// Inside the body of a table.
     var table = false
     /// The previous line is a table header with this many cells, waiting for its delimiter row.
@@ -56,8 +61,15 @@ enum LineKind {
     case blank
     case frontmatter
     case code
+    case math
     case comment
     case heading
+    /// The last line of a setext heading: the text above an underline.
+    case setextHeading
+    /// The `===` or `---` line below a setext heading.
+    case setextUnderline
+    /// A link reference definition or the first line of a footnote.
+    case definition
     case thematic
     case tableHeader
     case tableDelimiter
@@ -76,8 +88,16 @@ struct LineScan {
     var openComment: Int?
     /// The line is inside a fenced code block that was opened on an earlier line.
     var insideFence = false
+    /// The line is a line of a display math block that was opened on an earlier line.
+    var insideMath = false
     /// How many of the containers that were open before this line it continues.
     var matched = 0
+    /// 1 or 2 for a `.setextUnderline` line.
+    var setextLevel = 0
+    /// The keys of the link reference definitions and footnotes defined on this line (`LinkReferences`).
+    var defined: [String] = []
+    /// The keys of the references in this line that were looked up (found or not).
+    var candidates: [String] = []
 }
 
 // MARK: Scalar helpers

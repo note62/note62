@@ -22,6 +22,7 @@ struct DocumentBuilder {
     var callouts: [Callout] = []
     var comments: [HiddenComment] = []
     var codeBlocks: [CodeBlock] = []
+    var mathBlocks: [MathBlock] = []
     var taskLines: [TaskLine] = []
 
     /// UTF-16 offset of the code of a line of a fenced block (after the markers of its containers), or -1.
@@ -46,6 +47,7 @@ struct DocumentBuilder {
     private var calloutMarkers: [LineToken] = []
     private var fences: [LineToken] = []
     private var languages: [Int: Range<Int>] = [:]
+    private var mathLines: [LineToken] = []
     private var commentTokens: [LineToken] = []
     private var blockIDTokens: [LineToken] = []
 
@@ -64,6 +66,7 @@ struct DocumentBuilder {
         addCallouts(calloutMarkers)
         addComments(commentTokens)
         addCodeBlocks()
+        addMathBlocks(mathLines)
     }
 
     /// Records what a token of the block structure says about its line; the elements that span lines are built
@@ -73,6 +76,7 @@ struct DocumentBuilder {
         case .heading(let level): addHeading(level: level, token: token, line: line)
         case .codeBlock:
             codeStart[line] = token.range.lowerBound
+        case .mathBlock: mathLines.append(LineToken(line: line, token: token))
         case .codeFence: fences.append(LineToken(line: line, token: token))
         case .codeLanguage: languages[line] = token.range
         case .quoteMarker:
@@ -109,6 +113,13 @@ struct DocumentBuilder {
     private mutating func addHeading(level: Int, token: Token, line: Int) {
         var lower = token.range.lowerBound
         let end = index.contentEnds[line]
+        if infos[line].kind == .setextHeading {
+            // The text of a setext heading is the whole line (its underline is on the next one).
+            let text = trimmed(lower..<end)
+            headings.append(
+                Heading(level: level, text: string(text), location: index.location(lineContent(line)), textRange: text))
+            return
+        }
         while lower < end, units[lower] == 0x20 || units[lower] == 0x09 { lower += 1 }
         lower = min(lower + level, end)
         var upper = trimmed(lower..<end).upperBound
@@ -238,6 +249,38 @@ struct DocumentBuilder {
             range.count >= 4 ? (range.lowerBound + 2)..<(range.upperBound - 2) : range.lowerBound..<range.lowerBound
         let text = string(inner).replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         comments.append(HiddenComment(location: index.location(range), text: text))
+    }
+
+    // MARK: Math blocks
+
+    /// The lines with a `mathBlock` token: a line that the tokenizer scanned inside a block continues it.
+    private mutating func addMathBlocks(_ found: [LineToken]) {
+        var first = 0
+        while first < found.count {
+            var last = first
+            while last + 1 < found.count {
+                let next = found[last + 1].line
+                guard infos[next].insideMath, next == found[last].line + 1 else { break }
+                last += 1
+            }
+            let lines = found[first...last].map { (line: $0.line, start: $0.token.range.lowerBound) }
+            let content = lines.map { string($0.start..<index.contentEnds[$0.line]) }
+            let begin = found[first].token.range.lowerBound
+            let end = index.contentEnds[found[last].line]
+            // The block is closed when its last line has a `$$` (the first line has one more only on one line).
+            let closed = Self.closesMath(content, singleLine: first == last)
+            mathBlocks.append(
+                MathBlock(
+                    location: index.location(begin..<max(end, begin)), content: content.joined(separator: "\n"),
+                    isClosed: closed))
+            first = last + 1
+        }
+    }
+
+    private static func closesMath(_ content: [String], singleLine: Bool) -> Bool {
+        guard let last = content.last else { return false }
+        let text = singleLine ? String(last.drop { $0 == " " || $0 == "\t" }.dropFirst(2)) : last
+        return text.contains("$$")
     }
 
     // MARK: Code blocks
