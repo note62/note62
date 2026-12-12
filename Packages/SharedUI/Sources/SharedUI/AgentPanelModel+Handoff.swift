@@ -14,9 +14,47 @@ extension AgentPanelModel {
     /// Switches to another agent: what runs ends and the sessions are dropped, but the conversation stays on screen
     /// with a divider, and the new agent gets it as context with its first message.
     func handOver() {
+        let stores = [built?.proposals, acp.run?.proposals ?? acp.lastProposals].compactMap { $0 }
         stopConversation()
+        // The questions of the old agent cannot be answered any more.
+        for index in entries.indices {
+            if case .permission(var card) = entries[index].kind, card.state == .pending {
+                card.state = .cancelled
+                entries[index].kind = .permission(card)
+            }
+        }
         handoff = Self.handoffTurns(of: entries)
+        handoffExcluded = effective.excludedFolders
         append(.notice(.switchedTo(currentAgentName)))
+        Task { await settleProposals(in: stores) }
+    }
+
+    /// Ends a conversation that was handed over when the excluded folders changed since (it holds text from before).
+    /// Returns whether it ended.
+    func endStaleHandoff() -> Bool {
+        guard !handoff.isEmpty, handoffExcluded != effective.excludedFolders else { return false }
+        resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
+        return true
+    }
+
+    /// The proposals of the old session are rejected (nothing was written); the cards that stay in the transcript show
+    /// it, so they do not offer an approval that no session could carry out.
+    private func settleProposals(in stores: [ProposalStore]) async {
+        for store in stores {
+            for proposal in await store.pending { try? await store.reject(id: proposal.id) }
+        }
+        for entry in entries {
+            guard case .proposal(let proposal, let problem, _) = entry.kind, proposal.status == .pending else {
+                continue
+            }
+            for store in stores {
+                guard let fresh = await store.proposal(id: proposal.id), fresh.status != .pending,
+                    let index = proposalIndex(proposal.id)
+                else { continue }
+                entries[index].kind = .proposal(fresh, problem: problem, isBusy: false)
+                break
+            }
+        }
     }
 
     /// The messages of the people and the answers of the agent, merged where two of the same kind follow each other,
