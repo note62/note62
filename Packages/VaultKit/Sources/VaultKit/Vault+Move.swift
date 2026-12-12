@@ -11,6 +11,18 @@ extension Vault {
     /// succeeds, the others fail and keep their source (see ``AtomicMove``). Across file systems (a mount
     /// point inside the vault) it fails with ``VaultError/io(path:message:)`` (`EXDEV`).
     public func move(from source: String, to destination: String) throws {
+        // The rename and the update of the folder roles are one step, so concurrent moves of one folder change
+        // the roles in the order the folders were really moved.
+        try serializingFolderRoles(requireLock: false) { locked in
+            // The roles carry the spelling of the directory listing; the caller may name the folder differently
+            // on a case-insensitive volume.
+            let actualSource = actualSpelling(of: source)
+            try performMove(from: source, to: destination)
+            followFolderRoles(from: actualSource, to: actualSpelling(of: destination), locked: locked)
+        }
+    }
+
+    private func performMove(from source: String, to destination: String) throws {
         _ = try url(for: source)
         // A symbolic link at the destination is an occupied name (`alreadyExists`), never followed or replaced.
         _ = try resolve(destination, allowTrash: false, finalMayBeLink: true)
@@ -65,6 +77,15 @@ extension Vault {
     /// rename is atomic and never replaces; losing a race for a trash name just picks the next free one.
     @discardableResult
     public func moveToTrash(_ path: String) throws -> String {
+        try serializingFolderRoles(requireLock: false) { locked in
+            let actualPath = actualSpelling(of: path)
+            let target = try performMoveToTrash(path)
+            followFolderRoles(from: actualPath, to: nil, locked: locked)
+            return target
+        }
+    }
+
+    private func performMoveToTrash(_ path: String) throws -> String {
         _ = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)
         let fromDirectory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
