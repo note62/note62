@@ -76,7 +76,7 @@ private final class LocalEnv: @unchecked Sendable {
     }
 }
 
-@Suite(.serialized) struct LocalServerTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) struct LocalServerTests {
     // MARK: Protocol over HTTP
 
     @Test func modernRequestsDiscoverListAndCallTools() async throws {
