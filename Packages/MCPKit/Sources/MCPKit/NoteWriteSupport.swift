@@ -1,0 +1,275 @@
+import Foundation
+import IndexKit
+import VaultKit
+
+// What the write tools (docs/13, docs/08) need from their host and how they check a path. The tools themselves
+// are in `NoteWriteTools.swift`; the host (`note62d`, later the app) supplies the three services below.
+
+/// How a write ended; the audit log has one entry per call.
+public enum WriteOutcome: String, Sendable, Equatable {
+    /// The vault was changed.
+    case applied
+    /// Nothing was changed in the note, a proposal was written to the inbox instead (mode "proposals").
+    case proposed
+    /// The requested text was already there; nothing was written.
+    case unchanged
+    /// Refused: a path or a value the token may not use.
+    case refused
+    /// Somebody else changed the note meanwhile; nothing was written.
+    case conflict
+    /// An error of the file system or of a service.
+    case failed
+}
+
+/// One line of the audit log: who did what and where, never the text of a note.
+public struct WriteAuditEntry: Sendable, Equatable {
+    public var time: Date
+    /// The name of the token (never its secret).
+    public var token: String
+    public var tool: String
+    public var path: String?
+    /// The new path of a move.
+    public var destination: String?
+    public var outcome: WriteOutcome
+    /// A short description of the change (sizes, counts, states), cut and cleaned by ``clean(_:)``.
+    public var summary: String
+    /// The id of the version in the history that holds the replaced content, so it can be restored.
+    public var version: String?
+    /// The note a proposal was written to.
+    public var proposal: String?
+
+    public init(
+        time: Date, token: String, tool: String, path: String?, destination: String? = nil, outcome: WriteOutcome,
+        summary: String, version: String? = nil, proposal: String? = nil
+    ) {
+        self.time = time
+        self.token = token
+        self.tool = tool
+        self.path = path
+        self.destination = destination
+        self.outcome = outcome
+        self.summary = summary
+        self.version = version
+        self.proposal = proposal
+    }
+
+    /// Text that is safe in one line of a log: no control characters, at most 300 characters.
+    public static func clean(_ text: String) -> String {
+        let flat = String(
+            String.UnicodeScalarView(text.unicodeScalars.map { $0.value < 0x20 || $0.value == 0x7f ? " " : $0 }))
+        return flat.count > 300 ? String(flat.prefix(300)) + "…" : flat
+    }
+}
+
+/// Where the audit log goes. Appending must be durable (the host decides how) and must never be reachable through
+/// the vault.
+public protocol WriteAuditSink: Sendable {
+    /// Called before a change is made: throws when the log cannot be written, so nothing is changed unlogged.
+    func prepare() async throws
+    func append(_ entry: WriteAuditEntry) async throws
+}
+
+/// Keeps the content a write replaces, so it can be restored (docs/06, "Historie verzí").
+public protocol NoteVersionRecorder: Sendable {
+    /// Saves `data` as a version of the note at `path` before it is replaced. Returns the id of the version
+    /// (nil when the history already had this exact content as the newest version and gives no id).
+    /// Throws when it could not be saved; the write is then not made.
+    func preserve(path: String, data: Data, tool: String) async throws -> String?
+}
+
+/// Runs the part of a write that changes files so that no other writer of the host changes files meanwhile.
+/// `note62d` runs it on the queue of its WebDAV writes, so an agent and a sync client never write at the same moment.
+public protocol WriteSerializer: Sendable {
+    func exclusively<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T
+}
+
+/// A serializer of its own, for hosts that have no other writers (and for tests).
+public final class LocalWriteSerializer: WriteSerializer {
+    private let queue = DispatchQueue(label: "note62.mcp.writes")
+
+    public init() {}
+
+    public func exclusively<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async { continuation.resume(with: Result { try work() }) }
+        }
+    }
+}
+
+/// One write tool call at a time per vault. The calls of the tools read, keep a version and replace the note in several
+/// steps; run in turn, they do not compete with one another for the same note (the check of the replacement still
+/// guards against writers outside the tools, like a sync client).
+actor WriteGate {
+    private var busy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    private func acquire() async {
+        if busy {
+            await withCheckedContinuation { waiters.append($0) }  // the gate is handed over, `busy` stays set
+        } else {
+            busy = true
+        }
+    }
+
+    private func release() {
+        if waiters.isEmpty {
+            busy = false
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
+
+    nonisolated func exclusively<T>(_ body: () async throws -> T) async rethrows -> T {
+        await acquire()
+        do {
+            let result = try await body()
+            await release()
+            return result
+        } catch {
+            await release()
+            throw error
+        }
+    }
+}
+
+/// Who writes: the name of the token and whether its changes are only proposals.
+public struct WriteActor: Sendable, Equatable {
+    public var name: String
+    /// Writes go to the inbox as notes with a diff instead of changing the vault (docs/13, "jen návrhy").
+    public var proposalsOnly: Bool
+
+    public init(name: String, proposalsOnly: Bool = false) {
+        self.name = name
+        self.proposalsOnly = proposalsOnly
+    }
+}
+
+/// What the write tools work on and the limits they keep.
+public struct NoteWriteConfiguration: Sendable {
+    public var notes: NoteToolsConfiguration
+    public var serializer: any WriteSerializer
+    let gate = WriteGate()
+    public var history: any NoteVersionRecorder
+    public var audit: any WriteAuditSink
+    /// The largest text one call may send (`text`, `content`, `old_text`, `new_text`).
+    public var maxInputBytes = 1_048_576
+    /// How many times an edit is tried again when somebody changes the note between reading and writing.
+    public var maxAttempts = 4
+    /// Where proposals go when the vault has no folder with the inbox role.
+    public var inboxFolder = "Inbox"
+    /// The deepest folder nesting of a new note.
+    public var maxDepth = 16
+    /// Told about what goes wrong that the caller cannot be told (a failed log of an already made change).
+    public var log: @Sendable (String) -> Void = { _ in }
+
+    public init(
+        notes: NoteToolsConfiguration, serializer: any WriteSerializer = LocalWriteSerializer(),
+        history: any NoteVersionRecorder, audit: any WriteAuditSink
+    ) {
+        self.notes = notes
+        self.serializer = serializer
+        self.history = history
+        self.audit = audit
+    }
+}
+
+/// The folders of the vault that are protected by a password (docs/16): `.note62/locked-folders/<id>.json` with
+/// `{"version":1,"path":"…"}`. A note created in one is stored encrypted by the app, which a server cannot do
+/// without the key, so no tool writes into, out of or inside them. Read here and not through `LockKit`: a damaged
+/// marker is **not** skipped (more is protected, never less), and this package stays free of cryptography.
+struct ProtectedFolders: Sendable {
+    let folders: [String]
+
+    init(vault: Vault) {
+        let directory = vault.rootURL.appendingPathComponent(".note62/locked-folders", isDirectory: true)
+        var found: [String] = []
+        for name in ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).sorted()
+        where name.lowercased().hasSuffix(".json") && !name.hasPrefix(".") {
+            guard let data = try? Data(contentsOf: directory.appendingPathComponent(name)),
+                let object = JSONValue.parse(data)?.objectValue, let path = object["path"]?.stringValue
+            else { continue }
+            let normalized = VaultPath.components(path).joined(separator: "/")
+            if !normalized.isEmpty { found.append(normalized) }
+        }
+        folders = found
+    }
+
+    /// True when `path` is a protected folder or lies below one (compared without case and Unicode spelling).
+    func contains(_ path: String) -> Bool {
+        folders.contains { NoteAccess.isInFolder(path, $0) }
+    }
+}
+
+/// The rules for the paths the write tools accept, in one place. Every check that says no says the same thing
+/// to the caller, who learns the rule and not what is in the vault.
+struct WritePolicy: Sendable {
+    let access: NoteAccess
+    let vault: Vault
+    let maxDepth: Int
+
+    static let unavailable = "This path is not available to agents."
+    static let protectedMessage =
+        "This folder is protected with a password. Agents cannot create, change or move notes in it or out of it."
+
+    /// A note path given by the caller: relative, with `.md`, safe names, below the depth limit.
+    func notePath(_ argument: String, role: String = "path") throws -> String {
+        guard !argument.isEmpty, !argument.hasPrefix("/"), !argument.contains("\\") else {
+            throw ToolError("Invalid \(role): use a vault-relative path such as 'Projects/Plan.md'.")
+        }
+        let parts = VaultPath.components(argument)
+        guard !parts.isEmpty, parts.count <= maxDepth else {
+            throw ToolError("Invalid \(role): use a vault-relative path of at most \(maxDepth) levels.")
+        }
+        for part in parts {
+            try Self.checkName(part, role: role)
+        }
+        let path = parts.joined(separator: "/")
+        guard path.lowercased().hasSuffix(".md"), !NoteAccess.isLocked(path), parts[parts.count - 1].count > 3 else {
+            throw ToolError("Invalid \(role): a note is a Markdown file whose name ends with '.md'.")
+        }
+        return path
+    }
+
+    /// One name: no control characters, no `:` (it becomes `/` in Finder) or `\`, no reserved prefix, not too long,
+    /// not `.`, `..` or empty, no trailing space.
+    static func checkName(_ name: String, role: String) throws {
+        let bad = name.unicodeScalars.contains {
+            $0.value < 0x20 || $0.value == 0x7f || $0 == ":" || $0 == "\\" || $0 == "\u{2028}" || $0 == "\u{2029}"
+        }
+        guard !name.isEmpty, name != ".", name != "..", !bad, name.utf8.count <= 255, !name.hasSuffix(" "),
+            !name.hasPrefix(".n62d-tmp-"), name != ".note62d", name != ".note62", name != ".trash"
+        else {
+            throw ToolError("Invalid \(role): a name in it is empty, too long or has characters that are not allowed.")
+        }
+    }
+
+    /// A note an agent may change: not hidden, not protected, not locked (`X.md.n62lock` stands for it), a plain
+    /// file. Throws what the caller is told.
+    func existing(_ path: String) throws {
+        try allowed(path)
+        guard access.canReveal(path) else {
+            if lockedTwin(path) { throw ToolError(lockedMessage) }
+            throw ToolError("Note not found: \(path)")
+        }
+    }
+
+    /// A place an agent may write to (the note may or may not exist).
+    func allowed(_ path: String) throws {
+        if access.isHidden(path) { throw ToolError(Self.unavailable) }
+        if ProtectedFolders(vault: vault).contains(path) { throw ToolError(Self.protectedMessage) }
+        if lockedTwin(path) { throw ToolError(lockedMessage) }
+    }
+
+    /// Is there a locked note of this name? A plain note would shadow it.
+    func lockedTwin(_ path: String) -> Bool {
+        guard let url = try? vault.url(for: path + Vault.lockedSuffix) else { return false }
+        return (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
+    }
+
+    /// The text a note may hold: valid for a note (no locked payload), within the size limits.
+    func checkText(_ text: String, limit: Int) throws {
+        if text.hasPrefix("N62LOCK ") { throw ToolError("This text looks like the payload of a locked note.") }
+        if text.utf8.count > limit { throw ToolError("The note would be larger than \(limit) bytes.") }
+        if text.unicodeScalars.contains("\0") { throw ToolError("The text must not contain NUL characters.") }
+    }
+}

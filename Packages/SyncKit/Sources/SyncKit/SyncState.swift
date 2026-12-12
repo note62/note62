@@ -193,6 +193,8 @@ public enum SyncHistoryReason: String, Codable, Sendable, Equatable {
     case conflictLocal
     /// The remote version of a file in conflict.
     case conflictRemote
+    /// A note is replaced by an agent (a write tool of the MCP server of `note62d`, docs/13).
+    case replacedByAgent
 }
 
 /// History that keeps nothing. For tests and for platforms where the history is not available.
