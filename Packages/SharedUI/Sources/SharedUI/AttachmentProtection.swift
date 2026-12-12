@@ -1,0 +1,343 @@
+import Foundation
+import LockKit
+import MarkdownKit
+import VaultKit
+
+// Attachments of protected notes (docs/16, "Formát souboru" and "Sdílené přílohy při zamykání"): which attachments a
+// note links to, which of them only it uses, and the disk work that encrypts them (and, when protection is removed,
+// decrypts them again).
+//
+// The disk work is the same discipline as for notes: the encrypted file is written first (never over an existing
+// file) and checked, the plain file is removed only when it was not changed meanwhile, and nothing goes through a
+// temporary plain file or the Trash. It runs off the main thread (see `VaultSession+LockAttachments`).
+
+/// What to do with an attachment that other (plain) notes link to as well when its note is protected.
+public enum SharedAttachmentChoice: Sendable, Equatable {
+    /// An encrypted copy for the protected note, whose link is redirected to it (the default). The original stays
+    /// readable for the other notes.
+    case copy
+    /// The protected note keeps linking to the readable attachment.
+    case keepReadable
+}
+
+/// An attachment that the notes being protected share with other notes.
+public struct SharedAttachment: Sendable, Equatable {
+    public let path: String
+    /// The other (plain) notes that link to it.
+    public let notes: [String]
+}
+
+/// Why an attachment was not encrypted or decrypted.
+public struct AttachmentIssue: Sendable, Equatable {
+    public enum Reason: Error, Sendable, Equatable {
+        /// Bigger than ``LockedAttachment/maximumPlainSize``: it stays as it is (readable).
+        case tooLarge
+        case unreadable
+        /// The target name exists already; nothing was overwritten.
+        case destinationExists
+        /// The source changed while it was processed: both files stay.
+        case sourceChanged
+        /// A protected note that links to it could not be read, so nothing is decrypted.
+        case noteUnreadable
+        case failed
+    }
+
+    public let path: String
+    public let reason: Reason
+}
+
+/// What protecting or unprotecting notes did to their attachments.
+public struct AttachmentProtectionReport: Sendable, Equatable {
+    /// Attachments encrypted in place (their new paths, `.n62lock`).
+    public var protected: [String] = []
+    /// Encrypted copies made for a protected note (their paths).
+    public var copies: [String] = []
+    /// Shared attachments that stay readable because the user chose so (or no copy could be made).
+    public var keptReadable: [String] = []
+    /// Attachments decrypted again (their new, plain paths).
+    public var released: [String] = []
+    public var issues: [AttachmentIssue] = []
+
+    public init() {}
+
+    var isEmpty: Bool {
+        protected.isEmpty && copies.isEmpty && keptReadable.isEmpty && released.isEmpty && issues.isEmpty
+    }
+}
+
+/// What protecting notes would do to their attachments; shown in the dialog before anything is changed.
+public struct AttachmentProtectionPlan: Sendable, Equatable {
+    /// Linked only from the notes being protected: encrypted in place.
+    public var exclusive: [String] = []
+    /// Linked from other notes too.
+    public var shared: [SharedAttachment] = []
+    /// Too big to encrypt: they stay readable.
+    public var tooLarge: [String] = []
+    /// Attachments each note links to (plain ones only), by the path of the note.
+    var links: [String: [String]] = [:]
+
+    public init() {}
+
+    public var isEmpty: Bool { exclusive.isEmpty && shared.isEmpty && tooLarge.isEmpty }
+}
+
+enum AttachmentProtection {
+    // MARK: Links of a note
+
+    /// The links of `text` that point to a file that is not a note.
+    static func fileLinks(in text: String) -> [Link] {
+        MarkdownDocument(text).links.filter { !$0.isExternal && !$0.target.isEmpty && $0.targetKind != .note }
+    }
+
+    /// The attachments `text` (the text of `note`) links to, as stored (a protected one has `.n62lock`), once each.
+    static func attachments(in text: String, of note: String, index: NoteLinkIndex, tree: TreeItem) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for link in fileLinks(in: text) {
+            guard let target = index.resolveAttachment(linkTarget: link.target, from: note),
+                tree.item(at: target.path)?.kind == .attachment, seen.insert(target.path).inserted
+            else { continue }
+            result.append(target.path)
+        }
+        return result
+    }
+
+    /// The text of a plain note, or `nil` when it cannot be read.
+    static func plainText(_ vault: Vault, _ path: String) -> String? {
+        guard let url = try? vault.url(for: path), let data = try? Data(contentsOf: url) else { return nil }
+        return NoteText.decode(data)
+    }
+
+    /// The text of a protected note, or `nil` when it cannot be opened with `session`.
+    static func lockedText(_ vault: Vault, _ path: String, session: LockSession) -> String? {
+        guard let url = try? vault.url(for: path), let data = try? Data(contentsOf: url),
+            let plain = try? session.decrypt(data)
+        else { return nil }
+        return NoteText.decode(plain)
+    }
+
+    static func notes(in tree: TreeItem, where matches: (TreeItem) -> Bool) -> [TreeItem] {
+        tree.children.flatMap { child -> [TreeItem] in
+            if child.isFolder { return notes(in: child, where: matches) }
+            return child.kind == .note && matches(child) ? [child] : []
+        }
+    }
+
+    // MARK: Planning
+
+    /// What protecting `notes` does to the attachments they link to. Reads the notes (they are plain and saved) and
+    /// the other plain notes of the vault, never a protected one.
+    static func planProtection(vault: Vault, tree: TreeItem, notes: [String]) -> AttachmentProtectionPlan {
+        var plan = AttachmentProtectionPlan()
+        let index = NoteLinkIndex(root: tree)
+        let protecting = Set(notes.map(VaultPath.normalized))
+        var all = Set<String>()
+        for note in notes {
+            guard let text = plainText(vault, note) else { continue }
+            let found = attachments(in: text, of: note, index: index, tree: tree)
+                .filter { !LockedAttachment.isProtected(VaultPath.name(of: $0)) }
+            if !found.isEmpty { plan.links[note] = found }
+            all.formUnion(found)
+        }
+        guard !all.isEmpty else { return plan }
+        var sharedWith: [String: [String]] = [:]
+        for other in Self.notes(in: tree, where: { !$0.isLocked && !protecting.contains(VaultPath.normalized($0.id)) }) {
+            guard let text = plainText(vault, other.id) else { continue }
+            for path in attachments(in: text, of: other.id, index: index, tree: tree) where all.contains(path) {
+                sharedWith[path, default: []].append(other.id)
+            }
+        }
+        for path in all.sorted() {
+            if size(of: path, in: vault).map({ $0 > LockedAttachment.maximumPlainSize }) ?? false {
+                plan.tooLarge.append(path)
+            } else if let others = sharedWith[path] {
+                plan.shared.append(SharedAttachment(path: path, notes: others.sorted()))
+            } else {
+                plan.exclusive.append(path)
+            }
+        }
+        return plan
+    }
+
+    /// The protected attachments that become plain again when `notes` (protected, `session` is unlocked) are
+    /// unprotected: the ones they link to that no other protected note links to. When another protected note cannot
+    /// be read nothing is released (it may link to them), and it is reported.
+    static func planRelease(
+        vault: Vault, tree: TreeItem, notes: [String], session: LockSession
+    ) -> (release: [String], issues: [AttachmentIssue]) {
+        let index = NoteLinkIndex(root: tree)
+        let releasing = Set(notes.map(VaultPath.normalized))
+        var candidates = Set<String>()
+        var issues: [AttachmentIssue] = []
+        for note in notes {
+            guard let text = lockedText(vault, note, session: session) else {
+                issues.append(AttachmentIssue(path: note, reason: .noteUnreadable))
+                continue
+            }
+            let found = attachments(in: text, of: note, index: index, tree: tree)
+                .filter { LockedAttachment.isProtected(VaultPath.name(of: $0)) }
+            candidates.formUnion(found)
+        }
+        guard !candidates.isEmpty else { return ([], issues) }
+        for other in Self.notes(in: tree, where: { $0.isLocked && !releasing.contains(VaultPath.normalized($0.id)) }) {
+            guard let text = lockedText(vault, other.id, session: session) else {
+                issues.append(AttachmentIssue(path: other.id, reason: .noteUnreadable))
+                return ([], issues)
+            }
+            candidates.subtract(attachments(in: text, of: other.id, index: index, tree: tree))
+        }
+        return (candidates.sorted(), issues)
+    }
+
+    private static func size(of path: String, in vault: Vault) -> Int? {
+        guard let url = try? vault.url(for: path),
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        else { return nil }
+        return (attributes[.size] as? NSNumber)?.intValue
+    }
+
+    // MARK: Disk work
+
+    /// `photo.jpg` becomes `photo.jpg.n62lock`: the encrypted file is written (never over another one) and checked,
+    /// and only then the plain file is removed. Needs the public key; with an unlocked `session` the encrypted file
+    /// is also decrypted and compared with the original.
+    static func encryptInPlace(
+        vault: Vault, path: String, key: LockPublicKey, session: LockSession?
+    ) -> Result<String, AttachmentIssue.Reason> {
+        guard let source = regularFile(vault, path) else { return .failure(.unreadable) }
+        guard let bytes = size(of: path, in: vault), bytes <= LockedAttachment.maximumPlainSize else {
+            return .failure(.tooLarge)
+        }
+        guard let plain = try? Data(contentsOf: source) else { return .failure(.unreadable) }
+        let lockedPath = LockedAttachment.protectedName(for: path)
+        if let failure = publishEncrypted(plain, at: lockedPath, vault: vault, key: key, session: session) {
+            return .failure(failure)
+        }
+        guard (try? Data(contentsOf: source)) == plain else { return .failure(.sourceChanged) }
+        do { try FileManager.default.removeItem(at: source) } catch { return .failure(.failed) }
+        return .success(lockedPath)
+    }
+
+    /// An encrypted copy of `path` named `copyName` (a plain name, in the folder of `path`); the original stays.
+    /// Returns the path of the protected copy.
+    static func encryptCopy(
+        vault: Vault, path: String, copyName: String, key: LockPublicKey, session: LockSession?
+    ) -> Result<String, AttachmentIssue.Reason> {
+        guard let source = regularFile(vault, path) else { return .failure(.unreadable) }
+        guard let bytes = size(of: path, in: vault), bytes <= LockedAttachment.maximumPlainSize else {
+            return .failure(.tooLarge)
+        }
+        guard let plain = try? Data(contentsOf: source) else { return .failure(.unreadable) }
+        let copyPath = LockedAttachment.protectedName(for: VaultPath.join(VaultPath.parent(of: path), copyName))
+        if let failure = publishEncrypted(plain, at: copyPath, vault: vault, key: key, session: session) {
+            return .failure(failure)
+        }
+        return .success(copyPath)
+    }
+
+    /// Writes the encrypted `plain` to `path` (exclusively) and checks it. `nil` on success. On a failed check the
+    /// file that was written is removed again (it is ours, it did not exist before).
+    private static func publishEncrypted(
+        _ plain: Data, at path: String, vault: Vault, key: LockPublicKey, session: LockSession?
+    ) -> AttachmentIssue.Reason? {
+        guard let encrypted = try? LockedFile.encrypt(plain, to: key) else { return .failed }
+        do { try vault.createFile(encrypted, at: path) } catch VaultError.alreadyExists { return .destinationExists } catch {
+            return .failed
+        }
+        guard let url = try? vault.url(for: path), (try? Data(contentsOf: url)) == encrypted,
+            (try? LockedFile.keyID(of: encrypted)) == key.kid
+        else {
+            discard(path, in: vault)
+            return .failed
+        }
+        // The private key is there only in an unlocked session: then the whole round trip is checked.
+        if let session, let opened = try? session.decrypt(encrypted), opened != plain {
+            discard(path, in: vault)
+            return .failed
+        }
+        return nil
+    }
+
+    /// `photo.jpg.n62lock` becomes `photo.jpg` (never over an existing file), and the encrypted file is removed.
+    static func decryptInPlace(
+        vault: Vault, path: String, session: LockSession
+    ) -> Result<String, AttachmentIssue.Reason> {
+        guard let plainPath = LockedAttachment.plainPath(of: path), let source = regularFile(vault, path),
+            let locked = try? Data(contentsOf: source)
+        else { return .failure(.unreadable) }
+        guard let plain = try? session.decrypt(locked) else { return .failure(.failed) }
+        do { try vault.createFile(plain, at: plainPath) } catch VaultError.alreadyExists {
+            return .failure(.destinationExists)
+        } catch { return .failure(.failed) }
+        guard let url = try? vault.url(for: plainPath), (try? Data(contentsOf: url)) == plain else {
+            discard(plainPath, in: vault)
+            return .failure(.failed)
+        }
+        guard (try? Data(contentsOf: source)) == locked else { return .failure(.sourceChanged) }
+        do { try FileManager.default.removeItem(at: source) } catch { return .failure(.failed) }
+        return .success(plainPath)
+    }
+
+    /// The decrypted bytes of a protected attachment.
+    static func decrypted(vault: Vault, path: String, session: LockSession) -> Data? {
+        guard let source = regularFile(vault, path), let locked = try? Data(contentsOf: source) else { return nil }
+        return try? session.decrypt(locked)
+    }
+
+    private static func discard(_ path: String, in vault: Vault) {
+        if let url = try? vault.url(for: path) { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// A regular file inside the vault (not a link, not a folder).
+    static func regularFile(_ vault: Vault, _ path: String) -> URL? {
+        guard let url = try? vault.url(for: path),
+            (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType == .typeRegular
+        else { return nil }
+        return url
+    }
+
+    // MARK: Redirecting links
+
+    /// Writes the links of the plain note `note` that point to the attachments in `renames` (path to new plain name,
+    /// same folder) with the new name. Only the file name inside the link changes; a `#page=3` and everything else stay.
+    /// Returns `false` when the note could not be read or written (it is left as it was).
+    static func redirectLinks(
+        vault: Vault, tree: TreeItem, note: String, renames: [String: String]
+    ) -> Bool {
+        guard !renames.isEmpty, let url = try? vault.url(for: note), let data = try? Data(contentsOf: url),
+            let text = NoteText.decode(data)
+        else { return false }
+        let index = NoteLinkIndex(root: tree)
+        var edits: [(range: NSRange, replacement: String)] = []
+        let source = text as NSString
+        for link in fileLinks(in: text) {
+            guard let target = index.resolveAttachment(linkTarget: link.target, from: note),
+                let newName = renames[target.path], let range = link.targetRange
+            else { continue }
+            let nsRange = NSRange(location: range.lowerBound, length: range.count)
+            guard nsRange.location >= 0, NSMaxRange(nsRange) <= source.length else { return false }
+            let written = source.substring(with: nsRange)
+            let encoded = link.kind == .markdown || link.kind == .image
+            edits.append((nsRange, replacingFileName(in: written, with: newName, percentEncoded: encoded)))
+        }
+        guard !edits.isEmpty else { return true }
+        let result = NSMutableString(string: text)
+        for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
+            result.replaceCharacters(in: edit.range, with: edit.replacement)
+        }
+        let hadBOM = data.starts(with: [0xEF, 0xBB, 0xBF])
+        do { try vault.replaceNote((hadBOM ? "\u{FEFF}" : "") + (result as String), at: note) } catch { return false }
+        return true
+    }
+
+    /// `attachments/photo.jpg#page=2` with `photo-2.jpg` gives `attachments/photo-2.jpg#page=2`.
+    static func replacingFileName(in written: String, with name: String, percentEncoded: Bool) -> String {
+        let fragmentStart = written.firstIndex(of: "#") ?? written.endIndex
+        let path = written[..<fragmentStart]
+        let fragment = written[fragmentStart...]
+        var parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard !parts.isEmpty else { return written }
+        parts[parts.count - 1] = percentEncoded ? AttachmentLink.encodedSegment(name) : name
+        return parts.joined(separator: "/") + fragment
+    }
+}

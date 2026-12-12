@@ -41,6 +41,8 @@ public struct FolderLockResult: Equatable, Sendable {
     /// The new paths of the notes that were processed.
     public var succeeded: [String] = []
     public var failures: [Failure] = []
+    /// What happened to the attachments of the notes (docs/16).
+    public var attachments = AttachmentProtectionReport()
 
     public init(succeeded: [String] = [], failures: [Failure] = []) {
         self.succeeded = succeeded
@@ -121,6 +123,8 @@ extension VaultSession {
 
     func notesDidUnlock() {
         if case .locked(let path) = note { loadNote(path) }
+        // A transition that could not be finished without the key (docs/16, journal).
+        if !lockJournal.pending().isEmpty { Task { await recoverLockTransitions() } }
     }
 
     /// ⌘L: locks all locked notes of the vault (the key leaves the memory). `false` when the open note could not
@@ -207,13 +211,23 @@ extension VaultSession {
 
     /// Encrypts a note: `Note.md` becomes `Note.md.n62lock`. Needs no password (the public key is enough), but the
     /// vault must have keys (``VaultLockModel/setUp(password:withRecovery:)``).
-    public func lockNote(_ path: String) async throws {
-        let result = try await lockNotes(at: [path])
+    ///
+    /// The attachments the note links to are encrypted too (docs/16). `shared` says what happens to the ones that
+    /// other notes link to as well; ask with ``attachmentPlan(forLocking:)`` first. The report tells which
+    /// attachments could not be protected.
+    @discardableResult
+    public func lockNote(
+        _ path: String, sharedAttachments shared: SharedAttachmentChoice = .copy
+    ) async throws -> AttachmentProtectionReport {
+        let result = try await lockNotes(at: [path], shared: shared)
         if let failure = result.failures.first { throw failure.reason }
+        return result.attachments
     }
 
     /// Locks every note in a folder (and its subfolders). Notes that fail are reported, the others are locked.
-    public func lockFolder(_ path: String) async throws -> FolderLockResult {
+    public func lockFolder(
+        _ path: String, sharedAttachments shared: SharedAttachmentChoice = .copy
+    ) async throws -> FolderLockResult {
         guard let folder = root.item(at: path), folder.isFolder else { throw NoteLockFailure.notAvailable(path) }
         let notes = Self.plainNotePaths(in: folder)
         locks.refresh()
@@ -223,7 +237,7 @@ extension VaultSession {
             throw NoteLockFailure.failed("the folder cannot be marked as locked")
         }
         refreshLockedFolders()
-        return try await lockNotes(at: notes)
+        return try await lockNotes(at: notes, shared: shared)
     }
 
     private static func plainNotePaths(in item: TreeItem) -> [String] {
@@ -250,7 +264,9 @@ extension VaultSession {
 
     /// `lockSession`: the whole session locks afterwards (docs/16): the text of the note that was just locked must
     /// not stay on the screen because the session happened to be unlocked.
-    private func lockNotes(at paths: [String], lockSession: Bool = true) async throws -> FolderLockResult {
+    private func lockNotes(
+        at paths: [String], lockSession: Bool = true, shared: SharedAttachmentChoice = .copy
+    ) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.kind == .note, !item.isLocked else {
                 throw NoteLockFailure.notAvailable(path)
@@ -266,18 +282,35 @@ extension VaultSession {
         let locking = Set(paths.map(VaultPath.normalized))
         pathsBeingLocked.formUnion(locking)
         let vault = vault
-        let outcomes = await OffMain.job {
-            paths.map { path in (path, Self.encryptInPlace(vault: vault, path: path, key: key)) }
+        let tree = root
+        let device = lockDeviceID
+        let unlocked = locks.currentSession
+        // The attachments are looked at on the saved notes (the open one was written above), off the main thread.
+        let plan = await OffMain.job {
+            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths)
+        }.value
+        let names = shared == .copy ? copyNames(for: plan.shared) : [:]
+        let job = await OffMain.job {
+            Self.runLock(
+                vault: vault, tree: tree, paths: paths, plan: plan, choice: shared, copyNames: names, key: key,
+                session: unlocked, device: device)
         }.value
         pathsBeingLocked.subtract(locking)
         scrubWanted = true
-        return await finish(outcomes, reopen: reopened, lockSession: lockSession)
+        guard case .done(let outcomes, let attachments) = job else {
+            if let reopened { startOpening(reopened) }  // nothing was changed
+            throw NoteLockFailure.failed("the transition journal cannot be written")
+        }
+        return await finish(outcomes, attachments: attachments, reopen: reopened, lockSession: lockSession)
     }
 
     /// Makes a locked note a plain note again: `Note.md.n62lock` becomes `Note.md`. Needs the unlocked key.
-    public func unlockNotePermanently(_ path: String) async throws {
+    /// The attachments only this note uses are decrypted again; the report tells which could not be.
+    @discardableResult
+    public func unlockNotePermanently(_ path: String) async throws -> AttachmentProtectionReport {
         let result = try await unlockNotes(at: [path])
         if let failure = result.failures.first { throw failure.reason }
+        return result.attachments
     }
 
     /// Unlocks every locked note in a folder for good.
@@ -303,10 +336,22 @@ extension VaultSession {
         }
         let reopened = try closeOpenNote(in: paths)
         let vault = vault
-        let outcomes = await OffMain.job {
-            paths.map { path in (path, Self.decryptInPlace(vault: vault, path: path, session: unlocked)) }
+        let tree = root
+        let device = lockDeviceID
+        // Which attachments only these notes use is read while the notes are still encrypted.
+        let release = await OffMain.job {
+            AttachmentProtection.planRelease(vault: vault, tree: tree, notes: paths, session: unlocked)
         }.value
-        return await finish(outcomes, reopen: reopened)
+        let job = await OffMain.job {
+            Self.runUnlock(
+                vault: vault, paths: paths, release: release.release, issues: release.issues, session: unlocked,
+                device: device)
+        }.value
+        guard case .done(let outcomes, let attachments) = job else {
+            if let reopened { startOpening(reopened) }  // nothing was changed
+            throw NoteLockFailure.failed("the transition journal cannot be written")
+        }
+        return await finish(outcomes, attachments: attachments, reopen: reopened)
     }
 
     /// Closes the open note when it is one of `paths` (its unsaved changes are written first). Returns it, to be
@@ -338,9 +383,11 @@ extension VaultSession {
     }
 
     private func finish(
-        _ outcomes: [(String, NoteLockOutcome)], reopen: String?, lockSession: Bool = false
+        _ outcomes: [(String, NoteLockOutcome)], attachments: AttachmentProtectionReport, reopen: String?,
+        lockSession: Bool = false
     ) async -> FolderLockResult {
         var result = FolderLockResult()
+        result.attachments = attachments
         var renamed: [String: String] = [:]
         for (path, outcome) in outcomes {
             switch outcome {

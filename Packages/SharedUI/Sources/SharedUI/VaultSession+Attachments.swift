@@ -25,10 +25,24 @@ extension VaultSession {
     /// Stores `sources` as attachments of the note `note` (docs/05): into `attachments/` next to the note, named
     /// `<name>-YYYY-MM-DD-HHMM.<extension>` and unique in the whole vault. Returns the vault paths of what was
     /// stored; a source that fails is reported in ``attachmentFailure`` and the others still go on.
+    ///
+    /// For a protected note (docs/16) the attachment is encrypted before it is written (`name.jpg.n62lock`, needs only
+    /// the public key); the returned path is the plain one, which is what the link in the note says. Without
+    /// readable keys, or over ``LockedAttachment/maximumPlainSize``, nothing is stored (never as a readable file).
     @discardableResult
     public func storeAttachments(_ sources: [AttachmentSource], forNote note: String) -> [String] {
         let folder = VaultPath.join(VaultPath.parent(of: note), AttachmentNaming.folderName)
-        let noteName = ((VaultPath.name(of: note)) as NSString).deletingPathExtension
+        let noteName = LockedNoteName.stem(VaultPath.name(of: note))
+        var key: LockPublicKey?
+        if isLockedPath(note) {
+            locks.refresh()
+            guard let publicKey = try? locks.publicKey() else {
+                attachmentFailure = AttachmentFailure(
+                    name: nil, message: String(localized: "The keys of the protected notes cannot be read."))
+                return []
+            }
+            key = publicKey
+        }
         var taken = root.fileNames
         var stored: [String] = []
         for source in sources {
@@ -47,7 +61,7 @@ extension VaultSession {
                 fileExtension = AttachmentNaming.cleanExtension(imageExtension)
             }
             let date = now()
-            let path = create(data, inFolder: folder, failureName: base, taken: &taken) { isTaken in
+            let path = create(data, inFolder: folder, failureName: base, taken: &taken, encryptWith: key) { isTaken in
                 AttachmentNaming.uniqueName(base: base, fileExtension: fileExtension, date: date, isTaken: isTaken)
             }
             if let path { stored.append(path) }
@@ -90,7 +104,12 @@ extension VaultSession {
     public func importFiles(_ urls: [URL], intoFolder folder: String) -> [String] {
         guard folder.isEmpty || root.item(at: folder)?.isFolder == true else { return [] }
         refreshLockedFolders()
-        var taken = Set((root.item(at: folder)?.children ?? []).map { VaultPath.folded($0.name) })
+        var taken = Set<String>()
+        for child in root.item(at: folder)?.children ?? [] {
+            taken.insert(VaultPath.folded(child.name))
+            // A protected attachment is known by the name of the plain file too.
+            if let plain = LockedAttachment.plainName(of: child.name) { taken.insert(VaultPath.folded(plain)) }
+        }
         var stored: [String] = []
         for url in urls where url.isFileURL {
             guard var data = read(url) else { continue }
@@ -99,18 +118,29 @@ extension VaultSession {
             // that break links.
             let stem = AttachmentNaming.sanitized((name as NSString).deletingPathExtension)
             var fileExtension = AttachmentNaming.sanitized((name as NSString).pathExtension, fallback: "")
-            // A note dropped into a protected folder is encrypted before it is written; without the keys it is
-            // refused (never stored as plain text).
-            if fileExtension.lowercased() == "md", isInLockedFolder(folder) {
-                guard let key = try? locks.publicKey(), let encrypted = try? LockedFile.encrypt(data, to: key) else {
+            // Everything dropped into a protected folder is encrypted before it is written: a note as `.md.n62lock`,
+            // any other file (an attachment) as `name.ext.n62lock`. Without the keys it is refused (never stored
+            // readable).
+            var key: LockPublicKey?
+            if isInLockedFolder(folder) {
+                guard let publicKey = try? locks.publicKey() else {
                     attachmentFailure = AttachmentFailure(
                         name: name, message: String(localized: "The keys of the protected notes cannot be read."))
                     continue
                 }
-                data = encrypted
-                fileExtension = "md." + LockedFile.pathExtension
+                if fileExtension.lowercased() == "md" {
+                    guard let encrypted = try? LockedFile.encrypt(data, to: publicKey) else {
+                        attachmentFailure = AttachmentFailure(
+                            name: name, message: String(localized: "The file could not be encrypted."))
+                        continue
+                    }
+                    data = encrypted
+                    fileExtension = "md." + LockedFile.pathExtension
+                } else {
+                    key = publicKey
+                }
             }
-            let path = create(data, inFolder: folder, failureName: name, taken: &taken) { isTaken in
+            let path = create(data, inFolder: folder, failureName: name, taken: &taken, encryptWith: key) { isTaken in
                 AttachmentNaming.firstFree(stem: stem, fileExtension: fileExtension, isTaken: isTaken)
             }
             if let path { stored.append(path) }
@@ -154,19 +184,38 @@ extension VaultSession {
 
     /// Writes `data` under the first free name. A name that was free in the tree but was taken on disk meanwhile
     /// (a file the watcher has not reported yet, another writer) is skipped.
+    ///
+    /// With `key` the attachment is encrypted and stored as `<name>.n62lock` (docs/16); the returned path is the plain
+    /// one. A file over ``LockedAttachment/maximumPlainSize`` is refused then.
     private func create(
         _ data: Data, inFolder folder: String, failureName: String, taken: inout Set<String>,
-        makeName: ((String) -> Bool) -> String
+        encryptWith key: LockPublicKey? = nil, makeName: ((String) -> Bool) -> String
     ) -> String? {
+        var content = data
+        if let key {
+            guard data.count <= LockedAttachment.maximumPlainSize else {
+                attachmentFailure = AttachmentFailure(
+                    name: failureName,
+                    message: String(localized: "A protected attachment can be at most 50 MB."))
+                return nil
+            }
+            guard let encrypted = try? LockedFile.encrypt(data, to: key) else {
+                attachmentFailure = AttachmentFailure(
+                    name: failureName, message: String(localized: "The file could not be encrypted."))
+                return nil
+            }
+            content = encrypted
+        }
         var extra = Set<String>()
         for _ in 0..<100 {
             let known = taken
             let fileName = makeName { known.contains($0) || extra.contains($0) }
             let path = VaultPath.join(folder, fileName)
+            let stored = key == nil ? path : LockedAttachment.protectedName(for: path)
             do {
-                try vault.createFile(data, at: path)
+                try vault.createFile(content, at: stored)
                 taken.insert(VaultPath.folded(fileName))
-                addToTree(path)
+                addToTree(stored)
                 return path
             } catch VaultError.alreadyExists {
                 extra.insert(VaultPath.folded(fileName))

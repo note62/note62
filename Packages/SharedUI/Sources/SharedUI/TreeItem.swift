@@ -35,6 +35,9 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
     /// What the attachment is (images and PDFs have a preview); `.other` for everything else.
     public var attachmentKind: AttachmentKind { AttachmentKind(fileName: name) }
 
+    /// An attachment that is stored encrypted (`photo.jpg.n62lock`, docs/16).
+    public var isProtectedAttachment: Bool { kind == .attachment && LockedAttachment.isProtected(name) }
+
     /// A locked note (`Note.md.n62lock`, docs/16): its name is visible, its content is not.
     public var isLocked: Bool { kind == .note && LockedNoteName.isLocked(name) }
 
@@ -129,7 +132,13 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
         var result = Set<String>()
         func visit(_ item: TreeItem) {
             for child in item.children {
-                if child.isFolder { visit(child) } else { result.insert(VaultPath.folded(child.name)) }
+                if child.isFolder {
+                    visit(child)
+                } else {
+                    result.insert(VaultPath.folded(child.name))
+                    // A protected attachment (`photo.jpg.n62lock`) takes the name of the plain file as well.
+                    if let plain = LockedAttachment.plainName(of: child.name) { result.insert(VaultPath.folded(plain)) }
+                }
             }
         }
         visit(self)

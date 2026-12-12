@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import VaultKit
 
 /// Where a `[[link]]` points.
@@ -28,8 +29,11 @@ public struct NoteLinkIndex: Sendable {
     /// Note paths by the whole path without extension (folded). Notes whose paths differ in case only (possible on
     /// a case-sensitive volume) are all kept.
     private var byPath: [String: [Entry]] = [:]
-    /// Attachments (images, PDFs, ...) by file name with the extension (folded).
+    /// Attachments (images, PDFs, ...) by file name with the extension (folded). A protected attachment
+    /// (`photo.jpg.n62lock`, docs/16) is found under the name of the plain file, which is what a link says.
     private var attachmentsByName: [String: [Entry]] = [:]
+    /// The same by the whole path (folded), the path of a protected attachment without `.n62lock`.
+    private var attachmentsByPath: [String: [Entry]] = [:]
 
     public init(root: TreeItem) {
         func visit(_ item: TreeItem) {
@@ -41,7 +45,10 @@ public struct NoteLinkIndex: Sendable {
             }
             if item.kind == .attachment {
                 let entry = Entry(path: item.id, folders: Array(VaultPath.components(item.id).dropLast()))
-                attachmentsByName[Self.fold(item.name), default: []].append(entry)
+                let plainName = LockedAttachment.plainName(of: item.name) ?? item.name
+                attachmentsByName[Self.fold(plainName), default: []].append(entry)
+                attachmentsByPath[Self.fold(LockedAttachment.plainPath(of: item.id) ?? item.id), default: []]
+                    .append(entry)
             }
             item.children.forEach(visit)
         }
@@ -106,10 +113,32 @@ public struct NoteLinkIndex: Sendable {
         guard !name.isEmpty, let candidates = attachmentsByName[Self.fold((name as NSString).lastPathComponent)]
         else { return nil }
         let suffix = "/" + Self.fold(name)
-        let matching = name.contains("/") ? candidates.filter { Self.fold($0.path).hasSuffix(suffix) } : candidates
+        let matching =
+            name.contains("/")
+            ? candidates.filter { Self.fold(LockedAttachment.plainPath(of: $0.path) ?? $0.path).hasSuffix(suffix) }
+            : candidates
         let from = Array(VaultPath.components(note).dropLast())
         let ranked = matching.sorted { Self.distance(from, $0.folders) < Self.distance(from, $1.folders) }
         return ranked.first.map { NoteLinkTarget(path: $0.path) }
+    }
+
+    /// The attachment a link of `note` points to, written as a path relative to the note (`attachments/a.png`,
+    /// `../a.png`), as a path from the root of the vault, or as a bare name. The result is the file as it is stored
+    /// (a protected attachment has the `.n62lock` suffix).
+    public func resolveAttachment(linkTarget target: String, from note: String) -> NoteLinkTarget? {
+        let written = target.trimmingCharacters(in: .whitespaces)
+        guard !written.isEmpty else { return nil }
+        if written.contains("/") {
+            let candidates = [
+                VaultSession.relativePath(written, from: note), VaultSession.relativePath("/" + written, from: note),
+            ]
+            for candidate in candidates.compactMap({ $0 }) {
+                if let found = attachmentsByPath[Self.fold(candidate)]?.first {
+                    return NoteLinkTarget(path: found.path)
+                }
+            }
+        }
+        return resolveAttachment(written, from: note)
     }
 
     /// Every target a note could be written as, resolved from `note`: file names and paths, as written and in
@@ -130,12 +159,17 @@ public struct NoteLinkIndex: Sendable {
         }
         for (_, entries) in attachmentsByName {
             for entry in entries {
-                let name = (entry.path as NSString).lastPathComponent
+                // The page shows a protected attachment under the name of the plain file (`photo.jpg`): its URL is
+                // served from the `.n62lock` file next to it (docs/16), so the page never sees the suffix.
+                let shown = LockedAttachment.plainPath(of: entry.path) ?? entry.path
+                let name = (shown as NSString).lastPathComponent
                 for key in [name, name.lowercased()] where result[key] == nil {
-                    result[key] = resolveAttachment(key, from: note)
+                    result[key] = resolveAttachment(key, from: note).map {
+                        NoteLinkTarget(path: LockedAttachment.plainPath(of: $0.path) ?? $0.path)
+                    }
                 }
-                for key in [entry.path, entry.path.lowercased()] where result[key] == nil {
-                    result[key] = NoteLinkTarget(path: entry.path)
+                for key in [shown, shown.lowercased()] where result[key] == nil {
+                    result[key] = NoteLinkTarget(path: shown)
                 }
             }
         }

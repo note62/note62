@@ -104,7 +104,9 @@ extension VaultSession {
             return nil
         case .markdown, .image:
             guard let path = Self.relativePath(link.target, from: note) else { return nil }
-            for candidate in [path, path + ".md"] where root.item(at: candidate) != nil {
+            // `.n62lock`: the same file when it is a protected attachment (docs/16).
+            for candidate in [path, path + ".md", LockedAttachment.protectedName(for: path)]
+            where root.item(at: candidate) != nil {
                 return NoteLinkTarget(path: root.item(at: candidate)?.id ?? candidate)
             }
             return nil

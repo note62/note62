@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import LockKit
 import VaultKit
 
 /// What an attachment is, by its extension. Images and PDFs have a preview in the app, everything else is
@@ -14,7 +15,9 @@ public enum AttachmentKind: Sendable, Equatable {
     ]
 
     public init(fileName: String) {
-        switch (fileName as NSString).pathExtension.lowercased() {
+        // A protected attachment (`photo.jpg.n62lock`) is what its plain name says.
+        let name = LockedAttachment.plainName(of: fileName) ?? fileName
+        switch (name as NSString).pathExtension.lowercased() {
         case "pdf": self = .pdf
         case let ext where Self.imageExtensions.contains(ext): self = .image
         default: self = .other
@@ -107,6 +110,11 @@ public enum AttachmentLink {
                 .joined(separator: "/")
             return AttachmentKind(fileName: name) == .image ? "![](\(target))" : "[\(name)](\(target))"
         }
+    }
+
+    /// One path segment of a Markdown link, percent-encoded (`a b.png` is `a%20b.png`).
+    static func encodedSegment(_ name: String) -> String {
+        name.addingPercentEncoding(withAllowedCharacters: segmentAllowed) ?? name
     }
 
     private static let segmentAllowed: CharacterSet = {

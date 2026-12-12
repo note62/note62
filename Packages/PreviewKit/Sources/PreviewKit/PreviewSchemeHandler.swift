@@ -2,6 +2,18 @@ import Foundation
 import UniformTypeIdentifiers
 import WebKit
 
+/// The bytes of a protected attachment (`photo.jpg.n62lock`, docs/16) as the host decrypts them, or why there are none.
+public enum ProtectedResource: Sendable, Equatable {
+    case data(Data)
+    /// The session is locked: the page gets a placeholder instead.
+    case locked
+    case failed
+}
+
+/// Decrypts the protected attachment at a vault path (`attachments/photo.jpg.n62lock`) in memory. Nothing is written
+/// to disk, and the preview never caches the answer (`Cache-Control: no-store`).
+public typealias ProtectedResourceLoader = @Sendable (_ vaultPath: String) async -> ProtectedResource
+
 /// Serves `note62://app/…` (the Web bundle from the package) and `note62://vault/…` (attachments of the
 /// vault). A path that leaves its root is refused with 403; the vault never provides a document that could
 /// run script (HTML and XML go out as plain text, every vault response is sandboxed).
@@ -17,6 +29,11 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
     }
     /// Remote images (https) are off by default; turning it on only widens `img-src`.
     var allowsRemoteImages = false
+    /// Opens a protected attachment for a request whose plain file is not there (`photo.jpg` is stored as
+    /// `photo.jpg.n62lock`). Without it such a request is "not found".
+    var protectedResourceLoader: ProtectedResourceLoader?
+    /// Requests that wait for the loader; WebKit must not be answered after it stopped a task.
+    private var waiting: Set<ObjectIdentifier> = []
 
     /// Refused and missing requests (for tests and diagnostics).
     private(set) var log: [String] = []
@@ -52,9 +69,14 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
 
     enum Resolution: Equatable {
         case file(URL)
+        /// The plain file does not exist but its encrypted twin does: the vault path of the twin.
+        case protected(String)
         case forbidden
         case notFound
     }
+
+    /// The suffix of an encrypted file (`LockedFile.pathExtension` in LockKit; a test in SharedUI keeps them equal).
+    nonisolated static let protectedSuffix = ".n62lock"
 
     /// Maps a request URL to a file below the matching root, or refuses it.
     nonisolated static func resolve(url: URL, appRoot: URL, vaultRoot: URL?) -> Resolution {
@@ -73,6 +95,8 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         // hidden files and folders (.note62, .git, .DS_Store) are never served
         if parts.contains(where: { $0.hasPrefix(".") }) { return .forbidden }
+        // The ciphertext itself is never served.
+        if host == "vault", let last = parts.last, last.lowercased().hasSuffix(protectedSuffix) { return .forbidden }
         var candidate = root
         for part in parts { candidate.appendPathComponent(part) }
         // symlinks inside the vault must not lead out of it either
@@ -85,10 +109,37 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDirectory), !isDirectory.boolValue
         else {
-            return .notFound
+            return protectedTwin(of: resolved, host: host, rootPath: rootPath) ?? .notFound
         }
         return .file(resolved)
     }
+
+    /// `photo.jpg` that is stored as `photo.jpg.n62lock` (an attachment of a protected note). Notes are never served
+    /// this way: a protected note is not shown by transclusion (docs/16).
+    private nonisolated static func protectedTwin(of plain: URL, host: String, rootPath: String) -> Resolution? {
+        guard host == "vault" else { return nil }
+        let kind = plain.pathExtension.lowercased()
+        guard !kind.isEmpty, kind != "md", kind != "markdown" else { return nil }
+        let twin = plain.deletingLastPathComponent()
+            .appendingPathComponent(plain.lastPathComponent + protectedSuffix)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: twin.path, isDirectory: &isDirectory), !isDirectory.boolValue,
+            (try? FileManager.default.destinationOfSymbolicLink(atPath: twin.path)) == nil
+        else { return nil }
+        let resolved = twin.resolvingSymlinksInPath().path
+        guard resolved.hasPrefix(rootPath + "/") else { return nil }
+        return .protected(String(resolved.dropFirst(rootPath.count + 1)))
+    }
+
+    /// A lock, drawn without text (nothing to translate), for an attachment that cannot be shown while the session is
+    /// locked.
+    nonisolated static let lockedPlaceholder = Data(
+        """
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">\
+        <rect width="120" height="120" rx="12" fill="#8883" /><rect x="34" y="54" width="52" height="40" rx="6" \
+        fill="#888" /><path d="M44 54V42a16 16 0 0 1 32 0v12" fill="none" stroke="#888" stroke-width="8" />\
+        </svg>
+        """.utf8)
 
     nonisolated static func mimeType(for url: URL) -> String {
         switch url.pathExtension.lowercased() {
@@ -130,7 +181,9 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         respond(to: urlSchemeTask, url: url)
     }
 
-    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {}
+    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
+        waiting.remove(ObjectIdentifier(urlSchemeTask as AnyObject))
+    }
 
     private func respond(to task: any WKURLSchemeTask, url: URL) {
         switch Self.resolve(url: url, appRoot: appRoot, vaultRoot: vaultRoot) {
@@ -140,6 +193,8 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         case .notFound:
             note("404 \(url.absoluteString)")
             send(task, url: url, status: 404, body: Data("not found".utf8), mime: "text/plain")
+        case .protected(let path):
+            respondProtected(to: task, url: url, path: path)
         case .file(let file):
             guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else {
                 send(task, url: url, status: 404, body: Data("not found".utf8), mime: "text/plain")
@@ -154,6 +209,34 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
                 headers["Content-Security-Policy"] = contentSecurityPolicy
             }
             send(task, url: url, status: 200, body: data, mime: mime, extra: headers)
+        }
+    }
+
+    /// The decryption runs off the main thread (in the loader); the answer is sent here when it comes, unless WebKit
+    /// has stopped the request meanwhile.
+    private func respondProtected(to task: any WKURLSchemeTask, url: URL, path: String) {
+        guard let loader = protectedResourceLoader else {
+            note("404 \(url.absoluteString)")
+            send(task, url: url, status: 404, body: Data("not found".utf8), mime: "text/plain")
+            return
+        }
+        let key = ObjectIdentifier(task as AnyObject)
+        waiting.insert(key)
+        Task { @MainActor [weak self] in
+            let resource = await loader(path)
+            guard let self, self.waiting.remove(key) != nil else { return }
+            let plainName = String(path.dropLast(Self.protectedSuffix.count))
+            let (mime, headers) = Self.vaultResponse(for: URL(fileURLWithPath: "/" + plainName))
+            switch resource {
+            case .data(let data):
+                self.send(task, url: url, status: 200, body: data, mime: mime, extra: headers)
+            case .locked:
+                self.send(
+                    task, url: url, status: 200, body: Self.lockedPlaceholder, mime: "image/svg+xml", extra: headers)
+            case .failed:
+                self.note("404 \(url.absoluteString)")
+                self.send(task, url: url, status: 404, body: Data("not found".utf8), mime: "text/plain")
+            }
         }
     }
 

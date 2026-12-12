@@ -47,6 +47,11 @@ public final class PreviewHost: PreviewControllerDelegate {
         self.session = session
         linkIndex = nil
         controller.vaultRoot = session.vault.rootURL
+        // Protected attachments (docs/16) are decrypted in memory when the page asks for them.
+        controller.protectedResourceLoader = { [weak session] path in
+            guard let session else { return .failed }
+            return await session.previewResource(forProtectedAttachment: path)
+        }
     }
 
     /// Whether the page has shown a note (so that clearing does not create the web view for nothing).

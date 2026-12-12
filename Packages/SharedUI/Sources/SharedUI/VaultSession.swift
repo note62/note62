@@ -153,6 +153,8 @@ public final class VaultSession {
     @ObservationIgnored var pathsBeingLocked: Set<String> = []
     /// A note was locked by the app: the next removal from the index has to be scrubbed (docs/16).
     @ObservationIgnored var scrubWanted = false
+    /// This device in the transition journal (docs/16); only tests set it.
+    @ObservationIgnored var lockDeviceID = VaultSession.persistentLockDeviceID()
     @ObservationIgnored var scrubRunning = false
     @ObservationIgnored var scrubPending = false
     /// How many scrubs of the index ran (tests).
@@ -295,6 +297,8 @@ public final class VaultSession {
             return
         }
         await reload()
+        // A lock transition the last run did not finish (a crash in the middle) is completed or rolled back first.
+        await recoverLockTransitions()
         // Closed during the scan: nothing may be attached now, nobody would ever undo it.
         guard !stopped else { return }
         if scanFailure == nil { restoreWorkspace() }
