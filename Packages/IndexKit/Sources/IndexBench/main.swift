@@ -18,7 +18,8 @@ import VaultKit
 // all chunks (made by a fast fake embedder, so that the search is measured on the whole vault).
 
 let usage =
-    "usage: index-bench <vault folder> [--index-dir <folder>] [--tsv <file>] [--prepare] [--long-notes] [--semantic [seconds]]"
+    "usage: index-bench <vault folder> [--index-dir <folder>] [--tsv <file>] [--prepare] [--semantic [seconds]]"
+    + " [--long-notes]  (--prepare and --long-notes write notes into the vault folder itself, run them on a copy)"
 var arguments = Array(CommandLine.arguments.dropFirst())
 var semanticSeconds: Double?
 if let position = arguments.firstIndex(of: "--semantic") {
@@ -126,7 +127,8 @@ func writeLongNotes(to root: URL) throws {
     let large = body(1_000_000)
     try Data(("# Pozdní shoda\n\n" + large + "\nZvlastnislovo je až na konci.\n").utf8)
         .write(to: folder.appendingPathComponent("Late match.md"))
-    try Data(("# Titulkovyvyraz\n\n" + large).utf8).write(to: folder.appendingPathComponent("Title only.md"))
+    // No heading and no frontmatter: the title is the name of the file, so the word is not in the text at all.
+    try Data(large.utf8).write(to: folder.appendingPathComponent("Titulkovyvyraz.md"))
     let sixty = body(60_000)
     for number in 1...50 {
         try Data("# Střední \(number)\n\n\(sixty)".utf8).write(to: medium.appendingPathComponent("Note \(number).md"))
