@@ -371,6 +371,8 @@ public final class EditorSession {
         cancelTimers()
         flushAfterSave = false
         baseline = saved
+        // A write that is still out is older than this one: its result must not become the baseline again.
+        overtakeWrite()
         setDirty(false)
     }
 
