@@ -11,6 +11,8 @@ struct SaveViewSheet: View {
     @State private var failure: String?
     /// What the user was asked about replacing, and for which name.
     @State private var prompt = SaveViewPrompt()
+    /// The question is about a file that is gone, so the button says "Save", not "Replace".
+    @State private var savingAgain = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -20,6 +22,7 @@ struct SaveViewSheet: View {
                     prompt.nameEdited(to: name)
                     if !prompt.replacing(name) {
                         failure = nil
+                        savingAgain = false
                     }
                 }
             if let failure {
@@ -31,7 +34,7 @@ struct SaveViewSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                Button(prompt.replacing(name) ? "Replace" : "Save") { save() }
+                Button(prompt.replacing(name) && !savingAgain ? "Replace" : "Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -50,9 +53,10 @@ struct SaveViewSheet: View {
             dismiss()
         } catch let error as ViewSaveError {
             switch error {
-            case .exists, .changedOnDisk, .missing:
+            case .exists, .changedOnDisk, .missing, .unreadable:
                 // The answer holds for this name only; a changed name is a new question.
                 prompt.nameIsTaken(trimmed)
+                savingAgain = error == .missing(trimmed.precomposedStringWithCanonicalMapping)
                 failure = ViewText.question(error, closesTab: session.otherTabShows(savedView: trimmed))
             case .invalidDefinition: failure = ViewText.message(error)
             }

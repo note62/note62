@@ -80,6 +80,8 @@ enum ViewText {
             String(localized: "The view was changed elsewhere since it was opened. Use Save As… to keep this version.")
         case ViewSaveError.missing:
             String(localized: "The view was deleted or renamed elsewhere. Use Save As… to save it again.")
+        case ViewSaveError.unreadable, SavedViewError.nameMismatch:
+            String(localized: "The file of the view cannot be read. Use Save As… to replace it.")
         case ViewSaveError.exists: String(localized: "A view with this name exists.")
         case ViewSaveError.invalidDefinition(let error):
             String(
@@ -102,6 +104,7 @@ enum ViewText {
             }
         case .changedOnDisk: String(localized: "The view was changed elsewhere. Replace that version?")
         case .missing: String(localized: "The view was deleted or renamed elsewhere. Save it again?")
+        case .unreadable: String(localized: "The file of the view cannot be read. Replace it?")
         case .invalidDefinition: message(error)
         }
     }
@@ -112,7 +115,11 @@ enum ViewText {
         case SavedViewError.unreadable:
             return String(localized: "The saved view was written by a newer version of Note62 and was not changed.")
         case SavedViewError.invalidName:
-            return String(localized: "The name cannot be empty, start with a dot or contain / or \\.")
+            return String(
+                localized: """
+                    The name cannot be empty or longer than 200 bytes, start with a dot, start or end with a space, \
+                    or contain / \\ or control characters.
+                    """)
         case SavedViewError.nameConflict:
             return String(localized: "Another view has the same name except for the letter case.")
         case SavedViewError.unsafePath:

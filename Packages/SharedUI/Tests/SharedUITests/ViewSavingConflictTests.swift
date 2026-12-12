@@ -137,4 +137,42 @@ private func file(_ folder: TempFolder, _ name: String) -> URL {
         #expect(!session.otherTabShows(savedView: "One"))
         #expect(session.tabs.count == 1)
     }
+
+    @Test func aRenameInTheCaseOnlyByAnotherWindowIsFollowedNotRefused() async throws {
+        let (session, folder) = try await conflictSession()
+        defer { withExtendedLifetime(folder) {} }
+        session.openNewView(.table)
+        try session.saveOpenView(as: "projects")
+        let model = try #require(session.openView)
+        // Another window renamed it: what this window reads under the old name says it is "Projects".
+        let url = file(folder, "projects")
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        object["name"] = "Projects"
+        try JSONSerialization.data(withJSONObject: object).write(to: url)
+        session.reconcileOpenSavedViews()
+        #expect(model.name == "Projects")
+        #expect(session.activeTab?.view == .saved("Projects"))
+    }
+
+    @Test func aFileOfTheViewThatCannotBeReadIsReplacedOnlyWhenTheUserSaysSo() async throws {
+        let (session, folder) = try await conflictSession()
+        defer { withExtendedLifetime(folder) {} }
+        session.openNewView(.table)
+        try session.saveOpenView(as: "A")
+        try Data("not json".utf8).write(to: file(folder, "A"))
+        #expect(throws: ViewSaveError.unreadable("A")) { try session.saveOpenView(as: "A") }
+        try session.saveOpenView(as: "A", replacing: true)
+        _ = try SavedViewStore(vault: session.vault).load(name: "A")
+    }
+
+    @Test func aDeletedViewIsGoneFromTheHistoryOfATabThatNoLongerShowsIt() async throws {
+        let (session, folder) = try await conflictSession()
+        defer { withExtendedLifetime(folder) {} }
+        session.openNewView(.table)
+        try session.saveOpenView(as: "A")
+        session.open("A.md")
+        try session.deleteSavedView("A")
+        let history = try #require(session.activeTab?.history)
+        #expect(!history.entries.contains { $0.view == .saved("A") })
+    }
 }

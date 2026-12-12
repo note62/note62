@@ -154,7 +154,7 @@ public struct SavedViewStore: Sendable {
         guard oldKey != newKey else { return }
         let target = try fileURL(newKey)
         let oldURL = try fileURL(oldKey)
-        let entries = (try? FileManager.default.contentsOfDirectory(atPath: folderURL.path)) ?? []
+        let entries = listing()
         // No other file may have exactly the new name (on a file system that tells the cases apart).
         if entries.contains(newKey + ".json") { throw SavedViewError.exists(newKey) }
         let caseOnly = oldKey.lowercased() == newKey.lowercased()
@@ -172,7 +172,10 @@ public struct SavedViewStore: Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         var data = try encoder.encode(SavedView(name: newKey, definitionText: source.definition))
         data.append(0x0A)
-        let temporary = folderURL.appendingPathComponent(".tmp-" + UUID().uuidString)
+        // Beside the folder of the views, in `.note62`, where `*.tmp` is not synchronized.
+        let originalData = try? Data(contentsOf: oldURL)
+        let temporary = folderURL.deletingLastPathComponent().appendingPathComponent(
+            "view-" + UUID().uuidString + ".tmp")
         do {
             try data.write(to: temporary, options: .atomic)
             try checkNotLink(target)
@@ -185,7 +188,7 @@ public struct SavedViewStore: Sendable {
         }
         // Where the file system ignores the case, the move above replaced the content of the one file and may have
         // left it under its old spelling; renaming it onto the new spelling then only changes the case.
-        let remaining = (try? FileManager.default.contentsOfDirectory(atPath: folderURL.path)) ?? []
+        let remaining = listing()
         let hasOld = remaining.contains(oldKey + ".json")
         let hasNew = remaining.contains(newKey + ".json")
         if hasOld && hasNew {
@@ -198,8 +201,18 @@ public struct SavedViewStore: Sendable {
             }
         } else if hasOld {
             guard posixRename(oldURL.path, target.path) == 0 else {
+                // The one file has the new content under the old spelling: give it back what it had.
+                if let originalData { try? originalData.write(to: oldURL, options: .atomic) }
                 throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: target.path])
             }
+        }
+    }
+
+    /// The names of the files in the folder, in the normalization the names of the views have (a file system may
+    /// give them decomposed).
+    private func listing() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folderURL.path)) ?? []).map {
+            $0.precomposedStringWithCanonicalMapping
         }
     }
 

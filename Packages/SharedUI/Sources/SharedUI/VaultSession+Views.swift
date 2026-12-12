@@ -21,6 +21,9 @@ public enum ViewSaveError: Error, Sendable, Hashable {
     case changedOnDisk(String)
     /// The file of the view is gone (another window deleted or renamed it): saving would make it again.
     case missing(String)
+    /// The file of the view cannot be read (it is damaged, written by a newer version, or holds another name):
+    /// saving can only replace it, and only when the user says so.
+    case unreadable(String)
 }
 
 /// The kinds of new views the app offers, with a definition to start from.
@@ -209,6 +212,13 @@ extension VaultSession {
                 }
             } catch SavedViewError.notFound {
                 throw ViewSaveError.missing(name)
+            } catch SavedViewError.nameMismatch(let file, let other) {
+                // Another window renamed the view in its case only: this view follows, then saves under the new name.
+                guard Self.caseOnly(file, other) else { throw ViewSaveError.unreadable(name) }
+                applyRename(from: file, to: other)
+                return try saveOpenView(as: other, replacing: replacing)
+            } catch is SavedViewError {
+                throw ViewSaveError.unreadable(name)
             }
         }
         if !replacing, !Self.sameName(model.name, name) {
@@ -257,7 +267,12 @@ extension VaultSession {
             let id = tabs[tab].id
             var model = savedViewsWatch.models[id].flatMap { Self.sameName($0.name, name) ? $0 : nil }
             if model == nil, id == activeTabID, let open = openView, Self.sameName(open.name, name) { model = open }
-            guard let model else { continue }
+            guard let model else {
+                // Nothing keeps the view of this tab (it shows another one): going back must not find the file.
+                tabs[tab].history.removeView(.saved(name.precomposedStringWithCanonicalMapping))
+                changed = true
+                continue
+            }
             model.didDelete()
             let draft = UUID()
             draftViews[draft] = model
@@ -298,6 +313,10 @@ extension VaultSession {
                 }
             } catch SavedViewError.notFound {
                 turnSavedViewIntoDraft(name)
+            } catch SavedViewError.nameMismatch(let file, let other) where Self.caseOnly(file, other) {
+                // Another window changed the case of the name (a file system that ignores the case reads the old
+                // name from the renamed file): that is a rename.
+                applyRename(from: file, to: other)
             } catch {
                 continue
             }
@@ -317,10 +336,22 @@ extension VaultSession {
         } catch SavedViewError.exists(let name) {
             throw ViewSaveError.exists(name)
         }
+        applyRename(from: old, to: new)
+        refreshSavedViews()
+    }
+
+    /// The tabs that show the saved view `old` show it under `new` from now on.
+    private func applyRename(from old: String, to new: String) {
+        let old = old.precomposedStringWithCanonicalMapping
+        let new = new.precomposedStringWithCanonicalMapping
         for index in tabs.indices { tabs[index].history.renameView(old, to: new) }
         for model in openViewModels where Self.sameName(model.name, old) { model.didRename(to: new) }
         persistWorkspace()
-        refreshSavedViews()
+    }
+
+    private static func caseOnly(_ lhs: String, _ rhs: String) -> Bool {
+        let (lhs, rhs) = (lhs.precomposedStringWithCanonicalMapping, rhs.precomposedStringWithCanonicalMapping)
+        return lhs != rhs && lhs.lowercased() == rhs.lowercased()
     }
 
     /// The models of the views that are open in a tab (the one shown and the ones of the other tabs).
