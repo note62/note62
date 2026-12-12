@@ -190,6 +190,12 @@ private struct TreeWalker {
 struct FileIdentity: Hashable {
     let device: UInt64
     let inode: UInt64
+
+    /// `st_dev` is signed on Darwin and can be negative; the bit pattern is what identifies the device.
+    init<D: BinaryInteger, I: BinaryInteger>(device: D, inode: I) {
+        self.device = UInt64(truncatingIfNeeded: device)
+        self.inode = UInt64(truncatingIfNeeded: inode)
+    }
 }
 
 /// The few `lstat` fields a scan needs.
@@ -220,6 +226,6 @@ struct FileStatus {
         modified = Date(
             timeIntervalSinceReferenceDate: TimeInterval(Int64(time.tv_sec) - 978_307_200) + TimeInterval(time.tv_nsec)
                 / 1e9)
-        identity = FileIdentity(device: UInt64(info.st_dev), inode: UInt64(info.st_ino))
+        identity = FileIdentity(device: info.st_dev, inode: info.st_ino)
     }
 }

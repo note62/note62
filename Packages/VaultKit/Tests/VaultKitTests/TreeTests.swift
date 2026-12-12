@@ -174,16 +174,22 @@ import Testing
     }
 
     @Test func scanModificationDatesEqualFoundationsForAnyTime() throws {
-        let times: [TimeInterval] = [
-            -86_400.123456789, -1.5, 0.000001, 1.25, 500_000_000.987654, 978_307_199.999999,
-            978_307_200.000001, 1_700_000_000.123456, 1_700_000_000.5,
+        // (seconds, nanoseconds) with nanoseconds in 0..<1e9, as `utimensat` wants them; set without Foundation's
+        // `setAttributes`, which refuses negative fractional times on Linux.
+        let times: [(sec: Int, nsec: Int)] = [
+            (-86_401, 876_543_211), (-2, 500_000_000), (0, 1_000), (1, 250_000_000), (500_000_000, 987_654_000),
+            (978_307_199, 999_999_000), (978_307_200, 1_000), (1_700_000_000, 123_456_000),
+            (1_700_000_000, 500_000_000),
         ]
         try withVault { vault, folder in
             for (index, time) in times.enumerated() {
                 try folder.write("n\(index).md")
-                let url = folder.url.appendingPathComponent("n\(index).md")
-                try FileManager.default.setAttributes(
-                    [.modificationDate: Date(timeIntervalSince1970: time)], ofItemAtPath: url.path)
+                let path = folder.url.appendingPathComponent("n\(index).md").path
+                var stamps = [
+                    timespec(tv_sec: time.sec, tv_nsec: time.nsec), timespec(tv_sec: time.sec, tv_nsec: time.nsec),
+                ]
+                let result = utimensat(AT_FDCWD, path, &stamps, 0)
+                #expect(result == 0, "utimensat \(path)")
             }
             let tree = try vault.scan()
             #expect(tree.notes.count == times.count)
@@ -193,5 +199,12 @@ import Testing
                 #expect(note.modified == attributes[.modificationDate] as? Date, "\(note.path)")
             }
         }
+    }
+
+    @Test func fileIdentityDoesNotTrapOnNegativeDeviceNumbers() {
+        let negative = FileIdentity(device: Int32(-1), inode: UInt64(5))
+        #expect(negative.device == UInt64.max)
+        #expect(negative == FileIdentity(device: Int64(-1), inode: Int64(5)))
+        #expect(negative != FileIdentity(device: Int32(1), inode: UInt64(5)))
     }
 }
