@@ -7,8 +7,8 @@ import Testing
 
     @Test func templateCreatesFoldersWithRolesInBothLanguages() throws {
         let cases: [(ParaFolderNames, [String])] = [
-            (.english, ["Inbox", "Projects", "Areas", "Resources", "Archive"]),
-            (.czech, ["Inbox", "Projekty", "Oblasti", "Zdroje", "Archiv"]),
+            (.english, ["Inbox", "Projects", "Areas", "Resources", "Archive", "Journal"]),
+            (.czech, ["Inbox", "Projekty", "Oblasti", "Zdroje", "Archiv", "Deník"]),
         ]
         for (names, expected) in cases {
             try withVault { vault, folder in
@@ -66,6 +66,18 @@ import Testing
             let roles = try vault.applyParaTemplate(names: .english)
             #expect(roles[.projects] == "Projects")
             #expect(roles[.areas] == "Areas")
+        }
+    }
+
+    @Test func templateNeverTakesTheFolderOfTheJournal() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Projects")
+            try vault.setFolderRole(.journal, to: "Projects")  // allowed in Settings
+            let roles = try vault.applyParaTemplate(names: .english)
+            #expect(roles[.journal] == "Projects")
+            #expect(roles[.projects] == nil)
+            #expect(roles[.areas] == "Areas")
+            #expect(try Vault.open(at: folder.url).folderRoles[.journal] == "Projects")
         }
     }
 

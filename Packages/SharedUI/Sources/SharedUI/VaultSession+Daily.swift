@@ -78,11 +78,51 @@ extension VaultSession {
 
     // MARK: Daily notes
 
+    /// The folder roles changed (Settings, a move of a folder, `vault.json` from outside): the daily folder and the
+    /// switch of the daily notes follow them. The roles of the vault are the one source of truth.
+    public func folderRolesDidChange() {
+        vault.refreshFolderRoles(replayingMoves: false)
+        applyFolderRoles(to: loadedSettings)
+    }
+
+    /// Follows `vault.json` (the roles, "Don't use") when it changes outside this window: another window or a
+    /// synchronized device. The vault watcher never reports `.note62/`, so the file is read at an interval off the
+    /// main thread (like the saved views); only a change reaches the main thread.
+    func startFolderRolesWatch(interval: Duration = .seconds(2)) {
+        folderRolesWatch.task?.cancel()
+        let vault = vault
+        folderRolesWatch.task = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled, let self else { return }
+                await Task.detached(priority: .utility) { vault.refreshFolderRoles() }.value
+                // Nothing is set when nothing changed, so observers are not woken every interval.
+                applyFolderRoles(to: loadedSettings)
+            }
+        }
+    }
+
+    func stopFolderRolesWatch() {
+        folderRolesWatch.task?.cancel()
+        folderRolesWatch.task = nil
+    }
+
+    func applyFolderRoles(to loaded: VaultSettings) {
+        loadedSettings = loaded
+        let resolved = vault.resolvingFolderRoles(loaded)
+        if resolved != settings { settings = resolved }
+        let enabled = !vault.folderRoles.isUnused(.journal)
+        if enabled != dailyNotesEnabled { dailyNotesEnabled = enabled }
+    }
+
     /// Opens the daily note of `date` (today by default) and creates it when it does not exist yet: from the
     /// template of the daily notes (`dailyTemplate` in the settings), else with the date as a heading. Returns
     /// the path of the note, or `nil` when it cannot be created.
     @discardableResult
     public func openDailyNote(for date: Date? = nil) async -> String? {
+        vault.refreshFolderRoles(replayingMoves: false)
+        applyFolderRoles(to: loadedSettings)
+        guard dailyNotesEnabled else { return nil }
         let moment = now()
         let day = date ?? moment
         let path = DailyNote.path(for: day, settings: settings)

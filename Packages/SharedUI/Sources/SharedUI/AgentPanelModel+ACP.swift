@@ -99,12 +99,12 @@ extension AgentPanelModel {
         return result + acpChoices
     }
 
-    /// The providers of the direct API the header offers.
+    /// The providers of the direct API the header offers: the ones that are on in the settings and set up.
     public var providerChoices: [ProviderChoice] {
         let enabled = effective
         return ProviderChoice.allCases.filter { choice in
-            isSelected(choice)
-                || enabled.isAgentEnabled(choice == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api(choice))
+            enabled.isAgentEnabled(choice == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api(choice))
+                && isConfigured(choice)
         }
     }
 
@@ -131,9 +131,9 @@ extension AgentPanelModel {
         providerChosenHere = true
         let target: AgentBackend = choice == .appleOnDevice ? .onDevice : .api
         guard choice != provider || backend != target else { return }
-        resetConversation(notice: nil)
         backend = target
         provider = choice
+        handOver()
         selectionBox.value = settings.selection(for: choice, vault: vault.id)
         if let kind = choice.kind { Task { await settings.refreshKey(for: kind) } }
     }
@@ -143,7 +143,6 @@ extension AgentPanelModel {
     public func selectBackend(_ new: AgentBackend) {
         guard new != backend else { return }
         if case .acp(let id) = new, acpAgent(id) == nil { return }
-        resetConversation(notice: nil)
         backend = new
         // The provider of the panel follows the backend: the device model is its own backend.
         if new == .onDevice {
@@ -152,6 +151,7 @@ extension AgentPanelModel {
             provider = effective.provider == .appleOnDevice ? .anthropic : effective.provider
             selectionBox.value = settings.selection(for: provider, vault: vault.id)
         }
+        handOver()
     }
 
     /// The name of the chosen ACP agent as set in the settings.
@@ -188,6 +188,7 @@ extension AgentPanelModel {
 
     private func runACP(_ text: String, context: AgentContext, generation turn: Int) async {
         var started: ACPRun?
+        var sentHandoff: [HandoffTurn] = []
         do {
             let run = try await ensureACPRun(turn: turn)
             started = run
@@ -200,7 +201,12 @@ extension AgentPanelModel {
                 runTask = nil
                 return
             }
-            let prompt = run.client.promptBlocks(text: text, context: context)
+            var prompt = run.client.promptBlocks(text: text, context: context)
+            if let earlier = handoffPrompt {
+                prompt.blocks.insert(.text(earlier), at: 0)
+                sentHandoff = handoff
+                handoff = []
+            }
             for path in prompt.skipped { append(.skipped(path: path)) }
             let before = run.endedTurns
             let reason = try await run.client.prompt(session: run.sessionID, prompt.blocks)
@@ -210,6 +216,7 @@ extension AgentPanelModel {
             noteStop(reason)
         } catch {
             guard turn == generation else { return }
+            if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
             flushText()
             failACP(error, run: started)
         }
@@ -403,8 +410,11 @@ extension AgentPanelModel {
     }
 
     private func upsertToolCard(_ call: ACPToolCall) {
-        let existing = entries.lastIndex {
-            if case .toolCall(let card) = $0.kind { card.id == call.id } else { false }
+        // Only the cards of this agent: another one (before the divider of a switch) may use the same IDs.
+        let start = currentAgentStart
+        let existing = entries.indices.last { index in
+            index >= start
+                && { if case .toolCall(let card) = entries[index].kind { card.id == call.id } else { false } }()
         }
         var card: AgentToolCard
         if let existing, case .toolCall(let previous) = entries[existing].kind {
@@ -412,7 +422,7 @@ extension AgentPanelModel {
         } else {
             card = AgentToolCard(id: call.id, title: "", kind: .other, status: .pending, detail: nil, paths: [])
         }
-        if let title = call.title ?? call.name, !title.isEmpty { card.title = title }
+        if let title = call.title ?? call.name, !title.isEmpty { card.title = Self.display(title, root: vault.rootURL) }
         if let kind = call.kind { card.kind = AgentToolCard.Kind(kind) }
         switch call.status {
         case .pending?: card.status = .pending
@@ -440,14 +450,23 @@ extension AgentPanelModel {
             switch item {
             case .text(let text):
                 let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !line.isEmpty { return String(line.prefix(400)) }
+                if !line.isEmpty { return display(String(line.prefix(400)), root: root) }
             case .diff(let path, _, _):
-                return relativePath(path, root: root) ?? path
+                return relativePath(path, root: root) ?? display(path, root: root)
             case .terminal, .other:
                 continue
             }
         }
         return nil
+    }
+
+    /// A text of the agent with the paths shortened: a file of the vault is shown relative to it
+    /// (`Journal/2026-12-12.md`), the home folder as `~` (so a file outside the vault shows with `~/`).
+    static func display(_ text: String, root: URL) -> String {
+        let base = root.standardizedFileURL.path
+        var result = text.replacingOccurrences(of: base + "/", with: "")
+        result = result.replacingOccurrences(of: NSHomeDirectory() + "/", with: "~/")
+        return result
     }
 
     /// The path in the vault for an absolute path of the agent (`nil` for anything outside it).

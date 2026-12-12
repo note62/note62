@@ -30,6 +30,21 @@ struct AgentLoopTests {
         #expect(await session.usage == TokenUsage(inputTokens: 10, outputTokens: 5))
     }
 
+    @Test func aConversationCanStartWithAnEarlierHistory() async throws {
+        let env = try await env()
+        let provider = ScriptedProvider([ScriptedProvider.reply("Again!")])
+        let session = AgentSession(
+            provider: provider, tools: env.tools, proposals: env.proposals, access: env.configuration.access,
+            history: [AgentMessage(role: .user, text: "Earlier"), AgentMessage(role: .assistant, text: "Answer")])
+
+        _ = try await collect(await session.send("Now"))
+
+        let sent = provider.requests[0].messages
+        #expect(sent.map(\.role) == [.user, .assistant, .user])
+        #expect(sent.first?.text == "Earlier")
+        #expect(await session.history.count == 4)
+    }
+
     @Test func runsToolsOverSeveralRoundsAndSumsUsage() async throws {
         let env = try await env()
         let provider = ScriptedProvider([

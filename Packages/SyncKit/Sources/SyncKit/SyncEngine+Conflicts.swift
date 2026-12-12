@@ -28,6 +28,13 @@ public struct ConflictDetail: Sendable, Equatable {
     public var currentCopy: Data?
 }
 
+/// How big the stored versions of a conflict are (read without loading them).
+public struct ConflictVersionSizes: Sendable, Equatable {
+    public var base: Int?
+    public var local: Int?
+    public var remote: Int?
+}
+
 public enum ConflictError: Error, Equatable, Sendable {
     case notFound(String)
     case notOpen(String)
@@ -61,6 +68,17 @@ extension SyncEngine {
                 remote: try await content(conflict.remoteHash),
                 currentLocal: try await current(conflict.path),
                 currentCopy: try await current(conflict.copyPath))
+        }
+    }
+
+    /// The sizes of the stored versions, so that a window can skip `detail(of:)` for a huge file.
+    public func versionSizes(of id: String) async throws -> ConflictVersionSizes {
+        try await withConflictState {
+            let conflict = try conflict(id)
+            return ConflictVersionSizes(
+                base: try await storage.baseContentSize(hash: conflict.baseHash ?? ""),
+                local: try await storage.baseContentSize(hash: conflict.localHash),
+                remote: try await storage.baseContentSize(hash: conflict.remoteHash))
         }
     }
 

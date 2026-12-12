@@ -13,6 +13,8 @@ public enum FolderRole: String, CaseIterable, Sendable, Hashable {
     case resources
     /// Finished and inactive things.
     case archive
+    /// The daily notes (docs/03). Besides a folder this role can be "not used": daily notes are off then.
+    case journal
 }
 
 /// The roles of the folders of a vault: at most one folder per role and at most one role per folder. Folders are
@@ -21,13 +23,15 @@ public enum FolderRole: String, CaseIterable, Sendable, Hashable {
 public struct FolderRoles: Sendable, Equatable {
     /// Role key to path, known and unknown keys.
     private var entries: [String: String] = [:]
+    /// Roles the user does not use (`unusedRoles` of the manifest); never a role that has a folder.
+    private var unused: Set<String> = []
 
     public init() {}
 
     /// Roles from the `folderRoles` object of `vault.json`. An unusable value for a known role (an absolute or
     /// hidden path, `..`, empty) is dropped; when two roles name one folder the first in ``FolderRole/allCases``
     /// order keeps it.
-    init(stored: [String: String]?) {
+    init(stored: [String: String]?, unused: [String]? = nil) {
         for role in FolderRole.allCases {
             guard let value = stored?[role.rawValue], let path = Self.usable(value), !contains(path: path) else {
                 continue
@@ -37,6 +41,24 @@ public struct FolderRoles: Sendable, Equatable {
         // A role of a newer version is kept as written, unless a role of this version has its folder.
         for (key, value) in stored ?? [:] where FolderRole(rawValue: key) == nil && !contains(path: value) {
             entries[key] = value
+        }
+        // Unused roles of a newer version are kept as written too.
+        self.unused = Set((unused ?? []).filter { entries[$0] == nil })
+    }
+
+    /// True when the user chose not to use `role` (it has no folder then).
+    public func isUnused(_ role: FolderRole) -> Bool { unused.contains(role.rawValue) }
+
+    /// Value for `vault.json` (`nil` for none).
+    var storedUnused: [String]? { unused.isEmpty ? nil : unused.sorted() }
+
+    /// Marks `role` as not used (it loses its folder) or uses it again (it has no folder until one is chosen).
+    mutating func setUnused(_ role: FolderRole, _ value: Bool) {
+        if value {
+            entries[role.rawValue] = nil
+            unused.insert(role.rawValue)
+        } else {
+            unused.remove(role.rawValue)
         }
     }
 
@@ -71,6 +93,7 @@ public struct FolderRoles: Sendable, Equatable {
         guard let usable = Self.usable(path) else { throw VaultError.invalidPath(path) }
         if let owner = owner(of: usable), owner != role.rawValue { throw VaultError.alreadyExists(usable) }
         entries[role.rawValue] = usable
+        unused.remove(role.rawValue)
     }
 
     /// Gives `role` the folder `path` and takes the folder from whichever role had it, for the template.
@@ -78,6 +101,7 @@ public struct FolderRoles: Sendable, Equatable {
         guard let usable = Self.usable(path) else { throw VaultError.invalidPath(path) }
         if let owner = owner(of: usable) { entries[owner] = nil }
         entries[role.rawValue] = usable
+        unused.remove(role.rawValue)
     }
 
     /// Follows a folder that moved from `source` to `destination` (`nil` when it is gone, as in the trash): the
@@ -113,7 +137,8 @@ public struct FolderRoles: Sendable, Equatable {
     /// Equal including the spelling of the paths: `==` of `String` treats NFC and NFD as one, but on a file system
     /// that tells them apart a changed spelling names another folder and has to be written.
     func hasSameSpelling(as other: FolderRoles) -> Bool {
-        entries.mapValues { Array($0.unicodeScalars) } == other.entries.mapValues { Array($0.unicodeScalars) }
+        unused == other.unused
+            && entries.mapValues { Array($0.unicodeScalars) } == other.entries.mapValues { Array($0.unicodeScalars) }
     }
 
     /// The key of whichever role (known or not) has this folder.
@@ -153,6 +178,26 @@ final class FolderRoleStore: @unchecked Sendable {
         set { lock.withLock { roles = newValue } }
     }
 
+    /// A folder moved but `vault.json` could not be written: the roles follow in memory and the move is replayed by the
+    /// next write. One step, so a concurrent ``commit(_:replayed:)`` cannot drop it.
+    func followWithoutWriting(from source: String, to destination: String?) {
+        lock.withLock {
+            roles.follow(from: source, to: destination)
+            pendingMoves.append((source, destination))
+        }
+    }
+
+    /// The roles as they are now in the file (`fresh`), after a write or a read that replayed the first `replayed`
+    /// pending moves. Moves that arrived since stay pending and apply to `fresh` in memory.
+    func commit(_ fresh: FolderRoles, replayed: Int) {
+        lock.withLock {
+            pendingMoves.removeFirst(min(replayed, pendingMoves.count))
+            var result = fresh
+            for move in pendingMoves { result.follow(from: move.source, to: move.destination) }
+            roles = result
+        }
+    }
+
     /// Moves that happened but could not be written to `vault.json` yet; they are replayed by the next write.
     var pending: [(source: String, destination: String?)] {
         get { lock.withLock { pendingMoves } }
@@ -182,6 +227,48 @@ extension Vault {
         return names.filter { name in
             !name.hasPrefix(".") && FileKind.of(path: base.path + "/" + name) == .directory
         }.sorted()
+    }
+
+    /// Reads the roles from `vault.json` again (another opener or device may have changed them) and replays the
+    /// moves that could not be written; ``folderRoles`` is current afterwards. A file that cannot be read or locked
+    /// leaves the roles as they are.
+    ///
+    /// With `replayingMoves` false (the main thread) the file is only read, without the lock, which can wait: the
+    /// moves that wait for a write stay pending and apply to what was read in memory.
+    public func refreshFolderRoles(replayingMoves: Bool = true) {
+        if replayingMoves, !folderRoleStore.pending.isEmpty {
+            try? updateFolderRoles { _ in }
+            return
+        }
+        let url = rootURL.appendingPathComponent(Self.metadataFolderName).appendingPathComponent("vault.json")
+        guard let manifest = try? Self.readManifestAndBytesOnce(at: url).manifest else { return }
+        folderRoleStore.commit(
+            FolderRoles(stored: manifest.folderRoles, unused: manifest.unusedRoles),
+            replayed: 0)
+    }
+
+    /// Chooses not to use `role` (or uses it again) and writes `vault.json`. A role that is not used has no folder.
+    public func setFolderRole(_ role: FolderRole, unused: Bool) throws {
+        try updateFolderRoles { $0.setUnused(role, unused) }
+    }
+
+    /// The settings with the daily folder of the role ``FolderRole/journal`` (docs/01); without the role the folder
+    /// of `settings.json` stays (`Journal` by default).
+    public func resolvingFolderRoles(_ settings: VaultSettings) -> VaultSettings {
+        var result = settings
+        if let folder = folderRoles[.journal] { result.dailyFolder = folder }
+        return result
+    }
+
+    /// Migration: a vault with a `dailyFolder` of its own and no journal role gets the role on that folder (when it
+    /// exists and has no other role). `dailyFolder` stays as the fallback for older versions.
+    public func adoptJournalRole(from settings: VaultSettings) {
+        let roles = folderRoles
+        guard roles[.journal] == nil, !roles.isUnused(.journal), settings.dailyFolderWasSet,
+            folder(for: .journal) == nil, roles.role(of: settings.dailyFolder) == nil,
+            let url = try? url(for: settings.dailyFolder), FileKind.of(path: url.path) == .directory
+        else { return }
+        try? setFolderRole(.journal, to: settings.dailyFolder)
     }
 
     /// Gives `role` the folder `path`, or takes the role away for `nil`, and writes `vault.json`.
@@ -249,21 +336,22 @@ extension Vault {
         do {
             let manifestURL = rootURL.appendingPathComponent(Self.metadataFolderName)
                 .appendingPathComponent("vault.json")
-            var current = try Self.readManifest(at: manifestURL)
-            let before = FolderRoles(stored: current.folderRoles)
+            var (current, existing) = try Self.readManifestAndBytes(at: manifestURL)
+            let before = FolderRoles(stored: current.folderRoles, unused: current.unusedRoles)
             var roles = before
             let pending = folderRoleStore.pending
             for move in pending { roles.follow(from: move.source, to: move.destination) }
             try change(&roles)
             if !roles.hasSameSpelling(as: before) {
                 current.folderRoles = roles.stored
-                let data = try Self.encodeManifest(current)
+                current.unusedRoles = roles.storedUnused
+                let data = try Self.encodeManifest(current, keepingUnknownKeysOf: existing)
                 let directory = try openDirectory([Self.metadataFolderName], create: false, path: manifestURL.path)
                 defer { close(directory) }
                 try AtomicFile.write(data, inDirectory: directory, name: "vault.json", path: manifestURL.path)
             }
-            folderRoleStore.pending = []
-            folderRoleStore.value = roles
+            // Only the moves this write replayed are done; one that came in meanwhile (without the lock) stays.
+            folderRoleStore.commit(roles, replayed: pending.count)
         }
     }
 
@@ -278,9 +366,6 @@ extension Vault {
                 return
             } catch {}
         }
-        var local = folderRoles
-        local.follow(from: source, to: destination)
-        folderRoleStore.value = local
-        folderRoleStore.pending.append((source, destination))
+        folderRoleStore.followWithoutWriting(from: source, to: destination)
     }
 }

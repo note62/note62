@@ -81,10 +81,16 @@ enum DebugScreenshot {
             try? await Task.sleep(for: .seconds(4))
             await capture(to: "\(prefix)-1.png")
             captureSettingsWindow(to: "\(prefix)-settings.png")
+            capturePopover(to: "\(prefix)-popover.png")
             // `-N62ScreenshotDelay <seconds>` waits longer for the second picture (an agent that answers slowly).
             let extra = UserDefaults.standard.double(forKey: "N62ScreenshotDelay")
             try? await Task.sleep(for: .seconds(5 + extra))
             await capture(to: "\(prefix)-2.png")
+            if DebugSync.conflicts {
+                // The conflict window opens after the conflicts were made (see `DebugSync`).
+                try? await Task.sleep(for: .seconds(18))
+                captureWindow(identifierContaining: "conflicts", to: "\(prefix)-conflicts.png")
+            }
             NSApp.terminate(nil)
         }
     }
@@ -218,6 +224,30 @@ enum DebugScreenshot {
             NSGraphicsContext.restoreGraphicsState()
         }
         NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// A window of a scene with this identifier (when it is open) in a file of its own.
+    private static func captureWindow(identifierContaining part: String, to path: String) {
+        guard
+            let window = NSApp.windows.first(where: {
+                $0.isVisible && ($0.identifier?.rawValue.contains(part) ?? false)
+            }),
+            let view = window.contentView?.superview, let image = snapshot(view, background: .windowBackgroundColor),
+            let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff)
+        else { return }
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// The window of an open popover (`-N62OpenModelPopover YES` opens the one of the model and the effort).
+    private static func capturePopover(to path: String) {
+        let popover = NSApp.windows.first {
+            $0.isVisible && $0.contentView != nil && String(describing: type(of: $0)).contains("Popover")
+        }
+        guard let window = popover, let view = window.contentView?.superview,
+            let image = snapshot(view, background: .windowBackgroundColor),
+            let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff)
+        else { return }
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 

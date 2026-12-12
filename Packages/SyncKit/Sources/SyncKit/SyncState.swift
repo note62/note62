@@ -166,9 +166,15 @@ public protocol SyncStateStorage: Sendable {
     func loadState() async throws -> SyncState?
     func saveState(_ state: SyncState) async throws
     func baseContent(hash: String) async throws -> Data?
+    /// The size of a base content without reading it; `nil` when it is not stored.
+    func baseContentSize(hash: String) async throws -> Int?
     func saveBaseContent(_ data: Data, hash: String) async throws
     /// Deletes base contents not in `keeping`.
     func pruneBaseContent(keeping hashes: Set<String>) async throws
+}
+
+extension SyncStateStorage {
+    public func baseContentSize(hash: String) async throws -> Int? { try await baseContent(hash: hash)?.count }
 }
 
 /// Where versions go before sync overwrites or removes them (`docs/06-sync.md`, "Historie verzí").

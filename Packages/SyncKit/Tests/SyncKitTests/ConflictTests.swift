@@ -47,6 +47,24 @@ import Testing
         #expect(reasons.contains(.conflictLocal) && reasons.contains(.conflictRemote))
     }
 
+    @Test func theSizesOfTheVersionsAreKnownWithoutLoadingThem() async throws {
+        let fixture = try await conflict()
+        let sizes = try await fixture.phone.engine.versionSizes(of: fixture.conflict.id)
+        #expect(sizes == ConflictVersionSizes(base: 6, local: 10, remote: 8))
+    }
+
+    @Test func fileStorageReportsTheSizeOfABaseContent() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let storage = FileSyncStateStorage(directory: folder)
+        let data = Data("hello".utf8)
+        let hash = ContentHash.sha256Hex(data)
+        try await storage.saveBaseContent(data, hash: hash)
+        #expect(try await storage.baseContentSize(hash: hash) == 5)
+        #expect(try await storage.baseContentSize(hash: String(repeating: "a", count: 64)) == nil)
+        #expect(try await storage.baseContentSize(hash: "../x") == nil)
+    }
+
     @Test func theListSurvivesARestartOfTheEngine() async throws {
         let fixture = try await conflict()
         let (phone, found) = (fixture.phone, fixture.conflict)
