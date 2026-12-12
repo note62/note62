@@ -111,7 +111,10 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 | `[[Poznámka.md]]` | přípona `.md` se ignoruje, odkaz vede na poznámku |
 | Tagy a velikost písmen | `#Zahrada` a `#zahrada` jsou stejný tag; v seznamech se zobrazí v nejčastějším tvaru |
 | Hex barva jako tag | `#` + 3, 4, 6 nebo 8 hexadecimálních znaků, mezi kterými je aspoň jedna číslice (`#ff0000`, `#1f6feb`), **není** tag. `#face` tag je |
-| Neuzavřené `==`, `%%`, `$`, `$$` | obyčejný text, nic se nezvýrazní ani neskryje |
+| Neuzavřené `==`, `%%`, `$`, `$$` | obyčejný text, nic se nezvýrazní ani neskryje. Blok `$$` se otevírá řádkem, který (po odsazení) začíná právě `$$` (ne `$$$`) a po druhém `$$` nemá text; bez uzavíracího `$$` (do konce poznámky ani do konce citace či položky) to není blok a jeho řádky zůstávají obyčejné. Editor i seznam úkolů (`TasksKit`) to rozhodují stejně, hlídá to test v `IndexKit` |
+| Definice odkazu `[štítek]: cíl` | štítky se porovnávají bez rozdílu velikosti písmen a s jednou mezerou místo bílých znaků, bez normalizace Unicode (jako v náhledu). Přednost má syntaxe Note62: `- [x]: hotovo` je řádek seznamu (ne definice štítku `x`), `[Zdroj]: [[Kniha]]` zůstává wikilinkem (zpětný odkaz se nesmí ztratit); `[x]: #projekt` je podle CommonMarku definice s cílem `#projekt`, ne tag. Poznámky pod čarou `[^název]` se berou doslova a s rozlišením velikosti písmen jako v náhledu |
+| Holé adresy | odkaz je jen `http://`, `https://`, `ftp://` (v libovolné velikosti písmen), `www.`, `mailto:` a e-mail, jako v náhledu; jiná schémata (`file://`, `ws://`) jsou text |
+| Setext nadpis | text nadpisu jsou všechny řádky odstavce nad podtržením spojené mezerou (`a⏎b⏎---` je nadpis „a b“); osnova i kotva v náhledu vychází ze stejného textu |
 | `${toc}` mimo samostatný řádek | obyčejný text |
 | Callout neznámého typu | vykreslí se jako `note`, typ se zobrazí v nadpisu |
 | Aliasy calloutů | `abstract`, `summary`, `tldr`, `todo` → `info`; `hint` → `tip`; `check`, `done` → `success`; `help`, `faq` → `question`; `caution`, `attention` → `warning`; `error`, `fail`, `failure`, `missing` → `danger`; `cite` → `quote` |
@@ -153,13 +156,14 @@ Kategorie známých rozdílů (počet vstupů v CommonMark / GFM / vlastních / 
 | `autolinks` | záměrná odchylka | 0 / 0 / 0 / 4 |
 | `bareURL` | záměrná odchylka | 4 / 0 / 0 / 0 |
 | `embeds` | záměrná odchylka | 0 / 0 / 0 / 2 |
-| `footnotes` | záměrná odchylka | 0 / 0 / 0 / 1 |
+| `footnotesAndMath` | záměrná odchylka | 0 / 0 / 0 / 1 |
 | `frontmatter` | záměrná odchylka | 2 / 0 / 0 / 0 |
 | `multilineInline` | záměrná odchylka | 15 / 0 / 0 / 15 |
 | `rawHTML` | záměrná odchylka | 40 / 1 / 0 / 41 |
-| `strikethrough` | záměrná odchylka | 0 / 1 / 0 / 1 |
+| `strikethrough` | záměrná odchylka | 0 / 1 / 0 / 0 |
+| `tildeRuns` | záměrná odchylka | 0 / 0 / 0 / 1 |
 | `wikilinks` | záměrná odchylka | 3 / 0 / 0 / 0 |
 
-Popis každé kategorie je v `known-differences.json`. **Záměrné odchylky:** `rawHTML` (MarkdownKit netokenizuje HTML, jen Markdown, reference počítá i značky psané přímo), `multilineInline` (inline prvek přes konec řádku se nepozná, tokenizér jede po řádcích), `embeds` (náhled vykreslí embed podle obsahu vaultu, MarkdownKit podle přípony), `frontmatter`, `wikilinks`, `strikethrough` (jen `~~`), `bareURL` (holá adresa je odkaz v editoru i v náhledu jako v GFM, čistý CommonMark ji odkazem nedělá), `autolinks` (e-maily `mailto:`/`xmpp:`/`+` v linkify-it) a `footnotes`. **Chyby k opravě:** `containers` (líné pokračování, oddělovač `)`, začátek číslovaného seznamu jinou číslicí než 1, odsazení položek v citaci; stejnou změnu potřebuje `TasksKit`, mimo #181) a `referenceLinks` (definice odkazu přes několik řádků).
+Popis každé kategorie je v `known-differences.json`. **Záměrné odchylky:** `rawHTML` (MarkdownKit netokenizuje HTML, jen Markdown, reference počítá i značky psané přímo), `multilineInline` (inline prvek přes konec řádku se nepozná, tokenizér jede po řádcích), `embeds` (náhled vykreslí embed podle obsahu vaultu, MarkdownKit podle přípony), `frontmatter`, `wikilinks`, `strikethrough` (jen `~~`), `tildeRuns` (`~~~x~~~` je podle specifikace text, markdown-it z něj dělá přeškrtnutí, editor drží specifikaci), `bareURL` (holá adresa je odkaz v editoru i v náhledu jako v GFM, čistý CommonMark ji odkazem nedělá), `autolinks` (e-maily `mailto:`/`xmpp:`/`+` v linkify-it) a `footnotesAndMath` (seznam poznámek pod čarou se v náhledu nepočítá a vzorec, který KaTeX odmítne, také ne). **Chyby k opravě:** `containers` (líné pokračování, oddělovač `)`, začátek číslovaného seznamu jinou číslicí než 1, odsazení položek v citaci; stejnou změnu potřebuje `TasksKit`, mimo #181) a `referenceLinks` (definice odkazu přes několik řádků).
 
-Co #181 opravil: setext nadpisy (`===`, `---`) jsou nadpisy (v editoru `headingMarker` na podtržení), odkazy a obrázky přes referenci (`[a][b]`, `[b][]`, `[b]`) jsou odkazy, jen když je štítek někde v poznámce definovaný (`[b]: /url "titul"`, tokeny `linkReference`, `imageReference`, `linkDefinition`; změna množiny štítků spustí celý průchod), poznámky pod čarou (`[^1]`, `[^1]: text`) a blokový `$$ … $$` (`mathBlock`, i přes řádky) jsou tokeny, holé adresy (`https://…`, `www.…`, e-mail) jsou odkazy v editoru i v náhledu (linkify v náhledu), rozšířené autolinky GFM a hranaté a lomené závorky v odkazech, HTML značky a `<…>` autolinky se nečtou jako Markdown.
+Co #181 opravil: setext nadpisy (`===`, `---`) jsou nadpisy (v editoru `headingMarker` na podtržení), odkazy a obrázky přes referenci (`[a][b]`, `[b][]`, `[b]`) jsou odkazy, jen když je štítek někde v poznámce definovaný (`[b]: /url "titul"`, tokeny `linkReference`, `imageReference`, `linkDefinition`; změna množiny štítků spustí celý průchod), poznámky pod čarou (`[^1]`, `[^1]: text`) a blokový `$$ … $$` (`mathBlock`, i přes řádky; neuzavřený blok je obyčejný text) jsou tokeny, holé adresy (`https://…`, `www.…`, e-mail) jsou odkazy v editoru i v náhledu (linkify v náhledu), rozšířené autolinky GFM a hranaté a lomené závorky v odkazech, HTML značky a `<…>` autolinky se nečtou jako Markdown.

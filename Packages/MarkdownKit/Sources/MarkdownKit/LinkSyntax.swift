@@ -104,10 +104,50 @@ final class LineMemo {
     }
 
     /// The `]` that closes the `[` at `open` (nested brackets, escapes, code spans and tags are skipped), or nil.
+    /// A scan from the `[` is short for the lines of a note; when the scans of a line add up to more than a few
+    /// passes over it (a line of many `[` that are never closed), all brackets are paired in one pass instead.
     func closingBracket(_ s: Scalars, _ open: Int, _ spans: CodeSpans) -> Int? {
-        if pairs == nil { pairs = pairBrackets(s, spans) }
-        guard let pairs, open < pairs.count, pairs[open] >= 0 else { return nil }
-        return Int(pairs[open])
+        if let pairs {
+            guard open < pairs.count, pairs[open] >= 0 else { return nil }
+            return Int(pairs[open])
+        }
+        var steps = 0
+        let close = scanForBracket(s, open, spans, &steps)
+        scanned += steps
+        if scanned > 4 * s.count + 64 { pairs = pairBrackets(s, spans) }
+        return close
+    }
+
+    private var scanned = 0
+
+    private func scanForBracket(_ s: Scalars, _ open: Int, _ spans: CodeSpans, _ steps: inout Int) -> Int? {
+        var depth = 1
+        var i = open + 1
+        while i < s.count {
+            steps += 1
+            switch s[i] {
+            case "\\":
+                i += 2
+                continue
+            case "`":
+                i = spans.end(s, at: i, s.count) ?? i + runLength(s, i, s.count)
+                continue
+            case "<":
+                let n = s.count
+                if let end = htmlCommentEnd(s, i, n, self) ?? autolinkEnd(s, i, n) ?? htmlTagEnd(s, i, n, self) {
+                    steps += end - i
+                    i = end
+                    continue
+                }
+            case "[": depth += 1
+            case "]":
+                depth -= 1
+                if depth == 0 { return i }
+            default: break
+            }
+            i += 1
+        }
+        return nil
     }
 
     private func pairBrackets(_ s: Scalars, _ spans: CodeSpans) -> [Int32] {
@@ -124,7 +164,8 @@ final class LineMemo {
                 continue
             case "<":
                 // An autolink or a raw HTML tag binds tighter than a link: its brackets do not count.
-                if let end = htmlCommentEnd(s, i, s.count, self) ?? autolinkEnd(s, i, s.count) ?? htmlTagEnd(s, i, s.count, self) {
+                let n = s.count
+                if let end = htmlCommentEnd(s, i, n, self) ?? autolinkEnd(s, i, n) ?? htmlTagEnd(s, i, n, self) {
                     i = end
                     continue
                 }

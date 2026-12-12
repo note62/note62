@@ -148,9 +148,18 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     #expect(texts("- [ ] Task\n  ---\n", .headingMarker).isEmpty)
     // Of a paragraph of several lines the last one is the heading (the tokenizer looks one line ahead).
     let several = MarkdownDocument("First\nSecond\n---\n")
-    #expect(several.headings.map(\.text) == ["Second"])
+    #expect(several.headings.map(\.text) == ["First Second"])
     // The first line `---` is the frontmatter, not an underline.
     #expect(texts("---\nTitle\n---\n", .headingMarker).isEmpty)
+}
+
+@Test func aSetextHeadingTakesTheWholeParagraph() {
+    let note = MarkdownDocument("Intro\n\nfirst line\n  second #tag\nthird\n---\n\n- item a\n  item b\n  ===\n")
+    #expect(note.headings.map(\.text) == ["first line second #tag third", "item a item b"])
+    #expect(note.headings.map(\.location.line) == [2, 7])
+    #expect(note.substring(note.headings[0].textRange) == "first line\n  second #tag\nthird")
+    checkConsistency(
+        "Intro\n\nfirst line\n  second\nthird\n---\n\n- item a\n  item b\n  ===\n> q1\n> q2\n> ---\n", "setext")
 }
 
 @Test func setextHeadingsInTheModel() {
@@ -316,4 +325,19 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     #expect(texts("[x]: #projekt\n", .tag).isEmpty)
     #expect(texts("[x]: #projekt\n", .linkDefinition) == ["[x]:"])
     checkConsistency("[Zdroj]: [[Kniha]]\n\n[x]: #projekt\n- [x]: done #t\n- [ ] a\n[y]: /u\n", "definitions")
+}
+
+// MARK: Labels as the preview reads them
+
+@Test func footnotesAreReadAsThePreviewReadsThem() {
+    // The name is case sensitive and literal (`markdown-it-footnote`): anything but a space up to the `]`.
+    #expect(texts("a[^A]\n\n[^a]: n\n", .footnoteReference).isEmpty)
+    #expect(texts("a[^a]\n\n[^a]: n\n", .footnoteReference) == ["[^a]"])
+    #expect(texts("a[^a\\b] [^a[b]\n\n[^a\\b]: n\n[^a[b]: m\n", .footnoteReference) == ["[^a\\b]", "[^a[b]"])
+    #expect(texts("a[^a b]\n\n[^a b]: n\n", .footnoteReference).isEmpty)
+    // Link labels: case and white space are folded, but `é` and `e` + U+0301 are two labels.
+    #expect(texts("[a  b]\n\n[A B]: /u\n", .linkReference) == ["[a  b]"])
+    #expect(texts("[é]\n\n[É]: /u\n", .linkReference) == ["[é]"])
+    #expect(texts("[é]\n\n[e\u{301}]: /u\n", .linkReference).isEmpty)
+    #expect(texts("[e\u{301}]\n\n[é]: /u\n", .linkReference).isEmpty)
 }

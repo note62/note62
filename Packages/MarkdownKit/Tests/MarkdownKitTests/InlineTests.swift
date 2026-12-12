@@ -170,11 +170,12 @@ import Testing
     #expect(texts("[a](f(1).md) and [b](f\\).md)", .linkTarget) == ["f(1).md", "f\\).md"])
 }
 
-@Test func urlsWithOtherSchemesStartingWithW() {
+@Test func onlyTheSchemesOfThePreviewAreLinks() {
+    // The preview (linkify) links `http`, `https`, `ftp` (in any case), `www.` and mailto; other schemes are text.
     #expect(
-        texts("ws://a.org wss://b.org webcal://c.org www.d.org https://e.org", .url) == [
-            "ws://a.org", "wss://b.org", "webcal://c.org", "www.d.org", "https://e.org",
-        ])
+        texts(
+            "ws://a.org wss://b.org webcal://c.org file:///x gopher://g.org www.d.org https://e.org FTP://f.org", .url)
+            == ["www.d.org", "https://e.org", "FTP://f.org"])
     #expect(texts("www. www.x", .url) == ["www.x"])
 }
 

@@ -23,10 +23,12 @@ private func checkAgreement(_ document: MarkdownDocument, _ name: String) {
     #expect(document.tags.map(\.location.range) == ranges { $0 == .tag }, "\(name): tags")
     #expect(document.blockIDs.map(\.location.range) == ranges { $0 == .blockID }, "\(name): block IDs")
     #expect(document.callouts.count == ranges { $0 == .calloutMarker }.count, "\(name): callouts")
-    #expect(
-        document.headings.map(\.location.line)
-            == tokens.filter { if case .heading = $0.kind { true } else { false } }
-            .map { document.line(at: $0.range.lowerBound) }, "\(name): headings")
+    // A heading of the model spans the lines of its paragraph (setext), the token is on the last one.
+    let headingTokens = tokens.filter { if case .heading = $0.kind { true } else { false } }
+    #expect(document.headings.count == headingTokens.count, "\(name): headings")
+    for (heading, token) in zip(document.headings, headingTokens) {
+        #expect(heading.location.range.contains(token.range.lowerBound), "\(name): heading position")
+    }
     #expect(
         document.taskLines.map(\.checkboxRange)
             == tokens.filter { if case .taskCheckbox = $0.kind { true } else { false } }.map(\.range),
@@ -39,7 +41,8 @@ private func checkAgreement(_ document: MarkdownDocument, _ name: String) {
         case .wikilink: #expect(piece.hasPrefix("[["), "\(name): \(piece)")
         case .embed: #expect(piece.hasPrefix("![["), "\(name): \(piece)")
         // The text of a link may start with a bracket (`[[a] b](c)`), a wikilink has no `(`.
-        case .markdown: #expect(piece.hasPrefix("[") && (!piece.hasPrefix("[[") || piece.hasSuffix(")")), "\(name): \(piece)")
+        case .markdown:
+            #expect(piece.hasPrefix("[") && (!piece.hasPrefix("[[") || piece.hasSuffix(")")), "\(name): \(piece)")
         case .image: #expect(piece.hasPrefix("!["), "\(name): \(piece)")
         }
     }

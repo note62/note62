@@ -52,7 +52,8 @@ let pieces: [String] = [
     "[foo]", "[Foo]: /url", "[foo]: /url \"t\"", "[a][foo]", "![foo][]", "[^1]", "[^1]: note", "===", "$$", "$$x$$",
     "<a href=\"", "\">", "www.e.org", "a@b.cz", "mailto:a@b.cz", "<https://e.com>", "<a@b.cz>",
     // Labels of definitions that change, brackets inside brackets, an unclosed `$$`, a definition and Note62 syntax.
-    "[a [b] c][r]", "[b]: /u", "[r]: /u", "[R]: /u", "[b", "$$$", "$$ x", "- [x]: no", "[S]: [[K]]", "[x]: #p", "[^a b]",
+    "[a [b] c][r]", "[b]: /u", "[r]: /u", "[R]: /u", "[b", "$$$", "$$ x", "- [x]: no", "[S]: [[K]]", "[x]: #p",
+    "[^a b]",
     "[a ![b][c] d][e]", "[c]: /i", "[e]: /e",
 ]
 

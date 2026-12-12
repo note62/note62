@@ -16,8 +16,8 @@
       "description": "Embeds of files: the preview renders an embed by what it finds in the vault (an image, a link to a PDF or audio, plain text for a missing file); MarkdownKit has no vault and judges by the extension.",
       "kind": "intentional"
     },
-    "footnotes": {
-      "description": "The preview's list of footnotes is not counted (docs/02), so a link in the text of a footnote exists for MarkdownKit and the index only; a formula that KaTeX refuses (`$\\frac{1}{$`) is not counted by the preview.",
+    "footnotesAndMath": {
+      "description": "Two causes in one note of the sample vault: the preview's list of footnotes is not counted (docs/02), so a link in the text of a footnote exists for MarkdownKit and the index only (`link`); and a formula that KaTeX refuses (`$\\frac{1}{$`) is not counted by the preview, while MarkdownKit counts every `$...$` that closes (`math`).",
       "kind": "intentional"
     },
     "frontmatter": {
@@ -42,6 +42,10 @@
     },
     "strikethrough": {
       "description": "`~text~` with one tilde is a strikethrough in the GFM spec; the preview (markdown-it) and MarkdownKit know `~~text~~` only.",
+      "kind": "intentional"
+    },
+    "tildeRuns": {
+      "description": "A run of three or more tildes (`~~~not~~~`): the GFM spec says it is text, markdown-it makes a strikethrough of it. MarkdownKit follows the spec, so the editor and the preview differ here; it is rare enough that the preview is not patched.",
       "kind": "intentional"
     },
     "wikilinks": {
@@ -656,7 +660,7 @@
         "difference": "table 1/0"
       },
       "gfm:493": {
-        "category": "strikethrough",
+        "category": "tildeRuns",
         "difference": "del 1/0"
       },
       "gfm:631": {
@@ -680,7 +684,7 @@
         "difference": "quote 1/0, em 1/0, strong 1/0"
       },
       "vault:format/Dalsi prvky.md": {
-        "category": "footnotes",
+        "category": "footnotesAndMath",
         "difference": "link 1/2, math 4/5"
       },
       "vault:format/Embedy.md": {

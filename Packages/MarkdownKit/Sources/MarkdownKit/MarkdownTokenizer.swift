@@ -213,11 +213,14 @@ public struct MarkdownTokenizer: Sendable {
 
     private var hasOpenWork: Bool { pending != nil || !staleLines.isEmpty }
 
+    /// Whether the state at the end of the text means a `%%`, a frontmatter or a `$$` that is never closed.
+    private func endDecidesAboutText(_ end: BlockState) -> Bool {
+        end.comment || end.frontmatter || end.mathDepth != nil || mathAbortSeen
+    }
+
     private mutating func finishUpdate(from: Int, end: Int, contextChanged: Bool, budget: Int?) -> Update {
         // The end of the document decides about an unclosed comment, frontmatter or `$$` block: do the full pass.
-        if pending == nil, let last = lines.last,
-            last.endState.comment || last.endState.frontmatter || last.endState.mathDepth != nil || mathAbortSeen
-        {
+        if pending == nil, let last = lines.last, endDecidesAboutText(last.endState) {
             fullPass()
             return Update(range: 0..<units.count, tokens: tokens, contextChanged: true, isComplete: true)
         }
@@ -310,7 +313,8 @@ public struct MarkdownTokenizer: Sendable {
         lines[i].insideMath = result.insideMath
         lines[i].matched = result.matched
         // The same test the scanner uses to see whether a block goes on in the next line.
-        lines[i].continuesParagraph = result.kind == .text && result.matchedAll && !result.openedContainer
+        lines[i].continuesParagraph =
+            (result.kind == .text || result.kind == .setextHeading) && result.matchedAll && !result.openedContainer
         lines[i].tokens = raw.map(\.token)
         countLabels(removing: lines[i].defined, adding: result.defined)
         lines[i].defined = result.defined
