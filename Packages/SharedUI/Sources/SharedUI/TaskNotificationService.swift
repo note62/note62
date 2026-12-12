@@ -344,7 +344,11 @@ public final class TaskNotificationService {
             switch outcome {
             case .success(true): await session.handle([.changed(path)])
             case .success(false): lastActionFailure = "The task is no longer where the notification says."
-            case .failure(let error as ActionConflict): lastActionFailure = error.message
+            case .failure(is ActionConflict):
+                lastActionFailure = String(
+                    localized:
+                        "The note was changed by someone else while the task was being changed. Nothing was overwritten."
+                )
             case .failure(let error): lastActionFailure = (error as NSError).localizedDescription
             }
         }
@@ -352,6 +356,4 @@ public final class TaskNotificationService {
 }
 
 /// The note kept changing under the action, so nothing was written.
-private struct ActionConflict: Error {
-    let message = "The note was changed by someone else while the task was being changed. Nothing was overwritten."
-}
+private struct ActionConflict: Error {}

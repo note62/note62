@@ -753,6 +753,22 @@
         }
       }
     },
+    "The note was changed by someone else while the task was being changed. Nothing was overwritten.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku mezitím změnil někdo jiný, než se změnil úkol. Nic se nepřepsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was changed by someone else while the task was being changed. Nothing was overwritten."
+          }
+        }
+      }
+    },
     "The vault folder cannot be read.": {
       "localizations": {
         "cs": {
