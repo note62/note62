@@ -3225,6 +3225,22 @@
         }
       }
     },
+    "Don’t use": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepoužívat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don’t use"
+          }
+        }
+      }
+    },
     "Downloaded": {
       "localizations": {
         "cs": {
@@ -3870,13 +3886,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Role sleduje složku při přejmenování a přesunu."
+            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Denní poznámky se zakládají ve složce s rolí Deník; „Nepoužívat“ denní poznámky vypne (existující soubory se nemění). Role sleduje složku při přejmenování a přesunu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. A role follows its folder when it is renamed or moved."
+            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Journal; “Don’t use” turns the daily notes off (existing files are not touched). A role follows its folder when it is renamed or moved."
           }
         }
       }
@@ -4405,6 +4421,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Into folder"
+          }
+        }
+      }
+    },
+    "Journal": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal"
           }
         }
       }
@@ -6345,22 +6377,6 @@
         }
       }
     },
-    "None": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Žádná"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "None"
-          }
-        }
-      }
-    },
     "Not answered": {
       "localizations": {
         "cs": {
@@ -6373,6 +6389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not answered"
+          }
+        }
+      }
+    },
+    "Not assigned": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepřiřazeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not assigned"
           }
         }
       }
@@ -7086,13 +7118,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vytvoří složky Inbox, Projekty, Oblasti, Zdroje a Archiv (podle jazyka aplikace) a přiřadí jim role. Existující složky se zachovají."
+            "value": "Vytvoří složky Inbox, Projekty, Oblasti, Zdroje, Archiv a Deník (podle jazyka aplikace) a přiřadí jim role. Existující složky se zachovají."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Creates the folders Inbox, Projects, Areas, Resources and Archive (named in the language of the app) and gives them their roles. Existing folders are kept."
+            "value": "Creates the folders Inbox, Projects, Areas, Resources, Archive and Journal (named in the language of the app) and gives them their roles. Existing folders are kept."
           }
         }
       }

@@ -116,6 +116,11 @@ public final class VaultSession {
     public var attachmentLinkStyle: AttachmentLinkStyle = .wikilink
     /// The settings of the vault (`.note62/settings.json`): daily notes and templates.
     public internal(set) var settings = VaultSettings()
+    /// The settings as `settings.json` has them, before the role Journal decides the daily folder.
+    var loadedSettings = VaultSettings()
+    /// False when the user chose "Don't use" for the role Journal: the daily notes are off (no ribbon icon, menu
+    /// items, palette commands), the existing files stay as they are.
+    public internal(set) var dailyNotesEnabled = true
     /// The lock keys of the vault and the unlocked state of its locked notes (docs/16).
     public let locks: VaultLockModel
     /// The folders marked as locked (docs/16): notes created in or moved into them are locked right away.
@@ -189,6 +194,7 @@ public final class VaultSession {
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
+    @ObservationIgnored let folderRolesWatch = SavedViewsWatch()
     @ObservationIgnored var noteTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
     /// ``stop()`` ran; a ``start()`` still scanning must not arm anything.
@@ -268,7 +274,9 @@ public final class VaultSession {
     public func start() async {
         guard !started, !stopped else { return }
         started = true
-        settings = VaultSettings.load(from: vault)
+        let loaded = VaultSettings.load(from: vault)
+        vault.adoptJournalRole(from: loaded)
+        applyFolderRoles(to: loaded)
         var stream: AsyncStream<[VaultChange]>?
         let watcher = vault.makeWatcher(backend: backend)
         do {
@@ -284,6 +292,7 @@ public final class VaultSession {
         isLoading = false
         startIndexing()
         startSavedViewsWatch()
+        startFolderRolesWatch()
         syncAttached = sync != nil
         sync?.attach()
         if let stream {
@@ -550,9 +559,12 @@ public final class VaultSession {
         let vault = vault
         let current = root
         let outcome = await OffMain.job {
-            Self.refresh(vault: vault, root: current, batch: batch)
+            // A folder that moved or went to the trash took its role along, and `vault.json` may have changed.
+            vault.refreshFolderRoles()
+            return Self.refresh(vault: vault, root: current, batch: batch)
         }.value
         guard !Task.isCancelled else { return }
+        applyFolderRoles(to: loadedSettings)
         switch outcome.result {
         case .success(let tree):
             scanFailure = nil

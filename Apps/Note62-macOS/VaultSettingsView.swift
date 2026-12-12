@@ -16,7 +16,7 @@ struct VaultSettingsView: View {
 
     var body: some View {
         if let vault = active.service?.vault {
-            VaultRolesForm(vault: vault).id(vault.id)
+            VaultRolesForm(vault: vault) { active.session?.folderRolesDidChange() }.id(vault.id)
         } else {
             Form {
                 Text("Open a vault to set the roles of its folders.").foregroundStyle(.secondary)
@@ -29,13 +29,16 @@ struct VaultSettingsView: View {
 
 private struct VaultRolesForm: View {
     let vault: Vault
+    /// Called after a role changed: the session follows (the daily folder, the daily note commands).
+    let didChange: () -> Void
     @Environment(\.chrome) private var chrome
     @State private var roles: FolderRoles
     @State private var folders: [String]
     @State private var failure: String?
 
-    init(vault: Vault) {
+    init(vault: Vault, didChange: @escaping () -> Void) {
         self.vault = vault
+        self.didChange = didChange
         _roles = State(initialValue: vault.folderRoles)
         _folders = State(initialValue: Self.topLevelFolders(of: vault))
     }
@@ -45,7 +48,9 @@ private struct VaultRolesForm: View {
             Section {
                 ForEach(FolderRole.allCases, id: \.self) { role in
                     LabeledContent(Self.title(role)) {
-                        AppPopup(options: options(for: role), selection: binding(for: role))
+                        RoleFolderPopup(
+                            folders: folders(for: role), allowsDontUse: role == .journal,
+                            selection: binding(for: role))
                     }
                 }
             } header: {
@@ -77,22 +82,29 @@ private struct VaultRolesForm: View {
         case .areas: "Areas"
         case .resources: "Resources"
         case .archive: "Archive"
+        case .journal: "Journal"
         }
     }
 
-    /// "None" and the folders of the top level (and the folder the role has now, wherever it is).
-    private func options(for role: FolderRole) -> [(value: String?, title: Text)] {
+    /// The folders of the top level that can have a role (and the folder the role has now, wherever it is).
+    private func folders(for role: FolderRole) -> [String] {
         var names = folders
         if let current = roles[role], !names.contains(current) { names.append(current) }
-        return [(nil, Text("None"))] + names.map { ($0, Text(verbatim: $0)) }
+        return names
     }
 
-    private func binding(for role: FolderRole) -> Binding<String?> {
+    private func binding(for role: FolderRole) -> Binding<RoleChoice> {
         Binding(
-            get: { roles[role] },
+            get: { roles.isUnused(role) ? .dontUse : (roles[role].map { .folder($0) } ?? .notAssigned) },
             set: { choice in
                 do {
-                    try vault.setFolderRole(role, to: choice)
+                    switch choice {
+                    case .notAssigned:
+                        try vault.setFolderRole(role, unused: false)
+                        try vault.setFolderRole(role, to: nil)
+                    case .dontUse: try vault.setFolderRole(role, unused: true)
+                    case .folder(let path): try vault.setFolderRole(role, to: path)
+                    }
                     failure = nil
                 } catch VaultError.alreadyExists {
                     failure = String(localized: "That folder already has another role.")
@@ -100,6 +112,7 @@ private struct VaultRolesForm: View {
                     failure = String(localized: "The role could not be set: \(error.localizedDescription)")
                 }
                 roles = vault.folderRoles
+                didChange()
             })
     }
 
@@ -112,19 +125,61 @@ private struct VaultRolesForm: View {
         }
         roles = vault.folderRoles
         folders = Self.topLevelFolders(of: vault)
+        didChange()
     }
 
-    /// The folders at the root of the vault: no hidden ones and no links.
-    private static func topLevelFolders(of vault: Vault) -> [String] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        let urls =
-            (try? FileManager.default.contentsOfDirectory(
-                at: vault.rootURL, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
-        return urls.filter {
-            let values = try? $0.resourceValues(forKeys: Set(keys))
-            return values?.isDirectory == true && values?.isSymbolicLink != true
+    private static func topLevelFolders(of vault: Vault) -> [String] { RoleFolderChoices.topLevelFolders(of: vault) }
+}
+
+/// What a role can be set to: nothing yet (the default applies), "Don't use" (Journal only) or a folder.
+enum RoleChoice: Hashable {
+    case notAssigned
+    case dontUse
+    case folder(String)
+}
+
+/// The choice of the folder of a role as a button with a menu in the one style of the app (`AppButtonStyle`): the
+/// choices that are not folders ("Not assigned", "Don't use") come first, set apart by a line from the folders,
+/// which have the icon of a folder.
+struct RoleFolderPopup: View {
+    let folders: [String]
+    let allowsDontUse: Bool
+    @Binding var selection: RoleChoice
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        Menu {
+            Picker("", selection: $selection) {
+                Text("Not assigned").italic().tag(RoleChoice.notAssigned)
+                if allowsDontUse { Text("Don’t use").italic().tag(RoleChoice.dontUse) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Divider()
+            Picker("", selection: $selection) {
+                ForEach(folders, id: \.self) { name in
+                    Label(name, systemImage: "folder").tag(RoleChoice.folder(name))
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                current.lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold))
+            }
         }
-        .map(\.lastPathComponent)
-        .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+        .fixedSize()
+    }
+
+    @ViewBuilder private var current: some View {
+        switch selection {
+        case .notAssigned: Text("Not assigned").italic().foregroundStyle(chrome.muted)
+        case .dontUse: Text("Don’t use").italic().foregroundStyle(chrome.muted)
+        case .folder(let name): Label(name, systemImage: "folder")
+        }
     }
 }
