@@ -479,18 +479,31 @@ public final class OpenNote {
         return !mayBeOlder
     }
 
+    /// The writes that are finished no longer explain a state of the file (`pendingSaves` is kept: those writes are
+    /// still on their way).
+    private func forgetFinishedWrites() {
+        saves.forget(path)
+        vault.ownWrites.forget(path)
+        newestSave = nil
+    }
+
     /// The file has content that is not a write of this editor: the editor takes it, merges it or asks the user.
     private func settleChangedDisk(_ disk: String) {
         stateChanged()
         if editor.conflict == nil, disk != editor.text, disk == NoteText.normalized(editor.text) {
+            // A newer state of the file is taken in: the finished writes before it are over, their text restored later
+            // is a change of somebody else (writes that are still running keep their prediction).
+            forgetFinishedWrites()
             editor.acknowledgeDisk(disk)
             return
         }
-        if absorbOwnChange(disk) { return }
+        if absorbOwnChange(disk) {
+            saves.forget(path)
+            newestSave = nil
+            return
+        }
         // Content the app wrote before this change must not count as its own write again (a restored version).
-        saves.forget(path)
-        vault.ownWrites.forget(path)
-        newestSave = nil
+        forgetFinishedWrites()
         // A disk that is what the editor started from needs no question; the next save is checked against it.
         if editor.externalChange(disk) == .unchanged { editor.acknowledgeDisk(disk) }
         conflict = editor.conflict
@@ -509,6 +522,11 @@ public final class OpenNote {
     /// overlap (the user decides).
     private func absorbOwnChange(_ disk: String) -> Bool {
         guard isPlain, editor.conflict == nil, editor.isDirty, vault.ownWrites.contains(disk, at: path) else {
+            return false
+        }
+        // `vault.ownWrites` holds the saves of this editor too. An older one that somebody restored is a change of
+        // somebody else, not an edit of another part of the app.
+        guard !saves.contains(disk, at: path), !pendingSaves.contains(Array(NoteText.normalized(disk).utf8)) else {
             return false
         }
         let local = editor.text

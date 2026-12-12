@@ -400,6 +400,9 @@ public final class TaskViewModel {
                 VaultPath.normalized($0.path) == VaultPath.normalized(row.notePath) ? $0 : nil
             }
             if changed { open?.flushNow() }
+            // The write of the open note can fail (a full disk, a file that is not writable): the edit is only in the
+            // editor then, and the save indicator is not shown while a view is, so the panel has to say it.
+            if changed, let open, open.editor.isDirty { failure = .unavailable }
             // The row held for a completed task is out of date now; the index (and the file) are the truth.
             if changed, !keepsLingering, let entry = lingering.removeValue(forKey: row.id) {
                 entry.cancel()

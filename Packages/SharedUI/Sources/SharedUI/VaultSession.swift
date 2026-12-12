@@ -267,6 +267,7 @@ public final class VaultSession {
         self.root = .emptyRoot(name: vault.name)
         locks.willLock = { [weak self] in self?.prepareToLock() ?? true }
         locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
+        registerAsLive()
     }
 
     // MARK: - Life cycle
@@ -295,8 +296,7 @@ public final class VaultSession {
             return
         }
         await reload()
-        // Closed during the scan: nothing may be attached now, nobody would ever undo it.
-        guard !stopped else { return }
+        guard !stopped else { return }  // closed during the scan: nothing may be attached now
         if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
@@ -544,8 +544,8 @@ public final class VaultSession {
         }
     }
 
-    /// Shows the text of a note that was read (or decrypted) in the editor.
-    func present(_ text: String, at path: String, access: OpenNote.Access?, readStartedAt: Date = Date()) {
+    /// Shows the text of a note that was read (or decrypted); `readStartedAt` is when the read began (no default).
+    func present(_ text: String, at path: String, access: OpenNote.Access?, readStartedAt: Date) {
         note = .loaded(path: path, text: text)
         if let current = openNote, current.path == path {
             if current.diskDidChange(text, readStartedAt: readStartedAt), let access { current.use(access) }
