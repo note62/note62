@@ -239,6 +239,10 @@ private struct FilterRow: View {
     let index: Int
     let filter: ViewFilter
 
+    private func chooseOperator(_ newOperator: FilterOperator) {
+        Task { await query.setFilterOperator(at: index, to: newOperator) }
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             QueryTextField(placeholder: "Property", value: filter.field, width: 120) { text in
@@ -251,16 +255,7 @@ private struct FilterRow: View {
                 options: FilterOperator.allCases.map { ($0, ViewText.title(of: $0)) },
                 selection: Binding(
                     get: { filter.condition.filterOperator },
-                    set: { newOperator in
-                        let operand = filter.condition.operand
-                        let value = newOperator == .withinLastDays && Int(operand) == nil ? "7" : operand
-                        guard let condition = FilterCondition(newOperator, operand: value) else { return }
-                        Task {
-                            await query.edit {
-                                if $0.filters.indices.contains(index) { $0.filters[index].condition = condition }
-                            }
-                        }
-                    })
+                    set: { chooseOperator($0) })
             )
             if filter.condition.filterOperator.hasOperand {
                 QueryTextField(placeholder: "Value", value: filter.condition.operand, width: 140) { text in

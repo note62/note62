@@ -4,7 +4,7 @@ import Testing
 @testable import PreviewKit
 
 @MainActor
-@Suite(.serialized) struct PreviewClockTests {
+@Suite(.serialized, .timeLimit(.minutes(3))) struct PreviewClockTests {
     @Test func aPlainTaskTurnsOverdueWhenItsTimeComesWithoutAnEdit() async throws {
         let harness = try await PageHarness.make()
         defer { harness.cleanup() }

@@ -236,6 +236,43 @@ public final class ViewQueryEditorModel {
         }
     }
 
+    /// How the lanes of a board of tasks are made.
+    public enum LaneGrouping: Sendable, Hashable { case state, tag }
+
+    /// Makes the lanes of a board of tasks by state or by tag. Choosing the grouping the board has already changes
+    /// nothing (the lanes it has stay, also the ones written by hand).
+    @discardableResult
+    public func setLaneGrouping(_ grouping: LaneGrouping) async -> Bool {
+        if case .kanban(let board)? = editableDefinition?.layout {
+            if board.by == .tag, grouping == .tag { return true }
+            if board.by == .state, grouping == .state { return true }
+        }
+        switch grouping {
+        case .tag:
+            return await groupBoardByTag()
+        case .state:
+            // The lanes by tag mean nothing for the states (docs/18).
+            return await edit { definition in
+                guard case .kanban(var board) = definition.layout else { return }
+                board.by = .state
+                board.lanes = []
+                definition.layout = .kanban(board)
+            }
+        }
+    }
+
+    /// The operator of a filter. Its value stays when the new operator can hold it; the same operator changes nothing.
+    @discardableResult
+    public func setFilterOperator(at index: Int, to newOperator: FilterOperator) async -> Bool {
+        guard let definition = editableDefinition, definition.filters.indices.contains(index) else { return false }
+        let current = definition.filters[index].condition
+        if current.filterOperator == newOperator { return true }
+        let operand = current.operand
+        let value = newOperator == .withinLastDays && Int(operand) == nil ? "7" : operand
+        guard let condition = FilterCondition(newOperator, operand: value) else { return false }
+        return await edit { if $0.filters.indices.contains(index) { $0.filters[index].condition = condition } }
+    }
+
     /// The kind of cards of a board. Choosing the kind the board has already changes nothing (the lanes stay);
     /// another kind starts with the lanes it means (the lanes of the other kind mean something else).
     @discardableResult

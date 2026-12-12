@@ -100,18 +100,7 @@ struct KanbanControls: View {
                         selection: Binding(
                             get: { board.by == .tag ? Grouping.tag : Grouping.state },
                             set: { grouping in
-                                Task {
-                                    if grouping == .tag {
-                                        // A board by tag needs lanes: they are made from the tags of the cards.
-                                        await query.groupBoardByTag()
-                                    } else {
-                                        // The lanes by tag mean nothing for the states (docs/18).
-                                        await change {
-                                            $0.by = .state
-                                            $0.lanes = []
-                                        }
-                                    }
-                                }
+                                Task { await query.setLaneGrouping(grouping == .tag ? .tag : .state) }
                             })
                     )
                 }

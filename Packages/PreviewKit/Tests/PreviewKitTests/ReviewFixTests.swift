@@ -6,7 +6,7 @@ import WebKit
 
 /// Fixes from the review of the first version (PR 17).
 @MainActor
-@Suite(.serialized) struct ReviewFixTests {
+@Suite(.serialized, .timeLimit(.minutes(3))) struct ReviewFixTests {
     @Test func changingRemoteImagesReloadsThePageWithTheNewPolicy() async throws {
         let harness = try await PageHarness.make()
         defer { harness.cleanup() }
