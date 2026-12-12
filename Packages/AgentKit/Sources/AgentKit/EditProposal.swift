@@ -186,9 +186,9 @@ public actor ProposalStore {
             switch proposal.kind {
             case .edit:
                 // Replaced only while the note is still what the proposal saw, checked at the moment of the
-                // replacement, not before it (`Vault.replaceNote(_:at:ifUnchangedFrom:)`).
+                // replacement, not before it (`Vault.replaceNoteKeepingForm(_:at:ifUnchangedFrom:)`, which keeps the BOM and line endings of the note).
                 let text = NoteText.normalized(editedText ?? proposal.proposedText)
-                try access.vault.replaceNote(text, at: proposal.path, ifUnchangedFrom: proposal.baseText)
+                try access.vault.replaceNoteKeepingForm(text, at: proposal.path, ifUnchangedFrom: proposal.baseText)
             case .create:
                 // Published only while the path is free (no replacing rename), so a note that appeared in the
                 // meantime (an editor, sync) is never overwritten. A locked note of that name counts as taken.

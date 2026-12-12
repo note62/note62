@@ -5,13 +5,14 @@ import Testing
 
 /// `Vault.writeNote(_:to:ifUnchangedFrom:)`: the save of an editor, which must not overwrite a change it has not seen.
 @Suite struct ConditionalWriteNoteTests {
-    @Test func writesTheNormalizedTextOverAnUnchangedNote() throws {
+    @Test func writesTheTextOverAnUnchangedNoteInItsForm() throws {
         try withVault { vault, folder in
             // The file is stored the way another editor wrote it; the editor knows it without the BOM.
             try folder.write("a.md", "\u{FEFF}one\r\ntwo\r\n")
             let written = try vault.writeNote("one\r\ntwo\r\nthree", to: "a.md", ifUnchangedFrom: "one\r\ntwo\r\n")
+            // The returned text is the normalized one, the file keeps its BOM and CRLF (issue 252).
             #expect(written == "one\ntwo\nthree\n")
-            #expect(try folder.read("a.md") == Data("one\ntwo\nthree\n".utf8))
+            #expect(try folder.read("a.md") == Data("\u{FEFF}one\r\ntwo\r\nthree\r\n".utf8))
         }
     }
 

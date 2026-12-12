@@ -362,7 +362,8 @@ enum AtomicFile {
     }
 }
 
-/// Text conventions of note files: UTF-8 without BOM, `\n` line endings, exactly one trailing `\n`.
+/// Text conventions of note files: UTF-8 without BOM, `\n` line endings, exactly one trailing `\n` for a new note.
+/// A note that exists keeps its BOM and its line endings when it is saved (``stored(_:like:)``).
 public enum NoteText {
     /// Normalizes text the way ``Vault/writeNote(_:to:)`` stores it: drops a BOM, converts `\r\n` and `\r`
     /// to `\n`, and ends a non-empty text with exactly one `\n` (empty or newline-only text becomes empty).
@@ -438,8 +439,9 @@ extension Vault {
     }
 
     /// Writes a note atomically (temporary file next to it, then `rename`), creating missing folders.
-    /// The text is stored normalized, see ``NoteText/normalized(_:)``. Returns the normalized text that was
-    /// written, so the caller can compare it with what is on disk later.
+    /// The text is stored normalized, see ``NoteText/normalized(_:)``, and an existing note keeps its BOM and line
+    /// endings (``NoteText/stored(_:like:)``). Returns the normalized text that was written, so the caller can
+    /// compare it with what is on disk later.
     @discardableResult
     public func writeNote(_ text: String, to path: String) throws -> String {
         let url = try url(for: path)
@@ -454,13 +456,16 @@ extension Vault {
         let directory = try openDirectory(Array(parts.dropLast()), create: true, path: path)
         defer { close(directory) }
         let normalized = NoteText.normalized(text)
+        // An existing note keeps its BOM and line endings (``NoteText/stored(_:like:)``).
+        let existing = kind == .file ? try? readFileData(components: parts, path: path) : nil
         try AtomicFile.write(
-            Data(normalized.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
+            NoteText.stored(normalized, like: existing), inDirectory: directory, name: parts[parts.count - 1],
+            path: url.path)
         ownWrites.record(normalized, at: path)
         return normalized
     }
 
-    /// Writes a note like ``writeNote(_:to:)`` (normalized text, atomically), but only while the file is still what
+    /// Writes a note like ``writeNote(_:to:)`` (normalized text in the form of the file, atomically), but only while the file is still what
     /// the caller last saw: `expected` is compared with the file after ``NoteText/normalized(_:)`` on both sides, as
     /// in ``replaceNote(_:at:ifUnchangedFrom:)``, which does the check at the moment of the replacement. This is the
     /// save of an editor: a change made by another program that nobody has reported yet is not overwritten.
@@ -479,7 +484,7 @@ extension Vault {
             switch FileKind.of(path: url.path) {
             case .file:
                 do {
-                    try replaceNote(normalized, at: path, ifUnchangedFrom: expected)
+                    try replaceNoteKeepingForm(normalized, at: path, ifUnchangedFrom: expected)
                     return normalized
                 } catch VaultError.notFound {
                     continue

@@ -71,9 +71,10 @@ extension VaultSession {
             let result = await OffMain.job { () -> Result<(String, OpenNote.Access), NoteFailure> in
                 do {
                     let data = try Data(contentsOf: try vault.url(for: path))
-                    guard let text = NoteText.decode(try unlocked.decrypt(data)) else { return .failure(.notUTF8) }
+                    let plain = try unlocked.decrypt(data)
+                    guard let text = NoteText.decode(plain) else { return .failure(.notUTF8) }
                     let access = Self.lockedAccess(
-                        vault: vault, path: path, key: key, sessions: sessions, seen: data)
+                        vault: vault, path: path, key: key, sessions: sessions, seen: data, seenPlain: plain)
                     return .success((text, access))
                 } catch let error as LockError {
                     return .failure(.other(String(describing: error)))
@@ -99,9 +100,10 @@ extension VaultSession {
     /// before the atomic replacement; unlike a plain note there is no exchange, so the window between the two is the
     /// time of one write (docs/16).
     nonisolated static func lockedAccess(
-        vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, seen: Data
+        vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, seen: Data,
+        seenPlain: Data? = nil
     ) -> OpenNote.Access {
-        let state = LockedFileState(seen)
+        let state = LockedFileState(seen, plain: seenPlain)
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
             switch Self.kind(of: url) {
@@ -119,9 +121,11 @@ extension VaultSession {
                 throw VaultError.invalidPath(path)
             }
             let normalized = NoteText.normalized(text)
-            let encrypted = try LockedFile.encrypt(Data(normalized.utf8), to: key)
+            // The note keeps the BOM and line endings of the plain text that was read or written last (issue 252).
+            let plain = NoteText.stored(normalized, like: state.plain)
+            let encrypted = try LockedFile.encrypt(plain, to: key)
             try encrypted.write(to: url, options: .atomic)
-            state.set(encrypted)
+            state.set(encrypted, plain: plain)
             return normalized
         }
         let reader: OpenNote.DiskReader = {
@@ -133,10 +137,11 @@ extension VaultSession {
             let data = try Data(contentsOf: url)
             // The session is asked for now and not kept: an editor that outlives the lock holds no private key.
             guard let unlocked = sessions.current else { throw LockError.io("the notes are locked") }
-            guard let text = NoteText.decode(try unlocked.decrypt(data)) else { throw VaultError.notUTF8(path) }
+            let plain = try unlocked.decrypt(data)
+            guard let text = NoteText.decode(plain) else { throw VaultError.notUTF8(path) }
             // Off the main thread: the state the writer checks against moves only when the editor takes this
             // version in (`adopt`, main actor), never here, or a write could pass against a version nobody saw.
-            return OpenNote.DiskRead(text, adopt: { state.set(data) })
+            return OpenNote.DiskRead(text, adopt: { state.set(data, plain: plain) })
         }
         // The copy of a note that is closed with a conflict is encrypted too, never a readable file.
         let copy: OpenNote.CopyWriter = { text, copyPath in
@@ -516,13 +521,26 @@ extension VaultSession {
 final class LockedFileState: @unchecked Sendable {
     private let lock = NSLock()
     private var hash: SHA256.Digest
+    private var storedPlain: Data?
 
-    init(_ data: Data) { hash = SHA256.hash(data: data) }
+    init(_ data: Data, plain: Data? = nil) {
+        hash = SHA256.hash(data: data)
+        storedPlain = plain
+    }
 
-    func set(_ data: Data) {
+    /// The decrypted bytes of the version that was read or written last: what a save takes the BOM and line endings
+    /// of the note from (the writer has no key to read the file).
+    var plain: Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedPlain
+    }
+
+    func set(_ data: Data, plain: Data? = nil) {
         let value = SHA256.hash(data: data)
         lock.lock()
         hash = value
+        if let plain { storedPlain = plain }
         lock.unlock()
     }
 

@@ -64,10 +64,19 @@ extension AtomicFile {
     static func replaceIfUnchanged(
         _ data: Data, in target: ReplaceTarget, matches: (Data) -> Bool
     ) throws {
+        try replaceIfUnchanged(in: target, matches: matches, replacement: { _ in data })
+    }
+
+    /// Like ``replaceIfUnchanged(_:in:matches:)``, with the new content made from the bytes of the file that passed
+    /// the first check (what has to stay of it, like a BOM or the line endings, is taken from the very file that is
+    /// replaced).
+    static func replaceIfUnchanged(
+        in target: ReplaceTarget, matches: (Data) -> Bool, replacement: (Data) -> Data
+    ) throws {
         let (directory, name, path) = (target.directory, target.name, target.path)
-        guard matches(try readRegular(inDirectory: directory, name: name, path: path)) else {
-            throw VaultError.conflict(path)
-        }
+        let first = try readRegular(inDirectory: directory, name: name, path: path)
+        guard matches(first) else { throw VaultError.conflict(path) }
+        let data = replacement(first)
         let temporaryName = try stageReplacement(data, inDirectory: directory, name: name, path: path)
         do {
             try publishIfUnchanged(temporaryName, replacement: data, in: target, matches: matches)

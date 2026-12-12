@@ -52,15 +52,17 @@ import VaultKit
     }
 
     @Test func goldenFilesThroughTheVault() throws {
-        // CRLF is normalized by `Vault.writeNote` (docs/01), so that case is left to the pure test above.
+        // The note keeps its line endings (issue 252): the CRLF case is the golden file byte for byte.
         let env = try TestVault(copyingFixture: false)
         let editor = ViewEditor(vault: env.vault)
-        for item in cases where item.name != "crlf" {
+        for item in cases {
             try env.write("golden.md", try golden(item.name, "input"))
             let before = try env.readData("golden.md")
             let changed = try item.edits.map { try editor.apply($0) }
-            let expected = NoteText.normalized(try golden(item.name, "expected"))
-            #expect(try env.read("golden.md") == expected, "\(item.name)")
+            let expected =
+                item.name == "crlf"
+                ? try golden(item.name, "expected") : NoteText.normalized(try golden(item.name, "expected"))
+            #expect(try env.readData("golden.md") == Data(expected.utf8), "\(item.name)")
             #expect(changed.contains(true))
             #expect(before != (try env.readData("golden.md")))
         }
