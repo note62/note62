@@ -11,7 +11,9 @@ import MCPKit
 /// several clients shared would mix up their requests (the same id in flight twice, a cancellation of another's).
 ///
 /// Which tools a token sees is decided here by its permission: a token with `read` gets a core that has only
-/// the read-only tools, and a call of a write tool is answered with `403` before it reaches the core.
+/// the read-only tools, and a call of a write tool is answered with `403` before it reaches the core. The write
+/// tools of a vault (`MCPKit`'s `noteWriteTools`) are made for the token that calls them, because they log its name
+/// and a token may be limited to proposals.
 final class MCPEndpoint: Sendable {
     struct Reply: Sendable {
         var status: Int
@@ -20,27 +22,29 @@ final class MCPEndpoint: Sendable {
     }
 
     private let tools: [MCPTool]
+    private let writeTools: @Sendable (AccessToken) -> [MCPTool]
     private let info: MCPServerInfo
     private let instructions: String
     private let log: @Sendable (String) -> Void
     private let writeToolNames: Set<String>
     private let sessions = SessionStore()
 
-    init(tools: [MCPTool], info: MCPServerInfo, instructions: String, log: @escaping @Sendable (String) -> Void) {
+    init(
+        tools: [MCPTool], writeTools: @escaping @Sendable (AccessToken) -> [MCPTool] = { _ in [] }, info: MCPServerInfo,
+        instructions: String, log: @escaping @Sendable (String) -> Void
+    ) {
         self.tools = tools
+        self.writeTools = writeTools
         self.info = info
         self.instructions = instructions
         self.log = log
-        writeToolNames = Set(tools.filter { !$0.readOnly }.map(\.name))
+        let probe = AccessToken(name: "probe", secret: "", permission: .write)
+        writeToolNames = Set((tools + writeTools(probe)).filter { !$0.readOnly }.map(\.name))
     }
 
-    private static func makeServer(
-        _ permission: Permission, _ tools: [MCPTool], _ info: MCPServerInfo, _ instructions: String,
-        _ log: @escaping @Sendable (String) -> Void
-    ) -> MCPServer {
-        MCPServer(
-            info: info, instructions: instructions,
-            tools: permission == .write ? tools : tools.filter(\.readOnly), log: log)
+    private func makeServer(_ token: AccessToken) -> MCPServer {
+        let available = token.permission == .write ? tools + writeTools(token) : tools.filter(\.readOnly)
+        return MCPServer(info: info, instructions: instructions, tools: available, log: log)
     }
 
     func post(body: Data, token: AccessToken, sessionID: String?) async -> Reply {
@@ -65,7 +69,7 @@ final class MCPEndpoint: Sendable {
             }
             server = session
         } else {
-            server = Self.makeServer(token.permission, tools, info, instructions, log)
+            server = makeServer(token)
         }
         guard let response = await server.handle(line: body) else { return Reply(status: 202, body: nil) }
         return Reply(status: 200, body: response)
@@ -73,7 +77,7 @@ final class MCPEndpoint: Sendable {
 
     /// Opens a session for a legacy client. The session exists only when the handshake succeeded.
     private func initialize(body: Data, token: AccessToken) async -> Reply {
-        let server = Self.makeServer(token.permission, tools, info, instructions, log)
+        let server = makeServer(token)
         guard let response = await server.handle(line: body) else { return Reply(status: 202, body: nil) }
         guard JSONValue.parse(response)?["result"] != nil else { return Reply(status: 200, body: response) }
         let id = UUID().uuidString

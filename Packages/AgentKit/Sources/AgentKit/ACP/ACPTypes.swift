@@ -217,6 +217,8 @@ public struct ACPToolCall: Sendable, Equatable {
     public var status: ACPToolStatus?
     public var content: [ACPToolContent]?
     public var locations: [ACPToolLocation]?
+    /// The arguments the agent called the tool with (`rawInput`); not part of every message.
+    public var rawInput: JSONValue?
 
     init?(_ value: JSONValue?) {
         guard let id = value?["toolCallId"]?.stringValue else { return nil }
@@ -230,6 +232,7 @@ public struct ACPToolCall: Sendable, Equatable {
             guard let path = $0["path"]?.stringValue else { return nil }
             return ACPToolLocation(path: path, line: $0["line"]?.intValue)
         }
+        rawInput = value?["rawInput"]
     }
 }
 

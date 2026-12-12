@@ -56,6 +56,8 @@ struct AgentLoopTests {
 
         let events = try await collect(await session.send("What does the plan say?"))
 
+        #expect(events.contains(.toolCallInput(name: "search_notes", input: ["query": "draft"])))
+        #expect(events.contains(.toolCallInput(name: "read_note", input: ["path": "Plan.md"])))
         #expect(events.contains(.toolCallFinished(name: "search_notes", isError: false)))
         #expect(events.contains(.toolCallFinished(name: "read_note", isError: false)))
         #expect(events.last == .finished(.endTurn))

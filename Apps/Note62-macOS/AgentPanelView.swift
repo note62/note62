@@ -299,82 +299,16 @@ private struct AgentRun: View {
                 .overlay(Circle().fill(chrome.accent).frame(width: 10, height: 10))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(Self.groups(entries)) { group in
-                    switch group {
-                    case .tools(_, let tools):
-                        ToolLine(tools: tools)
+                ForEach(model.stepLines(entries)) { item in
+                    switch item {
+                    case .steps(let row):
+                        AgentStepRowView(row: row)
                     case .entry(let entry):
                         EntryView(entry: entry, model: model, session: session, openSettings: openSettings)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private enum Group: Identifiable {
-        case tools(id: Int, [AgentChatEntry])
-        case entry(AgentChatEntry)
-
-        var id: Int {
-            switch self {
-            case .tools(let id, _): id
-            case .entry(let entry): entry.id
-            }
-        }
-    }
-
-    /// Consecutive tool calls make one line ("Read a note, searched the notes").
-    private static func groups(_ entries: [AgentChatEntry]) -> [Group] {
-        var groups: [Group] = []
-        var tools: [AgentChatEntry] = []
-        func flush() {
-            if let first = tools.first { groups.append(.tools(id: first.id, tools)) }
-            tools = []
-        }
-        for entry in entries {
-            if case .tool = entry.kind {
-                tools.append(entry)
-            } else {
-                flush()
-                groups.append(.entry(entry))
-            }
-        }
-        flush()
-        return groups
-    }
-}
-
-private struct ToolLine: View {
-    let tools: [AgentChatEntry]
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        Text(summary).chromeFont(11).foregroundStyle(chrome.muted)
-            .accessibilityLabel(Text(summary))
-    }
-
-    private var summary: String {
-        var names: [String] = []
-        var failed = false
-        for tool in tools {
-            guard case .tool(let name, _, let isError) = tool.kind else { continue }
-            let label = Self.label(name)
-            if !names.contains(label) { names.append(label) }
-            failed = failed || isError
-        }
-        let line = names.joined(separator: " · ")
-        return failed ? String(localized: "\(line) (with an error)") : line
-    }
-
-    private static func label(_ tool: String) -> String {
-        switch tool {
-        case "read_note": String(localized: "Read a note")
-        case "search_notes": String(localized: "Searched the notes")
-        case "list_tasks": String(localized: "Listed tasks")
-        case "propose_edit": String(localized: "Prepared a change")
-        case "create_note": String(localized: "Prepared a new note")
-        default: tool
         }
     }
 }
@@ -388,7 +322,8 @@ private struct EntryView: View {
 
     var body: some View {
         switch entry.kind {
-        case .user, .tool:
+        case .user, .tool, .toolCall:
+            // The tool calls are lines (`AgentStepRowView`), not entries.
             EmptyView()
         case .assistant(let text):
             Text(Self.markdown(text))
@@ -408,8 +343,6 @@ private struct EntryView: View {
             Text(Self.text(of: notice)).chromeFont(11).foregroundStyle(chrome.muted)
         case .plan(let items):
             AgentPlanCard(items: items)
-        case .toolCall(let card):
-            AgentToolCallCard(card: card)
         case .permission(let card):
             AgentPermissionCardView(card: card, model: model)
         case .externalChanges(let paths, let rescan):

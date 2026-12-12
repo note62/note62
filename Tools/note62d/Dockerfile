@@ -25,14 +25,15 @@ RUN swift build -c release --static-swift-stdlib --product note62d
 FROM docker.io/library/ubuntu:24.04
 RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-0 ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /data/vault /data/index && chown -R ubuntu:ubuntu /data
+    && mkdir -p /data/vault /data/index /data/state && chown -R ubuntu:ubuntu /data
 COPY --from=build /src/Tools/note62d/.build/release/note62d /usr/local/bin/note62d
 ENV NOTE62D_VAULT=/data/vault \
     NOTE62D_INDEX_DIR=/data/index \
+    NOTE62D_STATE_DIR=/data/state \
     NOTE62D_HOST=0.0.0.0 \
     NOTE62D_PORT=8062
 USER ubuntu
-VOLUME ["/data/vault", "/data/index"]
+VOLUME ["/data/vault", "/data/index", "/data/state"]
 EXPOSE 8062
 # A health check needs no tool inside the image: GET /healthz answers 200 once the vault is indexed.
 ENTRYPOINT ["note62d"]

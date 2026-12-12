@@ -138,7 +138,7 @@ struct ConfigurationTests {
         #expect(message(vault + "[server]\ntimezone = \"Mars/Base\"\n")?.contains("Unknown time zone") == true)
         #expect(message(vault, ["NOTE62D_PORT": "abc"])?.contains("NOTE62D_PORT") == true)
         #expect(message(vault, ["NOTE62D_ALLOW_INIT": "maybe"])?.contains("true or false") == true)
-        #expect(message(vault, ["NOTE62D_TOKENS": "broken"])?.contains("name:read|write:secret") == true)
+        #expect(message(vault, ["NOTE62D_TOKENS": "broken"])?.contains("name:read|write|propose:secret") == true)
         #expect(message(vault, ["NOTE62D_ICAL_FEEDS": "broken"])?.contains("name:secret") == true)
     }
 
@@ -155,7 +155,8 @@ struct ConfigurationTests {
         #expect(tokens("[[tokens]]\nname = \"a\"\ntoken = \"short\"\n")?.contains("too short") == true)
         #expect(tokens("[[tokens]]\nname = \"a\"\n")?.contains("needs name and token") == true)
         #expect(
-            tokens("[[tokens]]\nname = \"a\"\n" + good + "permission = \"admin\"\n")?.contains("read or write") == true)
+            tokens("[[tokens]]\nname = \"a\"\n" + good + "permission = \"admin\"\n")?.contains("read, write or propose")
+                == true)
         #expect(
             tokens("[[tokens]]\nname = \"a\"\ntoken = \"change-me-generate-a-token-here\"\n")?
                 .contains("placeholder") == true)

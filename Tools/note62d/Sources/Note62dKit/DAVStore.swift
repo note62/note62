@@ -44,6 +44,8 @@ final class DAVStore: Sendable {
         case tooLarge
         /// 507 or an I/O error
         case io(String)
+        /// 503: another process (`note62d restore`) holds the lock of the vault for too long; try again
+        case busy
     }
 
     /// The prefix of the temporary files of a write; they are not listed and not served.
@@ -65,7 +67,9 @@ final class DAVStore: Sendable {
     private let rootIdentity: FileID?
     private let renamer: @Sendable (String, String) -> Int32
     let log: @Sendable (String) -> Void
-    private let changes = DispatchQueue(label: "note62d.dav.changes")
+    /// A lock file between processes held while a change is made (`note62d restore` takes the same one).
+    private let commitLock: URL?
+    let changes = DispatchQueue(label: "note62d.dav.changes")
     private let reads = DispatchQueue(label: "note62d.dav.reads", attributes: .concurrent)
 
     /// - Parameter excludedFolders: vault-relative folders that are not served (the exclusions of the configuration).
@@ -77,8 +81,9 @@ final class DAVStore: Sendable {
         root: URL, excludedFolders: [String] = [],
         identity: @escaping @Sendable (URL) -> FileID? = DAVStore.systemIdentity,
         renamer: @escaping @Sendable (String, String) -> Int32 = { rename($0, $1) },
-        log: @escaping @Sendable (String) -> Void = { _ in }
+        log: @escaping @Sendable (String) -> Void = { _ in }, commitLock: URL? = nil
     ) {
+        self.commitLock = commitLock
         self.identity = identity
         self.renamer = renamer
         self.log = log
@@ -87,13 +92,6 @@ final class DAVStore: Sendable {
         let parts = excludedFolders.map { $0.split(separator: "/").map(String.init) }.filter { !$0.isEmpty }
         hidden = parts + [[Self.metadataName]]
         hiddenKeys = hidden.map { $0.map(Self.key) }
-    }
-
-    /// A name without case and Unicode normalization differences, for comparing against the exclusions (macOS
-    /// volumes are usually case-insensitive, so `private/x.md` would open a file in an excluded `Private`). Where the
-    /// file system knows more aliases than this, the identity check in ``isHidden(_:)`` catches them.
-    static func key(_ name: String) -> String {
-        name.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
     }
 
     // MARK: Paths
@@ -224,15 +222,21 @@ final class DAVStore: Sendable {
         return Entry(path: path, isDirectory: isDirectory, size: size, modified: modified, etag: tag)
     }
 
-    private func run<T: Sendable>(
-        on queue: DispatchQueue, _ work: @escaping @Sendable () throws -> T
+    func run<T: Sendable>(
+        on queue: DispatchQueue, locked: Bool = true, _ work: @escaping @Sendable () throws -> T
     ) async throws -> T {
-        try await withCheckedThrowingContinuation { continuation in
+        let lock = locked && queue === changes ? commitLock : nil
+        return try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 continuation.resume(
                     with: Result {
                         try self.verifyRoot()
-                        return try work()
+                        guard let lock else { return try work() }
+                        do {
+                            return try ProcessLock.exclusiveBlocking(at: lock, work)
+                        } catch let failure as ProcessLock.Failure {
+                            throw failure.timedOut ? Failure.busy : Failure.io("lock")
+                        }
                     })
             }
         }
@@ -353,7 +357,8 @@ final class DAVStore: Sendable {
 
     /// Throws the upload away (a failed or refused request). Safe to call after a commit.
     func abort(_ upload: Upload) async {
-        _ = try? await run(on: changes) {
+        // Not under the lock of the vault: it only removes a temporary file of its own.
+        _ = try? await run(on: changes, locked: false) {
             guard !upload.finished else { return }
             upload.finished = true
             try? upload.handle.close()
@@ -395,14 +400,6 @@ final class DAVStore: Sendable {
             await abort(upload)
             throw error
         }
-    }
-
-    /// Writes the entry of the folder itself to disk (the rename is only durable after this).
-    private func syncFolder(_ url: URL) {
-        let descriptor = open(url.path, O_RDONLY)
-        guard descriptor >= 0 else { return }
-        _ = fsync(descriptor)
-        close(descriptor)
     }
 
     /// Creates a folder (not its parents).
@@ -532,4 +529,21 @@ final class DAVStore: Sendable {
         !candidate.hasPrefix("W/") && candidate == etag
     }
 
+}
+
+extension DAVStore {
+    /// Writes the entry of the folder itself to disk (the rename is only durable after this).
+    fileprivate func syncFolder(_ url: URL) {
+        let descriptor = open(url.path, O_RDONLY)
+        guard descriptor >= 0 else { return }
+        _ = fsync(descriptor)
+        close(descriptor)
+    }
+
+    /// A name without case and Unicode normalization differences, for comparing against the exclusions (macOS
+    /// volumes are usually case-insensitive, so `private/x.md` would open a file in an excluded `Private`). Where the
+    /// file system knows more aliases than this, the identity check in ``isHidden(_:)`` catches them.
+    static func key(_ name: String) -> String {
+        name.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
+    }
 }

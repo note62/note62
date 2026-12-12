@@ -124,6 +124,28 @@ import VaultKit
         #expect(kinds.last == .assistant(text: "Read it."))
     }
 
+    @Test func aToolCallIsDescribedFromItsArguments() async throws {
+        let setup = try await setup([
+            [
+                .tool(name: "read_note", input: .object(["path": .string("Garden.md")])),
+                .tool(name: "read_note", input: .object(["path": .string("Missing.md")])),
+            ],
+            [.text("Read it.")],
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Look"))
+        let lines = AgentSteps.lines(setup.panel.entries).compactMap { item -> AgentStepRow? in
+            if case .steps(let row) = item { row } else { nil }
+        }
+        let line = try #require(lines.first)
+        #expect(lines.count == 1)
+        #expect(
+            line.items.map(\.step) == [
+                AgentStep(.readNote, [.note("Garden")]), AgentStep(.readNote, [.note("Missing")]),
+            ])
+        #expect(line.items.first?.input == "read_note\npath: Garden.md")
+    }
+
     @Test func aFailedTurnShowsTheFailure() async throws {
         let setup = try await setup([
             [.text("Half"), .fail(.api(status: 529, type: "overloaded_error", message: "Overloaded", retryAfter: nil))]

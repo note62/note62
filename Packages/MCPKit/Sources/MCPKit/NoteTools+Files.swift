@@ -208,7 +208,7 @@ private func readText(_ path: String, _ indexedSize: Int?, _ config: Config, not
 }
 
 /// Lines of normalized text (`\n` only, ends with one `\n`), without the empty element after the last one.
-private func splitLines(_ text: String) -> [Substring] {
+func splitLines(_ text: String) -> [Substring] {
     guard !text.isEmpty else { return [] }
     var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
     if lines.last?.isEmpty == true { lines.removeLast() }
@@ -217,13 +217,13 @@ private func splitLines(_ text: String) -> [Substring] {
 
 /// The lines of the section under the first heading whose text is `heading`: from the heading to the line before
 /// the next heading of the same or a higher level. Headings inside fenced code are not headings.
-private struct Section {
+struct Section {
     var start: Int
     var end: Int
     var title: String
 }
 
-private func section(of lines: [Substring], heading: String) -> Section? {
+func section(of lines: [Substring], heading: String) -> Section? {
     func key(_ text: String) -> String {
         text.precomposedStringWithCanonicalMapping.lowercased().trimmingCharacters(in: .whitespaces)
     }

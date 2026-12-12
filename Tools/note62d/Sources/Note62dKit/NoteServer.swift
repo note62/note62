@@ -61,6 +61,20 @@ public final class NoteServer: Sendable {
                         + "Open it in Note62 first or set allow_init.")
             }
         }
+        let opened = try Self.openVaults(configuration)
+        let services = try opened.map {
+            try VaultService(
+                configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, stateDirectory: $0.state,
+                server: configuration, extraTools: extraTools, log: log)
+        }
+        self.services = services
+        servicesByName = Dictionary(uniqueKeysWithValues: services.map { ($0.name, $0) })
+        defaultService = configuration.defaultVault.flatMap { name in services.first { $0.name == name } }
+    }
+
+    /// Opens the vaults of a configuration after the checks that keep them apart (no vault inside another, no shared
+    /// index or state folder, no state folder inside a vault or an index). `note62d restore` runs the same checks.
+    static func openVaults(_ configuration: ServerConfiguration) throws -> [OpenedVault] {
         try Self.checkIsolation(
             configuration.vaults.map {
                 VaultPlace(
@@ -74,18 +88,16 @@ public final class NoteServer: Sendable {
                 try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
                 ?? Self.defaultIndexDirectory(
                     vaultID: vault.id, name: entry.name, shared: configuration.vaults.count > 1)
-            opened.append(OpenedVault(configuration: entry, vault: vault, index: directory))
+            opened.append(
+                OpenedVault(
+                    configuration: entry, vault: vault, index: directory,
+                    state: try Self.stateDirectory(for: entry, vault: vault, shared: configuration.vaults.count > 1)))
         }
         try Self.checkIsolation(
-            opened.map { VaultPlace(name: $0.configuration.name, root: $0.vault.rootURL, index: $0.index) })
-        let services = try opened.map {
-            try VaultService(
-                configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, server: configuration,
-                extraTools: extraTools, log: log)
-        }
-        self.services = services
-        servicesByName = Dictionary(uniqueKeysWithValues: services.map { ($0.name, $0) })
-        defaultService = configuration.defaultVault.flatMap { name in services.first { $0.name == name } }
+            opened.map {
+                VaultPlace(name: $0.configuration.name, root: $0.vault.rootURL, index: $0.index, state: $0.state)
+            })
+        return opened
     }
 
     /// Where the index of a vault lives when the configuration does not say. The folder of the vault's own id is used
@@ -98,10 +110,21 @@ public final class NoteServer: Sendable {
         return shared ? single.deletingLastPathComponent().appendingPathComponent("index-" + name) : single
     }
 
+    /// Where the version history and the audit log of a vault live (see ``VaultState``).
+    static func stateDirectory(for entry: VaultConfiguration, vault: Vault, shared: Bool) throws -> URL {
+        let index =
+            try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? defaultIndexDirectory(vaultID: vault.id, name: entry.name, shared: shared)
+        return VaultState.defaultDirectory(
+            configured: entry.stateDirectory, index: index, indexIsDefault: entry.indexDirectory == nil,
+            name: entry.name, shared: shared)
+    }
+
     struct OpenedVault {
         var configuration: VaultConfiguration
         var vault: Vault
         var index: URL
+        var state: URL
     }
 
     struct VaultPlace {
@@ -109,19 +132,27 @@ public final class NoteServer: Sendable {
         var root: URL
         /// Where the index lives, when that is known.
         var index: URL?
+        /// Where the history and the audit log live, when that is known.
+        var state: URL?
     }
 
     /// The components of a path with its symbolic links resolved: the nearest folder that exists is resolved with
     /// `realpath`, the rest (not created yet) is appended. On macOS the file systems ignore case and normalization,
     /// so the names are compared in that spelling-free form.
     static func canonicalComponents(_ url: URL) -> [String] {
-        var existing = url.standardizedFileURL
-        var tail: [String] = []
-        while !FileManager.default.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
-            tail.insert(existing.lastPathComponent, at: 0)
-            existing.deleteLastPathComponent()
+        // Walked from the root: every component that exists is resolved (links included) before the next one is
+        // looked at, so `link/..` goes to the parent of what the link points to, not to the parent of the link.
+        var resolved = URL(fileURLWithPath: "/")
+        for part in url.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init) {
+            if part == "." { continue }
+            if part == ".." {
+                resolved.deleteLastPathComponent()
+                continue
+            }
+            let next = resolved.appendingPathComponent(part)
+            resolved = FileManager.default.fileExists(atPath: next.path) ? next.resolvingSymlinksInPath() : next
         }
-        let parts = existing.resolvingSymlinksInPath().pathComponents + tail
+        let parts = resolved.pathComponents
         #if canImport(Darwin)
         return parts.map(DAVStore.key)
         #else
@@ -134,6 +165,32 @@ public final class NoteServer: Sendable {
     static func checkIsolation(_ vaults: [VaultPlace]) throws {
         let roots = vaults.map { canonicalComponents($0.root) }
         let indexes = vaults.map { $0.index.map(canonicalComponents) }
+        let states = vaults.map { $0.state.map(canonicalComponents) }
+        // The audit log and the history must be out of reach of every client of every vault (WebDAV and the MCP tools
+        // see everything inside a vault), and two vaults must not share them.
+        for (number, state) in states.enumerated() {
+            guard let state else { continue }
+            for (other, root) in roots.enumerated() where state.starts(with: root) {
+                throw ConfigurationError(
+                    "The state folder (history and audit log) of the vault '\(vaults[number].name)' lies inside the "
+                        + "vault '\(vaults[other].name)'. Set state_dir to a folder outside of every vault.")
+            }
+            // The index is a cache that can be deleted and rebuilt at any time; the history and the audit log are not.
+            for (other, index) in indexes.enumerated() {
+                guard let index, state.starts(with: index) else { continue }
+                throw ConfigurationError(
+                    "The state folder (history and audit log) of the vault '\(vaults[number].name)' is the index "
+                        + "folder of '\(vaults[other].name)' or lies inside it, and the index can be deleted and "
+                        + "rebuilt. Set state_dir to a folder of its own.")
+            }
+            for other in states.indices where other > number {
+                if let theirs = states[other], theirs == state {
+                    throw ConfigurationError(
+                        "The vaults '\(vaults[number].name)' and '\(vaults[other].name)' would share one state "
+                            + "folder; set a different state_dir for each.")
+                }
+            }
+        }
         for first in vaults.indices {
             for second in vaults.indices where second > first {
                 let a = roots[first]
