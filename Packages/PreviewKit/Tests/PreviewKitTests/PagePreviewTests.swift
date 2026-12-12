@@ -7,7 +7,7 @@ import WebKit
 /// Self-test of the preview in a real `WKWebView` (runs on macOS and in the iOS Simulator): the scheme and its
 /// limits, the CSP, the bridge, rendering, scrolling and diagrams. The page is the bundled one.
 @MainActor
-@Suite(.serialized) struct PagePreviewTests {
+@Suite(.serialized, .timeLimit(.minutes(3))) struct PagePreviewTests {
     /// JavaScript that double-clicks the element an expression yields.
     static func doubleClick(_ element: String) -> String {
         "\(element).dispatchEvent(new MouseEvent('dblclick', {bubbles: true}));"

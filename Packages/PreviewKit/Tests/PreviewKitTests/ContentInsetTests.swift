@@ -5,7 +5,7 @@ import Testing
 
 /// The top inset of the page and the first scroll position (docs/09).
 @MainActor
-@Suite(.serialized) struct ContentInsetTests {
+@Suite(.serialized, .timeLimit(.minutes(3))) struct ContentInsetTests {
     @Test func firstBlockStartsAtTheContentInset() async throws {
         let harness = try await PageHarness.make()
         defer { harness.cleanup() }

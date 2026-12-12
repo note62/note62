@@ -20,7 +20,8 @@ import Testing
         let removed = try await history.forget { $0 == "Tajne.md" }
         #expect(removed == 1)
         #expect(try await history.paths() == ["Jine.md"])
-        #expect(try await storage.blobHashes().count == 1)
+        let blobs = try await storage.blobHashes()
+        #expect(blobs.count == 1)
     }
 
     @Test func trimDropsTheOldestVersionsFirstAndKeepsWhatIsProtected() async throws {
