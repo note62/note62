@@ -225,11 +225,56 @@ import VaultKit
         let access = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
             sessions: session.locks.sessionHolder, seen: try fileBytes(folder, "Secret.md.n62lock"))
-        #expect(try access.reader().isEmpty == false)
+        #expect(try access.reader().text.isEmpty == false)
         #expect(session.locks.lock())
         #expect(session.locks.sessionHolder.current == nil)
         #expect(throws: LockError.self) { try access.reader() }
         #expect(session.conflictEnvironment().decrypt() == nil)
+    }
+
+    /// A refused autosave starts a read of the file off the main thread. The read must not move what the writer checks
+    /// against: a close or a flush before the editor has the result would pass against a version nobody saw and
+    /// replace the other device's file without a conflict and without a copy.
+    @Test(.timeLimit(.minutes(1)))
+    func aReadInFlightDoesNotLetAFlushOverwriteTheOtherVersion() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await unlockedSession(folder, lockFirst: true)
+        defer { session.stop() }
+        let (note, buffer) = try await openLocked(session)
+        let real = VaultSession.lockedAccess(
+            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, seen: try fileBytes(folder, "Secret.md.n62lock"))
+        let started = DispatchSemaphore(value: 0)
+        let gate = DispatchSemaphore(value: 0)
+        let delayed = DelayOnce()
+        note.use(
+            OpenNote.Access(
+                writer: real.writer,
+                reader: {
+                    let read = try real.reader()
+                    if delayed.first() {
+                        started.signal()
+                        gate.wait()
+                    }
+                    return read
+                }, copy: real.copy))
+        buffer.type("moje\n", in: note)
+        let theirs = try replaceLocked(session, folder, "# Secret\n\ncizi zmena\n")
+        note.saveNow()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                started.wait()
+                done.resume()
+            }
+        }
+
+        note.flushNow()
+        #expect(try fileBytes(folder, "Secret.md.n62lock") == theirs)
+        #expect(note.isDirty)
+        gate.signal()
+        #expect(note.close())
+        #expect(try fileBytes(folder, "Secret.md.n62lock") == theirs)
+        #expect(try localCopies(folder).count == 1)
     }
 
     // MARK: - A locked note that was unlocked or replaced elsewhere
@@ -326,5 +371,15 @@ import VaultKit
         buffer.type("tri\n", in: note)
         note.flushNow()
         #expect(calls.value == 1)
+    }
+}
+
+private final class DelayOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = true
+    func first() -> Bool {
+        lock.withLock {
+            defer { value = false }; return value
+        }
     }
 }

@@ -128,15 +128,15 @@ extension VaultSession {
             let url = try vault.url(for: path)
             // The note was unlocked elsewhere: what is in its place now is the ordinary note.
             if Self.kind(of: url) == .missing, !OpenNote.lockedSuffix(of: path).isEmpty {
-                return try vault.readNote(at: String(path.dropLast(Vault.lockedSuffix.count)))
+                return OpenNote.DiskRead(try vault.readNote(at: String(path.dropLast(Vault.lockedSuffix.count))))
             }
             let data = try Data(contentsOf: url)
             // The session is asked for now and not kept: an editor that outlives the lock holds no private key.
             guard let unlocked = sessions.current else { throw LockError.io("the notes are locked") }
             guard let text = NoteText.decode(try unlocked.decrypt(data)) else { throw VaultError.notUTF8(path) }
-            // The user decides about this version now, so the next write is checked against it.
-            state.set(data)
-            return text
+            // Off the main thread: the state the writer checks against moves only when the editor takes this
+            // version in (`adopt`, main actor), never here, or a write could pass against a version nobody saw.
+            return OpenNote.DiskRead(text, adopt: { state.set(data) })
         }
         // The copy of a note that is closed with a conflict is encrypted too, never a readable file.
         let copy: OpenNote.CopyWriter = { text, copyPath in

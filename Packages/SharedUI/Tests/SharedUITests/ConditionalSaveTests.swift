@@ -218,7 +218,7 @@ import VaultKit
                     release.wait()  // a slow disk
                     return try vault.writeNote(text, to: "A.md", ifUnchangedFrom: expected)
                 },
-                reader: { try vault.readNote(at: "A.md") }))
+                reader: { OpenNote.DiskRead(try vault.readNote(at: "A.md")) }))
         let buffer = FakeBuffer()
         note.editor.attach(buffer)
         buffer.type("x", in: note)

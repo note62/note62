@@ -36,7 +36,7 @@ public final class OpenNote {
     /// file is something else.
     public typealias GuardedWriter = @Sendable (_ text: String, _ expected: String) throws -> String
     /// Reads the text of the file as it is now (after a write found it changed).
-    public typealias DiskReader = @Sendable () throws -> String
+    public typealias DiskReader = @Sendable () throws -> DiskRead
 
     /// How a note is written and read back: the pair belongs together (a locked note remembers the file it last saw).
     public struct Access: Sendable {
@@ -92,6 +92,8 @@ public final class OpenNote {
     /// taken in, a conflict that was settled). A read of the file that was started before such a change describes
     /// something that is gone and is dropped.
     @ObservationIgnored private var stateGeneration = 0
+    /// Takes the version that the open conflict shows into what the writer checks against; run when the user chooses.
+    @ObservationIgnored private var conflictAdopt: (@Sendable () -> Void)?
 
     public init(
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
@@ -105,10 +107,10 @@ public final class OpenNote {
             copyWriter = access.copy
         } else if let writer {
             self.writer = { text, _ in try writer(text) }
-            diskReader = { try vault.readNote(at: path) }
+            diskReader = { DiskRead(try vault.readNote(at: path)) }
         } else {
             self.writer = { text, expected in try vault.writeNote(text, to: path, ifUnchangedFrom: expected) }
-            diskReader = { try vault.readNote(at: path) }
+            diskReader = { DiskRead(try vault.readNote(at: path)) }
             copyWriter = { text, copyPath in try vault.createFile(Data(text.utf8), at: copyPath) }
         }
         self.vault = vault
@@ -190,6 +192,7 @@ public final class OpenNote {
     private func stateChanged() {
         stateGeneration += 1
         lastConflictDisk = nil
+        conflictAdopt = nil
     }
 
     private func saved(_ request: SaveRequest, generation: Int, _ result: Result<String, WriteFailure>) {
@@ -239,14 +242,14 @@ public final class OpenNote {
         let reader = diskReader
         let generation = stateGeneration
         Task { [weak self] in
-            let result = await OffMain.job { () -> Result<String, WriteFailure> in
+            let result = await OffMain.job { () -> Result<DiskRead, WriteFailure> in
                 do { return .success(try reader()) } catch { return .failure(WriteFailure(error)) }
             }.value
             self?.diskRead(after: request, generation: generation, result)
         }
     }
 
-    private func diskRead(after request: SaveRequest, generation: Int, _ result: Result<String, WriteFailure>) {
+    private func diskRead(after request: SaveRequest, generation: Int, _ result: Result<DiskRead, WriteFailure>) {
         guard !closed else { return }
         guard generation == stateGeneration else {
             // A write stored text or a newer version of the file was taken in while the file was being read: what
@@ -256,19 +259,27 @@ public final class OpenNote {
             return
         }
         switch result {
-        case .success(let disk):
+        case .success(let read):
+            let disk = read.text
             if editor.conflict == nil, disk == lastConflictDisk {
                 // The same version again: asking again, or trying again, would only repeat itself.
                 block(request)
                 return
             }
-            if editor.conflict == nil { settleChangedDisk(disk) }
+            if editor.conflict == nil { take(read) }
             lastConflictDisk = disk
             editor.saveFailed(request)
             status = editor.isDirty ? .unsaved : .saved
         case .failure:
             block(request)
         }
+    }
+
+    /// The editor takes in a version of the file that a read found (main actor, the read is current): the editor
+    /// settles it, and what the writer checks against moves to it now, or when the user chooses if there is a question.
+    private func take(_ read: DiskRead) {
+        settleChangedDisk(read.text)
+        if editor.conflict == nil { read.adopt?() } else { conflictAdopt = read.adopt }
     }
 
     /// Holds the save back: the request stays out, so nothing writes (and nothing retries) until the file is reported
@@ -373,11 +384,12 @@ public final class OpenNote {
             // Somebody else changed the file and nothing was written. The text must not be dropped: the editor
             // gets a conflict, and `close()` keeps what was typed in a copy beside the file.
             do {
-                let disk = try reader()
+                let read = try reader()
+                let disk = read.text
                 if editor.conflict == nil, disk == lastConflictDisk {
                     writeBlocked = true
                 } else {
-                    settleChangedDisk(disk)
+                    take(read)
                 }
                 lastConflictDisk = disk
                 status = .unsaved
@@ -491,7 +503,10 @@ public final class OpenNote {
 
     /// The user chose in the conflict dialog.
     public func resolveConflict(_ resolution: ConflictResolution) {
+        let adopt = conflictAdopt
         stateChanged()
+        // The user has seen the version of the file and chose what to do with it: the next write is checked against it.
+        adopt?()
         editor.resolveConflict(resolution)
         conflict = editor.conflict
     }
