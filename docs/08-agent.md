@@ -67,7 +67,7 @@ Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, lo
 
 | Nástroj | Co dělá |
 | --- | --- |
-| `search_notes` | fulltext přes index (`query`, `folder`, `mode`, `limit`, `cursor`); režim `fulltext`, `semantic` přibude s fází 7 ([17](17-hledani-a-ai.md)) |
+| `search_notes` | hledání přes index (`query`, `folder`, `mode`, `limit`, `cursor`); režim `fulltext` (výchozí) a `semantic` (podle významu, spojené s fulltextem a s textem příloh; výsledek má u části poznámky `line` a u přílohy `attachment`). Hostitel bez modelu (Linux `note62d`) režim `semantic` odmítne srozumitelnou chybou, nehledá potichu jinak ([17](17-hledani-a-ai.md)) |
 | `read_note` | text poznámky (`path`, volitelně `heading` nebo `start_line`/`end_line`/`start_character`, `max_characters`); dlouhou poznámku ořízne (i podle velikosti výsledku v bajtech) a vrátí `nextStartLine`, případně `nextStartCharacter` pro pokračování uvnitř řádku |
 | `list_notes` | obsah složky, nebo poznámky podle `tag` / `frontmatter_key` + `frontmatter_value` |
 | `get_backlinks` | kdo odkazuje na poznámku |

@@ -119,6 +119,8 @@ struct ParsedNote: Sendable {
     var links: [ParsedLink]
     var tags: [ParsedTag]
     var tasks: [ParsedTask]
+    /// The parts of the note that are embedded for the semantic search.
+    var chunks: [NoteChunk]
 }
 
 enum NoteParser {
@@ -151,7 +153,10 @@ enum NoteParser {
             },
             aliases: document.frontmatter?.aliases ?? [],
             body: text.precomposedStringWithCanonicalMapping,
-            headings: headings, links: links(of: document), tags: tags, tasks: tasks(in: text))
+            headings: headings, links: links(of: document), tags: tags, tasks: tasks(in: text),
+            chunks: NoteChunker.chunks(
+                text: text.precomposedStringWithCanonicalMapping, title: title, headings: headings,
+                skipThroughLine: document.frontmatter?.location.lines.upperBound))
     }
 
     private static func links(of document: MarkdownDocument) -> [ParsedLink] {

@@ -158,10 +158,12 @@ public struct IndexReport: Sendable, Hashable {
     /// Notes that could not be indexed (unreadable, not UTF-8).
     public var problems = 0
     public var attachmentsChanged = 0
+    /// Files whose recognized text was forgotten because no note of the index uses them any more.
+    public var attachmentTextRemoved = 0
     public var duration: TimeInterval = 0
 
     public var changedAnything: Bool {
-        added + updated + moved + removed + problems + attachmentsChanged > 0
+        added + updated + moved + removed + problems + attachmentsChanged + attachmentTextRemoved > 0
     }
 }
 

@@ -270,15 +270,24 @@ public actor VaultIndexer {
         }
         let regions = Self.minimized(listings.map(\.region))
         let snapshot = try await index.read { db in try Self.snapshot(db, regions: regions) }
+        // An index from before the chunks (docs/17) reads every note again, once: a run of the whole vault does it.
+        var backfill = false
+        if regions.contains(where: \.isRoot) {
+            backfill = try await index.read { db in
+                try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'chunksPending'") != nil
+            }
+        }
 
         // 2. Removals, files and folder issues in one transaction.
         try vault.verifyRoot()  // the vault must still be the folder it was when the disk was read
         let unreadable = listings.flatMap(\.issues).filter { $0.kind == .unreadable }.map(\.path)
-        let difference = Self.difference(
-            disk: disk, snapshot: snapshot, deep: deep, unreadable: unreadable
+        var difference = Self.difference(
+            disk: disk, snapshot: snapshot, deep: deep || backfill, unreadable: unreadable
         ) { path in
             self.canonicalPath(path).map { $0.unicodeScalars.elementsEqual(path.unicodeScalars) } ?? false
         }
+        // Without the old hash the note is parsed and written even though its content did not change.
+        if backfill { difference.work = difference.work.map { WorkItem(item: $0.item, existingHash: nil) } }
         // (a note and the file of the same name in another letter case are one file on a case-insensitive volume)
         var report = IndexReport()
         let removals = try await removalTransaction(difference, listings: listings, now: now)
@@ -291,6 +300,10 @@ public actor VaultIndexer {
             let batch = Array(difference.work[start..<min(start + size, difference.work.count)])
             let state = try await writeBatch(batch, now: now)
             merge(&report, state.report)
+        }
+
+        if backfill {
+            try await index.write { db in try db.run("DELETE FROM meta WHERE key = 'chunksPending'") }
         }
 
         // 4. A task cut from one note and pasted into another keeps its id (also when an earlier run was cancelled).
@@ -324,6 +337,8 @@ public actor VaultIndexer {
                 try IndexWriter.replaceTreeIssues(db: db, region: listing.region, issues: listing.issues)
             }
             try IndexWriter.resolveLinks(db: db, state: &state)
+            // A note that was removed, locked or edited may have been the last one that used a file: its text goes now.
+            state.report.attachmentTextRemoved += try IndexWriter.removeUnusedAttachmentText(db: db)
             return state
         }
     }
@@ -343,6 +358,8 @@ public actor VaultIndexer {
             var state = WriteState()
             for write in toWrite { try IndexWriter.apply(write, db: db, now: now, state: &state) }
             try IndexWriter.resolveLinks(db: db, state: &state)
+            // A note that was removed, locked or edited may have been the last one that used a file: its text goes now.
+            state.report.attachmentTextRemoved += try IndexWriter.removeUnusedAttachmentText(db: db)
             return state
         }
         for item in batch {
@@ -412,6 +429,7 @@ public actor VaultIndexer {
         total.removed += part.removed
         total.problems += part.problems
         total.attachmentsChanged += part.attachmentsChanged
+        total.attachmentTextRemoved += part.attachmentTextRemoved
     }
 
 }

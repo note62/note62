@@ -51,5 +51,6 @@ struct VaultView: View {
             if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
         }
         .onChange(of: session.indexRevision) { search.refresh() }
+        .onChange(of: session.searchRevision) { search.refresh() }
     }
 }

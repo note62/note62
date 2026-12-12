@@ -8,9 +8,22 @@ import VaultKit
 //     swift run -c release --package-path Packages/IndexKit index-bench <vault folder>
 //
 // WARNING: the benchmark edits one note of the vault (it appends a line), so run it on a generated vault only.
+//
+// With `--semantic [seconds]` it also measures the semantic search (docs/17): how fast the model of the system embeds
+// chunks (for at most that many seconds, default 60), then the size of the index and the search with vectors for
+// all chunks (made by a fast fake embedder, so that the search is measured on the whole vault).
 
-let usage = "usage: index-bench <vault folder> [--index-dir <folder>]"
+let usage = "usage: index-bench <vault folder> [--index-dir <folder>] [--semantic [seconds]]"
 var arguments = Array(CommandLine.arguments.dropFirst())
+var semanticSeconds: Double?
+if let position = arguments.firstIndex(of: "--semantic") {
+    arguments.remove(at: position)
+    semanticSeconds = 60
+    if position < arguments.count, let seconds = Double(arguments[position]) {
+        semanticSeconds = seconds
+        arguments.remove(at: position)
+    }
+}
 var indexDirectory: URL?
 if let position = arguments.firstIndex(of: "--index-dir"), position + 1 < arguments.count {
     indexDirectory = URL(fileURLWithPath: arguments[position + 1])
@@ -59,6 +72,8 @@ do {
             + "tags \(stats.tags), tasks \(stats.tasks), added \(report.added)")
     let size = (try? FileManager.default.attributesOfItem(atPath: index.databaseURL.path)[.size] as? Int) ?? 0
     print("database \(size / 1024) KiB")
+    let chunkStatus = try await index.embeddingStatus()
+    print("chunks \(chunkStatus.chunks)")
 
     _ = try await measure("no changes (scan and compare)") { try await indexer.sync() }
     _ = try await measure("no changes, deep (reads and hashes all)") { try await indexer.sync(deep: true) }
@@ -96,7 +111,82 @@ do {
         }
         print(String(format: "tasks view %-33@ %10.2f ms", view.rawValue as NSString, median))
     }
+    if let seconds = semanticSeconds { try await benchmarkSemantic(vault: vault, index: index, seconds: seconds) }
 } catch {
     print("error: \(error)")
     exit(1)
+}
+
+/// A fast stand-in for a model: a pseudo-random unit vector of the same size as the one of the system model.
+struct RandomEmbedder: TextEmbedder {
+    let modelID = "bench.random"
+    let dimension = 512
+
+    func embed(_ text: String) throws -> [Float] {
+        var state = UInt64(truncatingIfNeeded: text.hashValue) | 1
+        var vector = [Float](repeating: 0, count: dimension)
+        for index in 0..<dimension {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            vector[index] = Float(Int64(bitPattern: state >> 11) % 2_001 - 1_000)
+        }
+        let length = vector.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        return vector.map { $0 / length }
+    }
+}
+
+func fileSize(_ index: VaultIndex) -> Int {
+    // The database and its write-ahead log.
+    ["", "-wal"].reduce(0) {
+        $0 + ((try? FileManager.default.attributesOfItem(atPath: index.databaseURL.path + $1)[.size] as? Int) ?? 0)
+    }
+}
+
+func benchmarkSemantic(vault: Vault, index: VaultIndex, seconds: Double) async throws {
+    print("--- semantic search")
+    try await index.scrub()
+    let before = fileSize(index)
+    #if canImport(NaturalLanguage)
+    if let model = SystemServices.makeEmbedder() {
+        let enricher = IndexEnricher(vault: vault, index: index, embedder: model, extractor: nil)
+        let started = clock.now
+        let task = Task { try await enricher.run() }
+        try? await Task.sleep(for: .seconds(seconds))
+        task.cancel()
+        _ = try? await task.value
+        let elapsed = Double((started.duration(to: clock.now)).components.seconds)
+        let status = try await index.embeddingStatus()
+        let rate = Double(status.embedded) / max(elapsed, 1)
+        print(
+            String(
+                format: "system model %@: %d of %d chunks in %.0f s = %.1f chunks/s, whole vault in about %.0f min",
+                model.modelID as NSString, status.embedded, status.chunks, elapsed, rate,
+                Double(status.chunks) / max(rate, 0.001) / 60))
+    } else {
+        print("the system model is not available on this machine")
+    }
+    #endif
+    let fake = RandomEmbedder()
+    let enricher = IndexEnricher(vault: vault, index: index, embedder: fake, extractor: nil)
+    let report = try await measure("vectors for all chunks (fake model)") { try await enricher.run() }
+    let status = try await index.embeddingStatus()
+    print("embedded \(report.embeddedChunks) of \(status.chunks) chunks, dimension \(fake.dimension)")
+    try await index.scrub()  // the log is written into the database file, so that the size is the real one
+    let after = fileSize(index)
+    print(
+        "index with vectors \(after / 1_048_576) MiB (without \(before / 1_048_576) MiB, vectors take "
+            + "\(status.embedded * (fake.dimension + 4) / 1_048_576) MiB of raw data)")
+    for query in ["oprava kola", "co jsem psal o zahrade", "servis"] {
+        let semantic = try await medianMilliseconds(10) {
+            _ = try await index.semanticSearch(query, embedder: fake, limit: 50)
+        }
+        print(String(format: "semantic search %-26@ %10.1f ms (median of 10)", "\"\(query)\"" as NSString, semantic))
+        let hybrid = try await medianMilliseconds(10) {
+            _ = try await index.hybridSearch(query, embedder: fake, limit: 50)
+        }
+        print(String(format: "hybrid search %-28@ %10.1f ms (median of 10)", "\"\(query)\"" as NSString, hybrid))
+    }
+    let again = try await measure("no changes, deep (reads and hashes all)") {
+        try await VaultIndexer(vault: vault, index: index).sync(deep: true)
+    }
+    print("deep run changed anything: \(again.changedAnything)")
 }

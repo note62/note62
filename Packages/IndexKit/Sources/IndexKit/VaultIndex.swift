@@ -114,6 +114,7 @@ public final class VaultIndex: Sendable {
     public func erase() async throws {
         try await write { db in
             for table in [
+                "chunk_vectors", "chunks", "attachment_fts", "attachment_text",
                 "links", "tags", "headings", "aliases", "tasks", "notes_fts", "notes", "attachments", "issues",
                 "orphan_tasks", "pending_tasks", "pending_hints", "removed_notes",
             ] {
@@ -251,6 +252,7 @@ public final class VaultIndex: Sendable {
         do {
             try await pool.barrierWriteWithoutTransaction { db in
                 try db.execute(sql: "INSERT INTO notes_fts(notes_fts) VALUES('optimize')")
+                try db.execute(sql: "INSERT INTO attachment_fts(attachment_fts) VALUES('optimize')")
                 try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
             }
         } catch {
