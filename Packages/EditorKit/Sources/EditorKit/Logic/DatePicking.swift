@@ -173,7 +173,9 @@ public enum DatePicking {
         guard local >= 0 else { return false }
         return MarkdownTokenizer((line as NSString).substring(from: skip)).tokens.contains { token in
             switch token.kind {
-            case .inlineCode, .wikilink, .embed, .link, .image, .url, .math: token.range.contains(local)
+            case .inlineCode, .wikilink, .embed, .link, .image, .url, .math, .linkReference, .imageReference,
+                .footnoteReference:
+                token.range.contains(local)
             default: false
             }
         }
