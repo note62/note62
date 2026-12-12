@@ -93,23 +93,28 @@ struct OutlinePanel: View {
                 let location = note.editor.selection.location
                 if location != seen {
                     seen = location
-                    outline.follow(caretLine: note.caretLine)
+                    outline.follow(caretLine: note.caretLine, location: location)
                 }
             }
             try? await Task.sleep(for: .milliseconds(250))
         }
     }
 
-    /// In the preview mode the section follows the scrolling of the preview, otherwise the scrolling of the editor
-    /// (its first visible line).
+    /// The section follows the scrolling of the preview (in the modes that show it) and of the editor (its first
+    /// visible line, in the modes that show it); the last move decides.
     private func bindHost() {
-        let isPreview = mode == .preview
-        host.onVisibleLine = { line in if isPreview { outline.follow(previewLine: line) } }
-        host.onEditorScroll = { top in if !isPreview { outline.follow(topLine: top) } }
+        let showsPreview = mode != .editor
+        host.onVisibleLine = { line in if showsPreview { outline.follow(previewLine: line) } }
+        host.onEditorScroll =
+            mode == .preview
+            ? nil
+            : { [weak session] top in
+                outline.follow(topLine: top, caretLocation: session?.openNote?.editor.selection.location)
+            }
     }
 
     private func jump(to item: OutlineItem, in note: OpenNote) {
-        outline.currentLine = item.line
+        outline.jump(to: item.line)
         note.editor.reveal(line: item.line)
         if mode != .editor { host.controller.scroll(toLine: Double(item.line)) }
     }
