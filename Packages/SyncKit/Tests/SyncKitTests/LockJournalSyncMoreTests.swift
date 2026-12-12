@@ -40,7 +40,7 @@ extension LockJournalSyncTests {
     }
 
     /// A conflict of a locked note: the Mac edited `Secret.md`, the phone locked it.
-    private func lockConflict() async throws -> (mac: TestDevice, id: String, copy: String) {
+    private func lockConflict() async throws -> LockConflictSetup {
         let mac = device("Mac")
         let phone = device("Phone")
         await mac.local.put("Secret.md", "one\n")
@@ -53,7 +53,7 @@ extension LockJournalSyncTests {
         let copy = try #require(report.conflicts.first?.copyPath)
         let open = try await mac.engine.conflicts()
         #expect(open.count == 1 && open.first?.isLockConflict == true)
-        return (mac, try #require(open.first).id, copy)
+        return LockConflictSetup(mac: mac, id: try #require(open.first).id, copy: copy)
     }
 
     /// Nothing readable is on the Mac, whatever the choice was.
@@ -65,7 +65,8 @@ extension LockJournalSyncTests {
     }
 
     @Test func keepingMineLeavesTheEditAsAnEncryptedNoteAndTheLockedNoteWhereItIs() async throws {
-        let (mac, id, copy) = try await lockConflict()
+        let setup = try await lockConflict()
+        let (mac, id, copy) = (setup.mac, setup.id, setup.copy)
         try await mac.engine.resolve(id, with: .keepMine)
         #expect(await mac.local.data("Secret.md.n62lock") == cipher)
         let edit = await mac.local.data(copy)
@@ -76,7 +77,8 @@ extension LockJournalSyncTests {
     }
 
     @Test func keepingTheRemoteMovesOnlyTheCopyOfTheEditToTheTrashAndCanBeUndone() async throws {
-        let (mac, id, copy) = try await lockConflict()
+        let setup = try await lockConflict()
+        let (mac, id, copy) = (setup.mac, setup.id, setup.copy)
         try await mac.engine.resolve(id, with: .keepRemote)
         #expect(await mac.local.data("Secret.md.n62lock") == cipher, "the locked note stays where it is")
         #expect(await mac.local.data(copy) == nil)
@@ -91,7 +93,8 @@ extension LockJournalSyncTests {
     }
 
     @Test func keepingBothChangesNothingAndACustomTextIsRefused() async throws {
-        let (mac, id, copy) = try await lockConflict()
+        let setup = try await lockConflict()
+        let (mac, id, copy) = (setup.mac, setup.id, setup.copy)
         await #expect(throws: ConflictError.notForLockedNote(copy)) {
             try await mac.engine.resolve(id, with: .custom(Data("readable".utf8)))
         }
@@ -177,6 +180,13 @@ private struct TwinRefusingAdapter: SyncAdapter {
     func delete(_ path: String, ifVersion version: String?) async throws {
         try await base.delete(path, ifVersion: version)
     }
+}
+
+/// The device with an open conflict of a locked note, its id and the encrypted copy of the edit.
+struct LockConflictSetup {
+    let mac: TestDevice
+    let id: String
+    let copy: String
 }
 
 /// Lets a test turn the refusal of the journal records on and off.
