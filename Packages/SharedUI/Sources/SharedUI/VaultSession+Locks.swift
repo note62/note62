@@ -292,8 +292,9 @@ extension VaultSession {
         let names = shared == .copy ? copyNames(for: plan.shared) : [:]
         let job = await OffMain.job {
             Self.runLock(
-                vault: vault, tree: tree, paths: paths, plan: plan, choice: shared, copyNames: names, key: key,
-                session: unlocked, device: device)
+                LockJobInput(
+                    vault: vault, tree: tree, paths: paths, plan: plan, choice: shared, copyNames: names, key: key,
+                    session: unlocked, device: device))
         }.value
         pathsBeingLocked.subtract(locking)
         scrubWanted = true
@@ -344,8 +345,9 @@ extension VaultSession {
         }.value
         let job = await OffMain.job {
             Self.runUnlock(
-                vault: vault, paths: paths, release: release.release, issues: release.issues, session: unlocked,
-                device: device)
+                UnlockJobInput(
+                    vault: vault, paths: paths, release: release.release, issues: release.issues, session: unlocked,
+                    device: device))
         }.value
         guard case .done(let outcomes, let attachments) = job else {
             if let reopened { startOpening(reopened) }  // nothing was changed

@@ -65,8 +65,12 @@ import WebKit
         let fixture = try Fixture()
         defer { fixture.remove() }
         let fm = FileManager.default
-        try fm.createDirectory(at: fixture.vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
-        for name in ["attachments/pic.png.n62lock", "Secret.md.n62lock", "attachments/plain.png", "attachments/plain.png.n62lock"] {
+        try fm.createDirectory(
+            at: fixture.vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+        for name in [
+            "attachments/pic.png.n62lock", "Secret.md.n62lock", "attachments/plain.png",
+            "attachments/plain.png.n62lock",
+        ] {
             try "x".write(to: fixture.vault.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
         try fm.createSymbolicLink(
@@ -246,7 +250,7 @@ private final class RecordingTask: NSObject, WKURLSchemeTask, @unchecked Sendabl
         #expect(task.response?.statusCode == 200)
         #expect(task.response?.value(forHTTPHeaderField: "Content-Type") == "image/svg+xml")
         #expect(task.body == PreviewSchemeHandler.lockedPlaceholder)
-        #expect(!String(decoding: task.body, as: UTF8.self).contains("cipher"))
+        #expect(String(bytes: task.body, encoding: .utf8)?.contains("cipher") != true)
     }
 
     @Test func aFailedOrMissingLoaderIsNotFound() async throws {

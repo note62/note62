@@ -21,11 +21,13 @@ import VaultKit
             lock: journal ? Self.support(name.lowercased(), encrypting: encrypting) : nil)
     }
 
-    private func record(_ from: String, _ to: String, by writer: String, mode: LockJournalRecord.Mode = .inPlace) throws
-        -> (path: String, data: Data)
-    {
+    typealias Entry = (path: String, data: Data)
+    typealias Mode = LockJournalRecord.Mode
+
+    private func record(_ from: String, _ to: String, by writer: String, mode: Mode = .inPlace) throws -> Entry {
         let record = try LockJournalRecord.transition(
-            .lock, items: [.init(from: from, to: to, mode: mode)], device: writer, time: Date(timeIntervalSince1970: 1_800_000_000))
+            .lock, items: [.init(from: from, to: to, mode: mode)], device: writer,
+            time: Date(timeIntervalSince1970: 1_800_000_000))
         return (record.relativePath, try encoded(record))
     }
 
@@ -141,7 +143,7 @@ import VaultKit
 
         let ackPath = LockJournalAcks.path(device: "mac")
         let ack = try #require(await mac.local.data(ackPath))
-        #expect(String(decoding: ack, as: UTF8.self).contains("processed"))
+        #expect(String(bytes: ack, encoding: .utf8)?.contains("processed") == true)
         #expect(await server.text(ackPath) != nil)  // it travels to the other devices like a record
         let again = try await mac.sync()
         #expect(again.lockErased.isEmpty && again.lockJournalFailures.isEmpty)
@@ -165,7 +167,8 @@ import VaultKit
         await #expect(throws: (any Error).self) {
             _ = try await on.write(Data("x".utf8), to: ".note62/lock-journal/../key.json", expectedHash: nil)
         }
-        #expect(try await on.scan().map(\.path).sorted() == [".note62/lock-journal/acks/mac.json", record, "a.md"].sorted())
+        #expect(
+            try await on.scan().map(\.path).sorted() == [".note62/lock-journal/acks/mac.json", record, "a.md"].sorted())
         #expect(try await off.scan().map(\.path) == ["a.md"])
         #expect(on.isIgnored(record) == false && off.isIgnored(record))
         #expect(try await on.read(record) == Data("{}".utf8))

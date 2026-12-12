@@ -92,11 +92,8 @@ public struct VaultLocalStore: SyncLocalStore {
         var url = vault.rootURL
         for component in path.split(separator: "/").dropLast() {
             url.appendPathComponent(String(component), isDirectory: true)
-            if let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType,
-                type == .typeSymbolicLink
-            {
-                throw VaultError.symbolicLink(path)
-            }
+            let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+            if type == .typeSymbolicLink { throw VaultError.symbolicLink(path) }
         }
         return url.appendingPathComponent(VaultPath.name(of: path))
     }
@@ -182,7 +179,8 @@ public struct VaultLocalStore: SyncLocalStore {
         case (nil, false):
             let parent = VaultPath.parent(of: path)
             if isJournal(path) {
-                try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? FileManager.default.createDirectory(
+                    at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             } else if !parent.isEmpty {
                 try vault.createDirectory(at: parent)
             }

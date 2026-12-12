@@ -141,7 +141,8 @@ enum AttachmentProtection {
         }
         guard !all.isEmpty else { return plan }
         var sharedWith: [String: [String]] = [:]
-        for other in Self.notes(in: tree, where: { !$0.isLocked && !protecting.contains(VaultPath.normalized($0.id)) }) {
+        let others = Self.notes(in: tree, where: { !$0.isLocked && !protecting.contains(VaultPath.normalized($0.id)) })
+        for other in others {
             guard let text = plainText(vault, other.id) else { continue }
             for path in attachments(in: text, of: other.id, index: index, tree: tree) where all.contains(path) {
                 sharedWith[path, default: []].append(other.id)
@@ -241,7 +242,9 @@ enum AttachmentProtection {
         _ plain: Data, at path: String, vault: Vault, key: LockPublicKey, session: LockSession?
     ) -> AttachmentIssue.Reason? {
         guard let encrypted = try? LockedFile.encrypt(plain, to: key) else { return .failed }
-        do { try vault.createFile(encrypted, at: path) } catch VaultError.alreadyExists { return .destinationExists } catch {
+        do { try vault.createFile(encrypted, at: path) } catch VaultError.alreadyExists {
+            return .destinationExists
+        } catch {
             return .failed
         }
         guard let url = try? vault.url(for: path), (try? Data(contentsOf: url)) == encrypted,

@@ -179,10 +179,8 @@ public enum LockJournalAcks {
     ) throws -> Data {
         guard LockBytes.isValidKeyID(device) else { throw LockError.invalidKeyID }
         var processed = Set<String>()
-        if let existing, let ack = LockJournalStorage.decode(LockJournalAck.self, from: existing), ack.version == 1,
-            ack.device == device
-        {
-            processed = Set(ack.processed)
+        if let existing, let ack = LockJournalStorage.decode(LockJournalAck.self, from: existing) {
+            if ack.version == 1 && ack.device == device { processed = Set(ack.processed) }
         }
         let merged = processed.union(adding).intersection(records)
         return try LockKeyStorage.encode(LockJournalAck(device: device, processed: merged.sorted()))
@@ -265,7 +263,8 @@ public struct LockJournalStorage: Sendable {
         let existing = Set(records().map(\.id))
         let merged = acknowledged(by: device).union(ids).intersection(existing)
         let ack = LockJournalAck(device: device, processed: merged.sorted())
-        try LockAtomicFile.write(try LockKeyStorage.encode(ack), to: acksDirectory.appendingPathComponent("\(device).json"))
+        try LockAtomicFile.write(
+            try LockKeyStorage.encode(ack), to: acksDirectory.appendingPathComponent("\(device).json"))
     }
 
     /// The ids `device` has processed.

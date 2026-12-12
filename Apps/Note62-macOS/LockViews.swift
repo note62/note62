@@ -130,9 +130,15 @@ struct LockFlowSheet: View {
         .task { await loadPlan() }
     }
 
+    /// The first names of a list, for a sentence.
+    private static func names(_ paths: [String]) -> String {
+        paths.prefix(3).map { VaultPath.name(of: $0) }.joined(separator: ", ")
+    }
+
     private func loadPlan() async {
         guard case .lock(let path, let isFolder) = flow else { return }
-        plan = isFolder
+        plan =
+            isFolder
             ? await session.attachmentPlan(forLockingFolder: path) : await session.attachmentPlan(forLocking: [path])
     }
 
@@ -209,7 +215,7 @@ struct LockFlowSheet: View {
         if !plan.shared.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text(
-                    "Attachments used by other notes too (\(plan.shared.count)): \(plan.shared.map { VaultPath.name(of: $0.path) }.prefix(3).joined(separator: ", "))"
+                    "Attachments used by other notes too (\(plan.shared.count)): \(Self.names(plan.shared.map(\.path)))"
                 )
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
                 Picker("Shared attachments", selection: $sharedChoice) {
@@ -221,10 +227,8 @@ struct LockFlowSheet: View {
             }
         }
         if !plan.tooLarge.isEmpty {
-            Text(
-                "These attachments are over 50 MB and stay readable: \(plan.tooLarge.map { VaultPath.name(of: $0) }.prefix(3).joined(separator: ", "))"
-            )
-            .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            Text("These attachments are over 50 MB and stay readable: \(Self.names(plan.tooLarge))")
+                .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -330,11 +334,11 @@ struct LockFlowSheet: View {
             lines.append(String(localized: "\(result.failures.count) notes could not be processed. First: \(first)"))
         }
         if let issue = result.attachments.issues.first {
+            let count = result.attachments.issues.count
+            let first = VaultPath.name(of: issue.path)
             lines.append(
                 String(
-                    localized:
-                        "Attachments that could not be processed stay as they were (\(result.attachments.issues.count)). First: \(VaultPath.name(of: issue.path))"
-                ))
+                    localized: "Attachments that could not be processed stay as they were (\(count)). First: \(first)"))
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }

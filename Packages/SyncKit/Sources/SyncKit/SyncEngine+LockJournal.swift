@@ -128,7 +128,8 @@ extension SyncEngine {
         let path = LockJournalAcks.path(device: support.deviceID)
         let current = try? await local.stat(path)
         let existing = current == nil ? nil : try? await local.read(path)
-        guard let updated = try? LockJournalAcks.updated(existing, device: support.deviceID, adding: ids, records: known),
+        guard
+            let updated = try? LockJournalAcks.updated(existing, device: support.deviceID, adding: ids, records: known),
             updated != existing
         else { return }
         let expected = existing.map { ContentHash.sha256Hex($0) }

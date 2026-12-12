@@ -111,7 +111,9 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
         #expect(report.copies == ["attachments/chart-2.png.n62lock"])
         // The other note keeps its readable attachment, untouched.
         #expect(try fileBytes(folder, "attachments/chart.png") == Data(imageBytes("b")))
-        #expect(try String(contentsOf: folder.url.appendingPathComponent("Public.md"), encoding: .utf8).contains("![[chart.png]]"))
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Public.md"), encoding: .utf8).contains(
+                "![[chart.png]]"))
         #expect(folder.exists("attachments/chart-2.png.n62lock"))
         #expect(!folder.exists("attachments/pic.png"))
         // The protected note links to the copy now.
@@ -142,7 +144,8 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
 
     @Test func aLinkWithAFragmentAndAnEncodedNameKeepsEverythingButTheName() {
         #expect(
-            AttachmentProtection.replacingFileName(in: "attachments/a b.pdf#page=2", with: "a b-2.pdf", percentEncoded: false)
+            AttachmentProtection.replacingFileName(
+                in: "attachments/a b.pdf#page=2", with: "a b-2.pdf", percentEncoded: false)
                 == "attachments/a b-2.pdf#page=2")
         #expect(
             AttachmentProtection.replacingFileName(in: "attachments/a%20b.png", with: "a b-2.png", percentEncoded: true)
@@ -190,7 +193,10 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
         defer { session.stop() }
         let result = try await session.lockFolder("Private")
         #expect(result.failures.isEmpty)
-        #expect(Set(result.attachments.protected) == ["Private/attachments/one.png.n62lock", "Private/Deep/attachments/two.png.n62lock"])
+        #expect(
+            Set(result.attachments.protected) == [
+                "Private/attachments/one.png.n62lock", "Private/Deep/attachments/two.png.n62lock",
+            ])
         #expect(filesContaining(marker, below: folder.url).isEmpty)
     }
 
@@ -220,7 +226,10 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
         let session = try await start(folder)
         defer { session.stop() }
         let locked = try await session.lockFolder("Private")
-        #expect(Set(locked.attachments.protected) == ["Private/attachments/pic.png.n62lock", "Private/attachments/one.png.n62lock"])
+        #expect(
+            Set(locked.attachments.protected) == [
+                "Private/attachments/pic.png.n62lock", "Private/attachments/one.png.n62lock",
+            ])
         try await session.locks.unlock(password: "pw")
         let first = try await session.unlockNotePermanently("Private/One.md.n62lock")
         #expect(first.released == ["Private/attachments/one.png"], "\(first)")
@@ -254,7 +263,8 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
         defer { session.stop() }
         try await session.lockNote("Secret.md")
         // The keys are enough: no unlocking is needed to store it.
-        let stored = session.storeAttachments([.image(Data(imageBytes("new")), fileExtension: "png")], forNote: "Secret.md.n62lock")
+        let stored = session.storeAttachments(
+            [.image(Data(imageBytes("new")), fileExtension: "png")], forNote: "Secret.md.n62lock")
         let path = try #require(stored.first)
         #expect(path.hasPrefix("attachments/Secret-") && path.hasSuffix(".png"))
         let bytes = try fileBytes(folder, path + ".n62lock")
@@ -262,7 +272,9 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
         #expect(!folder.exists(path))
         #expect(filesContaining(marker + "new", below: folder.url).isEmpty)
         // The link says the plain name, which is what keeps working after the protection is removed.
-        let link = try #require(session.attachmentLinks(for: [.image(Data(imageBytes("n2")), fileExtension: "png")], inNote: "Secret.md.n62lock"))
+        let link = try #require(
+            session.attachmentLinks(
+                for: [.image(Data(imageBytes("n2")), fileExtension: "png")], inNote: "Secret.md.n62lock"))
         #expect(link.hasPrefix("![[Secret-") && link.hasSuffix(".png]]") && !link.contains("n62lock"))
         #expect(session.root.item(at: path + ".n62lock")?.isProtectedAttachment == true)
     }
@@ -289,10 +301,15 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
         defer { session.stop() }
         try await session.lockNote("Secret.md")
         let stored = session.storeAttachments(
-            [.image(Data(count: LockedAttachment.maximumPlainSize + 1), fileExtension: "png")], forNote: "Secret.md.n62lock")
+            [.image(Data(count: LockedAttachment.maximumPlainSize + 1), fileExtension: "png")],
+            forNote: "Secret.md.n62lock")
         #expect(stored.isEmpty)
         #expect(session.attachmentFailure != nil)
-        #expect(!folder.exists("attachments") || ((try? FileManager.default.contentsOfDirectory(atPath: folder.url.appendingPathComponent("attachments").path).filter { $0.hasPrefix("Secret-") }) ?? []).isEmpty)
+        #expect(
+            !folder.exists("attachments")
+                || ((try? FileManager.default.contentsOfDirectory(
+                    atPath: folder.url.appendingPathComponent("attachments").path
+                ).filter { $0.hasPrefix("Secret-") }) ?? []).isEmpty)
     }
 
     // MARK: - Links
@@ -311,8 +328,12 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
             ])
         let index = NoteLinkIndex(root: tree)
         #expect(index.resolveAttachment("pic.png", from: "N.md")?.path == "attachments/pic.png.n62lock")
-        #expect(index.resolveAttachment(linkTarget: "attachments/pic.png", from: "N.md")?.path == "attachments/pic.png.n62lock")
-        #expect(index.resolveAttachment(linkTarget: "../attachments/pic.png", from: "x/N.md")?.path == "attachments/pic.png.n62lock")
+        #expect(
+            index.resolveAttachment(linkTarget: "attachments/pic.png", from: "N.md")?.path
+                == "attachments/pic.png.n62lock")
+        #expect(
+            index.resolveAttachment(linkTarget: "../attachments/pic.png", from: "x/N.md")?.path
+                == "attachments/pic.png.n62lock")
         // The page gets the plain name; it serves the encrypted twin.
         let targets = index.targets(from: "N.md")
         #expect(targets["pic.png"]?.path == "attachments/pic.png")
@@ -336,7 +357,8 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
             .lock, items: [.init(from: "attachments/pic.png", to: "attachments/pic.png.n62lock", isAttachment: true)],
             device: "mac-test")
         try journal.beginPending(record)
-        try Data("N62LOCK 1\ntruncated".utf8).write(to: folder.url.appendingPathComponent("attachments/pic.png.n62lock"))
+        try Data("N62LOCK 1\ntruncated".utf8).write(
+            to: folder.url.appendingPathComponent("attachments/pic.png.n62lock"))
         _ = key
 
         let session = try await makeLockSession(folder, services: lockServices())

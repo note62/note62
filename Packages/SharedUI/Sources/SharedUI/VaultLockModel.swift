@@ -105,6 +105,8 @@ public final class VaultLockModel {
 
     @ObservationIgnored let services: LockServices
     @ObservationIgnored let storage: LockKeyStorage
+    /// This device in the transition journal (docs/16); only tests change it.
+    @ObservationIgnored var journalDeviceID = VaultSession.persistentLockDeviceID()
     @ObservationIgnored private(set) var session: LockSession?
     @ObservationIgnored private var lastActivity: Date
     /// Called before the key leaves the memory: the vault session saves and closes the open locked note. `false`
