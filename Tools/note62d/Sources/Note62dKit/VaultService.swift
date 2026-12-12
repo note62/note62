@@ -65,12 +65,16 @@ final class VaultService: Sendable {
             // Temporary files a crash left behind; nothing is being written yet.
             store.removeOrphanedTemporaryFiles()
         }
-        dav =
-            server.davEnabled
-            ? DAVEndpoint(
+        if server.davEnabled {
+            let monitor = IgnoredPathsMonitor(vault: vault, store: store, changes: changes)
+            var endpoint = DAVEndpoint(
                 store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
                 features: ["changes"])
-            : nil
+            endpoint.beforeChanges = { await monitor.refresh() }
+            dav = endpoint
+        } else {
+            dav = nil
+        }
     }
 
     /// Indexes the vault, then follows its changes until the task is cancelled. The watcher is armed before the

@@ -61,8 +61,10 @@ final class DAVStore: Sendable {
     private let hidden: [[String]]
     private let hiddenKeys: [[String]]
     private let identity: @Sendable (URL) -> FileID?
+    /// The folder the vault was opened as (device and inode); checked before every operation.
+    private let rootIdentity: FileID?
     private let renamer: @Sendable (String, String) -> Int32
-    private let log: @Sendable (String) -> Void
+    let log: @Sendable (String) -> Void
     private let changes = DispatchQueue(label: "note62d.dav.changes")
     private let reads = DispatchQueue(label: "note62d.dav.reads", attributes: .concurrent)
 
@@ -81,6 +83,7 @@ final class DAVStore: Sendable {
         self.renamer = renamer
         self.log = log
         self.root = root.standardizedFileURL
+        rootIdentity = Self.followedIdentity(root.standardizedFileURL)
         let parts = excludedFolders.map { $0.split(separator: "/").map(String.init) }.filter { !$0.isEmpty }
         hidden = parts + [[Self.metadataName]]
         hiddenKeys = hidden.map { $0.map(Self.key) }
@@ -126,6 +129,22 @@ final class DAVStore: Sendable {
 
     private func fileID(_ url: URL) -> FileID? { identity(url) }
 
+    /// The identity of what a path leads to now (links followed, unlike ``systemIdentity``).
+    private static func followedIdentity(_ url: URL) -> FileID? {
+        var info = stat()
+        guard stat(url.path, &info) == 0 else { return nil }
+        return FileID(device: UInt64(truncatingIfNeeded: info.st_dev), node: UInt64(truncatingIfNeeded: info.st_ino))
+    }
+
+    /// The folder of the vault must still be the one that was opened: when it was moved away and a link (or another
+    /// folder) put in its place, every path would lead somewhere else. Refused (500) and logged.
+    func verifyRoot() throws {
+        guard let rootIdentity, Self.followedIdentity(root) == rootIdentity else {
+            log("the folder of the vault is not the one that was opened: refusing to touch it")
+            throw Failure.io("the vault folder changed")
+        }
+    }
+
     private func url(of parts: some Sequence<String>) -> URL {
         var url = root
         for part in parts { url.appendPathComponent(part) }
@@ -134,7 +153,7 @@ final class DAVStore: Sendable {
 
     /// Is the path (or a folder above it) hidden: by its name, or because a folder on the way is the very folder
     /// of an exclusion (found through another spelling of its name)?
-    private func isHidden(_ parts: [String]) -> Bool {
+    func isHidden(_ parts: [String]) -> Bool {
         guard !parts.isEmpty else { return false }
         let keys = parts.map(Self.key)
         if hiddenKeys.contains(where: { keys.starts(with: $0) }) { return true }
@@ -169,16 +188,28 @@ final class DAVStore: Sendable {
         var url = root
         for part in parts {
             url.appendPathComponent(part)
-            let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
-            if type == .typeSymbolicLink { throw Failure.forbidden }
+            var info = stat()
+            if lstat(url.path, &info) == 0 {
+                if info.st_mode & S_IFMT == S_IFLNK { throw Failure.forbidden }
+            } else if errno != ENOENT && errno != ENOTDIR {
+                throw Failure.io("stat")
+            }
         }
         return url
     }
 
-    private func attributes(_ url: URL, path: String) -> Entry? {
-        guard let values = try? FileManager.default.attributesOfItem(atPath: url.path),
-            let type = values[.type] as? FileAttributeType
-        else { return nil }
+    /// The entry of a file or a folder, nil when there is none (or it is a link or a special file). A path that
+    /// cannot be examined (permissions, I/O) is an error, never "nothing there".
+    func attributes(_ url: URL, path: String) throws -> Entry? {
+        let values: [FileAttributeKey: Any]
+        do {
+            values = try FileManager.default.attributesOfItem(atPath: url.path)
+        } catch {
+            var info = stat()
+            if lstat(url.path, &info) != 0, errno == ENOENT || errno == ENOTDIR { return nil }
+            throw Failure.io("stat")
+        }
+        guard let type = values[.type] as? FileAttributeType else { throw Failure.io("stat") }
         guard type == .typeRegular || type == .typeDirectory else { return nil }
         let isDirectory = type == .typeDirectory
         let size = (values[.size] as? NSNumber)?.int64Value ?? 0
@@ -197,7 +228,13 @@ final class DAVStore: Sendable {
         on queue: DispatchQueue, _ work: @escaping @Sendable () throws -> T
     ) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
-            queue.async { continuation.resume(with: Result { try work() }) }
+            queue.async {
+                continuation.resume(
+                    with: Result {
+                        try self.verifyRoot()
+                        return try work()
+                    })
+            }
         }
     }
 
@@ -208,7 +245,7 @@ final class DAVStore: Sendable {
         try await run(on: reads) { [self] in
             guard let parts = Self.components(of: path) else { throw Failure.forbidden }
             if isHidden(parts) { return nil }
-            return attributes(try resolve(parts), path: parts.joined(separator: "/"))
+            return try attributes(try resolve(parts), path: parts.joined(separator: "/"))
         }
     }
 
@@ -218,60 +255,24 @@ final class DAVStore: Sendable {
             guard let parts = Self.components(of: path) else { throw Failure.forbidden }
             if isHidden(parts) { throw Failure.notFound }
             let url = try resolve(parts)
-            guard let entry = attributes(url, path: parts.joined(separator: "/")), entry.isDirectory else {
+            guard let entry = try attributes(url, path: parts.joined(separator: "/")), entry.isDirectory else {
                 throw Failure.notFound
             }
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
-            return names.sorted().compactMap { name -> Entry? in
-                if name.hasPrefix(Self.temporaryPrefix) { return nil }
-                if isHidden(parts + [name]) { return nil }
-                return attributes(url.appendingPathComponent(name), path: (parts + [name]).joined(separator: "/"))
+            // A folder that cannot be listed is an error: an empty answer would say "nothing is here".
+            let names: [String]
+            do {
+                names = try FileManager.default.contentsOfDirectory(atPath: url.path)
+            } catch {
+                throw Failure.io("list")
             }
-        }
-    }
-
-    /// An open file, read in pieces. The bytes are those of the version in ``entry``: a rewrite replaces the file
-    /// (a new inode), the open handle keeps reading the old one.
-    final class Reader: @unchecked Sendable {
-        let entry: Entry
-        private let handle: FileHandle
-        private let queue: DispatchQueue
-        private var closed = false
-
-        fileprivate init(entry: Entry, handle: FileHandle, queue: DispatchQueue) {
-            self.entry = entry
-            self.handle = handle
-            self.queue = queue
-        }
-
-        /// The next piece (at most `length` bytes), empty at the end of the file.
-        func next(_ length: Int = 256 * 1024) async throws -> Data {
-            try await withCheckedThrowingContinuation { continuation in
-                queue.async {
-                    continuation.resume(
-                        with: Result {
-                            do {
-                                return try self.handle.read(upToCount: length) ?? Data()
-                            } catch {
-                                throw Failure.io("read")
-                            }
-                        })
+            var result: [Entry] = []
+            for name in names.sorted() where !name.hasPrefix(Self.temporaryPrefix) && !isHidden(parts + [name]) {
+                let child = url.appendingPathComponent(name)
+                if let entry = try attributes(child, path: (parts + [name]).joined(separator: "/")) {
+                    result.append(entry)
                 }
             }
-        }
-
-        func close() {
-            queue.async {
-                if !self.closed {
-                    self.closed = true
-                    try? self.handle.close()
-                }
-            }
-        }
-
-        /// A reader nobody closed (the client went away before the body was written) gives its descriptor back here.
-        deinit {
-            if !closed { try? handle.close() }
+            return result
         }
     }
 
@@ -283,10 +284,12 @@ final class DAVStore: Sendable {
             let url = try resolve(parts)
             // The entry is taken before and after the open: when a rewrite slipped in between, ask again.
             for _ in 0..<3 {
-                guard let entry = attributes(url, path: parts.joined(separator: "/")) else { throw Failure.notFound }
+                guard let entry = try attributes(url, path: parts.joined(separator: "/")) else {
+                    throw Failure.notFound
+                }
                 guard !entry.isDirectory else { throw Failure.notAllowed }
                 guard let handle = try? FileHandle(forReadingFrom: url) else { throw Failure.io("open") }
-                if let again = attributes(url, path: entry.path), again.etag == entry.etag {
+                if let again = try attributes(url, path: entry.path), again.etag == entry.etag {
                     return Reader(entry: entry, handle: handle, queue: reads)
                 }
                 try? handle.close()
@@ -305,20 +308,12 @@ final class DAVStore: Sendable {
         case matches([String])
     }
 
-    /// A file being received: the bytes go to a temporary file next to the target, which replaces it on ``commit``.
-    final class Upload: @unchecked Sendable {
-        fileprivate let temporary: URL
-        fileprivate let handle: FileHandle
-        fileprivate let path: [String]
-        fileprivate(set) var written = 0
-        fileprivate var finished = false
-
-        fileprivate init(temporary: URL, handle: FileHandle, path: [String]) {
-            self.temporary = temporary
-            self.handle = handle
-            self.path = path
-        }
-    }
+    /// The permissions of a file that did not exist (what the umask of the process leaves of `rw-rw-rw-`).
+    static let newFileMode: Int = {
+        let previous = umask(0o077)
+        umask(previous)
+        return Int(0o666 & ~previous)
+    }()
 
     /// Starts an upload to `path`. Fails at once when the path cannot be written (hidden, a link, a folder in the
     /// way, a missing parent folder), before any byte of the body is read.
@@ -329,12 +324,13 @@ final class DAVStore: Sendable {
             }
             let url = try resolve(parts)
             let parent = try resolve(Array(parts.dropLast()))
-            guard let folder = attributes(parent, path: ""), folder.isDirectory else { throw Failure.conflict }
-            if let existing = attributes(url, path: ""), existing.isDirectory { throw Failure.notAllowed }
+            guard let folder = try attributes(parent, path: ""), folder.isDirectory else { throw Failure.conflict }
+            if let existing = try attributes(url, path: ""), existing.isDirectory { throw Failure.notAllowed }
             let temporary = parent.appendingPathComponent(Self.temporaryPrefix + UUID().uuidString)
-            guard FileManager.default.createFile(atPath: temporary.path, contents: nil),
-                let handle = try? FileHandle(forWritingTo: temporary)
-            else { throw Failure.io("write") }
+            // Only the owner may read what is being received, whatever the target's permissions will be.
+            let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+            guard descriptor >= 0 else { throw Failure.io("write") }
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             return Upload(temporary: temporary, handle: handle, path: parts)
         }
     }
@@ -367,13 +363,15 @@ final class DAVStore: Sendable {
             return try await run(on: changes) { [self] in
                 guard !isHidden(upload.path) else { throw Failure.forbidden }
                 let url = try resolve(upload.path)
-                let existing = attributes(url, path: upload.path.joined(separator: "/"))
+                let existing = try attributes(url, path: upload.path.joined(separator: "/"))
                 if let existing, existing.isDirectory { throw Failure.notAllowed }
                 try check(condition, existing: existing)
-                if let permissions = try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] {
-                    try? FileManager.default.setAttributes(
-                        [.posixPermissions: permissions], ofItemAtPath: upload.temporary.path)
-                }
+                // The target's permissions (or the usual ones for a new file) are set before the rename.
+                let permissions =
+                    (try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions])
+                    ?? Self.newFileMode
+                try? FileManager.default.setAttributes(
+                    [.posixPermissions: permissions], ofItemAtPath: upload.temporary.path)
                 // The bytes reach the disk before the name does, so a crash leaves the old or the new file.
                 do {
                     try upload.handle.synchronize()
@@ -384,7 +382,7 @@ final class DAVStore: Sendable {
                 try moveItem(upload.temporary, url)
                 upload.finished = true
                 syncFolder(url.deletingLastPathComponent())
-                guard let entry = attributes(url, path: upload.path.joined(separator: "/")) else {
+                guard let entry = try attributes(url, path: upload.path.joined(separator: "/")) else {
                     throw Failure.io("write")
                 }
                 return (entry, existing == nil)
@@ -409,10 +407,10 @@ final class DAVStore: Sendable {
             guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.notAllowed }
             if isHidden(parts) { throw Failure.forbidden }
             let url = try resolve(parts)
-            guard let folder = attributes(try resolve(Array(parts.dropLast())), path: ""), folder.isDirectory else {
+            guard let folder = try attributes(try resolve(Array(parts.dropLast())), path: ""), folder.isDirectory else {
                 throw Failure.conflict
             }
-            guard attributes(url, path: "") == nil else { throw Failure.notAllowed }
+            guard try attributes(url, path: "") == nil else { throw Failure.notAllowed }
             do {
                 try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
             } catch {
@@ -429,7 +427,7 @@ final class DAVStore: Sendable {
             guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.forbidden }
             if isHidden(parts) { throw Failure.notFound }
             let url = try resolve(parts)
-            guard let existing = attributes(url, path: parts.joined(separator: "/")) else { throw Failure.notFound }
+            guard let existing = try attributes(url, path: parts.joined(separator: "/")) else { throw Failure.notFound }
             try check(condition, existing: existing)
             if existing.isDirectory && containsHidden(parts) { throw Failure.forbidden }
             do {
@@ -462,13 +460,13 @@ final class DAVStore: Sendable {
             if inside || around { throw Failure.forbidden }
             let sourceURL = try resolve(from)
             let destinationURL = try resolve(to)
-            guard let sourceEntry = attributes(sourceURL, path: "") else { throw Failure.notFound }
-            guard let folder = attributes(try resolve(Array(to.dropLast())), path: ""), folder.isDirectory else {
+            guard let sourceEntry = try attributes(sourceURL, path: "") else { throw Failure.notFound }
+            guard let folder = try attributes(try resolve(Array(to.dropLast())), path: ""), folder.isDirectory else {
                 throw Failure.conflict
             }
             if sourceEntry.isDirectory && containsHidden(from) { throw Failure.forbidden }
             defer { syncFolder(destinationURL.deletingLastPathComponent()) }
-            guard let existing = attributes(destinationURL, path: "") else {
+            guard let existing = try attributes(destinationURL, path: "") else {
                 try moveItem(sourceURL, destinationURL)
                 return true
             }
@@ -489,7 +487,7 @@ final class DAVStore: Sendable {
         }
     }
 
-    private func moveItem(_ from: URL, _ to: URL) throws {
+    func moveItem(_ from: URL, _ to: URL) throws {
         guard renamer(from.path, to.path) == 0 else { throw Failure.io(String(cString: strerror(errno))) }
     }
 
@@ -510,88 +508,4 @@ final class DAVStore: Sendable {
         !candidate.hasPrefix("W/") && candidate == etag
     }
 
-}
-
-// MARK: Start-up
-
-extension DAVStore {
-    /// Replaces the folder `destination` with `source`. The old folder is set aside under a name that says where it
-    /// came from (a note next to it), so that a crash in the middle can be undone at the next start.
-    private func replaceFolder(source sourceURL: URL, destination destinationURL: URL, path to: [String]) throws {
-        let parent = destinationURL.deletingLastPathComponent()
-        let asideName = Self.asidePrefix + UUID().uuidString
-        let aside = parent.appendingPathComponent(asideName)
-        let note = parent.appendingPathComponent(asideName + Self.asideNoteSuffix)
-        guard (try? Data(destinationURL.lastPathComponent.utf8).write(to: note)) != nil else {
-            throw Failure.io("note")
-        }
-        do {
-            try moveItem(destinationURL, aside)
-        } catch {
-            try? FileManager.default.removeItem(at: note)
-            throw error
-        }
-        do {
-            try moveItem(sourceURL, destinationURL)
-        } catch {
-            if (try? moveItem(aside, destinationURL)) == nil {
-                log(
-                    "could not put back the folder '\(to.joined(separator: "/"))': it is set aside as \(asideName)"
-                )
-            } else {
-                try? FileManager.default.removeItem(at: note)
-            }
-            throw error
-        }
-        try? FileManager.default.removeItem(at: aside)
-        try? FileManager.default.removeItem(at: note)
-    }
-
-    /// Cleans up what a crash left behind, before serving:
-    /// - a folder that was set aside while it was being replaced goes back to its place when nothing took it (else
-    ///   it is deleted: the move had worked),
-    /// - temporary files of uploads (`.n62d-tmp-*`) older than a minute are deleted.
-    ///
-    /// Only the visible part of the vault is looked at (not `.note62/`, not the excluded folders), and only files with
-    /// the prefix of this server: the names of other programs are left alone.
-    func removeOrphanedTemporaryFiles(olderThan age: TimeInterval = 60, now: Date = Date()) {
-        let fileManager = FileManager.default
-        func visit(_ folder: URL, _ parts: [String]) {
-            guard let names = try? fileManager.contentsOfDirectory(atPath: folder.path) else { return }
-            for name in names.sorted() {
-                let url = folder.appendingPathComponent(name)
-                if name.hasPrefix(Self.asidePrefix) {
-                    if !name.hasSuffix(Self.asideNoteSuffix) { restoreAside(url, in: folder, parts: parts) }
-                } else if name.hasPrefix(Self.temporaryPrefix) {
-                    let modified =
-                        (try? fileManager.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
-                    if let modified, now.timeIntervalSince(modified) > age { try? fileManager.removeItem(at: url) }
-                } else if !isHidden(parts + [name]), let entry = attributes(url, path: ""), entry.isDirectory {
-                    visit(url, parts + [name])
-                }
-            }
-        }
-        visit(root, [])
-    }
-
-    private func restoreAside(_ aside: URL, in folder: URL, parts: [String]) {
-        let fileManager = FileManager.default
-        let note = folder.appendingPathComponent(aside.lastPathComponent + Self.asideNoteSuffix)
-        guard let data = try? Data(contentsOf: note), let name = String(data: data, encoding: .utf8),
-            !name.isEmpty, !name.contains("/")
-        else {
-            let place = (parts + [aside.lastPathComponent]).joined(separator: "/")
-            log("a folder set aside by an interrupted move has no note and is left alone: \(place)")
-            return
-        }
-        defer { try? fileManager.removeItem(at: note) }
-        let target = folder.appendingPathComponent(name)
-        if attributes(target, path: "") == nil {
-            if (try? moveItem(aside, target)) == nil {
-                log("could not put back the folder '\((parts + [name]).joined(separator: "/"))'")
-            }
-        } else {
-            try? fileManager.removeItem(at: aside)
-        }
-    }
 }

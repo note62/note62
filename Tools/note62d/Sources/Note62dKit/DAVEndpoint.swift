@@ -21,6 +21,8 @@ struct DAVEndpoint: Sendable {
     let version: String
     /// Features announced in `X-Note62-Features`.
     let features: [String]
+    /// Called before the changes are answered: brings the log up to date with what the watcher does not report.
+    var beforeChanges: (@Sendable () async -> Void)?
 
     // MARK: Entry point
 
@@ -204,6 +206,7 @@ struct DAVEndpoint: Sendable {
         switch path {
         case DAVStore.reservedName + "/changes":
             let since = request.uri.queryParameters.get("since")
+            await beforeChanges?()
             let answer = await changes.changes(since: since)
             let value: JSONValue = [
                 "cursor": .string(answer.cursor), "paths": .array(answer.paths.map { .string($0) }),

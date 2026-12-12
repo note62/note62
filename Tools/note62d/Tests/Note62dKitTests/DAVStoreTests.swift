@@ -203,3 +203,83 @@ struct DAVStoreIdentityTests {
         #expect(text(root, "Elsewhere/y.md") == "y" && text(root, "Work/Private/s.md") == "secret")
     }
 }
+
+struct DAVStoreFailureTests {
+    @Test func aFolderThatCannotBeListedIsAnErrorNotAnEmptyListing() async throws {
+        try #require(geteuid() != 0, "root ignores the permissions")
+        let root = try folder()
+        defer {
+            chmod(root.appendingPathComponent("Closed").path, 0o755)
+            try? FileManager.default.removeItem(at: root)
+        }
+        try put(root, "Closed/a.md", "a")
+        let store = DAVStore(root: root)
+        chmod(root.appendingPathComponent("Closed").path, 0o000)
+        await #expect(throws: DAVStore.Failure.io("list")) { _ = try await store.children(of: "Closed") }
+        // Neither is a file below it "not there".
+        await #expect(throws: DAVStore.Failure.io("stat")) { _ = try await store.lookup("Closed/a.md") }
+        // A path that is really missing still is.
+        #expect(try await store.lookup("Nothing.md") == nil)
+    }
+
+    @Test func aVaultFolderReplacedByALinkIsRefused() async throws {
+        let base = try folder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("vault", isDirectory: true)
+        let other = base.appendingPathComponent("other", isDirectory: true)
+        try put(root, "a.md", "mine")
+        try put(other, "a.md", "somebody else's")
+        let logged = Counter()
+        let store = DAVStore(root: root, log: { logged.add($0) })
+        #expect(try await store.lookup("a.md")?.size == 4)
+        try FileManager.default.moveItem(at: root, to: base.appendingPathComponent("moved"))
+        try FileManager.default.createSymbolicLink(at: root, withDestinationURL: other)
+        await #expect(throws: DAVStore.Failure.io("the vault folder changed")) { _ = try await store.lookup("a.md") }
+        await #expect(throws: DAVStore.Failure.io("the vault folder changed")) {
+            _ = try await store.beginUpload("b.md")
+        }
+        await #expect(throws: DAVStore.Failure.io("the vault folder changed")) {
+            try await store.delete("a.md", condition: .none)
+        }
+        #expect(text(other, "a.md") == "somebody else's" && names(other) == ["a.md"])
+        #expect(!logged.log.isEmpty)
+    }
+
+    @Test func theFileBeingReceivedIsReadableByTheOwnerOnly() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, "secret.md", "old")
+        chmod(root.appendingPathComponent("secret.md").path, 0o600)
+        let store = DAVStore(root: root)
+        let upload = try await store.beginUpload("secret.md")
+        try await store.append(upload, Data("new".utf8), limit: 100)
+        let temporary = try #require(names(root).first { $0.hasPrefix(DAVStore.temporaryPrefix) })
+        func mode(_ name: String) -> Int {
+            let value = try? FileManager.default.attributesOfItem(atPath: root.appendingPathComponent(name).path)
+            return (value?[.posixPermissions] as? Int) ?? -1
+        }
+        #expect(mode(temporary) == 0o600)
+        _ = try await store.commit(upload, condition: .none)
+        #expect(mode("secret.md") == 0o600 && text(root, "secret.md") == "new")
+        // A new file gets the usual permissions of the process, not more.
+        let fresh = try await store.beginUpload("fresh.md")
+        _ = try await store.commit(fresh, condition: .none)
+        #expect(mode("fresh.md") == DAVStore.newFileMode)
+    }
+
+    @Test func aNoteOfAFolderThatCouldNotBePutBackSurvivesUntilItIs() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, DAVStore.asidePrefix + "x/kept.md", "kept")
+        try Data("Old".utf8).write(
+            to: root.appendingPathComponent(DAVStore.asidePrefix + "x" + DAVStore.asideNoteSuffix))
+        let logged = Counter()
+        DAVStore(root: root, renamer: { _, _ in -1 }, log: { logged.add($0) }).removeOrphanedTemporaryFiles()
+        #expect(logged.log.contains("Old"))
+        #expect(names(root).contains(DAVStore.asidePrefix + "x" + DAVStore.asideNoteSuffix))
+        // The next start has working renames and finds the note.
+        DAVStore(root: root).removeOrphanedTemporaryFiles()
+        #expect(text(root, "Old/kept.md") == "kept")
+        #expect(names(root) == ["Old"])
+    }
+}
