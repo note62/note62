@@ -333,7 +333,8 @@ public final class ConflictsModel {
         do {
             let limit = Self.maxTextBytes
             let isText = Self.isText(row.path)
-            let mineTooBig = (mineInfo?.size ?? 0) > limit
+            // The files on the disk count too (the engine reads the current local file and the copy in `detail`).
+            let mineTooBig = [mineInfo, copyInfo].contains(where: { ($0?.size ?? 0) > limit })
             let loaded = try await withBusyRetry { engine -> Loaded in
                 let sizes = try await engine.versionSizes(of: row.id)
                 let tooBig = [sizes.base, sizes.local, sizes.remote].contains(where: { ($0 ?? 0) > limit })
@@ -426,7 +427,14 @@ public final class ConflictsModel {
         // A side that is gone (the note deleted or moved here) is compared with nothing, so that the other is shown.
         let oneSideGone = (mine == .missing && remote.text != nil) || (remote == .missing && mine.text != nil)
         if oneSideGone {
-            rows = ConflictDiff.rows(mine: mine.text ?? "", remote: remote.text ?? "")
+            let text = mine.text ?? remote.text ?? ""
+            if lineCount(text) > maxTextLines {
+                if mine.text != nil { mine = .tooLarge(byteCount: text.utf8.count) }
+                if remote.text != nil { remote = .tooLarge(byteCount: text.utf8.count) }
+                base = nil
+            } else {
+                rows = ConflictDiff.rows(mine: mine.text ?? "", remote: remote.text ?? "")
+            }
         } else if let left = mine.text, let right = remote.text {
             if lineCount(left) > maxTextLines || lineCount(right) > maxTextLines {
                 mine = .tooLarge(byteCount: left.utf8.count)

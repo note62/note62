@@ -225,6 +225,43 @@ import VaultKit
     }
 }
 
+@MainActor
+@Suite struct ConflictWindowEditorTests {
+    @Test func aNoteClosedWithAFailedWriteStillCountsAsUnsavedForTheWindow() async throws {
+        let folder = try TempFolder()
+        try folder.write("Sub/A.md", "# A\n")
+        try folder.write("B.md", "# B\n")
+        let vault = try Vault.open(at: folder.url)
+        let session = VaultSession(
+            vault: vault, watcherBackend: .polling(interval: 0.1), autosaveDelay: .milliseconds(60))
+        await session.start()
+        defer { session.stop() }
+        session.select("Sub/A.md")
+        #expect(await eventually { session.openNote?.path == "Sub/A.md" })
+        let note = try #require(session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        // A file where the folder was makes the write fail; the note is left with its text unsaved.
+        try folder.remove("Sub")
+        try folder.write("Sub", "in the way")
+        buffer.type(" edited", in: note)
+        session.select("B.md")
+        #expect(await eventually { session.openNote?.path == "B.md" })
+        #expect(session.unsavedClosedNotes.count == 1)
+        let environment = session.conflictEnvironment()
+        // The window sees the kept editor: the note is not "closed", and it cannot be saved yet.
+        #expect(environment.noteState("Sub/A.md") == .dirty)
+        #expect(await environment.saveNote("Sub/A.md") == false)
+        #expect(environment.noteState("B.md") == .clean)
+        #expect(environment.noteState("Other.md") == .closed)
+        // The disk is fine again: the save works, and the window may go on.
+        try folder.remove("Sub")
+        try folder.write("Sub/A.md", "# A\n")
+        #expect(await environment.saveNote("Sub/A.md") == true)
+        #expect(environment.noteState("Sub/A.md") != .dirty)
+    }
+}
+
 /// A value that a `@Sendable` closure of a test may change.
 final class Box<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()

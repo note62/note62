@@ -793,6 +793,22 @@
         }
       }
     },
+    "A note with unsaved changes (open, or closed a moment ago) could not be saved, or its editor has a conflict of its own. Nothing was changed; deal with that first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku s neuloženými změnami (otevřenou nebo před chvílí zavřenou) se nepodařilo uložit, nebo má její editor vlastní konflikt. Nic se nezměnilo; nejdřív to vyřešte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A note with unsaved changes (open, or closed a moment ago) could not be saved, or its editor has a conflict of its own. Nothing was changed; deal with that first."
+          }
+        }
+      }
+    },
     "A property with this name exists.": {
       "localizations": {
         "cs": {
@@ -12261,22 +12277,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The notes were locked while they were being unlocked. Try again."
-          }
-        }
-      }
-    },
-    "The open note could not be saved, or the editor has a conflict of its own. Deal with that first.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevřenou poznámku se nepodařilo uložit, nebo má editor vlastní konflikt. Nejdřív vyřešte to."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The open note could not be saved, or the editor has a conflict of its own. Deal with that first."
           }
         }
       }

@@ -351,7 +351,8 @@ extension ConflictProblem {
             // swiftlint:disable:next line_length
             "The note changed while the conflict was being settled. The conflict is still open and shows what the note is now; the version that was replaced is in the history."
         case .unsavedNote:
-            "The open note could not be saved, or the editor has a conflict of its own. Deal with that first."
+            // swiftlint:disable:next line_length
+            "A note with unsaved changes (open, or closed a moment ago) could not be saved, or its editor has a conflict of its own. Nothing was changed; deal with that first."
         case .contentMissing: "A version of this note is no longer stored."
         case .other(let message): LocalizedStringKey(message)
         }

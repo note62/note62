@@ -323,6 +323,32 @@ private struct ConflictRig {
         #expect(preview.remoteReceived == model.selectedRow?.createdAt)
     }
 
+    @Test func aCopyThatGrewOnTheDiskIsNotReadEither() async throws {
+        let rig = try await ConflictRig()
+        let copy = try await rig.copyPath()
+        let infos = [
+            "Notes/a.md": ConflictFileInfo(size: 10),
+            copy: ConflictFileInfo(size: Int64(ConflictsModel.maxTextBytes + 1)),
+        ]
+        let model = rig.model(environment: ConflictEnvironment(fileInfo: { infos[$0] }))
+        await model.reload()
+        let preview = try #require(model.preview)
+        #expect(preview.isSizeOnly && preview.rows.isEmpty)
+        #expect(preview.mine == .tooLarge(byteCount: 10) && preview.remote == .tooLarge(byteCount: 8))
+        #expect(preview.remoteCopyDiffers)
+    }
+
+    @Test func aTextThatIsAloneIsNotComparedWhenItHasTooManyLines() async throws {
+        let lines = (0...ConflictsModel.maxTextLines).map { "line \($0)" }.joined(separator: "\n") + "\n"
+        let rig = try await ConflictRig(base: Data("x\n".utf8), mine: Data("y\n".utf8), theirs: Data(lines.utf8))
+        await rig.local.remove("Notes/a.md")
+        let model = rig.model()
+        await model.reload()
+        let preview = try #require(model.preview)
+        #expect(preview.mine == .missing && preview.remote == .tooLarge(byteCount: lines.utf8.count))
+        #expect(preview.rows.isEmpty)
+    }
+
     @Test func theRemoteVersionOfABinaryFileIsTheStoredOneNotTheEditedCopy() async throws {
         let rig = try await ConflictRig(
             path: "Images/p.png", base: Data([1]), mine: Data([0xFF, 0xFE, 0x00, 0x81]),
