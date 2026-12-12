@@ -1,12 +1,14 @@
 import AgentKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// One agent of the list: name, command, arguments, variables and secret variables.
 struct AgentEditor: View {
     let agentID: String
     let vaultID: UUID?
     @Environment(AgentSettingsModel.self) private var settings
+    @Environment(\.chrome) private var chrome
     @State private var expanded = false
     @State private var name = ""
     @State private var executable = ""
@@ -65,6 +67,7 @@ struct AgentEditor: View {
                 Task { await settings.removeACPAgent(agent.id, for: vaultID) }
             }
         }
+        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
     }
 
     @ViewBuilder private func secrets(_ agent: ACPAgentSetting) -> some View {
@@ -85,7 +88,8 @@ struct AgentEditor: View {
                     } label: {
                         Image(systemName: "minus.circle")
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(chrome.faint)
                     .help("Remove Variable")
                     .accessibilityLabel(Text("Remove the variable “\(variable)”"))
                 }
@@ -108,6 +112,7 @@ struct AgentEditor: View {
                         }
                     }
                 }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 .disabled(
                     !AgentSettingsModel.isValidVariableName(secretName.trimmingCharacters(in: .whitespaces))
                         || secretValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
