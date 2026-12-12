@@ -7,8 +7,8 @@ import Testing
 
     @Test func templateCreatesFoldersWithRolesInBothLanguages() throws {
         let cases: [(ParaFolderNames, [String])] = [
-            (.english, ["Inbox", "Projects", "Areas", "Resources", "Archive"]),
-            (.czech, ["Inbox", "Projekty", "Oblasti", "Zdroje", "Archiv"]),
+            (.english, ["Inbox", "Projects", "Areas", "Resources", "Archive", "Journal"]),
+            (.czech, ["Inbox", "Projekty", "Oblasti", "Zdroje", "Archiv", "Deník"]),
         ]
         for (names, expected) in cases {
             try withVault { vault, folder in

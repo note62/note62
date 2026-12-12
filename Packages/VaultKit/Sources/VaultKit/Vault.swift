@@ -14,6 +14,9 @@ public struct VaultManifest: Codable, Sendable, Equatable {
     /// Folder roles by role name, each value a vault path (docs/01, "Role složek"); `nil` for a vault that has
     /// none, which keeps the file as it was. Use ``FolderRoles`` to read it; unknown keys are kept as written.
     public var folderRoles: [String: String]?
+    /// Roles the user chose not to use ("Don't use"), by role name: different from a role that has no folder
+    /// yet, which falls back to its default folder. `nil` when there are none.
+    public var unusedRoles: [String]?
 }
 
 /// A folder opened as a Note62 vault.
@@ -49,7 +52,7 @@ public struct Vault: Sendable {
         self.rootHandle = rootHandle
         self.rootURL = rootURL
         self.manifest = manifest
-        folderRoleStore = FolderRoleStore(FolderRoles(stored: manifest.folderRoles))
+        folderRoleStore = FolderRoleStore(FolderRoles(stored: manifest.folderRoles, unused: manifest.unusedRoles))
         self.ignoreRules = ignoreRules
     }
 

@@ -83,6 +83,7 @@ extension VaultSession {
     /// the path of the note, or `nil` when it cannot be created.
     @discardableResult
     public func openDailyNote(for date: Date? = nil) async -> String? {
+        guard dailyNotesEnabled else { return nil }
         let moment = now()
         let day = date ?? moment
         let path = DailyNote.path(for: day, settings: settings)

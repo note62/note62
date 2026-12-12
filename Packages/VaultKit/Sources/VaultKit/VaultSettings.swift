@@ -16,6 +16,14 @@ public struct VaultSettings: Equatable, Sendable {
     public var dailyTemplate: String?
     /// Folder with the templates.
     public var templatesFolder: String
+    /// True when `settings.json` names a daily folder of its own (the folder is then adopted as the journal role).
+    public private(set) var dailyFolderWasSet = false
+
+    /// Equal when the values that matter are: where the folder came from does not.
+    public static func == (lhs: VaultSettings, rhs: VaultSettings) -> Bool {
+        lhs.dailyFolder == rhs.dailyFolder && lhs.dailyFormat == rhs.dailyFormat
+            && lhs.dailyTemplate == rhs.dailyTemplate && lhs.templatesFolder == rhs.templatesFolder
+    }
 
     public init(
         dailyFolder: String = defaultDailyFolder, dailyFormat: String = defaultDailyFormat,
@@ -32,7 +40,10 @@ public struct VaultSettings: Equatable, Sendable {
     public init(json: Data) {
         self.init()
         guard let object = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] else { return }
-        if let value = (object["dailyFolder"] as? String).flatMap(Self.safeFolder) { dailyFolder = value }
+        if let value = (object["dailyFolder"] as? String).flatMap(Self.safeFolder) {
+            dailyFolder = value
+            dailyFolderWasSet = !value.isEmpty
+        }
         if let value = (object["dailyFormat"] as? String).flatMap(Self.safeFormat) { dailyFormat = value }
         if let value = (object["templatesFolder"] as? String).flatMap(Self.safeFolder) { templatesFolder = value }
         let template = (object["dailyTemplate"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
