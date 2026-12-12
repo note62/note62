@@ -159,7 +159,11 @@ extension AgentPanelModel {
         let refresh = historyRefreshes
         let shown = shownIDs
         // What is shown is read when the work runs, so a conversation opened after this was queued is not purged.
+        shown.retentionDays = days
         let found = await onHistoryQueue { () -> (items: [AgentHistoryStore.Item], keeping: Set<UUID>) in
+            // The time is the one of the settings now: a read that was queued before the person changed it does not purge
+            // with the old one.
+            let days = shown.retentionDays
             if days > 0 {
                 store.purge(before: now.addingTimeInterval(-Double(days) * 86_400), keeping: shown.all)
             }

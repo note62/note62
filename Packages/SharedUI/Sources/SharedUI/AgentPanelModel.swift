@@ -330,6 +330,7 @@ public final class AgentPanelModel {
     /// Makes the settings take effect: a changed list of excluded folders starts a new conversation, because the
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
+        shownIDs.retentionDays = effective.historyRetentionDays
         reconcileHistory()
         closeLockedConversationIfLocked()
         if !providerChosenHere, provider != effective.provider, backend == .api || backend == .onDevice {

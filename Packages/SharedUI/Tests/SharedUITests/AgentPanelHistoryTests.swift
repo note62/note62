@@ -260,7 +260,12 @@ private struct FixedAnswerModel: OnDeviceModel {
                 entries: [Lossy(.user(text: title, note: nil, selectionCharacters: nil))])
         }
         func put(_ title: String, _ date: Date) throws {
-            try store.writePlain(record(title, date), evidence: ConversationEvidence(), started: [])
+            // Like everything the history does with its files, on its queue: a read of the list that runs in the background
+            // never sees half of the two files.
+            let item = record(title, date)
+            try setup.panel.historyQueue.sync {
+                try store.writePlain(item, evidence: ConversationEvidence(), started: [])
+            }
         }
         try put("old", old)
         try put("fresh", fresh)
@@ -277,6 +282,31 @@ private struct FixedAnswerModel: OnDeviceModel {
         setup.settings.setHistoryRetention(days: 7, for: setup.session.vault.id)
         setup.panel.applySettings()
         #expect(await listed(setup).isEmpty)
+    }
+
+    /// A read of the list that was queued before the person changed the time purges with the time of now, not the old one
+    /// (the queue is held back so the order is certain, not a matter of timing).
+    @Test func aReadQueuedBeforeTheRetentionChangedDoesNotPurgeWithTheOldTime() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        let old = Date().addingTimeInterval(-100 * 86_400)
+        let gate = DispatchSemaphore(value: 0)
+        setup.panel.historyQueue.async { gate.wait() }
+        // This read starts with the default of 90 days and waits behind the gate.
+        let read = Task { await setup.panel.refreshHistory() }
+        await Task.yield()
+        try store(setup).writePlain(
+            ConversationRecord(
+                id: UUID(), createdAt: old, updatedAt: old, title: "kept",
+                agent: StoredAgent(backend: "api", provider: "anthropic", acpID: nil, name: "Claude"),
+                excludedFolders: [], acpSessionID: nil,
+                entries: [Lossy(.user(text: "kept", note: nil, selectionCharacters: nil))]),
+            evidence: ConversationEvidence(), started: [])
+        setup.settings.setHistoryRetention(days: 0, for: setup.session.vault.id)
+        setup.panel.applySettings()
+        gate.signal()
+        await read.value
+        #expect(files(setup).count == 1)
     }
 
     // MARK: What the conversation holds

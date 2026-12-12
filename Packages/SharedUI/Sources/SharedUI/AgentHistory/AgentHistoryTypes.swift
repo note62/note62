@@ -100,8 +100,14 @@ final class ShownConversationIDs: @unchecked Sendable {
     private let lock = NSLock()
     private var open: UUID?
     private var viewed: UUID?
+    private var retention = 0
 
     func update(open id: UUID?) { lock.withLock { open = id } }
     func update(viewed id: UUID?) { lock.withLock { viewed = id } }
+    /// The days the history is kept, as the settings say at the moment (read when the purge runs, not when it was queued).
+    var retentionDays: Int {
+        get { lock.withLock { retention } }
+        set { lock.withLock { retention = newValue } }
+    }
     var all: Set<UUID> { lock.withLock { Set([open, viewed].compactMap { $0 }) } }
 }
