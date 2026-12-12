@@ -308,16 +308,25 @@ public enum FrontmatterEditing {
 
     /// True when YAML reads `text` as a number (`3`, `2.5`, `0b101`, `.inf`), so that it can be written plain.
     public static func isNumber(_ text: String) -> Bool {
+        // YAML also reads `1 # c`, `&a 3` and `!!int 3` as numbers: a comment, an anchor or a tag is not a number.
+        guard text == text.trimmingCharacters(in: .whitespaces), !text.contains(" #"),
+            let first = text.first, !"&!*|>".contains(first)
+        else { return false }
         switch plainReading(of: text) {
-        case .integer, .double: text == text.trimmingCharacters(in: .whitespaces)
-        default: false
+        case .integer, .double: return true
+        default: return false
         }
     }
 
     /// True when YAML reads `text` as a date or a timestamp exactly as written, so that it can be written plain.
     public static func isTimestamp(_ text: String) -> Bool {
-        if case .date(_, let source) = plainReading(of: text) { return source == text }
-        return false
+        guard case .date(_, let source) = plainReading(of: text), source == text else { return false }
+        // `2026-02-30` is read as a date by the parser, but there is no such day.
+        let parts = text.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return true }
+        let calendar = Calendar(identifier: .gregorian)
+        let day = DateComponents(calendar: calendar, year: parts[0], month: parts[1], day: parts[2])
+        return day.isValidDate
     }
 
     /// A string as a YAML scalar: plain when it reads back as the same string, else in double quotes.
@@ -327,14 +336,20 @@ public enum FrontmatterEditing {
 
     static func quoted(_ text: String) -> String {
         var result = "\""
-        for character in text {
-            switch character {
+        for scalar in text.unicodeScalars {
+            switch scalar {
             case "\\": result += "\\\\"
             case "\"": result += "\\\""
             case "\n": result += "\\n"
             case "\r": result += "\\r"
             case "\t": result += "\\t"
-            default: result.append(character)
+            default:
+                // Control characters and the Unicode line and paragraph separators would be read as line breaks.
+                switch scalar.properties.generalCategory {
+                case .control, .lineSeparator, .paragraphSeparator:
+                    result += String(format: "\\u%04X", scalar.value)
+                default: result.unicodeScalars.append(scalar)
+                }
             }
         }
         return result + "\""

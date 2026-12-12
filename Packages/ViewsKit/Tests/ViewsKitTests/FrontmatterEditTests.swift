@@ -284,8 +284,10 @@ import VaultKit
 
     @Test func removingAnAbsentKeyFromANoteWithoutFrontmatterIsANoOp() throws {
         let text = "# Title\n\nBody\n"
-        #expect(try FrontmatterEditor.set(nil, forKey: "status", expected: .any, in: text) == text)
-        #expect(try FrontmatterEditor.set(nil, forKey: "status", expected: .value(.empty), in: text) == text)
+        let anything = try FrontmatterEditor.set(nil, forKey: "status", expected: .any, in: text)
+        #expect(anything == text)
+        let empty = try FrontmatterEditor.set(nil, forKey: "status", expected: .value(.empty), in: text)
+        #expect(empty == text)
         // An expectation of a value that is not there is still stale.
         #expect(throws: ViewEditError.self) {
             try FrontmatterEditor.set(nil, forKey: "status", expected: .value(.text("x")), in: text)

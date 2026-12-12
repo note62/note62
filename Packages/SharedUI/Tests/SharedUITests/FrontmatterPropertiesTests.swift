@@ -122,7 +122,7 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(properties(updated).last?.value == .list(items))
     }
 
-    @Test func anAnchorOthersRefertoIsNotDroppedByAnEdit() {
+    @Test func anAnchorOthersReferToIsNotDroppedByAnEdit() {
         let text = "---\ntitle: &t A\ncopy: *t\n---\nBody\n"
         #expect(FrontmatterEditing.setting(.text("B"), for: "title", in: text) == nil)
         #expect(FrontmatterEditing.removing("title", from: text) == nil)
@@ -134,6 +134,8 @@ private final class UserEditBuffer: EditorBuffer {
     @Test func timestampsAreValidatedBeforeTheyAreWritten() throws {
         #expect(FrontmatterEditing.isTimestamp("2026-12-10T09:30:00Z"))
         #expect(FrontmatterEditing.isTimestamp("2026-12-10 09:30:00"))
+        #expect(!FrontmatterEditing.isTimestamp("2026-02-30"))
+        #expect(FrontmatterEditing.isTimestamp("2024-02-29"))
         for bad in ["[", "hello", "a: b", "", "2026-12-10T09:30:00Z # x", "42"] {
             #expect(!FrontmatterEditing.isTimestamp(bad), "\(bad.debugDescription)")
             #expect(
@@ -179,8 +181,24 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(
             !FrontmatterEditing.isNumber("inf") && !FrontmatterEditing.isNumber("abc")
                 && !FrontmatterEditing.isNumber(""))
+        for bad in ["1 # c", "&a 3", "!!int 3", "*a", "3 "] {
+            #expect(!FrontmatterEditing.isNumber(bad), "\(bad.debugDescription)")
+            let written = try #require(FrontmatterEditing.setting(.number(bad), for: "k", in: "---\na: 1\n---\n"))
+            #expect(!written.contains("k: \(bad)"), "\(bad.debugDescription)")
+            #expect(properties(written).last?.value == .text(bad), "\(bad.debugDescription)")
+        }
         let updated = try #require(FrontmatterEditing.setting(.number("0b101"), for: "k", in: "---\na: 1\n---\n"))
         #expect(properties(updated).last?.value == .number("5"))
+    }
+
+    @Test func lineBreaksAndControlCharactersSurviveWriting() throws {
+        let tricky = ["a\u{2028}b", "a\u{2029}b", "a\u{85}b", "a\u{1}b", "a\r\nb", "a\u{7F}b"]
+        for text in tricky {
+            let plain = try #require(FrontmatterEditing.setting(.text(text), for: "k", in: "---\na: 1\n---\n"))
+            #expect(properties(plain).last?.value == .text(text), "\(text.debugDescription)")
+            let link = try #require(FrontmatterEditing.setting(.link(text), for: "k", in: "---\na: 1\n---\n"))
+            #expect(properties(link).last?.value == .text(text), "\(text.debugDescription)")
+        }
     }
 
     @Test func crlfTextKeepsItsLineEndings() throws {
