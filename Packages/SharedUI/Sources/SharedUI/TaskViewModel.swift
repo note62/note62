@@ -15,6 +15,22 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
     /// Open and in-progress tasks with this tag (without `#`).
     case tag(String)
     case done
+    /// All open and in-progress tasks (any date), by area by default (docs/07, "Oblasti, projekty a seskupení").
+    case byArea
+
+    /// The name the grouping of the view is remembered under.
+    var storageKey: String {
+        switch self {
+        case .today: "today"
+        case .overdue: "overdue"
+        case .upcoming: "upcoming"
+        case .inProgress: "inProgress"
+        case .noDate: "noDate"
+        case .tag: "tag"
+        case .done: "done"
+        case .byArea: "byArea"
+        }
+    }
 
     var view: TaskView {
         switch self {
@@ -25,6 +41,7 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
         case .noDate: .noDate
         case .tag: .tag
         case .done: .done
+        case .byArea: .inProgress  // not used: the view is the union of the open views, see `reload`
         }
     }
 }
@@ -58,13 +75,31 @@ public struct TaskViewRow: Identifiable, Hashable, Sendable {
     }
 }
 
+/// The group of a grouped view: a folder, an area or a project.
+public struct TaskViewBucket: Hashable, Sendable {
+    public var key: TaskBucketKey
+    /// For an area: whether a folder of the area exists (false for a `task_area` that names none).
+    public var hasFolder: Bool
+    /// For a project shown inside an area: the key of the area.
+    public var parent: TaskBucketKey?
+}
+
 /// A group of the rows (Overdue, Today, a day of the upcoming view, or all of them).
 public struct TaskViewSection: Identifiable, Hashable, Sendable {
     public var kind: TaskGroupKind
     public var rows: [TaskViewRow]
+    /// Set when the view is grouped by folder, area or project; `kind` is `.all` then.
+    public var bucket: TaskViewBucket?
+
+    public init(kind: TaskGroupKind, rows: [TaskViewRow], bucket: TaskViewBucket? = nil) {
+        self.kind = kind
+        self.rows = rows
+        self.bucket = bucket
+    }
 
     public var id: String {
-        switch kind {
+        if let bucket { return "bucket-\(bucket.parent.map { "\($0)" } ?? "")-\(bucket.key)" }
+        return switch kind {
         case .overdue: "overdue"
         case .today: "today"
         case .day(let date): "day-\(date)"
@@ -106,6 +141,15 @@ public final class TaskViewModel {
     public var doneDays = 7 {
         didSet { if doneDays != oldValue { needsReload = true } }
     }
+    /// How the tasks are grouped: nil is the groups of the view itself (Overdue, Today, days). Remembered for each
+    /// kind of view; the view by area starts grouped by area.
+    public var grouping: TaskGrouping? {
+        didSet {
+            guard grouping != oldValue else { return }
+            Self.storeGrouping(grouping, for: kind)
+            rebuild()
+        }
+    }
     public private(set) var sections: [TaskViewSection] = []
     /// The folders of the notes that have a task in the view, for the filter (every folder on the way included).
     public private(set) var folders: [String] = []
@@ -118,12 +162,14 @@ public final class TaskViewModel {
     /// Set when something that the query depends on changed and the owner has to call ``reload(now:)``.
     public private(set) var needsReload = false
 
-    private unowned let session: VaultSession
+    unowned let session: VaultSession
     @ObservationIgnored private var loaded: [IndexedTask] = []
     /// The group of every task of ``loaded`` and the order of the groups.
     @ObservationIgnored private var kinds: [String: TaskGroupKind] = [:]
     @ObservationIgnored private var order: [TaskGroupKind] = []
     @ObservationIgnored private var context: TaskViewContext?
+    /// The `task_area` of the notes that have one (path to value), read with the tasks.
+    @ObservationIgnored var taskAreas: [String: String] = [:]
     /// "Now", for tests.
     @ObservationIgnored var clock: () -> Date = { Date() }
     /// Starts the timer of a task that was just completed (see ``toggle(_:)``); tests replace it by one they drive.
@@ -137,6 +183,21 @@ public final class TaskViewModel {
     init(session: VaultSession, kind: TaskViewKind) {
         self.session = session
         self.kind = kind
+        grouping = Self.storedGrouping(for: kind)
+    }
+
+    // MARK: Grouping choice
+
+    private static func groupingKey(_ kind: TaskViewKind) -> String { "taskGrouping." + kind.storageKey }
+
+    /// The remembered grouping of a kind of view; the view by area starts with the areas.
+    static func storedGrouping(for kind: TaskViewKind, defaults: UserDefaults = .standard) -> TaskGrouping? {
+        if let raw = defaults.string(forKey: groupingKey(kind)) { return TaskGrouping(rawValue: raw) }
+        return kind == .byArea ? .area : nil
+    }
+
+    static func storeGrouping(_ grouping: TaskGrouping?, for kind: TaskViewKind, defaults: UserDefaults = .standard) {
+        defaults.set(grouping?.rawValue ?? "none", forKey: groupingKey(kind))
     }
 
     // MARK: Showing
@@ -145,6 +206,7 @@ public final class TaskViewModel {
     func select(_ kind: TaskViewKind) {
         guard kind != self.kind else { return }
         self.kind = kind
+        grouping = Self.storedGrouping(for: kind)
         folder = nil
         tagFilter = nil
         priority = nil
@@ -178,7 +240,17 @@ public final class TaskViewModel {
         query.doneDays = doneDays
         needsReload = false
         let requested = kind
-        guard let groups = try? await index.tasks(query, context: context), requested == kind else { return }
+        let groups: [(kind: TaskGroupKind, tasks: [IndexedTask])]
+        if kind == .byArea {
+            guard let all = await Self.openTasks(index, context: context), requested == kind else { return }
+            groups = [(.all, all)]
+        } else {
+            guard let found = try? await index.tasks(query, context: context), requested == kind else { return }
+            groups = found.map { ($0.kind, $0.tasks) }
+        }
+        let areas = await session.taskAreaProperties()
+        guard requested == kind else { return }
+        taskAreas = areas
         self.context = context
         // A locked note shows nothing of itself, its tasks included (docs/16).
         let tasks = groups.flatMap(\.tasks).filter { !session.isLockedPath($0.notePath) }
@@ -216,10 +288,12 @@ public final class TaskViewModel {
         }
         let shown = Self.filter(loaded, folder: folder, tag: tagFilter, priority: priority)
             .filter { !departed.contains($0.id) }
-        let built = order.compactMap { groupKind in
-            let rows = shown.filter { kinds[$0.id] == groupKind }.map { TaskViewRow($0, context: context) }
-            return rows.isEmpty ? nil : TaskViewSection(kind: groupKind, rows: rows)
-        }
+        let built =
+            grouping.map { groupedSections(shown, by: $0, context: context) }
+            ?? order.compactMap { groupKind in
+                let rows = shown.filter { kinds[$0.id] == groupKind }.map { TaskViewRow($0, context: context) }
+                return rows.isEmpty ? nil : TaskViewSection(kind: groupKind, rows: rows)
+            }
         sections = mergingLingering(into: built)
     }
 
@@ -257,12 +331,14 @@ public final class TaskViewModel {
     /// overdue tasks too, but the badge and the header count only the tasks due today.
     public var headerCount: Int {
         guard kind == .today else { return count }
+        if grouping != nil { return sections.reduce(0) { $0 + $1.rows.filter { !$0.isOverdue }.count } }
         return sections.filter { $0.kind == .today }.reduce(0) { $0 + $1.rows.count }
     }
 
     /// How many tasks of the Today view are overdue (they are listed above the ones due today; 0 in other views).
     public var overdueCount: Int {
         guard kind == .today else { return 0 }
+        if grouping != nil { return sections.reduce(0) { $0 + $1.rows.filter(\.isOverdue).count } }
         return sections.filter { $0.kind == .overdue }.reduce(0) { $0 + $1.rows.count }
     }
 

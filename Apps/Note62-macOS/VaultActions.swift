@@ -28,8 +28,20 @@ enum VaultActions {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
+        // Off by default: the structure is a suggestion, not a rule (docs/01, "Role složek").
+        let paraBox = NSButton(
+            checkboxWithTitle: String(localized: "Create PARA structure"), target: nil, action: nil)
+        paraBox.state = .off
+        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 36))
+        paraBox.frame = NSRect(x: 12, y: 8, width: 296, height: 20)
+        accessory.addSubview(paraBox)
+        panel.accessoryView = accessory
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task { await model.open(folder: url, createWelcomeNote: true) }
+        let withPara = paraBox.state == .on
+        Task {
+            await model.open(folder: url, createWelcomeNote: true)
+            if withPara { try? model.session?.vault.applyParaTemplate(names: .forApp) }
+        }
     }
 }
 

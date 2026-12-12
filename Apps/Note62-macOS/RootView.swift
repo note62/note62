@@ -195,7 +195,7 @@ struct RootView: View {
         if let name = UserDefaults.standard.string(forKey: "N62TaskView") {
             let kinds: [String: TaskViewKind] = [
                 "today": .today, "overdue": .overdue, "upcoming": .upcoming, "in-progress": .inProgress,
-                "no-date": .noDate, "done": .done,
+                "no-date": .noDate, "done": .done, "by-area": .byArea,
             ]
             if let kind = kinds[name] ?? (name.hasPrefix("tag:") ? .tag(String(name.dropFirst(4))) : nil) {
                 model.session?.showTaskView(kind)

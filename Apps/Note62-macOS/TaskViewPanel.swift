@@ -19,6 +19,8 @@ struct TaskViewPanel: View {
         var kind: TaskViewKind
         var doneDays: Int
         var stale: Bool
+        /// The roles of the folders and the areas under them decide how tasks are grouped.
+        var roles: String
     }
 
     var body: some View {
@@ -34,7 +36,7 @@ struct TaskViewPanel: View {
         .task(
             id: Trigger(
                 index: session.indexRevision, day: session.dayRevision, kind: model.kind, doneDays: model.doneDays,
-                stale: model.needsReload)
+                stale: model.needsReload, roles: rolesKey)
         ) {
             await model.reload()
         }
@@ -45,6 +47,10 @@ struct TaskViewPanel: View {
         .onDisappear { model.flushPendingRemovals() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(TaskViewTitle.text(model.kind))
+    }
+
+    private var rolesKey: String {
+        session.vault.folderRoles.assigned.map { "\($0.role.rawValue)=\($0.path)" }.joined(separator: ";")
     }
 
     /// "6 tasks"; the Today view lists the overdue tasks too, so it counts both ("6 today · 55 overdue").
@@ -67,6 +73,7 @@ struct TaskViewPanel: View {
                     .foregroundStyle(chrome.muted)
                     .monospacedDigit()
                 Spacer(minLength: 0)
+                GroupingPicker(model: model)
             }
             TaskFilterBar(model: model)
         }
@@ -84,7 +91,9 @@ struct TaskViewPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(model.sections) { section in
-                        TaskSectionHeader(section: section, session: session, showsTitle: section.kind != .all)
+                        TaskSectionHeader(
+                            section: section, session: session, grouping: model.grouping,
+                            showsTitle: section.kind != .all || section.bucket != nil)
                         ForEach(section.rows) { row in
                             TaskRowView(row: row, model: model)
                                 .transition(.opacity)
@@ -125,6 +134,7 @@ enum TaskViewTitle {
         case .inProgress: Text("In Progress")
         case .noDate: Text("No Date")
         case .done: Text("Done")
+        case .byArea: Text("By Area")
         case .tag(let name): Text(verbatim: "#\(name)")
         }
     }
@@ -138,6 +148,7 @@ enum TaskViewTitle {
         case .inProgress: String(localized: "In Progress")
         case .noDate: String(localized: "No Date")
         case .done: String(localized: "Done")
+        case .byArea: String(localized: "By Area")
         case .tag(let name): "#\(name)"
         }
     }
@@ -151,6 +162,7 @@ enum TaskViewTitle {
         case .inProgress: "circle.lefthalf.filled"
         case .noDate: "tray"
         case .done: "checkmark.circle"
+        case .byArea: "square.grid.2x2"
         case .tag: "number"
         }
     }
@@ -256,6 +268,7 @@ private struct FilterChip<Content: View>: View {
 private struct TaskSectionHeader: View {
     let section: TaskViewSection
     let session: VaultSession
+    let grouping: TaskGrouping?
     let showsTitle: Bool
     @Environment(\.chrome) private var chrome
 
@@ -268,16 +281,54 @@ private struct TaskSectionHeader: View {
                 .foregroundStyle(section.kind == .overdue ? chrome.dangerText : chrome.muted)
                 .padding(.top, 12)
                 .padding(.bottom, 2)
+                // A project below its area is indented.
+                .padding(.leading, section.bucket?.parent == nil ? 0 : 14)
                 .accessibilityAddTraits(.isHeader)
         }
     }
 
     private var title: String {
-        switch section.kind {
+        if let bucket = section.bucket { return bucketTitle(bucket) }
+        return switch section.kind {
         case .overdue: String(localized: "Overdue")
         case .today: String(localized: "Today")
         case .day(let date): TaskDates.date(date).map(session.taskTexts.day) ?? "\(date)"
         case .all: ""
+        }
+    }
+
+    private func bucketTitle(_ bucket: TaskViewBucket) -> String {
+        switch bucket.key {
+        case .folder(let name), .project(let name): return name
+        case .area(let name):
+            return bucket.hasFolder ? name : String(localized: "\(name) (no folder)")
+        case .unassigned:
+            switch grouping {
+            case .area: return String(localized: "No Area")
+            case .project: return String(localized: "No Project")
+            default: return String(localized: "Outside Folders")
+            }
+        }
+    }
+}
+
+/// "Group by": nothing (the groups of the view), the top-level folder, the area or the project; remembered for
+/// each kind of view.
+private struct GroupingPicker: View {
+    @Bindable var model: TaskViewModel
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Group by")
+                .chromeFont(12)
+                .foregroundStyle(chrome.muted)
+            AppPopup(
+                options: [
+                    (nil, Text("Nothing")), (TaskGrouping.topLevelFolder, Text("Folder")),
+                    (TaskGrouping.area, Text("Area")), (TaskGrouping.project, Text("Project")),
+                ],
+                selection: $model.grouping)
         }
     }
 }
