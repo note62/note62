@@ -194,6 +194,18 @@ private struct FixedAnswerModel: OnDeviceModel {
         #expect(!filesContaining("Question", below: setup.history).isEmpty)
     }
 
+    /// The text that streamed in but waits for the next flush is part of what the shutdown saves.
+    @Test func shuttingDownSavesTheTextThatWaitsForTheFlush() async throws {
+        let setup = try await setup([[.text("Answer.")]])
+        defer { finish(setup) }
+        setup.panel.draft = "Question"
+        setup.panel.send()
+        #expect(await eventually { !setup.panel.isRunning })
+        setup.panel.pendingText = "the last words"
+        setup.panel.shutdown()
+        #expect(!filesContaining("the last words", below: setup.history).isEmpty)
+    }
+
     @Test func aConversationCanBeDeletedOneByOneAndAllAtOnce() async throws {
         let setup = try await setup([[.text("A.")], [.text("B.")], [.text("C.")]])
         defer { finish(setup) }

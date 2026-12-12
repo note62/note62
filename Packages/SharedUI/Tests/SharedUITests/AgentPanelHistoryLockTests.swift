@@ -286,6 +286,47 @@ extension AgentPanelHistoryTests {
         #expect(filesContaining(secret, below: setup.history).isEmpty)
     }
 
+    /// A quick action leaves a conversation that is only shown first: it neither adds to its transcript nor carries its
+    /// (decrypted) messages into the new, readable record.
+    @Test func aQuickActionLeavesAnEncryptedConversationShownForReadingOnly() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true, onDevice: "# Public\n\nfixed\n")
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        try await setup.session.lockNote("Secret.md")
+        try await setup.session.locks.unlock(password: "pw")
+        setup.settings.addExcludedFolder("Elsewhere")
+        setup.panel.applySettings()
+        let id = try #require(await listed(setup).first?.id)
+        #expect(setup.panel.openConversation(id) == .opened)
+        #expect(setup.panel.viewingOnly)
+
+        setup.note.path = "Public.md"
+        setup.panel.runQuickAction(.fixSpelling, on: .note)
+        #expect(!setup.panel.viewingOnly)
+        #expect(!setup.panel.entries.contains { $0.kind == .assistant(text: "It says \(secret).") })
+        #expect(await eventually { !setup.panel.isRunning })
+        setup.panel.saveHistoryNow()
+        #expect(filesContaining(secret, below: setup.history).isEmpty)
+        #expect(filesContaining("Tell me about this note", below: setup.history).isEmpty)
+    }
+
+    /// Whatever adds to a transcript that is only shown leaves it first (one place: `append`).
+    @Test func nothingIsAddedToAConversationShownForReadingOnly() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Public.md", setup))
+        setup.panel.newConversation()
+        setup.settings.addExcludedFolder("Elsewhere")
+        setup.panel.applySettings()
+        let id = try #require(await listed(setup).first?.id)
+        #expect(setup.panel.openConversation(id) == .opened)
+        #expect(setup.panel.viewingOnly)
+        setup.panel.append(.notice(.noteNotSaved))
+        #expect(!setup.panel.viewingOnly)
+        #expect(setup.panel.entries.count == 1)
+    }
+
     // MARK: Two windows
 
     @Test func aWindowDoesNotWriteAConversationAnotherWindowEncrypted() async throws {
@@ -312,5 +353,46 @@ extension AgentPanelHistoryTests {
         second.panel.newConversation()
         #expect(filesContaining(secret, below: first.history).isEmpty)
         #expect(filesContaining("Still there?", below: first.history).isEmpty)
+    }
+
+    /// Every window over the same folder shares one queue, whatever way the folder is spelled.
+    @Test func windowsOverTheSameFolderShareTheQueueOfTheHistory() async throws {
+        let setup = try await setup([[.text("x")]])
+        defer { finish(setup) }
+        let spelled = setup.history.appendingPathComponent("..").appendingPathComponent(setup.history.lastPathComponent)
+        let other = try await self.setup([[.text("y")]], history: spelled, folder: setup.folder)
+        defer {
+            other.panel.shutdown()
+            other.session.stop()
+        }
+        #expect(setup.panel.historyQueue === other.panel.historyQueue)
+        #expect(AgentHistoryStore.queue(for: setup.history) !== AgentHistoryStore.queue(for: setup.folder.url))
+    }
+
+    /// A save in one window right behind the sealing in another never brings the readable file back.
+    @Test func aSaveRightBehindTheSealingOfAnotherWindowLeavesNothingReadable() async throws {
+        for _ in 0..<5 {
+            let first = try await setup([[.text("It says \(secret).")]], lock: true)
+            defer { finish(first) }
+            #expect(await conversation(about: "Secret.md", first))
+            let second = try await setup(
+                [[.text("Later.")]], hooks: false, history: first.history, folder: first.folder)
+            defer {
+                second.panel.shutdown()
+                second.session.stop()
+            }
+            let id = try #require(try firstHeader(first).id)
+            first.panel.newConversation()
+            #expect(second.panel.openConversation(id) == .opened)
+            second.note.path = nil
+            second.panel.draft = "Another question"
+            second.panel.send()
+            try await first.session.lockNote("Secret.md")
+            second.panel.saveConversation()
+            second.panel.flushHistory()
+            #expect(await eventually { !second.panel.isRunning })
+            second.panel.saveHistoryNow()
+            #expect(filesContaining(secret, below: first.history).isEmpty)
+        }
     }
 }

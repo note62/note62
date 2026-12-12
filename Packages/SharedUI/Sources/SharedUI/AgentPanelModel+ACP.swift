@@ -394,6 +394,8 @@ extension AgentPanelModel {
         }
         if let existing {
             entries[existing].kind = .toolCall(card)
+            // A card that finished is a change of the conversation, whether or not it names a note.
+            scheduleHistorySave()
         } else {
             append(.toolCall(card))
         }

@@ -280,4 +280,31 @@ import VaultKit
         #expect(AgentPanelModel.vaultPath(ofAbsolute: upper, root: root) == "Garden.md")
         #expect(AgentPanelModel.vaultPath(ofAbsolute: "/etc/hosts", root: root) == nil)
     }
+
+    /// A card that finishes is a change of the conversation even when it names no note: it is saved as finished.
+    @Test func aToolCardThatFinishesIsSavedEvenWithoutANamedNote() async throws {
+        let setup = try await setup()
+        let agent = ScriptedACPAgent([
+            [
+                .toolCall(id: "t1", title: "Fetch page", kind: "fetch", status: "in_progress"),
+                .pause(.seconds(1)),
+                .toolUpdate(id: "t1", status: "completed", text: nil),
+                .pause(.seconds(5)),
+            ]
+        ])
+        let panel = panel(setup, agent)
+        defer { finish(setup, panel) }
+        panel.draft = "Fetch it"
+        panel.send()
+        func status() -> AgentToolCard.Status? {
+            panel.entries.compactMap { entry -> AgentToolCard.Status? in
+                if case .toolCall(let card) = entry.kind { card.status } else { nil }
+            }.last
+        }
+        #expect(await eventually { status() == .running })
+        panel.saveHistoryNow()
+        #expect(await eventually { status() == .completed })
+        panel.saveHistoryNow()
+        #expect(!filesContaining("\"completed\"", below: setup.history).isEmpty)
+    }
 }

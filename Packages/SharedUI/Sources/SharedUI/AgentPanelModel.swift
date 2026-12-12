@@ -79,7 +79,8 @@ public final class AgentPanelModel {
     @ObservationIgnored var historyRefreshes = 0
     @ObservationIgnored var historyShownRefresh = 0
     /// Everything the history does with its files runs here, one thing after another.
-    @ObservationIgnored let historyQueue = DispatchQueue(label: "note62.agent-history")
+    /// It is shared with the other windows over the same folder (`AgentHistoryStore.queue(for:)`).
+    @ObservationIgnored let historyQueue: DispatchQueue
     /// How many conversations were removed because they held a note that is protected now and could not be encrypted
     /// (the list of the history says so until the person has seen it).
     public internal(set) var historyRemovals = 0
@@ -161,6 +162,8 @@ public final class AgentPanelModel {
         self.protectedPaths = protectedPaths
         historyConfig = history
         historyStore = history.map { AgentHistoryStore(directory: $0.directory) }
+        historyQueue =
+            history.map { AgentHistoryStore.queue(for: $0.directory) } ?? DispatchQueue(label: "note62.agent-history")
         self.onDevice = onDevice
         self.vault = vault
         self.settings = settings
@@ -207,6 +210,8 @@ public final class AgentPanelModel {
 
     /// Cancels the running turn (the model is dropped with its window).
     public func shutdown() {
+        // What streamed in but is still waiting for the next flush belongs to the conversation that is saved.
+        flushText()
         stopHistory()
         isShutDown = true
         generation += 1
@@ -513,6 +518,9 @@ public final class AgentPanelModel {
     }
 
     func append(_ kind: AgentChatEntry.Kind) {
+        // A conversation shown for reading only never gains an entry (its text is not ours to carry into a new record):
+        // whatever adds to the transcript (a quick action, a proposal, a notice) first leaves it.
+        if viewingOnly { resetConversation(notice: nil) }
         if transcriptExcluded == nil { noteTranscriptStart(kind) }
         nextID += 1
         entries.append(AgentChatEntry(id: nextID, kind: kind))

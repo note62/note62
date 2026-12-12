@@ -22,6 +22,21 @@ import Darwin
 struct AgentHistoryStore: Sendable {
     let directory: URL
 
+    private static let queues = NSLock()
+    nonisolated(unsafe) private static var queueByFolder: [String: DispatchQueue] = [:]
+
+    /// The queue every use of the folder runs on, shared by all windows (models) of the same folder: a write of one
+    /// window can then never run between the check and the sealing of another, so no readable copy is left behind.
+    static func queue(for directory: URL) -> DispatchQueue {
+        let key = directory.resolvingSymlinksInPath().standardizedFileURL.path
+        return queues.withLock {
+            if let queue = queueByFolder[key] { return queue }
+            let queue = DispatchQueue(label: "note62.agent-history")
+            queueByFolder[key] = queue
+            return queue
+        }
+    }
+
     static let plainSuffix = ".json"
     static let lockedSuffix = ".json.n62lock"
     static let metaSuffix = ".meta"
