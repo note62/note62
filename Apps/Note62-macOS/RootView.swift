@@ -14,6 +14,7 @@ struct RootView: View {
     @State private var inspectorTab = InspectorTab.agent
     @State private var overlay: WindowOverlay?
     @AppStorage("viewMode") private var viewMode = ViewMode.editor
+    @AppStorage(SearchSettings.enrichmentKey) private var searchByMeaning = true
     @Environment(AppearanceModel.self) private var appearance
     @Environment(ActiveSync.self) private var activeSync
     @Environment(\.colorScheme) private var colorScheme
@@ -65,9 +66,7 @@ struct RootView: View {
             }
             .taskNotifications(for: model)
             // The setting of the search by meaning takes effect in the open vault at once (Settings › Vault).
-            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
-                model.setEnrichment(SearchSettings.enrichment)
-            }
+            .onChange(of: searchByMeaning) { model.setEnrichment(SearchSettings.enrichment) }
             .focusedSceneValue(\.appModel, model)
             .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
             .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)

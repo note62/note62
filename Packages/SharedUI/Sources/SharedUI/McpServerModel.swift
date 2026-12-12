@@ -59,6 +59,7 @@ public final class McpServerModel {
         var excluded: [String]
         /// The embedding model arrives after the index (it is loaded in the background).
         var hasEmbedder: Bool
+        var attachmentText: Bool
     }
 
     private struct WeakSession {
@@ -102,12 +103,14 @@ public final class McpServerModel {
     @ObservationIgnored private var observedEmbedder: ObjectIdentifier?
 
     /// `search_notes` in the `semantic` mode needs the embedding model, which a session loads some time after its
-    /// index is open: the server gets the vault again when it is there.
+    /// index is open and drops when the search by meaning is switched off: the server gets the vault again whenever
+    /// the model or the setting changes.
     private func observeEmbedder(of session: VaultSession) {
-        guard observedEmbedder != ObjectIdentifier(session), session.embedder == nil else { return }
+        guard observedEmbedder != ObjectIdentifier(session) else { return }
         observedEmbedder = ObjectIdentifier(session)
         withObservationTracking {
             _ = session.embedder
+            _ = session.enrichment
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.observedEmbedder = nil
@@ -230,11 +233,12 @@ public final class McpServerModel {
             observeEmbedder(of: session)
             let now = AppliedVault(
                 session: ObjectIdentifier(session), index: ObjectIdentifier(index), excluded: excluded,
-                hasEmbedder: session.embedder != nil)
+                hasEmbedder: session.embedder != nil, attachmentText: session.enrichment == .system)
             guard now != applied else { return }
             applied = now
             var configuration = NoteToolsConfiguration(vault: session.vault, index: index, excludedFolders: excluded)
             configuration.embedder = session.embedder
+            configuration.searchesAttachmentText = now.attachmentText
             server.setVault(configuration)
             servedVaultName = session.vault.name
         } else {

@@ -177,6 +177,36 @@ import VaultKit
         #expect(try await index.embeddingStatus().chunks > 0)
     }
 
+    @Test func aVaultOpenedWithTheSearchByMeaningOffForgetsWhatAnEarlierRunLeft() async throws {
+        let folder = try TempFolder()
+        try folder.write("Bike.md", "# Bike\n\nReplace the chain. ![[scan.png]]\n")
+        try folder.writeBytes("scan.png", [1, 2, 3])
+        let vault = try Vault.open(at: folder.url)
+        let indexFolder = folder.url.deletingLastPathComponent().appendingPathComponent("index-" + UUID().uuidString)
+        // The earlier run (the setting was on): vectors and the text of the picture are in the index.
+        let first = VaultSession(
+            vault: vault, indexLocation: .directory(indexFolder), dayNotifications: NotificationCenter())
+        await first.start()
+        await first.waitForIndex()
+        let firstIndex = try #require(first.index)
+        try await IndexEnricher(
+            vault: vault, index: firstIndex, embedder: SearchTopicEmbedder(),
+            extractor: SearchTextExtractor(text: "tajnaslovokolibrik")
+        ).run()
+        #expect(try await firstIndex.hasEnrichment())
+        first.stop()
+        // The app starts again with the setting off: nothing may stay in the index.
+        let second = VaultSession(
+            vault: vault, indexLocation: .directory(indexFolder), dayNotifications: NotificationCenter())
+        defer { second.stop() }
+        await second.start()
+        await second.waitForIndex()
+        await second.enrichmentJob.settle?.value
+        let index = try #require(second.index)
+        #expect(try await !index.hasEnrichment())
+        #expect(try await index.searchAttachments("tajnaslovokolibrik").isEmpty)
+    }
+
     @Test func theRankingSwitchSearchesAgain() async throws {
         let folder = try TempFolder()
         try folder.write("Bike.md", "# Bike\n\nReplace the chain.\n")

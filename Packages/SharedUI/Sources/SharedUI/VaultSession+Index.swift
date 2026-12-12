@@ -35,12 +35,15 @@ extension VaultSession {
                 let indexer = VaultIndexer(vault: vault, index: index)
                 self.index = index
                 self.indexer = indexer
+                // Opened with the search by meaning off (also after a restart): what an earlier run left goes.
+                removeEnrichment(onlyIfLeft: true)
                 // Events that arrive during the first run wait in the stream and are applied after it.
                 indexFollowTask = Task { [weak session = self] in
                     await indexer.follow(stream) { [weak session] result in
                         guard case .success(let report) = result, report.changedAnything else { return }
                         Task { @MainActor in
                             if report.removed > 0 { session?.scrubAfterRemoval() }
+                            if report.attachmentTextRemoved > 0 { session?.requestScrub() }
                             session?.indexRevision += 1
                             session?.scheduleEnrichment()
                         }
@@ -49,6 +52,7 @@ extension VaultSession {
                 do {
                     let report = try await indexer.sync()
                     if report.removed > 0 { scrubAfterRemoval() }
+                    if report.attachmentTextRemoved > 0 { requestScrub() }
                     indexState = .ready
                     indexRevision += 1
                     scheduleEnrichment()
@@ -121,6 +125,8 @@ extension VaultSession {
     func stopEnrichment() {
         enrichmentJob.task?.cancel()
         enrichmentJob.isRunning = false
+        enrichmentJob.enricher = nil  // lets go of the models
+        enrichmentJob.embedder = nil
     }
 
     /// Switches the background work on or off while the vault is open (the setting of the app). Off stops it at
@@ -141,11 +147,21 @@ extension VaultSession {
         job.enricher = nil
         embedder = nil
         isEnriching = false
-        let previous = job.settle
+        removeEnrichment(after: running)
+    }
+
+    /// Removes what the background work made, after the job that may still be writing ended. `onlyIfLeft` is for a
+    /// vault that was opened with the work off: its index may still hold what an earlier run made.
+    func removeEnrichment(after running: Task<Void, Never>? = nil, onlyIfLeft: Bool = false) {
         guard let index else { return }
-        job.settle = Task {
+        let job = enrichmentJob
+        let previous = job.settle
+        job.settle = Task { [weak self] in
             await previous?.value
             await running?.value
+            // Switched on again meanwhile: the new job makes everything again, nothing is removed under it.
+            guard let self, self.enrichment == IndexEnrichment.none else { return }
+            if onlyIfLeft, (try? await index.hasEnrichment()) != true { return }
             try? await index.clearEnrichment()
             try? await index.scrub()
         }
