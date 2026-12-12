@@ -50,14 +50,15 @@ import Testing
         #expect(model.sections[1].rows.allSatisfy { !$0.isOverdue })
     }
 
-    @Test func theCountsFollowTheTimeOfDay() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func theCountsFollowTheTimeOfDay() async throws {
         let (session, folder) = try await session()
         defer { session.stop(); withExtendedLifetime(folder) {} }
         session.refreshTaskCounts(now: try localTime(19))
-        for _ in 0..<100 where session.taskCounts.today != 3 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(await waitUntil(watching: { _ = session.taskCounts }, until: { session.taskCounts.today == 3 }))
         #expect(session.taskCounts.today == 3 && session.taskCounts.overdue == 1)
         session.refreshTaskCounts(now: try localTime(21))
-        for _ in 0..<100 where session.taskCounts.overdue != 2 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(await waitUntil(watching: { _ = session.taskCounts }, until: { session.taskCounts.overdue == 2 }))
         #expect(session.taskCounts.today == 2 && session.taskCounts.overdue == 2)
     }
 
