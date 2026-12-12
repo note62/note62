@@ -39,21 +39,37 @@ extension ProviderKind {
     public func efforts(ofModel model: String) -> [AgentEffort] {
         switch self {
         case .anthropic:
-            guard model.hasPrefix("claude-") else { return [] }
-            // Older generations have no effort setting (Opus 4.5 has the three basic levels); the 4.6 family has
-            // no `xhigh`.
-            if model.contains("opus-4-5") { return [.low, .medium, .high] }
-            if model.contains("-4-5") || model.contains("-3-") { return [] }
-            if model.contains("-4-6") { return [.low, .medium, .high, .max] }
-            return AgentEffort.allCases
+            return Self.claudeEfforts(ofModel: model)
         case .openAI:
-            let reasoning = model.hasPrefix("gpt-5") || ["o1", "o3", "o4"].contains { model.hasPrefix($0) }
+            // `o1-mini` and `o1-preview` reason but take no `reasoning_effort`.
+            let noEffort = model.hasPrefix("o1-mini") || model.hasPrefix("o1-preview")
+            let reasoning =
+                !noEffort && (model.hasPrefix("gpt-5") || ["o1", "o3", "o4"].contains { model.hasPrefix($0) })
             return reasoning ? [.low, .medium, .high] : []
         case .gemini:
             let thinking = model.hasPrefix("gemini-2.5") && !model.contains("lite")
             return thinking ? [.low, .medium, .high] : []
         case .ollama:
             return []
+        }
+    }
+
+    /// The effort levels of a Claude model, by the generations known to have the setting: Opus 4.5 (the three basic
+    /// levels), Opus and Sonnet 4.6 (no `xhigh`), 4.7 and the 5 generation (all levels). Everything else (Haiku 4.5,
+    /// Sonnet 4.5, the 4.0 and 4.1 series, the 3.x models, IDs of another shape) gets none, so nothing is sent that
+    /// the API would refuse.
+    static func claudeEfforts(ofModel model: String) -> [AgentEffort] {
+        let parts = model.split(separator: "-").map(String.init)
+        guard parts.count >= 4, parts[0] == "claude", let major = Int(parts[2]) else { return [] }
+        // A date (`claude-opus-4-20250514`) is not a minor version.
+        let minor = Int(parts[3]).flatMap { parts[3].count <= 2 ? $0 : nil } ?? 0
+        let family = parts[1]
+        switch (family, major, minor) {
+        case ("opus", 4, 5): return [.low, .medium, .high]
+        case ("opus", 4, 6), ("sonnet", 4, 6): return [.low, .medium, .high, .max]
+        case (_, 4, 7): return AgentEffort.allCases
+        case ("opus", 5, _), ("sonnet", 5, _), ("haiku", 5, _): return AgentEffort.allCases
+        default: return []
         }
     }
 

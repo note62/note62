@@ -14089,18 +14089,50 @@
         }
       }
     },
-    "High": {
+    "Ask about your notes or search them.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vysoké"
+            "value": "Zeptej se na poznámky nebo v nich hledej."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "High"
+            "value": "Ask about your notes or search them."
+          }
+        }
+      }
+    },
+    "Ask about the open note or the text you selected.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeptej se na otevřenou poznámku nebo vybraný text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about the open note or the text you selected."
+          }
+        }
+      }
+    },
+    "This model only answers: it does not change your notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento model jen odpovídá: poznámky nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This model only answers: it does not change your notes."
           }
         }
       }
@@ -14121,18 +14153,50 @@
         }
       }
     },
-    "Low": {
+    "XHigh": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nízké"
+            "value": "Velmi vys."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Low"
+            "value": "XHigh"
+          }
+        }
+      }
+    },
+    "Med": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stř."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Med"
+          }
+        }
+      }
+    },
+    "Choose the model and the effort": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybrat model a úsilí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the model and the effort"
           }
         }
       }
@@ -14169,50 +14233,34 @@
         }
       }
     },
-    "Choose the model and the effort": {
+    "High": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vybrat model a úsilí"
+            "value": "Vysoké"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose the model and the effort"
+            "value": "High"
           }
         }
       }
     },
-    "XHigh": {
+    "Low": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Velmi vys."
+            "value": "Nízké"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "XHigh"
-          }
-        }
-      }
-    },
-    "Medium": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Střední"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Medium"
+            "value": "Low"
           }
         }
       }
@@ -14233,18 +14281,18 @@
         }
       }
     },
-    "Med": {
+    "Medium": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stř."
+            "value": "Střední"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Med"
+            "value": "Medium"
           }
         }
       }

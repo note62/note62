@@ -13,6 +13,16 @@ struct AgentEffortTests {
         #expect(ProviderKind.anthropic.efforts(ofModel: "claude-sonnet-4-6") == [.low, .medium, .high, .max])
         #expect(ProviderKind.anthropic.efforts(ofModel: "claude-haiku-4-5").isEmpty)
         #expect(ProviderKind.anthropic.efforts(ofModel: "claude-opus-4-5-20251101") == [.low, .medium, .high])
+        // Older Claude generations and IDs of an unknown shape get no effort (the API would answer 400).
+        for old in [
+            "claude-opus-4-1", "claude-opus-4-1-20250805", "claude-opus-4-20250514", "claude-sonnet-4-20250514",
+            "claude-sonnet-4-5", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest", "claude-future",
+        ] {
+            #expect(ProviderKind.anthropic.efforts(ofModel: old).isEmpty, "\(old)")
+        }
+        #expect(ProviderKind.openAI.efforts(ofModel: "o1") == [.low, .medium, .high])
+        #expect(ProviderKind.openAI.efforts(ofModel: "o1-mini").isEmpty)
+        #expect(ProviderKind.openAI.efforts(ofModel: "o1-preview").isEmpty)
         #expect(ProviderKind.openAI.efforts(ofModel: "gpt-5") == [.low, .medium, .high])
         #expect(ProviderKind.openAI.efforts(ofModel: "gpt-4.1").isEmpty)
         #expect(ProviderKind.gemini.efforts(ofModel: "gemini-2.5-pro") == [.low, .medium, .high])
@@ -42,6 +52,11 @@ struct AgentEffortTests {
         let configuration = OpenAICompatibleConfiguration.openAI(model: "gpt-5", effort: .medium)
         let body = OpenAICompatibleProvider.body(for: request, configuration: configuration)
         #expect(body["reasoning_effort"]?.stringValue == "medium")
+        // The reasoning tokens count against the limit, so the answer keeps its room (as with Gemini).
+        #expect(body["max_completion_tokens"]?.intValue == 100 + 8192)
+        let plain = OpenAICompatibleProvider.body(
+            for: request, configuration: .openAI(model: "gpt-4.1"))
+        #expect(plain["max_completion_tokens"]?.intValue == 100)
     }
 
     @Test func geminiGetsAThinkingBudget() {

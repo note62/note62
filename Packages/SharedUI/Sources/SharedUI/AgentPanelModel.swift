@@ -59,9 +59,10 @@ public final class AgentPanelModel {
     /// What was said before the person switched to another agent: the new agent gets it as context with its first
     /// message and it is cleared then.
     @ObservationIgnored var handoff: [HandoffTurn] = []
-    /// The excluded folders when the conversation was handed over: it holds text from before, so a change of the
-    /// folders ends it (the same protection a running session has).
-    @ObservationIgnored var handoffExcluded: [String] = []
+    /// The excluded folders that applied when the agent first put something into the transcript: it holds text read
+    /// under them, so a change of the folders ends the conversation (the same protection a running session has), also
+    /// when no session is alive. `nil` until then (what the person typed is theirs).
+    @ObservationIgnored var transcriptExcluded: [String]?
     @ObservationIgnored var runTask: Task<Void, Never>?
     /// Changes with every new conversation; a turn of an older one does not touch the entries any more.
     @ObservationIgnored var generation = 0
@@ -310,7 +311,7 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
-        if endStaleHandoff() { return }
+        if endStaleTranscript() { return }
         guard let built else { return }
         if built.excludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
@@ -346,17 +347,12 @@ public final class AgentPanelModel {
     func resetConversation(notice: AgentNotice?) {
         stopConversation()
         handoff = []
+        transcriptExcluded = nil
         dismissedNote = nil
         dismissedSelection = nil
         entries = []
         usage = TokenUsage()
         if let notice { append(.notice(notice)) }
-    }
-
-    /// The store the proposals of the running conversation live in (the API session's or the ACP client's).
-    var activeProposals: ProposalStore? {
-        if case .acp = backend { return acp.run?.proposals ?? acp.lastProposals }
-        return built?.proposals
     }
 
     private func run(_ text: String, context: AgentContext, session: AgentSession, generation turn: Int) async {
@@ -462,6 +458,7 @@ public final class AgentPanelModel {
     }
 
     func append(_ kind: AgentChatEntry.Kind) {
+        if transcriptExcluded == nil, Self.isAgentContent(kind) { transcriptExcluded = effective.excludedFolders }
         nextID += 1
         entries.append(AgentChatEntry(id: nextID, kind: kind))
     }

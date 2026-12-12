@@ -8,13 +8,30 @@ struct HandoffTurn: Equatable, Sendable {
 }
 
 extension AgentPanelModel {
-    /// How many characters of the earlier conversation the new agent gets (the newest ones).
+    /// How many characters of the earlier conversation the new agent gets (the newest ones) when it has a large
+    /// context window.
     static let handoffLimit = 30_000
+
+    /// The same for the backend the person switched to: the model of the device and a local Ollama model have a small
+    /// context window (the model of the device gets the whole history in one prompt), so they get much less.
+    static func handoffLimit(backend: AgentBackend, provider: ProviderChoice) -> Int {
+        switch backend {
+        case .onDevice: 3_000
+        case .api where provider == .ollama: 8_000
+        default: handoffLimit
+        }
+    }
 
     /// Switches to another agent: what runs ends and the sessions are dropped, but the conversation stays on screen
     /// with a divider, and the new agent gets it as context with its first message.
     func handOver() {
         let stores = [built?.proposals, acp.run?.proposals ?? acp.lastProposals].compactMap { $0 }
+        let hasMessages = entries.contains {
+            switch $0.kind {
+            case .user, .assistant: true
+            default: false
+            }
+        }
         stopConversation()
         // The questions of the old agent cannot be answered any more.
         for index in entries.indices {
@@ -23,8 +40,13 @@ extension AgentPanelModel {
                 entries[index].kind = .permission(card)
             }
         }
-        handoff = Self.handoffTurns(of: entries)
-        handoffExcluded = effective.excludedFolders
+        // Nothing was said: there is nothing to hand over, and no divider (the empty state of the panel stays).
+        guard hasMessages else {
+            Task { await settleProposals(in: stores) }
+            return
+        }
+        handoff = Self.handoffTurns(
+            of: entries, limit: Self.handoffLimit(backend: backend, provider: provider))
         append(.notice(.switchedTo(currentAgentName)))
         Task { await settleProposals(in: stores) }
     }
@@ -35,10 +57,19 @@ extension AgentPanelModel {
         return divider.map { $0 + 1 } ?? 0
     }
 
-    /// Ends a conversation that was handed over when the excluded folders changed since (it holds text from before).
-    /// Returns whether it ended.
-    func endStaleHandoff() -> Bool {
-        guard !handoff.isEmpty, handoffExcluded != effective.excludedFolders else { return false }
+    /// Whether an entry holds what the agent read or wrote (and not just what the person typed or Note62 noted).
+    static func isAgentContent(_ kind: AgentChatEntry.Kind) -> Bool {
+        switch kind {
+        case .user, .skipped, .failure, .notice: false
+        default: true
+        }
+    }
+
+    /// Ends a conversation whose transcript was made with other excluded folders than the ones that apply now: it may
+    /// hold text from a folder that is excluded now, and a switch of the agent would send it on (whether or not a
+    /// session is alive, a crashed agent leaves its transcript). Returns whether it ended.
+    func endStaleTranscript() -> Bool {
+        guard let excluded = transcriptExcluded, excluded != effective.excludedFolders else { return false }
         resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
         return true
     }

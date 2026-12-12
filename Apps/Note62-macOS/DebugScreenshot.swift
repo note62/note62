@@ -222,7 +222,6 @@ enum DebugScreenshot {
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 
-    /// The Settings window (when it is open) in a file of its own.
     /// The window of an open popover (`-N62OpenModelPopover YES` opens the one of the model and the effort).
     private static func capturePopover(to path: String) {
         let popover = NSApp.windows.first {
@@ -235,6 +234,7 @@ enum DebugScreenshot {
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 
+    /// The Settings window (when it is open) in a file of its own.
     private static func captureSettingsWindow(to path: String) {
         let other = NSApp.windows.first {
             $0.isVisible && $0.contentView != nil && $0.frame.width > 400 && $0.frame.width < 700

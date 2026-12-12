@@ -47,6 +47,12 @@ extension AgentPanelModel {
             index: index)
         return session
     }
+
+    /// The store the proposals of the running conversation live in (the API session's or the ACP client's).
+    var activeProposals: ProposalStore? {
+        if case .acp = backend { return acp.run?.proposals ?? acp.lastProposals }
+        return built?.proposals
+    }
 }
 
 extension AgentSettingsModel {

@@ -117,7 +117,7 @@ public struct OpenAICompatibleProvider: AgentProvider {
         var object: [String: JSONValue] = [
             "model": .string(configuration.model), "stream": true, "messages": .array(messages),
             "stream_options": ["include_usage": true],
-            configuration.maxTokensField: .int(request.maxOutputTokens),
+            configuration.maxTokensField: .int(request.maxOutputTokens + reasoningReserve(configuration.effort)),
         ]
         if let effort = configuration.effort { object["reasoning_effort"] = .string(effort.rawValue) }
         if !request.tools.isEmpty {
@@ -133,6 +133,12 @@ public struct OpenAICompatibleProvider: AgentProvider {
                 })
         }
         return .object(object)
+    }
+
+    /// The tokens added to the output limit for a model that reasons: its reasoning tokens count against the limit, so
+    /// without the reserve a high level could use all of it and leave no answer (`finish_reason: length`).
+    private static func reasoningReserve(_ effort: AgentEffort?) -> Int {
+        effort.map(ProviderKind.geminiThinkingBudget) ?? 0
     }
 
     /// One conversation message as one or more Chat Completions messages: tool results are messages of their own
