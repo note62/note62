@@ -86,11 +86,10 @@ public struct FolderRoles: Sendable, Equatable {
     @discardableResult
     mutating func follow(from source: String, to destination: String?) -> Bool {
         let sourceCount = VaultPath.components(source).count
-        var changed = false
+        var updates: [String: String?] = [:]
         for (key, path) in entries where VaultPath.isDescendant(path, of: source) {
-            changed = true
             guard let destination else {
-                entries[key] = nil
+                updates[key] = .some(nil)
                 continue
             }
             // Compared by NFC, but the rest keeps the spelling of the stored path: the folders below the moved one
@@ -98,9 +97,17 @@ public struct FolderRoles: Sendable, Equatable {
             let rest = VaultPath.components(path).dropFirst(sourceCount)
             let moved = (VaultPath.components(destination) + rest).joined(separator: "/")
             // A move into a hidden folder leaves a path no role can have: the role ends, like in the trash.
-            entries[key] = FolderRole(rawValue: key) != nil && Self.usable(moved) == nil ? nil : moved
+            updates[key] = .some(FolderRole(rawValue: key) != nil && Self.usable(moved) == nil ? nil : moved)
         }
-        return changed
+        for (key, value) in updates {
+            // A role that still names the destination is stale (the folder was removed outside the app, or the move
+            // would have failed): the folder that arrived there owns the destination now.
+            if let value, let stale = owner(of: value), stale != key, updates[stale] == nil {
+                entries[stale] = nil
+            }
+        }
+        for (key, value) in updates { entries[key] = value }
+        return !updates.isEmpty
     }
 
     /// The key of whichever role (known or not) has this folder.
@@ -192,8 +199,26 @@ extension Vault {
     /// change of the roles is never lost and the rest of the file stays as it is. Nothing is written when the roles
     /// stay as they are.
     func updateFolderRoles(_ change: (inout FolderRoles) throws -> Void) throws {
+        try serializingFolderRoles { try applyFolderRoleChange(change) }
+    }
+
+    /// Runs `body` while holding the lock of the roles (`.note62/vault.json.lock`). When the lock cannot be taken
+    /// (a read-only `.note62`, a stuck holder) `body` runs without it, so a move never fails because of the roles.
+    func serializingFolderRoles<T>(_ body: () throws -> T) throws -> T {
         let lockPath = rootURL.path + "/" + Self.metadataFolderName + "/vault.json.lock"
-        try AtomicFile.withLock(at: lockPath) {
+        var outcome: Result<T, Error>?
+        do {
+            try AtomicFile.withLock(at: lockPath) { outcome = Result { try body() } }
+        } catch {
+            if outcome == nil { return try body() }
+            throw error
+        }
+        return try outcome!.get()
+    }
+
+    /// The part of ``updateFolderRoles(_:)`` that runs under the lock (the caller holds it).
+    func applyFolderRoleChange(_ change: (inout FolderRoles) throws -> Void) throws {
+        do {
             let manifestURL = rootURL.appendingPathComponent(Self.metadataFolderName)
                 .appendingPathComponent("vault.json")
             var current = try Self.readManifest(at: manifestURL)
@@ -214,13 +239,13 @@ extension Vault {
         }
     }
 
-    /// Called after a folder was moved (`destination`) or trashed (`nil`): the roles follow it. The decision is
+    /// Called, under the lock of the roles, after a folder was moved (`destination`) or trashed (`nil`): the roles follow it. The decision is
     /// made on the roles in `vault.json`, not on this value's snapshot, because another opener may have assigned
     /// a role since. The move itself has happened, so a failure to write the file is not an error of the move: the
     /// roles are then right in memory and the move is replayed by the next write.
     func followFolderRoles(from source: String, to destination: String?) {
         do {
-            try updateFolderRoles { $0.follow(from: source, to: destination) }
+            try applyFolderRoleChange { $0.follow(from: source, to: destination) }
         } catch {
             var local = folderRoles
             local.follow(from: source, to: destination)

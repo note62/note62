@@ -335,6 +335,46 @@ import Testing
         }
     }
 
+    @Test func staleRoleOnTheDestinationGivesWayToTheMovedFolder() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("A")
+            try folder.mkdir("B")
+            try vault.setFolderRole(.areas, to: "A")
+            try vault.setFolderRole(.projects, to: "B")
+            try FileManager.default.removeItem(atPath: folder.path("B"))  // removed outside the app
+            try vault.move(from: "A", to: "B")
+            #expect(vault.folderRoles[.areas] == "B")
+            #expect(vault.folderRoles[.projects] == nil)
+            let reopened = try Vault.open(at: folder.url).folderRoles
+            #expect(reopened[.areas] == "B")
+        }
+    }
+
+    @Test func successiveMovesOfOneFolderLeaveTheRoleOnTheLastName() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Areas")
+            try vault.setFolderRole(.areas, to: "Areas")
+            for index in 1...8 {
+                let from = index == 1 ? "Areas" : "Areas\(index - 1)"
+                try vault.move(from: from, to: "Areas\(index)")
+            }
+            #expect(vault.folderRoles[.areas] == "Areas8")
+            #expect(vault.folder(for: .areas) == "Areas8")
+            #expect(try Vault.open(at: folder.url).folderRoles[.areas] == "Areas8")
+        }
+    }
+
+    @Test func moveStillWorksWhenTheRolesCannotBeLocked() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Plain")
+            let metadata = folder.path(".note62")
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: metadata)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: metadata) }
+            try vault.move(from: "Plain", to: "Renamed")
+            #expect(folder.exists("Renamed"))
+        }
+    }
+
     // MARK: PARA template
 
     @Test func templateCreatesFoldersWithRolesInBothLanguages() throws {
