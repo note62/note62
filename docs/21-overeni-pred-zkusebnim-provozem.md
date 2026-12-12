@@ -6,12 +6,12 @@ Testy čekají přes `eventually` / `waitUntil`, nikde není pevné `sleep`, a v
 
 ## Nalezené problémy
 
-Dva testy jsou označené jako známý problém (`withKnownIssue`) s odkazem na issue (body 1 a 2 níže).
+Chyby #223 a #224 jsou opravené a jejich testy procházejí bez `withKnownIssue`. Zbývají #225 a #226 (výkon).
 
 | Issue | Problém | Závažnost | Test |
 | --- | --- | --- | --- |
-| #223 | Uložení z editoru je nepodmíněné (`Vault.writeNote`). Cizí změna, kterou sledování souborů ještě nehlásilo (okno FSEvents ~0,1 s), se tiše přepíše. | nižší až střední | `ExternalChangeScenarioTests.aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange` |
-| #224 | Akce z notifikace (splnění úkolu) čte poznámku přes `readNote` (zahodí BOM) a zapisuje nepodmíněně `replaceNote`. Poznámka s BOM přijde o BOM. | nízká | `ByteFidelityTests.aTaskCompletedFromANotificationChangesOnlyItsLine` |
+| #223 | **Opraveno.** Uložení z editoru bylo nepodmíněné (`Vault.writeNote`) a cizí změnu, kterou sledování souborů ještě nehlásilo (okno FSEvents ~0,1 s), tiše přepsalo. Teď se soubor ověří v okamžiku nahrazení (`Vault.writeNote(_:to:ifUnchangedFrom:)`, 01, 03) a při neshodě vznikne konflikt. | nižší až střední | `ExternalChangeScenarioTests.aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange`, `ConditionalSaveTests` |
+| #224 | **Opraveno.** Akce z notifikace četla poznámku přes `readNote` (zahodí BOM) a zapisovala ji celou nepodmíněně. Teď čte bajty včetně BOM (`Vault.readNoteKeepingBOM`), změní jen řádek úkolu a zapíše podmíněně (`replaceNote(_:at:ifUnchangedFrom:)`); změněnou poznámku načte a zkusí znovu (nejvýš 4×), jinak ohlásí chybu a nic nepřepíše. | nízká | `ByteFidelityTests.aTaskCompletedFromANotificationChangesOnlyItsLine`, `TaskNotificationServiceTests` |
 | #225 | Hledání jednoho písmene (`s`) na vaultu s 5 000 poznámkami trvá ~2,2 s, na 20 000 jen 42 ms. Plán dotazu je v obou případech stejný (viz níže). Zpomalení způsobuje `snippet()` nad poznámkou 1 MB, která se dostane mezi 50 nejlepších výsledků (v 5 000 poznámkách ano, ve 20 000 už ne). Bez ní trvá dotaz 12 ms. | střední (pomalé psaní do hledání) | `scripts/bench-vault.sh` |
 | #226 | Strom se zobrazí až po skenu složky: celkem 896 ms (5 000) a 3 507 ms (20 000), z toho samotný sken (VaultKit, bez okna) 828 ms a 3 478 ms. Hodnoty jsou při teplé cache souborového systému (opakovaná měření po sobě); po startu systému bude první sken pomalejší. Spolu s tím roste paměť okna po indexaci (viz níže). | střední | `scripts/bench-vault.sh` |
 
@@ -42,7 +42,13 @@ Pozorování bez čísla issue:
 | Zavření okna s nevyřešeným konfliktem uloží obě verze (`… (local copy).md`) | `closingTheSessionWithAnUnsettledConflictKeepsBothVersions` | nový | prochází |
 | „Ponechat moje“ zapíše jen text z editoru | `keepingMineAfterAConflictWritesTheEditorTextAndNothingElse` | nový | prochází |
 | „Načíst jejich“ nechá soubor, jak ho napsali | `loadingTheirsAfterAConflictLeavesTheFileAsTheyWroteIt` | nový | prochází |
-| Uložení dřív, než sledování cizí změnu ohlásí | `aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange` | nový | **známý problém 1** |
+| Uložení dřív, než sledování cizí změnu ohlásí | `aSaveBeforeTheWatcherReportsDoesNotOverwriteTheOtherProgramsChange` | nový | prochází (opraveno, #223) |
+| Totéž při zavření poznámky a ukončení (synchronní cesta): rozepsaný text skončí v `… (local copy).md`, soubor zůstane | `ConditionalSaveTests.closingNeverOverwritesAChangeTheWatcherHasNotReportedAndKeepsTheTypedText`, `stoppingTheSessionKeepsTheTypedTextWhenTheFileChangedUnnoticed` | nový | prochází |
+| Soubor mezitím smazán: uložení ho vytvoří znovu pod původním názvem, bez konfliktu (dnešní chování zůstává) | `ConditionalSaveTests.aNoteThatWasRemovedIsWrittenAgainWithoutAConflict` | nový | prochází |
+| Soubor nahrazen složkou nebo odkazem: nepřepíše se, text zůstane v editoru | `aFolderInPlaceOfTheNoteIsNotReplacedAndTheTextStaysInTheEditor`, `aLinkInPlaceOfTheNoteIsNotFollowed` | nový | prochází |
+| Vlastní zápisy za sebou a pomalý zápis nevyvolají falešný konflikt | `savesInARowDoNotConflictWithEachOther`, `aSaveAfterALongWriteIsNoConflictWithTheWriteBefore` | nový | prochází |
+| Zápis jiné části aplikace před hlášením sledování se sloučí; starou vlastní verzi, která se vrátila, bere jako cizí změnu | `aWriteOfAnotherPartOfTheAppIsMergedWhenTheSaveFindsIt`, `anOldVersionThatComesBackIsAConflictNotAnEcho` | nový | prochází |
+| Zamčená poznámka změněná jiným zařízením se nepřepíše | `LockedNotesTests.aLockedNoteThatChangedOnDiskUnnoticedIsNotOverwrittenBySavingIt` | nový | prochází |
 | `git checkout` mění víc souborů, poznámka čistá | `ExternalMultiFileScenarioTests.aCheckoutWhileANoteIsOpenAndCleanLoadsEverythingAndWritesNothing` (skutečný `git`) | nový | prochází |
 | `git checkout`, rozepsaná poznámka | `aCheckoutWhileTheOpenNoteHasTypedTextIsAConflictAndOverwritesNothing` | nový | prochází |
 | `git checkout` odstraní otevřenou poznámku | `aCheckoutThatRemovesTheOpenNoteKeepsTheTypedTextAndLeavesTheRestAlone` | nový | prochází |
@@ -66,7 +72,7 @@ Sedm variant poznámky: LF, CRLF, BOM + LF, BOM + CRLF, bez koncového newline, 
 | Přejmenování poznámky | jen odkazy na ni | `renamingANoteRewritesOnlyTheLinksToIt` | prochází |
 | Přesun poznámky | jen odkazy na ni | `movingANoteRewritesOnlyTheLinksToIt` | prochází |
 | Převod zmínky na odkaz | jen zmínka | `linkingAMentionChangesOnlyTheMention` | prochází |
-| Splnění úkolu z notifikace | jen jeho řádek | `aTaskCompletedFromANotificationChangesOnlyItsLine` | **známý problém 2** (BOM) |
+| Splnění úkolu z notifikace | jen jeho řádek | `aTaskCompletedFromANotificationChangesOnlyItsLine` | prochází (opraveno, #224) |
 | Splnění úkolu v zavřené poznámce | celá poznámka se normalizuje | `aTaskCompletedInAClosedNote…StoresTheNoteNormalized` | pinuje chování |
 | Splnění úkolu v otevřené poznámce | normalizuje se | `aTaskCompletedInTheOpenNoteIsSavedNormalized` | pinuje chování |
 | Vlastnost nastavená z pohledu | normalizuje se | `aPropertySetInAView…StoresTheNoteNormalized` | pinuje chování |
