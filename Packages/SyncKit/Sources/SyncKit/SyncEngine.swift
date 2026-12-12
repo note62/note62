@@ -32,9 +32,10 @@ public actor SyncEngine {
     /// Files left out of this run because they exceed ``SyncOptions/maximumFileSize`` on either side. They are not
     /// "absent": neither the decisions nor the deletion safeguard see them, so nothing is deleted because of them.
     var skippedPaths: Set<String> = []
-    /// A remote change was left out of this run (filter, ignore rules, size limit, name collision). The change token
-    /// must not move past it: the path may be included again later, and an incremental listing would never
-    /// report that change a second time.
+    /// A remote change was left out of this run for a reason the token's scope does not cover (the ignore rules of the
+    /// vault, a name collision). The change token must not move past it: the path may be included again later, and
+    /// an incremental listing would never report that change a second time. The filter and the size limit are not
+    /// in this: the token is bound to them (``SyncState/remoteTokenScope``) and dropped when they change.
     var remoteScopeNarrowed = false
     var localHashes: [String: String] = [:]
     var remoteView = RemoteView()
@@ -131,6 +132,7 @@ public actor SyncEngine {
 
         if report.failed.isEmpty && report.deferred.isEmpty && !remoteScopeNarrowed {
             state.remoteToken = listing.token
+            state.remoteTokenScope = listing.token == nil ? nil : tokenScope
         }
         expireResolvedConflicts()
         var keep = Set(state.entries.values.map(\.hash))
@@ -157,21 +159,24 @@ public actor SyncEngine {
         }
     }
 
+    /// What a change token depends on besides the server: which paths and which sizes the run looks at.
+    private var tokenScope: String {
+        "1|\(options.maximumFileSize)|" + options.filter.extraPatterns.joined(separator: "\n")
+    }
+
     private func listRemote() async throws -> RemoteListing {
         let useToken = adapter.capabilities.contains(.changeToken)
+        // A token taken under another filter or size limit would skip changes that were left out then.
+        if state.remoteToken != nil && state.remoteTokenScope != tokenScope { state.remoteToken = nil }
         let listing = try await adapter.list(since: useToken ? state.remoteToken : nil)
         var view = RemoteView()
         view.isComplete = listing.isComplete
         for entry in listing.entries {
             let path = VaultPath.normalized(entry.path)
-            guard options.filter.isSyncable(path) else {
-                remoteScopeNarrowed = true
-                continue
-            }
+            guard options.filter.isSyncable(path) else { continue }
             if entry.size > options.maximumFileSize {
                 report.skipped.append(path)
                 skippedPaths.insert(path)
-                remoteScopeNarrowed = true
                 continue
             }
             var normalized = entry
@@ -181,7 +186,6 @@ public actor SyncEngine {
         }
         for path in listing.deleted {
             let normalized = VaultPath.normalized(path)
-            if !options.filter.isSyncable(normalized) { remoteScopeNarrowed = true }
             view.deleted.insert(normalized)
         }
         if !listing.isComplete { expandDeletions(in: &view, completeFolders: listing.completeFolders) }
@@ -190,17 +194,22 @@ public actor SyncEngine {
     }
 
     /// An incremental listing names a deleted folder by its path and a folder it listed in full by its path: what
-    /// the base knows below them and the listing does not show is deleted too.
+    /// the base knows below them and the listing does not show is deleted too. Two changes of the kind of a path
+    /// follow from it: a known file that is now a folder (listed in full, the file itself is not in it) is gone, and
+    /// whatever the base knows below a path that is now a file is gone.
     private func expandDeletions(in view: inout RemoteView, completeFolders: [String]) {
-        let folders = completeFolders.map { VaultPath.normalized($0) + "/" }
+        let folderPaths = Set(completeFolders.map { VaultPath.normalized($0) })
+        let folders = folderPaths.map { $0 + "/" }
         for path in state.entries.keys where view.entries[path] == nil && !view.deleted.contains(path) {
             var ancestor = VaultPathHelper.parent(of: path)
             var gone = false
             while !ancestor.isEmpty && !gone {
-                gone = view.deleted.contains(ancestor)
+                gone = view.deleted.contains(ancestor) || view.entries[ancestor] != nil
                 ancestor = VaultPathHelper.parent(of: ancestor)
             }
-            if gone || folders.contains(where: { path.hasPrefix($0) }) { view.deleted.insert(path) }
+            if gone || folderPaths.contains(path) || folders.contains(where: { path.hasPrefix($0) }) {
+                view.deleted.insert(path)
+            }
         }
     }
 

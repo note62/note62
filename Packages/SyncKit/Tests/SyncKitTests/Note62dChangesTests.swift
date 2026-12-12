@@ -95,6 +95,21 @@ import Testing
         #expect(report.downloaded == ["Dir/c.md"])
     }
 
+    @Test func anAnswerAboutAnotherSpellingOfThePathIsNotTrusted() async throws {
+        let server = FakeWebDAVServer(quirks: .init(changesFeed: true, foldsCase: true))
+        let (mac, other) = try await devices(server)
+        _ = try await other.write("Notes/A.md", data: Data("a".utf8), condition: .createOnly)
+        try await mac.sync()
+        let listingsBefore = server.depthOneRequests()
+        // The log names the path in a spelling the server answers for with the file of another one.
+        server.putSilently("Notes/B.md", Data("b".utf8))
+        server.logChange("notes/a.md")
+        let report = try await mac.sync()
+        // Not taken for the state of "notes/a.md": everything was listed, so the file nobody told the log about came.
+        #expect(server.depthOneRequests() > listingsBefore)
+        #expect(report.downloaded == ["Notes/B.md"])
+    }
+
     @Test func aServerThatForgotItsLogListsEverything() async throws {
         let server = FakeWebDAVServer(quirks: .init(changesFeed: true))
         let (mac, other) = try await devices(server)

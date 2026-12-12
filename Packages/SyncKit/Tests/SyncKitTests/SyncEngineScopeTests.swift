@@ -46,6 +46,30 @@ import VaultKit
         }
     }
 
+    @Test func aFileOverTheLimitDoesNotKeepTheTokenFromBeingStored() async throws {
+        let capabilities: SyncCapabilities = [.conditionalWrite, .changeToken]
+        let local = InMemoryLocalStore(clock: clock)
+        let storage = InMemoryStateStorage()
+        func engine(limit: Int64) -> SyncEngine {
+            var options = SyncOptions(deviceName: "Mac")
+            options.maximumFileSize = limit
+            return SyncEngine(
+                local: local, adapter: InMemorySyncAdapter(server: server, capabilities: capabilities),
+                storage: storage, options: options, clock: { [clock] in clock.now })
+        }
+        _ = await server.put("big.md", "much too long for the limit\n")
+        _ = await server.put("small.md", "a\n")
+        try await engine(limit: 10).sync()
+        // The oversized file is left out for good, and that no longer makes every run a full listing.
+        let state = try #require(await storage.state)
+        #expect(state.remoteToken != nil)
+        #expect(state.remoteTokenScope != nil)
+        // A larger limit changes the scope: the token is not used and the file is found by the full listing.
+        clock.advance(by: 10)
+        try await engine(limit: 1000).sync()
+        #expect(await local.text("big.md") == "much too long for the limit\n")
+    }
+
     // MARK: A case-only rename of a folder
 
     @Test func caseOnlyRenameOfAFolderRenamesTheFolderOnDiskToo() async throws {

@@ -16,6 +16,8 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         var shallowFolderETags = false
         /// Behaves like `note62d` with the `changes` feature: the headers of `OPTIONS` and the list of changes.
         var changesFeed = false
+        /// Answers for a path in another case with the file of the spelling it has (a case-insensitive file system).
+        var foldsCase = false
         var allowsInfinity = false
         /// Required `Authorization` header value; other requests get 401.
         var requiredAuthorization: String?
@@ -146,7 +148,12 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
             return WebDAVResponse(status: 401)
         }
         guard let path = relative(request.url) else { return WebDAVResponse(status: 404) }
-        let key = path.hasSuffix("/") ? String(path.dropLast()) : path
+        var key = path.hasSuffix("/") ? String(path.dropLast()) : path
+        if quirks.foldsCase, files[key] == nil, !folders.contains(key),
+            let own = (Array(files.keys) + Array(folders)).first(where: { $0.lowercased() == key.lowercased() })
+        {
+            key = own
+        }
         switch request.method {
         case "OPTIONS":
             var headers = ["dav": "1, 2"]

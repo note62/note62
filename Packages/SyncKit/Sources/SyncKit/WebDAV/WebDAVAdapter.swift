@@ -256,20 +256,25 @@ public actor WebDAVAdapter: SyncAdapter {
                 issues.append("name not in NFC on the server: \(raw)")
                 continue
             }
-            if let resource = try await session.propfind(path, depth: "0", collection: false)?.first {
+            switch try await describe(path, collection: false) {
+            case .mismatch:
+                return nil
+            case .found(let resource):
                 if resource.isCollection {
                     folders.append(path)
                 } else {
                     entries[path] = info(for: resource, path: path)
                 }
                 continue
+            case .absent:
+                break
             }
             // Gone as a file. Apache answers a folder asked for without "/" with a redirect, which is "not found"
             // above: ask for it as a folder before it is taken for deleted.
-            if try await session.propfind(path, depth: "0", collection: true)?.first?.isCollection == true {
-                folders.append(path)
-            } else {
-                deleted.append(path)
+            switch try await describe(path, collection: true) {
+            case .mismatch: return nil
+            case .found(let resource) where resource.isCollection: folders.append(path)
+            case .found, .absent: deleted.append(path)
             }
         }
         var complete: [String] = []
@@ -285,6 +290,26 @@ public actor WebDAVAdapter: SyncAdapter {
         return RemoteListing(
             entries: entries.values.sorted { $0.path < $1.path }, deleted: deleted, token: answer.cursor,
             isComplete: false, completeFolders: complete)
+    }
+
+    private enum Description {
+        case absent
+        case found(DAVResource)
+        /// The answer is about another address than the one asked for (a server that ignores case, a redirect it
+        /// does not say): what it says cannot be taken for the state of this path.
+        case mismatch
+    }
+
+    /// `PROPFIND Depth: 0` of one path, checked to be an answer about that very path.
+    private func describe(_ path: String, collection: Bool) async throws -> Description {
+        guard let resources = try await session.propfind(path, depth: "0", collection: collection),
+            !resources.isEmpty
+        else { return .absent }
+        let own = resources.first {
+            guard let names = session.relativePath(ofHref: $0.href) else { return false }
+            return names.normalized.unicodeScalars.elementsEqual(path.unicodeScalars)
+        }
+        return own.map { .found($0) } ?? .mismatch
     }
 
     private static func normalizedChangePath(_ raw: String) -> String? {
