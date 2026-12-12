@@ -188,10 +188,14 @@ private struct TabItemView: View {
         .padding(.bottom, 1)
         .frame(width: Self.width, height: WindowChrome.barHeight - 5)
         .background {
-            // The active tab is the surface of the note: the same color, round top corners, and it covers the line
-            // under the bar, so it runs into the bar of the note below it.
+            // The active tab is the surface of the note: the same color, round top corners and a line around its top
+            // and sides. It reaches 1 pt lower than the bar and covers the line under it, so it runs into the bar of
+            // the note below it with no line between them.
             if isActive {
-                UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(chrome.background)
+                UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
+                    .fill(chrome.background)
+                    .overlay { TabOutline(radius: 8).stroke(chrome.hairline, lineWidth: 1) }
+                    .padding(.bottom, -1)
             } else if hovering {
                 UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(chrome.hover)
             }
@@ -209,5 +213,27 @@ private struct TabItemView: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, activate)
+    }
+}
+
+/// The line around the active tab: up one side, over the round top corners and down the other side, open at the
+/// bottom where the tab runs into the note.
+private struct TabOutline: Shape {
+    let radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let inset = rect.insetBy(dx: 0.5, dy: 0.5)
+        var path = Path()
+        path.move(to: CGPoint(x: inset.minX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: inset.minX, y: inset.minY + radius))
+        path.addArc(
+            center: CGPoint(x: inset.minX + radius, y: inset.minY + radius), radius: radius,
+            startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+        path.addLine(to: CGPoint(x: inset.maxX - radius, y: inset.minY))
+        path.addArc(
+            center: CGPoint(x: inset.maxX - radius, y: inset.minY + radius), radius: radius,
+            startAngle: .degrees(270), endAngle: .degrees(0), clockwise: false)
+        path.addLine(to: CGPoint(x: inset.maxX, y: rect.maxY))
+        return path
     }
 }
