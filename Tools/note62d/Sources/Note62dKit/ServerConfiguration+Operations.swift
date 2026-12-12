@@ -35,6 +35,7 @@ extension ServerConfiguration {
         to result: inout ServerConfiguration
     ) throws {
         result.tokenStore = try env("TOKEN_STORE") ?? string("token_store", in: server, "[server]")
+        try result.validateTokenStoreOutsideVaults()
 
         let monitoring = try section("monitoring", in: file)
         try reject(unknown: monitoring, allowed: ["metrics", "token", "healthz_public"], in: "[monitoring]")
@@ -115,6 +116,25 @@ extension ServerConfiguration {
         }
         guard result.maxRequestBytes >= 1024 else {
             throw ConfigurationError("max_request_bytes must be at least 1024.")
+        }
+    }
+}
+
+extension ServerConfiguration {
+    /// The token store and `first-token.txt` (both in the folder of the store) must not lie inside a served vault:
+    /// a client with write access to that vault could overwrite the tokens of the whole instance. Compared by the
+    /// real place (symbolic links resolved; the part that does not exist yet is appended as it is).
+    func validateTokenStoreOutsideVaults() throws {
+        guard let tokenStore, !tokenStore.isEmpty else { return }
+        let folder = NoteServer.canonicalComponents(
+            URL(fileURLWithPath: tokenStore).deletingLastPathComponent())
+        for vault in vaults {
+            let root = NoteServer.canonicalComponents(URL(fileURLWithPath: vault.path))
+            guard folder.starts(with: root) else { continue }
+            throw ConfigurationError(
+                "token_store (\(tokenStore)) lies inside the vault '\(vault.name)', where a client with write access "
+                    + "could overwrite the tokens of the whole instance (the same holds for first-token.txt next to "
+                    + "it). Set token_store to a file in a folder outside of every vault.")
         }
     }
 }

@@ -484,6 +484,36 @@ struct OperationsConfigurationTests {
         #expect(configuration.tokenStore == "/t.json")
     }
 
+    @Test func theTokenStoreMustLieOutsideEveryVault() throws {
+        let base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+            .appendingPathComponent("note62d-cfg-\(UUID().uuidString)", isDirectory: true)
+        let vault = base.appendingPathComponent("vault", isDirectory: true)
+        let outside = base.appendingPathComponent("state", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: vault.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let link = base.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: vault)
+        defer { try? FileManager.default.removeItem(at: base) }
+        func text(_ store: String) -> String {
+            "[vault]\npath = \"\(vault.path)\"\n[server]\ntoken_store = \"\(store)\"\n"
+        }
+        let inside = vault.appendingPathComponent("tokens.json").path
+        let nested = vault.appendingPathComponent("sub/new/tokens.json").path
+        let throughLink = link.appendingPathComponent("tokens.json").path
+        let ok = outside.appendingPathComponent("tokens.json").path
+        for bad in [inside, nested, throughLink] {
+            #expect(throws: ConfigurationError.self) { try ServerConfiguration.parse(fileText: text(bad)) }
+        }
+        #expect(throws: ConfigurationError.self) {
+            try ServerConfiguration.parse(
+                fileText: "[vault]\npath = \"\(vault.path)\"\n", environment: ["NOTE62D_TOKEN_STORE": inside])
+        }
+        let configuration = try ServerConfiguration.parse(fileText: text(ok))
+        #expect(configuration.tokenStore == ok)
+        #expect(!FileManager.default.fileExists(atPath: inside))
+    }
+
     @Test func mistakesStopTheStart() {
         #expect(throws: ConfigurationError.self) { try parse("[monitoring]\nmetrics = true\n") }
         #expect(throws: ConfigurationError.self) { try parse("[monitoring]\nhealthz_public = false\n") }
