@@ -232,7 +232,7 @@ public actor ACPClient {
     /// Ends the connection (the agent sees the end of its input) and rejects what waits for approval.
     public func shutdown() async {
         await connection.close()
-        connectionEnded(.disconnected("The connection was closed."))
+        await connectionEnded(.disconnected("The connection was closed."))
     }
 
     /// The hook for changes the agent made with its own tools, outside ACP (docs/08, "Riziko"). The application
@@ -466,21 +466,21 @@ public actor ACPClient {
 
     // MARK: - Ending
 
-    private func connectionEnded(_ reason: ACPError) {
+    private func connectionEnded(_ reason: ACPError) async {
         guard !closed else { return }
         closed = true
         let waiting = sessions
+        var rejected: [UUID] = []
         for (id, state) in waiting {
             for wait in state.permissions.values {
                 wait.resolver.resolve(.cancelled)
                 wait.task.cancel()
             }
-            let pending = state.proposals
-            Task { [proposals] in
-                for proposal in pending { try? await proposals.reject(id: proposal) }
-            }
+            rejected.append(contentsOf: state.proposals)
             sessions[id]?.proposals = []
         }
+        // The proposals are rejected before the end is announced, so whoever sees `.disconnected` sees them settled.
+        for proposal in rejected { try? await proposals.reject(id: proposal) }
         eventSink.yield(.disconnected(reason))
         eventSink.finish()
     }
