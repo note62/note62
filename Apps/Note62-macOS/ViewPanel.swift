@@ -143,11 +143,19 @@ struct ViewPanel: View {
     @Environment(\.chrome) private var chrome
     let session: VaultSession
     let model: ViewPanelModel
+    /// The editor of the definition, while it is shown above the view.
+    @State private var query: ViewQueryEditorModel?
 
     var body: some View {
         VStack(spacing: 0) {
             header
             Hairline()
+            if let query {
+                ScrollView { ViewQueryEditor(query: query) }
+                    .frame(maxHeight: 380)
+                    .fixedSize(horizontal: false, vertical: true)
+                Hairline()
+            }
             if let failure = model.actionFailure {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(chrome.dangerText)
@@ -176,6 +184,13 @@ struct ViewPanel: View {
             Text(ViewText.title(of: model)).chromeFont(14, .semibold).lineLimit(1)
             if model.isLoading { ProgressView().controlSize(.small) }
             Spacer(minLength: 0)
+            Button {
+                query = query == nil ? ViewQueryEditorModel(panel: model) : nil
+            } label: {
+                Label("Edit View", systemImage: "slider.horizontal.3")
+            }
+            .buttonStyle(AppButtonStyle(query == nil ? .secondary : .selected, palette: chrome))
+            .help("Filters, sort and grouping of the view, and its text")
         }
         .padding(.horizontal, 16)
         .padding(.top, ContentMetrics.topInset)

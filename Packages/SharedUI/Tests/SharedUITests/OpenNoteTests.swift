@@ -156,6 +156,8 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         try folder.write("A.md", "one\n")
         let (note, buffer) = try openNote(folder, "A.md")
         buffer.type("mine", in: note)
+        // The file is what the watcher reports; a save is checked against the file itself.
+        try folder.write("A.md", "theirs\n")
         note.diskDidChange("theirs\n")
         note.resolveConflict(.keepLocal)
         #expect(note.conflict == nil)

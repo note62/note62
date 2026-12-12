@@ -90,6 +90,60 @@ private func settle(_ model: TaskViewModel, until condition: () -> Bool) async -
         #expect(names(model) == ["two"] && !model.hasPendingRemovals)
     }
 
+    @Test func aTaskReopenedElsewhereStaysAfterTheTimeIsUp() async throws {
+        let day = try today()
+        let fixture = try await setUp("- [ ] one @\(day)\n- [ ] two @\(day)\n")
+        let (session, model, manual) = (fixture.session, fixture.model, fixture.manual)
+        defer { session.stop(); withExtendedLifetime(fixture) {} }
+        model.toggle(try #require(model.sections.first?.rows.first))
+        // Another editor (or the sync) reopens it during the lingering.
+        try fixture.folder.write("A.md", "- [ ] one @\(day)\n- [ ] two @\(day)\n")
+        manual.fire(0)
+        #expect(await settle(model) { names(model) == ["one", "two"] && states(model) == [.open, .open] })
+        try? await Task.sleep(for: .milliseconds(300))
+        await model.reload()
+        #expect(names(model) == ["one", "two"] && states(model) == [.open, .open])
+    }
+
+    @Test func aCompletedTaskOfAProjectStaysInItsOwnSectionInTheViewByArea() async throws {
+        let folder = try TempFolder()
+        defer { withExtendedLifetime(folder) {} }
+        try folder.write("Areas/Work/a.md", "- [ ] work\n")
+        try folder.write("Projects/Site/c.md", "- [ ] site\n- [ ] more\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        try session.vault.applyParaTemplate(names: .english)
+        let model = TaskViewModel(session: session, kind: .byArea)
+        model.grouping = .area
+        let manual = ManualScheduler()
+        model.scheduler = manual.scheduler
+        #expect(await settle(model) { model.count == 3 })
+        func site() -> TaskViewSection? { model.sections.first { $0.bucket?.key == .project("Site") } }
+        model.toggle(try #require(site()?.rows.first { $0.task.text == "site" }))
+        // The index follows the file: the held row is not in what it reports any more.
+        let note = "Projects/Site/c.md"
+        #expect(await settle(model) { (try? session.vault.readNote(at: note).contains("[x] site")) == true })
+        try? await Task.sleep(for: .milliseconds(300))
+        await model.reload()
+        #expect(site()?.rows.map(\.task.text) == ["site", "more"])
+        #expect(site()?.rows.first?.task.state == .done)
+        #expect(!model.sections.contains { $0.bucket?.parent == nil && $0.rows.contains { $0.task.text == "site" } })
+    }
+
+    @Test func flushingKeepsATaskReopenedElsewhere() async throws {
+        let day = try today()
+        let fixture = try await setUp("- [ ] one @\(day)\n- [ ] two @\(day)\n")
+        let (session, model) = (fixture.session, fixture.model)
+        defer { session.stop(); withExtendedLifetime(fixture) {} }
+        model.toggle(try #require(model.sections.first?.rows.first))
+        try fixture.folder.write("A.md", "- [ ] one @\(day)\n- [ ] two @\(day)\n")
+        model.flushPendingRemovals()
+        #expect(await settle(model) { names(model) == ["one", "two"] })
+        try? await Task.sleep(for: .milliseconds(300))
+        await model.reload()
+        #expect(names(model) == ["one", "two"] && states(model) == [.open, .open])
+    }
+
     @Test func aSecondClickBringsTheTaskBack() async throws {
         let day = try today()
         let fixture = try await setUp("- [ ] one @\(day)\n- [ ] two @\(day)\n")

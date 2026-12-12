@@ -10,12 +10,14 @@ struct PropertiesPanel: View {
     @State private var state = PropertiesState.none
     @State private var loadedPath: String?
     @State private var adding: AddKind?
+    /// The last change was refused (it would have damaged the text), so it was not applied.
+    @State private var refused = false
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         VStack(spacing: 0) {
             PanelHeader(title: "Properties") {
-                if session.openNote != nil, !session.showsNonNote, !isInvalid { addMenu }
+                if session.openNote != nil, !session.showsNonNote, !isInvalid, !state.isReadOnly { addMenu }
             }
             if let note = session.openNote, !session.showsNonNote {
                 content(note)
@@ -36,7 +38,10 @@ struct PropertiesPanel: View {
             state = FrontmatterEditing.state(of: note.text)
             loadedPath = note.path
         }
-        .onChange(of: session.openNote?.path) { adding = nil }
+        .onChange(of: session.openNote?.path) {
+            adding = nil
+            refused = false
+        }
     }
 
     private var isInvalid: Bool {
@@ -53,6 +58,15 @@ struct PropertiesPanel: View {
         default:
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if state.isReadOnly {
+                        notice(
+                            "The frontmatter is written as a flow mapping ({…}), so it is shown here but not edited. Edit it in the editor."
+                        )
+                    } else if refused {
+                        notice(
+                            "The change was not saved: it would have damaged other properties. Edit the frontmatter in the editor."
+                        )
+                    }
                     if state.properties.isEmpty && adding == nil {
                         Text("This note has no properties. Add one with +.")
                             .chromeFont(12).foregroundStyle(chrome.muted)
@@ -60,6 +74,7 @@ struct PropertiesPanel: View {
                     }
                     ForEach(state.properties) { property in
                         PropertyRow(property: property, session: session) { change in apply(change, to: note) }
+                            .disabled(state.isReadOnly)
                     }
                     if let kind = adding {
                         NewPropertyRow(
@@ -76,7 +91,16 @@ struct PropertiesPanel: View {
         }
     }
 
+    private func notice(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .chromeFont(12).foregroundStyle(chrome.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+    }
+
     private func apply(_ change: (String) -> String?, to note: OpenNote) {
+        // A refused change (nil) is told to the user; an unchanged text is not a refusal.
+        refused = change(note.editor.text) == nil
         note.editProperties(change)
         // The panel shows the change at once, not after the pause of the reading.
         state = FrontmatterEditing.state(of: note.editor.text)
@@ -172,6 +196,7 @@ private struct PropertyRow: View {
     let apply: (@escaping Change) -> Void
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
 
     private func set(_ value: PropertyValue) {
         let key = property.key
@@ -199,7 +224,7 @@ private struct PropertyRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .opacity(hovering ? 1 : 0)
+            .opacity(hovering && isEnabled ? 1 : 0)
             .help("Remove Property")
             .accessibilityLabel(Text("Remove Property"))
         }

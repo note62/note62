@@ -100,8 +100,11 @@ public struct NoteAccess: Sendable {
         }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
-        let head = (try? handle.read(upToCount: 8)) ?? Data()
-        return head != Data("N62LOCK ".utf8)
+        // The header can follow a UTF-8 byte order mark.
+        let bom = Data([0xEF, 0xBB, 0xBF])
+        var head = (try? handle.read(upToCount: 8 + bom.count)) ?? Data()
+        if head.starts(with: bom) { head = head.dropFirst(bom.count) }
+        return !head.starts(with: Data("N62LOCK ".utf8))
     }
 
     /// True when `path` is `folder` or below it, compared like the exclusions (case and Unicode spelling aside).

@@ -53,6 +53,7 @@ struct DocumentBuilder {
     private var mathLines: [LineToken] = []
     private var commentTokens: [LineToken] = []
     private var blockIDTokens: [LineToken] = []
+    var definitionTokens: [Token] = []
 
     mutating func build() {
         for (position, token) in tokens.enumerated() {
@@ -70,6 +71,7 @@ struct DocumentBuilder {
         addComments(commentTokens)
         addCodeBlocks()
         addMathBlocks(mathLines)
+        addDefinitionLinks()
     }
 
     /// Records what a token of the block structure says about its line; the elements that span lines are built
@@ -94,6 +96,7 @@ struct DocumentBuilder {
             taskLines.append(
                 TaskLine(state: state, location: index.location(lineContent(line)), checkboxRange: token.range))
         case .frontmatterDelimiter: delimiters.append(line)
+        case .linkDefinition: definitionTokens.append(token)
         default: break
         }
     }
@@ -393,8 +396,21 @@ struct DocumentBuilder {
             let close = labelEnd(s, open, s.count, CodeSpans(s), LineMemo()), close + 1 < s.count, s[close + 1] == "(",
             let destination = linkDestination(s, close + 1, s.count)
         else { return nil }
+        return markdownLink(
+            kind: isImage ? .image : .markdown, location: token.range, line: decoded, destination: destination,
+            label: open + 1..<close)
+    }
+
+    /// A Markdown link or image (`[label](destination "title")`) or a reference definition
+    /// (`[label]: destination "title"`) from the scalars of its line, which starts where `location` does: the
+    /// destination is read the same way.
+    func markdownLink(
+        kind: Link.Kind, location: Range<Int>, line decoded: DecodedLine, destination: LinkDestination,
+        label labelRange: Range<Int>
+    ) -> Link {
+        let s = decoded.scalars
         func absolute(_ range: Range<Int>) -> Range<Int> {
-            (token.range.lowerBound + decoded.offsets[range.lowerBound])..<(token.range.lowerBound
+            (location.lowerBound + decoded.offsets[range.lowerBound])..<(location.lowerBound
                 + decoded.offsets[range.upperBound])
         }
         let raw = LinkParsing.unescape(s[destination.target])
@@ -408,10 +424,9 @@ struct DocumentBuilder {
                 parts.fragment.map { LinkParsing.fragment($0, allowPage: Link.kind(ofTarget: path) == .pdf) }
                 ?? LinkParsing.Fragment()
         }
-        let labelRange = open + 1..<close
         let label = labelRange.isEmpty ? nil : String(String.UnicodeScalarView(s[labelRange]))
         return Link(
-            kind: isImage ? .image : .markdown, location: index.location(token.range), target: path,
+            kind: kind, location: index.location(location), target: path,
             heading: fragment.heading, blockID: fragment.blockID, page: fragment.page, text: label,
             title: destination.title.map { LinkParsing.unescape(s[$0]) }, width: nil, height: nil,
             isExternal: external, targetRange: destination.target.isEmpty ? nil : absolute(destination.target),

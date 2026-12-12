@@ -173,8 +173,8 @@ func storedNormalized(_ data: Data) -> Data {
     /// "Done" on a notification of a task (`TaskNotificationService`): it writes the line and keeps the rest.
     @Test(.timeLimit(.minutes(1)), arguments: NoteFixture.all)
     func aTaskCompletedFromANotificationChangesOnlyItsLine(_ fixture: NoteFixture) async throws {
-        let text = String(bytes: fixture.bytes, encoding: .utf8) ?? ""
-        let harness = try await Harness(["Note.md": text])
+        // The bytes go to the disk as they are: a `String` made from them would lose the BOM.
+        let harness = try await Harness([:], bytes: ["Note.md": fixture.bytes])
         defer { harness.stop() }
         harness.service.attach(harness.session)
         let index = try #require(harness.session.index)
@@ -189,18 +189,7 @@ func storedNormalized(_ data: Data) -> Data {
         let expected = replacingOnce(
             fixture.bytes, NoteFixture.taskSource, with: "- [x] Call @2026-12-24 #home done:2026-12-11")
         let after = try harness.folder.read("Note.md")
-        // #224: the action reads the note with `Vault.readNote`,
-        // which drops the BOM, and writes that text back, so a note with a BOM loses it. Links, mentions and the
-        // other writers keep it.
-        withKnownIssue("#224: the BOM of the note is dropped", isIntermittent: false) {
-            #expect(after == expected)
-        } when: {
-            fixture.bom
-        }
-        if !fixture.bom { #expect(after == expected) }
-        // Whatever happens to the BOM, nothing else changes.
-        let withoutBOM = { (data: Data) in data.starts(with: [0xEF, 0xBB, 0xBF]) ? Data(data.dropFirst(3)) : data }
-        #expect(withoutBOM(after) == withoutBOM(expected))
+        #expect(after == expected)
     }
 
     // MARK: - Writes of a whole note: stored the way the app stores notes

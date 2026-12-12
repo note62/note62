@@ -47,4 +47,29 @@ import Testing
         #expect(!VaultLocalStore.removeFolderWithoutFiles(at: folder))
         #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("x.md").path))
     }
+
+    @Test func finderJunkDoesNotKeepAFolderFromBeingReplaced() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("a")
+        try FileManager.default.createDirectory(
+            at: folder.appendingPathComponent("b"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: folder.appendingPathComponent(".DS_Store"))
+        try Data("x".utf8).write(to: folder.appendingPathComponent("b/._note.md"))
+
+        #expect(VaultLocalStore.removeFolderWithoutFiles(at: folder))
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func aNoteNextToFinderJunkIsLeftAlone() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("a")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: folder.appendingPathComponent(".DS_Store"))
+        try Data("x".utf8).write(to: folder.appendingPathComponent("x.md"))
+
+        #expect(!VaultLocalStore.removeFolderWithoutFiles(at: folder))
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(".DS_Store").path))
+    }
 }

@@ -36,7 +36,7 @@ struct InlineScanner {
     /// The line may hold a bare link at all (`://`, `www.` or `@`); most lines do not and skip the search for one.
     let mayHoldBareLink: Bool
     /// Marks scalars where tags, dates and priorities must not be recognized.
-    private(set) var mask: [Bool]
+    private(set) var mask = ScanMask()
     private(set) var tokens: [RawToken] = []
     private var sawDue = false
     private var sawPriority = false
@@ -69,7 +69,6 @@ struct InlineScanner {
         hasColon = colon
         hasSchemeSeparator = separator
         mayHoldBareLink = at || separator || www
-        mask = [Bool](repeating: false, count: s.count)
     }
 
     mutating func run(_ lo: Int, _ hi: Int) {
@@ -95,7 +94,7 @@ struct InlineScanner {
     }
 
     mutating func protect(_ lo: Int, _ hi: Int) {
-        for i in lo..<min(hi, s.count) { mask[i] = true }
+        mask.protect(lo, min(hi, s.count), count: s.count)
     }
 
     // MARK: Spans, links and emphasis
@@ -345,7 +344,7 @@ struct InlineScanner {
         k >= hi || isSpace(s[k]) || s[k] == "," || s[k] == ";" || s[k] == "." || s[k] == ")"
     }
 
-    private func isFree(_ lo: Int, _ hi: Int) -> Bool { !mask[lo..<hi].contains(true) }
+    private func isFree(_ lo: Int, _ hi: Int) -> Bool { !mask.isSet(in: lo..<hi) }
 
     private mutating func scanWords(_ lo: Int, _ hi: Int) {
         var i = lo

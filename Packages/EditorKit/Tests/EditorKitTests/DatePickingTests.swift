@@ -93,6 +93,15 @@ private func split(_ marked: String) -> (NSString, Int) {
         }
     }
 
+    @Test func noPopoverWhereTheParserTakesNoDate() throws {
+        // `(@date)` is not a due date for the parser, so the editor must not offer it (docs/07).
+        let (text, caret) = split("- [ ] call (@zít‸)")
+        #expect(DatePicking.typingContext(in: text, caret: caret) == nil)
+        let (spaced, spacedCaret) = split("- [ ] call (a @zít‸)")
+        #expect(DatePicking.typingContext(in: spaced, caret: spacedCaret) != nil)
+        #expect(TaskItem.parse(line: "- [ ] call (@2026-12-12)")?.due == nil)
+    }
+
     @Test func noPopoverInsideAComment() {
         for marked in [
             "%% poznámka @zít‸ %%", "- [ ] a %% @zít‸ %%", "%% začátek\n@zít‸\nkonec %%",
@@ -113,6 +122,15 @@ private func split(_ marked: String) -> (NSString, Int) {
         #expect(found.existing?.date == date(2026, 12, 11))
         #expect(found.existing?.time == TaskTime(hour: 9, minute: 30))
         #expect(found.existing?.recurrence == .interval(count: 1, unit: .week))
+    }
+
+    @Test func noExistingDateInsideAMultilineComment() {
+        for marked in ["%% začátek\n@2026-12-1‸1\nkonec %%", "$$\n@2026-12-1‸1\n$$"] {
+            let (text, caret) = split(marked)
+            #expect(DatePicking.existingContext(in: text, at: caret) == nil, "\(marked)")
+        }
+        let (text, caret) = split("%% a %%\n@2026-12-1‸1")
+        #expect(DatePicking.existingContext(in: text, at: caret) != nil)
     }
 
     @Test func existingDateInAnIndentedTask() throws {
