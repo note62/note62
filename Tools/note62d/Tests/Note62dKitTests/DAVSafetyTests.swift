@@ -573,3 +573,26 @@ struct IgnoredPathsTests {
         }
     }
 }
+
+struct LinkedVaultTests {
+    @Test func aVaultGivenAsALinkIsServedAndItsRootIsChecked() async throws {
+        let env = try await Env {
+            let real = URL(fileURLWithPath: $0.vaults[0].path)
+            let link = real.deletingLastPathComponent().appendingPathComponent("link")
+            try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+            $0.vaults[0].path = link.path
+        }
+        try await env.run { client in
+            let listing = try await client.execute(
+                uri: "/dav/", method: propfind, headers: headers(readSecret, [(.depth, "1")])
+            ) { $0 }
+            #expect(listing.status.code == 207)
+            #expect(hrefs(listing).contains { $0.hasSuffix("/Ostatní.md") })
+            let written = try await send(client, .put, "/dav/new.md", body: "# New\n")
+            #expect(written.status == .created)
+            let again = try await send(client, .get, "/dav/new.md", secret: readSecret)
+            #expect(again.status == .ok)
+        }
+        #expect(exists(env, "new.md"))
+    }
+}

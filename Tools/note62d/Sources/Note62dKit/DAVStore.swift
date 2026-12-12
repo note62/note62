@@ -266,7 +266,12 @@ final class DAVStore: Sendable {
                 throw Failure.io("list")
             }
             var result: [Entry] = []
-            for name in names.sorted() where !name.hasPrefix(Self.temporaryPrefix) && !isHidden(parts + [name]) {
+            // What `lookup` refuses is not listed: the name of the extensions at the root, the temporary files and
+            // the hidden folders.
+            for name in names.sorted()
+            where !name.hasPrefix(Self.temporaryPrefix) && !(parts.isEmpty && name == Self.reservedName)
+                && !isHidden(parts + [name])
+            {
                 let child = url.appendingPathComponent(name)
                 if let entry = try attributes(child, path: (parts + [name]).joined(separator: "/")) {
                     result.append(entry)
@@ -471,7 +476,10 @@ final class DAVStore: Sendable {
                 return true
             }
             // The same file under another spelling of its name (a case-insensitive file system).
-            if let a = fileID(sourceURL), a == fileID(destinationURL) {
+            // Only a rename that changes the spelling of the name (same folder, same name once case and
+            // normalization are ignored) can be the very same item; two hard links to one inode are two items.
+            let respelled = from.dropLast() == to.dropLast() && Self.key(from.last!) == Self.key(to.last!)
+            if respelled, let a = fileID(sourceURL), a == fileID(destinationURL) {
                 try moveItem(sourceURL, destinationURL)
                 return false
             }
@@ -482,6 +490,14 @@ final class DAVStore: Sendable {
                 try replaceFolder(source: sourceURL, destination: destinationURL, path: to)
             } else {
                 try moveItem(sourceURL, destinationURL)
+                // `rename` between two links of one inode does nothing: the source would stay. A move leaves one.
+                if let a = fileID(sourceURL), a == fileID(destinationURL) {
+                    do {
+                        try FileManager.default.removeItem(at: sourceURL)
+                    } catch {
+                        throw Failure.io("move")
+                    }
+                }
             }
             return false
         }

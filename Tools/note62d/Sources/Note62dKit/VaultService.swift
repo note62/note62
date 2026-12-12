@@ -32,7 +32,6 @@ final class VaultService: Sendable {
         let prefix = server.vaults.count > 1 ? "[\(vaultConfiguration.name)] " : ""
         let log: @Sendable (String) -> Void = { log(prefix + $0) }
         self.log = log
-        let root = URL(fileURLWithPath: vaultConfiguration.path, isDirectory: true)
         self.vault = vault
         index = try VaultIndex.open(vault: vault, directory: indexDirectory)
         state = ServerState()
@@ -60,7 +59,8 @@ final class VaultService: Sendable {
             timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
             access: NoteAccess(configuration: notes))
         changes = ChangeLog()
-        store = DAVStore(root: root, excludedFolders: vaultConfiguration.excludedFolders, log: log)
+        // The root the vault resolved when it was opened (a link in the configuration is followed once, here).
+        store = DAVStore(root: vault.rootURL, excludedFolders: vaultConfiguration.excludedFolders, log: log)
         if server.davEnabled {
             // Temporary files a crash left behind; nothing is being written yet.
             store.removeOrphanedTemporaryFiles()
