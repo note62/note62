@@ -15,6 +15,8 @@ let package = Package(
         .package(path: "../../Packages/VaultKit"),
         .package(path: "../../Packages/IndexKit"),
         .package(path: "../../Packages/TasksKit"),
+        // Only the tests use it: the sync client of the app against this server (docs/13).
+        .package(path: "../../Packages/SyncKit"),
     ],
     targets: [
         // Everything but `main`, so the tests can drive the server without a socket.
@@ -28,7 +30,7 @@ let package = Package(
         .testTarget(
             name: "Note62dKitTests",
             dependencies: [
-                "Note62dKit", "MCPKit", "VaultKit", "IndexKit", "TasksKit",
+                "Note62dKit", "MCPKit", "VaultKit", "IndexKit", "TasksKit", "SyncKit",
                 .product(name: "HummingbirdTesting", package: "hummingbird"),
             ]),
     ],

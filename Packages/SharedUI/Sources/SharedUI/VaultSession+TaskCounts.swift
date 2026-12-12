@@ -68,6 +68,7 @@ extension VaultSession {
     func stopPeriodicWatches() {
         stopDayWatch()
         stopSavedViewsWatch()
+        stopFolderRolesWatch()
     }
 
     /// A task due today at a time is overdue from that minute on, so the counts and the views are evaluated again

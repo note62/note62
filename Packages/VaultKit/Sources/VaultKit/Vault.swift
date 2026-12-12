@@ -14,6 +14,9 @@ public struct VaultManifest: Codable, Sendable, Equatable {
     /// Folder roles by role name, each value a vault path (docs/01, "Role složek"); `nil` for a vault that has
     /// none, which keeps the file as it was. Use ``FolderRoles`` to read it; unknown keys are kept as written.
     public var folderRoles: [String: String]?
+    /// Roles the user chose not to use ("Don't use"), by role name: different from a role that has no folder
+    /// yet, which falls back to its default folder. `nil` when there are none.
+    public var unusedRoles: [String]?
 }
 
 /// A folder opened as a Note62 vault.
@@ -49,7 +52,7 @@ public struct Vault: Sendable {
         self.rootHandle = rootHandle
         self.rootURL = rootURL
         self.manifest = manifest
-        folderRoleStore = FolderRoleStore(FolderRoles(stored: manifest.folderRoles))
+        folderRoleStore = FolderRoleStore(FolderRoles(stored: manifest.folderRoles, unused: manifest.unusedRoles))
         self.ignoreRules = ignoreRules
     }
 
@@ -120,6 +123,12 @@ public struct Vault: Sendable {
     }
 
     private static func readManifestOnce(at url: URL) throws -> VaultManifest {
+        try readManifestAndBytesOnce(at: url).manifest
+    }
+
+    /// One read of the file, decoded and returned together with the bytes it was decoded from, so a caller that
+    /// needs both (the unknown keys) never mixes two versions of the file.
+    static func readManifestAndBytesOnce(at url: URL) throws -> (manifest: VaultManifest, data: Data) {
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -135,7 +144,20 @@ public struct Vault: Sendable {
         guard manifest.formatVersion <= VaultManifest.currentFormatVersion else {
             throw VaultError.unsupportedFormatVersion(manifest.formatVersion)
         }
-        return manifest
+        return (manifest, data)
+    }
+
+    /// Like ``readManifest(at:)`` with the bytes it was read from.
+    static func readManifestAndBytes(at url: URL) throws -> (manifest: VaultManifest, data: Data) {
+        var attempt = 0
+        while true {
+            do {
+                return try readManifestAndBytesOnce(at: url)
+            } catch VaultError.invalidManifest where attempt < 40 {
+                attempt += 1
+                Thread.sleep(forTimeInterval: 0.025)
+            }
+        }
     }
 
     static func encodeManifest(_ manifest: VaultManifest) throws -> Data {
@@ -146,6 +168,20 @@ public struct Vault: Sendable {
         } catch {
             throw VaultError.invalidManifest("\(error)")
         }
+    }
+
+    /// Like ``encodeManifest(_:)``, but the keys of the top level that `existing` (the file as it is) has and
+    /// ``VaultManifest`` does not know stay as they are, so a newer version's data is not lost by a write of this one.
+    static func encodeManifest(_ manifest: VaultManifest, keepingUnknownKeysOf existing: Data?) throws -> Data {
+        let plain = try encodeManifest(manifest)
+        guard let existing, var merged = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
+            let known = (try? JSONSerialization.jsonObject(with: plain)) as? [String: Any]
+        else { return plain }
+        for key in ["vaultID", "formatVersion", "name", "folderRoles", "unusedRoles"] { merged[key] = known[key] }
+        for (key, value) in known { merged[key] = value }
+        let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? JSONSerialization.data(withJSONObject: merged, options: options) else { return plain }
+        return data + Data("\n".utf8)
     }
 
     private static func readIgnorePatterns(in metadata: URL) -> [String] {

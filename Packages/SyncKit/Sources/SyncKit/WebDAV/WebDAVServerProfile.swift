@@ -74,9 +74,11 @@ extension WebDAVAdapter {
     /// per second, like Nextcloud, is measured right).
     public static func probe(
         baseURL: URL, credentials: any WebDAVCredentialProvider, transport: any WebDAVTransport = URLSessionTransport(),
+        extraHeaders: [String: String] = [:],
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
     ) async throws -> WebDAVServerProfile {
-        let session = WebDAVSession(baseURL: baseURL, credentials: credentials, transport: transport)
+        let session = WebDAVSession(
+            baseURL: baseURL, credentials: credentials, transport: transport, extraHeaders: extraHeaders)
         var profile = WebDAVServerProfile()
 
         let options = try await session.send("OPTIONS", "", collection: true)

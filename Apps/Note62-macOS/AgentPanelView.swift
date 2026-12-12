@@ -1,6 +1,7 @@
 import AgentKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The Agent tab of the right panel (docs/09): the conversation, the proposals with their diffs and the composer.
 /// The logic is in `AgentPanelModel`; this file only draws it.
@@ -42,6 +43,7 @@ private struct AgentHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             AgentPicker(model: model, openSettings: openSettings)
+            if model.offersModelChoice { AgentModelButton(model: model) }
             Spacer(minLength: 0)
             Button {
                 model.newConversation()
@@ -75,48 +77,88 @@ private struct AgentEmptyState: View {
                 .accessibilityHidden(true)
             switch model.availability {
             case .needsAPIKey:
-                Text("Add an API key").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text("Add an API key").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text(
                     """
                     The agent talks to \(model.provider.displayName) through its API. Your key is kept in the \
                     Keychain and is never written to a file.
                     """
                 )
-                .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("Open Settings…", action: openSettings).controlSize(.regular)
             case .needsIndex:
-                Text("Indexing the vault…").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text("Indexing the vault…").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text("The agent can search the notes as soon as the index is ready.")
-                    .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                    .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 ProgressView().controlSize(.small)
             case .acpSandboxed:
-                Text("Local agents do not run in this build").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text("Local agents do not run in this build").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text(
                     """
                     This build runs in the App Sandbox of the Mac App Store, which does not let an app start other \
                     programs. Use the direct API, or the version of Note62 distributed outside the App Store.
                     """
                 )
-                .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("Use the API") { model.selectBackend(.api) }.controlSize(.regular)
             case .onDeviceUnavailable(let reason):
-                Text("AI on this device is not available").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text("AI on this device is not available").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text(QuickActionText.reason(reason))
-                    .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                    .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("Use the API") { model.selectBackend(.api) }.controlSize(.regular)
             case .acpAgentMissing:
-                Text("This agent is not set up").chromeFont(15, .semibold).foregroundStyle(chrome.text)
+                Text("This agent is not set up").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text("Add an agent in the settings or choose another one.")
-                    .chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                    .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("Open Settings…", action: openSettings).controlSize(.regular)
             case .ready:
-                Text(readyTitle).chromeFont(15, .semibold).foregroundStyle(chrome.text)
-                Text(readyText).chromeFont(12.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                Text(readyTitle).chromeFont(14, .semibold).foregroundStyle(chrome.text)
+                Text(introText)
+                    .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                VStack(spacing: 6) {
+                    ForEach(suggestions, id: \.self) { suggestion in
+                        Button(suggestion) {
+                            model.draft = suggestion
+                            model.send()
+                        }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    }
+                }
+                .padding(.top, 4)
+                Text(writeNote)
+                    .chromeFont(10.5).foregroundStyle(chrome.faint).multilineTextAlignment(.center)
+                    .padding(.top, 4)
             }
             Spacer()
         }
         .padding(.horizontal, 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var introText: String {
+        switch model.emptyIntro {
+        case .askSearchDraft: String(localized: "Ask about your notes, search them, or have the agent draft a change.")
+        case .askSearch: String(localized: "Ask about your notes or search them.")
+        case .askOpenNote: String(localized: "Ask about the open note or the text you selected.")
+        }
+    }
+
+    /// The promise of approval holds for the direct API; an ACP agent may also write with its own tools.
+    private var writeNote: String {
+        switch model.emptyNote {
+        case .ownTools:
+            String(
+                localized:
+                    "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them."
+            )
+        case .approval:
+            String(
+                localized:
+                    "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
+            )
+        case .readOnly: String(localized: "The agent reads and searches your notes and changes nothing.")
+        case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
+        }
     }
 
     private var readyTitle: String {
@@ -125,29 +167,14 @@ private struct AgentEmptyState: View {
         return String(localized: "Ask about your notes")
     }
 
-    private var readyText: String {
-        if model.backend == .onDevice {
-            return String(
-                localized:
-                    """
-                    The model runs on this Mac, offline and without a key. It is small: it answers about the open note, \
-                    and every change is a proposal you approve.
-                    """
-            )
+    private var suggestions: [String] {
+        model.emptySuggestions.map { suggestion in
+            switch suggestion {
+            case .today: String(localized: "What do I have to do today?")
+            case .summarizeOpenNote: String(localized: "Summarize the open note")
+            case .overdueTasks: String(localized: "Which tasks are overdue?")
+            }
         }
-        if model.acpAgentName != nil {
-            return String(
-                localized:
-                    """
-                    The agent runs on this Mac as a separate program. Every file it asks Note62 to write is a \
-                    proposal you approve. Its own tools can change files without asking, so Note62 lists such changes.
-                    """
-            )
-        }
-        return String(
-            localized:
-                "The agent reads and searches the vault. It never changes a note on its own: every change is a proposal you approve."
-        )
     }
 }
 
@@ -206,7 +233,7 @@ private struct AgentTranscript: View {
                     if model.isRunning {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("Working…").chromeFont(12).foregroundStyle(chrome.muted)
+                            Text("Working…").chromeFont(11).foregroundStyle(chrome.muted)
                         }
                         .padding(.leading, 34)
                         .accessibilityElement(children: .combine)
@@ -231,7 +258,7 @@ private struct UserMessage: View {
         if case .user(let text, let note, let selection) = entry.kind {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(text)
-                    .chromeFont(13.5)
+                    .chromeFont(12.5)
                     .foregroundStyle(chrome.background)
                     .textSelection(.enabled)
                     .padding(.horizontal, 13)
@@ -246,7 +273,7 @@ private struct UserMessage: View {
                     .padding(.leading, 40)
                 if let note {
                     Text(Self.context(note: note, selection: selection))
-                        .chromeFont(11).foregroundStyle(chrome.muted).lineLimit(1)
+                        .chromeFont(10.5).foregroundStyle(chrome.muted).lineLimit(1)
                 }
             }
         }
@@ -323,7 +350,7 @@ private struct ToolLine: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        Text(summary).chromeFont(12).foregroundStyle(chrome.muted)
+        Text(summary).chromeFont(11).foregroundStyle(chrome.muted)
             .accessibilityLabel(Text(summary))
     }
 
@@ -365,7 +392,7 @@ private struct EntryView: View {
             EmptyView()
         case .assistant(let text):
             Text(Self.markdown(text))
-                .chromeFont(13.5)
+                .chromeFont(12.5)
                 .foregroundStyle(chrome.text)
                 .lineSpacing(3)
                 .textSelection(.enabled)
@@ -374,11 +401,11 @@ private struct EntryView: View {
             ProposalCard(proposal: proposal, problem: problem, isBusy: isBusy, model: model, session: session)
         case .skipped(let path):
             Text("“\(AgentNames.title(of: path))” was left out: it is locked, excluded or missing.")
-                .chromeFont(12).foregroundStyle(chrome.muted)
+                .chromeFont(11).foregroundStyle(chrome.muted)
         case .failure(let failure):
             FailureView(failure: failure, openSettings: openSettings)
         case .notice(let notice):
-            Text(Self.text(of: notice)).chromeFont(12).foregroundStyle(chrome.muted)
+            Text(Self.text(of: notice)).chromeFont(11).foregroundStyle(chrome.muted)
         case .plan(let items):
             AgentPlanCard(items: items)
         case .toolCall(let card):
@@ -403,6 +430,9 @@ private struct EntryView: View {
         case .refusal: String(localized: "The model did not answer this request.")
         case .foldersChanged:
             String(localized: "The excluded folders changed, so a new conversation started.")
+        case .notesProtected:
+            String(localized: "A note was locked, so a new conversation started.")
+        case .switchedTo(let name): String(localized: "Switched to \(name)")
         case .permissionChanged:
             String(localized: "The permission level changed, so a new conversation started.")
         case .noteNotSaved:
@@ -421,7 +451,7 @@ private struct FailureView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label {
-                Text(message).chromeFont(12.5).foregroundStyle(chrome.dangerText)
+                Text(message).chromeFont(11.5).foregroundStyle(chrome.dangerText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(chrome.danger)
@@ -485,7 +515,7 @@ private struct AgentComposer: View {
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Ask the agent…", text: $model.draft, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .chromeFont(13.5)
+                    .chromeFont(12.5)
                     .lineLimit(2...6)
                     .focused($focused)
                     .onSubmit { model.send() }
@@ -507,7 +537,7 @@ private struct AgentComposer: View {
             }
             if model.usage.totalTokens > 0 {
                 Text("\(model.usage.totalTokens) tokens in this conversation")
-                    .chromeFont(11).foregroundStyle(chrome.muted)
+                    .chromeFont(10.5).foregroundStyle(chrome.muted)
             }
         }
         .padding(.horizontal, 12)
@@ -529,7 +559,7 @@ private struct ContextChip: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(chrome.accent).frame(width: 6, height: 6).accessibilityHidden(true)
-            Text(title).chromeFont(11.5, .semibold).lineLimit(1)
+            Text(title).chromeFont(10.5, .semibold).lineLimit(1)
             Button(action: remove) {
                 Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
             }

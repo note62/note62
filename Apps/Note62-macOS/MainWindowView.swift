@@ -389,15 +389,6 @@ struct MainWindowView: View {
             PaletteCommand(id: "save", title: String(localized: "Save"), shortcut: "⌘S", isEnabled: hasNote) {
                 session.openNote?.saveNow()
             },
-            PaletteCommand(id: "today", title: String(localized: "Today"), shortcut: "⌘D") {
-                Task { await session.openDailyNote() }
-            },
-            PaletteCommand(id: "previousDay", title: String(localized: "Previous Day"), shortcut: "⌥⌘←") {
-                Task { await session.openAdjacentDailyNote(-1) }
-            },
-            PaletteCommand(id: "nextDay", title: String(localized: "Next Day"), shortcut: "⌥⌘→") {
-                Task { await session.openAdjacentDailyNote(1) }
-            },
             PaletteCommand(id: "exportHTML", title: String(localized: "Export as HTML…"), isEnabled: note != nil) {
                 note?.exportHTML()
             },
@@ -447,7 +438,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "closeVault", title: String(localized: "Close Vault")) {
                 model.closeVault()
             },
-        ]
+        ] + PaletteCommand.dailyNotes(session)
     }
 }
 

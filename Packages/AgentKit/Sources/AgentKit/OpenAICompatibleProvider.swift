@@ -18,12 +18,15 @@ public struct OpenAICompatibleConfiguration: Sendable, Equatable {
     /// Name of the field that limits the output (`max_completion_tokens` for OpenAI, `max_tokens` for the rest).
     public var maxTokensField: String
     public var retry: RetryPolicy
+    /// `reasoning_effort` (low, medium or high); `nil` leaves it to the model.
+    public var effort: AgentEffort?
 
     public init(
         id: String, model: String, baseURL: URL, chatPath: String = "v1/chat/completions",
         apiKeyAccount: String, requiresAPIKey: Bool = true, extraHeaders: [String: String] = [:],
-        maxTokensField: String = "max_tokens", retry: RetryPolicy = RetryPolicy()
+        maxTokensField: String = "max_tokens", retry: RetryPolicy = RetryPolicy(), effort: AgentEffort? = nil
     ) {
+        self.effort = effort
         self.id = id
         self.model = model
         self.baseURL = baseURL
@@ -38,11 +41,12 @@ public struct OpenAICompatibleConfiguration: Sendable, Equatable {
     /// OpenAI (`api.openai.com`).
     public static func openAI(
         model: String = ProviderKind.openAI.defaultModel, baseURL: URL = ProviderKind.openAI.defaultBaseURL,
-        retry: RetryPolicy = RetryPolicy()
+        retry: RetryPolicy = RetryPolicy(), effort: AgentEffort? = nil
     ) -> OpenAICompatibleConfiguration {
         OpenAICompatibleConfiguration(
             id: ProviderKind.openAI.rawValue, model: model, baseURL: baseURL,
-            apiKeyAccount: ProviderKind.openAI.apiKeyAccount, maxTokensField: "max_completion_tokens", retry: retry)
+            apiKeyAccount: ProviderKind.openAI.apiKeyAccount, maxTokensField: "max_completion_tokens", retry: retry,
+            effort: effort)
     }
 
     /// Ollama on this machine. The key is optional (a remote Ollama behind a proxy may want one); plain HTTP is
@@ -113,8 +117,9 @@ public struct OpenAICompatibleProvider: AgentProvider {
         var object: [String: JSONValue] = [
             "model": .string(configuration.model), "stream": true, "messages": .array(messages),
             "stream_options": ["include_usage": true],
-            configuration.maxTokensField: .int(request.maxOutputTokens),
+            configuration.maxTokensField: .int(request.maxOutputTokens + reasoningReserve(configuration.effort)),
         ]
+        if let effort = configuration.effort { object["reasoning_effort"] = .string(effort.rawValue) }
         if !request.tools.isEmpty {
             object["tools"] = .array(
                 request.tools.map {
@@ -128,6 +133,12 @@ public struct OpenAICompatibleProvider: AgentProvider {
                 })
         }
         return .object(object)
+    }
+
+    /// The tokens added to the output limit for a model that reasons: its reasoning tokens count against the limit, so
+    /// without the reserve a high level could use all of it and leave no answer (`finish_reason: length`).
+    private static func reasoningReserve(_ effort: AgentEffort?) -> Int {
+        effort.map(ProviderKind.geminiThinkingBudget) ?? 0
     }
 
     /// One conversation message as one or more Chat Completions messages: tool results are messages of their own

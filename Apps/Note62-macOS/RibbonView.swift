@@ -52,8 +52,10 @@ struct RibbonView: View {
                     overlay = .search
                 }
                 sectionButton(.tasks, help: "Tasks")
-                RibbonButton(symbol: "book.closed", label: "Daily Note", help: "Open today’s daily note (⌘D)") {
-                    Task { await session.openDailyNote() }
+                if session.dailyNoteCommands.contains(.today) {
+                    RibbonButton(symbol: "book.closed", label: "Daily Note", help: "Open today’s daily note (⌘D)") {
+                        Task { await session.openDailyNote() }
+                    }
                 }
                 sectionButton(.tags, help: "Tags")
                 Spacer(minLength: 0)

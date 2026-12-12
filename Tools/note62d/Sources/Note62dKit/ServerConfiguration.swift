@@ -14,11 +14,47 @@ public struct AccessToken: Sendable, Equatable {
     public var name: String
     public var secret: String
     public var permission: Permission
+    /// The vaults the token opens; `nil` means every vault (allowed only while there is one vault).
+    public var vaults: [String]?
+    /// What the token may be used for. A token without scopes is an MCP token only: the sync token of the app
+    /// (WebDAV reads and writes the whole vault, attachments and locked files included) is a token of its own.
+    public var scopes: Set<Scope>
 
-    public init(name: String, secret: String, permission: Permission) {
+    public enum Scope: String, Sendable, Equatable, CaseIterable {
+        case mcp
+        case dav
+    }
+
+    public init(
+        name: String, secret: String, permission: Permission, vaults: [String]? = nil,
+        scopes: Set<Scope> = [.mcp]
+    ) {
         self.name = name
         self.secret = secret
         self.permission = permission
+        self.vaults = vaults
+        self.scopes = scopes
+    }
+
+    func opens(_ vault: String) -> Bool {
+        vaults?.contains(vault) ?? true
+    }
+}
+
+/// One vault served by the instance (docs/13, "Více vaultů"). Everything below a vault (index, change log, MCP
+/// sessions, calendar cache) belongs to it alone.
+public struct VaultConfiguration: Sendable, Equatable {
+    /// The name used in addresses (`/v/<name>/dav`); see ``ServerConfiguration/validatedVaultName(_:)``.
+    public var name: String
+    public var path: String
+    public var indexDirectory: String?
+    public var excludedFolders: [String] = []
+
+    public init(name: String, path: String, indexDirectory: String? = nil, excludedFolders: [String] = []) {
+        self.name = name
+        self.path = path
+        self.indexDirectory = indexDirectory
+        self.excludedFolders = excludedFolders
     }
 }
 
@@ -27,6 +63,8 @@ public struct AccessToken: Sendable, Equatable {
 public struct CalendarFeed: Sendable, Equatable {
     public var name: String
     public var secret: String
+    /// The vault of the feed; `nil` is the only vault (a configuration with several vaults names it).
+    public var vault: String?
     public var folder: String?
     public var tag: String?
     public var eventMinutes = 15
@@ -79,10 +117,39 @@ public struct ServerConfiguration: Sendable, Equatable {
     /// Shorter secrets are refused: a token is the only thing between the vault and the network.
     public static let minimumTokenLength = 20
 
-    public var vaultPath: String
-    public var indexDirectory: String?
-    public var excludedFolders: [String] = []
+    /// The name of the vault of the old single-vault configuration (`[vault]`).
+    public static let defaultVaultName = "default"
+    /// Names that would collide with a fixed address.
+    static let reservedVaultNames: Set<String> = ["v", "healthz", "mcp", "ical", "dav"]
+    /// Default limit of a WebDAV request body (a file); proxies in front often have their own, lower one.
+    public static let defaultMaxRequestBytes = 100 * 1_048_576
+
+    /// Every vault of the instance, at least one.
+    public var vaults: [VaultConfiguration]
+    /// The vault that is also served at the addresses without the `/v/<name>` prefix (the `[vault]` section).
+    public var defaultVault: String?
     public var allowInit = false
+    /// WebDAV sync server (`<base>/dav/`).
+    public var davEnabled = false
+    public var maxRequestBytes = ServerConfiguration.defaultMaxRequestBytes
+    /// Believe `X-Forwarded-Prefix` (set it only behind a reverse proxy that sets them).
+    public var trustForwardedHeaders = false
+    /// A path the server is reachable under when the proxy does not strip it and sends no `X-Forwarded-Prefix`.
+    public var publicPath = ""
+
+    /// The first vault, for the single-vault code and tests.
+    public var vaultPath: String {
+        get { vaults[0].path }
+        set { vaults[0].path = newValue }
+    }
+    public var indexDirectory: String? {
+        get { vaults[0].indexDirectory }
+        set { vaults[0].indexDirectory = newValue }
+    }
+    public var excludedFolders: [String] {
+        get { vaults[0].excludedFolders }
+        set { vaults[0].excludedFolders = newValue }
+    }
     public var host = "127.0.0.1"
     public var port = ServerConfiguration.defaultPort
     public var timeZone = TimeZone(identifier: "UTC") ?? .gmt
@@ -91,7 +158,30 @@ public struct ServerConfiguration: Sendable, Equatable {
     public var feeds: [CalendarFeed] = []
 
     public init(vaultPath: String) {
-        self.vaultPath = vaultPath
+        vaults = [VaultConfiguration(name: Self.defaultVaultName, path: vaultPath)]
+        defaultVault = Self.defaultVaultName
+    }
+
+    public init(vaults: [VaultConfiguration], defaultVault: String? = nil) {
+        precondition(!vaults.isEmpty)
+        self.vaults = vaults
+        self.defaultVault = defaultVault
+    }
+
+    /// A vault name is lowercase letters, digits, `-` and `_` (1 to 64, not first a dash): it is a path segment and
+    /// must not be read as anything else. The names of fixed addresses are refused.
+    public static func validatedVaultName(_ name: String) throws -> String {
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-_")
+        guard (1...64).contains(name.count), name.allSatisfy(allowed.contains), name.first != "-",
+            name.first != "_"
+        else {
+            throw ConfigurationError(
+                "Invalid vault name '\(name)': use 1 to 64 lowercase letters, digits, '-' and '_'.")
+        }
+        guard !reservedVaultNames.contains(name) else {
+            throw ConfigurationError("The vault name '\(name)' is reserved.")
+        }
+        return name
     }
 
     /// Reads the file text (nil when there is no file) and applies the environment. The environment wins.
@@ -104,28 +194,23 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
         let vault = try section("vault", in: file)
         let server = try section("server", in: file)
+        let dav = try section("dav", in: file)
         try reject(unknown: vault, allowed: ["path", "index_dir", "exclude", "allow_init"], in: "[vault]")
         try reject(
-            unknown: server, allowed: ["host", "port", "timezone", "allowed_origins"], in: "[server]")
-        try reject(unknown: file, allowed: ["vault", "server", "tokens", "ical"], in: "the file")
+            unknown: server,
+            allowed: ["host", "port", "timezone", "allowed_origins", "trust_forwarded_headers", "public_path"],
+            in: "[server]")
+        try reject(unknown: dav, allowed: ["enabled", "max_request_bytes"], in: "[dav]")
+        try reject(unknown: file, allowed: ["vault", "vaults", "server", "dav", "tokens", "ical"], in: "the file")
 
         func env(_ name: String) -> String? {
             let value = environment["NOTE62D_" + name]
             return value?.isEmpty == false ? value : nil
         }
 
-        guard let path = try env("VAULT") ?? string("path", in: vault, "[vault]") else {
-            throw ConfigurationError("The vault is not set: use [vault] path in note62d.toml or NOTE62D_VAULT.")
-        }
-        var result = ServerConfiguration(vaultPath: path)
-        result.indexDirectory = try env("INDEX_DIR") ?? string("index_dir", in: vault, "[vault]")
-        let exclusions = try env("EXCLUDE").map(list) ?? strings("exclude", in: vault, "[vault]") ?? []
-        // A folder like `./Private` would be accepted and never match: an exclusion that does not work is an error.
-        do {
-            result.excludedFolders = try exclusions.map(NoteAccess.validatedExclusion)
-        } catch let error as ToolError {
-            throw ConfigurationError(error.message)
-        }
+        let (vaults, defaultVault) = try parseVaults(
+            file: file, vault: vault, env: env)
+        var result = ServerConfiguration(vaults: vaults, defaultVault: defaultVault)
         result.allowInit =
             try env("ALLOW_INIT").map { try boolean($0, "NOTE62D_ALLOW_INIT") } ?? bool(
                 "allow_init", in: vault, "[vault]")
@@ -147,10 +232,140 @@ public struct ServerConfiguration: Sendable, Equatable {
         result.allowedOrigins =
             try env("ALLOWED_ORIGINS").map(list) ?? strings("allowed_origins", in: server, "[server]") ?? []
 
+        if let text = env("TRUST_FORWARDED") {
+            result.trustForwardedHeaders = try boolean(text, "NOTE62D_TRUST_FORWARDED")
+        } else {
+            result.trustForwardedHeaders = try bool("trust_forwarded_headers", in: server, "[server]") ?? false
+        }
+        let publicPath = try env("PUBLIC_PATH") ?? string("public_path", in: server, "[server]") ?? ""
+        result.publicPath = try normalizedPublicPath(publicPath)
+        if let text = env("DAV") {
+            result.davEnabled = try boolean(text, "NOTE62D_DAV")
+        } else {
+            result.davEnabled = try bool("enabled", in: dav, "[dav]") ?? false
+        }
+        if let text = env("DAV_MAX_REQUEST_BYTES") {
+            guard let number = Int(text) else {
+                throw ConfigurationError("NOTE62D_DAV_MAX_REQUEST_BYTES must be a number.")
+            }
+            result.maxRequestBytes = number
+        } else if let number = try int("max_request_bytes", in: dav, "[dav]") {
+            result.maxRequestBytes = number
+        }
+        guard result.maxRequestBytes >= 1024 else {
+            throw ConfigurationError("max_request_bytes must be at least 1024.")
+        }
+
         result.tokens = try tokens(file["tokens"], environment: env("TOKENS"))
         result.feeds = try feeds(file["ical"], environment: env("ICAL_FEEDS"))
+        try result.validateVaultReferences()
         try result.validateSecrets()
         return result
+    }
+
+    // MARK: Vaults
+
+    /// The `[vault]` section (or `NOTE62D_VAULT`) and the `[[vaults]]` list, checked as a whole.
+    private static func parseVaults(
+        file: [String: TOMLValue], vault: [String: TOMLValue], env: (String) -> String?
+    ) throws -> ([VaultConfiguration], String?) {
+        var vaults: [VaultConfiguration] = []
+        var defaultVault: String?
+        if let path = try env("VAULT") ?? string("path", in: vault, "[vault]") {
+            var single = VaultConfiguration(name: defaultVaultName, path: path)
+            single.indexDirectory = try env("INDEX_DIR") ?? string("index_dir", in: vault, "[vault]")
+            single.excludedFolders = try exclusions(
+                try env("EXCLUDE").map(list) ?? strings("exclude", in: vault, "[vault]") ?? [])
+            vaults.append(single)
+            defaultVault = defaultVaultName
+        }
+        for item in try tables(file["vaults"], "[[vaults]]") {
+            try reject(unknown: item, allowed: ["name", "path", "index_dir", "exclude"], in: "[[vaults]]")
+            guard let name = try string("name", in: item, "[[vaults]]"),
+                let path = try string("path", in: item, "[[vaults]]")
+            else { throw ConfigurationError("Every [[vaults]] entry needs name and path.") }
+            var entry = VaultConfiguration(name: try validatedVaultName(name), path: path)
+            entry.indexDirectory = try string("index_dir", in: item, "[[vaults]]")
+            entry.excludedFolders = try exclusions(try strings("exclude", in: item, "[[vaults]]") ?? [])
+            vaults.append(entry)
+        }
+        guard !vaults.isEmpty else {
+            throw ConfigurationError(
+                "The vault is not set: use [vault] path (or [[vaults]]) in note62d.toml or NOTE62D_VAULT.")
+        }
+        var seenNames = Set<String>()
+        var seenPaths = Set<String>()
+        var seenIndexes = Set<String>()
+        for entry in vaults {
+            guard seenNames.insert(entry.name).inserted else {
+                throw ConfigurationError("Two vaults are named '\(entry.name)'.")
+            }
+            let path = URL(fileURLWithPath: entry.path).standardizedFileURL.path
+            guard seenPaths.insert(path).inserted else {
+                throw ConfigurationError("Two vaults have the same path (\(entry.name)).")
+            }
+            if vaults.count > 1, let index = entry.indexDirectory {
+                guard seenIndexes.insert(URL(fileURLWithPath: index).standardizedFileURL.path).inserted else {
+                    throw ConfigurationError("Two vaults have the same index_dir (\(entry.name)).")
+                }
+            }
+        }
+        return (vaults, defaultVault)
+    }
+
+    /// A folder like `./Private` would be accepted and never match: an exclusion that does not work is an error.
+    private static func exclusions(_ folders: [String]) throws -> [String] {
+        do {
+            return try folders.map(NoteAccess.validatedExclusion)
+        } catch let error as ToolError {
+            throw ConfigurationError(error.message)
+        }
+    }
+
+    private static func normalizedPublicPath(_ text: String) throws -> String {
+        guard let parts = plainSegments(of: text) else {
+            throw ConfigurationError("public_path must be a plain path such as /notes (letters, digits, - _ . ~).")
+        }
+        return parts.isEmpty ? "" : "/" + parts.joined(separator: "/")
+    }
+
+    /// The segments of a path made only of safe characters (letters, digits, `-`, `_`, `.`, `~`; not `.` or `..`),
+    /// or nil: a prefix ends up in addresses, so nothing that could change their meaning (`?`, `#`, `%`, `:`) may be in it.
+    static func plainSegments(of path: String) -> [String]? {
+        let safe = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~")
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard parts.allSatisfy({ $0 != "." && $0 != ".." && $0.allSatisfy(safe.contains) }) else { return nil }
+        return parts
+    }
+
+    /// With several vaults a token and a feed must say which vault they belong to: a secret that opened every
+    /// vault by default would be one mistake away from reading the wrong one.
+    private mutating func validateVaultReferences() throws {
+        let names = Set(vaults.map(\.name))
+        for token in tokens {
+            if let listed = token.vaults {
+                guard !listed.isEmpty else {
+                    throw ConfigurationError("Token '\(token.name)' has an empty vaults list.")
+                }
+                if let unknown = listed.first(where: { !names.contains($0) }) {
+                    throw ConfigurationError("Token '\(token.name)' names the unknown vault '\(unknown)'.")
+                }
+            } else if vaults.count > 1 {
+                throw ConfigurationError("Token '\(token.name)' needs vaults = [...]: there is more than one vault.")
+            }
+        }
+        for index in feeds.indices {
+            if let name = feeds[index].vault {
+                guard names.contains(name) else {
+                    throw ConfigurationError("Feed '\(feeds[index].name)' names the unknown vault '\(name)'.")
+                }
+            } else if vaults.count > 1 {
+                throw ConfigurationError(
+                    "Feed '\(feeds[index].name)' needs vault = \"...\": there is more than one vault.")
+            } else {
+                feeds[index].vault = vaults[0].name
+            }
+        }
     }
 
     // MARK: Tokens and feeds
@@ -158,20 +373,53 @@ public struct ServerConfiguration: Sendable, Equatable {
     private static func tokens(_ value: TOMLValue?, environment: String?) throws -> [AccessToken] {
         var result: [AccessToken] = []
         for item in try tables(value, "[[tokens]]") {
-            try reject(unknown: item, allowed: ["name", "token", "permission"], in: "[[tokens]]")
+            try reject(unknown: item, allowed: ["name", "token", "permission", "vaults", "scopes"], in: "[[tokens]]")
             guard let name = try string("name", in: item, "[[tokens]]"),
                 let secret = try string("token", in: item, "[[tokens]]")
             else { throw ConfigurationError("Every [[tokens]] entry needs name and token.") }
             let permission = try string("permission", in: item, "[[tokens]]") ?? "read"
-            result.append(AccessToken(name: name, secret: secret, permission: try parsePermission(permission, name)))
+            result.append(
+                AccessToken(
+                    name: name, secret: secret, permission: try parsePermission(permission, name),
+                    vaults: try strings("vaults", in: item, "[[tokens]]"),
+                    scopes: try scopes(try strings("scopes", in: item, "[[tokens]]"), name)))
         }
         for entry in try environment.map(list) ?? [] {
             let parts = entry.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
             guard parts.count == 3, !parts[0].isEmpty else {
                 throw ConfigurationError("NOTE62D_TOKENS entries are name:read|write:secret.")
             }
+            // `name@vault1+vault2#mcp+dav`: the vaults and the scopes of the token (both optional).
+            let scopeSplit = parts[0].split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+            let owner = scopeSplit[0].split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).map(
+                String.init)
+            let vaults =
+                owner.count == 2
+                ? owner[1].split(separator: "+", omittingEmptySubsequences: false).map(String.init) : nil
+            let listed =
+                scopeSplit.count == 2
+                ? scopeSplit[1].split(separator: "+", omittingEmptySubsequences: false).map(String.init) : nil
+            guard !owner[0].isEmpty, vaults?.contains("") != true, listed?.contains("") != true else {
+                throw ConfigurationError(
+                    "NOTE62D_TOKENS entries are name[@vault+vault][#scope+scope]:read|write:secret.")
+            }
             result.append(
-                AccessToken(name: parts[0], secret: parts[2], permission: try parsePermission(parts[1], parts[0])))
+                AccessToken(
+                    name: owner[0], secret: parts[2], permission: try parsePermission(parts[1], owner[0]),
+                    vaults: vaults, scopes: try scopes(listed, owner[0])))
+        }
+        return result
+    }
+
+    private static func scopes(_ names: [String]?, _ token: String) throws -> Set<AccessToken.Scope> {
+        guard let names else { return [.mcp] }
+        guard !names.isEmpty else { throw ConfigurationError("Token '\(token)' has an empty scopes list.") }
+        var result = Set<AccessToken.Scope>()
+        for name in names {
+            guard let scope = AccessToken.Scope(rawValue: name) else {
+                throw ConfigurationError("Token '\(token)': unknown scope '\(name)' (use mcp or dav).")
+            }
+            result.insert(scope)
         }
         return result
     }
@@ -194,12 +442,15 @@ public struct ServerConfiguration: Sendable, Equatable {
         for item in try tables(section["feeds"], "[[ical.feeds]]") {
             try reject(
                 unknown: item,
-                allowed: ["name", "token", "folder", "tag", "event_minutes", "alarm_minutes", "completed_days"],
+                allowed: [
+                    "name", "token", "vault", "folder", "tag", "event_minutes", "alarm_minutes", "completed_days",
+                ],
                 in: "[[ical.feeds]]")
             guard let name = try string("name", in: item, "[[ical.feeds]]"),
                 let secret = try string("token", in: item, "[[ical.feeds]]")
             else { throw ConfigurationError("Every [[ical.feeds]] entry needs name and token.") }
             var feed = CalendarFeed(name: name, secret: secret)
+            feed.vault = try string("vault", in: item, "[[ical.feeds]]")
             feed.folder = try string("folder", in: item, "[[ical.feeds]]")
             feed.tag = try string("tag", in: item, "[[ical.feeds]]")
             if let minutes = try int("event_minutes", in: item, "[[ical.feeds]]") {

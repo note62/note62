@@ -72,11 +72,14 @@ public struct ProviderSettings: Sendable, Hashable, Codable {
     /// `nil` means the default endpoint of the provider (a proxy or a remote Ollama can be set; the key goes only
     /// to that endpoint, and it must be HTTPS, or HTTP to loopback).
     public var baseURL: URL?
+    /// `nil` leaves the thinking to the provider.
+    public var effort: AgentEffort?
 
-    public init(kind: ProviderKind, model: String? = nil, baseURL: URL? = nil) {
+    public init(kind: ProviderKind, model: String? = nil, baseURL: URL? = nil, effort: AgentEffort? = nil) {
         self.kind = kind
         self.model = model
         self.baseURL = baseURL
+        self.effort = effort
     }
 }
 
@@ -92,18 +95,22 @@ public enum ProviderCatalog {
         let kind = settings.kind
         let model = settings.model.flatMap { $0.isEmpty ? nil : $0 } ?? kind.defaultModel
         let baseURL = settings.baseURL ?? kind.defaultBaseURL
+        // A level the model does not support is left out (the request would be rejected).
+        let effort = settings.effort.flatMap { kind.efforts(ofModel: model).contains($0) ? $0 : nil }
         switch kind {
         case .anthropic:
             return ClaudeProvider(
-                configuration: ClaudeConfiguration(model: model, baseURL: baseURL, retry: retry), secrets: secrets,
+                configuration: ClaudeConfiguration(model: model, baseURL: baseURL, retry: retry, effort: effort),
+                secrets: secrets,
                 transport: transport, sleep: sleep)
         case .gemini:
             return GeminiProvider(
-                configuration: GeminiConfiguration(model: model, baseURL: baseURL, retry: retry), secrets: secrets,
+                configuration: GeminiConfiguration(model: model, baseURL: baseURL, retry: retry, effort: effort),
+                secrets: secrets,
                 transport: transport, sleep: sleep)
         case .openAI:
             return OpenAICompatibleProvider(
-                configuration: .openAI(model: model, baseURL: baseURL, retry: retry), secrets: secrets,
+                configuration: .openAI(model: model, baseURL: baseURL, retry: retry, effort: effort), secrets: secrets,
                 transport: transport, sleep: sleep)
         case .ollama:
             return OpenAICompatibleProvider(

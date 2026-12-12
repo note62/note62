@@ -12,6 +12,9 @@ final class ActiveSync {
     var service: SyncService?
     /// The session of the vault opened last: the Security settings (docs/16) work on its lock keys.
     var session: VaultSession?
+    /// The vault whose conflicts the conflict window shows: the one it was opened from, whatever is opened later.
+    /// Cleared when that vault is closed.
+    var conflictsSession: VaultSession?
 }
 
 /// Where the Settings window opens: the tab is remembered, and the top bar sets it to Synchronization before it
@@ -33,12 +36,15 @@ enum SettingsTab {
 /// The state of synchronization (docs/09): a small icon at the bottom of the sidebar until the status bar takes it
 /// over. It opens the popover with the last run, the error and the button.
 struct SyncPill: View {
-    let service: SyncService?
+    let session: VaultSession
     @State private var showsPopover = false
     @State private var hovering = false
+    @Environment(\.openWindow) private var openWindow
+    @Environment(ActiveSync.self) private var active
     @Environment(\.chrome) private var chrome
     @Environment(\.colorScheme) private var colorScheme
 
+    private var service: SyncService? { session.sync }
     private var indicator: SyncIndicator { service?.indicator ?? .off }
 
     var body: some View {
@@ -63,13 +69,28 @@ struct SyncPill: View {
         .accessibilityLabel(Text(title))
         .accessibilityAddTraits(.isButton)
         .popover(isPresented: $showsPopover, arrowEdge: .top) {
-            if let service { SyncPopover(service: service, dismiss: { showsPopover = false }).solidPopover() }
+            if let service {
+                SyncPopover(
+                    service: service,
+                    showConflicts: {
+                        active.conflictsSession = session
+                        openWindow(id: WindowID.conflicts)
+                    },
+                    dismiss: { showsPopover = false }
+                ).solidPopover()
+            }
         }
         .task {
             #if DEBUG
             if DebugSync.popover {
                 try? await Task.sleep(for: .seconds(1.5))
                 showsPopover = true
+            }
+            if DebugSync.conflicts {
+                // The conflicts appear after the second run (see `DebugSync`); then the window opens.
+                try? await Task.sleep(for: .seconds(18))
+                active.conflictsSession = session
+                openWindow(id: WindowID.conflicts)
             }
             #endif
         }
@@ -138,6 +159,7 @@ extension Color {
 /// The popover under the pill: the state, the last run, what went wrong and "Synchronize now".
 struct SyncPopover: View {
     let service: SyncService
+    let showConflicts: () -> Void
     let dismiss: () -> Void
     @Environment(\.openSettings) private var openSettings
 
@@ -191,14 +213,15 @@ struct SyncPopover: View {
                 }
             }
             if service.openConflicts > 0 {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("\(service.openConflicts) conflicts").fontWeight(.medium)
-                    Text(
-                        // swiftlint:disable:next line_length
-                        "The other version was saved as a note next to the original, with “konflikt” in its name. Compare them and delete the one you do not need."
-                    )
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    Text("Compare the two versions of each note and choose which one to keep.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Button("Resolve Conflicts…") {
+                        showConflicts()
+                        dismiss()
+                    }
                 }
             }
             if let last = service.lastRun {
