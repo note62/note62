@@ -18,12 +18,24 @@ set -u
 SCRATCH=${SCRATCH:-$PWD/.build/spm}
 failed=""
 
-# run_limited COMMAND...: runs the command, and stops it (and its children) when PACKAGE_TIMEOUT seconds pass.
+# descendants PID: prints every process below PID, children before their own children.
+descendants() {
+  for child in $(pgrep -P "$1" 2>/dev/null); do
+    echo "$child"
+    descendants "$child"
+  done
+}
+
+# run_limited COMMAND...: runs the command, and stops it (and everything it started) when PACKAGE_TIMEOUT seconds
+# pass. The processes to stop are collected before the first signal: once the command itself is gone, what it
+# started belongs to another parent and cannot be found through it any more.
 run_limited() {
   if [ "${PACKAGE_TIMEOUT:-0}" -le 0 ]; then
     "$@"
     return $?
   fi
+  timeout_flag="${TMPDIR:-/tmp}/test-packages.$$.timeout"
+  rm -f "$timeout_flag"
   "$@" &
   command_pid=$!
   (
@@ -33,18 +45,25 @@ run_limited() {
       kill -0 "$command_pid" 2>/dev/null || exit 0
       waited=$((waited + 1))
     done
+    : >"$timeout_flag"
     echo "TIMEOUT: stopping after ${PACKAGE_TIMEOUT} s: $*" >&2
-    pkill -TERM -P "$command_pid" 2>/dev/null
-    kill -TERM "$command_pid" 2>/dev/null
+    stopped="$command_pid $(descendants "$command_pid")"
+    kill -TERM $stopped 2>/dev/null
     sleep 5
-    pkill -KILL -P "$command_pid" 2>/dev/null
-    kill -KILL "$command_pid" 2>/dev/null
+    kill -KILL $stopped 2>/dev/null
   ) &
   guard_pid=$!
   wait "$command_pid"
   status=$?
-  kill "$guard_pid" 2>/dev/null
-  wait "$guard_pid" 2>/dev/null
+  if [ -e "$timeout_flag" ]; then
+    # The guard is stopping the command: let it finish, or what survived the first signal would stay running.
+    wait "$guard_pid" 2>/dev/null
+    rm -f "$timeout_flag"
+    [ "$status" -eq 0 ] && status=124
+  else
+    kill "$guard_pid" 2>/dev/null
+    wait "$guard_pid" 2>/dev/null
+  fi
   return $status
 }
 
