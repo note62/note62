@@ -80,7 +80,9 @@ public enum SyncIndicator: Equatable, Sendable {
 @MainActor
 @Observable
 public final class SyncService {
-    public let vault: Vault
+    /// The vault the service works on. A stopped service takes the newly opened one (``shared(vault:services:)``),
+    /// whose ignore rules and root are current.
+    public private(set) var vault: Vault
     public internal(set) var account: SyncAccount
     /// A run is in progress.
     public private(set) var isRunning = false
@@ -176,7 +178,12 @@ public final class SyncService {
     /// The service of `vault` that all its windows share: the same vault open in two windows must not run two
     /// engines, and turning the synchronization off in one window has to stop it in the other.
     public static func shared(vault: Vault, services: SyncServices) -> SyncService {
-        if let existing = shared[vault.id]?.service { return existing }
+        if let existing = shared[vault.id]?.service {
+            // Nobody uses it now: the vault was closed and opened again, maybe with other ignore rules. A service in
+            // use keeps the vault its windows share.
+            if existing.attachments == 0 { existing.vault = vault }
+            return existing
+        }
         let created = SyncService(vault: vault, services: services)
         shared[vault.id] = WeakService(created)
         shared = shared.filter { $0.value.service != nil }
