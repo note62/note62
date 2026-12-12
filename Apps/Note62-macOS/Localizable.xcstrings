@@ -3337,6 +3337,22 @@
         }
       }
     },
+    "Don’t use": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepoužívat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don’t use"
+          }
+        }
+      }
+    },
     "Downloaded": {
       "localizations": {
         "cs": {
@@ -3998,13 +4014,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Role sleduje složku při přejmenování a přesunu."
+            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Denní poznámky se zakládají ve složce s rolí Deník; „Nepoužívat“ denní poznámky vypne (existující soubory se nemění). Role sleduje složku při přejmenování a přesunu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. A role follows its folder when it is renamed or moved."
+            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Journal; “Don’t use” turns the daily notes off (existing files are not touched). A role follows its folder when it is renamed or moved."
           }
         }
       }
@@ -4565,6 +4581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Into folder"
+          }
+        }
+      }
+    },
+    "Journal": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal"
           }
         }
       }
@@ -6697,22 +6729,6 @@
         }
       }
     },
-    "None": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Žádná"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "None"
-          }
-        }
-      }
-    },
     "Not a text file.": {
       "localizations": {
         "cs": {
@@ -6757,6 +6773,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not answered"
+          }
+        }
+      }
+    },
+    "Not assigned": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepřiřazeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not assigned"
           }
         }
       }
@@ -7550,13 +7582,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vytvoří složky Inbox, Projekty, Oblasti, Zdroje a Archiv (podle jazyka aplikace) a přiřadí jim role. Existující složky se zachovají."
+            "value": "Vytvoří složky Inbox, Projekty, Oblasti, Zdroje, Archiv a Deník (podle jazyka aplikace) a přiřadí jim role. Existující složky se zachovají."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Creates the folders Inbox, Projects, Areas, Resources and Archive (named in the language of the app) and gives them their roles. Existing folders are kept."
+            "value": "Creates the folders Inbox, Projects, Areas, Resources, Archive and Journal (named in the language of the app) and gives them their roles. Existing folders are kept."
           }
         }
       }
@@ -14757,6 +14789,342 @@
           "stringUnit": {
             "state": "translated",
             "value": "↩ Run   ↑↓ Choose   esc Close"
+          }
+        }
+      }
+    },
+    "What do I have to do today?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co mám dnes na práci?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What do I have to do today?"
+          }
+        }
+      }
+    },
+    "Switched to %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přepnuto na %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to %@"
+          }
+        }
+      }
+    },
+    "Summarize the open note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shrň otevřenou poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize the open note"
+          }
+        }
+      }
+    },
+    "Which tasks are overdue?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Které úkoly jsou po termínu?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which tasks are overdue?"
+          }
+        }
+      }
+    },
+    "Ask about your notes, search them, or have the agent draft a change.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ptej se na své poznámky, hledej v nich, nebo nech agenta navrhnout změnu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about your notes, search them, or have the agent draft a change."
+          }
+        }
+      }
+    },
+    "The agent never changes a note on its own: you approve each change, as the permission level in Settings says.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent nikdy nezmění poznámku sám: každou změnu schvaluješ podle úrovně oprávnění v Nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
+          }
+        }
+      }
+    },
+    "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent může měnit poznámky i vlastními nástroji. Note62 takové změny zobrazí a můžeš si je projít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them."
+          }
+        }
+      }
+    },
+    "Ask about your notes or search them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeptej se na poznámky nebo v nich hledej."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about your notes or search them."
+          }
+        }
+      }
+    },
+    "Ask about the open note or the text you selected.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeptej se na otevřenou poznámku nebo vybraný text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about the open note or the text you selected."
+          }
+        }
+      }
+    },
+    "This model only answers: it does not change your notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento model jen odpovídá: poznámky nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This model only answers: it does not change your notes."
+          }
+        }
+      }
+    },
+    "A note was locked, so a new conversation started.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka byla zamčena, proto začala nová konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A note was locked, so a new conversation started."
+          }
+        }
+      }
+    },
+    "Choose the model and the effort": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybrat model a úsilí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the model and the effort"
+          }
+        }
+      }
+    },
+    "Effort": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úsilí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effort"
+          }
+        }
+      }
+    },
+    "High": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysoké"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        }
+      }
+    },
+    "XHigh": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velmi vys."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XHigh"
+          }
+        }
+      }
+    },
+    "Extra High": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velmi vysoké"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra High"
+          }
+        }
+      }
+    },
+    "Max": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximální"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max"
+          }
+        }
+      }
+    },
+    "Model and effort %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model a úsilí %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model and effort %@"
+          }
+        }
+      }
+    },
+    "Medium": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Střední"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium"
+          }
+        }
+      }
+    },
+    "Low": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nízké"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low"
+          }
+        }
+      }
+    },
+    "Med": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stř."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Med"
           }
         }
       }

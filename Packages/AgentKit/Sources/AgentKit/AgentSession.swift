@@ -82,10 +82,14 @@ public actor AgentSession {
     /// - Parameters:
     ///   - tools: usually `vaultTools(_:)`.
     ///   - access: the rules for the notes attached as context; without it nothing can be attached.
+    ///   - history: messages the conversation starts with (what was said before the person switched to this agent).
+    ///     They alternate between user and assistant and begin with a user message.
     public init(
         provider: any AgentProvider, tools: [AgentTool], proposals: ProposalStore, access: AgentNoteAccess? = nil,
-        limits: AgentLimits = AgentLimits(), systemPrompt: String = AgentSession.defaultSystemPrompt
+        limits: AgentLimits = AgentLimits(), systemPrompt: String = AgentSession.defaultSystemPrompt,
+        history: [AgentMessage] = []
     ) {
+        self.history = history
         self.provider = provider
         self.tools = Dictionary(tools.map { ($0.spec.name, $0) }, uniquingKeysWith: { _, last in last })
         toolSpecs = tools.map(\.spec)

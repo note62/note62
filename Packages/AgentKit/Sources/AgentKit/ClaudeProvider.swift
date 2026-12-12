@@ -29,6 +29,8 @@ public struct ClaudeConfiguration: Sendable, Equatable {
     /// Account name of the API key in the `SecretStore`.
     public var apiKeyAccount: String
     public var retry: RetryPolicy
+    /// `output_config.effort`; `nil` leaves it to the API.
+    public var effort: AgentEffort?
 
     public static let defaultModel = "claude-sonnet-5-5"
     /// The models the settings offer (the user may also type another ID).
@@ -39,13 +41,14 @@ public struct ClaudeConfiguration: Sendable, Equatable {
         baseURL: URL = URL(string: "https://api.anthropic.com")!,
         apiVersion: String = "2023-06-01",
         apiKeyAccount: String = "anthropic-api-key",
-        retry: RetryPolicy = RetryPolicy()
+        retry: RetryPolicy = RetryPolicy(), effort: AgentEffort? = nil
     ) {
         self.model = model
         self.baseURL = baseURL
         self.apiVersion = apiVersion
         self.apiKeyAccount = apiKeyAccount
         self.retry = retry
+        self.effort = effort
     }
 }
 
@@ -183,7 +186,7 @@ public struct ClaudeProvider: AgentProvider {
             key.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7F })
         else { throw AgentError.missingAPIKey }
 
-        let body = Self.body(for: request, model: configuration.model)
+        let body = Self.body(for: request, model: configuration.model, effort: configuration.effort)
         guard let data = try? JSONEncoder().encode(body) else {
             throw AgentError.malformedResponse("The request could not be encoded.")
         }
@@ -195,12 +198,13 @@ public struct ClaudeProvider: AgentProvider {
             ], body: data)
     }
 
-    static func body(for request: ProviderRequest, model: String) -> JSONValue {
+    static func body(for request: ProviderRequest, model: String, effort: AgentEffort? = nil) -> JSONValue {
         var object: [String: JSONValue] = [
             "model": .string(model), "max_tokens": .int(request.maxOutputTokens), "stream": true,
             "messages": .array(request.messages.map(wire)),
         ]
         if !request.system.isEmpty { object["system"] = .string(request.system) }
+        if let effort { object["output_config"] = ["effort": .string(effort.rawValue)] }
         if !request.tools.isEmpty {
             object["tools"] = .array(
                 request.tools.map {

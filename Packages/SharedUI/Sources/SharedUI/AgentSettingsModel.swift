@@ -18,6 +18,8 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var provider = ProviderChoice.anthropic
     /// The models of the providers other than Claude (the Claude model is `model`), by `ProviderChoice.rawValue`.
     public var providerModels: [String: String] = [:]
+    /// The effort (how much the model thinks) per provider, by `ProviderChoice.rawValue` and `AgentEffort.rawValue`.
+    public var providerEfforts: [String: String] = [:]
     /// The address of Ollama; `nil` is the default one. Only a loopback address is stored.
     public var ollamaURL: URL?
     /// The basic instructions of the agent (the system prompt); `nil` is the default text (`AgentInstructions`).
@@ -39,6 +41,8 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         provider = (try? container.decodeIfPresent(ProviderChoice.self, forKey: .provider)) ?? defaults.provider
         providerModels =
             (try? container.decodeIfPresent([String: String].self, forKey: .providerModels)) ?? [:]
+        providerEfforts =
+            (try? container.decodeIfPresent([String: String].self, forKey: .providerEfforts)) ?? [:]
         ollamaURL = (try? container.decodeIfPresent(URL.self, forKey: .ollamaURL))
             .flatMap { ProviderCatalog.isValidOllamaEndpoint($0) ? $0 : nil }
         // Settings of an older version have none of these: the defaults apply.
@@ -301,7 +305,10 @@ public final class AgentSettingsModel {
             ? current.model
             : current.providerModels[choice.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? kind.defaultModel
         let address = current.ollamaURL ?? ProviderKind.ollama.defaultBaseURL
-        return ProviderSelection(choice: choice, model: model, baseURL: kind == .ollama ? address : nil)
+        let stored = current.providerEfforts[choice.rawValue].flatMap(AgentEffort.init(rawValue:))
+        let effort = kind.resolvedEffort(stored: stored, model: model)
+        return ProviderSelection(
+            choice: choice, model: model, baseURL: kind == .ollama ? address : nil, effort: effort)
     }
 
     /// The provider of the direct API for the choice, `nil` for the model of the device (the app builds that one).

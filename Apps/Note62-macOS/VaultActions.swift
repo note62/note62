@@ -258,22 +258,25 @@ struct Note62Commands: Commands {
             .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
         }
         CommandMenu("Go") {
-            Button("Today") {
-                if let session = model?.session { Task { await session.openDailyNote() } }
+            // Without daily notes (the role Journal is "Don't use") the commands and their shortcuts are gone.
+            if model?.session?.dailyNoteCommands.isEmpty != true {
+                Button("Today") {
+                    if let session = model?.session { Task { await session.openDailyNote() } }
+                }
+                .keyboardShortcut("d")
+                .disabled(model?.session == nil)
+                Button("Previous Day") {
+                    if let session = model?.session { Task { await session.openAdjacentDailyNote(-1) } }
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                .disabled(model?.session == nil)
+                Button("Next Day") {
+                    if let session = model?.session { Task { await session.openAdjacentDailyNote(1) } }
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                .disabled(model?.session == nil)
+                Divider()
             }
-            .keyboardShortcut("d")
-            .disabled(model?.session == nil)
-            Button("Previous Day") {
-                if let session = model?.session { Task { await session.openAdjacentDailyNote(-1) } }
-            }
-            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-            .disabled(model?.session == nil)
-            Button("Next Day") {
-                if let session = model?.session { Task { await session.openAdjacentDailyNote(1) } }
-            }
-            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-            .disabled(model?.session == nil)
-            Divider()
             Button("Back") { model?.session?.goBack() }
                 .keyboardShortcut("[")
                 .disabled(model?.session?.canGoBack != true)

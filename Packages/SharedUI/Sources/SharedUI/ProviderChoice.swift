@@ -50,16 +50,19 @@ public struct ProviderSelection: Sendable, Hashable {
     public var choice: ProviderChoice
     public var model: String?
     public var baseURL: URL?
+    /// How much the model thinks; `nil` leaves it to the provider.
+    public var effort: AgentEffort?
 
-    public init(choice: ProviderChoice, model: String? = nil, baseURL: URL? = nil) {
+    public init(choice: ProviderChoice, model: String? = nil, baseURL: URL? = nil, effort: AgentEffort? = nil) {
         self.choice = choice
         self.model = model
         self.baseURL = baseURL
+        self.effort = effort
     }
 
     /// The settings of AgentKit, `nil` for the device.
     public var providerSettings: ProviderSettings? {
-        choice.kind.map { ProviderSettings(kind: $0, model: model, baseURL: baseURL) }
+        choice.kind.map { ProviderSettings(kind: $0, model: model, baseURL: baseURL, effort: effort) }
     }
 
     /// Builds the provider of the direct API. The model of the device comes from another package, so it is `nil`
