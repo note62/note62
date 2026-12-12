@@ -24,7 +24,12 @@ public final class PreviewHost: PreviewControllerDelegate {
     public var onScrollLine: ((Double) -> Void)?
     /// The user scrolled the editor to this (fractional) source line, in every mode with the editor (the outline
     /// follows it, docs/09). Set by whoever listens; ``NoteWorkspace`` forwards the events of the editor.
-    public var onEditorScroll: ((Double) -> Void)?
+    public var onEditorScroll: ((Double) -> Void)? {
+        didSet { editorScrollListenerDidChange?() }
+    }
+    /// Told when ``onEditorScroll`` is set or cleared, so that the editor reports its scroll only while someone
+    /// listens (or the preview follows it): ``NoteWorkspace`` sets it.
+    var editorScrollListenerDidChange: (() -> Void)?
 
     /// The size of the text of the preview (CSS pixels). The web view is created only when the preview is shown, so a
     /// change before that is kept and given to it when it is created.

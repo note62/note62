@@ -60,7 +60,10 @@ public struct NoteWorkspace: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
-            .onChange(of: split, initial: true) { setScrollSync(split) }
+            .onChange(of: split, initial: true) {
+                host.editorScrollListenerDidChange = { [self] in installEditorScroll(sync: split) }
+                setScrollSync(split)
+            }
         }
         .onDisappear { stopScrollSync() }
         .onAppear { refreshPreview() }
@@ -102,12 +105,7 @@ public struct NoteWorkspace: View {
     private func setScrollSync(_ on: Bool) {
         let editor = note.editor
         let controller = host.controller
-        // Every scroll of the editor is told to the outline (`PreviewHost.onEditorScroll`); side by side the
-        // preview follows it too.
-        editor.onScroll = { [weak host] line in
-            if on { controller.scroll(toLine: line) }
-            host?.onEditorScroll?(line)
-        }
+        installEditorScroll(sync: on)
         guard on else {
             host.onScrollLine = nil
             return
@@ -117,7 +115,22 @@ public struct NoteWorkspace: View {
         controller.scrollWithNextRender(toLine: editor.topLine())
     }
 
+    /// The editor reports its scroll (it works out the top line each time, so only when it is needed): side by side
+    /// the preview follows it, and the outline listens through `PreviewHost.onEditorScroll`.
+    private func installEditorScroll(sync: Bool) {
+        let controller = host.controller
+        guard sync || host.onEditorScroll != nil else {
+            note.editor.onScroll = nil
+            return
+        }
+        note.editor.onScroll = { [weak host] line in
+            if sync { controller.scroll(toLine: line) }
+            host?.onEditorScroll?(line)
+        }
+    }
+
     private func stopScrollSync() {
+        host.editorScrollListenerDidChange = nil
         note.editor.onScroll = nil
         host.onScrollLine = nil
     }
