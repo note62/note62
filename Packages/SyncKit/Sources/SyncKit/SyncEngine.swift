@@ -65,6 +65,9 @@ public actor SyncEngine {
         self.clock = clock
     }
 
+    /// The change token the engine has stored: what the server was at when the last complete run looked at it.
+    public var remoteToken: String? { state.remoteToken }
+
     /// Runs one synchronization. Throws when the run had to stop (network, authentication, the remote listing
     /// looks broken); what was done until then is saved and the next call continues from there.
     @discardableResult

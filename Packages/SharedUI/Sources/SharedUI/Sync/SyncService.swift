@@ -111,6 +111,8 @@ public final class SyncService {
     @ObservationIgnored var reprobing = false
     /// A new measurement came out worse than the stored protection once: it is believed when it does so again.
     @ObservationIgnored var reprobeDowngradeSeen = false
+    /// The change token the last successful run ended with: what the server was at when that run looked at it.
+    @ObservationIgnored var syncedCursor: String?
     /// Listens to the notifications of the server and starts a run when it says something changed.
     @ObservationIgnored var notifierTask: Task<Void, Never>?
     /// Changes the service was told about while a run was going on: another run follows it.
@@ -224,6 +226,7 @@ public final class SyncService {
         notifierTask?.cancel()
         notifierTask = nil
         engine = nil
+        syncedCursor = nil
         isRunning = false
         rerunRequested = false
         firstPendingChange = nil
@@ -320,11 +323,13 @@ public final class SyncService {
     private func perform(generation current: Int, allowMassDeletion: Bool) async {
         var outcome: Result<SyncReport, any Error>
         var conflicts: Int?
+        var cursor: String?
         // Stopped or reconfigured while it waited for the run before: nothing to do, and no engine to build.
         guard current == generation, !Task.isCancelled else { return }
         do {
             let engine = try await engine(allowMassDeletion: allowMassDeletion, generation: current)
             outcome = .success(try await engine.sync())
+            cursor = await engine.remoteToken
             conflicts = await openConflictCount(of: engine)
         } catch {
             outcome = .failure(error)
@@ -341,6 +346,7 @@ public final class SyncService {
             if !report.madeNoChanges || !report.failed.isEmpty || lastReport == nil { lastReport = report }
             failedFiles = report.failed
             lastRun = clock()
+            syncedCursor = cursor
             failure = nil
             consecutiveFailures = 0
             arm(after: rerunRequested ? schedule.debounce : schedule.interval)
@@ -418,11 +424,15 @@ public final class SyncService {
         return try await work()
     }
 
-    /// Stops the run in progress and waits until it has really ended. No run starts until ``resume()``.
+    /// Stops the run in progress and the notifier and waits until both have really ended: until then something may
+    /// still be reading the credentials or talking to the server of the old account. No run starts until
+    /// ``resume()``.
     func quiesce() async {
         reconfiguring += 1
+        let listening = notifierTask
         resetAfterAccountChange()
         await Self.lastRuns[vault.id]?.value
+        await listening?.value
         await waitForConflictActions()
     }
 
@@ -444,6 +454,7 @@ public final class SyncService {
         notifierTask?.cancel()
         notifierTask = nil
         engine = nil
+        syncedCursor = nil
         isRunning = false
         rerunRequested = false
         firstPendingChange = nil

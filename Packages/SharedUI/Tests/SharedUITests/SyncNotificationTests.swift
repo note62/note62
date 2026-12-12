@@ -20,7 +20,10 @@ private final class FakeSocket: ChangeSocket, @unchecked Sendable {
 
     var isClosed: Bool { lock.withLock { closed } }
     func changed() { continuation.yield(#"{"event":"changed","cursor":"e:2"}"#) }
-    func hello() { continuation.yield(#"{"event":"hello","cursor":"e:1"}"#) }
+    /// The greeting of a connection; the cursor is what the server is at.
+    func hello(_ cursor: String? = nil) {
+        continuation.yield(cursor.map { #"{"event":"hello","cursor":"\#($0)"}"# } ?? #"{"event":"hello"}"#)
+    }
     func cut() { continuation.finish(throwing: SyncAdapterError.network("cut")) }
 
     func receive() async throws -> String {
@@ -63,9 +66,10 @@ private struct Notified {
     let connector = FakeConnector()
     let service: SyncService
 
-    init(enabled: Bool = true, notifyDelay: Duration = .milliseconds(20)) async throws {
+    init(enabled: Bool = true, notifyDelay: Duration = .milliseconds(20), changeToken: Bool = false) async throws {
         rig = try await Rig(enabled: enabled)
         var backend = rig.backend
+        if changeToken { backend.capabilities.insert(.changeToken) }
         var options = ChangeNotifier.Options()
         options.backoffBase = 0.01
         options.backoffMax = 0.05
@@ -134,6 +138,25 @@ private struct Notified {
         for _ in 0..<5 { setup.connector.sockets[0].changed() }
         #expect(await eventually { setup.service.runCount > runs })
         try await Task.sleep(for: .milliseconds(500))
+        #expect(setup.service.runCount == runs + 1)
+        setup.service.stop()
+    }
+
+    @Test func aGreetingWithAnotherCursorStartsARunAndTheSameOneDoesNot() async throws {
+        let setup = try await Notified(changeToken: true)
+        setup.service.start()
+        #expect(await eventually { setup.service.indicator == .synced })
+        #expect(await eventually { !setup.connector.sockets.isEmpty })
+        let runs = setup.service.runCount
+        let synced = try #require(setup.service.syncedCursor)
+        // Nothing happened between the run and the connection.
+        setup.connector.sockets[0].hello(synced)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(setup.service.runCount == runs)
+        // The server is further than the run saw it: a change slipped in before the connection was open.
+        _ = await setup.rig.backend.server.put("Mezi během a spojením.md", "# Nové\n")
+        setup.connector.sockets[0].hello("a-newer-cursor")
+        #expect(await eventually { setup.exists("Mezi během a spojením.md") })
         #expect(setup.service.runCount == runs + 1)
         setup.service.stop()
     }

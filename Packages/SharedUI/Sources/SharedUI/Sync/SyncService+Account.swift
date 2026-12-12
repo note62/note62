@@ -179,7 +179,8 @@ extension SyncService {
 
     /// Starts ``refreshProbeIfStale()`` unless it is going on already.
     func refreshProbeInBackground() {
-        guard started, account.isEnabled, account.kind == .webDAV, !reprobing, let tested = account.testedAt,
+        guard started, account.isEnabled, account.kind == .webDAV, !reprobing, !secretsUntrusted,
+            let tested = account.testedAt,
             clock().timeIntervalSince(tested) >= schedule.reprobeAfter.seconds
         else { return }
         reprobing = true
@@ -199,12 +200,19 @@ extension SyncService {
     func refreshProbeIfStale() async {
         guard let tested = account.testedAt else { return }
         let current = generation
-        let before = account
-        guard let secret = try? await credentials.secret(for: vault.id),
-            let stored = try? await credentials.headerValues(for: vault.id),
-            let headers = try? Self.effectiveHeaders(of: before, typed: [:], stored: stored),
-            let fresh = try? await backend.probe(before, secret: secret, headers: headers),
-            fresh.isTested
+        // What the probe sends is read in one go and only while no change of the account or the secrets is going on:
+        // the secrets of a new account are never sent to the server of the old one, and the other way round.
+        let input = try? await exclusive { () -> ProbeInput? in
+            guard started, !secretsUntrusted, generation == current, account.testedAt == tested,
+                let secret = try await credentials.secret(for: vault.id)
+            else { return nil }
+            let stored = try await credentials.headerValues(for: vault.id)
+            return ProbeInput(
+                account: account, secret: secret,
+                headers: try Self.effectiveHeaders(of: account, typed: [:], stored: stored))
+        }
+        guard let input = input.flatMap({ $0 }), case let before = input.account,
+            let fresh = try? await backend.probe(before, secret: input.secret, headers: input.headers), fresh.isTested
         else { return }
         try? await exclusive {
             // Another change of the account or a stop came meanwhile: what was measured may not belong to it.
@@ -227,4 +235,11 @@ extension SyncService {
             account = updated
         }
     }
+}
+
+/// What a probe is sent with: read in one go, so that it belongs to one state of the account.
+private struct ProbeInput {
+    let account: SyncAccount
+    let secret: SyncSecret
+    let headers: [String: String]
 }

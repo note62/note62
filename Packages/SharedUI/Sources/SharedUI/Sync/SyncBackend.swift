@@ -162,8 +162,11 @@ public struct LiveSyncBackend: SyncBackend {
         guard account.kind == .webDAV, let url = account.webDAVBaseURL, let profile = account.webDAVProfile,
             profile.note62d?.supports("notify") == true
         else { return nil }
+        // The credentials are read once, here, and kept: a notifier that read the store at every request could send
+        // the credentials of a new account to the server of the old one while the account is being replaced.
+        guard case .webDAV(let user, let password)? = try await credentials.secret(for: vault.id) else { return nil }
         let adapter = WebDAVAdapter(
-            baseURL: url, credentials: StoredWebDAVCredentials(store: credentials, vault: vault.id),
+            baseURL: url, credentials: StaticCredentialProvider(.basic(user: user, password: password)),
             profile: profile, extraHeaders: try await storedHeaders(of: account, vault: vault.id))
         return ChangeNotifier(
             endpoint: {
@@ -274,6 +277,8 @@ public struct MemorySyncBackend: SyncBackend {
     private let history = InMemorySyncHistory()
     /// What the probe returns; the default is a server that protects concurrent writes.
     public var protection: SyncProtection
+    /// What the adapter of the engine can do (a test adds the change token to get a cursor).
+    public var capabilities: SyncCapabilities = .full
     /// The notifications of this "server" (a test brings its own socket); `nil` for a server without them.
     public var notifier: ChangeNotifier?
     /// What the probe was given as headers, the last time (a test looks at it).
@@ -323,7 +328,7 @@ public struct MemorySyncBackend: SyncBackend {
         options.allowMassLocalDeletion = allowMassDeletion
         return SyncEngine(
             local: VaultLocalStore(vault: vault),
-            adapter: InMemorySyncAdapter(server: server, capabilities: .full, hooks: adapterHooks),
+            adapter: InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: adapterHooks),
             storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options)
     }
 }

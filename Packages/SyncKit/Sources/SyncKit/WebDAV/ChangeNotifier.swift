@@ -53,6 +53,16 @@ public struct ChangeNotifier: Sendable {
         case changed
         /// The connection is back after an outage: what happened meanwhile is unknown.
         case reconnected
+        /// The greeting of a connection with the cursor of the server (only for ``watch(greetings:_:)``). The app
+        /// compares it with the cursor it last synchronized: a change made between its last listing and this
+        /// connection comes with no notification.
+        case greeting(cursor: String)
+    }
+
+    /// Where the events of a run go.
+    struct Emitter: Sendable {
+        let yield: @Sendable (Event) -> Void
+        let greetings: Bool
     }
 
     public struct Options: Sendable {
@@ -94,9 +104,19 @@ public struct ChangeNotifier: Sendable {
     /// The events, until the stream is no longer read. Reading starts the connection; the first one gives no event.
     public func events() -> AsyncStream<Event> {
         let (stream, continuation) = AsyncStream<Event>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let task = Task { await self.run(continuation) }
+        let task = Task {
+            await self.run(Emitter(yield: { continuation.yield($0) }, greetings: false))
+            continuation.finish()
+        }
         continuation.onTermination = { _ in task.cancel() }
         return stream
+    }
+
+    /// Runs the connection in the task of the caller, until it is cancelled. Unlike ``events()`` this returns only
+    /// when everything the notifier did (the credentials it asked for, the connection, a request for the cursor) has
+    /// ended, so whoever cancels it can wait for that before the credentials are replaced.
+    public func watch(greetings: Bool = false, _ handler: @escaping @Sendable (Event) -> Void) async {
+        await run(Emitter(yield: handler, greetings: greetings))
     }
 
     /// The pause before the `failures`th try in a row: doubling, at most ``Options/backoffMax``, shortened by up to
@@ -136,13 +156,16 @@ public struct ChangeNotifier: Sendable {
         }
     }
 
-    private func run(_ events: AsyncStream<Event>.Continuation) async {
+    private func run(_ events: Emitter) async {
         let state = State()
         var lastPoll = Date.distantPast
         while !Task.isCancelled {
             var connectedAt: Date?
             do {
-                let socket = try await connector.connect(try await endpoint())
+                let target = try await endpoint()
+                // Cancelled while the credentials were being read: no connection is opened with them.
+                try Task.checkCancellation()
+                let socket = try await connector.connect(target)
                 connectedAt = now()
                 // `close()` is the only thing that ends a read or a ping of some sockets, so it is called when this
                 // task is cancelled and before the group waits for its children, never only after them.
@@ -177,11 +200,10 @@ public struct ChangeNotifier: Sendable {
                 remaining -= step
             }
         }
-        events.finish()
     }
 
     /// Reads and pings one connection until either fails. The socket is closed before this returns or throws.
-    private func watch(_ socket: any ChangeSocket, state: State, events: AsyncStream<Event>.Continuation) async throws {
+    private func watch(_ socket: any ChangeSocket, state: State, events: Emitter) async throws {
         let sleep = sleep
         let pingInterval = options.pingInterval
         try await withThrowingTaskGroup(of: Void.self) { group in
@@ -202,6 +224,9 @@ public struct ChangeNotifier: Sendable {
                     if let message = ServerMessage(text) {
                         state.cursor = message.cursor ?? state.cursor
                         if message.event == "changed" { events.yield(.changed) }
+                        if message.event == "hello", events.greetings, let cursor = message.cursor {
+                            events.yield(.greeting(cursor: cursor))
+                        }
                     }
                 }
             }
