@@ -242,6 +242,120 @@ struct TokenStoreTests {
         #expect(!lines(box).contains(secret))
     }
 
+    @Test func theStoreIsWrittenWithTheRightsOf0600EvenOverAWiderFile() throws {
+        let directory = try folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.appendingPathComponent("sub/tokens.json")
+        let store = TokenStore(path: path.path)
+        // A store that does not exist yet (and whose folder does not either) is made.
+        _ = try TokenCommands.add(
+            NewToken(name: "one"), store: store, configuration: configuration(store: path))
+        try #expect(FileManager.default.attributesOfItem(atPath: path.path)[.posixPermissions] as? Int == 0o600)
+        // A file that was readable by everyone is replaced by one that is not.
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path.path)
+        _ = try TokenCommands.add(
+            NewToken(name: "two"), store: store, configuration: configuration(store: path))
+        try #expect(FileManager.default.attributesOfItem(atPath: path.path)[.posixPermissions] as? Int == 0o600)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path.path)
+        try TokenCommands.revoke(name: "one", store: store)
+        try #expect(FileManager.default.attributesOfItem(atPath: path.path)[.posixPermissions] as? Int == 0o600)
+        // No temporary file is left.
+        let left = try FileManager.default.contentsOfDirectory(atPath: path.deletingLastPathComponent().path)
+        #expect(left.filter { $0.hasSuffix(".tmp") }.isEmpty)
+    }
+
+    @Test func twoChangesAtTheSameTimeDoNotLoseOneAnother() throws {
+        let directory = try folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.appendingPathComponent("tokens.json")
+        let store = TokenStore(path: path.path)
+        let configuration = configuration(store: path)
+        let failures = OpsLog()
+        DispatchQueue.concurrentPerform(iterations: 12) { number in
+            do {
+                _ = try TokenCommands.add(NewToken(name: "agent-\(number)"), store: store, configuration: configuration)
+                if number.isMultiple(of: 3) { try TokenCommands.revoke(name: "agent-\(number)", store: store) }
+            } catch {
+                failures.add("\(error)")
+            }
+        }
+        #expect(failures.all.isEmpty)
+        let tokens = try store.load()
+        #expect(Set(tokens.map(\.name)) == Set((0..<12).map { "agent-\($0)" }))
+        #expect(tokens.filter { $0.revoked != nil }.count == 4)
+    }
+
+    @Test func aFirstTokenFileThatExistsIsNeverOverwrittenAndLeavesNoStore() throws {
+        let directory = try folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.appendingPathComponent("tokens.json")
+        let first = directory.appendingPathComponent("first-token.txt")
+        try Data("nobody read this yet\n".utf8).write(to: first)
+        var empty = ServerConfiguration(vaultPath: "/unused")
+        empty.tokenStore = path.path
+        let store = TokenStore(path: path.path)
+        #expect(throws: ConfigurationError.self) {
+            try TokenCommands.createFirstToken(store: store, configuration: empty)
+        }
+        try #expect(String(contentsOf: first, encoding: .utf8) == "nobody read this yet\n")
+        #expect(!store.exists)
+        // The file is there to be read, and the start says so while it is.
+        #expect(store.firstTokenFile == first)
+        try FileManager.default.removeItem(at: first)
+        #expect(store.firstTokenFile == nil)
+        try #expect(TokenCommands.createFirstToken(store: store, configuration: empty) != nil)
+        #expect(store.firstTokenFile == first)
+        try #expect(FileManager.default.attributesOfItem(atPath: first.path)[.posixPermissions] as? Int == 0o600)
+    }
+
+    @Test func aTokenOfTheStoreOpensOnlyItsVaultsAndItsScopes() async throws {
+        let directory = try folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for name in ["a", "b"] {
+            try Env.write(directory.appendingPathComponent(name), "Poznámka \(name).md", "# \(name)\n")
+            _ = try Vault.open(at: directory.appendingPathComponent(name))
+        }
+        let path = directory.appendingPathComponent("state/tokens.json")
+        var configuration = ServerConfiguration(
+            vaults: ["a", "b"].map {
+                VaultConfiguration(
+                    name: $0, path: directory.appendingPathComponent($0).path,
+                    indexDirectory: directory.appendingPathComponent("i-\($0)").path)
+            })
+        configuration.tokenStore = path.path
+        configuration.davEnabled = true
+        let store = TokenStore(path: path.path)
+        let mcpSecret = try TokenCommands.add(
+            NewToken(name: "agent-a", vaults: ["a"], scopes: ["mcp"]), store: store, configuration: configuration)
+        let syncSecret = try TokenCommands.add(
+            NewToken(name: "sync-b", permission: "write", vaults: ["b"], scopes: ["dav"]), store: store,
+            configuration: configuration)
+        let server = try NoteServer(
+            configuration: configuration, extraTools: [], log: { _ in }, hooks: NoteServer.Hooks(registryInterval: 0))
+        try await server.synchronize()
+        try await server.makeApplication().test(.router) { client in
+            try #expect(await mcpCall(client, secret: mcpSecret, uri: "/v/a/mcp").status == .ok)
+            // Another vault is a wrong secret, for MCP and for WebDAV.
+            try #expect(await mcpCall(client, secret: mcpSecret, uri: "/v/b/mcp").status == .unauthorized)
+            // The scope: a token for MCP is no sync token, a sync token is no agent token.
+            let dav = try await client.execute(
+                uri: "/v/a/dav/", method: propfind, headers: headers(mcpSecret, [(.depth, "1")])
+            ) { $0.status }
+            #expect(dav == .unauthorized)
+            try #expect(await mcpCall(client, secret: syncSecret, uri: "/v/b/mcp").status == .unauthorized)
+            let sync = try await client.execute(
+                uri: "/v/b/dav/", method: propfind, headers: headers(syncSecret, [(.depth, "1")])
+            ) { $0 }
+            #expect(sync.status.code == 207)
+            let listed = hrefs(sync).joined()
+            #expect(listed.contains("Poznámka b.md") && !listed.contains("Poznámka a.md"))
+            let other = try await client.execute(
+                uri: "/v/a/dav/", method: propfind, headers: headers(syncSecret, [(.depth, "1")])
+            ) { $0.status }
+            #expect(other == .unauthorized)
+        }
+    }
+
     @Test func theFirstStartMakesOneReadOnlyTokenWhoseSecretIsInAFileOnly() async throws {
         let directory = try folder()
         defer { try? FileManager.default.removeItem(at: directory) }

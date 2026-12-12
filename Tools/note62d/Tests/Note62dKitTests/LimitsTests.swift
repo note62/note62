@@ -15,12 +15,12 @@ import VaultKit
 struct RateLimiterTests {
     @Test func aBucketHoldsItsLimitAndFillsAgain() {
         let limiter = RateLimiter(configuration: RateLimitConfiguration())
-        let start = Date(timeIntervalSince1970: 1_000_000)
+        let start = TimeInterval(1_000_000)
         for _ in 0..<60 { #expect(limiter.take("a", perMinute: 60, now: start) == nil) }
         #expect(limiter.take("a", perMinute: 60, now: start) == 1)
         #expect(limiter.take("b", perMinute: 60, now: start) == nil)
-        #expect(limiter.take("a", perMinute: 60, now: start.addingTimeInterval(1.1)) == nil)
-        #expect(limiter.take("a", perMinute: 60, now: start.addingTimeInterval(1.1)) != nil)
+        #expect(limiter.take("a", perMinute: 60, now: (start + 1.1)) == nil)
+        #expect(limiter.take("a", perMinute: 60, now: (start + 1.1)) != nil)
         #expect(limiter.take("a", perMinute: 0, now: start) == nil)
     }
 
@@ -30,28 +30,28 @@ struct RateLimiterTests {
         configuration.failedLoginWindowSeconds = 100
         configuration.lockoutSeconds = 50
         let limiter = RateLimiter(configuration: configuration)
-        let start = Date(timeIntervalSince1970: 1_000_000)
+        let start = TimeInterval(1_000_000)
         #expect(!limiter.recordFailure("x", now: start))
-        #expect(!limiter.recordFailure("x", now: start.addingTimeInterval(1)))
-        #expect(limiter.lockedOut("x", now: start.addingTimeInterval(2)) == nil)
-        #expect(limiter.recordFailure("x", now: start.addingTimeInterval(2)))
-        #expect(limiter.lockedOut("x", now: start.addingTimeInterval(3)) == 49)
-        #expect(limiter.lockedOut("y", now: start.addingTimeInterval(3)) == nil)
-        #expect(limiter.lockedOut("x", now: start.addingTimeInterval(60)) == nil)
+        #expect(!limiter.recordFailure("x", now: (start + 1)))
+        #expect(limiter.lockedOut("x", now: (start + 2)) == nil)
+        #expect(limiter.recordFailure("x", now: (start + 2)))
+        #expect(limiter.lockedOut("x", now: (start + 3)) == 49)
+        #expect(limiter.lockedOut("y", now: (start + 3)) == nil)
+        #expect(limiter.lockedOut("x", now: (start + 60)) == nil)
         // Failures that are far apart never add up.
         #expect(!limiter.recordFailure("z", now: start))
-        #expect(!limiter.recordFailure("z", now: start.addingTimeInterval(101)))
-        #expect(!limiter.recordFailure("z", now: start.addingTimeInterval(202)))
-        #expect(limiter.lockedOut("z", now: start.addingTimeInterval(203)) == nil)
+        #expect(!limiter.recordFailure("z", now: (start + 101)))
+        #expect(!limiter.recordFailure("z", now: (start + 202)))
+        #expect(limiter.lockedOut("z", now: (start + 203)) == nil)
     }
 
     @Test func theTablesNeverGrowPastTheirBound() {
         var configuration = RateLimitConfiguration()
         configuration.failedLogins = 1
         let limiter = RateLimiter(configuration: configuration, maxEntries: 50)
-        let start = Date(timeIntervalSince1970: 1_000_000)
+        let start = TimeInterval(1_000_000)
         for number in 0..<500 {
-            _ = limiter.take("token-\(number)", perMinute: 10, now: start.addingTimeInterval(Double(number)))
+            _ = limiter.take("token-\(number)", perMinute: 10, now: (start + Double(number)))
             // Everyone who is held is locked out, so nothing can be dropped: the new client is simply not tracked.
             _ = limiter.recordFailure("client-\(number)", now: start)
         }
@@ -64,9 +64,11 @@ struct RateLimiterTests {
 struct ClientAddressTests {
     @Test func theHeaderOfAnyoneButATrustedProxyIsIgnored() {
         let none = ClientAddress(trustedProxies: [])
-        #expect(none.resolve(peer: "203.0.113.9", forwardedFor: ["198.51.100.1"]) == "203.0.113.9")
+        #expect(none.resolve(peer: "203.0.113.9", forwardedFor: []) == "203.0.113.9")
         let proxy = ClientAddress(trustedProxies: ["10.0.0.0/8"])
-        #expect(proxy.resolve(peer: "203.0.113.9", forwardedFor: ["198.51.100.1"]) == "203.0.113.9")
+        // A header from anyone else is no client: the connection is a proxy that is not in the list.
+        #expect(none.resolve(peer: "203.0.113.9", forwardedFor: ["198.51.100.1"]) == nil)
+        #expect(proxy.resolve(peer: "203.0.113.9", forwardedFor: ["198.51.100.1"]) == nil)
         #expect(proxy.resolve(peer: "10.1.2.3", forwardedFor: ["198.51.100.1"]) == "198.51.100.1")
         #expect(proxy.resolve(peer: "10.1.2.3", forwardedFor: []) == "10.1.2.3")
         #expect(proxy.resolve(peer: nil, forwardedFor: ["198.51.100.1"]) == "unknown")
@@ -77,7 +79,15 @@ struct ClientAddressTests {
         // The client wrote 1.1.1.1; the proxy added the address it saw (the real client) at the end.
         #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["1.1.1.1, 198.51.100.7"]) == "198.51.100.7")
         #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["1.1.1.1", "198.51.100.7, 10.0.0.2"]) == "198.51.100.7")
-        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["198.51.100.7, garbage"]) == "10.0.0.1")
+        // An entry that is not an address leaves the client unknown, it is not put on the proxy.
+        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["198.51.100.7, garbage"]) == nil)
+        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["198.51.100.7, unknown"]) == nil)
+        // Ports are cut off, as proxies write them.
+        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["198.51.100.7:51234"]) == "198.51.100.7")
+        let v6 = ClientAddress(trustedProxies: []).resolve(peer: "2001:db8::5", forwardedFor: [])
+        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["[2001:db8::5]:443"]) == v6)
+        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["[2001:db8::5]"]) == v6)
+        #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["1.2.3.4:port"]) == nil)
         #expect(proxy.resolve(peer: "10.0.0.1", forwardedFor: ["10.0.0.2"]) == "10.0.0.1")
     }
 
@@ -101,6 +111,11 @@ struct ClientAddressTests {
         #expect(IPNetwork(parsing: "10.0.0.0/33") == nil)
         #expect(IPNetwork(parsing: "banana") == nil)
         #expect(IPNetwork(parsing: "::1/129") == nil)
+        // The mapped form of a network is the IPv4 network; one wider than IPv4 is an error.
+        let mapped = IPNetwork(parsing: "::ffff:10.0.0.0/104")
+        #expect(mapped?.contains(IPNetwork.address("10.200.1.1") ?? []) == true)
+        #expect(mapped?.contains(IPNetwork.address("11.0.0.1") ?? []) == false)
+        #expect(IPNetwork(parsing: "::ffff:10.0.0.0/64") == nil)
         let network = IPNetwork(parsing: "192.168.4.0/22")
         #expect(network?.contains(IPNetwork.address("192.168.7.255") ?? []) == true)
         #expect(network?.contains(IPNetwork.address("192.168.8.0") ?? []) == false)
@@ -151,7 +166,7 @@ struct RateLimitHTTPTests {
         }
     }
 
-    @Test func wrongSecretsLockOnlyThatClientOutAndTheSyncOfAnotherGoesOn() async throws {
+    @Test func aLockedClientIsRefusedWithAWrongSecretButAValidOneGoesThrough() async throws {
         let box = OpsLog()
         let env = try await Env(
             adjust: { $0.rateLimit.failedLogins = 3 }, log: { box.add($0) }, hooks: testPeer)
@@ -161,17 +176,28 @@ struct RateLimitHTTPTests {
                     await mcpCall(client, secret: "wrong-wrong-wrong-wrong-0", from: "203.0.113.9").status
                         == .unauthorized)
             }
-            // The right secret does not help while the client is locked out: nothing can be tried.
-            let locked = try await mcpCall(client, secret: readSecret, from: "203.0.113.9")
+            // Nothing more can be tried: a wrong secret is 429 now, and it is not counted again ...
+            let locked = try await mcpCall(client, secret: "wrong-wrong-wrong-wrong-1", from: "203.0.113.9")
             #expect(locked.status == .tooManyRequests)
             #expect(locked.headers[.retryAfter] != nil)
-            // Neither does another way in.
+            let anonymous = try await mcpCall(client, secret: nil, from: "203.0.113.9")
+            #expect(anonymous.status == .tooManyRequests)
+            // ... but a valid one is let through, so whoever shares the address with the attacker is not shut out.
+            try #expect(await mcpCall(client, secret: readSecret, from: "203.0.113.9").status == .ok)
             let dav = try await client.execute(
-                uri: "/dav/", method: propfind, headers: headers(readSecret, [(peerHeader, "203.0.113.9")])
+                uri: "/dav/", method: propfind,
+                headers: headers(readSecret, [(.depth, "1"), (peerHeader, "203.0.113.9")])
             ) { $0.status }
-            #expect(dav == .tooManyRequests)
+            #expect(dav.code == 207)
+            let badDAV = try await client.execute(
+                uri: "/dav/", method: propfind,
+                headers: headers("wrong-wrong-wrong-wrong-0", [(peerHeader, "203.0.113.9")])
+            ) { $0.status }
+            #expect(badDAV == .tooManyRequests)
             // Another client is fine, and so is the health check of the locked one.
-            try #expect(await mcpCall(client, secret: readSecret, from: "203.0.113.10").status == .ok)
+            try #expect(
+                await mcpCall(client, secret: "wrong-wrong-wrong-wrong-0", from: "203.0.113.10").status == .unauthorized
+            )
             try #expect(await httpGet(client, "/healthz", [(peerHeader, "203.0.113.9")]).status == .ok)
         }
         #expect(lines(box).contains("too many wrong secrets"))
@@ -193,19 +219,28 @@ struct RateLimitHTTPTests {
         }
     }
 
-    @Test func aForgedForwardedForHeaderDoesNotMoveTheCountToAnotherClient() async throws {
-        let env = try await Env(adjust: { $0.rateLimit.failedLogins = 3 }, hooks: testPeer)
+    @Test func aForwardedForHeaderFromAnUnlistedSenderIsNotCountedAndReportedOnce() async throws {
+        let box = OpsLog()
+        let env = try await Env(adjust: { $0.rateLimit.failedLogins = 3 }, log: { box.add($0) }, hooks: testPeer)
         try await env.run { client in
-            for number in 0..<3 {
-                // A new address in the header each time would keep the counter low if the header were believed.
+            // The connection is a proxy that is not in trusted_proxies: its address would stand for every client, so
+            // nobody is locked out by it, however many wrong secrets come through it.
+            for _ in 0..<10 {
                 let response = try await mcpCall(
-                    client, secret: "wrong-wrong-wrong-wrong-0", from: "203.0.113.9", forwarded: "198.51.100.\(number)")
+                    client, secret: "wrong-wrong-wrong-wrong-0", from: "10.0.0.5", forwarded: "198.51.100.1")
                 #expect(response.status == .unauthorized)
             }
             try #expect(
-                await mcpCall(client, secret: readSecret, from: "203.0.113.9", forwarded: "198.51.100.77").status
+                await mcpCall(client, secret: readSecret, from: "10.0.0.5", forwarded: "198.51.100.1").status == .ok)
+            // Without the header the same address is counted as before.
+            for _ in 0..<3 {
+                _ = try await mcpCall(client, secret: "wrong-wrong-wrong-wrong-0", from: "10.0.0.5")
+            }
+            try #expect(
+                await mcpCall(client, secret: "wrong-wrong-wrong-wrong-0", from: "10.0.0.5").status
                     == .tooManyRequests)
         }
+        #expect(box.all.filter { $0.contains("X-Forwarded-For that cannot be used") }.count == 1)
     }
 
     @Test func behindATrustedProxyEveryClientHasItsOwnCount() async throws {
@@ -215,31 +250,31 @@ struct RateLimitHTTPTests {
                 $0.rateLimit.failedLogins = 3
                 $0.rateLimit.trustedProxies = ["10.0.0.0/8"]
             }, log: { box.add($0) }, hooks: testPeer)
+        let wrong = "wrong-wrong-wrong-wrong-0"
         try await env.run { client in
             for _ in 0..<3 {
                 try #expect(
-                    await mcpCall(
-                        client, secret: "wrong-wrong-wrong-wrong-0", from: "10.0.0.5", forwarded: "198.51.100.1"
-                    )
-                    .status == .unauthorized)
+                    await mcpCall(client, secret: wrong, from: "10.0.0.5", forwarded: "198.51.100.1").status
+                        == .unauthorized)
             }
             try #expect(
-                await mcpCall(client, secret: readSecret, from: "10.0.0.5", forwarded: "198.51.100.1").status
+                await mcpCall(client, secret: wrong, from: "10.0.0.5", forwarded: "198.51.100.1").status
                     == .tooManyRequests)
+            // Another client of the same proxy has its own count.
             try #expect(
-                await mcpCall(client, secret: readSecret, from: "10.0.0.5", forwarded: "198.51.100.2").status == .ok)
+                await mcpCall(client, secret: wrong, from: "10.0.0.5", forwarded: "198.51.100.2").status
+                    == .unauthorized)
+            // Two proxies in a row: the client is the first address that is not a proxy, from the right.
+            try #expect(
+                await mcpCall(client, secret: wrong, from: "10.0.0.5", forwarded: "1.1.1.1, 198.51.100.1, 10.0.0.9")
+                    .status == .tooManyRequests)
+            // An entry that is no address leaves the client unknown: not counted.
+            for _ in 0..<5 {
+                try #expect(
+                    await mcpCall(client, secret: wrong, from: "10.0.0.5", forwarded: "198.51.100.3, unknown").status
+                        == .unauthorized)
+            }
         }
-        #expect(!lines(box).contains("trusted_proxies is empty"))
-    }
-
-    @Test func aProxyThatIsNotListedIsReportedOnce() async throws {
-        let box = OpsLog()
-        let env = try await Env(log: { box.add($0) }, hooks: testPeer)
-        try await env.run { client in
-            _ = try await mcpCall(client, secret: readSecret, from: "10.0.0.5", forwarded: "198.51.100.1")
-            _ = try await mcpCall(client, secret: readSecret, from: "10.0.0.5", forwarded: "198.51.100.1")
-        }
-        #expect(box.all.filter { $0.contains("trusted_proxies is empty") }.count == 1)
     }
 
     @Test func aLockoutEndsAndLimitsOfZeroAreOff() async throws {
@@ -328,9 +363,18 @@ struct FeedAuthenticationTests {
                         [basicHeader("wrong-wrong-wrong-wrong-0"), (peerHeader, "203.0.113.9")]
                     ).status == .unauthorized)
             }
+            // Locked out: a wrong secret is 429, the right one goes through.
             try #expect(
-                await httpGet(client, "/ical/\(feedSecret)/tasks.ics", [(peerHeader, "203.0.113.9")]).status
+                await httpGet(client, "/ical/guess-9-0123456789abcdef/tasks.ics", [(peerHeader, "203.0.113.9")]).status
                     == .tooManyRequests)
+            try #expect(
+                await httpGet(
+                    client, "/ical/private-calendar/tasks.ics",
+                    [basicHeader(basicFeedSecret), (peerHeader, "203.0.113.9")]
+                )
+                .status == .ok)
+            try #expect(
+                await httpGet(client, "/ical/\(feedSecret)/tasks.ics", [(peerHeader, "203.0.113.9")]).status == .ok)
             try #expect(
                 await httpGet(client, "/ical/\(feedSecret)/tasks.ics", [(peerHeader, "203.0.113.10")]).status == .ok)
         }
@@ -368,12 +412,20 @@ struct FeedAuthenticationTests {
         #expect(throws: ConfigurationError.self) { try parse("Úkoly") }
     }
 
-    @Test func thePathOfAFeedIsRedactedWhereItGoesIntoALog() {
-        #expect(LogPath.redacted("/ical/\(feedSecret)/tasks.ics") == "/ical/<redacted>/tasks.ics")
+    @Test func thePathOfAFeedIsRedactedWhereItGoesIntoALog() async throws {
+        let env = try await Env()
+        func redacted(_ path: String, prefix: [String] = [], _ kind: EndpointKind = .ical) -> String {
+            let route = env.server.route(path: path, prefix: ([], prefix))
+            return LogPath.redacted(path, route: route, kind: kind)
+        }
+        #expect(redacted("/ical/\(feedSecret)/tasks.ics") == "/ical/<redacted>/tasks.ics")
+        #expect(redacted("/ical/\(feedSecret)/tasks-vtodo.ics") == "/ical/<redacted>/tasks-vtodo.ics")
+        // The word "ical" in the public prefix, or spelled with a percent escape, does not fool it.
+        #expect(redacted("/ical/ical/\(feedSecret)/tasks.ics", prefix: ["ical"]) == "/ical/ical/<redacted>/tasks.ics")
+        #expect(redacted("/%69cal/\(feedSecret)/tasks.ics") == "/%69cal/<redacted>/tasks.ics")
         #expect(
-            LogPath.redacted("/v/main/ical/\(feedSecret)/tasks-vtodo.ics") == "/v/main/ical/<redacted>/tasks-vtodo.ics")
-        #expect(LogPath.redacted("/ical/") == "/ical/")
-        #expect(LogPath.redacted("/dav/Plán.md") == "/dav/Plán.md")
-        #expect(!LogPath.redacted("/ical/\(feedSecret)").contains(feedSecret))
+            redacted("/notes/ical/\(feedSecret)/tasks.ics", prefix: ["notes"]) == "/notes/ical/<redacted>/tasks.ics")
+        #expect(redacted("/dav/Plán.md", .dav) == "/dav/Plán.md")
+        #expect(!redacted("/v/default/ical/\(feedSecret)/tasks.ics").contains(feedSecret))
     }
 }

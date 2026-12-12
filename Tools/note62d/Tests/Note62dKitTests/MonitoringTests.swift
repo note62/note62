@@ -204,8 +204,9 @@ struct WatchLimitTests {
             at: root.appendingPathComponent("link"), withDestinationURL: root.appendingPathComponent("a"))
         #expect(WatchLimit.countFolders(under: root, cap: 1000) == 5)
         #expect(WatchLimit.countFolders(under: root, cap: 3) == 3)
-        #expect(WatchLimit.decide(vaultRoot: root, limit: 10) == .events)
-        #expect(WatchLimit.decide(vaultRoot: root, limit: 9) == .polling(folders: 5, limit: 9))
+        let counted = WatchLimit.countFolders(under: root, cap: 1000)
+        #expect(WatchLimit.decide(folders: counted, limit: 10) == .events)
+        #expect(WatchLimit.decide(folders: counted, limit: 9) == .polling(folders: 5, limit: 9))
     }
 
     @Test func aVaultOverTheLimitIsPolledAndSaysSo() async throws {
@@ -230,5 +231,65 @@ struct WatchLimitTests {
             #expect(text.contains("note62d_watcher{mode=\"polling\",vault=\"default\"} 1"))
         }
         #expect(lines(box).contains("fs.inotify.max_user_watches"))
+    }
+
+    @Test func theWatchesAreCountedOverAllVaultsTogether() async throws {
+        let base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+            .appendingPathComponent("note62d-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        for name in ["one", "two"] {
+            try Env.write(base.appendingPathComponent(name), "Sub/\(name).md", "# \(name)\n")
+            _ = try Vault.open(at: base.appendingPathComponent(name))
+        }
+        func configuration() -> ServerConfiguration {
+            var configuration = ServerConfiguration(
+                vaults: ["one", "two"].map {
+                    VaultConfiguration(
+                        name: $0, path: base.appendingPathComponent($0).path,
+                        indexDirectory: base.appendingPathComponent("i-\($0)").path)
+                })
+            configuration.monitoring.metrics = true
+            configuration.monitoring.token = monitoringSecret
+            return configuration
+        }
+        // Each vault has two folders (Sub and .note62): alone half of 7 is enough, together four are not.
+        func mode(limit: Int) async throws -> String {
+            let server = try NoteServer(
+                configuration: configuration(), extraTools: [], log: { _ in },
+                hooks: NoteServer.Hooks(registryInterval: 0, inotifyLimit: limit))
+            let running = Task { await server.indexAndWatch() }
+            defer { running.cancel() }
+            return try await server.makeApplication().test(.router) { client -> String in
+                var text = ""
+                for _ in 0..<100 {
+                    text = body(try await httpGet(client, "/metrics", [(.authorization, "Bearer \(monitoringSecret)")]))
+                    let ready = ["one", "two"].allSatisfy { text.contains("note62d_vault_ready{vault=\"\($0)\"} 1") }
+                    if ready { break }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                return text
+            }
+        }
+        let together = try await mode(limit: 7)
+        #expect(together.contains("note62d_watcher{mode=\"polling\",vault=\"one\"} 1"))
+        #expect(together.contains("note62d_watcher{mode=\"polling\",vault=\"two\"} 1"))
+        let roomy = try await mode(limit: 9)
+        #expect(!roomy.contains("mode=\"polling\""))
+    }
+
+    @Test func aRefusedBodyIsCountedInTheRequests() async throws {
+        let env = try await Env(adjust: {
+            $0.monitoring.metrics = true
+            $0.monitoring.token = monitoringSecret
+        })
+        try await env.run { client in
+            var headers = opsMCPHeaders
+            headers[.authorization] = "Bearer \(readSecret)"
+            let big = ByteBuffer(bytes: [UInt8](repeating: 0x20, count: NoteServer.maxBodyBytes + 10))
+            let response = try await client.execute(uri: "/mcp", method: .post, headers: headers, body: big) { $0 }
+            #expect(response.status == .contentTooLarge)
+            let text = body(try await httpGet(client, "/metrics", [(.authorization, "Bearer \(monitoringSecret)")]))
+            #expect(text.contains("note62d_http_requests_total{code=\"413\",endpoint=\"mcp\"} 1"))
+        }
     }
 }
