@@ -213,7 +213,9 @@ import Testing
         try await phone.engine.sync()
         #expect(try await phone.engine.conflicts(includeResolved: true).isEmpty)
         // Their contents are pruned with them (the state keeps what the entries and conflicts use).
-        #expect(try await phone.storage.baseContent(hash: try #require(found.baseHash)) == nil)
+        let baseHash = try #require(found.baseHash)
+        let baseContent = try await phone.storage.baseContent(hash: baseHash)
+        #expect(baseContent == nil)
     }
 
     @Test func conflictsOfNonTextFilesHaveNoBase() async throws {
