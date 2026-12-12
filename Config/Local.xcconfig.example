@@ -1,3 +1,14 @@
 // Copy to Config/Local.xcconfig (ignored by git) and fill in your own values.
 // Never commit the real Team ID: the repository is public.
 DEVELOPMENT_TEAM = XXXXXXXXXX
+
+// Direct version (make release-direct, docs/11-distribuce.md). All of this stays local; none of it is committed.
+// EdDSA public key for Sparkle (the output of `generate_keys -p`). Empty = the direct version does not check for updates.
+SPARKLE_PUBLIC_ED_KEY =
+// Signing identity of the Developer ID Application certificate (name or SHA-1 hash from `security find-identity -v -p codesigning`).
+// DEVELOPER_ID_IDENTITY =
+// Name of the notarytool profile in the Keychain (`xcrun notarytool store-credentials`).
+// NOTARY_PROFILE =
+// Optional: entitlements file and Developer ID provisioning profile kept outside the repository (needed for the Keychain).
+// RELEASE_ENTITLEMENTS =
+// RELEASE_PROVISIONING_PROFILE =

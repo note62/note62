@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the generated Info.plist of Note62-macOS-Direct (GENERATE_INFOPLIST_FILE). Sparkle keys, docs/11. -->
+<plist version="1.0">
+<dict>
+	<key>SUFeedURL</key>
+	<string>https://github.com/note62/note62/releases/latest/download/appcast.xml</string>
+	<!-- EdDSA public key, set by SPARKLE_PUBLIC_ED_KEY (Config/Local.xcconfig or the environment of the release script).
+	     Empty = updates are switched off (UpdaterPolicy). -->
+	<key>SUPublicEDKey</key>
+	<string>$(SPARKLE_PUBLIC_ED_KEY)</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+</dict>
+</plist>
