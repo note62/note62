@@ -67,19 +67,22 @@ import VaultKit
         let acquired = Flag()
         let written = Flag()
         // Another process holds `.note62/locked.json.lock` and writes its keys before it lets go.
-        let holder = Task.detached { () throws -> String in
-            try KeySetupLock.withLock(vaultRoot: root) {
-                acquired.set()
-                Thread.sleep(forTimeInterval: 0.5)
-                let storage = LockKeyStorage(vaultRoot: root)
-                let pair = try LockKeyFile.create(
-                    password: "cli", kdf: KDFParameters(iterations: 1, salt: Data(repeating: 1, count: 16)),
-                    policy: .testing)
-                try storage.save(pair.file)
-                try storage.save(try LockedIndex(primaryKid: pair.file.kid))
-                written.set()
-                return pair.file.kid
-            }
+        // On a dispatch queue, not in the task pool: the holder blocks its thread while it keeps the lock.
+        let holder = Task { () throws -> String in
+            try await OffMain.job { () throws -> String in
+                try KeySetupLock.withLock(vaultRoot: root) {
+                    acquired.set()
+                    Thread.sleep(forTimeInterval: 0.5)
+                    let storage = LockKeyStorage(vaultRoot: root)
+                    let pair = try LockKeyFile.create(
+                        password: "cli", kdf: KDFParameters(iterations: 1, salt: Data(repeating: 1, count: 16)),
+                        policy: .testing)
+                    try storage.save(pair.file)
+                    try storage.save(try LockedIndex(primaryKid: pair.file.kid))
+                    written.set()
+                    return pair.file.kid
+                }
+            }.value
         }
         #expect(await eventually { acquired.isSet })
         await #expect(throws: LockModelError.alreadyConfigured) {

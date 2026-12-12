@@ -24,6 +24,10 @@ extension VaultSession {
     public func refreshTaskCounts(now: Date = Date()) {
         guard let index, let context = TaskViewContext(now: now, timeZone: .current) else { return }
         refreshTaskTags(now: now)
+        // Reads that overlap may end in any order: an answer is dropped only when a newer question was answered
+        // already (a newer one that failed does not take the older valid answer with it).
+        enrichmentJob.taskCountsGeneration += 1
+        let generation = enrichmentJob.taskCountsGeneration
         Task { [weak self] in
             async let today = index.tasks(TaskQuery(view: .today), context: context)
             async let overdue = index.tasks(TaskQuery(view: .overdue), context: context)
@@ -39,7 +43,8 @@ extension VaultSession {
             let counts = TaskViewCounts(
                 today: size(today, kind: .today), overdue: size(overdue), inProgress: size(progress),
                 upcoming: size(upcoming))
-            guard let self else { return }
+            guard let self, generation > enrichmentJob.taskCountsApplied else { return }
+            enrichmentJob.taskCountsApplied = generation
             let dueTimes = today.filter { $0.kind == .today }.flatMap(\.tasks).compactMap { $0.task.due?.time }
             scheduleOverdueBoundary(context: context, now: now, dueTimes: dueTimes)
             guard counts != taskCounts else { return }
@@ -67,6 +72,7 @@ extension VaultSession {
     /// Ends what the session does on a timer or a notification.
     func stopPeriodicWatches() {
         stopDayWatch()
+        enrichmentJob.linkAliases?.cancel()
         stopSavedViewsWatch()
         stopFolderRolesWatch()
     }
