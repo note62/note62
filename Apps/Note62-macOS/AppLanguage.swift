@@ -29,6 +29,15 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The localization of the app that "Follow System" resolves to: the preferred languages of the system matched
+    /// against the localizations the app has, falling back to English (a system in German runs the app in English).
+    static var systemLocalization: String {
+        let global = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)
+        let preferred = (global?["AppleLanguages"] as? [String]) ?? Locale.preferredLanguages
+        let available = Bundle.main.localizations.filter { $0 != "Base" }
+        return Bundle.preferredLocalizations(from: available, forPreferences: preferred).first ?? "en"
+    }
+
     /// Remembers the choice and gives it to macOS for the next start.
     static func choose(_ language: AppLanguage) {
         UserDefaults.standard.set(language.rawValue, forKey: storageKey)
@@ -61,8 +70,7 @@ struct GeneralSettingsView: View {
 
     /// The choice is not the language the app runs in ("Follow System": the language of the system is).
     private var needsRestart: Bool {
-        let system = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "en"
-        return (language == .system ? system : language.rawValue) != running
+        (language == .system ? AppLanguage.systemLocalization : language.rawValue) != running
     }
 
     var body: some View {
