@@ -79,7 +79,10 @@ public struct ConflictPreview: Sendable, Equatable {
     public var mineModified: Date?
     /// When the conflict was found, that is when the remote version arrived (shown when the versions are not compared).
     public var remoteReceived: Date?
-    /// Mine against remote line by line, when both are texts.
+    /// The copy of the remote version next to the note (on the disk) is not what arrived: it was edited or removed.
+    /// "Keep Remote" installs the stored remote version, never the copy.
+    public var remoteCopyDiffers = false
+    /// Mine against remote line by line, when both are texts (or the one that exists against nothing).
     public var rows: [ConflictDiffRow]
 
     public var isHidden: Bool { mine == .locked || remote == .locked }
@@ -322,32 +325,32 @@ public final class ConflictsModel {
         }
         let mineInfo = environment.fileInfo(row.path)
         let copyInfo = environment.fileInfo(row.copyPath)
-        // Nothing is read when it would show nothing (a locked note, a file that is not a text, a huge file).
-        let unlocked = environment.decrypt() != nil
-        if let early = Self.preview(without: row, decrypt: unlocked, mine: mineInfo, copy: copyInfo) {
-            preview = early
+        // A locked note while the vault is locked shows nothing and reads nothing.
+        if row.isLocked, environment.decrypt() == nil {
+            preview = Self.lockedPreview(row, mine: mineInfo)
             return
         }
         do {
             let limit = Self.maxTextBytes
+            let isText = Self.isText(row.path)
+            let mineTooBig = (mineInfo?.size ?? 0) > limit
             let loaded = try await withBusyRetry { engine -> Loaded in
                 let sizes = try await engine.versionSizes(of: row.id)
-                if [sizes.base, sizes.local, sizes.remote].contains(where: { ($0 ?? 0) > limit }) {
-                    return .sizes(sizes)
-                }
+                let tooBig = [sizes.base, sizes.local, sizes.remote].contains(where: { ($0 ?? 0) > limit })
+                if !isText || mineTooBig || tooBig { return .sizes(sizes) }
                 return .detail(try await engine.detail(of: row.id))
             }
             guard generation == previewGeneration, !isClosed else { return }
             // The keys are asked for only now: the vault may have been locked while the engine was busy.
             let decrypt = environment.decrypt()
             if row.isLocked, decrypt == nil {
-                preview = Self.preview(without: row, decrypt: false, mine: mineInfo, copy: copyInfo)
+                preview = Self.lockedPreview(row, mine: mineInfo)
                 return
             }
             let made: ConflictPreview
             switch loaded {
             case .sizes(let sizes):
-                made = Self.sizeOnly(row, sizes: sizes, mine: mineInfo, copy: copyInfo)
+                made = Self.sizeOnly(row, sizes: sizes, mine: mineInfo, copy: copyInfo, isText: isText)
             case .detail(let detail):
                 made = await OffMain.job {
                     Self.makePreview(detail, row: row, decrypt: decrypt, mine: mineInfo)
@@ -356,7 +359,7 @@ public final class ConflictsModel {
             guard generation == previewGeneration, !isClosed else { return }
             // Decrypting took a while too: what was decrypted is shown only if the vault is still unlocked.
             if row.isLocked, environment.decrypt() == nil {
-                preview = Self.preview(without: row, decrypt: false, mine: mineInfo, copy: copyInfo)
+                preview = Self.lockedPreview(row, mine: mineInfo)
             } else {
                 preview = made
             }
@@ -367,14 +370,26 @@ public final class ConflictsModel {
         }
     }
 
-    private static func sizeOnly(
-        _ row: ConflictRow, sizes: ConflictVersionSizes, mine: ConflictFileInfo?, copy: ConflictFileInfo?
-    ) -> ConflictPreview {
+    private static func lockedPreview(_ row: ConflictRow, mine: ConflictFileInfo?) -> ConflictPreview {
         ConflictPreview(
-            id: row.id,
-            mine: .tooLarge(byteCount: Int(mine?.size ?? Int64(sizes.local ?? 0))),
-            remote: .tooLarge(byteCount: Int(copy?.size ?? Int64(sizes.remote ?? 0))), base: nil,
-            mineChangedSinceConflict: false, mineModified: mine?.modified, remoteReceived: row.createdAt, rows: [])
+            id: row.id, mine: .locked, remote: .locked, base: nil, mineChangedSinceConflict: false,
+            mineModified: mine?.modified, remoteReceived: row.createdAt, rows: [])
+    }
+
+    /// Only sizes and times: not a text, or too large. The remote size is the one of the stored version (the one
+    /// "Keep Remote" installs), the local one is the file as it is now.
+    private static func sizeOnly(
+        _ row: ConflictRow, sizes: ConflictVersionSizes, mine: ConflictFileInfo?, copy: ConflictFileInfo?,
+        isText: Bool
+    ) -> ConflictPreview {
+        func sized(_ size: Int?) -> ConflictContent {
+            guard let size else { return .missing }
+            return isText ? .tooLarge(byteCount: size) : .binary(byteCount: size)
+        }
+        return ConflictPreview(
+            id: row.id, mine: sized(mine.map { Int($0.size) }), remote: sized(sizes.remote), base: nil,
+            mineChangedSinceConflict: false, mineModified: mine?.modified, remoteReceived: row.createdAt,
+            remoteCopyDiffers: copy.map { Int($0.size) } != sizes.remote, rows: [])
     }
 
     /// Notes and other texts that the window compares (the others show only what the disk says).
@@ -383,28 +398,6 @@ public final class ConflictsModel {
         if LockedNoteName.isLocked(name) { return true }
         return ["md", "markdown", "mdown", "txt", "text", "csv", "json", "yaml", "yml", "xml", "html"]
             .contains((name as NSString).pathExtension.lowercased())
-    }
-
-    /// The preview of a conflict that needs no content: nothing to read for a locked note while the vault is
-    /// locked, for a file that is not a text and for one that is too large. `nil` when the content is needed.
-    private static func preview(
-        without row: ConflictRow, decrypt: Bool, mine: ConflictFileInfo?, copy: ConflictFileInfo?
-    ) -> ConflictPreview? {
-        func made(_ left: ConflictContent, _ right: ConflictContent) -> ConflictPreview {
-            ConflictPreview(
-                id: row.id, mine: left, remote: right, base: nil, mineChangedSinceConflict: false,
-                mineModified: mine?.modified, remoteReceived: row.createdAt, rows: [])
-        }
-        if row.isLocked, !decrypt { return made(.locked, .locked) }
-        func sized(_ info: ConflictFileInfo?, large: Bool) -> ConflictContent {
-            guard let info else { return .missing }
-            return large ? .tooLarge(byteCount: Int(info.size)) : .binary(byteCount: Int(info.size))
-        }
-        if !isText(row.path) { return made(sized(mine, large: false), sized(copy, large: false)) }
-        if [mine, copy].contains(where: { ($0?.size ?? 0) > maxTextBytes }) {
-            return made(sized(mine, large: true), sized(copy, large: true))
-        }
-        return nil
     }
 
     /// Decodes the versions and compares them; runs off the main thread (a large text takes a while).
@@ -430,7 +423,11 @@ public final class ConflictsModel {
         var base: String?
         if let data = detail.base, !row.isLocked { base = content(data).text }
         var rows: [ConflictDiffRow] = []
-        if let left = mine.text, let right = remote.text {
+        // A side that is gone (the note deleted or moved here) is compared with nothing, so that the other is shown.
+        let oneSideGone = (mine == .missing && remote.text != nil) || (remote == .missing && mine.text != nil)
+        if oneSideGone {
+            rows = ConflictDiff.rows(mine: mine.text ?? "", remote: remote.text ?? "")
+        } else if let left = mine.text, let right = remote.text {
             if lineCount(left) > maxTextLines || lineCount(right) > maxTextLines {
                 mine = .tooLarge(byteCount: left.utf8.count)
                 remote = .tooLarge(byteCount: right.utf8.count)
@@ -443,7 +440,8 @@ public final class ConflictsModel {
         return ConflictPreview(
             id: row.id, mine: mine, remote: remote, base: base,
             mineChangedSinceConflict: detail.currentLocal != nil && detail.currentLocal != detail.local,
-            mineModified: mineInfo?.modified, remoteReceived: row.createdAt, rows: rows)
+            mineModified: mineInfo?.modified, remoteReceived: row.createdAt,
+            remoteCopyDiffers: detail.currentCopy != detail.remote, rows: rows)
     }
 
     nonisolated private static func lineCount(_ text: String) -> Int { text.utf8.reduce(0) { $1 == 10 ? $0 + 1 : $0 } }

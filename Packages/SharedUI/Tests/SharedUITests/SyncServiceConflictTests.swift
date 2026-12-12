@@ -146,8 +146,8 @@ import VaultKit
         let before = service.runCount
         let gate = Gate()
         async let first: Void = service.withConflictEngine { _ in await gate.wait() }
-        async let second: Void = service.withConflictEngine { _ in }
-        async let third: Void = service.withConflictEngine { _ in }
+        async let second: Void = service.withConflictEngine { _ in await gate.wait() }
+        async let third: Void = service.withConflictEngine { _ in await gate.wait() }
         #expect(await eventually { service.conflictQueue.actions == 3 })
         for _ in 0..<3 { await service.syncNow() }
         gate.open()

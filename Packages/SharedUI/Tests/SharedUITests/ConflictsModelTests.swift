@@ -1,3 +1,4 @@
+// swiftlint:disable file_length type_body_length
 import Foundation
 import SyncKit
 import Testing
@@ -322,6 +323,79 @@ private struct ConflictRig {
         #expect(preview.remoteReceived == model.selectedRow?.createdAt)
     }
 
+    @Test func theRemoteVersionOfABinaryFileIsTheStoredOneNotTheEditedCopy() async throws {
+        let rig = try await ConflictRig(
+            path: "Images/p.png", base: Data([1]), mine: Data([0xFF, 0xFE, 0x00, 0x81]),
+            theirs: Data([0xFF, 0xFE, 0x00]))
+        let copy = try await rig.copyPath()
+        let mine = ConflictFileInfo(size: 4)
+        // The copy was replaced by a bigger file.
+        let edited = ["Images/p.png": mine, copy: ConflictFileInfo(size: 9_000)]
+        var model = rig.model(environment: ConflictEnvironment(fileInfo: { edited[$0] }))
+        await model.reload()
+        #expect(model.preview?.remote == .binary(byteCount: 3))
+        #expect(model.preview?.remoteCopyDiffers == true)
+        // Deleted: the stored version is still what Keep Remote installs.
+        let gone = ["Images/p.png": mine]
+        model = rig.model(environment: ConflictEnvironment(fileInfo: { gone[$0] }))
+        await model.reload()
+        #expect(model.preview?.remote == .binary(byteCount: 3) && model.preview?.remoteCopyDiffers == true)
+        // As it arrived: nothing to warn about.
+        let same = ["Images/p.png": mine, copy: ConflictFileInfo(size: 3)]
+        model = rig.model(environment: ConflictEnvironment(fileInfo: { same[$0] }))
+        await model.reload()
+        #expect(model.preview?.remoteCopyDiffers == false)
+    }
+
+    @Test func anEditedTextCopyIsReportedToo() async throws {
+        let rig = try await ConflictRig()
+        let copy = try await rig.copyPath()
+        let model = rig.model()
+        await model.reload()
+        #expect(model.preview?.remoteCopyDiffers == false)
+        await rig.local.put(copy, "edited by hand\n")
+        await model.reload()
+        #expect(model.preview?.remote == .text("a\nMAC\nc\n") && model.preview?.remoteCopyDiffers == true)
+    }
+
+    // MARK: A side that is gone
+
+    @Test func aNoteThatIsGoneHereStillShowsTheRemoteText() async throws {
+        let rig = try await ConflictRig()
+        await rig.local.remove("Notes/a.md")
+        let model = rig.model()
+        await model.reload()
+        let preview = try #require(model.preview)
+        #expect(preview.mine == .missing && preview.remote == .text("a\nMAC\nc\n"))
+        #expect(preview.rows.map(\.kind) == [.onlyRemote, .onlyRemote, .onlyRemote])
+        #expect(preview.rows.map(\.remote) == ["a", "MAC", "c"])
+        // Keep Mine keeps it deleted (the remote copy goes to the trash), Keep Remote brings the note back.
+        await model.resolve(.keepMine)
+        #expect(model.problem == nil && model.open.isEmpty)
+        #expect(await rig.local.text("Notes/a.md") == nil)
+    }
+
+    @Test func keepRemoteBringsBackANoteThatIsGoneHere() async throws {
+        let rig = try await ConflictRig()
+        await rig.local.remove("Notes/a.md")
+        let model = rig.model()
+        await model.reload()
+        await model.resolve(.keepRemote)
+        #expect(model.problem == nil)
+        #expect(await rig.local.text("Notes/a.md") == "a\nMAC\nc\n")
+    }
+
+    @Test func aSettledConflictWhoseNoteWasDeletedStillShowsTheRemoteText() async throws {
+        let rig = try await ConflictRig()
+        let model = rig.model()
+        await model.reload()
+        await model.resolve(.keepBoth)
+        await rig.local.remove("Notes/a.md")
+        let id = try #require(model.resolved.first?.id)
+        await model.select(id)
+        #expect(model.preview?.mine == .missing && model.preview?.rows.isEmpty == false)
+    }
+
     // MARK: Large files
 
     @Test func aTextOverTheLimitShowsOnlyItsSize() async throws {
@@ -332,7 +406,8 @@ private struct ConflictRig {
         let model = rig.model(environment: ConflictEnvironment(fileInfo: { infos[$0] }))
         await model.reload()
         let preview = try #require(model.preview)
-        #expect(preview.mine == .tooLarge(byteCount: Int(big)) && preview.remote == .tooLarge(byteCount: 12))
+        // The remote size is the one of the stored version (8 bytes), not of the copy on the disk.
+        #expect(preview.mine == .tooLarge(byteCount: Int(big)) && preview.remote == .tooLarge(byteCount: 8))
         #expect(preview.isSizeOnly && preview.rows.isEmpty)
         // The choice is still there.
         await model.resolve(.keepMine)
@@ -543,3 +618,4 @@ private final class GatedAccess: ConflictEngineAccess, @unchecked Sendable {
         return try await body(engine)
     }
 }
+// swiftlint:enable file_length type_body_length

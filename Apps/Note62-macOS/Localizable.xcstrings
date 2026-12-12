@@ -6793,6 +6793,22 @@
         }
       }
     },
+    "Not on this Mac any more": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tomto Macu už není"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not on this Mac any more"
+          }
+        }
+      }
+    },
     "Not saved": {
       "localizations": {
         "cs": {
@@ -6805,6 +6821,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not saved"
+          }
+        }
+      }
+    },
+    "Not stored any more": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Už není uložena"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not stored any more"
           }
         }
       }
@@ -10937,6 +10969,22 @@
         }
       }
     },
+    "The copy of the remote version next to the note was changed or removed. Keep Remote installs the remote version as it arrived, not the copy.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie vzdálené verze vedle poznámky byla změněna nebo odstraněna. Ponechat vzdálené nainstaluje vzdálenou verzi tak, jak dorazila, ne tuto kopii."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy of the remote version next to the note was changed or removed. Keep Remote installs the remote version as it arrived, not the copy."
+          }
+        }
+      }
+    },
     "The default model of the provider is used when the field is empty. Another model ID can be typed. It applies to the next message.": {
       "localizations": {
         "cs": {
@@ -13237,6 +13285,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This note is locked."
+          }
+        }
+      }
+    },
+    "This note is not on this Mac any more (deleted or moved). Keep Mine keeps it deleted and moves the remote copy to the trash; Keep Remote brings the remote version back.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato poznámka už na tomto Macu není (smazána nebo přesunuta). Ponechat moje ji nechá smazanou a vzdálenou kopii přesune do koše, Ponechat vzdálené vrátí vzdálenou verzi."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note is not on this Mac any more (deleted or moved). Keep Mine keeps it deleted and moves the remote copy to the trash; Keep Remote brings the remote version back."
           }
         }
       }

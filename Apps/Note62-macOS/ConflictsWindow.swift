@@ -281,6 +281,22 @@ private struct ConflictDetailView: View {
                     symbol: "info.circle.fill", tint: chrome.accent,
                     text: "The note changed on this Mac after the conflict was found. You see the current version.")
             }
+            if row.isOpen, model.preview?.mine == .missing {
+                Notice(
+                    symbol: "info.circle.fill", tint: chrome.accent,
+                    text:
+                        // swiftlint:disable:next line_length
+                        "This note is not on this Mac any more (deleted or moved). Keep Mine keeps it deleted and moves the remote copy to the trash; Keep Remote brings the remote version back."
+                )
+            }
+            if row.isOpen, model.preview?.remoteCopyDiffers == true, model.preview?.remote != .missing {
+                Notice(
+                    symbol: "info.circle.fill", tint: chrome.accent,
+                    text:
+                        // swiftlint:disable:next line_length
+                        "The copy of the remote version next to the note was changed or removed. Keep Remote installs the remote version as it arrived, not the copy."
+                )
+            }
             if row.isLocked, model.preview?.isHidden == true {
                 Notice(
                     symbol: "lock.fill", tint: chrome.muted,
@@ -317,7 +333,6 @@ private struct ConflictDetailView: View {
                     .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                     .help("Your version stays; the remote one goes to the trash and stays in the history")
                     .keyboardShortcut(.defaultAction)
-                    .disabled(model.preview?.mine == .missing)
             }
         }
         .disabled(model.isWorking)
@@ -388,8 +403,10 @@ private struct ComparisonView: View {
         } else {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    columnTitle("My Version", note: "On this Mac")
-                    columnTitle("Remote Version", note: "From the server")
+                    columnTitle(
+                        "My Version", note: preview.mine == .missing ? "Not on this Mac any more" : "On this Mac")
+                    columnTitle(
+                        "Remote Version", note: preview.remote == .missing ? "Not stored any more" : "From the server")
                 }
                 chrome.hairline.frame(height: 1)
                 ScrollView {
