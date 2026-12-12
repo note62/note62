@@ -64,4 +64,23 @@ import Testing
         harness.controller.handle(.scrolled(line: 3))
         #expect(harness.controller.pendingScrollLine == nil)
     }
+
+    @Test func aLineQueuedForTheNextNoteIsNotUsedUpByTheRenderOfThePreviousOne() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let chapters = (1...40).map { PagePreviewTests.chapter($0) }.joined(separator: "\n")
+        // Note A is being drawn when the person switches to note B; the editor queues the line of B.
+        harness.controller.setDocument(text: chapters, notePath: "A.md")
+        await harness.sleep(0.02)
+        harness.controller.setDocument(text: chapters + "\n", notePath: "B.md")
+        harness.controller.scrollWithNextRender(toLine: 60)
+        // The render of A ends first and must leave the line for B, which is drawn at that line.
+        var top = 0.0
+        for _ in 0..<50 {
+            await harness.sleep(0.1)
+            top = harness.number(await harness.js("return Math.round(window.scrollY)"))
+            if top > 100, harness.controller.documentNote == "B.md" { break }
+        }
+        #expect(top > 100, "B was drawn at the top: \(top)")
+    }
 }
