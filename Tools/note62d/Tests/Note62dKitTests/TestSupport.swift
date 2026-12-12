@@ -35,7 +35,7 @@ final class Env: @unchecked Sendable {
 
     init(
         ready: Bool = true, adjust: (inout ServerConfiguration) -> Void = { _ in },
-        log: @escaping @Sendable (String) -> Void = { _ in }
+        log: @escaping @Sendable (String) -> Void = { _ in }, hooks: NoteServer.Hooks = NoteServer.Hooks()
     ) async throws {
         base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
             .appendingPathComponent("note62d-\(UUID().uuidString)", isDirectory: true)
@@ -50,7 +50,7 @@ final class Env: @unchecked Sendable {
         _ = try Vault.open(at: root)
         var configuration = Self.configuration(root: root, index: base.appendingPathComponent("index"))
         adjust(&configuration)
-        server = try NoteServer(configuration: configuration, log: log)
+        server = try NoteServer(configuration: configuration, extraTools: [], log: log, hooks: hooks)
         if ready { try await server.synchronize() }
     }
 
