@@ -46,7 +46,7 @@
 | Kvalita rychlých akcí AI v zařízení (limit vstupu 4 000 znaků je odhad, kontext modelu je řádově 4 096 tokenů) | test na Macu s Apple Intelligence, kde je model stažený |
 | Embeddingy pro češtinu: `NLContextualEmbedding` vs. malý model v Core ML | kvalita hledání na testovacím vaultu, velikost, rychlost |
 | Kresba PencilKit uložená uvnitř PNG | prototyp: velikost, zachování dat při kopírování a synchronizaci |
-| Swift na Linuxu arm64: GRDB, Hummingbird, paměť na Raspberry Pi | build v Dockeru, běh na Pi |
+| Swift na Linuxu arm64: GRDB, Hummingbird, paměť v kontejneru | build v Dockeru, měření v CI (`note62d measure`) |
 
 ## Fáze
 
