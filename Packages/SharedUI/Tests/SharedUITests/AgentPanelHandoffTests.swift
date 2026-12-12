@@ -84,4 +84,15 @@ extension AgentPanelACPTests {
         }
         #expect(titles == ["Old call", "New call"])
     }
+
+    @Test func aLongLastAnswerDoesNotEmptyTheHistory() {
+        let entries: [AgentChatEntry] = [
+            AgentChatEntry(id: 1, kind: .user(text: "Question", note: nil, selectionCharacters: nil)),
+            AgentChatEntry(id: 2, kind: .assistant(text: String(repeating: "y", count: 500))),
+        ]
+        let turns = AgentPanelModel.handoffTurns(of: entries, limit: 100)
+        #expect(turns.map(\.isUser) == [true, false])
+        #expect(turns.map(\.text).joined().count <= 100)
+        #expect(turns.first?.text == "Question")
+    }
 }

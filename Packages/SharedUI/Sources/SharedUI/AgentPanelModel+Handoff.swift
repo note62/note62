@@ -86,13 +86,33 @@ extension AgentPanelModel {
         for var turn in turns.reversed() {
             let room = limit - size
             if room <= 0 { break }
-            if turn.text.count > room { turn.text = "…" + String(turn.text.suffix(room)) }
+            if turn.text.count > room { turn.text = "…" + String(turn.text.suffix(room - 1)) }
             size += turn.text.count
             kept.append(turn)
         }
         kept.reverse()
-        if kept.first?.isUser == false { kept.removeFirst() }
+        if kept.first?.isUser == false { fixStart(of: &kept, turns: turns, limit: limit) }
         return kept
+    }
+
+    /// The history has to begin with a message of the person. When the newest answer alone fills the limit, the message
+    /// before it is kept (a quarter of the room) and the answer is cut to the rest, so the history is not empty.
+    private static func fixStart(of kept: inout [HandoffTurn], turns: [HandoffTurn], limit: Int) {
+        let rest = kept.dropFirst().reduce(0) { $0 + $1.text.count }
+        let before = turns.count - kept.count - 1
+        let budget = limit - rest
+        guard before >= 0, turns[before].isUser, budget > 8 else {
+            kept.removeFirst()
+            return
+        }
+        var user = turns[before]
+        let userRoom = min(user.text.count, budget / 4)
+        if user.text.count > userRoom { user.text = "…" + String(user.text.suffix(max(userRoom - 1, 0))) }
+        var answer = kept[0]
+        let room = budget - user.text.count
+        if answer.text.count > room { answer.text = "…" + String(answer.text.suffix(max(room - 1, 0))) }
+        kept[0] = answer
+        kept.insert(user, at: 0)
     }
 
     /// The history of a session of the direct API: it alternates between the person and the model, so an unanswered
