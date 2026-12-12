@@ -61,7 +61,7 @@ private func expectBytes(
     _ env: WriteEnv, _ path: String, _ expected: Data, sourceLocation: SourceLocation = #_sourceLocation
 ) throws {
     let actual = try Data(contentsOf: env.root.appendingPathComponent(path))
-    let show = { (data: Data) in String(decoding: data, as: UTF8.self).debugDescription }
+    let show = { (data: Data) in (String(bytes: data, encoding: .utf8) ?? "?").debugDescription }
     #expect(actual == expected, "actual \(show(actual)), expected \(show(expected))", sourceLocation: sourceLocation)
 }
 
@@ -79,7 +79,8 @@ struct MCPByteFidelityTests {
     func completingATaskChangesOnlyItsLine(_ fixture: NoteFixture) async throws {
         let env = try await environment(fixture)
         let result = await env.call(
-            "update_task", ["path": "Note.md", "line": .int(NoteFixture.taskLine), "expected_text": "Call", "state": "done"])
+            "update_task",
+            ["path": "Note.md", "line": .int(NoteFixture.taskLine), "expected_text": "Call", "state": "done"])
         #expect(!result.isError, "\(result.text)")
         let expected = replacingOnce(
             fixture.bytes, "- [ ] Call @2026-12-24 #home", with: "- [x] Call @2026-12-24 #home done:2026-12-10")
@@ -107,7 +108,7 @@ struct MCPByteFidelityTests {
         let after = try Data(contentsOf: env.root.appendingPathComponent("Note.md"))
         // The note is the same bytes (a BOM, CRLF, the frontmatter); only the end grows.
         #expect(after.starts(with: fixture.bytes), "the beginning of the note changed")
-        let appended = String(decoding: after.dropFirst(fixture.bytes.count), as: UTF8.self)
+        let appended = String(bytes: after.dropFirst(fixture.bytes.count), encoding: .utf8) ?? ""
         #expect(appended.contains("- [ ] New task"))
     }
 }

@@ -24,7 +24,7 @@ private func git(_ arguments: [String], in folder: URL) async throws -> String {
         try process.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        let text = String(decoding: data, as: UTF8.self)
+        let text = String(bytes: data, encoding: .utf8) ?? ""
         guard process.terminationStatus == 0 else {
             throw NSError(
                 domain: "git", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: text])

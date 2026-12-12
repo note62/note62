@@ -35,11 +35,11 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
 @Suite struct ExternalChangeScenarioTests {
     // MARK: - Nothing typed: the file is loaded
 
-    @Test(.timeLimit(.minutes(1)), arguments: OtherProgram.allCases)
-    func aChangeByAnotherProgramIsLoadedWhenNothingIsTyped(_ program: OtherProgram) async throws {
+    @Test(.timeLimit(.minutes(1)), arguments: OtherProgram.allCases, [false, true])
+    func aChangeByAnotherProgramIsLoadedWhenNothingIsTyped(_ program: OtherProgram, native: Bool) async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\nbefore\n")
-        let session = try await scenarioSession(folder)
+        let session = try await scenarioSession(folder, native: native)
         defer { session.stop() }
         let (note, buffer) = try #require(await openForEditing(session, "A.md"))
 
@@ -72,11 +72,13 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
 
     // MARK: - Typed: the other change is a conflict, nothing is overwritten
 
-    @Test(.timeLimit(.minutes(1)), arguments: OtherProgram.allCases)
-    func aChangeByAnotherProgramWhileTypingIsAConflictAndTheFileIsLeftAlone(_ program: OtherProgram) async throws {
+    @Test(.timeLimit(.minutes(1)), arguments: OtherProgram.allCases, [false, true])
+    func aChangeByAnotherProgramWhileTypingIsAConflictAndTheFileIsLeftAlone(
+        _ program: OtherProgram, native: Bool
+    ) async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\nbefore\n")
-        let session = try await scenarioSession(folder)
+        let session = try await scenarioSession(folder, native: native)
         defer { session.stop() }
         let (note, buffer) = try #require(await openForEditing(session, "A.md"))
         buffer.type(" and mine", in: note)
@@ -176,7 +178,8 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
         note.saveNow()
         #expect(await eventually { note.status != .saving && note.status != .unsaved })
 
-        let survives = try (folder.readText("A.md") == "# A\ntheirs, written before the save\n")
+        let survives =
+            try (folder.readText("A.md") == "# A\ntheirs, written before the save\n")
             || FileManager.default.contentsOfDirectory(atPath: folder.url.path).contains {
                 (try? folder.readText($0))?.contains("theirs, written before the save") == true && $0 != "A.md"
             }

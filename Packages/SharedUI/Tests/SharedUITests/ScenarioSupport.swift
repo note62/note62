@@ -102,16 +102,16 @@ extension VaultSession {
 }
 
 /// A session of the scenarios: a polling watcher (fast and independent of the file system events of the machine
-/// the tests run on) and an autosave that only a test triggers, so nothing is written behind the test's back.
+/// the tests run on; `native` takes the watcher of the app, FSEvents) and an autosave that only a test triggers, so nothing is written behind the test's back.
 @MainActor
 func scenarioSession(
     _ folder: TempFolder, autosave: Duration = .seconds(3600), pollInterval: TimeInterval = 0.05,
-    index: Bool = false
+    index: Bool = false, native: Bool = false
 ) async throws -> VaultSession {
     let vault = try Vault.open(at: folder.url)
     let indexFolder = folder.url.deletingLastPathComponent().appendingPathComponent("index-" + UUID().uuidString)
     let session = VaultSession(
-        vault: vault, watcherBackend: .polling(interval: pollInterval), autosaveDelay: autosave,
+        vault: vault, watcherBackend: native ? .automatic : .polling(interval: pollInterval), autosaveDelay: autosave,
         indexLocation: index ? .directory(indexFolder) : .none, dayNotifications: NotificationCenter())
     await session.start()
     if index { await session.waitForIndex() }

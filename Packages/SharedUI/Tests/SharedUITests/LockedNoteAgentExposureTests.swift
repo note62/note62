@@ -68,7 +68,8 @@ import VaultKit
             #expect(edit.isError, "propose_edit \(path): \(edit.text)")
             #expect(Canary.leaks(in: edit.text).isEmpty)
         }
-        #expect(await run(tools, "create_note", ["path": "Secret.md.n62lock", "content": "# T\n", "summary": "s"]).isError)
+        #expect(
+            await run(tools, "create_note", ["path": "Secret.md.n62lock", "content": "# T\n", "summary": "s"]).isError)
         #expect(await proposals.pending.isEmpty, "nothing was recorded for the user to approve")
 
         // A new plain note under the name of the locked one may be proposed (nothing reveals that it exists), but

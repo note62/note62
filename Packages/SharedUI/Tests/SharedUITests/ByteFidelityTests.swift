@@ -173,7 +173,7 @@ func storedNormalized(_ data: Data) -> Data {
     /// "Done" on a notification of a task (`TaskNotificationService`): it writes the line and keeps the rest.
     @Test(.timeLimit(.minutes(1)), arguments: NoteFixture.all)
     func aTaskCompletedFromANotificationChangesOnlyItsLine(_ fixture: NoteFixture) async throws {
-        let text = String(decoding: fixture.bytes, as: UTF8.self)
+        let text = String(bytes: fixture.bytes, encoding: .utf8) ?? ""
         let harness = try await Harness(["Note.md": text])
         defer { harness.stop() }
         harness.service.attach(harness.session)

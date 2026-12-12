@@ -54,7 +54,8 @@ struct ExposedVault {
     init(unlocked: Bool) async throws {
         folder = try TempFolder()
         try folder.write("Secret.md", Canary.note)
-        try folder.write("Public.md", "# Public\n\nSee [[Secret]]. Nothing special here.\n\n- [ ] public task @2026-12-24\n")
+        try folder.write(
+            "Public.md", "# Public\n\nSee [[Secret]]. Nothing special here.\n\n- [ ] public task @2026-12-24\n")
         indexFolder = folder.url.deletingLastPathComponent().appendingPathComponent("index-" + UUID().uuidString)
         session = try await makeLockSession(folder, services: lockServices(), indexed: true, indexFolder: indexFolder)
         let index = try #require(session.index)

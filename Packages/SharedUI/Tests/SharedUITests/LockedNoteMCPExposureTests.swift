@@ -41,9 +41,14 @@ import VaultKit
                 return (true, "")
             }
             let result = response["result"]
-            let text = result?["content"]?.arrayValue?.compactMap { $0["text"]?.stringValue }.joined(separator: "\n") ?? ""
-            let structured = result?["structuredContent"].map { String(decoding: $0.serialized(), as: UTF8.self) } ?? ""
-            return (result?["isError"]?.boolValue ?? true, text + "\n" + structured + "\n" + (response["error"].map { String(describing: $0) } ?? ""))
+            let text =
+                result?["content"]?.arrayValue?.compactMap { $0["text"]?.stringValue }.joined(separator: "\n") ?? ""
+            let structured =
+                result?["structuredContent"].flatMap { String(bytes: $0.serialized(), encoding: .utf8) } ?? ""
+            return (
+                result?["isError"]?.boolValue ?? true,
+                text + "\n" + structured + "\n" + (response["error"].map { String(describing: $0) } ?? "")
+            )
         }
     }
 

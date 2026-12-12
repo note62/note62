@@ -105,6 +105,37 @@ import VaultKit
         #expect(try folder.readText("B.md") == "# I am A\n")
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func aTabWhoseNoteWasRenamedShowsThatItIsGoneAndWritesNothing() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        try folder.write("B.md", "# B\n")
+        let session = try await scenarioSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        session.open("B.md", inNewTab: true)
+        #expect(await eventually { session.openNote?.path == "B.md" })
+        let tabOfB = try #require(session.activeTabID)
+        let tabOfA = try #require(session.tabs.first { $0.path == "A.md" }?.id)
+        session.activateTab(tabOfA)
+        #expect(await eventually { session.openNote?.path == "A.md" })
+
+        // B is renamed while its tab is in the background.
+        try folder.move("B.md", "B renamed.md")
+        #expect(await eventually { session.root.item(at: "B.md") == nil })
+
+        session.activateTab(tabOfB)
+        #expect(await eventually { session.note == .failed(path: "B.md", .notFound) })
+        #expect(session.openNote == nil)
+        try await session.settle(folder)
+        #expect(session.notePaths() == ["A.md", "B renamed.md"], "opening the tab did not create anything")
+        #expect(try folder.readText("B renamed.md") == "# B\n")
+        // The other tab and its note are fine.
+        session.activateTab(tabOfA)
+        #expect(await eventually { session.openNote?.path == "A.md" })
+        #expect(session.tabs.count == 2)
+    }
+
     // MARK: - Notes that link to it
 
     @Test(.timeLimit(.minutes(1)))
