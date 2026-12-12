@@ -171,16 +171,28 @@ extension AgentSettingsModel {
         updateSettings(for: vault) { $0.acpAgents[position] = clean }
     }
 
-    /// Removes the agent. Its secrets go with it, unless the global list (when a vault removes its own copy) still
-    /// has an agent with this ID: the secrets are kept under the ID of the agent.
+    /// Whether another scope than `vault` (the global settings, or the settings of another vault) has an agent
+    /// with this ID that keeps the secret variable: the secrets live under the ID of the agent, so those copies
+    /// share them.
+    private func isSecretUsedElsewhere(agent id: String, variable: String, besides vault: UUID?) -> Bool {
+        func uses(_ settings: AgentSettings) -> Bool {
+            settings.acpAgents.contains { $0.id == id && $0.secretVariables.contains(variable) }
+        }
+        let ownScope = vault.flatMap { usesOwnSettings($0) ? $0 : nil }
+        if ownScope != nil, uses(settings) { return true }
+        return store.overrideVaults().contains { other in
+            other != ownScope && override(for: other).map(uses) == true
+        }
+    }
+
+    /// Removes the agent. Its secrets go with it, unless another scope (the global settings or a vault with settings
+    /// of its own) still has an agent with this ID that keeps them.
     public func removeACPAgent(_ id: String, for vault: UUID? = nil) async {
         guard let agent = acpAgent(id, for: vault) else { return }
-        let sharedWithGlobal = vault != nil && usesOwnSettings(vault!) && settings.acpAgents.contains { $0.id == id }
-        if !sharedWithGlobal {
-            for variable in agent.secretVariables {
-                try? await secrets.removeSecret(for: secretAccount(agent: id, variable: variable))
-            }
-            acpSecretsStored = acpSecretsStored.filter { !$0.hasPrefix("acp.\(id).") }
+        for variable in agent.secretVariables
+        where !isSecretUsedElsewhere(agent: id, variable: variable, besides: vault) {
+            try? await secrets.removeSecret(for: secretAccount(agent: id, variable: variable))
+            acpSecretsStored.remove(secretAccount(agent: id, variable: variable))
         }
         updateSettings(for: vault) {
             $0.acpAgents.removeAll { $0.id == id }
@@ -228,8 +240,10 @@ extension AgentSettingsModel {
 
     public func removeACPSecret(agent id: String, variable: String, for vault: UUID? = nil) async {
         let account = secretAccount(agent: id, variable: variable)
-        try? await secrets.removeSecret(for: account)
-        acpSecretsStored.remove(account)
+        if !isSecretUsedElsewhere(agent: id, variable: variable, besides: vault) {
+            try? await secrets.removeSecret(for: account)
+            acpSecretsStored.remove(account)
+        }
         guard let position = settings(for: vault).acpAgents.firstIndex(where: { $0.id == id }) else { return }
         updateSettings(for: vault) { $0.acpAgents[position].secretVariables.removeAll { $0 == variable } }
     }

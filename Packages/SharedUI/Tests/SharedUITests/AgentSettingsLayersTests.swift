@@ -196,4 +196,21 @@ import Testing
         model.setModel("gpt-y", for: .openAI, vault: UUID())
         #expect(model.model(for: .openAI) == "gpt-y")
     }
+
+    @Test func theSecretsOfAnAgentStayWhileAnotherScopeStillHasIt() async throws {
+        let model = model()
+        let vault = UUID()
+        let id = model.addACPAgent(preset: ACPAgentCommand.presets[0])
+        #expect(await model.saveACPSecret(agent: id, variable: "KEY", value: "secret"))
+        model.setUsesOwnSettings(true, for: vault)
+
+        // The vault has a copy of the agent: removing the global one keeps the secret.
+        await model.removeACPAgent(id)
+        #expect(model.acpAgent(id, for: vault)?.secretVariables == ["KEY"])
+        #expect(model.hasACPSecret(agent: id, variable: "KEY"))
+
+        // Removing the last copy removes it.
+        await model.removeACPAgent(id, for: vault)
+        #expect(!model.hasACPSecret(agent: id, variable: "KEY"))
+    }
 }

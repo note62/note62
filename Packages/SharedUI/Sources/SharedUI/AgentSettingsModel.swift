@@ -59,12 +59,15 @@ public protocol AgentSettingsStore: Sendable {
     func loadOverride(for vault: UUID) -> AgentSettings?
     func saveOverride(_ settings: AgentSettings, for vault: UUID)
     func removeOverride(for vault: UUID)
+    /// The vaults that have settings of their own.
+    func overrideVaults() -> [UUID]
 }
 
 extension AgentSettingsStore {
     public func loadOverride(for vault: UUID) -> AgentSettings? { nil }
     public func saveOverride(_ settings: AgentSettings, for vault: UUID) {}
     public func removeOverride(for vault: UUID) {}
+    public func overrideVaults() -> [UUID] { [] }
 }
 
 /// Settings in `UserDefaults` as one JSON value.
@@ -99,6 +102,13 @@ public struct UserDefaultsAgentSettingsStore: AgentSettingsStore, @unchecked Sen
     }
 
     public func removeOverride(for vault: UUID) { defaults.removeObject(forKey: overrideKey(vault)) }
+
+    public func overrideVaults() -> [UUID] {
+        let prefix = "\(key).vault."
+        return defaults.dictionaryRepresentation().keys.compactMap { name in
+            name.hasPrefix(prefix) ? UUID(uuidString: String(name.dropFirst(prefix.count))) : nil
+        }
+    }
 }
 
 /// Settings kept in memory (tests, previews).
@@ -116,6 +126,7 @@ public final class MemoryAgentSettingsStore: AgentSettingsStore, @unchecked Send
         lock.withLock { overrides[vault] = settings }
     }
     public func removeOverride(for vault: UUID) { lock.withLock { overrides[vault] = nil } }
+    public func overrideVaults() -> [UUID] { lock.withLock { Array(overrides.keys) } }
 }
 
 /// Whether an API key is stored.

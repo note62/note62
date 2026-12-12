@@ -99,6 +99,11 @@ private struct AgentListSection: View {
     @State private var customCommand = ""
 
     private var current: AgentSettings { settings.settings(for: vaultID) }
+    /// Changes with the vault and with Default / Custom, so the editors below start over with the settings of the
+    /// new scope.
+    private var scopeID: String {
+        "\(vaultID?.uuidString ?? "-")-\(vaultID.map { settings.usesOwnSettings($0) } ?? false)"
+    }
 
     var body: some View {
         SettingsCard(title: "Agent in the Panel", footer: footer) {
@@ -163,7 +168,7 @@ private struct AgentListSection: View {
     private func agentRow(_ agent: ACPAgentSetting, note: LocalizedStringKey?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             agentCard(agent, note: note)
-            AgentEditor(agentID: agent.id, vaultID: vaultID).padding(.leading, 28)
+            AgentEditor(agentID: agent.id, vaultID: vaultID).padding(.leading, 28).id(scopeID)
         }
     }
 
@@ -239,7 +244,7 @@ private struct AgentListSection: View {
                 .controlSize(.mini)
             }
             if let kind = choice.kind, current.defaultAgentID == nil, current.provider == choice {
-                ProviderDetails(kind: kind, vaultID: vaultID).padding(.leading, 28)
+                ProviderDetails(kind: kind, vaultID: vaultID).padding(.leading, 28).id(scopeID)
             }
         }
     }
@@ -350,34 +355,40 @@ private struct ProviderDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if kind != .ollama || settings.keyState(for: kind) == .stored {
-                HStack(spacing: 6) {
-                    SecureField("API Key", text: $keyField, prompt: Text(verbatim: Self.prompt(kind)))
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit(saveKey)
-                    Button("Save Key", action: saveKey)
-                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                        .disabled(keyField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
-                    if settings.keyState(for: kind) == .stored {
-                        Button("Remove Key") { Task { await settings.removeKey(for: kind) } }
-                            .buttonStyle(AppButtonStyle(.text, palette: chrome))
-                    }
+            HStack(spacing: 6) {
+                SecureField("API Key", text: $keyField, prompt: Text(verbatim: Self.prompt(kind)))
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(saveKey)
+                Button("Save Key", action: saveKey)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    .disabled(keyField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
+                if settings.keyState(for: kind) == .stored {
+                    Button("Remove Key") { Task { await settings.removeKey(for: kind) } }
+                        .buttonStyle(AppButtonStyle(.text, palette: chrome))
                 }
-                if case .unavailable(let detail) = settings.keyState(for: kind) {
-                    Text("The key cannot be stored: \(detail)").chromeFont(11.5).foregroundStyle(chrome.danger)
-                }
+            }
+            if case .unavailable(let detail) = settings.keyState(for: kind) {
+                Text("The key cannot be stored: \(detail)").chromeFont(11.5).foregroundStyle(chrome.danger)
             }
             HStack(spacing: 6) {
                 Text("Model").chromeFont(12).foregroundStyle(chrome.muted)
                 TextField("Model", text: $modelField, prompt: Text(verbatim: kind.defaultModel))
                     .textFieldStyle(.roundedBorder)
-                    .onSubmit { settings.setModel(modelField, for: kind, vault: vaultID) }
+                    .onSubmit(saveModel)
+                    .onChange(of: modelField) { saveModel() }
             }
             if kind == .ollama { addressRow }
         }
         .onAppear(perform: load)
         .onChange(of: vaultID) { load() }
-        .onDisappear { if !modelField.isEmpty { settings.setModel(modelField, for: kind, vault: vaultID) } }
+    }
+
+    /// Writes what was typed. It is written as it is typed (and not when the view goes away), so a text loaded from
+    /// one scope is never written to another.
+    private func saveModel() {
+        let typed = modelField.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard typed != settings.model(for: kind, vault: vaultID) else { return }
+        settings.setModel(typed, for: kind, vault: vaultID)
     }
 
     /// The address of Ollama: only a loopback address is accepted (Ollama runs on this Mac).
