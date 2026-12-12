@@ -3,7 +3,7 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The Settings window (⌘,): the Appearance pane (docs/09, docs/14), the Synchronization pane (docs/06), the Tasks pane (notifications, docs/07) and the Agent pane.
+/// The Settings window (⌘,): the Appearance pane (docs/09, docs/14), the Editor pane (line numbers), the Synchronization pane (docs/06), the Tasks pane (notifications, docs/07) and the Agent pane.
 struct SettingsView: View {
     @AppStorage(SettingsTab.storageKey) private var tab = SettingsTab.appearance
     @Environment(AppearanceModel.self) private var appearance
@@ -15,6 +15,9 @@ struct SettingsView: View {
             AppearanceSettingsView()
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
                 .tag(SettingsTab.appearance)
+            EditorSettingsView()
+                .tabItem { Label("Editor", systemImage: "text.alignleft") }
+                .tag(SettingsTab.editor)
             SyncSettingsView()
                 .tabItem { Label("Synchronization", systemImage: "arrow.triangle.2.circlepath") }
                 .tag(SettingsTab.sync)
@@ -251,4 +254,27 @@ private struct FoldersField: View {
             appearance.setOption(option.id, to: .strings(folders.filter { !$0.isEmpty }), theme: theme)
         }
     }
+}
+
+/// The Editor pane: what the editor shows next to the text (docs/09).
+struct EditorSettingsView: View {
+    @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Line Numbers", isOn: $lineNumbers)
+            } footer: {
+                Text("Line numbers hint")
+            }
+        }
+        .formStyle(.grouped)
+        .padding(.vertical, 4)
+    }
+}
+
+/// The settings of the editor that the window and the palette share.
+enum EditorSetting {
+    /// On by default: the key is stored only once the user changes it.
+    static let lineNumbersKey = "editorLineNumbers"
 }

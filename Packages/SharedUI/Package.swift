@@ -21,6 +21,7 @@ let package = Package(
         .package(path: "../ThemeKit"),
         .package(path: "../SyncKit"),
         .package(path: "../AgentKit"),
+        .package(path: "../IntelligenceKit"),
     ],
     targets: [
         .target(
@@ -38,6 +39,7 @@ let package = Package(
                 .product(name: "ThemeKit", package: "ThemeKit"),
                 .product(name: "SyncKit", package: "SyncKit"),
                 .product(name: "AgentKit", package: "AgentKit"),
+                .product(name: "IntelligenceKit", package: "IntelligenceKit"),
             ]),
         .testTarget(
             name: "SharedUITests",
@@ -46,6 +48,7 @@ let package = Package(
                 .product(name: "TasksKit", package: "TasksKit"),
                 .product(name: "ViewsKit", package: "ViewsKit"),
                 .product(name: "AgentKit", package: "AgentKit"),
+                .product(name: "IntelligenceKit", package: "IntelligenceKit"),
             ]),
     ]
 )

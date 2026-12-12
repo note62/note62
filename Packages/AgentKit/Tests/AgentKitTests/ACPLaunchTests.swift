@@ -154,6 +154,14 @@ struct ACPProcessTests {
         }
     }
 
+    @Test func theDirectBuildStartsAgentsEvenWithTheSandboxVariable() async throws {
+        let command = ACPAgentCommand(id: "cat", name: "cat", executable: "cat")
+        let process = try await ACPAgentProcess.launch(
+            command, workingDirectory: workingDirectory(), searchPath: "/bin:/usr/bin",
+            applicationEnvironment: ["APP_SANDBOX_CONTAINER_ID": "cz.example"], isDirectBuild: true)
+        await process.terminate()
+    }
+
     @Test func terminatingKillsAnAgentThatIgnoresSIGTERMAndDoesNotReadItsInput() async throws {
         // Ignores SIGTERM (inherited by `sleep`) and never reads stdin, so a large message blocks the writer.
         let command = ACPAgentCommand(

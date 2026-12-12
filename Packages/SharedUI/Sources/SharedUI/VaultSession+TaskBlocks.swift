@@ -106,7 +106,7 @@ extension VaultSession {
             case .day(let date): title = Self.date(date).map(texts.day) ?? date.description
             case .all: title = ""
             }
-            return group.tasks.map { previewItem($0, group: title, today: context.today) }
+            return group.tasks.map { previewItem($0, group: title, context: context) }
         }
     }
 
@@ -116,7 +116,7 @@ extension VaultSession {
         return calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12))
     }
 
-    static func previewItem(_ indexed: IndexedTask, group: String, today: TaskDate) -> PreviewTaskItem {
+    static func previewItem(_ indexed: IndexedTask, group: String, context: TaskViewContext) -> PreviewTaskItem {
         let task = indexed.task
         let state: String
         switch task.state {
@@ -140,7 +140,7 @@ extension VaultSession {
         return PreviewTaskItem(
             state: state, text: task.text, path: indexed.notePath, line: indexed.line, source: task.source,
             note: name.hasSuffix(".md") ? String(name.dropLast(3)) : name, due: due,
-            isOverdue: task.due.map { $0.date < today } ?? false, priority: task.priority?.rawValue ?? 0,
+            isOverdue: task.due.map { context.isOverdue($0) } ?? false, priority: task.priority?.rawValue ?? 0,
             repeatText: repeatText,
             subtasks: indexed.subtaskCount > 0 ? "\(indexed.completedSubtaskCount)/\(indexed.subtaskCount)" : nil,
             group: group)

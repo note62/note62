@@ -32,6 +32,9 @@ public struct Vault: Sendable {
     public let ignoreRules: IgnoreRules
     /// Open descriptor of the root folder, shared by all copies of this value, see ``verifyRoot()``.
     let rootHandle: RootHandle
+    /// The notes this app wrote lately, shared by all copies of this value: what the watcher reports back of them
+    /// is no change by somebody else.
+    public let ownWrites = OwnWrites()
 
     public var id: UUID { manifest.vaultID }
     public var name: String { manifest.name }

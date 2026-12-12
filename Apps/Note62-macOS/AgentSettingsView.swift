@@ -2,19 +2,25 @@ import AgentKit
 import SharedUI
 import SwiftUI
 
-/// The Agent pane of the settings (docs/09): the API key (in the Keychain only), the model, the ACP agents and the
-/// folders the agent never sees.
+/// The Agent pane of the settings (docs/09): the provider of the direct API with its key (in the Keychain only),
+/// model and address, the ACP agents and the folders the agent never sees.
 struct AgentSettingsView: View {
     @Environment(AgentSettingsModel.self) private var settings
     @State private var keyField = ""
     @State private var folderField = ""
     @State private var modelField = ""
+    @State private var ollamaField = ""
+    @State private var ollamaInvalid = false
     @State private var saving = false
 
     var body: some View {
         Form {
-            keySection
-            modelSection
+            providerSection
+            if let kind = settings.settings.provider.kind {
+                keySection(kind)
+                modelSection(kind)
+                if kind == .ollama { ollamaAddressSection }
+            }
             AgentACPSettingsSections()
             foldersSection
             McpSettingsSection()
@@ -23,21 +29,61 @@ struct AgentSettingsView: View {
         .padding(.vertical, 4)
         .frame(height: 600)
         .task {
-            await settings.refreshKey()
-            modelField = settings.settings.model
+            await settings.refreshAllKeys()
+            syncFields()
+        }
+        .onChange(of: settings.settings.provider) { old, _ in
+            // The model typed for the outgoing provider is saved first: the section keeps its identity while the
+            // provider changes, so `onDisappear` does not run.
+            if let kind = old.kind, !modelField.isEmpty { settings.setModel(modelField, for: kind) }
+            syncFields()
+        }
+    }
+
+    private func syncFields() {
+        keyField = ""
+        if let kind = settings.settings.provider.kind {
+            modelField = settings.model(for: kind)
+            ollamaField = settings.ollamaURL.absoluteString
+            ollamaInvalid = false
+        }
+    }
+
+    // MARK: Provider
+
+    private var providerSection: some View {
+        Section {
+            Picker(
+                "Provider",
+                selection: Binding(get: { settings.settings.provider }, set: { settings.setProvider($0) })
+            ) {
+                ForEach(ProviderChoice.allCases, id: \.self) { choice in
+                    Text(ProviderTitle.text(choice)).tag(choice)
+                }
+            }
+        } header: {
+            Text("AI Provider")
+        } footer: {
+            Text(
+                """
+                The provider a new conversation starts with. The agent panel can switch to another one for a single \
+                conversation.
+                """)
         }
     }
 
     // MARK: Key
 
-    private var keySection: some View {
+    @ViewBuilder
+    private func keySection(_ kind: ProviderKind) -> some View {
         Section {
             LabeledContent("Status") {
-                switch settings.keyState {
+                switch settings.keyState(for: kind) {
                 case .unknown:
                     Text("Checking…").foregroundStyle(.secondary)
                 case .missing:
-                    Text("No key stored").foregroundStyle(.secondary)
+                    Text(kind.requiresAPIKey ? "No key stored" : "No key stored (optional)")
+                        .foregroundStyle(.secondary)
                 case .stored:
                     Label("Stored in the Keychain", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 case .unavailable(let detail):
@@ -45,49 +91,58 @@ struct AgentSettingsView: View {
                 }
             }
             HStack {
-                SecureField("API Key", text: $keyField, prompt: Text("sk-ant-…"))
-                    .onSubmit(saveKey)
-                Button("Save Key", action: saveKey)
+                SecureField("API Key", text: $keyField, prompt: Text(verbatim: Self.keyPrompt(kind)))
+                    .onSubmit { saveKey(kind) }
+                Button("Save Key") { saveKey(kind) }
                     .disabled(keyField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
             }
-            if settings.keyState == .stored {
+            if settings.keyState(for: kind) == .stored {
                 Button("Remove Key", role: .destructive) {
-                    Task { await settings.removeKey() }
+                    Task { await settings.removeKey(for: kind) }
                 }
             }
         } header: {
-            Text("Anthropic API")
+            Text("\(kind.displayName) API")
         } footer: {
             Text(
                 """
                 The key is kept only in the Keychain of this Mac. It is never written to a file or a log, \
-                and it is sent only to the Anthropic API.
+                and it is sent only to the API of this provider.
                 """)
         }
     }
 
-    private func saveKey() {
+    private static func keyPrompt(_ kind: ProviderKind) -> String {
+        switch kind {
+        case .anthropic: "sk-ant-…"
+        case .openAI: "sk-…"
+        case .gemini: "AIza…"
+        case .ollama: ""
+        }
+    }
+
+    private func saveKey(_ kind: ProviderKind) {
         let key = keyField
         guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         saving = true
         Task {
-            if await settings.saveKey(key) { keyField = "" }
+            if await settings.saveKey(key, for: kind) { keyField = "" }
             saving = false
         }
     }
 
     // MARK: Model
 
-    private var modelSection: some View {
+    private func modelSection(_ kind: ProviderKind) -> some View {
         Section {
             HStack {
-                TextField("Model", text: $modelField, prompt: Text(ClaudeConfiguration.defaultModel))
-                    .onSubmit { settings.setModel(modelField) }
+                TextField("Model", text: $modelField, prompt: Text(verbatim: kind.defaultModel))
+                    .onSubmit { settings.setModel(modelField, for: kind) }
                 Menu {
-                    ForEach(AgentSettingsModel.knownModels, id: \.self) { id in
-                        Button(AgentSettingsModel.displayName(ofModel: id)) {
+                    ForEach(kind.knownModels, id: \.self) { id in
+                        Button(kind == .anthropic ? AgentSettingsModel.displayName(ofModel: id) : id) {
                             modelField = id
-                            settings.setModel(id)
+                            settings.setModel(id, for: kind)
                         }
                     }
                 } label: {
@@ -95,12 +150,47 @@ struct AgentSettingsView: View {
                 }
                 .fixedSize()
             }
-            .onDisappear { if !modelField.isEmpty { settings.setModel(modelField) } }
+            .onDisappear { if !modelField.isEmpty { settings.setModel(modelField, for: kind) } }
         } header: {
             Text("Model")
         } footer: {
-            Text("The newest Sonnet is the default. Another model ID can be typed. It applies to the next message.")
+            if kind == .anthropic {
+                Text("The newest Sonnet is the default. Another model ID can be typed. It applies to the next message.")
+            } else {
+                Text(
+                    """
+                    The default model of the provider is used when the field is empty. Another model ID can be \
+                    typed. It applies to the next message.
+                    """
+                )
+            }
         }
+    }
+
+    // MARK: Ollama
+
+    private var ollamaAddressSection: some View {
+        Section {
+            TextField(
+                "Address", text: $ollamaField,
+                prompt: Text(verbatim: ProviderKind.ollama.defaultBaseURL.absoluteString)
+            )
+            .onSubmit(saveOllamaAddress)
+            if ollamaInvalid {
+                Text("Only an address on this Mac is accepted (localhost or 127.0.0.1).").foregroundStyle(.red)
+            }
+        } header: {
+            Text("Ollama Address")
+        } footer: {
+            Text(
+                "Ollama runs on this Mac, so only a loopback address is accepted. An empty field brings the default back."
+            )
+        }
+    }
+
+    private func saveOllamaAddress() {
+        ollamaInvalid = !settings.setOllamaURL(ollamaField)
+        if !ollamaInvalid { ollamaField = settings.ollamaURL.absoluteString }
     }
 
     // MARK: Excluded folders
@@ -144,5 +234,15 @@ struct AgentSettingsView: View {
 
     private func addFolder() {
         if settings.addExcludedFolder(folderField) { folderField = "" }
+    }
+}
+
+/// The names of the providers as the settings and the panel show them: the brand, and the localized "local" label
+/// for what runs on this machine (`ProviderKind.isLocal`).
+enum ProviderTitle {
+    static func text(_ choice: ProviderChoice) -> String {
+        if choice == .appleOnDevice { return String(localized: "Apple (on this device)") }
+        if choice.isLocal { return String(localized: "\(choice.displayName) · local") }
+        return choice.displayName
     }
 }

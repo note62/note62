@@ -20,15 +20,17 @@ enum SettingsTab {
     static let sync = "sync"
     static let tasks = "tasks"
     static let agent = "agent"
+    static let editor = "editor"
 }
 
-// MARK: - Top bar
+// MARK: - Sync status
 
-/// The state of synchronization in the top bar (docs/09): a pill that opens the popover with the last run, the
-/// error and the button.
+/// The state of synchronization (docs/09): a small icon at the bottom of the sidebar until the status bar takes it
+/// over. It opens the popover with the last run, the error and the button.
 struct SyncPill: View {
     let service: SyncService?
     @State private var showsPopover = false
+    @State private var hovering = false
     @Environment(\.chrome) private var chrome
     @Environment(\.colorScheme) private var colorScheme
 
@@ -38,26 +40,24 @@ struct SyncPill: View {
         Button {
             showsPopover.toggle()
         } label: {
-            HStack(spacing: 7) {
+            Group {
                 if indicator == .syncing {
-                    ProgressView().controlSize(.mini).scaleEffect(0.8).frame(width: 10, height: 10)
+                    ProgressView().controlSize(.mini).scaleEffect(0.8)
                 } else {
-                    Circle().fill(style.dot).frame(width: 8, height: 8)
+                    Image(systemName: symbol).font(.system(size: 13, weight: .regular))
                 }
-                Text(title).lineLimit(1)
             }
-            .chromeFont(12.5, .medium)
-            .foregroundStyle(style.text)
-            .padding(.horizontal, 11)
-            .frame(height: 30)
-            .background(Capsule().fill(style.background))
-            .contentShape(Capsule())
+            .foregroundStyle(style.dot)
+            .frame(width: 26, height: 26)
+            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Show the state of the synchronization")
-        .accessibilityElement(children: .combine)
+        .onHover { hovering = $0 }
+        .help(title)
+        .accessibilityLabel(Text(title))
         .accessibilityAddTraits(.isButton)
-        .popover(isPresented: $showsPopover, arrowEdge: .bottom) {
+        .popover(isPresented: $showsPopover, arrowEdge: .top) {
             if let service { SyncPopover(service: service, dismiss: { showsPopover = false }) }
         }
         .task {
@@ -67,6 +67,15 @@ struct SyncPill: View {
                 showsPopover = true
             }
             #endif
+        }
+    }
+
+    private var symbol: String {
+        switch indicator {
+        case .off: "icloud.slash"
+        case .synced: "checkmark.icloud"
+        case .syncing: "arrow.triangle.2.circlepath.icloud"
+        case .error, .conflicts: "exclamationmark.icloud"
         }
     }
 

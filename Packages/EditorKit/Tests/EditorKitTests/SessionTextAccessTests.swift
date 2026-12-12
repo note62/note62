@@ -51,6 +51,20 @@ private func makeSession(_ text: String) -> (EditorSession, StringBuffer) {
         #expect(lines[2].hasPrefix("- [x] a @2026-12-11 every day done:"))
     }
 
+    @Test func anOwnChangeOfTheFileIsAbsorbedWithoutAConflict() {
+        let (session, buffer) = makeSession("one\ntwo\n")
+        buffer.text += "!"
+        session.userDidEdit()
+        #expect(session.absorbOwnChange(disk: "ONE\ntwo\n", merged: "ONE\ntwo\n!"))
+        #expect(buffer.text == "ONE\ntwo\n!")
+        #expect(session.conflict == nil)
+        #expect(session.isDirty)
+        #expect(session.baseline == "ONE\ntwo\n")
+        // The file as it is reported again is the baseline, not a change.
+        #expect(session.externalChange("ONE\ntwo\n") == .unchanged)
+        #expect(session.conflict == nil)
+    }
+
     @Test func applyTextChangeReplacesOnlyWhatDiffers() {
         let (session, buffer) = makeSession("# T\n- [ ] one\n- [ ] two\n")
         #expect(session.applyTextChange(to: "# T\n- [x] one done:2026-12-11\n- [ ] two\n"))

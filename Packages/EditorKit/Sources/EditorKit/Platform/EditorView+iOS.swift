@@ -83,6 +83,8 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
     private var isApplying = false
     private var isProgrammatic = false
     private var changeCount = 0
+    /// Redraws the date chips every minute (a time that has come turns the chip overdue).
+    private var chipClock: MinuteTicker?
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
         textView = EditorTextView(usingTextLayoutManager: true)
@@ -98,6 +100,11 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         textView.keyboardDismissMode = .interactive
         textView.delegate = self
         textView.textLayoutManager?.delegate = core.fragmentFactory
+        chipClock = MinuteTicker { [weak self] in
+            guard let self else { return false }
+            textView.setNeedsDisplay()
+            return true
+        }
         textView.accessibilityLabel = String(localized: "editor.accessibility.label", bundle: .module)
         textView.shortcutHandler = { [weak self] chord in self?.handle(chord) ?? false }
         textView.shortcutAvailability = { [weak self] chord in self?.canHandle(chord) ?? false }

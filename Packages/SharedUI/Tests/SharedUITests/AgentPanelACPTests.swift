@@ -94,7 +94,7 @@ import VaultKit
         let setup = try await setup([])
         defer { finish(setup) }
         #expect(setup.panel.backend == .acp("fake"))
-        #expect(setup.panel.choices == [.api, .acp("fake")])
+        #expect(setup.panel.choices == [.api, .onDevice, .acp("fake")])
         #expect(setup.panel.acpAgentName == "Fake Agent")
         #expect(setup.panel.availability == .ready)
     }
@@ -389,6 +389,22 @@ import VaultKit
         #expect(setup.panel.entries.isEmpty)
         #expect(setup.launches.commands.isEmpty)
         #expect(setup.panel.draft == "Hello")
+    }
+
+    @Test func theDirectBuildIsNeverSandboxedAndRunsTheAgent() async throws {
+        let sandboxEnvironment = ["APP_SANDBOX_CONTAINER_ID": "com.note62.app"]
+        #expect(ACPSupport.isSandboxed(isDirectBuild: false, environment: sandboxEnvironment))
+        #expect(!ACPSupport.isSandboxed(isDirectBuild: false, environment: [:]))
+        // NOTE62_DIRECT: not sandboxed, whatever the environment says.
+        let direct = ACPSupport.isSandboxed(isDirectBuild: true, environment: sandboxEnvironment)
+        #expect(!direct)
+
+        let setup = try await setup([[.text("Hello from the agent.")]], sandboxed: direct)
+        defer { finish(setup) }
+        #expect(setup.panel.availability == .ready)
+        #expect(await ask(setup, "Hello"))
+        #expect(setup.launches.commands.count == 1)
+        #expect(setup.panel.entries.contains { $0.kind == .assistant(text: "Hello from the agent.") })
     }
 
     @Test func aLauncherThatFailsInTheSandboxIsExplainedAsSuch() async throws {

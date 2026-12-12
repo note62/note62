@@ -85,7 +85,32 @@ extension AgentPanelModel {
 
     /// The agents the header offers: the API and the ACP agents of the settings.
     public var choices: [AgentBackend] {
-        [.api] + settings.settings.acpAgents.map { .acp($0.id) }
+        [.api, .onDevice] + settings.settings.acpAgents.map { .acp($0.id) }
+    }
+
+    /// The providers of the direct API the header offers.
+    public var providerChoices: [ProviderChoice] { ProviderChoice.allCases }
+
+    /// Whether the conversation talks to this provider (not to an ACP agent).
+    public func isSelected(_ choice: ProviderChoice) -> Bool {
+        if case .acp = backend { return false }
+        return provider == choice
+    }
+
+    /// The ACP agents of the settings the header offers.
+    public var acpChoices: [AgentBackend] { settings.settings.acpAgents.map { .acp($0.id) } }
+
+    /// Chooses the provider of the direct API and switches to it. The conversation ends (the providers do not
+    /// share it) and the next message starts a new one.
+    public func selectProvider(_ choice: ProviderChoice) {
+        providerChosenHere = true
+        let target: AgentBackend = choice == .appleOnDevice ? .onDevice : .api
+        guard choice != provider || backend != target else { return }
+        resetConversation(notice: nil)
+        backend = target
+        provider = choice
+        selectionBox.value = settings.selection(for: choice)
+        if let kind = choice.kind { Task { await settings.refreshKey(for: kind) } }
     }
 
     /// Switches to another agent. The conversation ends (the agents do not share it) and the next message starts a
@@ -95,6 +120,13 @@ extension AgentPanelModel {
         if case .acp(let id) = new, settings.acpAgent(id) == nil { return }
         resetConversation(notice: nil)
         backend = new
+        // The provider of the panel follows the backend: the device model is its own backend.
+        if new == .onDevice {
+            provider = .appleOnDevice
+        } else if new == .api, provider == .appleOnDevice {
+            provider = settings.settings.provider == .appleOnDevice ? .anthropic : settings.settings.provider
+            selectionBox.value = settings.selection(for: provider)
+        }
     }
 
     /// The name of the chosen ACP agent as set in the settings.

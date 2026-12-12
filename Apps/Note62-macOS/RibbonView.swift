@@ -1,0 +1,151 @@
+import AppKit
+import SharedUI
+import SwiftUI
+
+/// What the sidebar shows; the ribbon picks it (docs/09).
+enum SidebarSection: String, CaseIterable, Identifiable {
+    case files
+    case tasks
+    case views
+    case tags
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .files: "folder"
+        case .tasks: "checklist"
+        case .views: "rectangle.split.3x1"
+        case .tags: "tag"
+        }
+    }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .files: "Files"
+        case .tasks: "Tasks"
+        case .views: "Views"
+        case .tags: "Tags"
+        }
+    }
+}
+
+/// The narrow strip of icons at the far left (docs/09): the sections of the sidebar, the search and the daily
+/// note, and the settings at the bottom. Its top is empty, at the height of the top bar, where the traffic lights
+/// are. All icons are SF Symbols of one weight.
+struct RibbonView: View {
+    static let width: CGFloat = 40
+
+    let session: VaultSession
+    @Binding var section: SidebarSection
+    @Binding var sidebarVisible: Bool
+    @Binding var overlay: WindowOverlay?
+    @Environment(\.chrome) private var chrome
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        VStack(spacing: 0) {
+            WindowDragArea().frame(height: WindowChrome.barHeight)
+            VStack(spacing: 2) {
+                sectionButton(.files, help: "Files")
+                RibbonButton(symbol: "magnifyingglass", label: "Search", help: "Search in Vault… (⌘K)") {
+                    overlay = .search
+                }
+                sectionButton(.tasks, help: "Tasks")
+                sectionButton(.views, help: "Views")
+                RibbonButton(symbol: "calendar", label: "Daily Note", help: "Open today’s daily note (⌘D)") {
+                    Task { await session.openDailyNote() }
+                }
+                sectionButton(.tags, help: "Tags")
+                Spacer(minLength: 0)
+                RibbonButton(symbol: "gearshape", label: "Settings", help: "Settings… (⌘,)") {
+                    openSettings()
+                }
+            }
+            .padding(.top, 6)
+            .padding(.bottom, 8)
+        }
+        .frame(width: Self.width)
+        .frame(maxHeight: .infinity)
+        .background(chrome.chrome)
+        // The line to the sidebar starts under the traffic lights, which hang over it.
+        .overlay(alignment: .trailing) {
+            chrome.hairline.frame(width: 1).padding(.top, WindowChrome.barHeight)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Ribbon"))
+    }
+
+    private func sectionButton(_ item: SidebarSection, help: LocalizedStringKey) -> some View {
+        RibbonButton(
+            symbol: item.symbol, label: item.title, help: help, isSelected: sidebarVisible && section == item
+        ) {
+            section = item
+            sidebarVisible = true
+        }
+    }
+}
+
+/// An icon of the ribbon: muted, with a hover tile; the selected one has the soft accent tile.
+private struct RibbonButton: View {
+    let symbol: String
+    let label: LocalizedStringKey
+    let help: LocalizedStringKey
+    var isSelected = false
+    let action: () -> Void
+    @Environment(\.chrome) private var chrome
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .regular))
+                .foregroundStyle(isSelected ? chrome.accentText : (hovering ? chrome.text : chrome.muted))
+                .frame(width: 30, height: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: 7)
+                        .fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
+                )
+                .frame(width: RibbonView.width, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
+        .accessibilityLabel(Text(label))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A small icon button of a sidebar header (new note, sort, ...): 26 pt, the same weight as the ribbon.
+struct HeaderIconButton: View {
+    let symbol: String
+    let label: LocalizedStringKey
+    var help: LocalizedStringKey?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { HeaderIcon(symbol: symbol) }
+            .buttonStyle(.plain)
+            .help(help ?? label)
+            .accessibilityLabel(Text(label))
+    }
+}
+
+/// The picture of a ``HeaderIconButton``, also the label of the menus in a header.
+struct HeaderIcon: View {
+    let symbol: String
+    @Environment(\.chrome) private var chrome
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 13, weight: .regular))
+            .foregroundStyle(chrome.muted.opacity(isEnabled ? 1 : 0.4))
+            .frame(width: 26, height: 26)
+            .background(RoundedRectangle(cornerRadius: 6).fill(hovering && isEnabled ? chrome.hover : .clear))
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+    }
+}

@@ -47,6 +47,39 @@ import VaultKit
         #expect(rowIDs(session).contains("Projects/Garden/Plan.md"))
     }
 
+    @Test func collapseAllClosesEveryFolder() async throws {
+        let folder = try sampleFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop(); withExtendedLifetime(folder) {} }
+        session.toggle("Projects")
+        session.toggle("Projects/Garden")
+        session.collapseAll()
+        #expect(session.expanded.isEmpty)
+        #expect(rowIDs(session) == ["Empty", "Projects", "Inbox.md"])
+    }
+
+    @Test func descendingSortKeepsFoldersFirst() async throws {
+        let folder = try sampleFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop(); withExtendedLifetime(folder) {} }
+        session.sortOrder = .nameDescending
+        #expect(rowIDs(session) == ["Projects", "Empty", "Inbox.md"])
+        session.sortOrder = .nameAscending
+        #expect(rowIDs(session) == ["Empty", "Projects", "Inbox.md"])
+    }
+
+    @Test func createFolderMakesAFreeNameAndSelectsIt() async throws {
+        let folder = try sampleFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop(); withExtendedLifetime(folder) {} }
+        let first = await session.createFolder(named: "Projects", in: "")
+        #expect(first == "Projects 2")
+        let nested = await session.createFolder(named: "New", in: "Projects")
+        #expect(nested == "Projects/New")
+        #expect(session.selection == "Projects/New")
+        #expect(rowIDs(session).contains("Projects/New"))
+    }
+
     @Test func expandingNotesOrUnknownPathsDoesNothing() async throws {
         let folder = try sampleFolder()
         let session = try await makeSession(folder)

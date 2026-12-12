@@ -19,7 +19,7 @@ Oficiální vektorové logo a ikona jsou v [`Brand/`](../Brand/): `note62-logo.s
 | Přepínač režimu | pozadí `#E9ECF1`, vnitřní okraj 3, poloměr 9; vybraný segment bílý se stínem, výška 26, 12,5 px |
 | Synchronizace | pilulka výška 30, zelená `#EAF7EE` / text `#1E6B3A` / puntík `#22A355` |
 | Tlačítko Agent | výška 32, poloměr 9, pozadí akcent, bílý text 13 px / 600 |
-| Levý panel | šířka 248 až 280 v maketě (v aplikaci výchozí 264 a tažením 200 až 420), pozadí `#F6F7F9`, vnitřní okraj 14/10, mezery mezi sekcemi 18, vpravo linka `#E4E7EC` |
+| Levý panel | šířka 248 až 280 v maketě (v aplikaci výchozí 240 a tažením 200 až 420), pozadí `#F6F7F9`, vnitřní okraj 14/10, mezery mezi sekcemi 18, vpravo linka `#E4E7EC` |
 | Přepínač vaultu | výška 38, poloměr 9, bílý, čtvereček 22 (`#111`, bílé písmeno 11 px) + název 13 px / 600 |
 | Nadpis sekce | 11 px / 600, `letter-spacing: 0,06 em`, velká písmena, `#5B6270` |
 | Řádek panelu | výška 28, poloměr 7, 13 px; aktivní `#E8F0FE`, text `#0F3F8C` tučně, modrý puntík 7 px; počty 12 px `#5B6270`, po termínu `#B2382A` 600 |
@@ -42,8 +42,15 @@ Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem 
 
 ### Okno
 
-- Tři sloupce: levý panel (výchozí 264 pt, skrývatelný ⌃⌘S), střed, panel agenta (výchozí 340 pt, skrývatelný ⌘⇧A). Implementace: vlastní lišta okna a `HStack` s levým panelem, středem a pravým panelem. Okno nemá systémový titulek ani toolbar (`WindowChrome`: průhledný titulek, obsah pod něj, semafor uprostřed lišty), protože návrh má vlastní lištu a panely, které systémový toolbar a sidebar nenabídnou. Šířku obou panelů mění tažení dělítka (`PanelDivider`: kurzor pro změnu šířky, levý panel 200 až 420 pt, pravý 240 až 480 pt); dvojklik na dělítko vrátí výchozí šířku, VoiceOver ji upravuje po 16 pt. Šířky se pamatují pro celou aplikaci (`UserDefaults`), skrytí panelu je nemění. iPad si vezme `NavigationSplitView`.
-- Horní lišta (52 pt, `TopBarView`): logo, skrytí levého panelu, zpět / vpřed (⌘[ / ⌘]), cesta k poznámce (klik na část cesty otevře složku), hledání (klik nebo ⌘K), přepínač Editor / Náhled / Vedle sebe, stav synchronizace (`SyncPill`, viz níže), tlačítko Agent.
+- Čtyři části zleva: **ribbon** (úzký pruh ikon, 40 pt, na celou výšku okna), levý panel (výchozí 240 pt, skrývatelný ⌃⌘S), střed, panel agenta (výchozí 340 pt, skrývatelný ⌘⇧A). Implementace: `HStack` s ribbonem, levým panelem, středem a pravým panelem. Okno nemá systémový titulek ani toolbar (`WindowChrome`: průhledný titulek, obsah pod něj, semafor v první liště), protože návrh má vlastní lišty a panely, které systémový toolbar a sidebar nenabídnou. Šířku obou panelů mění tažení dělítka (`PanelDivider`: kurzor pro změnu šířky, levý panel 200 až 420 pt, pravý 240 až 480 pt); dvojklik na dělítko vrátí výchozí šířku, VoiceOver ji upravuje po 16 pt. Šířky se pamatují pro celou aplikaci (`UserDefaults`), skrytí panelu je nemění. iPad si vezme `NavigationSplitView`.
+- Ribbon (`RibbonView`): ikony SF Symbols jedné tloušťky s tooltipy. Shora Soubory, Hledání (⌘K), Úkoly, Pohledy, Denní poznámka (⌘D), Tagy; dole Nastavení (⌘,). Soubory, Úkoly, Pohledy a Tagy přepínají obsah levého panelu (volba se pamatuje, `sidebarSection`), Hledání a Denní poznámka jen provedou akci. Nahoře je ribbon prázdný, v úrovni semaforu.
+- **Žádná společná horní lišta.** Každý sloupec má vlastní horní lištu výšky 40 pt (`WindowChrome.barHeight`), oddělenou tenkou linkou; prázdné místo lišty táhne oknem a dvojklik okno zvětší (`WindowDragArea`). Ribbon nahoře zůstává prázdný (semafor).
+  - **Levý panel:** semafor a ikonové akce (viz níže).
+  - **Střed, záložky** (`TabBarView`, úplně nahoře): vlevo tlačítko skrytí levého panelu (⌃⌘S), pak záložky ve stylu Obsidianu (kompaktní, bez rámečků, aktivní je jemně podbarvená dlaždice, × se ukáže při najetí). Vpravo „+“ (nová záložka, ⌘T) a rozbalovací seznam všech záložek. Když se záložky nevejdou, posouvají se a aktivní se přesune do výřezu. Zavřený levý panel nechá semafor nad touto lištou.
+  - **Střed, lišta poznámky** (`NoteBarView`, 34 pt): drobečková navigace bez šipek zpět / vpřed (zůstává ⌘[ / ⌘] a menu), vpravo ikonový přepínač Editor / Vedle sebe / Náhled (zaoblený podklad, vybraný segment zvednutý, tooltip se zkratkou), menu „…“ (zpět, vpřed, Zpětné odkazy, Osnova, export a tisk) a tlačítko pravého panelu (⇧⌘A).
+  - **Pravý panel:** vlastní lišta se záložkami panelu (Agent, Zpětné odkazy, Osnova; obsah a ikony řeší etapa 3 z #135).
+- Hledání je v ribbonu nebo na ⌘K, Agent je záložka pravého panelu. Stav synchronizace (`SyncPill`) je malá ikona dole v levém panelu, než ji převezme stavový pruh.
+- Kontrola kliků v lištách: `scripts/check-window-bars.sh` posílá do spuštěné aplikace syntetické kliky do horní, střední a dolní části ovládacích prvků, tažení a dvojklik.
 - Vlastní karty nad editorem (ne systémové karty oken). Klik v levém panelu nahradí aktuální kartu, pokud není připnutá, ⌘-klik otevře novou kartu.
 - Více oken (⌘⇧N nové okno) a poznámka v samostatném okně (dvojklik na kartu).
 - Režim soustředění (⌃⌘F): skryje panely, celá obrazovka, jen editor.
@@ -52,21 +59,24 @@ Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem 
 
 Stav okna a stromu drží view modely v `SharedUI` (`AppModel`: vault a seznam vaultů, `VaultSession`: strom, rozbalení, výběr, otevřená poznámka, reakce na `VaultWatcher`). Sken a čtení souborů běží mimo hlavní vlákno, strom se zobrazuje jako plochý seznam viditelných řádků (rozbalují se jen otevřené složky), takže vault s 10 000 poznámkami nezasekne okno. Strom ukazuje složky a poznámky `.md`; ostatní soubory a ignorované položky (`.trash`, `.note62`, `ignore` v `settings.json`) ne. Řazení: složky první, potom názvy podle přirozeného pořadí (`2` před `10`).
 
-1. Výběr vaultu (menu s vaulty, „Otevřít složku…“, „Nový vault…“).
-2. Pohledy na úkoly: Dnes, Po termínu, Rozpracované, Nadcházející (s počty), Bez termínu a Hotové. Počty jsou z indexu úkolů (`VaultSession.taskCounts`, dotazy `today` / `overdue` / `in-progress` / `upcoming` z [07](07-ukoly.md); „Dnes“ počítá jen úkoly s dnešním termínem, pohled Dnes ale ukazuje i ty po termínu). Pod nimi je sbalitelné „Podle tagu“ s tagy otevřených úkolů a počty (`VaultSession.taskTags`). Klik na řádek otevře pohled v kartě vlastní (`VaultSession.taskView`, `TaskViewModel`; karta má název pohledu a malou ikonu, prázdná aktivní karta se použije); pohled, který už je v některé kartě, se jen aktivuje. Číslo v hlavičce pohledu Dnes je stejné jako odznak (jen úkoly s dnešním termínem, úkoly po termínu mají vlastní sekci a odznak). Otevření poznámky v kartě pohledu pohled nahradí (⌘[ se k němu vrátí). Pohled drží filtry složka, tag a priorita (u pohledu Hotové i 7 / 30 dní), vyhodnocuje se znovu při změně indexu a dne. Úkol se upravuje přímo v řádku: kroužek přepíná stav (kontextové menu nabídne všechny), dvojklik na text ho upraví, chip termínu otevře popover (Dnes, Zítra, Příští týden, Bez času, kalendář a čas), priorita je menu, název poznámky otevře poznámku na řádku úkolu. Zamčené poznámky se v pohledech nezobrazují.
-3. Kalendář denních poznámek (sbalitelný).
-4. Oblíbené (připnuté poznámky a složky).
-5. Strom složek. Přetažení = přesun s úpravou odkazů. Kontextové menu: nová poznámka, nová složka, přejmenovat, zobrazit ve Finderu, kopírovat odkaz, přesunout do koše.
-6. Pohledy: uložené tabulky, kanbany a kalendář úkolů ([18](18-pohledy.md)).
-7. Tagy poznámek (sbalitelné); pohled podle tagu úkolů je v sekci pohledů (2).
-8. Dole: Nová poznámka (⌘N), Nastavení.
+Hlavička (44 pt, pod semaforem a s tažením okna): u Souborů vpravo malé ikony Nová poznámka (⌘N), Nová složka, Řazení (název A–Z / Z–A, složky vždy první; `VaultSession.sortOrder`) a Sbalit vše; u ostatních sekcí název sekce (u Pohledů s „+“ pro nový pohled). Dole je přepínač vaultu (název, šipky, menu s vaulty, „Otevřít složku…“, „Nový vault…“, příloh, „Zavřít vault“) a ikona Nastavení.
+
+1. **Soubory:** kompaktní strom (řádek 24 pt, písmo 12,5) s ikonami podle druhu (složka, poznámka, zamčená poznámka, obrázek, PDF, ostatní), šipkou rozbalení u složek a podbarvenou aktivní položkou. Přetažení = přesun s úpravou odkazů (soubory z Finderu se kopírují), kontextové menu (otevřít, nová karta, přejmenovat, přesunout, zamknout / odemknout), šipky na klávesnici a ⌘Z zůstávají.
+2. **Úkoly:** Dnes, Po termínu, Rozpracované, Nadcházející (s počty), Bez termínu a Hotové. Počty jsou z indexu úkolů (`VaultSession.taskCounts`, dotazy `today` / `overdue` / `in-progress` / `upcoming` z [07](07-ukoly.md); „Dnes“ počítá jen úkoly s dnešním termínem, pohled Dnes ale ukazuje i ty po termínu). Klik na řádek otevře pohled v kartě vlastní (`VaultSession.taskView`, `TaskViewModel`; karta má název pohledu a malou ikonu, prázdná aktivní karta se použije); pohled, který už je v některé kartě, se jen aktivuje. Číslo v hlavičce pohledu Dnes je stejné jako odznak (jen úkoly s dnešním termínem, úkoly po termínu mají vlastní sekci a odznak). Otevření poznámky v kartě pohledu pohled nahradí (⌘[ se k němu vrátí). Pohled drží filtry složka, tag a priorita (u pohledu Hotové i 7 / 30 dní), vyhodnocuje se znovu při změně indexu a dne. Úkol se upravuje přímo v řádku: kroužek přepíná stav (kontextové menu nabídne všechny), dvojklik na text ho upraví, chip termínu otevře popover (Dnes, Zítra, Příští týden, Bez času, kalendář a čas), priorita je menu, název poznámky otevře poznámku na řádku úkolu. Zamčené poznámky se v pohledech nezobrazují.
+3. **Pohledy:** uložené tabulky, kanbany a kalendář úkolů ([18](18-pohledy.md)); prázdný stav vysvětluje, k čemu pohledy slouží.
+4. **Tagy:** tagy otevřených úkolů s počty (`VaultSession.taskTags`), klik ukáže úkoly s tagem. Tagy poznámek jsou dál ve vyhledávání (`tag:`).
+5. **Denní poznámka:** akce v ribbonu otevře dnešní poznámku (kalendář denních poznámek zatím není).
+6. Oblíbené (připnuté poznámky a složky) zatím nejsou.
 
 ### Pravý panel
 
-Přepínatelné záložky: **Agent**, **Zpětné odkazy**, **Osnova**, **Vlastnosti** (frontmatter jako formulář).
+Vlastní lišta (40 pt) s řadou ikon jako v Obsidianu: **Agent**, **Zpětné odkazy**, **Osnova**, **Tagy**, **Vlastnosti**, **Informace** (SF Symbols, tooltipy, vybraná ikona je podbarvená). Každá ikona přepíná jedním klikem (`InspectorTab`; dřívější segmentový přepínač `Picker` jde prokliknout až po přepnutí na Agenta, proto jsou ikony vlastní tlačítka). Vpravo je tlačítko skrytí panelu (⇧⌘A). Každá karta kromě Agenta má malou hlavičku s názvem a akcemi.
 
-- **Zpětné odkazy:** poznámky, které na aktuální odkazují, s úryvkem kontextu. Druhá sekce „Nepropojené zmínky“: poznámky, které obsahují název poznámky jako text, s tlačítkem „Propojit“ (vytvoří `[[ ]]`).
-- **Osnova:** nadpisy, klik skočí, aktuální sekce zvýrazněná.
+- **Zpětné odkazy:** kompaktní seznam poznámek, které na aktuální odkazují, s úryvkem kontextu; klik otevře poznámku na řádku odkazu. Druhá skupina „Nepropojené zmínky“: poznámky, které obsahují název poznámky jako text, s tlačítkem „Propojit“ (vytvoří `[[ ]]`).
+- **Osnova:** kompaktní strom nadpisů odsazený podle úrovně, klik posune editor i náhled k nadpisu, aktuální sekce je zvýrazněná.
+- **Tagy:** tagy aktuální poznámky (z frontmatteru i z textu) a tagy vaultu s počty poznámek (`VaultSession.vaultTags`). Klik na tag otevře hledání `tag:<název>`, kontextové menu ukáže i úkoly s tagem.
+- **Vlastnosti:** frontmatter aktuální poznámky jako pole se zadanými typy (`FrontmatterEditing`, čte `MarkdownKit`): text, číslo, datum (výběr data), zaškrtávátko, seznam, tagy a odkaz (šipka otevře poznámku nebo adresu); vnořené hodnoty se jen zobrazí. Hodnotu lze upravit přímo v poli (Return nebo opuštění pole), „+“ v hlavičce přidá vlastnost zadaného typu, „−“ u řádku ji odebere (poslední odebraná vlastnost odstraní celý frontmatter). Změna je úprava textu otevřeného editoru (`OpenNote.editProperties`, `EditorSession.applyTextChange`), takže se ukládá jako psaní, jde vrátit ⌘Z a nikdy se nezapisuje na disk mimo editor. Přepisují se jen řádky měněné vlastnosti, ostatní řádky, pořadí a komentáře zůstanou; seznam se zapíše jako `[a, b]`. Neplatné YAML se neupravuje, panel ukáže chybu s řádkem.
+- **Informace:** cesta, vytvořeno a změněno, velikost souboru, počet slov, znaků a řádků, stav šifrování (nešifrováno / zamčená poznámka).
 
 ### Rychlé otevření a hledání
 
@@ -120,7 +130,7 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | --- | --- |
 | Obecné | jazyk, výchozí režim zobrazení, spouštění |
 | Vzhled | téma pro světlý a tmavý režim, akcent, volby tématu, editor témat, CSS úryvky pro náhled |
-| Editor | písmo, velikost, šířka řádku, zalamování, párování znaků, pravopis |
+| Editor | písmo, velikost, šířka řádku, čísla řádků (Mac: přepínač v Nastavení › Editor, ve výchozím stavu zapnuto, uložené v `editorLineNumbers`), zalamování, párování znaků, pravopis |
 | Vault | denní poznámky, šablony, přílohy (umístění, HEIC, EXIF), vyloučené složky |
 | Zamčené poznámky | heslo, Face ID / Touch ID, automatické zamknutí, klíč pro obnovení |
 | Hledání a AI | sémantické hledání, OCR, přepis hlasových poznámek, AI v zařízení |
@@ -176,6 +186,7 @@ Panel agenta (záložka Agent): hlavička s modelem a tlačítkem nové konverza
 - Otevřená poznámka je `OpenNote` v `SharedUI`: drží `EditorSession`, ukládá přes `Vault.writeNote` (atomicky, mimo hlavní vlákno; 1 s po poslední úpravě, nejdéle po 10 s psaní) a při přepnutí poznámky, zavření okna, ukončení aplikace a při přechodu aplikace do pozadí zapisuje neuložené změny hned. ⌘S uloží ihned. V liště se ukáže „Ukládání…“ nebo „Neuloženo“ (po chybě zápisu se zápis opakuje).
 - Změna souboru na disku (watcher) se načte a sloučí do editoru, když nejsou neuložené změny; jinak se zobrazí dialog „Poznámka se změnila na disku“: *Ponechat moji verzi* (další uložení přepíše disk) nebo *Načíst z disku*. Ozvěna vlastního zápisu (soubor se při zápisu normalizuje) se za změnu nebere.
 - Přepínač Editor / Náhled / Vedle sebe je v liště, ⌘E přepíná editor ↔ náhled, ⌘⇧E vedle sebe. Editor zůstává v okně i v režimu Náhled (jen skrytý), aby se nezahodila historie zpět a neuložený text. Režim se pamatuje pro okno, ne pro kartu.
+- Editor i náhled jsou zarovnané vlevo: text začíná u levého okraje sloupce s běžným vnitřním odsazením (editor 48 pt, náhled 22 px), náhled si ponechává nejvýš 52 em široký sloupec (`#content` v `preview.css`), ale nevystřeďuje ho. Ve Vedle sebe začíná každý sloupec u svého levého okraje. V editoru jsou čísla řádků ([03](03-editor.md)); příkaz „Zobrazit / Skrýt čísla řádků“ je v paletě.
 - Náhled dostává text z editoru po každé úpravě (PreviewKit ho zpožďuje a posílá jen změny). Klik na kroužek úkolu v náhledu přepne úkol v editoru jako uživatelskou úpravu (jde vrátit zpět), klik na odkaz otevře poznámku ve vaultu (cíl se hledá podle docs/02: přesná cesta, název souboru, nejbližší ve stromu; aliasy čekají na index), dvojklik přepne do editoru, externí odkazy jdou do prohlížeče.
 - Barvy obou částí, export a akcent aplikace určuje téma z ThemeKitu, viz „Témata (Mac)“ níže.
 - Zatím chybí synchronizace posunu v režimu Vedle sebe (EditorKit nevystavuje pozici posunu) a umístění kurzoru na řádek po dvojkliku v náhledu.
@@ -228,7 +239,7 @@ Logika je v `SharedUI` (`VaultSession+Links`, `VaultSession+Refactor`, `Refactor
 
 ## Přístupnost
 
-- VoiceOver popisky u chipů a kroužků úkolů (v náhledu) („Úkol otevřený, termín zítra 9:30, priorita vysoká“).
+- VoiceOver popisky u chipů a čtverečků úkolů (v náhledu) („Úkol otevřený, termín zítra 9:30, priorita vysoká“).
 - Dynamic Type na iOS, zvětšení písma editoru na Macu ⌘+ / ⌘−.
 - Ovládání bez myši: všechny akce v menu a paletě příkazů.
 - Kontrast barev chipů ověřit podle WCAG AA ve světlém i tmavém režimu.

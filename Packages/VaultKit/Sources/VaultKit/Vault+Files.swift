@@ -430,6 +430,7 @@ extension Vault {
         let normalized = NoteText.normalized(text)
         try AtomicFile.write(
             Data(normalized.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
+        ownWrites.record(normalized, at: path)
         return normalized
     }
 
@@ -463,6 +464,7 @@ extension Vault {
         defer { close(directory) }
         try AtomicFile.write(
             Data(text.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
+        ownWrites.record(text, at: path)
     }
 
     /// Replaces the content of an existing note atomically with exactly this text (like
@@ -490,6 +492,7 @@ extension Vault {
             // Compared by bytes: `String ==` treats canonically equivalent text (NFC and NFD) as equal and would
             // hide a change that only recomposes characters.
             matches: { data in NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes })
+        ownWrites.record(text, at: path)
     }
 
     /// Creates a folder (and missing parents). Succeeds when it already exists.

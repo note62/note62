@@ -37,7 +37,7 @@ body {
   overflow-wrap: anywhere;
   overflow-anchor: none; /* the app keeps the scroll anchor itself (app.js) */
 }
-#content { max-width: 52em; margin: 0 auto; }
+#content { max-width: 52em; margin: 0; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.4em 0 0.5em; color: var(--n62-heading, var(--n62-text)); }
 h1 { font-size: 1.8em; } h2 { font-size: 1.45em; } h3 { font-size: 1.2em; }
 a { color: var(--n62-accent); text-decoration: none; }
@@ -78,17 +78,28 @@ th { background: var(--n62-chrome); }
 /* tasks */
 li.task { list-style: none; margin-left: -1.4em; }
 li.task > ul, li.task > ol { margin-left: 0; }
+/* Status marker (class name kept for history): a rounded square, as tall as the first line of the task
+   (`1lh`) and centred in it, so it follows any font size and line height; the square itself is ::before, the
+   symbol is ::after. `vertical-align: top` pins the box to the top of the line box, i.e. to the first line. */
 .task-circle {
   appearance: none; -webkit-appearance: none;
-  width: 1.05em; height: 1.05em; margin: 0 0.5em 0 0; padding: 0;
-  border: 1.6px solid var(--n62-text-muted); border-radius: 50%; background: transparent;
-  vertical-align: -0.15em; position: relative; cursor: pointer; flex: none;
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  box-sizing: border-box; width: 1.05em; height: 1lh; margin: 0 0.5em 0 0; padding: 0; border: 0; background: none;
+  font: inherit; line-height: inherit; vertical-align: top; position: relative; cursor: pointer;
+  --marker: var(--n62-text-muted);
 }
+.task-circle::before {
+  content: ""; box-sizing: border-box; flex: none; width: 1.05em; height: 1.05em;
+  border: max(1.5px, 0.1em) solid var(--marker); border-radius: 0.25em; background: transparent;
+}
+.task-circle::after { content: ""; position: absolute; left: 50%; top: 50%; }
 .transclusion .task-circle { cursor: default; }
-.task-circle[data-state="progress"] { border-color: var(--n62-accent); background: linear-gradient(90deg, var(--n62-accent) 50%, transparent 50%); }
-.task-circle[data-state="done"] { border-color: var(--n62-accent); background: var(--n62-accent); }
-.task-circle[data-state="done"]::after { content: ""; position: absolute; left: 0.3em; top: 0.1em; width: 0.28em; height: 0.52em; border: solid var(--n62-background); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.task-circle[data-state="cancelled"]::after { content: ""; position: absolute; left: -0.1em; right: -0.1em; top: 50%; border-top: 1.6px solid var(--n62-text-muted); }
+.task-circle[data-state="progress"] { --marker: var(--n62-accent); }
+.task-circle[data-state="progress"]::before { background: linear-gradient(90deg, var(--n62-accent) 50%, transparent 50%); }
+.task-circle[data-state="done"] { --marker: var(--n62-accent); }
+.task-circle[data-state="done"]::before { background: var(--n62-accent); }
+.task-circle[data-state="done"]::after { width: 0.26em; height: 0.5em; margin: -0.3em 0 0 -0.13em; border: solid var(--n62-background); border-width: 0 max(1.5px, 0.1em) max(1.5px, 0.1em) 0; transform: rotate(45deg); }
+.task-circle[data-state="cancelled"]::after { width: 0.5em; margin: calc(max(1.5px, 0.1em) / -2) 0 0 -0.25em; border-top: max(1.5px, 0.1em) solid var(--marker); }
 li.task-done, li.task-cancelled { color: var(--n62-text-muted); }
 li.task-cancelled { text-decoration: line-through; }
 .chip { font-size: 0.82em; border-radius: 6px; padding: 0 0.45em; background: var(--n62-chrome); color: var(--n62-text-muted); white-space: nowrap; }
@@ -125,7 +136,7 @@ a.view-note:hover { color: var(--n62-accent); text-decoration: underline; }
 .view-lane h4 { margin: 0 0 0.4em; font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.05em; }
 .view-lane.over h4 { color: var(--n62-danger); }
 .view-card { background: var(--n62-background); border: 1px solid var(--n62-border); border-radius: 6px; padding: 0.3em 0.5em; margin-bottom: 0.35em; }
-.view-card .task-circle, .view-entry .task-circle { cursor: default; display: inline-block; }
+.view-card .task-circle, .view-entry .task-circle { cursor: default; }
 .view-card.task-done, .view-card.task-cancelled { color: var(--n62-text-muted); }
 .view-chips { margin-top: 0.2em; }
 .view-calendar-title { font-weight: 600; margin-bottom: 0.4em; text-transform: capitalize; }
@@ -182,5 +193,5 @@ details.callout[open] > summary::before { transform: rotate(90deg); }
 
 @media print {
   body { padding: 0; }
-  .task-circle { border-color: #555; }
+  .task-circle { --marker: #555; }
 }

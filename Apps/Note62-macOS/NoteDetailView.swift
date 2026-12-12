@@ -3,15 +3,26 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// Middle column: the open note in the editor, the preview or both.
+/// Middle column: the bar of the tabs, the bar of the note, and the open note in the editor, the preview or both.
 struct NoteDetailView: View {
     let session: VaultSession
-    let mode: ViewMode
+    @Binding var mode: ViewMode
+    @Binding var sidebarVisible: Bool
+    @Binding var agentPanelVisible: Bool
+    @Binding var inspectorTab: InspectorTab
+    let isFullScreen: Bool
+    let actions: NoteActions?
     let host: PreviewHost
+    @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
+    /// The AI quick actions in the context menu of the editor.
+    var contextMenu: (@MainActor () -> EditorContextMenu?)?
 
     var body: some View {
         VStack(spacing: 0) {
-            if !session.tabs.isEmpty { TabBarView(session: session) }
+            TabBarView(session: session, sidebarVisible: $sidebarVisible, isFullScreen: isFullScreen)
+            NoteBarView(
+                session: session, mode: $mode, agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab,
+                actions: actions)
             content
             if let note = session.openNote, session.openAttachmentPath == nil, session.taskView == nil {
                 StatusBarView(note: note)
@@ -41,6 +52,8 @@ struct NoteDetailView: View {
                 TaskViewPanel(session: session, model: taskView)
             }
         }
+        // An empty tab must not shrink the column: the bars stay at the top of the window.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder private var noteContent: some View {
@@ -54,7 +67,8 @@ struct NoteDetailView: View {
                 // The text of the design (docs/09): 13.5 pt on 24 pt lines, 48 pt from the sides, 28 pt from the top.
                 EditorConfiguration(
                     theme: theme.theme, fontSize: 13.5, lineWidth: nil, accent: theme.accent,
-                    horizontalMargin: 48, verticalMargin: 28, lineHeight: 24)
+                    horizontalMargin: 48, verticalMargin: 28, lineHeight: 24, contextMenu: contextMenu,
+                    showsLineNumbers: lineNumbers)
             }
             .id(note.path)
         } else {

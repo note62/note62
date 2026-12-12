@@ -39,7 +39,10 @@ extension VaultSession {
             let counts = TaskViewCounts(
                 today: size(today, kind: .today), overdue: size(overdue), inProgress: size(progress),
                 upcoming: size(upcoming))
-            guard let self, counts != taskCounts else { return }
+            guard let self else { return }
+            let dueTimes = today.filter { $0.kind == .today }.flatMap(\.tasks).compactMap { $0.task.due?.time }
+            scheduleOverdueBoundary(context: context, now: now, dueTimes: dueTimes)
+            guard counts != taskCounts else { return }
             taskCounts = counts
         }
     }
@@ -67,6 +70,22 @@ extension VaultSession {
         stopSavedViewsWatch()
     }
 
+    /// A task due today at a time is overdue from that minute on, so the counts and the views are evaluated again
+    /// then (and at midnight, when the day changes). A clock far from the real one (tests) sets no timer.
+    func scheduleOverdueBoundary(context: TaskViewContext, now: Date, dueTimes: [TaskTime]) {
+        overdueTimer?.cancel()
+        overdueTimer = nil
+        guard abs(now.timeIntervalSinceNow) < 60,
+            let boundary = context.nextBoundary(after: now, timeZone: .current, dueTimes: dueTimes)
+        else { return }
+        overdueTimer = Task { [weak self] in
+            // A little after the minute, so the clock has certainly reached it.
+            try? await Task.sleep(for: .seconds(max(boundary.timeIntervalSinceNow, 0) + 0.2))
+            guard !Task.isCancelled else { return }
+            self?.dayDidChange()
+        }
+    }
+
     /// Today may be another day: the counts and every view relative to today are evaluated again, and so is the
     /// open view (what it shows and the day its edits use).
     func dayDidChange() {
@@ -76,6 +95,8 @@ extension VaultSession {
     }
 
     func stopDayWatch() {
+        overdueTimer?.cancel()
+        overdueTimer = nil
         dayObservers.forEach(dayNotifications.removeObserver)
         dayObservers = []
     }

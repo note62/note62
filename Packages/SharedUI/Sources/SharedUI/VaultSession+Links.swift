@@ -128,6 +128,24 @@ extension VaultSession {
         return true
     }
 
+    /// Opens the note a link value written in a property points to (`[[Note]]`, `[[Note#Heading|alias]]` or a bare
+    /// name); an address (`https://…`) is not a note. `false` when it points to no note.
+    @discardableResult
+    public func openLink(written value: String, inNewTab: Bool = false) -> Bool {
+        guard let from = openNotePath else { return false }
+        var inner = value.trimmingCharacters(in: .whitespaces)
+        if inner.hasPrefix("[["), inner.hasSuffix("]]") { inner = String(inner.dropFirst(2).dropLast(2)) }
+        let name =
+            inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        let target =
+            name.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        guard !target.isEmpty, let found = linkIndex.resolve(target, from: from),
+            root.item(at: found.path)?.kind == .note
+        else { return false }
+        open(found.path, inNewTab: inNewTab)
+        return true
+    }
+
     /// The 0-based line of the heading or block a link points into (nothing for a link to the whole note).
     func targetLine(of link: EditorLink, in path: String) -> Int? {
         guard link.heading != nil || link.blockID != nil else { return nil }

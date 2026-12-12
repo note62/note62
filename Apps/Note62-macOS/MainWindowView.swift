@@ -22,12 +22,16 @@ struct MainWindowView: View {
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
     @State private var refactor: RefactorModel?
+    /// The text the search of the vault starts with (a tag clicked in the right panel).
+    @State private var searchSeed = ""
+    @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage("sidebarVisible") private var sidebarVisible = true
+    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
     /// The conversation with the agent: it lives with the window, so hiding the panel or switching its tab keeps it.
-    @State private var agent: AgentPanelModel?
+    @State var agent: AgentPanelModel?
     @Environment(AgentSettingsModel.self) private var agentSettings
     @Environment(McpServerModel.self) private var mcp
     @Environment(\.openWindow) private var openWindow
@@ -52,31 +56,35 @@ struct MainWindowView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            TopBarView(
-                session: session, sidebarVisible: $sidebarVisible, viewMode: $viewMode,
-                agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, overlay: $overlay,
-                isFullScreen: $isFullScreen)
-            HStack(spacing: 0) {
-                if sidebarVisible {
-                    SidebarView(
-                        session: session, model: model, width: clampedSidebarWidth, lockFlow: $lockFlow,
-                        refactor: $refactor)
-                    PanelDivider(
-                        width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
-                        defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
-                }
-                NoteDetailView(session: session, mode: viewMode, host: host)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if agentPanelVisible {
-                    PanelDivider(
-                        width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
-                        defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
-                    InspectorPanel(session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host)
-                        .frame(width: clampedAgentWidth)
-                }
+        HStack(spacing: 0) {
+            RibbonView(session: session, section: $sidebarSection, sidebarVisible: $sidebarVisible, overlay: $overlay)
+            if sidebarVisible {
+                SidebarView(
+                    session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
+                    lockFlow: $lockFlow, refactor: $refactor)
+                PanelDivider(
+                    width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
+                    defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
+            }
+            NoteDetailView(
+                session: session, mode: $viewMode, sidebarVisible: $sidebarVisible,
+                agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab, isFullScreen: isFullScreen,
+                actions: NoteExport.actions(session: session, host: host, themes: themes), host: host,
+                contextMenu: { editorContextMenu() }
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if agentPanelVisible {
+                PanelDivider(
+                    width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
+                    defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
+                InspectorPanel(
+                    session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host,
+                    openTag: showTag, hide: { agentPanelVisible = false }
+                )
+                .frame(width: clampedAgentWidth)
             }
         }
+        .background { WindowChrome(isFullScreen: $isFullScreen).allowsHitTesting(false) }
         .background(chrome.background)
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.chrome, chrome)
@@ -145,11 +153,11 @@ struct MainWindowView: View {
             ?? AgentPanelModel(
                 session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #else
-        let panel = AgentPanelModel(
+        let panel = AgentPanelModel.forBuild(
             session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
         #endif
         agent = panel
-        Task { await agentSettings.refreshKey() }
+        Task { await agentSettings.refreshAllKeys() }
         #if DEBUG
         if AgentDemo.isOn || AgentDemo.acpMode != nil { Task { await AgentDemo.ask(panel, vault: session.vault) } }
         #endif
@@ -175,7 +183,9 @@ struct MainWindowView: View {
                 case .quickOpen:
                     QuickOpenView(session: session, initialQuery: Self.debugQuery, onClose: closeOverlay)
                 case .search:
-                    VaultSearchView(session: session, initialQuery: Self.debugQuery, onClose: closeOverlay)
+                    VaultSearchView(
+                        session: session, initialQuery: Self.debugQuery.isEmpty ? searchSeed : Self.debugQuery,
+                        onClose: closeOverlay)
                 case .commands:
                     CommandPaletteView(commands: commands, initialQuery: Self.debugQuery, onClose: closeOverlay)
                 }
@@ -183,8 +193,6 @@ struct MainWindowView: View {
             .id(overlay)
         }
     }
-
-    private func closeOverlay() { overlay = nil }
 
     #if DEBUG
     /// `-N62Export <file.html|file.pdf>` writes the open note to that file once it is open and quits the app
@@ -409,7 +417,13 @@ struct MainWindowView: View {
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
             },
-        ] + themeCommands + viewCommands + [
+        ] + themeCommands + viewCommands + quickActionCommands + [
+            PaletteCommand(
+                id: "lineNumbers",
+                title: lineNumbers ? String(localized: "Hide Line Numbers") : String(localized: "Show Line Numbers")
+            ) {
+                lineNumbers.toggle()
+            },
             PaletteCommand(
                 id: "agentPanel",
                 title: agentPanelVisible && inspectorTab == .agent
@@ -432,6 +446,17 @@ struct MainWindowView: View {
 }
 
 extension MainWindowView {
+    /// A tag clicked in the right panel: the search of the vault for the notes with it.
+    fileprivate func showTag(_ name: String) {
+        searchSeed = "tag:\(name)"
+        overlay = .search
+    }
+
+    fileprivate func closeOverlay() {
+        overlay = nil
+        searchSeed = ""
+    }
+
     /// The explanation of an error of a `tasks` block, localized (the position is added by the session).
     nonisolated static func taskQueryErrorText(_ kind: TaskQueryError.Kind) -> String {
         switch kind {

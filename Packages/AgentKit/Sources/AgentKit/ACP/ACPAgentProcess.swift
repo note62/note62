@@ -211,21 +211,23 @@ public final class ACPAgentProcess: @unchecked Sendable {
     /// Starts the agent in `workingDirectory` (the vault root).
     /// - Parameter searchPath: where to look for the executable and what to put in its PATH; by default the PATH
     ///   of the login shell.
+    /// - Parameter isDirectBuild: the direct version (`NOTE62_DIRECT`, no App Sandbox) never refuses to start an
+    ///   agent because of the sandbox variable.
     public static func launch(
-        _ command: ACPAgentCommand, workingDirectory: URL, searchPath: String? = nil
+        _ command: ACPAgentCommand, workingDirectory: URL, searchPath: String? = nil, isDirectBuild: Bool = false
     ) async throws -> ACPAgentProcess {
         try await launch(
             command, workingDirectory: workingDirectory, searchPath: searchPath,
-            applicationEnvironment: ProcessInfo.processInfo.environment)
+            applicationEnvironment: ProcessInfo.processInfo.environment, isDirectBuild: isDirectBuild)
     }
 
     static func launch(
         _ command: ACPAgentCommand, workingDirectory: URL, searchPath: String?,
-        applicationEnvironment: [String: String]
+        applicationEnvironment: [String: String], isDirectBuild: Bool = false
     ) async throws -> ACPAgentProcess {
         // The Mac App Store build runs in the App Sandbox, which forbids starting the agent (ADR 0004); the system
         // error would only say "not permitted".
-        if applicationEnvironment["APP_SANDBOX_CONTAINER_ID"] != nil {
+        if !isDirectBuild, applicationEnvironment["APP_SANDBOX_CONTAINER_ID"] != nil {
             throw ACPError.launchFailed("Local agents cannot be started from a sandboxed application.")
         }
         var path = searchPath

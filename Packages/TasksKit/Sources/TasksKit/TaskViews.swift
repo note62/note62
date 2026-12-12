@@ -16,9 +16,13 @@ public struct TaskEntry: Sendable, Hashable {
 /// (docs/07), so the time zone matters in exactly one place: which calendar day an instant falls on.
 public struct TaskViewContext: Sendable, Hashable {
     public let today: TaskDate
+    /// The wall-clock time of now (minutes). A task due today at this time or earlier is overdue; nil (a context
+    /// that only knows the day) leaves every task of today as due today, whatever its time.
+    public let time: TaskTime?
 
-    public init(today: TaskDate) {
+    public init(today: TaskDate, time: TaskTime? = nil) {
         self.today = today
+        self.time = time
     }
 
     /// The calendar day of `now` in `timeZone` (Gregorian calendar). Nil only for an instant outside the years
@@ -27,6 +31,31 @@ public struct TaskViewContext: Sendable, Hashable {
     public init?(now: Date, timeZone: TimeZone) {
         guard let today = TaskDate(now, in: timeZone) else { return nil }
         self.today = today
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.hour, .minute], from: now)
+        time = TaskTime(hour: parts.hour ?? 0, minute: parts.minute ?? 0)
+    }
+
+    /// A task is overdue when its due date is before today, or when it is today and has a time that has come
+    /// (docs/07). A date without a time stays "today" for the whole day.
+    public func isOverdue(_ due: TaskDue) -> Bool {
+        if due.date != today { return due.date < today }
+        guard let dueTime = due.time, let time else { return false }
+        return dueTime <= time
+    }
+
+    /// The next moment after `now` at which `isOverdue` changes for a task with a due time: the next minute at which
+    /// a due time of today is reached, or midnight. Nil when the context has no time.
+    public func nextBoundary(after now: Date, timeZone: TimeZone, dueTimes: some Sequence<TaskTime>) -> Date? {
+        guard let time else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        // `nextDate` looks for the instant after `now`, so a time in the hour that the clocks repeat is taken in the
+        // occurrence that is still ahead, never in the one that is already past.
+        let wanted = dueTimes.filter { $0 > time }.min().map { DateComponents(hour: $0.hour, minute: $0.minute) }
+        return calendar.nextDate(
+            after: now, matching: wanted ?? DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime)
     }
 }
 
@@ -34,7 +63,7 @@ public struct TaskViewContext: Sendable, Hashable {
 public enum TaskView: String, Sendable, Hashable, CaseIterable {
     /// Open and in-progress tasks due today or earlier, grouped into overdue and today.
     case today
-    /// Due before today.
+    /// Overdue: due before today, or today at a time that has come (`TaskViewContext.isOverdue`).
     case overdue
     /// Due after today and up to `TaskQuery.upcomingDays` days ahead, grouped by day.
     case upcoming
@@ -128,17 +157,20 @@ public struct TaskQuery: Sendable, Hashable {
             }
             if let wantedTag, !task.tags.contains(wantedTag) { return false }
             if let priority, task.priority != priority { return false }
-            return matchesDates(task, today: today, upcomingEnd: upcomingEnd, doneStart: doneStart)
+            return matchesDates(task, context: context, upcomingEnd: upcomingEnd, doneStart: doneStart)
         }
         matched.sort(by: view == .done ? Self.doneOrder : Self.defaultOrder)
         if let limit { matched = Array(matched.prefix(limit)) }
-        return group(matched, today: today)
+        return group(matched, context: context)
     }
 
-    private func matchesDates(_ task: TaskItem, today: TaskDate, upcomingEnd: TaskDate, doneStart: TaskDate) -> Bool {
-        switch view {
+    private func matchesDates(
+        _ task: TaskItem, context: TaskViewContext, upcomingEnd: TaskDate, doneStart: TaskDate
+    ) -> Bool {
+        let today = context.today
+        return switch view {
         case .today: task.due.map { $0.date <= today } ?? false
-        case .overdue: task.due.map { $0.date < today } ?? false
+        case .overdue: task.due.map { context.isOverdue($0) } ?? false
         case .upcoming: task.due.map { $0.date > today && $0.date <= upcomingEnd } ?? false
         case .noDate: task.due == nil
         case .done: task.completedOn.map { $0 >= doneStart } ?? false
@@ -146,12 +178,14 @@ public struct TaskQuery: Sendable, Hashable {
         }
     }
 
-    private func group(_ entries: [TaskEntry], today: TaskDate) -> [TaskGroup] {
+    private func group(_ entries: [TaskEntry], context: TaskViewContext) -> [TaskGroup] {
         guard !entries.isEmpty else { return [] }
         switch view {
         case .today:
-            let overdue = entries.filter { $0.task.due.map { $0.date < today } ?? false }
-            let current = entries.filter { $0.task.due.map { $0.date == today } ?? false }
+            let overdue = entries.filter { $0.task.due.map { context.isOverdue($0) } ?? false }
+            let current = entries.filter {
+                $0.task.due.map { $0.date == context.today && !context.isOverdue($0) } ?? false
+            }
             return [
                 overdue.isEmpty ? nil : TaskGroup(kind: .overdue, entries: overdue),
                 current.isEmpty ? nil : TaskGroup(kind: .today, entries: current),

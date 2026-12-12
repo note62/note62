@@ -83,6 +83,27 @@ public actor ProposalStore {
         return proposal
     }
 
+    /// The text of a note as a proposal would see it (normalized), for a caller that makes a change itself instead of a
+    /// model with tools (the quick actions). Throws `ProposalError.notAllowed` for a path the agent must not use
+    /// (locked, ignored, excluded, not Markdown) or a note that cannot be read.
+    public func currentText(of path: String, maxBytes: Int = 4 * 1_048_576) throws -> String {
+        guard access.canUse(path) else { throw ProposalError.notAllowed(path) }
+        do {
+            return NoteText.normalized(try access.readText(path, maxBytes: maxBytes))
+        } catch {
+            throw ProposalError.notAllowed(path)
+        }
+    }
+
+    /// Records a change of a note that the caller made against `base` (the result of `currentText(of:)`). Nothing is
+    /// written: the proposal waits for approval, and `approve` checks that the note still is `base`.
+    public func propose(path: String, summary: String, base: String, proposed: String) throws -> EditProposal {
+        guard access.canUse(path) else { throw ProposalError.notAllowed(path) }
+        return add(
+            kind: .edit, path: path, summary: String(summary.prefix(500)), base: NoteText.normalized(base),
+            proposed: NoteText.normalized(proposed))
+    }
+
     public func reject(id: UUID) throws {
         let index = try pendingIndex(id)
         setStatus(.rejected, at: index)
