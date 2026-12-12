@@ -25,9 +25,12 @@ actor ChangeLog {
     private var changes: [Change] = []
     private var last = 0
     private var listeners: [UUID: AsyncStream<String>.Continuation] = [:]
-    /// The version (ETag, nil for "gone") a path had right after our own write: the watcher reports that write too,
-    /// and when the path is still as we left it the report is not a change of its own.
-    private var own: [String: String?] = [:]
+    /// The version (ETag) a path had right after our own write. The watcher reports that write too; a report that
+    /// arrives within seconds and finds the path as we left it is the echo of our write, not a change of its own.
+    /// A mark is used up by the first report (whether it matches or not) and expires, so it can never hide a later
+    /// change by someone else.
+    private var own: [String: (etag: String, expires: Date)] = [:]
+    static let echoWindow: TimeInterval = 5
 
     init(limit: Int = 10_000) {
         self.limit = limit
@@ -35,18 +38,26 @@ actor ChangeLog {
 
     var cursor: String { "\(epoch):\(last)" }
 
-    /// Records a write made through WebDAV: `paths` with the version each has now (nil: it is gone).
-    func recordOwn(_ marks: [(path: String, etag: String?)]) {
+    /// Records a write made through WebDAV: `paths` with the version each has now (nil: it is gone, which is never
+    /// taken for an echo, because a deletion carries no version to compare).
+    func recordOwn(_ marks: [(path: String, etag: String?)], now: Date = Date()) {
         if own.count > limit { own.removeAll() }
-        for mark in marks { own[mark.path] = .some(mark.etag) }
+        for mark in marks {
+            if let etag = mark.etag {
+                own[mark.path] = (etag, now.addingTimeInterval(Self.echoWindow))
+            } else {
+                own[mark.path] = nil
+            }
+        }
         record(marks.map(\.path))
     }
 
-    /// Is the report of the watcher about a path just the echo of our own write (the path still has the version we
-    /// left)? The mark stays: the watcher may report one write several times.
-    func isEcho(path: String, etag: String?) -> Bool {
-        guard let mark = own[path] else { return false }
-        return mark == etag
+    /// Is the report of the watcher about a path just the echo of our own write? Uses up the mark. Only a file that
+    /// is still exactly as we left it counts; a deletion, a folder or any other report is a change.
+    func isEcho(path: String, etag: String?, now: Date = Date()) -> Bool {
+        guard let mark = own.removeValue(forKey: path) else { return false }
+        guard let etag, mark.expires >= now else { return false }
+        return mark.etag == etag
     }
 
     /// The watcher may have lost events: forget the log, so that every cursor given out so far gets `reset`.

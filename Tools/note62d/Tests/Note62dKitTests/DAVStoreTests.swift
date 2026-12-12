@@ -1,0 +1,205 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import Note62dKit
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var number = 0
+    private var messages: [String] = []
+
+    func next() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        number += 1
+        return number
+    }
+
+    func add(_ message: String) {
+        lock.lock()
+        messages.append(message)
+        lock.unlock()
+    }
+
+    var log: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return messages.joined(separator: "\n")
+    }
+}
+
+private func folder() throws -> URL {
+    let url = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+        .appendingPathComponent("n62-store-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+}
+
+private func put(_ root: URL, _ path: String, _ text: String) throws {
+    try Env.write(root, path, text)
+}
+
+private func text(_ root: URL, _ path: String) -> String? {
+    try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+}
+
+private func names(_ root: URL, _ path: String = "") -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(path).path)) ?? []).sorted()
+}
+
+struct DAVStoreReplaceTests {
+    private func prepared() throws -> URL {
+        let root = try folder()
+        try put(root, "old/gone.md", "old")
+        try put(root, "new/kept.md", "new")
+        return root
+    }
+
+    @Test func aFolderThatCouldNotBeMovedInIsPutBack() async throws {
+        let root = try prepared()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let calls = Counter()
+        // The first rename sets the old folder aside, the second would move the new one in: it fails.
+        let store = DAVStore(
+            root: root,
+            renamer: { calls.next() == 2 ? -1 : rename($0, $1) })
+        await #expect(throws: DAVStore.Failure.self) {
+            _ = try await store.move(from: "new", to: "old", overwrite: true)
+        }
+        #expect(text(root, "old/gone.md") == "old")
+        #expect(text(root, "new/kept.md") == "new")
+        #expect(names(root).allSatisfy { !$0.hasPrefix(DAVStore.temporaryPrefix) })
+    }
+
+    @Test func aFolderThatCannotBePutBackIsLoggedAndRestoredAtTheNextStart() async throws {
+        let root = try prepared()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let calls = Counter()
+        let logged = Counter()
+        // The move in fails and so does the way back.
+        let store = DAVStore(
+            root: root,
+            renamer: { calls.next() >= 2 ? -1 : rename($0, $1) }, log: { logged.add($0) })
+        await #expect(throws: DAVStore.Failure.self) {
+            _ = try await store.move(from: "new", to: "old", overwrite: true)
+        }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("old").path))
+        #expect(logged.log.contains("old"))
+        #expect(!logged.log.contains("gone.md") && !logged.log.contains("kept"))  // a path in the vault, no content
+        // The next start finds the folder set aside and the place empty: it goes back.
+        let fresh = DAVStore(root: root, log: { logged.add($0) })
+        fresh.removeOrphanedTemporaryFiles()
+        #expect(text(root, "old/gone.md") == "old")
+        #expect(names(root).allSatisfy { !$0.hasPrefix(DAVStore.temporaryPrefix) })
+    }
+
+    @Test func aFolderSetAsideIsDeletedWhenTheMoveHadWorked() async throws {
+        let root = try prepared()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, DAVStore.asidePrefix + "x/leftover.md", "old")
+        try Data("old".utf8).write(
+            to: root.appendingPathComponent(DAVStore.asidePrefix + "x" + DAVStore.asideNoteSuffix))
+        DAVStore(root: root).removeOrphanedTemporaryFiles()
+        // `old` exists, so the aside is the replaced one and goes away.
+        #expect(text(root, "old/gone.md") == "old")
+        #expect(names(root).allSatisfy { !$0.hasPrefix(DAVStore.temporaryPrefix) })
+    }
+}
+
+struct DAVStoreCleanupTests {
+    @Test func onlyOwnOldTemporaryFilesInTheVisiblePartAreRemoved() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, DAVStore.temporaryPrefix + "old", "x")
+        try put(root, "Folder/" + DAVStore.temporaryPrefix + "old", "x")
+        try put(root, ".n62tmp-vaultkit", "somebody else's")
+        try put(root, ".note62/" + DAVStore.temporaryPrefix + "inside", "x")
+        try put(root, "Private/" + DAVStore.temporaryPrefix + "inside", "x")
+        let store = DAVStore(root: root, excludedFolders: ["Private"])
+        // Fresh files may belong to an upload that is running: kept.
+        store.removeOrphanedTemporaryFiles()
+        #expect(text(root, DAVStore.temporaryPrefix + "old") == "x")
+        // Old enough: the visible ones go, nothing else is touched.
+        store.removeOrphanedTemporaryFiles(olderThan: 60, now: Date().addingTimeInterval(3600))
+        #expect(text(root, DAVStore.temporaryPrefix + "old") == nil)
+        #expect(text(root, "Folder/" + DAVStore.temporaryPrefix + "old") == nil)
+        #expect(text(root, ".n62tmp-vaultkit") == "somebody else's")
+        #expect(text(root, ".note62/" + DAVStore.temporaryPrefix + "inside") == "x")
+        #expect(text(root, "Private/" + DAVStore.temporaryPrefix + "inside") == "x")
+    }
+
+    @Test func anAbortedOrOversizedUploadLeavesNothingBehind() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DAVStore(root: root)
+        let aborted = try await store.beginUpload("a.md")
+        try await store.append(aborted, Data("part".utf8), limit: 100)
+        await store.abort(aborted)
+        let big = try await store.beginUpload("b.md")
+        try await store.append(big, Data(count: 60), limit: 100)
+        await #expect(throws: DAVStore.Failure.tooLarge) { try await store.append(big, Data(count: 60), limit: 100) }
+        await store.abort(big)
+        #expect(names(root).isEmpty)
+    }
+
+    @Test func aReaderThatWasNeverClosedGivesItsDescriptorBack() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try put(root, "a.md", "content")
+        let store = DAVStore(root: root)
+        // More than the descriptors a process may have (256 on a Mac by default): without the release it fails.
+        for _ in 0..<1500 { _ = try await store.openFile("a.md") }
+        #expect(try await store.openFile("a.md").entry.size == 7)
+    }
+}
+
+struct DAVStoreIdentityTests {
+    /// A file system that knows an alias for a folder: the identity of `Alias` is that of `Work/Private`, and the
+    /// identity of `Elsewhere` is that of `Work`, which has a hidden folder inside.
+    private func store(_ root: URL) -> DAVStore {
+        let hiddenID = DAVStore.systemIdentity(root.appendingPathComponent("Work/Private"))
+        let workID = DAVStore.systemIdentity(root.appendingPathComponent("Work"))
+        return DAVStore(
+            root: root, excludedFolders: ["Work/Private"],
+            identity: { url in
+                switch url.lastPathComponent {
+                case "Alias": hiddenID
+                case "Elsewhere": workID
+                default: DAVStore.systemIdentity(url)
+                }
+            })
+    }
+
+    private func prepared() throws -> URL {
+        let root = try folder()
+        try put(root, "Work/Private/s.md", "secret")
+        try put(root, "Work/plain.md", "plain")
+        try put(root, "Alias/x.md", "x")
+        try put(root, "Elsewhere/y.md", "y")
+        return root
+    }
+
+    @Test func aFolderThatIsTheHiddenOneUnderAnotherNameIsHidden() async throws {
+        let root = try prepared()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = store(root)
+        #expect(try await store.lookup("Alias") == nil)
+        #expect(try await store.lookup("Alias/x.md") == nil)
+        #expect(store.isVisible("Work/plain.md") && !store.isVisible("Alias/x.md") && !store.isVisible("Work/Private"))
+        await #expect(throws: DAVStore.Failure.forbidden) { _ = try await store.beginUpload("Alias/new.md") }
+        let listing = try await store.children(of: "").map(\.path)
+        #expect(listing.contains("Work") && listing.contains("Elsewhere") && !listing.contains("Alias"))
+    }
+
+    @Test func aFolderThatIsAnAncestorOfTheHiddenOneUnderAnotherNameCannotBeDeletedOrMoved() async throws {
+        let root = try prepared()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = store(root)
+        await #expect(throws: DAVStore.Failure.forbidden) { try await store.delete("Elsewhere", condition: .none) }
+        await #expect(throws: DAVStore.Failure.forbidden) {
+            _ = try await store.move(from: "Elsewhere", to: "Moved", overwrite: true)
+        }
+        #expect(text(root, "Elsewhere/y.md") == "y" && text(root, "Work/Private/s.md") == "secret")
+    }
+}

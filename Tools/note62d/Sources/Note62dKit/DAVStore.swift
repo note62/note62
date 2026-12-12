@@ -47,7 +47,10 @@ final class DAVStore: Sendable {
     }
 
     /// The prefix of the temporary files of a write; they are not listed and not served.
-    static let temporaryPrefix = ".n62tmp-"
+    static let temporaryPrefix = ".n62d-tmp-"
+    /// A replaced folder is set aside under this prefix (and a note of its name next to it) until the move worked.
+    static let asidePrefix = temporaryPrefix + "aside-"
+    static let asideNoteSuffix = ".origin"
     /// The name of the folder of the extensions (`.note62d/changes`); it is not a folder of the vault.
     static let reservedName = ".note62d"
     /// The folder of the vault's own metadata: never served.
@@ -57,11 +60,26 @@ final class DAVStore: Sendable {
     /// The folders that do not exist for the clients, as components (the exclusions and `.note62`).
     private let hidden: [[String]]
     private let hiddenKeys: [[String]]
+    private let identity: @Sendable (URL) -> FileID?
+    private let renamer: @Sendable (String, String) -> Int32
+    private let log: @Sendable (String) -> Void
     private let changes = DispatchQueue(label: "note62d.dav.changes")
     private let reads = DispatchQueue(label: "note62d.dav.reads", attributes: .concurrent)
 
     /// - Parameter excludedFolders: vault-relative folders that are not served (the exclusions of the configuration).
-    init(root: URL, excludedFolders: [String] = []) {
+    /// - Parameters:
+    ///   - identity: the device and inode of a path (the system's, replaced only by the tests).
+    ///   - renamer: `rename(2)` (replaced only by the tests, to make a step fail).
+    ///   - log: told what went wrong that nobody else will see (a path inside the vault, never content).
+    init(
+        root: URL, excludedFolders: [String] = [],
+        identity: @escaping @Sendable (URL) -> FileID? = DAVStore.systemIdentity,
+        renamer: @escaping @Sendable (String, String) -> Int32 = { rename($0, $1) },
+        log: @escaping @Sendable (String) -> Void = { _ in }
+    ) {
+        self.identity = identity
+        self.renamer = renamer
+        self.log = log
         self.root = root.standardizedFileURL
         let parts = excludedFolders.map { $0.split(separator: "/").map(String.init) }.filter { !$0.isEmpty }
         hidden = parts + [[Self.metadataName]]
@@ -95,16 +113,18 @@ final class DAVStore: Sendable {
         return !isHidden(parts)
     }
 
-    private struct FileID: Hashable {
+    struct FileID: Hashable, Sendable {
         var device: UInt64
         var node: UInt64
     }
 
-    private func fileID(_ url: URL) -> FileID? {
+    static let systemIdentity: @Sendable (URL) -> FileID? = { url in
         var info = stat()
         guard lstat(url.path, &info) == 0 else { return nil }
         return FileID(device: UInt64(truncatingIfNeeded: info.st_dev), node: UInt64(truncatingIfNeeded: info.st_ino))
     }
+
+    private func fileID(_ url: URL) -> FileID? { identity(url) }
 
     private func url(of parts: some Sequence<String>) -> URL {
         var url = root
@@ -247,6 +267,11 @@ final class DAVStore: Sendable {
                     try? self.handle.close()
                 }
             }
+        }
+
+        /// A reader nobody closed (the client went away before the body was written) gives its descriptor back here.
+        deinit {
+            if !closed { try? handle.close() }
         }
     }
 
@@ -456,16 +481,7 @@ final class DAVStore: Sendable {
             guard existing.isDirectory == sourceEntry.isDirectory else { throw Failure.conflict }
             if existing.isDirectory {
                 if containsHidden(to) { throw Failure.forbidden }
-                let aside = destinationURL.deletingLastPathComponent()
-                    .appendingPathComponent(Self.temporaryPrefix + UUID().uuidString)
-                try moveItem(destinationURL, aside)
-                do {
-                    try moveItem(sourceURL, destinationURL)
-                } catch {
-                    try? moveItem(aside, destinationURL)
-                    throw error
-                }
-                try? FileManager.default.removeItem(at: aside)
+                try replaceFolder(source: sourceURL, destination: destinationURL, path: to)
             } else {
                 try moveItem(sourceURL, destinationURL)
             }
@@ -474,7 +490,7 @@ final class DAVStore: Sendable {
     }
 
     private func moveItem(_ from: URL, _ to: URL) throws {
-        guard rename(from.path, to.path) == 0 else { throw Failure.io(String(cString: strerror(errno))) }
+        guard renamer(from.path, to.path) == 0 else { throw Failure.io(String(cString: strerror(errno))) }
     }
 
     private func check(_ condition: Condition, existing: Entry?) throws {
@@ -494,18 +510,88 @@ final class DAVStore: Sendable {
         !candidate.hasPrefix("W/") && candidate == etag
     }
 
-    // MARK: Start-up
+}
 
-    /// Removes the temporary files a crash left behind (`.n62tmp-*`), anywhere below the root. Run before serving.
-    func removeOrphanedTemporaryFiles() {
-        guard
-            let walker = FileManager.default.enumerator(
-                at: root, includingPropertiesForKeys: [.isSymbolicLinkKey], options: [.skipsPackageDescendants])
-        else { return }
-        var orphans: [URL] = []
-        for case let url as URL in walker where url.lastPathComponent.hasPrefix(Self.temporaryPrefix) {
-            orphans.append(url)
+// MARK: Start-up
+
+extension DAVStore {
+    /// Replaces the folder `destination` with `source`. The old folder is set aside under a name that says where it
+    /// came from (a note next to it), so that a crash in the middle can be undone at the next start.
+    private func replaceFolder(source sourceURL: URL, destination destinationURL: URL, path to: [String]) throws {
+        let parent = destinationURL.deletingLastPathComponent()
+        let asideName = Self.asidePrefix + UUID().uuidString
+        let aside = parent.appendingPathComponent(asideName)
+        let note = parent.appendingPathComponent(asideName + Self.asideNoteSuffix)
+        guard (try? Data(destinationURL.lastPathComponent.utf8).write(to: note)) != nil else {
+            throw Failure.io("note")
         }
-        for url in orphans { try? FileManager.default.removeItem(at: url) }
+        do {
+            try moveItem(destinationURL, aside)
+        } catch {
+            try? FileManager.default.removeItem(at: note)
+            throw error
+        }
+        do {
+            try moveItem(sourceURL, destinationURL)
+        } catch {
+            if (try? moveItem(aside, destinationURL)) == nil {
+                log(
+                    "could not put back the folder '\(to.joined(separator: "/"))': it is set aside as \(asideName)"
+                )
+            } else {
+                try? FileManager.default.removeItem(at: note)
+            }
+            throw error
+        }
+        try? FileManager.default.removeItem(at: aside)
+        try? FileManager.default.removeItem(at: note)
+    }
+
+    /// Cleans up what a crash left behind, before serving:
+    /// - a folder that was set aside while it was being replaced goes back to its place when nothing took it (else
+    ///   it is deleted: the move had worked),
+    /// - temporary files of uploads (`.n62d-tmp-*`) older than a minute are deleted.
+    ///
+    /// Only the visible part of the vault is looked at (not `.note62/`, not the excluded folders), and only files with
+    /// the prefix of this server: the names of other programs are left alone.
+    func removeOrphanedTemporaryFiles(olderThan age: TimeInterval = 60, now: Date = Date()) {
+        let fileManager = FileManager.default
+        func visit(_ folder: URL, _ parts: [String]) {
+            guard let names = try? fileManager.contentsOfDirectory(atPath: folder.path) else { return }
+            for name in names.sorted() {
+                let url = folder.appendingPathComponent(name)
+                if name.hasPrefix(Self.asidePrefix) {
+                    if !name.hasSuffix(Self.asideNoteSuffix) { restoreAside(url, in: folder, parts: parts) }
+                } else if name.hasPrefix(Self.temporaryPrefix) {
+                    let modified =
+                        (try? fileManager.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
+                    if let modified, now.timeIntervalSince(modified) > age { try? fileManager.removeItem(at: url) }
+                } else if !isHidden(parts + [name]), let entry = attributes(url, path: ""), entry.isDirectory {
+                    visit(url, parts + [name])
+                }
+            }
+        }
+        visit(root, [])
+    }
+
+    private func restoreAside(_ aside: URL, in folder: URL, parts: [String]) {
+        let fileManager = FileManager.default
+        let note = folder.appendingPathComponent(aside.lastPathComponent + Self.asideNoteSuffix)
+        guard let data = try? Data(contentsOf: note), let name = String(data: data, encoding: .utf8),
+            !name.isEmpty, !name.contains("/")
+        else {
+            let place = (parts + [aside.lastPathComponent]).joined(separator: "/")
+            log("a folder set aside by an interrupted move has no note and is left alone: \(place)")
+            return
+        }
+        defer { try? fileManager.removeItem(at: note) }
+        let target = folder.appendingPathComponent(name)
+        if attributes(target, path: "") == nil {
+            if (try? moveItem(aside, target)) == nil {
+                log("could not put back the folder '\((parts + [name]).joined(separator: "/"))'")
+            }
+        } else {
+            try? fileManager.removeItem(at: aside)
+        }
     }
 }

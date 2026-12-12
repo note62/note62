@@ -60,7 +60,7 @@ final class VaultService: Sendable {
             timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
             access: NoteAccess(configuration: notes))
         changes = ChangeLog()
-        store = DAVStore(root: root, excludedFolders: vaultConfiguration.excludedFolders)
+        store = DAVStore(root: root, excludedFolders: vaultConfiguration.excludedFolders, log: log)
         if server.davEnabled {
             // Temporary files a crash left behind; nothing is being written yet.
             store.removeOrphanedTemporaryFiles()
@@ -131,10 +131,15 @@ final class VaultService: Sendable {
                     switch change {
                     case .rescan:
                         await changes.invalidate()
-                    case .changed(let path), .subtreeChanged(let path):
+                    case .subtreeChanged(let path):
+                        // A folder's version does not depend on what is below it: never an echo.
+                        if store.isVisible(path) { paths.append(path) }
+                    case .changed(let path):
                         guard store.isVisible(path) else { continue }
-                        let tag = try? await store.lookup(path)?.etag
-                        if await changes.isEcho(path: path, etag: tag) { continue }
+                        let entry = try? await store.lookup(path)
+                        if let entry, !entry.isDirectory, await changes.isEcho(path: path, etag: entry.etag) {
+                            continue
+                        }
                         paths.append(path)
                     }
                 }

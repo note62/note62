@@ -48,19 +48,28 @@ public final class NoteServer: Sendable {
     ) throws {
         self.configuration = configuration
         self.log = log
-        // Every vault is opened and checked against the others before any index is opened: two vaults that would
-        // share a folder or an index must stop the start, not overwrite each other's data.
-        var opened: [OpenedVault] = []
+        // The vaults are checked against one another before anything is created or opened: two vaults that would
+        // share a folder or an index must stop the start, and a refused start leaves nothing on the disk. The first
+        // check needs no vault id (the folders and the indexes the configuration names); the default index folder
+        // depends on the id, so it is checked once the vaults are open.
         for entry in configuration.vaults {
-            let root = URL(fileURLWithPath: entry.path, isDirectory: true)
-            let manifest = root.appendingPathComponent(".note62/vault.json").path
-            let isVault = FileManager.default.fileExists(atPath: manifest)
-            if !configuration.allowInit && !isVault {
+            let manifest = URL(fileURLWithPath: entry.path, isDirectory: true).appendingPathComponent(
+                ".note62/vault.json")
+            if !configuration.allowInit && !FileManager.default.fileExists(atPath: manifest.path) {
                 throw ConfigurationError(
                     "\(entry.path) is not a Note62 vault (no .note62/vault.json). "
                         + "Open it in Note62 first or set allow_init.")
             }
-            let vault = try Vault.open(at: root)
+        }
+        try Self.checkIsolation(
+            configuration.vaults.map {
+                VaultPlace(
+                    name: $0.name, root: URL(fileURLWithPath: $0.path, isDirectory: true),
+                    index: $0.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) })
+            })
+        var opened: [OpenedVault] = []
+        for entry in configuration.vaults {
+            let vault = try Vault.open(at: URL(fileURLWithPath: entry.path, isDirectory: true))
             let directory =
                 try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
                 ?? Self.defaultIndexDirectory(
@@ -98,25 +107,52 @@ public final class NoteServer: Sendable {
     struct VaultPlace {
         var name: String
         var root: URL
-        var index: URL
+        /// Where the index lives, when that is known.
+        var index: URL?
     }
 
-    /// Refuses vaults inside one another and two vaults with the same folder for the index.
+    /// The components of a path with its symbolic links resolved: the nearest folder that exists is resolved with
+    /// `realpath`, the rest (not created yet) is appended. On macOS the file systems ignore case and normalization,
+    /// so the names are compared in that spelling-free form.
+    static func canonicalComponents(_ url: URL) -> [String] {
+        var existing = url.standardizedFileURL
+        var tail: [String] = []
+        while !FileManager.default.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
+            tail.insert(existing.lastPathComponent, at: 0)
+            existing.deleteLastPathComponent()
+        }
+        let parts = existing.resolvingSymlinksInPath().pathComponents + tail
+        #if canImport(Darwin)
+        return parts.map(DAVStore.key)
+        #else
+        return parts
+        #endif
+    }
+
+    /// Refuses vaults inside one another, two vaults with the same index folder and an index folder inside the root of
+    /// another vault (the other vault would index and serve it).
     static func checkIsolation(_ vaults: [VaultPlace]) throws {
-        func real(_ url: URL) -> [String] { url.resolvingSymlinksInPath().standardizedFileURL.pathComponents }
-        for (position, first) in vaults.enumerated() {
-            for second in vaults[(position + 1)...] {
-                let a = real(first.root)
-                let b = real(second.root)
+        let roots = vaults.map { canonicalComponents($0.root) }
+        let indexes = vaults.map { $0.index.map(canonicalComponents) }
+        for first in vaults.indices {
+            for second in vaults.indices where second > first {
+                let a = roots[first]
+                let b = roots[second]
                 if a.starts(with: b) || b.starts(with: a) {
                     throw ConfigurationError(
-                        "The vaults '\(first.name)' and '\(second.name)' are one inside the other (or the same folder)."
-                    )
+                        "The vaults '\(vaults[first].name)' and '\(vaults[second].name)' are one inside the other "
+                            + "(or the same folder).")
                 }
-                if real(first.index) == real(second.index) {
+                if let x = indexes[first], let y = indexes[second], x == y {
                     throw ConfigurationError(
-                        "The vaults '\(first.name)' and '\(second.name)' would share one index folder; "
-                            + "set a different index_dir for each.")
+                        "The vaults '\(vaults[first].name)' and '\(vaults[second].name)' would share one index "
+                            + "folder; set a different index_dir for each.")
+                }
+            }
+            for other in vaults.indices where other != first {
+                if let index = indexes[other], index.starts(with: roots[first]) {
+                    throw ConfigurationError(
+                        "The index of the vault '\(vaults[other].name)' lies inside the vault '\(vaults[first].name)'.")
                 }
             }
         }

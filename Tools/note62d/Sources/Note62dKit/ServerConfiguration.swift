@@ -393,9 +393,13 @@ public struct ServerConfiguration: Sendable, Equatable {
             let scopeSplit = parts[0].split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
             let owner = scopeSplit[0].split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).map(
                 String.init)
-            let vaults = owner.count == 2 ? owner[1].split(separator: "+").map(String.init) : nil
-            let listed = scopeSplit.count == 2 ? scopeSplit[1].split(separator: "+").map(String.init) : nil
-            guard !owner[0].isEmpty, vaults?.isEmpty != true, listed?.isEmpty != true else {
+            let vaults =
+                owner.count == 2
+                ? owner[1].split(separator: "+", omittingEmptySubsequences: false).map(String.init) : nil
+            let listed =
+                scopeSplit.count == 2
+                ? scopeSplit[1].split(separator: "+", omittingEmptySubsequences: false).map(String.init) : nil
+            guard !owner[0].isEmpty, vaults?.contains("") != true, listed?.contains("") != true else {
                 throw ConfigurationError(
                     "NOTE62D_TOKENS entries are name[@vault+vault][#scope+scope]:read|write:secret.")
             }

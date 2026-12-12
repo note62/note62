@@ -52,3 +52,44 @@ private struct ForeignListingTransport: WebDAVTransport {
         await #expect(throws: SyncAdapterError.self) { try await adapter.list(since: nil) }
     }
 }
+
+private final class RecordingTransport: WebDAVTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: [WebDAVRequest] = []
+    var requests: [WebDAVRequest] {
+        lock.withLock { seen }
+    }
+
+    func send(_ request: WebDAVRequest) async throws -> WebDAVResponse {
+        lock.withLock { seen.append(request) }
+        return WebDAVResponse(status: 204)
+    }
+}
+
+@Suite struct WebDAVExtraHeaderTests {
+    @Test func aGatewayHeaderNeverReplacesAHeaderOfTheRequest() async throws {
+        let transport = RecordingTransport()
+        let session = WebDAVSession(
+            baseURL: URL(string: "http://fake.test/dav/")!,
+            credentials: StaticCredentialProvider(.bearer(token: "real")),
+            transport: transport,
+            extraHeaders: [
+                "x-gateway-key": "gate", "IF-MATCH": "\"gateway\"", "destination": "elsewhere", "Depth": "infinity",
+                "authorization": "Bearer gateway", "content-type": "text/evil",
+            ])
+        _ = try await session.send(
+            "PUT", "a.md",
+            headers: ["If-Match": "\"mine\"", "Destination": "mine", "depth": "1", "Content-Type": "text/plain"],
+            body: Data())
+        let sent = try #require(transport.requests.first).headers
+        func value(_ name: String) -> [String] {
+            sent.filter { $0.key.lowercased() == name }.map(\.value)
+        }
+        #expect(value("x-gateway-key") == ["gate"])
+        #expect(value("if-match") == ["\"mine\""])
+        #expect(value("destination") == ["mine"])
+        #expect(value("depth") == ["1"])
+        #expect(value("content-type") == ["text/plain"])
+        #expect(value("authorization") == ["Bearer real"])
+    }
+}

@@ -150,9 +150,16 @@ struct DAVEndpoint: Sendable {
     ) async throws -> Response {
         // The address is handed on as it came (percent-encoded): it is decoded once, where it is resolved.
         guard let destination = request.headers[.destination],
-            let encodedPath = URLComponents(string: destination)?.percentEncodedPath,
-            let target = resolveDestination(encodedPath)
+            let encodedPath = URLComponents(string: destination)?.percentEncodedPath
         else { return text(.badGateway, "The destination is not in this vault.") }
+        // No name of ours has a `/` in it: an encoded one cannot be a destination (the same answer as for the path).
+        let encodedSegments = encodedPath.split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
+        if encodedSegments.contains(where: { $0.contains("/") || $0.contains("\0") }) {
+            return text(.badRequest, "A name must not contain an encoded slash.")
+        }
+        guard let target = resolveDestination(encodedPath) else {
+            return text(.badGateway, "The destination is not in this vault.")
+        }
         let overwrite = (request.headers[.overwrite] ?? "T").uppercased() != "F"
         let destinationPath = target.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
         let created = try await store.move(from: path, to: destinationPath, overwrite: overwrite)

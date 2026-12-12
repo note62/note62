@@ -111,7 +111,7 @@ struct DAVMoveSafetyTests {
             #expect(check3.status == .badRequest)
             _ = try await send(client, .put, "/dav/ok.md", body: "x")
             let response = try await send(client, move, "/dav/ok.md", [(.destination, "/dav/x%2Fy.md")])
-            #expect(response.status == .badGateway)
+            #expect(response.status == .badRequest)
             #expect(exists(env, "ok.md"))
         }
     }
@@ -216,10 +216,25 @@ struct DAVConcurrencyAndStreamingTests {
             let check9 = try await send(client, .get, "/dav/" + DAVStore.temporaryPrefix + "left-over")
             #expect(check9.status == .forbidden)
         }
-        env.server.services[0].store.removeOrphanedTemporaryFiles()
+        env.server.services[0].store.removeOrphanedTemporaryFiles(olderThan: 60, now: Date().addingTimeInterval(3600))
         #expect(!exists(env, DAVStore.temporaryPrefix + "left-over"))
         #expect(!exists(env, "Folder/" + DAVStore.temporaryPrefix + "left-over"))
         #expect(exists(env, "Plán.md"))
+    }
+}
+
+struct DAVLimitTests {
+    @Test func aBodyBiggerThanItsLengthSaysIsStillStoppedAtTheLimit() async throws {
+        // As a body without a length (chunked) would be: the header does not give the size away.
+        let env = try await Env { $0.maxRequestBytes = 2048 }
+        try await env.run { client in
+            let response = try await send(
+                client, .put, "/dav/big.bin", [(.contentLength, "10")], body: String(repeating: "x", count: 5000))
+            #expect(response.status == .contentTooLarge)
+            #expect(!exists(env, "big.bin"))
+            let names = try FileManager.default.contentsOfDirectory(atPath: env.root.path)
+            #expect(!names.contains { $0.hasPrefix(DAVStore.temporaryPrefix) })
+        }
     }
 }
 
@@ -332,6 +347,64 @@ struct IndexIsolationTests {
         #expect(throws: ConfigurationError.self) { try NoteServer(configuration: configuration, log: { _ in }) }
     }
 
+    @Test func aRefusedStartLeavesNothingOnTheDisk() throws {
+        let base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+            .appendingPathComponent("note62d-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        var configuration = ServerConfiguration(
+            vaults: [
+                VaultConfiguration(name: "one", path: base.appendingPathComponent("a").path),
+                VaultConfiguration(name: "two", path: base.appendingPathComponent("a/b").path),
+            ])
+        configuration.allowInit = true
+        #expect(throws: ConfigurationError.self) { try NoteServer(configuration: configuration, log: { _ in }) }
+        #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent("a").path))
+    }
+
+    @Test func anIndexInsideAnotherVaultIsRefused() throws {
+        let folders = try copiedVaults()
+        defer { try? FileManager.default.removeItem(at: folders.base) }
+        let configuration = ServerConfiguration(
+            vaults: [
+                VaultConfiguration(
+                    name: "main", path: folders.main.path,
+                    indexDirectory: folders.base.appendingPathComponent("i1").path),
+                VaultConfiguration(
+                    name: "sandbox", path: folders.sandbox.path,
+                    indexDirectory: folders.main.appendingPathComponent("index-of-sandbox").path),
+            ])
+        #expect(throws: ConfigurationError.self) { try NoteServer(configuration: configuration, log: { _ in }) }
+    }
+
+    @Test func foldersAreComparedByTheirRealPlace() throws {
+        let base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+            .appendingPathComponent("note62d-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let real = base.appendingPathComponent("real", isDirectory: true)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: base.appendingPathComponent("link"), withDestinationURL: real)
+        // A link to a folder is that folder; one that does not exist yet is judged by the folder it will be in.
+        #expect(throws: ConfigurationError.self) {
+            try NoteServer.checkIsolation([
+                NoteServer.VaultPlace(name: "a", root: real, index: nil),
+                NoteServer.VaultPlace(name: "b", root: base.appendingPathComponent("link/inner"), index: nil),
+            ])
+        }
+        #if canImport(Darwin)
+        // The file systems of a Mac ignore case: `Real` is `real`.
+        #expect(throws: ConfigurationError.self) {
+            try NoteServer.checkIsolation([
+                NoteServer.VaultPlace(name: "a", root: real, index: nil),
+                NoteServer.VaultPlace(name: "b", root: base.appendingPathComponent("REAL/inner"), index: nil),
+            ])
+        }
+        #endif
+        try NoteServer.checkIsolation([
+            NoteServer.VaultPlace(name: "a", root: real, index: nil),
+            NoteServer.VaultPlace(name: "b", root: base.appendingPathComponent("other"), index: nil),
+        ])
+    }
+
     @Test func aVaultInsideAnotherDoesNotStart() throws {
         let folders = try copiedVaults()
         defer { try? FileManager.default.removeItem(at: folders.base) }
@@ -351,14 +424,42 @@ struct IndexIsolationTests {
 }
 
 struct ChangeFeedTests {
-    @Test func whatTheWatcherSeesIsInTheLogAndAnEchoOfAWriteIsNot() async throws {
+    @Test func theEchoOfOurOwnWriteIsUsedUpByTheFirstReport() async throws {
         let log = ChangeLog()
         await log.recordOwn([(path: "a.md", etag: "\"1\"")])
         #expect(await log.isEcho(path: "a.md", etag: "\"1\""))
+        // The mark is gone: the same report again, or a later write by someone else, is a change.
+        #expect(!(await log.isEcho(path: "a.md", etag: "\"1\"")))
+        await log.recordOwn([(path: "a.md", etag: "\"1\"")])
         #expect(!(await log.isEcho(path: "a.md", etag: "\"2\"")))  // changed again by someone else
+        #expect(!(await log.isEcho(path: "a.md", etag: "\"1\"")))  // and the mark did not survive that
         #expect(!(await log.isEcho(path: "b.md", etag: "\"1\"")))
-        await log.recordOwn([(path: "gone.md", etag: nil)])
-        #expect(await log.isEcho(path: "gone.md", etag: nil))
+    }
+
+    @Test func aMarkExpires() async throws {
+        let log = ChangeLog()
+        let start = Date()
+        await log.recordOwn([(path: "a.md", etag: "\"1\"")], now: start)
+        #expect(
+            !(await log.isEcho(path: "a.md", etag: "\"1\"", now: start.addingTimeInterval(ChangeLog.echoWindow + 1))))
+    }
+
+    @Test func aDeletionIsNeverAnEcho() async throws {
+        // A: WebDAV deletes a.md, another program creates it and deletes it again: both deletions are reported.
+        let log = ChangeLog()
+        await log.recordOwn([(path: "a.md", etag: nil)])
+        #expect(!(await log.isEcho(path: "a.md", etag: nil)))
+        #expect(!(await log.isEcho(path: "a.md", etag: nil)))
+    }
+
+    @Test func aMoveThatIsUndoneByAnotherProgramIsNotLost() async throws {
+        // B: WebDAV moves x to y; another program moves y to x and back. A rename changes neither size, time nor
+        // inode, so the version of y is the same as after our move: only the first report is the echo.
+        let log = ChangeLog()
+        await log.recordOwn([(path: "x.md", etag: nil), (path: "y.md", etag: "\"same\"")])
+        #expect(await log.isEcho(path: "y.md", etag: "\"same\""))
+        #expect(!(await log.isEcho(path: "y.md", etag: "\"same\"")))
+        #expect(!(await log.isEcho(path: "x.md", etag: "\"same\"")))
     }
 
     @Test func aRescanMakesEveryCursorAReset() async throws {

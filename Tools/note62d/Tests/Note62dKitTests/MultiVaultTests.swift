@@ -382,4 +382,45 @@ struct MultiVaultConfigurationTests {
         #expect(configuration.tokens[0].name == "agent")
         #expect(configuration.tokens[0].vaults == ["a", "b"])
     }
+
+    @Test func tokenScopesInTheEnvironment() throws {
+        func token(_ entry: String) throws -> AccessToken {
+            try parse(
+                "[[vaults]]\nname = \"a\"\npath = \"/data/a\"\n[[vaults]]\nname = \"b\"\npath = \"/data/b\"\n",
+                ["NOTE62D_TOKENS": entry]
+            ).tokens[0]
+        }
+        let both = try token("sync@a+b#mcp+dav:write:sync-secret-0123456789abcdef")
+        #expect(both.name == "sync" && both.vaults == ["a", "b"] && both.scopes == [.mcp, .dav])
+        #expect(try token("sync@a#dav:read:sync-secret-0123456789abcdef").scopes == [.dav])
+        // Without `#` the token is an MCP token only, and without `@` there is no list (an error with two vaults).
+        #expect(try token("agent@a:read:agent-secret-0123456789abcd").scopes == [.mcp])
+        #expect(
+            message("[vault]\npath = \"/v\"\n", ["NOTE62D_TOKENS": "x#dav:read:agent-secret-0123456789abcd"]) == nil)
+        // The secret may hold the characters of the syntax: only the first two `:` split.
+        let odd = try token("odd@a#dav:write:a:b@c#d+e-0123456789abcdef")
+        #expect(odd.name == "odd" && odd.secret == "a:b@c#d+e-0123456789abcdef" && odd.scopes == [.dav])
+        // The order is `@vaults#scopes`; the other one is a scope called `dav@a`.
+        for bad in [
+            "x#dav@a:read:agent-secret-0123456789abcd", "x#:read:agent-secret-0123456789abcd",
+            "x@a#zzz:read:agent-secret-0123456789abcd", "x@a#mcp+:read:agent-secret-0123456789abcd",
+            "x@:read:agent-secret-0123456789abcd",
+        ] {
+            #expect(
+                message(
+                    "[[vaults]]\nname = \"a\"\npath = \"/data/a\"\n[[vaults]]\nname = \"b\"\npath = \"/data/b\"\n",
+                    ["NOTE62D_TOKENS": bad]) != nil, "\(bad)")
+        }
+    }
+
+    @Test func tokenScopesInTheFile() throws {
+        let vault = "[vault]\npath = \"/v\"\n[[tokens]]\nname = \"t\"\ntoken = \"t-secret-0123456789abcdefghij\"\n"
+        #expect(try parse(vault + "scopes = [\"dav\"]").tokens[0].scopes == [.dav])
+        #expect(try parse(vault + "scopes = [\"dav\", \"mcp\"]").tokens[0].scopes == [.dav, .mcp])
+        #expect(try parse(vault).tokens[0].scopes == [.mcp])
+        #expect(message(vault + "scopes = [\"zzz\"]")?.contains("unknown scope 'zzz'") == true)
+        #expect(message(vault + "scopes = [\"ical\"]")?.contains("unknown scope") == true)
+        #expect(message(vault + "scopes = []")?.contains("empty") == true)
+        #expect(message(vault + "scopes = \"dav\"") != nil)
+    }
 }

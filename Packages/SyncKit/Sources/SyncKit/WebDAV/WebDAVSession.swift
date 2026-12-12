@@ -57,7 +57,10 @@ struct WebDAVSession: Sendable {
         body: Data? = nil
     ) async throws -> WebDAVResponse {
         var allHeaders = headers
-        for (name, value) in extraHeaders where name.lowercased() != "authorization" { allHeaders[name] = value }
+        // A gateway header never replaces one the request sets itself (`If-Match`, `Destination`, `Depth` ...), under
+        // whatever spelling of the name, and never the `Authorization` of the account.
+        let set = Set(headers.keys.map { $0.lowercased() } + ["authorization"])
+        for (name, value) in extraHeaders where !set.contains(name.lowercased()) { allHeaders[name] = value }
         if let credential = try await credentials.credential() { allHeaders["Authorization"] = credential.headerValue }
         let response = try await transport.send(
             WebDAVRequest(
