@@ -280,16 +280,21 @@ public struct Vault: Sendable {
         return urlParts.dropFirst(rootParts.count).joined(separator: "/")
     }
 
-    /// `path` with the symbolic links of its existing part resolved (the name of the last item is kept as it is:
-    /// a link there is the item itself, not where it points).
+    /// `path` with the symbolic links of its existing part resolved: the deepest ancestor that exists is resolved
+    /// and the rest is appended as it is. A link at the very end is kept (it is the item itself, not its target).
     private static func resolvingSymlinks(_ path: String) -> String {
-        let url = URL(fileURLWithPath: path).standardizedFileURL
-        let name = url.lastPathComponent
-        let parent = url.deletingLastPathComponent().path
-        guard let resolved = realpath(parent, nil) else { return url.path }
-        defer { free(resolved) }
-        let base = String(cString: resolved)
-        return base == "/" ? "/" + name : base + "/" + name
+        var url = URL(fileURLWithPath: path).standardizedFileURL
+        var rest: [String] = []
+        while url.path != "/" {
+            rest.insert(url.lastPathComponent, at: 0)
+            url = url.deletingLastPathComponent()
+            if let resolved = realpath(url.path, nil) {
+                defer { free(resolved) }
+                let base = String(cString: resolved)
+                return (base == "/" ? "" : base) + "/" + rest.joined(separator: "/")
+            }
+        }
+        return path
     }
 }
 
