@@ -1672,7 +1672,9 @@
  "commonmark:601": {
   "link": 1
  },
- "commonmark:602": {},
+ "commonmark:602": {
+  "link": 1
+ },
  "commonmark:603": {
   "link": 1
  },
@@ -1684,11 +1686,17 @@
  },
  "commonmark:606": {},
  "commonmark:607": {},
- "commonmark:608": {},
+ "commonmark:608": {
+  "link": 1
+ },
  "commonmark:609": {},
  "commonmark:610": {},
- "commonmark:611": {},
- "commonmark:612": {},
+ "commonmark:611": {
+  "link": 1
+ },
+ "commonmark:612": {
+  "link": 1
+ },
  "commonmark:613": {
   "link": 1
  },
@@ -1797,24 +1805,120 @@
  "gfm:493": {
   "del": 1
  },
- "gfm:622": {},
- "gfm:623": {},
- "gfm:624": {},
- "gfm:625": {},
- "gfm:626": {},
- "gfm:627": {},
- "gfm:628": {},
- "gfm:629": {},
- "gfm:630": {},
- "gfm:631": {},
- "gfm:632": {},
- "gfm:633": {},
+ "gfm:622": {
+  "link": 1
+ },
+ "gfm:623": {
+  "link": 1
+ },
+ "gfm:624": {
+  "link": 2
+ },
+ "gfm:625": {
+  "link": 4
+ },
+ "gfm:626": {
+  "link": 1
+ },
+ "gfm:627": {
+  "link": 2
+ },
+ "gfm:628": {
+  "link": 1
+ },
+ "gfm:629": {
+  "link": 2
+ },
+ "gfm:630": {
+  "link": 1
+ },
+ "gfm:631": {
+  "link": 2
+ },
+ "gfm:632": {
+  "link": 2
+ },
+ "gfm:633": {
+  "link": 4
+ },
  "gfm:634": {},
  "gfm:635": {},
  "gfm:657": {
   "quote": 1,
   "em": 1,
   "strong": 1
+ },
+ "note62:1": {
+  "callout": 1
+ },
+ "note62:2": {
+  "callout": 1,
+  "strong": 1
+ },
+ "note62:3": {
+  "callout": 2
+ },
+ "note62:4": {
+  "callout": 1
+ },
+ "note62:5": {
+  "quote": 1
+ },
+ "note62:6": {
+  "footnote": 1
+ },
+ "note62:7": {
+  "footnote": 2
+ },
+ "note62:8": {
+  "math": 2
+ },
+ "note62:9": {},
+ "note62:10": {
+  "mark": 1
+ },
+ "note62:11": {
+  "link": 2
+ },
+ "note62:12": {},
+ "note62:13": {
+  "item": 4,
+  "task": 4
+ },
+ "note62:14": {
+  "item": 2,
+  "task": 2
+ },
+ "note62:15": {},
+ "note62:16": {
+  "item": 1,
+  "task": 1
+ },
+ "note62:17": {
+  "item": 1,
+  "task": 1
+ },
+ "note62:18": {},
+ "note62:19": {
+  "math": 1
+ },
+ "note62:20": {
+  "math": 1
+ },
+ "note62:21": {
+  "link": 1
+ },
+ "note62:22": {
+  "item": 1
+ },
+ "note62:23": {
+  "link": 1
+ },
+ "note62:24": {},
+ "note62:25": {
+  "item": 2,
+  "task": 1,
+  "math": 1
  },
  "vault:Areas/Sport.md": {
   "h1": 1,
@@ -1905,7 +2009,7 @@
   "em": 1,
   "strong": 3,
   "del": 1,
-  "link": 21,
+  "link": 22,
   "footnote": 2,
   "codeSpan": 3
  },
@@ -1996,7 +2100,7 @@
   "codeBlock": 1,
   "item": 16,
   "task": 2,
-  "link": 2,
+  "link": 3,
   "codeSpan": 5
  },
  "vault:format/Transkluze A.md": {
@@ -2041,7 +2145,7 @@
   "item": 26,
   "task": 26,
   "strong": 1,
-  "link": 2,
+  "link": 3,
   "codeSpan": 1
  },
  "vault:tasks/Opakovani.md": {
@@ -2069,6 +2173,7 @@
   "h2": 2,
   "item": 17,
   "task": 17,
+  "link": 1,
   "codeSpan": 2
  },
  "vault:tasks/Stavy.md": {
@@ -2083,7 +2188,7 @@
   "h2": 5,
   "item": 34,
   "task": 34,
-  "link": 1,
+  "link": 2,
   "image": 1,
   "codeSpan": 2
  }

@@ -22,11 +22,14 @@ struct DocumentBuilder {
     var callouts: [Callout] = []
     var comments: [HiddenComment] = []
     var codeBlocks: [CodeBlock] = []
+    var mathBlocks: [MathBlock] = []
     var taskLines: [TaskLine] = []
 
     /// UTF-16 offset of the code of a line of a fenced block (after the markers of its containers), or -1.
     private var codeStart: [Int]
     private var firstQuote: [Int]
+    /// UTF-16 offset after the last quote or list marker of each line, or -1.
+    private var markerEnd: [Int]
 
     init(tokenizer: MarkdownTokenizer) {
         tokens = tokenizer.tokens
@@ -40,12 +43,14 @@ struct DocumentBuilder {
         index = lineIndex
         codeStart = [Int](repeating: -1, count: infos.count)
         firstQuote = [Int](repeating: -1, count: infos.count)
+        markerEnd = [Int](repeating: -1, count: infos.count)
     }
 
     private var delimiters: [Int] = []
     private var calloutMarkers: [LineToken] = []
     private var fences: [LineToken] = []
     private var languages: [Int: Range<Int>] = [:]
+    private var mathLines: [LineToken] = []
     private var commentTokens: [LineToken] = []
     private var blockIDTokens: [LineToken] = []
 
@@ -64,6 +69,7 @@ struct DocumentBuilder {
         addCallouts(calloutMarkers)
         addComments(commentTokens)
         addCodeBlocks()
+        addMathBlocks(mathLines)
     }
 
     /// Records what a token of the block structure says about its line; the elements that span lines are built
@@ -73,10 +79,14 @@ struct DocumentBuilder {
         case .heading(let level): addHeading(level: level, token: token, line: line)
         case .codeBlock:
             codeStart[line] = token.range.lowerBound
+        case .mathBlock: mathLines.append(LineToken(line: line, token: token))
         case .codeFence: fences.append(LineToken(line: line, token: token))
         case .codeLanguage: languages[line] = token.range
         case .quoteMarker:
             if firstQuote[line] < 0 { firstQuote[line] = token.range.lowerBound }
+            markerEnd[line] = max(markerEnd[line], token.range.upperBound)
+        case .listMarker:
+            markerEnd[line] = max(markerEnd[line], token.range.upperBound)
         case .calloutMarker: calloutMarkers.append(LineToken(line: line, token: token))
         case .blockID: blockIDTokens.append(LineToken(line: line, token: token))
         case .comment: commentTokens.append(LineToken(line: line, token: token))
@@ -109,6 +119,18 @@ struct DocumentBuilder {
     private mutating func addHeading(level: Int, token: Token, line: Int) {
         var lower = token.range.lowerBound
         let end = index.contentEnds[line]
+        if infos[line].kind == .setextHeading {
+            // The text of a setext heading is the whole paragraph above the underline (its lines joined by a space,
+            // as the preview shows it); the heading starts on the first line of the paragraph.
+            let first = blockStart(of: line)
+            let pieces = (first...line).map { trimmed(max(markerEnd[$0], index.starts[$0])..<index.contentEnds[$0]) }
+            let text = pieces[0].lowerBound..<(pieces.last?.upperBound ?? end)
+            headings.append(
+                Heading(
+                    level: level, text: pieces.map { string($0) }.joined(separator: " "),
+                    location: index.location(index.starts[first]..<end), textRange: text))
+            return
+        }
         while lower < end, units[lower] == 0x20 || units[lower] == 0x09 { lower += 1 }
         lower = min(lower + level, end)
         var upper = trimmed(lower..<end).upperBound
@@ -240,6 +262,38 @@ struct DocumentBuilder {
         comments.append(HiddenComment(location: index.location(range), text: text))
     }
 
+    // MARK: Math blocks
+
+    /// The lines with a `mathBlock` token: a line that the tokenizer scanned inside a block continues it.
+    private mutating func addMathBlocks(_ found: [LineToken]) {
+        var first = 0
+        while first < found.count {
+            var last = first
+            while last + 1 < found.count {
+                let next = found[last + 1].line
+                guard infos[next].insideMath, next == found[last].line + 1 else { break }
+                last += 1
+            }
+            let lines = found[first...last].map { (line: $0.line, start: $0.token.range.lowerBound) }
+            let content = lines.map { string($0.start..<index.contentEnds[$0.line]) }
+            let begin = found[first].token.range.lowerBound
+            let end = index.contentEnds[found[last].line]
+            // The block is closed when its last line has a `$$` (the first line has one more only on one line).
+            let closed = Self.closesMath(content, singleLine: first == last)
+            mathBlocks.append(
+                MathBlock(
+                    location: index.location(begin..<max(end, begin)), content: content.joined(separator: "\n"),
+                    isClosed: closed))
+            first = last + 1
+        }
+    }
+
+    private static func closesMath(_ content: [String], singleLine: Bool) -> Bool {
+        guard let last = content.last else { return false }
+        let text = singleLine ? String(last.drop { $0 == " " || $0 == "\t" }.dropFirst(2)) : last
+        return text.contains("$$")
+    }
+
     // MARK: Code blocks
 
     private mutating func addCodeBlocks() {
@@ -336,7 +390,7 @@ struct DocumentBuilder {
         let s = decoded.scalars
         let open = isImage ? 1 : 0
         guard open < s.count, s[open] == "[",
-            let close = labelEnd(s, open, s.count, CodeSpans(s)), close + 1 < s.count, s[close + 1] == "(",
+            let close = labelEnd(s, open, s.count, CodeSpans(s), LineMemo()), close + 1 < s.count, s[close + 1] == "(",
             let destination = linkDestination(s, close + 1, s.count)
         else { return nil }
         func absolute(_ range: Range<Int>) -> Range<Int> {

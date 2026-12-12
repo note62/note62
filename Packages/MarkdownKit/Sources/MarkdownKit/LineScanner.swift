@@ -8,36 +8,45 @@ import Foundation
 /// first has to continue the open containers from the outside in, the unmatched ones end, then new ones may
 /// start. Leaf blocks are fenced code (which ends with its container), indented code, comments and paragraphs.
 ///
-/// Not supported (as in `TasksKit`, docs/07): lazy continuation lines, setext headings, HTML blocks,
-/// multi-line `<!-- -->` and `$$`, a task that does not come right after the first list marker.
+/// Not supported (as in `TasksKit`, docs/07): lazy continuation lines, HTML blocks,
+/// multi-line `<!-- -->`, a task that does not come right after the first list marker.
 struct LineScanner {
     let s: Scalars
     let number: Int
     let overrides: Overrides
     /// Text of the next line, for tables and block IDs.
     let nextLine: () -> Scalars?
+    /// The last character of the next line that is not a space (UTF-16), nil when it has none: a line can only be
+    /// a setext underline when it ends in `=` or `-`.
+    let nextTail: UInt16?
+    /// The keys of the link labels defined in the note: `[label]` is a link only when its label is in it.
+    let references: Set<String>
     /// False when scanning the next line only to learn what it is: no inline tokens, no further peeking.
     let isPrimary: Bool
     var state: BlockState
 
-    private var out = LineScan()
+    var out = LineScan()
     private var quoteMarks: [(level: Int, index: Int)] = []
 
     init(
-        _ s: Scalars, number: Int, state: BlockState, overrides: Overrides,
-        isPrimary: Bool = true, nextLine: @escaping () -> Scalars?
+        _ s: Scalars, number: Int, state: BlockState, overrides: Overrides, references: Set<String> = [],
+        isPrimary: Bool = true, nextTail: UInt16? = nil, nextLine: @escaping () -> Scalars?
     ) {
         self.s = s
         self.number = number
         self.state = state
         self.overrides = overrides
+        self.references = references
         self.isPrimary = isPrimary
+        self.nextTail = nextTail
         self.nextLine = nextLine
     }
 
     mutating func run() -> LineScan {
         let pendingHeader = state.headerCells
         state.headerCells = 0
+        let pendingText = state.openText
+        state.openText = false
         let bom = number == 0 && s.first == "\u{FEFF}" ? 1 : 0
         var cursor = Cursor(index: bom, column: 0)
 
@@ -57,6 +66,16 @@ struct LineScanner {
                 return finish()
             }
         }
+        // Inside a display math block: it ends with a `$$` or with its container.
+        if let depth = state.mathDepth {
+            if matched < depth {
+                state.mathDepth = nil
+                out.mathAborted = true
+            } else {
+                mathLine(cursor)
+                return finish()
+            }
+        }
         if matched < openCount { state.table = false }
         state.stack.removeLast(openCount - matched)
 
@@ -69,7 +88,7 @@ struct LineScanner {
         }
 
         let leaf = openContainers(&cursor)
-        leafLine(cursor, leaf, pendingHeader: pendingHeader)
+        leafLine(cursor, leaf, pendingHeader: pendingHeader, pendingText: pendingText)
         return finish()
     }
 
@@ -168,8 +187,9 @@ struct LineScanner {
                 let bulletEnd = next.column + end - next.index
                 let gap = skipSpaces(s, Cursor(index: end, column: bulletEnd))
                 let blankRest = gap.index >= s.count
-                // An empty item cannot interrupt a paragraph.
-                if blankRest && state.paragraph && items.lists == 0 { break }
+                // An empty item cannot interrupt a paragraph (one that this line continues: after an item that
+                // ended, the paragraph is not open any more).
+                if blankRest && state.paragraph && items.lists == 0 && out.matchedAll { break }
                 let spaces = gap.column - bulletEnd
                 let content = blankRest || spaces == 0 || spaces > 4 ? bulletEnd + 1 : bulletEnd + spaces
                 state.stack.append(Container(isQuote: false, content: content))
@@ -212,7 +232,7 @@ struct LineScanner {
         state.paragraph = false
     }
 
-    private mutating func leafLine(_ cursor: Cursor, _ items: NewItems, pendingHeader: Int) {
+    private mutating func leafLine(_ cursor: Cursor, _ items: NewItems, pendingHeader: Int, pendingText: Bool) {
         let first = skipSpaces(s, cursor)
         guard first.index < s.count else {
             state.paragraph = false
@@ -229,6 +249,23 @@ struct LineScanner {
         }
         if indent < 4, let opened = opensFence(s, from: first.index) {
             openFence(opened, at: first.index, cursor)
+            return
+        }
+        if indent < 4, !overrides.ignoredMath.contains(number), let closed = mathOpening(at: first.index) {
+            state.table = false
+            state.paragraph = false
+            out.kind = .math
+            out.tokens.append(RawToken(kind: .mathBlock, lo: cursor.index, hi: toLineEnd))
+            if !closed { state.mathDepth = state.stack.count }
+            return
+        }
+        let canUnderline = indent < 4 && pendingText && out.matchedAll && !out.openedContainer
+        if canUnderline, let underline = setextUnderline(at: first.index) {
+            state.table = false
+            state.paragraph = false
+            out.kind = .setextUnderline
+            out.setextLevel = underline.level
+            out.tokens.append(RawToken(kind: .headingMarker, lo: first.index, hi: underline.end))
             return
         }
         if indent < 4, isThematicBreak(s, from: first.index) {
@@ -248,30 +285,6 @@ struct LineScanner {
             return
         }
         textLine(cursor, first, items, pendingHeader: pendingHeader)
-    }
-
-    private mutating func openFence(_ run: (char: Unicode.Scalar, length: Int), at index: Int, _ cursor: Cursor) {
-        state.fence = Fence(char: run.char, length: run.length, depth: state.stack.count)
-        state.paragraph = false
-        state.table = false
-        out.kind = .code
-        out.tokens.append(RawToken(kind: .codeBlock, lo: cursor.index, hi: toLineEnd))
-        out.tokens.append(RawToken(kind: .codeFence, lo: index, hi: index + run.length))
-        var info = index + run.length
-        while info < s.count, isSpace(s[info]) { info += 1 }
-        var end = info
-        while end < s.count, !isSpace(s[end]) { end += 1 }
-        if end > info { out.tokens.append(RawToken(kind: .codeLanguage, lo: info, hi: end)) }
-    }
-
-    private func headingLine(at i: Int) -> (level: Int, textStart: Int)? {
-        guard s[i] == "#" else { return nil }
-        var end = i
-        while end < s.count, s[end] == "#" { end += 1 }
-        guard end - i <= 6, end == s.count || isSpace(s[end]) else { return nil }
-        var text = end
-        while text < s.count, isSpace(s[text]) { text += 1 }
-        return (end - i, text)
     }
 
     /// A paragraph line, a list item line, or a table row.
@@ -294,6 +307,16 @@ struct LineScanner {
             out.tokens.append(RawToken(kind: .toc, lo: first.index, hi: s.count))
             out.kind = .text
             state.paragraph = true
+            return
+        }
+        // A link reference definition starts a block (it cannot interrupt a paragraph, a footnote can).
+        let kind =
+            task == nil && items.lists <= 1
+            ? definition(at: first.index, paragraphOpen: state.paragraph, startsItem: items.lists == 1) : nil
+        if let kind {
+            state.table = false
+            out.kind = .definition
+            if kind == .footnote { state.paragraph = true }
             return
         }
         // Table delimiter row, body row.
@@ -325,6 +348,15 @@ struct LineScanner {
             out.kind = .tableHeader
             out.tokens.append(RawToken(kind: .tableHeader, lo: cursor.index, hi: toLineEnd))
             emitSeparators(from: textStart, mask: lastMask)
+            return
+        }
+        // Plain text: an underline on the next line makes it a setext heading (only this last line is the heading
+        // for the editor, a paragraph of several lines is not looked at further).
+        state.openText = task == nil
+        if task == nil, isPrimary, !state.comment, let level = setextLevelOfNextLine() {
+            out.kind = .setextHeading
+            out.tokens.removeAll { $0.kind == .blockID }
+            out.tokens.append(RawToken(kind: .heading(level: level), lo: cursor.index, hi: toLineEnd))
         }
     }
 
@@ -378,7 +410,7 @@ struct LineScanner {
     private var lastMask: [Bool]?
 
     /// Toggles the `%%` comment state over the line and scans the text between comments for inline elements.
-    private mutating func emitText(
+    mutating func emitText(
         from start: Int, isTask: Bool, allowBlockID: Bool = false, separators: Bool = false
     ) {
         let spans = CodeSpans(s)
@@ -412,9 +444,10 @@ struct LineScanner {
         // Very long lines (minified text, a pasted blob) get block tokens only: the inline scanners are not linear
         // in the worst case.
         guard s.count <= InlineScanner.maxLineLength else { return }
-        var inline = InlineScanner(s, isTask: isTask, spans: spans)
+        var inline = InlineScanner(s, isTask: isTask, spans: spans, references: references)
         for segment in segments { inline.run(segment.lowerBound, segment.upperBound) }
         out.tokens.append(contentsOf: inline.tokens)
+        out.candidates.append(contentsOf: inline.candidates)
         lastMask = inline.mask
         if separators { emitSeparators(from: start, mask: inline.mask) }
 

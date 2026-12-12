@@ -1,79 +1,63 @@
 {
   "categories": {
     "autolinks": {
-      "description": "Autolinks: <scheme:...> forms and the extended autolinks of GFM (www., bare addresses, trailing punctuation) differ.",
-      "kind": "bug"
+      "description": "Extended autolinks of GFM for e-mail addresses (`xmpp:` with a path, a name with `+`): the preview uses linkify-it, whose rules for these addresses differ from the GFM spec (docs/02): it links no `xmpp:` address (nor an address after `:` or `/`) and reads a name with `+` differently. The editor follows the preview, so these examples of the spec are listed.",
+      "kind": "intentional"
     },
     "bareURL": {
-      "description": "A bare address (https://...) is a link for MarkdownKit (GFM extended autolink), the preview has linkify off and leaves it as text.",
-      "kind": "bug"
-    },
-    "codeSpans": {
-      "description": "Code spans in the corner cases (backtick runs of different length, inside links, across lines).",
-      "kind": "bug"
+      "description": "A bare address (https://..., www..., an e-mail address) is a link, as GFM extended autolinks say (docs/02): editor and preview agree, the CommonMark spec (without the GFM extension) does not make it one.",
+      "kind": "intentional"
     },
     "containers": {
-      "description": "List items, block quotes and code blocks in the corner cases of nesting, laziness and indentation.",
+      "description": "Containers in corner cases that need the same change in TasksKit (its scanner has the same subset): lazy continuation lines, `)` as a list delimiter, an ordered list that does not start with 1 cannot interrupt a paragraph, the indentation of list items inside quotes of a different width; and the signature counts indented code across a container boundary as one block. Not part of #181.",
       "kind": "bug"
     },
     "embeds": {
       "description": "Embeds of files: the preview renders an embed by what it finds in the vault (an image, a link to a PDF or audio, plain text for a missing file); MarkdownKit has no vault and judges by the extension.",
       "kind": "intentional"
     },
-    "emphasis": {
-      "description": "Emphasis and strong emphasis in the corner cases of the CommonMark delimiter rules (nesting, intraword, links inside).",
-      "kind": "bug"
+    "footnotesAndMath": {
+      "description": "Two causes in one note of the sample vault: the preview's list of footnotes is not counted (docs/02), so a link in the text of a footnote exists for MarkdownKit and the index only (`link`); and a formula that KaTeX refuses (`$\\frac{1}{$`) is not counted by the preview, while MarkdownKit counts every `$...$` that closes (`math`).",
+      "kind": "intentional"
     },
-    "footnotes": {
-      "description": "Footnotes ([^1] and [^1]: text) are not recognised by MarkdownKit (no token, nothing in the index), the preview renders them.",
-      "kind": "bug"
+    "frontmatter": {
+      "description": "A `---` on the first line opens the frontmatter of the note (docs/02), so `---` there is not a thematic break or a setext underline.",
+      "kind": "intentional"
     },
-    "inlineLinks": {
-      "description": "Inline links and images that CommonMark accepts or refuses differently (destinations with spaces, parentheses, angle brackets, titles, nesting).",
-      "kind": "bug"
-    },
-    "math": {
-      "description": "Display math ($$ ... $$ over lines) is not a math token of MarkdownKit, the preview renders it.",
-      "kind": "bug"
+    "multilineInline": {
+      "description": "An inline element that goes over a line break (code span, emphasis, link destination) is not recognised: the tokenizer works by lines so that typing scans one line only (docs/03). A setext heading of several lines is a heading in both, its text is read as one line.",
+      "kind": "intentional"
     },
     "other": {
       "description": "Other differences, see the example.",
       "kind": "bug"
     },
     "rawHTML": {
-      "description": "Raw HTML: the reference counts the tags that the Markdown spells out (<a>, <em>, <pre>...), MarkdownKit does not tokenize HTML, only Markdown.",
+      "description": "Raw HTML: the reference counts the tags that the Markdown spells out (<a>, <em>, <pre>, <img>...), MarkdownKit does not tokenize HTML, only Markdown (it only skips a tag, so Markdown inside it is not read).",
       "kind": "intentional"
     },
     "referenceLinks": {
-      "description": "Reference links and link reference definitions ([foo][bar], [foo]: /url) are not recognised.",
+      "description": "A definition of a link reference that goes over several lines (`[foo]:` and the destination or the title on the next line, a label over lines) is not recognised; the single line form `[foo]: /url \"title\"` is.",
       "kind": "bug"
     },
-    "setext": {
-      "description": "Setext headings (a line underlined with === or ---) are not recognised: MarkdownKit has ATX headings only, and an underline of --- is a thematic break.",
-      "kind": "bug"
+    "strikethrough": {
+      "description": "`~text~` with one tilde is a strikethrough in the GFM spec; the preview (markdown-it) and MarkdownKit know `~~text~~` only.",
+      "kind": "intentional"
+    },
+    "tildeRuns": {
+      "description": "A run of three or more tildes (`~~~not~~~`): the GFM spec says it is text, markdown-it makes a strikethrough of it. MarkdownKit follows the spec, so the editor and the preview differ here; it is rare enough that the preview is not patched.",
+      "kind": "intentional"
+    },
+    "wikilinks": {
+      "description": "`[[...]]` is a wikilink of Note62 (docs/02), not a link in brackets with a reference.",
+      "kind": "intentional"
     }
   },
   "entries": {
     "commonmark": {
-      "102": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "103": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "115": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 1/2"
-      },
       "121": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
-      },
-      "141": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
       },
       "148": {
         "category": "rawHTML",
@@ -183,15 +167,7 @@
         "category": "rawHTML",
         "difference": "table 1/0"
       },
-      "192": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
       "193": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "194": {
         "category": "referenceLinks",
         "difference": "link 1/0"
       },
@@ -207,57 +183,13 @@
         "category": "referenceLinks",
         "difference": "link 1/0"
       },
-      "200": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "202": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "203": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "204": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "205": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "206": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
       "21": {
-        "category": "inlineLinks",
-        "difference": "link 1/0"
-      },
-      "214": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "215": {
-        "category": "referenceLinks",
-        "difference": "h1 1/0, link 1/0"
-      },
-      "216": {
-        "category": "referenceLinks",
+        "category": "rawHTML",
         "difference": "link 1/0"
       },
       "217": {
         "category": "referenceLinks",
-        "difference": "link 3/0"
-      },
-      "218": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "23": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
+        "difference": "link 3/2"
       },
       "236": {
         "category": "containers",
@@ -266,22 +198,6 @@
       "259": {
         "category": "containers",
         "difference": "codeBlock 0/1"
-      },
-      "278": {
-        "category": "containers",
-        "difference": "item 3/2"
-      },
-      "281": {
-        "category": "containers",
-        "difference": "item 3/2"
-      },
-      "282": {
-        "category": "containers",
-        "difference": "item 3/2"
-      },
-      "283": {
-        "category": "containers",
-        "difference": "item 3/2"
       },
       "290": {
         "category": "containers",
@@ -295,10 +211,6 @@
         "category": "containers",
         "difference": "item 2/1"
       },
-      "300": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
       "302": {
         "category": "containers",
         "difference": "item 3/2"
@@ -308,307 +220,87 @@
         "difference": "item 0/1"
       },
       "31": {
-        "category": "inlineLinks",
-        "difference": "link 1/0"
-      },
-      "315": {
-        "category": "containers",
-        "difference": "item 3/2"
-      },
-      "33": {
-        "category": "referenceLinks",
+        "category": "rawHTML",
         "difference": "link 1/0"
       },
       "335": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
       },
       "336": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
       },
       "337": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
       },
       "344": {
-        "category": "inlineLinks",
-        "difference": "codeSpan 0/1, link 1/0"
+        "category": "rawHTML",
+        "difference": "link 1/0"
       },
       "394": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "strong 1/0"
       },
       "405": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "em 1/0"
       },
       "423": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "strong 1/0"
       },
       "432": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "em 1/0, strong 2/1"
       },
       "475": {
-        "category": "inlineLinks",
-        "difference": "em 0/1, image 1/0"
+        "category": "rawHTML",
+        "difference": "image 1/0"
       },
       "476": {
-        "category": "inlineLinks",
-        "difference": "strong 0/1, link 1/0"
+        "category": "rawHTML",
+        "difference": "link 1/0"
       },
       "477": {
-        "category": "inlineLinks",
-        "difference": "strong 0/1, link 1/0"
-      },
-      "507": {
-        "category": "inlineLinks",
+        "category": "rawHTML",
         "difference": "link 1/0"
       },
       "510": {
-        "category": "inlineLinks",
-        "difference": "link 1/0"
-      },
-      "517": {
-        "category": "inlineLinks",
-        "difference": "image 1/0"
-      },
-      "520": {
-        "category": "inlineLinks",
-        "difference": "link 0/1, image 1/0"
-      },
-      "524": {
-        "category": "inlineLinks",
-        "difference": "link 0/1"
-      },
-      "526": {
-        "category": "inlineLinks",
-        "difference": "link 1/2"
-      },
-      "527": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "528": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "529": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "530": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "531": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "532": {
-        "category": "referenceLinks",
-        "difference": "link 2/1"
-      },
-      "533": {
-        "category": "referenceLinks",
-        "difference": "link 2/0"
-      },
-      "534": {
-        "category": "referenceLinks",
-        "difference": "em 0/1, link 1/0"
-      },
-      "535": {
-        "category": "referenceLinks",
-        "difference": "em 0/1, link 1/0"
-      },
-      "539": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "540": {
-        "category": "referenceLinks",
+        "category": "multilineInline",
         "difference": "link 1/0"
       },
       "541": {
         "category": "referenceLinks",
         "difference": "link 1/0"
       },
-      "542": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "543": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "544": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
       "548": {
-        "category": "referenceLinks",
+        "category": "wikilinks",
         "difference": "link 0/2"
       },
-      "549": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "550": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "553": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "554": {
-        "category": "referenceLinks",
-        "difference": "em 1/2, link 1/0"
-      },
-      "555": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "556": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "557": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "558": {
-        "category": "referenceLinks",
-        "difference": "em 1/2, link 1/0"
-      },
-      "560": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "561": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "562": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "564": {
-        "category": "referenceLinks",
-        "difference": "em 0/1, link 1/0"
-      },
-      "565": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "566": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "568": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "569": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "570": {
-        "category": "referenceLinks",
-        "difference": "link 2/0"
-      },
-      "571": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "573": {
-        "category": "referenceLinks",
-        "difference": "em 0/2, image 1/0"
-      },
-      "576": {
-        "category": "referenceLinks",
-        "difference": "em 0/2, image 1/0"
-      },
-      "577": {
-        "category": "referenceLinks",
-        "difference": "em 0/1, image 1/0"
-      },
-      "582": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "583": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "584": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "585": {
-        "category": "referenceLinks",
-        "difference": "em 0/2, image 1/0"
-      },
-      "586": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "587": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "588": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "589": {
-        "category": "referenceLinks",
-        "difference": "em 0/2, image 1/0"
-      },
-      "59": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
+      "559": {
+        "category": "wikilinks",
+        "difference": "em 1/0"
       },
       "590": {
-        "category": "referenceLinks",
+        "category": "wikilinks",
         "difference": "link 0/1"
-      },
-      "591": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "593": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "598": {
-        "category": "autolinks",
-        "difference": "link 1/0"
       },
       "602": {
-        "category": "autolinks",
+        "category": "bareURL",
         "difference": "link 0/1"
-      },
-      "604": {
-        "category": "autolinks",
-        "difference": "link 1/0"
-      },
-      "605": {
-        "category": "autolinks",
-        "difference": "link 1/0"
       },
       "608": {
-        "category": "autolinks",
-        "difference": "link 0/1"
-      },
-      "609": {
-        "category": "autolinks",
+        "category": "bareURL",
         "difference": "link 0/1"
       },
       "611": {
-        "category": "autolinks",
+        "category": "bareURL",
+        "difference": "link 0/1"
+      },
+      "612": {
+        "category": "bareURL",
         "difference": "link 0/1"
       },
       "613": {
@@ -632,98 +324,58 @@
         "difference": "link 1/0"
       },
       "638": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "em 1/0"
       },
       "639": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "em 1/0"
       },
       "640": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
       },
       "641": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
       },
       "642": {
-        "category": "inlineLinks",
+        "category": "rawHTML",
         "difference": "link 1/0"
       },
       "643": {
-        "category": "inlineLinks",
+        "category": "rawHTML",
         "difference": "link 1/0"
       },
-      "80": {
-        "category": "setext",
-        "difference": "h1 1/0, h2 1/0, hr 0/1"
-      },
       "81": {
-        "category": "setext",
-        "difference": "h1 1/0, em 1/0"
+        "category": "multilineInline",
+        "difference": "em 1/0"
       },
       "82": {
-        "category": "setext",
-        "difference": "h1 1/0, em 1/0"
+        "category": "multilineInline",
+        "difference": "em 1/0"
       },
-      "83": {
-        "category": "setext",
-        "difference": "h1 1/0, h2 1/0, hr 0/1"
-      },
-      "84": {
-        "category": "setext",
-        "difference": "h1 1/0, h2 2/0, hr 0/2"
-      },
-      "86": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "89": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "90": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "91": {
-        "category": "setext",
-        "difference": "h2 2/0, hr 0/2"
-      },
-      "95": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
+      "93": {
+        "category": "containers",
+        "difference": "h1 0/1"
       },
       "96": {
-        "category": "setext",
-        "difference": "h2 2/0"
+        "category": "frontmatter",
+        "difference": "h2 2/1, hr 1/0"
       },
       "98": {
-        "category": "setext",
+        "category": "frontmatter",
         "difference": "hr 2/0"
       }
     },
     "gfm": {
       "491": {
-        "category": "emphasis",
+        "category": "strikethrough",
         "difference": "del 2/1"
-      },
-      "630": {
-        "category": "autolinks",
-        "difference": "link 1/0"
-      },
-      "631": {
-        "category": "autolinks",
-        "difference": "link 1/0"
-      },
-      "632": {
-        "category": "autolinks",
-        "difference": "link 2/0"
       },
       "633": {
         "category": "autolinks",
-        "difference": "link 6/0"
+        "difference": "link 6/4"
       },
       "634": {
         "category": "autolinks",
@@ -739,25 +391,9 @@
       }
     },
     "markdown-it": {
-      "commonmark:102": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "commonmark:103": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "commonmark:115": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 1/2"
-      },
       "commonmark:121": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
-      },
-      "commonmark:141": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
       },
       "commonmark:148": {
         "category": "rawHTML",
@@ -867,15 +503,7 @@
         "category": "rawHTML",
         "difference": "table 1/0"
       },
-      "commonmark:192": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
       "commonmark:193": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:194": {
         "category": "referenceLinks",
         "difference": "link 1/0"
       },
@@ -891,57 +519,13 @@
         "category": "referenceLinks",
         "difference": "link 1/0"
       },
-      "commonmark:200": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:202": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:203": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:204": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:205": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:206": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
       "commonmark:21": {
-        "category": "inlineLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:214": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:215": {
-        "category": "referenceLinks",
-        "difference": "h1 1/0, link 1/0"
-      },
-      "commonmark:216": {
-        "category": "referenceLinks",
+        "category": "rawHTML",
         "difference": "link 1/0"
       },
       "commonmark:217": {
         "category": "referenceLinks",
-        "difference": "link 3/0"
-      },
-      "commonmark:218": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:23": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
+        "difference": "link 3/2"
       },
       "commonmark:236": {
         "category": "containers",
@@ -950,22 +534,6 @@
       "commonmark:259": {
         "category": "containers",
         "difference": "codeBlock 0/1"
-      },
-      "commonmark:278": {
-        "category": "containers",
-        "difference": "item 3/2"
-      },
-      "commonmark:281": {
-        "category": "containers",
-        "difference": "item 3/2"
-      },
-      "commonmark:282": {
-        "category": "containers",
-        "difference": "item 3/2"
-      },
-      "commonmark:283": {
-        "category": "containers",
-        "difference": "item 3/2"
       },
       "commonmark:290": {
         "category": "containers",
@@ -979,10 +547,6 @@
         "category": "containers",
         "difference": "item 2/1"
       },
-      "commonmark:300": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
       "commonmark:302": {
         "category": "containers",
         "difference": "item 3/2"
@@ -992,304 +556,60 @@
         "difference": "item 0/1"
       },
       "commonmark:31": {
-        "category": "inlineLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:315": {
-        "category": "containers",
-        "difference": "item 3/2"
-      },
-      "commonmark:33": {
-        "category": "referenceLinks",
+        "category": "rawHTML",
         "difference": "link 1/0"
       },
       "commonmark:335": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
       },
       "commonmark:336": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
       },
       "commonmark:337": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
       },
       "commonmark:344": {
-        "category": "inlineLinks",
-        "difference": "codeSpan 0/1, link 1/0"
+        "category": "rawHTML",
+        "difference": "link 1/0"
       },
       "commonmark:394": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "strong 1/0"
       },
       "commonmark:405": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "em 1/0"
       },
       "commonmark:423": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "strong 1/0"
       },
       "commonmark:432": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "em 1/0, strong 2/1"
       },
       "commonmark:475": {
-        "category": "inlineLinks",
-        "difference": "em 0/1, image 1/0"
+        "category": "rawHTML",
+        "difference": "image 1/0"
       },
       "commonmark:476": {
-        "category": "inlineLinks",
-        "difference": "strong 0/1, link 1/0"
+        "category": "rawHTML",
+        "difference": "link 1/0"
       },
       "commonmark:477": {
-        "category": "inlineLinks",
-        "difference": "strong 0/1, link 1/0"
-      },
-      "commonmark:507": {
-        "category": "inlineLinks",
+        "category": "rawHTML",
         "difference": "link 1/0"
       },
       "commonmark:510": {
-        "category": "inlineLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:517": {
-        "category": "inlineLinks",
-        "difference": "image 1/0"
-      },
-      "commonmark:520": {
-        "category": "inlineLinks",
-        "difference": "link 0/1, image 1/0"
-      },
-      "commonmark:524": {
-        "category": "inlineLinks",
-        "difference": "link 0/1"
-      },
-      "commonmark:526": {
-        "category": "inlineLinks",
-        "difference": "link 1/2"
-      },
-      "commonmark:527": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:528": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:529": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:530": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:531": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:532": {
-        "category": "referenceLinks",
-        "difference": "link 2/1"
-      },
-      "commonmark:533": {
-        "category": "referenceLinks",
-        "difference": "link 2/0"
-      },
-      "commonmark:534": {
-        "category": "referenceLinks",
-        "difference": "em 0/1, link 1/0"
-      },
-      "commonmark:535": {
-        "category": "referenceLinks",
-        "difference": "em 0/1, link 1/0"
-      },
-      "commonmark:539": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:540": {
-        "category": "referenceLinks",
+        "category": "multilineInline",
         "difference": "link 1/0"
       },
       "commonmark:541": {
         "category": "referenceLinks",
         "difference": "link 1/0"
-      },
-      "commonmark:542": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:543": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:544": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:549": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:550": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:553": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:554": {
-        "category": "referenceLinks",
-        "difference": "em 1/2, link 1/0"
-      },
-      "commonmark:555": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:556": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:557": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:558": {
-        "category": "referenceLinks",
-        "difference": "em 1/2, link 1/0"
-      },
-      "commonmark:559": {
-        "category": "referenceLinks",
-        "difference": "em 0/1"
-      },
-      "commonmark:560": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:561": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:562": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:564": {
-        "category": "referenceLinks",
-        "difference": "em 0/1, link 1/0"
-      },
-      "commonmark:565": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:566": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:568": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:569": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:570": {
-        "category": "referenceLinks",
-        "difference": "link 2/0"
-      },
-      "commonmark:571": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:573": {
-        "category": "referenceLinks",
-        "difference": "em 0/2, image 1/0"
-      },
-      "commonmark:576": {
-        "category": "referenceLinks",
-        "difference": "em 0/2, image 1/0"
-      },
-      "commonmark:577": {
-        "category": "referenceLinks",
-        "difference": "em 0/1, image 1/0"
-      },
-      "commonmark:582": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "commonmark:583": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "commonmark:584": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "commonmark:585": {
-        "category": "referenceLinks",
-        "difference": "em 0/2, image 1/0"
-      },
-      "commonmark:586": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "commonmark:587": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "commonmark:588": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "commonmark:589": {
-        "category": "referenceLinks",
-        "difference": "em 0/2, image 1/0"
-      },
-      "commonmark:59": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "commonmark:591": {
-        "category": "referenceLinks",
-        "difference": "image 1/0"
-      },
-      "commonmark:593": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:598": {
-        "category": "autolinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:602": {
-        "category": "autolinks",
-        "difference": "link 0/1"
-      },
-      "commonmark:604": {
-        "category": "autolinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:605": {
-        "category": "autolinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:608": {
-        "category": "autolinks",
-        "difference": "link 0/1"
-      },
-      "commonmark:609": {
-        "category": "autolinks",
-        "difference": "link 0/1"
-      },
-      "commonmark:611": {
-        "category": "autolinks",
-        "difference": "link 0/1"
       },
       "commonmark:613": {
         "category": "rawHTML",
@@ -1312,124 +632,64 @@
         "difference": "link 1/0"
       },
       "commonmark:638": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "em 1/0"
       },
       "commonmark:639": {
-        "category": "emphasis",
+        "category": "multilineInline",
         "difference": "em 1/0"
       },
       "commonmark:640": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
       },
       "commonmark:641": {
-        "category": "codeSpans",
+        "category": "multilineInline",
         "difference": "codeSpan 1/0"
       },
       "commonmark:642": {
-        "category": "inlineLinks",
+        "category": "rawHTML",
         "difference": "link 1/0"
       },
       "commonmark:643": {
-        "category": "inlineLinks",
+        "category": "rawHTML",
         "difference": "link 1/0"
       },
-      "commonmark:80": {
-        "category": "setext",
-        "difference": "h1 1/0, h2 1/0, hr 0/1"
-      },
       "commonmark:81": {
-        "category": "setext",
-        "difference": "h1 1/0, em 1/0"
+        "category": "multilineInline",
+        "difference": "em 1/0"
       },
       "commonmark:82": {
-        "category": "setext",
-        "difference": "h1 1/0, em 1/0"
+        "category": "multilineInline",
+        "difference": "em 1/0"
       },
-      "commonmark:83": {
-        "category": "setext",
-        "difference": "h1 1/0, h2 1/0, hr 0/1"
-      },
-      "commonmark:84": {
-        "category": "setext",
-        "difference": "h1 1/0, h2 2/0, hr 0/2"
-      },
-      "commonmark:86": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "commonmark:89": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "commonmark:90": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "commonmark:91": {
-        "category": "setext",
-        "difference": "h2 2/0, hr 0/2"
-      },
-      "commonmark:95": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
-      },
-      "commonmark:96": {
-        "category": "setext",
-        "difference": "h2 1/0, hr 0/1"
+      "commonmark:93": {
+        "category": "containers",
+        "difference": "h1 0/1"
       },
       "gfm:203": {
         "category": "other",
         "difference": "table 1/0"
       },
       "gfm:493": {
-        "category": "emphasis",
+        "category": "tildeRuns",
         "difference": "del 1/0"
       },
-      "gfm:622": {
+      "gfm:631": {
         "category": "autolinks",
-        "difference": "link 0/1"
-      },
-      "gfm:623": {
-        "category": "autolinks",
-        "difference": "link 0/1"
-      },
-      "gfm:624": {
-        "category": "autolinks",
-        "difference": "link 0/2"
-      },
-      "gfm:625": {
-        "category": "autolinks",
-        "difference": "link 0/4"
-      },
-      "gfm:626": {
-        "category": "autolinks",
-        "difference": "link 0/1"
-      },
-      "gfm:627": {
-        "category": "autolinks",
-        "difference": "link 0/2"
-      },
-      "gfm:628": {
-        "category": "autolinks",
-        "difference": "link 0/1"
-      },
-      "gfm:629": {
-        "category": "autolinks",
-        "difference": "link 0/2"
+        "difference": "link 2/1"
       },
       "gfm:657": {
         "category": "rawHTML",
         "difference": "quote 1/0, em 1/0, strong 1/0"
       },
-      "vault:Uvod.md": {
-        "category": "footnotes",
-        "difference": "link 21/22, footnote 2/0"
+      "note62:12": {
+        "category": "embeds",
+        "difference": "image 0/1"
       },
       "vault:format/Dalsi prvky.md": {
-        "category": "footnotes",
-        "difference": "codeSpan 3/2, link 1/3, footnote 2/0"
+        "category": "footnotesAndMath",
+        "difference": "link 1/2, math 4/5"
       },
       "vault:format/Embedy.md": {
         "category": "embeds",
@@ -1438,29 +698,8 @@
       "vault:format/Odkazy.md": {
         "category": "embeds",
         "difference": "image 0/1"
-      },
-      "vault:format/Tagy.md": {
-        "category": "bareURL",
-        "difference": "link 2/3"
-      },
-      "vault:tasks/Priority.md": {
-        "category": "bareURL",
-        "difference": "link 0/1"
       }
     },
-    "note62": {
-      "6": {
-        "category": "footnotes",
-        "difference": "footnote 1/0"
-      },
-      "7": {
-        "category": "footnotes",
-        "difference": "footnote 2/0"
-      },
-      "8": {
-        "category": "math",
-        "difference": "math 2/1"
-      }
-    }
+    "note62": {}
   }
 }

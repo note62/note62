@@ -29,8 +29,10 @@ struct ScannedTokens {
 
 /// Scans `s[start..<end]` for tokens. Tokens are looked up anywhere, in any order, but never inside
 /// inline code, links, URLs or inline `%% %%` comments.
-func scanTokens(_ s: Scalars, from start: Int, to end: Int, openComment: Int? = nil) -> ScannedTokens {
-    var mask = protectedMask(s, from: start, to: end)
+func scanTokens(
+    _ s: Scalars, from start: Int, to end: Int, openComment: Int? = nil, references: ReferenceLabels = []
+) -> ScannedTokens {
+    var mask = protectedMask(s, from: start, to: end, references)
     if let open = openComment, open < end {
         for index in max(open, start)..<end { mask[index] = true }
     }
@@ -224,8 +226,8 @@ private func isHexColor(_ name: ArraySlice<Unicode.Scalar>) -> Bool {
 }
 
 /// Marks scalars where tokens must not be recognized: inline code (any backtick count), `[[wikilinks]]`,
-/// `[text](url)` links, `<autolinks>`, `<!-- html comments -->`, `$math$`, bare URLs and inline `%% comments %%`.
-private func protectedMask(_ s: Scalars, from lo: Int, to hi: Int) -> [Bool] {
+/// `[text](url)` and defined reference links, `<autolinks>`, `<!-- html comments -->`, `$math$`, bare URLs and inline `%% comments %%`.
+private func protectedMask(_ s: Scalars, from lo: Int, to hi: Int, _ references: ReferenceLabels) -> [Bool] {
     var mask = [Bool](repeating: false, count: s.count)
     func mark(_ a: Int, _ b: Int) { for x in a..<min(b, hi) { mask[x] = true } }
     func find(_ first: Unicode.Scalar, from p: Int) -> Int? {
@@ -248,6 +250,9 @@ private func protectedMask(_ s: Scalars, from lo: Int, to hi: Int) -> [Bool] {
             mark(i, e + 2)
             i = e + 2
         } else if c == "[", let e = linkEnd(s, i, hi) {
+            mark(i, e)
+            i = e
+        } else if c == "[", let e = referenceLinkEnd(s, i, lo, hi, references) {
             mark(i, e)
             i = e
         } else if c == "<", let e = htmlCommentEnd(s, i, hi) ?? autolinkEnd(s, i, hi) {
@@ -278,14 +283,14 @@ private func protectedMask(_ s: Scalars, from lo: Int, to hi: Int) -> [Bool] {
     return mask
 }
 
-private func backtickRun(_ s: Scalars, _ i: Int, _ hi: Int) -> Int {
+func backtickRun(_ s: Scalars, _ i: Int, _ hi: Int) -> Int {
     var n = 0
     while i + n < hi, s[i + n] == "`" { n += 1 }
     return n
 }
 
 /// End (exclusive) of the code span opened by the backtick run at `i`, or nil when it is not closed.
-private func codeSpanEnd(_ s: Scalars, _ i: Int, _ hi: Int) -> Int? {
+func codeSpanEnd(_ s: Scalars, _ i: Int, _ hi: Int) -> Int? {
     let n = backtickRun(s, i, hi)
     var j = i + n
     while j < hi {
@@ -297,9 +302,14 @@ private func codeSpanEnd(_ s: Scalars, _ i: Int, _ hi: Int) -> Int? {
     return nil
 }
 
-/// End (exclusive) of `[text](url)` starting at `open`, or nil. The label may contain nested brackets,
-/// escaped brackets and code spans.
-private func linkEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+/// The `]` that closes the `[` at `open`: nested brackets, escaped brackets and code spans are skipped.
+/// End (exclusive) of the reference link or image that starts with the `[` at `open`, or nil.
+private func referenceLinkEnd(_ s: Scalars, _ open: Int, _ lo: Int, _ hi: Int, _ labels: ReferenceLabels) -> Int? {
+    guard !labels.isEmpty, let close = bracketEnd(s, open, hi) else { return nil }
+    return referenceEnd(s, text: open...close, bang: open > lo && s[open - 1] == "!", hi, labels)
+}
+
+func bracketEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
     var depth = 1
     var close = open + 1
     while close < hi {
@@ -315,11 +325,17 @@ private func linkEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
             depth += 1
         } else if s[close] == "]" {
             depth -= 1
-            if depth == 0 { break }
+            if depth == 0 { return close }
         }
         close += 1
     }
-    guard close + 1 < hi, s[close] == "]", s[close + 1] == "(" else { return nil }
+    return nil
+}
+
+/// End (exclusive) of `[text](url)` starting at `open`, or nil. The label may contain nested brackets,
+/// escaped brackets and code spans.
+func linkEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+    guard let close = bracketEnd(s, open, hi), close + 1 < hi, s[close + 1] == "(" else { return nil }
     var parens = 0
     var j = close + 1
     while j < hi {

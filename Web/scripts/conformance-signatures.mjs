@@ -100,6 +100,9 @@ export function compute() {
       result[`${prefix}:${example.example}`] = signature(renderMarkdown(example.markdown, { notePath: "Note.md" }));
     }
   }
+  for (const example of JSON.parse(fs.readFileSync(path.join(conformance, "note62-extras.json"), "utf8"))) {
+    result[`note62:${example.example}`] = signature(renderMarkdown(example.markdown, { notePath: "Note.md" }));
+  }
   const index = buildIndex(vault);
   for (const rel of notes(vault)) {
     const text = fs.readFileSync(path.join(vault, rel), "utf8");
