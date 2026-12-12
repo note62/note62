@@ -3,7 +3,7 @@ import Foundation
 extension Vault {
     /// Like ``replaceNote(_:at:ifUnchangedFrom:)``, for a text that is stored as a whole (normalized): the note keeps
     /// the BOM and the line endings it has (``NoteText/stored(_:like:)``). The form is taken from the very file that
-    /// is replaced, in the same read the check uses. The final newline is normalized.
+    /// is replaced, in the same read the check uses. The end of the file follows ``NoteText/stored(_:like:)``.
     public func replaceNoteKeepingForm(_ text: String, at path: String, ifUnchangedFrom expected: String) throws {
         let url = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)
@@ -20,7 +20,7 @@ extension Vault {
                 data == wantedData
                     || NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes
             },
-            replacement: { NoteText.stored(normalized, like: $0) })
+            replacement: { NoteText.stored(text, like: $0) })
         ownWrites.record(normalized, at: path)
     }
 }

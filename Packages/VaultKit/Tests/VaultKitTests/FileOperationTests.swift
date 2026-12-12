@@ -53,7 +53,8 @@ import Testing
             try folder.write("Other.md", "x")
             try folder.write("Other.md.n62lock", "locked")
             try vault.writeNote("y", to: "Other.md")
-            #expect(try vault.readNote(at: "Other.md") == "y\n")
+            // The note had no final newline and the text has none: it stays that way (issue 252).
+            #expect(try vault.readNote(at: "Other.md") == "y")
         }
     }
 

@@ -30,7 +30,8 @@ import VaultKit
         #expect(plain == Self.original)
 
         try await session.unlockNotePermanently("Secret.md.n62lock")
-        #expect(try fileBytes(folder, "Secret.md") == Self.original)
+        let value1 = try fileBytes(folder, "Secret.md")
+        #expect(value1 == Self.original)
     }
 
     @Test(.timeLimit(.minutes(1)))

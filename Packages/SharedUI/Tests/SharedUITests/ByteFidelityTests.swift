@@ -90,6 +90,8 @@ extension NoteFixture {
     /// `ending` is the ending of the last line when that line is new (typed after the end of the note): a new line gets
     /// the ending that most lines of the note have, the first one on a tie.
     func stored(_ changed: Data, ending: String? = nil) -> Data {
+        // A note whose last line had no ending keeps it that way (the typed text decides).
+        if self.ending == .none { return changed }
         var result = changed
         while let last = result.last, last == 0x0A || last == 0x0D { result.removeLast() }
         result.append(contentsOf: Array((ending ?? eol(Self.lines.count - 1)).utf8))
@@ -108,9 +110,9 @@ extension NoteFixture {
 ///
 /// Two kinds of write exist, and the tests tell them apart on purpose:
 /// - writes that change only the bytes they mean to (rewriting links after a rename, linking a mention);
-/// - writes of a whole note as the app stores notes (the editor, the edits of views): the form of the note stays, the end of
-///   the file: the BOM and the line endings of the note stay (issue 252), the end of the file has exactly one line
-///   ending (docs/01 and `ViewEditor`). Those tests pin the documented result.
+/// - writes of a whole note as the app stores notes (the editor, the edits of views): the BOM and the line endings of
+///   the note stay (issue 252), the end of the file has exactly one line ending unless the note had none (docs/01 and
+///   `ViewEditor`). Those tests pin the documented result.
 @MainActor
 @Suite struct ByteFidelityTests {
     private let today: Date = {
@@ -289,7 +291,9 @@ extension NoteFixture {
         #expect(data.starts(with: [0xEF, 0xBB, 0xBF]) == fixture.bom, "the BOM stays", sourceLocation: sourceLocation)
         #expect(
             data.contains(0x0D) == fixture.bytes.contains(0x0D), "CR stays as it was", sourceLocation: sourceLocation)
-        #expect(data.last == 0x0A, "ends with a line ending", sourceLocation: sourceLocation)
+        #expect(
+            (data.last == 0x0A) == (fixture.ending != .none), "the final line ending is as it was",
+            sourceLocation: sourceLocation)
         let tail = String(bytes: data.suffix(4), encoding: .utf8) ?? ""
         #expect(
             !tail.hasSuffix("\n\n") && !tail.hasSuffix("\r\n\r\n"), "and only one", sourceLocation: sourceLocation)

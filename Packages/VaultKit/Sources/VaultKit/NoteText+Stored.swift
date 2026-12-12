@@ -4,41 +4,123 @@ extension NoteText {
     /// The bytes to store for `text` when it replaces a file that has the bytes `original` (issue 252, docs/01).
     ///
     /// The text is normalized (``normalized(_:)``) and then dressed in the form the file already has: the BOM stays,
-    /// and the line endings stay. A file with one kind of line ending (`\n`, `\r\n` or a lone `\r`) keeps it for every
-    /// line, new ones included. A file that mixes them keeps the ending of every line that is unchanged (lines are
-    /// matched by their text, not by their number; a line that was edited keeps its own ending); a line that is new
-    /// gets the ending that most lines of the file have (the first one wins on a tie). A new file (`original` is `nil` or empty) is UTF-8 without BOM and with
-    /// `\n`. The final newline is not preserved: a non-empty note always ends with exactly one.
+    /// and the line endings stay. A file with one kind of line ending (`\n`, `\r\n` or a lone `\r`) keeps it for
+    /// every line, new ones included. A file that mixes them keeps the ending of every line that is unchanged (lines
+    /// are matched by their text, not by their number; a line that was edited keeps its own ending); a line that is
+    /// new gets the ending that most lines of the file have (the first one wins on a tie, see
+    /// ``dominantLineEnding(of:)``). A new file (`original` is `nil` or empty) is UTF-8 without BOM and with `\n`.
+    ///
+    /// The end of the file: a non-empty note ends with exactly one line ending, except that a file whose last line
+    /// had none stays without one as long as `text` does not end with a newline either (the typed text decides).
     public static func stored(_ text: String, like original: Data?) -> Data {
         let normalized = Self.normalized(text)
         guard let original, !original.isEmpty else { return Data(normalized.utf8) }
         let hasBOM = original.starts(with: bomBytes)
-        let body = Array(hasBOM ? original.dropFirst(bomBytes.count) : original[...])
-        // The common case: nothing to restore, no scan of lines.
-        if !hasBOM, !body.contains(0x0D) { return Data(normalized.utf8) }
-
+        let omitFinal =
+            text.utf8.last.map { $0 != 0x0A && $0 != 0x0D } == true && original.last != 0x0A
+            && original.last != 0x0D && original.count > (hasBOM ? bomBytes.count : 0)
         var output = Data(hasBOM ? bomBytes : [])
-        let old = SourceLines(body)
-        let new = Array(normalized.utf8)
-        if old.isUniform {
-            output.append(contentsOf: replacingNewlines(in: new, with: old.dominant.bytes))
-        } else {
-            output.append(contentsOf: mixed(new, old))
+        var body = Array(normalized.utf8)
+        // The common case: nothing to restore, no scan of lines.
+        if original.contains(0x0D) {
+            let scan = EndingScan(original.dropFirst(hasBOM ? bomBytes.count : 0))
+            if scan.isUniform {
+                body = replacingNewlines(in: body, with: scan.dominant.bytes)
+            } else {
+                body = mixed(body, SourceLines(Array(original.dropFirst(hasBOM ? bomBytes.count : 0))))
+            }
         }
+        if omitFinal, !body.isEmpty {
+            // A body from `mixed` already lacks the ending; the others end with one.
+            while let last = body.last, last == 0x0A || last == 0x0D { body.removeLast() }
+        }
+        output.append(contentsOf: body)
         return output
     }
+
+    /// The line ending that most lines of `text` have (`"\r\n"`, `"\n"` or `"\r"`); the one that comes first wins on
+    /// a tie, and `"\n"` is the answer for a text without a line ending. The one rule for new lines in a note.
+    public static func dominantLineEnding(of text: String) -> String {
+        EndingScan(text.utf8).dominant.text
+    }
+
+    /// The text for an editor: line endings `\n` only (`\r\n` and a lone `\r` become `\n`), and no BOM. The final
+    /// newline is left as it is. The editor works with this form; ``stored(_:like:)`` brings the form of the file back.
+    public static func withLineFeeds(_ text: String) -> String {
+        let hasBOM = text.unicodeScalars.first == "\u{FEFF}"
+        if !hasBOM && !text.utf8.contains(0x0D) { return text }
+        var output = String.UnicodeScalarView()
+        var previousWasCR = false
+        for (index, scalar) in text.unicodeScalars.enumerated() {
+            if index == 0 && hasBOM { continue }
+            if scalar == "\r" {
+                output.append("\n")
+                previousWasCR = true
+                continue
+            }
+            if !(previousWasCR && scalar == "\n") { output.append(scalar) }
+            previousWasCR = false
+        }
+        return String(output)
+    }
+
+    /// The most pairs of lines (new times old, in the middle that differs) that are matched by a diff.
+    private static let diffLimit = 4_000_000
 
     private static let bomBytes: [UInt8] = [0xEF, 0xBB, 0xBF]
 
     /// The kind of line ending of a line of a file.
     fileprivate enum Ending: Sendable {
         case lf, crlf, cr
-        var bytes: [UInt8] {
+        var bytes: [UInt8] { Array(text.utf8) }
+        var text: String {
             switch self {
-            case .lf: return [0x0A]
-            case .crlf: return [0x0D, 0x0A]
-            case .cr: return [0x0D]
+            case .lf: return "\n"
+            case .crlf: return "\r\n"
+            case .cr: return "\r"
             }
+        }
+    }
+
+    /// One pass over the bytes of a file: which line endings it has and which one most lines have (the first one that
+    /// reaches the highest count; `\n` without any line ending).
+    fileprivate struct EndingScan {
+        let dominant: Ending
+        /// Whether all lines that have an ending have the same one (so no matching of lines is needed).
+        let isUniform: Bool
+
+        init<Bytes: Sequence>(_ bytes: Bytes) where Bytes.Element == UInt8 {
+            var counts: [Ending: Int] = [:]
+            var order: [Ending] = []
+            var pendingCR = false
+            func count(_ ending: Ending) {
+                if counts[ending] == nil { order.append(ending) }
+                counts[ending, default: 0] += 1
+            }
+            for byte in bytes {
+                if pendingCR {
+                    pendingCR = false
+                    if byte == 0x0A {
+                        count(.crlf)
+                        continue
+                    }
+                    count(.cr)
+                }
+                if byte == 0x0D {
+                    pendingCR = true
+                } else if byte == 0x0A {
+                    count(.lf)
+                }
+            }
+            if pendingCR { count(.cr) }
+            var best = Ending.lf
+            var bestCount = 0
+            for ending in order where counts[ending, default: 0] > bestCount {
+                best = ending
+                bestCount = counts[ending, default: 0]
+            }
+            dominant = best
+            isUniform = order.count <= 1
         }
     }
 
@@ -46,16 +128,11 @@ extension NoteText {
     fileprivate struct SourceLines {
         let contents: [[UInt8]]
         let endings: [Ending?]
-        /// The ending most lines have; the first one that reaches the highest count wins. `\n` without any line end.
         let dominant: Ending
-        /// Whether all terminated lines have the same ending (so no matching of lines is needed).
-        let isUniform: Bool
 
         init(_ bytes: [UInt8]) {
             var contents: [[UInt8]] = []
             var endings: [Ending?] = []
-            var counts: [Ending: Int] = [:]
-            var order: [Ending] = []
             var start = 0
             var index = 0
             while index < bytes.count {
@@ -69,8 +146,6 @@ extension NoteText {
                 }
                 contents.append(Array(bytes[start..<index]))
                 endings.append(ending)
-                if counts[ending] == nil { order.append(ending) }
-                counts[ending, default: 0] += 1
                 index += ending.bytes.count
                 start = index
             }
@@ -78,16 +153,9 @@ extension NoteText {
                 contents.append(Array(bytes[start...]))
                 endings.append(nil)
             }
-            var best = Ending.lf
-            var bestCount = 0
-            for ending in order where counts[ending, default: 0] > bestCount {
-                best = ending
-                bestCount = counts[ending, default: 0]
-            }
             self.contents = contents
             self.endings = endings
-            dominant = best
-            isUniform = order.count <= 1
+            dominant = EndingScan(bytes).dominant
         }
     }
 
@@ -122,40 +190,9 @@ extension NoteText {
         for offset in 0..<tail { source[newLines.count - 1 - offset] = old.contents.count - 1 - offset }
         let newMiddle = Array(newLines[head..<(newLines.count - tail)])
         let oldMiddle = Array(old.contents[head..<(old.contents.count - tail)])
-        let difference = newMiddle.difference(from: oldMiddle)
-        var removed = Set<Int>()
-        var inserted = Set<Int>()
-        for change in difference {
-            switch change {
-            case .remove(let offset, _, _): removed.insert(offset)
-            case .insert(let offset, _, _): inserted.insert(offset)
-            }
-        }
-        var oldOffset = 0
-        var newOffset = 0
-        while oldOffset < oldMiddle.count || newOffset < newMiddle.count {
-            let bothLeft = oldOffset < oldMiddle.count && newOffset < newMiddle.count
-            if bothLeft && !removed.contains(oldOffset) && !inserted.contains(newOffset) {
-                source[head + newOffset] = head + oldOffset
-                oldOffset += 1
-                newOffset += 1
-                continue
-            }
-            // Lines that were replaced (a run of removed and a run of added lines between two equal lines): the
-            // n-th new line takes the ending of the n-th old one, so an edited line keeps its ending. Lines beyond
-            // that are new.
-            var oldRun: [Int] = []
-            var newRun: [Int] = []
-            while oldOffset < oldMiddle.count, removed.contains(oldOffset) {
-                oldRun.append(oldOffset)
-                oldOffset += 1
-            }
-            while newOffset < newMiddle.count, inserted.contains(newOffset) {
-                newRun.append(newOffset)
-                newOffset += 1
-            }
-            if oldRun.isEmpty && newRun.isEmpty { break }
-            for (removedLine, addedLine) in zip(oldRun, newRun) { source[head + addedLine] = head + removedLine }
+        if newMiddle.count * oldMiddle.count <= diffLimit {
+            let matched = matchedLines(newMiddle, oldMiddle)
+            for (newOffset, oldOffset) in matched { source[head + newOffset] = head + oldOffset }
         }
 
         var result: [UInt8] = []
@@ -166,5 +203,45 @@ extension NoteText {
             result.append(contentsOf: ending.bytes)
         }
         return result
+    }
+
+    /// The lines of `new` that have a counterpart in `old` (new offset to old offset): the equal lines, and the lines
+    /// that were replaced (a run of removed and a run of added lines between two equal lines): the n-th new line of
+    /// the run takes the ending of the n-th old one, so an edited line keeps its ending. Lines beyond that are new.
+    private static func matchedLines(_ new: [[UInt8]], _ old: [[UInt8]]) -> [Int: Int] {
+        let difference = new.difference(from: old)
+        var removed = Set<Int>()
+        var inserted = Set<Int>()
+        for change in difference {
+            switch change {
+            case .remove(let offset, _, _): removed.insert(offset)
+            case .insert(let offset, _, _): inserted.insert(offset)
+            }
+        }
+        var matched: [Int: Int] = [:]
+        var oldOffset = 0
+        var newOffset = 0
+        while oldOffset < old.count || newOffset < new.count {
+            let bothLeft = oldOffset < old.count && newOffset < new.count
+            if bothLeft && !removed.contains(oldOffset) && !inserted.contains(newOffset) {
+                matched[newOffset] = oldOffset
+                oldOffset += 1
+                newOffset += 1
+                continue
+            }
+            var oldRun: [Int] = []
+            var newRun: [Int] = []
+            while oldOffset < old.count, removed.contains(oldOffset) {
+                oldRun.append(oldOffset)
+                oldOffset += 1
+            }
+            while newOffset < new.count, inserted.contains(newOffset) {
+                newRun.append(newOffset)
+                newOffset += 1
+            }
+            if oldRun.isEmpty && newRun.isEmpty { break }
+            for (removedLine, addedLine) in zip(oldRun, newRun) { matched[addedLine] = removedLine }
+        }
+        return matched
     }
 }

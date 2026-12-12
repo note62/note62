@@ -60,13 +60,27 @@ import Testing
         #expect(stored("a\nc", like: "a\r\nb\nc\r\n") == "a\r\nc\r\n")
     }
 
-    @Test func theLastLineWithoutAnEndingGetsTheDominantOne() {
-        #expect(stored("a\nb\nc", like: "a\r\nb\r\nc") == "a\r\nb\r\nc\r\n")
-        #expect(stored("a\nb\nc", like: "\u{FEFF}a\r\nb\nc") == "\u{FEFF}a\r\nb\nc\r\n")
+    @Test func aMissingFinalEndingStaysMissing() {
+        // The text does not end with a newline either: nothing is added (no "No newline at end of file" diff).
+        #expect(stored("a\nb\nc", like: "a\r\nb\r\nc") == "a\r\nb\r\nc")
+        #expect(stored("a\nb\nc", like: "\u{FEFF}a\r\nb\nc") == "\u{FEFF}a\r\nb\nc")
+        #expect(stored("a\nb\nc", like: "a\nb") == "a\nb\nc")
+        #expect(stored("a\nb", like: "a\nb") == "a\nb")
     }
 
-    @Test func theFinalNewlineIsNormalized() {
-        #expect(stored("a\n\n\n", like: "a\r\n\r\n\r\n") == "a\r\n")
+    @Test func aTypedNewlineAfterAMissingFinalEndingIsKept() {
+        #expect(stored("a\nb\n", like: "a\r\nb") == "a\r\nb\r\n")
+        #expect(stored("a\nb\n", like: "a\nb") == "a\nb\n")
+    }
+
+    @Test func aFinalEndingThatWasThereIsAddedBackAndOnlyOneStays() {
+        #expect(stored("a\nb", like: "a\r\nb\r\n") == "a\r\nb\r\n")
+        #expect(stored("a\nb", like: "a\nb\n") == "a\nb\n")
+        #expect(stored("a\nb\n\n\n", like: "a\r\nb") == "a\r\nb\r\n")
+    }
+
+    @Test func theFinalNewlineOfANewNoteIsOne() {
+        #expect(stored("a\nb", like: nil) == "a\nb\n")
     }
 
     @Test func anEmptyTextKeepsTheBOM() {
@@ -79,6 +93,34 @@ import Testing
         #expect(NoteText.stored("a\n", like: original) == Data([0xEF, 0xBB, 0xBF, 0x61, 0x0D, 0x0A]))
     }
 
+    @Test func aBigRewriteOfAMixedNoteGetsTheDominantEnding() {
+        // 20 000 lines, a third of them LF and the rest CRLF, all rewritten: the diff is skipped, the result
+        // has the dominant ending on every line that is not at an end of the file.
+        let count = 20_000
+        let old = (0..<count).map { "old \($0)" + ($0 % 3 == 0 ? "\n" : "\r\n") }.joined()
+        let new = (0..<count).map { "new \($0)\n" }.joined()
+        let result = stored(new, like: old)
+        #expect(result == (0..<count).map { "new \($0)\r\n" }.joined())
+    }
+
+    // MARK: - Line endings helpers
+
+    @Test func theDominantEndingOfATextFollowsTheSameRuleEverywhere() {
+        #expect(NoteText.dominantLineEnding(of: "a\r\nb\r\nc\n") == "\r\n")
+        #expect(NoteText.dominantLineEnding(of: "a\nb\nc\r\n") == "\n")
+        #expect(NoteText.dominantLineEnding(of: "a\r\nb\nc") == "\r\n")  // a tie: the first one
+        #expect(NoteText.dominantLineEnding(of: "a\nb\r\nc") == "\n")
+        #expect(NoteText.dominantLineEnding(of: "a\rb\rc\n") == "\r")
+        #expect(NoteText.dominantLineEnding(of: "no ending") == "\n")
+    }
+
+    @Test func textForAnEditorHasLineFeedsOnly() {
+        #expect(NoteText.withLineFeeds("a\r\nb\rc\nd") == "a\nb\nc\nd")
+        #expect(NoteText.withLineFeeds("\u{FEFF}a\r\n") == "a\n")
+        #expect(NoteText.withLineFeeds("a\n\n") == "a\n\n")
+        #expect(NoteText.withLineFeeds("") == "")
+    }
+
     // MARK: - The writes of the vault
 
     @Test func writeNoteKeepsTheFormOfAnExistingNote() throws {
@@ -86,21 +128,24 @@ import Testing
             try folder.writeData("a.md", Data("\u{FEFF}one\r\ntwo\r\n".utf8))
             let written = try vault.writeNote("one\ntwo\nthree\n", to: "a.md")
             #expect(written == "one\ntwo\nthree\n")
-            #expect(try folder.read("a.md") == Data("\u{FEFF}one\r\ntwo\r\nthree\r\n".utf8))
+            let after = try folder.read("a.md")
+            #expect(after == Data("\u{FEFF}one\r\ntwo\r\nthree\r\n".utf8))
         }
     }
 
     @Test func writeNoteCreatesANewNotePlain() throws {
         try withVault { vault, folder in
             try vault.writeNote("\u{FEFF}one\r\ntwo", to: "new.md")
-            #expect(try folder.read("new.md") == Data("one\ntwo\n".utf8))
+            let value1 = try folder.read("new.md")
+            #expect(value1 == Data("one\ntwo\n".utf8))
         }
     }
 
     @Test func aNoteRecreatedAfterItWasRemovedIsPlain() throws {
         try withVault { vault, folder in
             try vault.writeNote("one\r\n", to: "gone.md", ifUnchangedFrom: "one\r\n")
-            #expect(try folder.read("gone.md") == Data("one\n".utf8))
+            let value2 = try folder.read("gone.md")
+            #expect(value2 == Data("one\n".utf8))
         }
     }
 
@@ -108,11 +153,13 @@ import Testing
         try withVault { vault, folder in
             try folder.writeData("a.md", Data("\u{FEFF}one\r\ntwo\r\n".utf8))
             try vault.replaceNoteKeepingForm("one\nTWO\n", at: "a.md", ifUnchangedFrom: "one\r\ntwo\r\n")
-            #expect(try folder.read("a.md") == Data("\u{FEFF}one\r\nTWO\r\n".utf8))
+            let value3 = try folder.read("a.md")
+            #expect(value3 == Data("\u{FEFF}one\r\nTWO\r\n".utf8))
             #expect(throws: VaultError.conflict("a.md")) {
                 try vault.replaceNoteKeepingForm("x\n", at: "a.md", ifUnchangedFrom: "something else\n")
             }
-            #expect(try folder.read("a.md") == Data("\u{FEFF}one\r\nTWO\r\n".utf8))
+            let value4 = try folder.read("a.md")
+            #expect(value4 == Data("\u{FEFF}one\r\nTWO\r\n".utf8))
         }
     }
 
@@ -122,7 +169,8 @@ import Testing
         try withVault { vault, folder in
             try folder.writeData("a.md", Data("one\r\ntwo\r\n".utf8))
             try vault.replaceNoteKeepingForm("one\ntwo\nthree\n", at: "a.md", ifUnchangedFrom: "one\ntwo\n")
-            #expect(try folder.read("a.md") == Data("one\r\ntwo\r\nthree\r\n".utf8))
+            let value5 = try folder.read("a.md")
+            #expect(value5 == Data("one\r\ntwo\r\nthree\r\n".utf8))
         }
     }
 

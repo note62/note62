@@ -20,7 +20,8 @@ struct ProposalFormTests {
             )
             .proposal)
         try await env.proposals.approve(id: proposal.id)
-        #expect(try bytes(env, "Plan.md") == Data("\u{FEFF}# Plan\r\none\r\n2\r\nthree\r\n".utf8))
+        let value1 = try bytes(env, "Plan.md")
+        #expect(value1 == Data("\u{FEFF}# Plan\r\none\r\n2\r\nthree\r\n".utf8))
     }
 
     @Test func approvingAHandEditedTextKeepsTheForm() async throws {
@@ -29,7 +30,8 @@ struct ProposalFormTests {
             await env.call("propose_edit", ["path": "Plan.md", "old_text": "one", "new_text": "1", "summary": "s"])
                 .proposal)
         try await env.proposals.approve(id: proposal.id, editedText: "uno\ntwo\n")
-        #expect(try bytes(env, "Plan.md") == Data("uno\r\ntwo\r\n".utf8))
+        let value2 = try bytes(env, "Plan.md")
+        #expect(value2 == Data("uno\r\ntwo\r\n".utf8))
     }
 
     @Test func aNewNoteIsPlain() async throws {
@@ -37,7 +39,8 @@ struct ProposalFormTests {
         let proposal = try #require(
             await env.call("create_note", ["path": "New.md", "content": "\u{FEFF}a\r\nb", "summary": "s"]).proposal)
         try await env.proposals.approve(id: proposal.id)
-        #expect(try bytes(env, "New.md") == Data("a\nb\n".utf8))
+        let value3 = try bytes(env, "New.md")
+        #expect(value3 == Data("a\nb\n".utf8))
     }
 
     @Test func aNoteWithMixedEndingsKeepsThemLineByLine() async throws {
@@ -46,6 +49,7 @@ struct ProposalFormTests {
             await env.call("propose_edit", ["path": "Plan.md", "old_text": "two", "new_text": "2", "summary": "s"])
                 .proposal)
         try await env.proposals.approve(id: proposal.id)
-        #expect(try bytes(env, "Plan.md") == Data("one\r\n2\nthree\r\n".utf8))
+        let value4 = try bytes(env, "Plan.md")
+        #expect(value4 == Data("one\r\n2\nthree\r\n".utf8))
     }
 }

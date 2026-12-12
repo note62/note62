@@ -163,18 +163,6 @@ private func linesWithEndings(_ text: String) -> [(text: Substring, ending: Subs
     return result
 }
 
-/// The line ending the note mostly uses (`\r\n` when it has more of them than bare `\n`).
-func dominantLineEnding(of text: String) -> String {
-    var crlf = 0
-    var lf = 0
-    var previous: UInt8 = 0
-    for byte in text.utf8 {
-        if byte == 10 { if previous == 13 { crlf += 1 } else { lf += 1 } }
-        previous = byte
-    }
-    return crlf > lf ? "\r\n" : "\n"
-}
-
 private func withEnding(_ text: String, _ ending: String) -> String {
     let flat = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
     return ending == "\n" ? flat : flat.replacingOccurrences(of: "\n", with: ending)
@@ -183,7 +171,7 @@ private func withEnding(_ text: String, _ ending: String) -> String {
 /// `text` added to `current`, at the end or in the section of `heading`. The note keeps its own line endings
 /// (a mixed note stays mixed); the new lines use the one it mostly has.
 func appended(_ text: String, to current: String, heading: String?) throws -> NoteChange {
-    let ending = dominantLineEnding(of: current)
+    let ending = NoteText.dominantLineEnding(of: current)
     var addition = withEnding(text, ending)
     if !addition.hasSuffix(ending) { addition += ending }
     var summary = "appended \(addition.utf8.count) bytes"
@@ -275,7 +263,7 @@ struct EditLimits {
 /// is known, and checked, before it is built.
 func edited(_ current: String, replacing old: String, with new: String, _ limits: EditLimits) throws -> NoteChange {
     let all = limits.all
-    let ending = dominantLineEnding(of: current)
+    let ending = NoteText.dominantLineEnding(of: current)
     var candidates = [(withEnding(old, ending), withEnding(new, ending))]
     if candidates[0].0 != old || candidates[0].1 != new { candidates.append((old, new)) }
     let text = Array(current.utf8)

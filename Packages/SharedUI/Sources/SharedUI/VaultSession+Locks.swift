@@ -74,7 +74,8 @@ extension VaultSession {
                     let plain = try unlocked.decrypt(data)
                     guard let text = NoteText.decode(plain) else { return .failure(.notUTF8) }
                     let access = Self.lockedAccess(
-                        vault: vault, path: path, key: key, sessions: sessions, seen: data, seenPlain: plain)
+                        vault: vault, path: path, key: key, sessions: sessions,
+                        state: LockedFileState(data, plain: plain))
                     return .success((text, access))
                 } catch let error as LockError {
                     return .failure(.other(String(describing: error)))
@@ -100,10 +101,8 @@ extension VaultSession {
     /// before the atomic replacement; unlike a plain note there is no exchange, so the window between the two is the
     /// time of one write (docs/16).
     nonisolated static func lockedAccess(
-        vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, seen: Data,
-        seenPlain: Data? = nil
+        vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, state: LockedFileState
     ) -> OpenNote.Access {
-        let state = LockedFileState(seen, plain: seenPlain)
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
             switch Self.kind(of: url) {
@@ -122,7 +121,7 @@ extension VaultSession {
             }
             let normalized = NoteText.normalized(text)
             // The note keeps the BOM and line endings of the plain text that was read or written last (issue 252).
-            let plain = NoteText.stored(normalized, like: state.plain)
+            let plain = NoteText.stored(text, like: state.plain)
             let encrypted = try LockedFile.encrypt(plain, to: key)
             try encrypted.write(to: url, options: .atomic)
             state.set(encrypted, plain: plain)
@@ -523,9 +522,16 @@ final class LockedFileState: @unchecked Sendable {
     private var hash: SHA256.Digest
     private var storedPlain: Data?
 
-    init(_ data: Data, plain: Data? = nil) {
+    init(_ data: Data, plain: Data?) {
         hash = SHA256.hash(data: data)
-        storedPlain = plain
+        storedPlain = Self.worthKeeping(plain)
+    }
+
+    /// Only a note that has something to keep (a BOM, a CR, no final line ending) needs its bytes remembered.
+    private static func worthKeeping(_ plain: Data?) -> Data? {
+        guard let plain, plain.starts(with: [0xEF, 0xBB, 0xBF]) || plain.contains(0x0D) || plain.last != 0x0A
+        else { return nil }
+        return plain
     }
 
     /// The decrypted bytes of the version that was read or written last: what a save takes the BOM and line endings
@@ -536,11 +542,12 @@ final class LockedFileState: @unchecked Sendable {
         return storedPlain
     }
 
-    func set(_ data: Data, plain: Data? = nil) {
+    func set(_ data: Data, plain: Data?) {
         let value = SHA256.hash(data: data)
+        let kept = Self.worthKeeping(plain)
         lock.lock()
         hash = value
-        if let plain { storedPlain = plain }
+        storedPlain = kept
         lock.unlock()
     }
 

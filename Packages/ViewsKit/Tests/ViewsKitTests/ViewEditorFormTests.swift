@@ -39,7 +39,8 @@ import VaultKit
             let original = note(bom: variant.bom, eol: variant.eol)
             try env.write("a.md", original)
             let edit = ViewEdit.setProperty(notePath: "a.md", key: "zeta", value: .number(2), expected: .any)
-            #expect(try ViewEditor(vault: env.vault).apply(edit))
+            let value1 = try ViewEditor(vault: env.vault).apply(edit)
+            #expect(value1)
             #expect(
                 try env.readData("a.md") == Data(replacing(original, "zeta: 1", "zeta: 2").utf8), "\(variant.name)")
         }
@@ -51,7 +52,8 @@ import VaultKit
             let original = note(bom: variant.bom, eol: variant.eol)
             try env.write("a.md", original)
             let edit = ViewEdit.setProperty(notePath: "a.md", key: "status", value: .text("done"), expected: .any)
-            #expect(try ViewEditor(vault: env.vault).apply(edit))
+            let value2 = try ViewEditor(vault: env.vault).apply(edit)
+            #expect(value2)
             let data = try env.readData("a.md")
             #expect(data.starts(with: Array(bom.utf8)) == variant.bom, "\(variant.name)")
             // The new line is where the editor of frontmatter puts it; whatever the place, it ends like the others.
@@ -76,9 +78,11 @@ import VaultKit
             let edit = ViewEdit.updateTask(
                 notePath: "a.md", line: 6, expectedSource: "- [ ] Call @2026-12-24",
                 change: .setState(.done, today: referenceToday))
-            #expect(try ViewEditor(vault: env.vault).apply(edit))
+            let value3 = try ViewEditor(vault: env.vault).apply(edit)
+            #expect(value3)
             let expected = replacing(original, "- [ ] Call @2026-12-24", "- [x] Call @2026-12-24 done:2026-12-10")
-            #expect(try env.readData("a.md") == Data(expected.utf8), "\(variant.name)")
+            let value4 = try env.readData("a.md")
+            #expect(value4 == Data(expected.utf8), "\(variant.name)")
         }
     }
 
@@ -95,7 +99,8 @@ import VaultKit
         #expect(outcomes.allSatisfy { (try? $0.result.get()) == true })
         var expected = replacing(original, "zeta: 1", "zeta: 2")
         expected = replacing(expected, "- [ ] Second", "- [x] Second done:2026-12-10")
-        #expect(try env.readData("a.md") == Data(expected.utf8))
+        let value5 = try env.readData("a.md")
+        #expect(value5 == Data(expected.utf8))
     }
 
     @Test func aNoteWithMixedEndingsKeepsThemLineByLine() throws {
@@ -103,7 +108,9 @@ import VaultKit
         let original = "---\r\ntitle: Plan\nzeta: 1\r\n---\n# Heading\r\nBody\n"
         try env.write("a.md", original)
         let edit = ViewEdit.setProperty(notePath: "a.md", key: "zeta", value: .number(2), expected: .any)
-        #expect(try ViewEditor(vault: env.vault).apply(edit))
-        #expect(try env.readData("a.md") == Data(replacing(original, "zeta: 1", "zeta: 2").utf8))
+        let value6 = try ViewEditor(vault: env.vault).apply(edit)
+        #expect(value6)
+        let value7 = try env.readData("a.md")
+        #expect(value7 == Data(replacing(original, "zeta: 1", "zeta: 2").utf8))
     }
 }

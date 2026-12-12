@@ -2,11 +2,12 @@ import Foundation
 import VaultKit
 
 /// Writes the edits of a view into the notes of a vault (docs/18). Every note is read, changed as text and written
-/// back atomically with ``Vault/replaceNoteKeepingForm(_:at:ifUnchangedFrom:)``, which writes only while the note is still the
-/// text that was read (otherwise ``VaultError/conflict(_:)``); a note that does not change is not written.
+/// back atomically with ``Vault/replaceNoteKeepingForm(_:at:ifUnchangedFrom:)``, which writes only while the note is
+/// still the text that was read (otherwise ``VaultError/conflict(_:)``); a note that does not change is not written.
 ///
 /// A note keeps the form it has (docs/01): a BOM and CRLF line endings stay, a line that an edit adds gets the
-/// ending that most lines of the note have. The note ends with one final newline; everything else in it stays as it was.
+/// ending that most lines of the note have. The note ends with one final newline (unless it had none and the text
+/// has none); everything else in it stays as it was.
 public struct ViewEditor: Sendable {
     public let vault: Vault
 

@@ -459,14 +459,15 @@ extension Vault {
         // An existing note keeps its BOM and line endings (``NoteText/stored(_:like:)``).
         let existing = kind == .file ? try? readFileData(components: parts, path: path) : nil
         try AtomicFile.write(
-            NoteText.stored(normalized, like: existing), inDirectory: directory, name: parts[parts.count - 1],
+            NoteText.stored(text, like: existing), inDirectory: directory, name: parts[parts.count - 1],
             path: url.path)
         ownWrites.record(normalized, at: path)
         return normalized
     }
 
-    /// Writes a note like ``writeNote(_:to:)`` (normalized text in the form of the file, atomically), but only while the file is still what
-    /// the caller last saw: `expected` is compared with the file after ``NoteText/normalized(_:)`` on both sides, as
+    /// Writes a note like ``writeNote(_:to:)`` (normalized text in the form of the file, atomically), but only while
+    /// the file is still what the caller last saw: `expected` is compared with the file after
+    /// ``NoteText/normalized(_:)`` on both sides, as
     /// in ``replaceNote(_:at:ifUnchangedFrom:)``, which does the check at the moment of the replacement. This is the
     /// save of an editor: a change made by another program that nobody has reported yet is not overwritten.
     ///
@@ -484,7 +485,7 @@ extension Vault {
             switch FileKind.of(path: url.path) {
             case .file:
                 do {
-                    try replaceNoteKeepingForm(normalized, at: path, ifUnchangedFrom: expected)
+                    try replaceNoteKeepingForm(text, at: path, ifUnchangedFrom: expected)
                     return normalized
                 } catch VaultError.notFound {
                     continue
