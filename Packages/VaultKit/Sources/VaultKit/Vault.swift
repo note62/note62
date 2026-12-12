@@ -263,14 +263,33 @@ public struct Vault: Sendable {
         return result
     }
 
-    /// Relative path of a file URL inside the vault, or `nil` when it lies outside.
+    /// Relative path of a file URL inside the vault, or `nil` when it lies outside. A path that reaches the vault
+    /// through a symbolic link (`/tmp` for `/private/tmp`, a linked parent folder) is resolved before it is
+    /// compared, so it gives the same answer as the real path.
     public func relativePath(of url: URL) -> String? {
-        let rootParts = VaultPath.components(rootURL.path)
-        let urlParts = VaultPath.components(url.standardizedFileURL.path)
+        relativePath(root: rootURL.path, path: url.standardizedFileURL.path)
+            ?? relativePath(root: Self.resolvingSymlinks(rootURL.path), path: Self.resolvingSymlinks(url.path))
+    }
+
+    private func relativePath(root: String, path: String) -> String? {
+        let rootParts = VaultPath.components(root)
+        let urlParts = VaultPath.components(path)
         guard VaultPath.isDescendant(urlParts.joined(separator: "/"), of: rootParts.joined(separator: "/")),
             urlParts.count >= rootParts.count
         else { return nil }
         return urlParts.dropFirst(rootParts.count).joined(separator: "/")
+    }
+
+    /// `path` with the symbolic links of its existing part resolved (the name of the last item is kept as it is:
+    /// a link there is the item itself, not where it points).
+    private static func resolvingSymlinks(_ path: String) -> String {
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        let name = url.lastPathComponent
+        let parent = url.deletingLastPathComponent().path
+        guard let resolved = realpath(parent, nil) else { return url.path }
+        defer { free(resolved) }
+        let base = String(cString: resolved)
+        return base == "/" ? "/" + name : base + "/" + name
     }
 }
 

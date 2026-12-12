@@ -240,6 +240,53 @@ struct LockCommandTests {
         #expect((stats["stats"] as? [String: Any])?["notes"] as? Int == notes - 1)  // the locked file is no note
     }
 
+    @Test func lockThroughASymbolicLinkToTheVaultStillCleansTheIndex() async throws {
+        let index = workspace.indexArguments
+        _ = await n62(["index", workspace.vaultPath, "--json"] + index)
+        let found = await n62(["search", workspace.vaultPath, "tajneheslo123", "--no-sync"] + index)
+        #expect(found.out.contains("Tajne/Hesla.md"))
+
+        let linkFolder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: linkFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: linkFolder) }
+        let link = linkFolder.appendingPathComponent("v")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: workspace.vaultPath))
+
+        let lock = await n62(["lock", link.path + "/Tajne/Hesla.md"] + index, variables: password)
+        #expect(lock.code == 0, "\(lock.err)")
+        let after = await n62(["search", workspace.vaultPath, "tajneheslo123", "--no-sync"] + index)
+        #expect(after.code == 0 && after.out.isEmpty)
+    }
+
+    @Test func lockThroughALinkedParentFolderStillCleansTheIndex() async throws {
+        let index = workspace.indexArguments
+        _ = await n62(["index", workspace.vaultPath, "--json"] + index)
+        let linkFolder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: linkFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: linkFolder) }
+        let parent = linkFolder.appendingPathComponent("p")
+        try FileManager.default.createSymbolicLink(
+            at: parent, withDestinationURL: URL(fileURLWithPath: workspace.vaultPath).deletingLastPathComponent())
+        let vaultName = URL(fileURLWithPath: workspace.vaultPath).lastPathComponent
+
+        let lock = await n62(["lock", parent.path + "/\(vaultName)/Tajne/Hesla.md"] + index, variables: password)
+        #expect(lock.code == 0, "\(lock.err)")
+        let after = await n62(["search", workspace.vaultPath, "tajneheslo123", "--no-sync"] + index)
+        #expect(after.code == 0 && after.out.isEmpty)
+    }
+
+    @Test func lockFailsLoudlyWhenTheIndexCannotBeCleaned() async throws {
+        let index = workspace.indexArguments
+        _ = await n62(["index", workspace.vaultPath, "--json"] + index)
+        // The note lies outside the vault that holds the keys.
+        let outside = try Workspace()
+        try outside.write("X.md", "tajneheslo123\n")
+        let lock = await n62(
+            ["lock", outside.path("X.md"), "--vault", workspace.vaultPath] + index, variables: password)
+        #expect(lock.code != 0)
+        #expect(lock.err.contains("index"))
+    }
+
     @Test func lockWithoutAnIndexDoesNotCreateOne() async throws {
         let lock = await n62(
             ["lock", workspace.path("Tajne/Hesla.md")] + workspace.indexArguments, variables: password)

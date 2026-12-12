@@ -192,9 +192,12 @@ struct LockCommand: ParsableCommand, CLIExecutable {
             let directory =
                 try indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
                 ?? VaultIndex.defaultDirectory(for: vault.id)
-            guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("index.sqlite").path),
-                let relative = vault.relativePath(of: source)
+            guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("index.sqlite").path)
             else { return }
+            // Never skipped silently: the text would stay searchable.
+            guard let relative = vault.relativePath(of: source) else {
+                throw CLIError.failure("\(source.path) is not inside the vault \(vault.rootURL.path)")
+            }
             let index = try VaultIndex.open(vault: vault, directory: directory)
             let indexer = VaultIndexer(vault: vault, index: index)
             _ = try await indexer.apply([.changed(relative), .changed(relative + ".\(LockedFile.pathExtension)")])
