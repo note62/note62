@@ -310,7 +310,10 @@ struct LineScanner {
             return
         }
         // A link reference definition starts a block (it cannot interrupt a paragraph, a footnote can).
-        if task == nil, items.lists <= 1, let kind = definition(at: first.index, paragraphOpen: state.paragraph, startsItem: items.lists == 1) {
+        let kind =
+            task == nil && items.lists <= 1
+            ? definition(at: first.index, paragraphOpen: state.paragraph, startsItem: items.lists == 1) : nil
+        if let kind {
             state.table = false
             out.kind = .definition
             if kind == .footnote { state.paragraph = true }

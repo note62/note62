@@ -43,7 +43,7 @@ extension EditorCommands {
         let protected = MarkdownTokenizer(line).tokens.filter {
             switch $0.kind {
             case .inlineCode, .link, .image, .wikilink, .embed, .url, .comment, .math, .linkReference, .imageReference,
-                .footnoteReference:
+                .footnoteReference, .mathBlock, .linkDefinition, .linkTarget:
                 true
             default: false
             }

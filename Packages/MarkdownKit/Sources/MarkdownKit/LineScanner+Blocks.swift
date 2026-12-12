@@ -65,11 +65,8 @@ extension LineScanner {
             return .footnote
         }
         // A `%%` in the line may open a comment: leave such a line to the text scanner.
-        guard !paragraphOpen, let link = LinkReferences.definition(s, from: i), !isNote62Syntax(link, startsItem: startsItem),
-            commentMarkers(s, CodeSpans(s)).isEmpty
-        else {
-            return nil
-        }
+        guard !paragraphOpen, let link = LinkReferences.definition(s, from: i) else { return nil }
+        guard !isNote62Syntax(link, startsItem: startsItem), commentMarkers(s, CodeSpans(s)).isEmpty else { return nil }
         out.defined = [link.key]
         out.tokens.append(RawToken(kind: .linkDefinition, lo: i, hi: link.label.upperBound + 2))
         if !link.destination.isEmpty {

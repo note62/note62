@@ -73,6 +73,21 @@ private func edgeSplit(_ marked: String) -> (NSString, Int) {
         #expect(TokenCompletion.context(in: tagPlain, caret: tagPlainCaret) != nil)
     }
 
+    @Test func referencesFormulasAndDefinitionsAreLiteralToo() {
+        for marked in [
+            "- [ ] [a][b] @zí‸", "- [ ] [^note] @zí‸", "$$ x @zí‸ $$", "[lab@zí‸el]: /url", "[a]: /url/@zí‸",
+        ] {
+            let (text, caret) = edgeSplit(marked)
+            let isLiteral = DatePicking.isLiteral(in: text, at: caret - 1)
+            // The first two have a space before the `@` after the reference: only the last three are inside.
+            #expect(isLiteral == !marked.hasPrefix("- ["), "\(marked)")
+        }
+        let (formula, formulaCaret) = edgeSplit("- [ ] $$ a @zí‸ $$")
+        #expect(DatePicking.typingContext(in: formula, caret: formulaCaret) == nil)
+        // `done:` in a definition or a formula is text of it (only a closed formula or definition has tokens).
+        #expect(EditorCommands.doneToken(in: "$$ a done:2026-12-11 $$") == nil)
+    }
+
     @Test func tagIndexIsReusableAndOrderedByCount() {
         let index = TagIndex([
             EditorTag(name: "a/b", count: 1), EditorTag(name: "ab", count: 5), EditorTag(name: "x/ab", count: 2),
