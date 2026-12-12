@@ -42,7 +42,9 @@ struct RibbonView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // The line under the top bar runs on to the edge of the window, as the status bar does at the bottom.
             WindowDragArea().frame(height: WindowChrome.barHeight)
+                .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
             VStack(spacing: 2) {
                 sectionButton(.files, help: "Files")
                 RibbonButton(symbol: "magnifyingglass", label: "Search", help: "Search in Vault… (⌘K)") {
