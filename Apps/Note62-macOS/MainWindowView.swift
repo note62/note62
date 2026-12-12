@@ -130,6 +130,9 @@ struct MainWindowView: View {
             RefactorSheet(session: session, model: item) { refactor = nil }
         }
         .lockLifecycle(session: session)
+        // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
+        // are outside the first one and would fall back to the light colors (docs/09).
+        .environment(\.chrome, chrome)
         #if DEBUG
         .task { await debugLock() }
         .task { await debugRefactor() }
