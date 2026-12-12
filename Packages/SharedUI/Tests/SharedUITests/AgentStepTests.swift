@@ -537,4 +537,13 @@ extension AgentStepTests {
         #expect(step.action != .readNote)
         #expect(!step.showsInput && !step.showsOutput)
     }
+
+    @Test func aCommandArrayThatCannotBeKeptWholeIsNotSafe() {
+        func words(_ count: Int) -> JSONValue {
+            .object(["command": .array(Array(repeating: JSONValue.string("a"), count: count))])
+        }
+        let visibility = Self.visibility()
+        #expect(AgentStepDescriber.isSafeInput(words(AgentStepDescriber.keptItems), visibility: visibility))
+        #expect(!AgentStepDescriber.isSafeInput(words(AgentStepDescriber.keptItems + 1), visibility: visibility))
+    }
 }

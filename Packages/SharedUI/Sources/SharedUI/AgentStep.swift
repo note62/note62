@@ -281,7 +281,10 @@ enum AgentStepDescriber {
                 }
                 if text.count > 400 { return true }
                 return isSafeText(text, visibility: visibility)
-            case .array(let items): return items.allSatisfy { safe($0, key: key, depth: depth + 1) }
+            case .array(let items):
+                // An array the step could not keep whole is not classified from a part of it.
+                if items.count > keptItems { return false }
+                return items.allSatisfy { safe($0, key: key, depth: depth + 1) }
             case .object(let nested): return nested.allSatisfy { safe($0.value, key: $0.key, depth: depth + 1) }
             default: return true
             }
@@ -293,6 +296,8 @@ enum AgentStepDescriber {
     /// is not kept.
     /// The longest string of the arguments that is kept; a longer one is dropped, never cut.
     static let keptLimit = 2000
+    /// The most items of an array of the arguments that are kept; a longer array is not classified (never cut).
+    static let keptItems = 40
 
     static func trimmed(_ input: JSONValue?) -> JSONValue? {
         let keys: Set<String> = [
@@ -302,7 +307,7 @@ enum AgentStepDescriber {
         func cut(_ value: JSONValue) -> JSONValue? {
             switch value {
             case .string(let text): text.count > keptLimit ? nil : .string(text)
-            case .array(let items): .array(items.prefix(40).compactMap(cut))
+            case .array(let items): .array(items.prefix(keptItems).compactMap(cut))
             default: nil
             }
         }
