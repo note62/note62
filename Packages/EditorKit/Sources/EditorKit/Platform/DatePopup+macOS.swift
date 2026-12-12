@@ -459,8 +459,11 @@ final class DatePopupView: NSView {
         scroll.frame = bounds
         scroll.autoresizingMask = [.width, .height]
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
+        scroll.hasVerticalScroller = false
         scroll.autohidesScrollers = true
+        scroll.verticalScrollElasticity = .none
+        scroll.horizontalScrollElasticity = .none
+        scroll.hasHorizontalScroller = false
         scroll.scrollerStyle = .overlay
         let document = TopLeftView(frame: host.frame)
         document.addSubview(host)
@@ -484,6 +487,7 @@ final class DatePopupView: NSView {
         setFrameSize(NSSize(width: frame.width, height: height))
         scroll.contentView.scroll(to: .zero)
         scroll.reflectScrolledClipView(scroll.contentView)
+        scroll.hasVerticalScroller = contentHeight > height
     }
 }
 #endif
