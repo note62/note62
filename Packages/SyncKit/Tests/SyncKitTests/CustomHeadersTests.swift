@@ -13,17 +13,23 @@ import Testing
             "Authorization", "authorization", "Host", "Content-Length", "Content-Type", "If-Match", "Depth",
             "Destination", "Transfer-Encoding", "Upgrade", "Sec-WebSocket-Key", "Proxy-Authorization", "Origin",
         ] {
-            #expect(throws: CustomHeaders.Problem.forbiddenName(name), "\(name)") { try CustomHeaders.validate(name: name) }
+            #expect(throws: CustomHeaders.Problem.forbiddenName(name), "\(name)") {
+                try CustomHeaders.validate(name: name)
+            }
         }
         #expect(throws: CustomHeaders.Problem.emptyName) { try CustomHeaders.validate(name: "") }
         #expect(throws: CustomHeaders.Problem.invalidName("Bad Name")) { try CustomHeaders.validate(name: "Bad Name") }
         #expect(throws: CustomHeaders.Problem.invalidName("Name:")) { try CustomHeaders.validate(name: "Name:") }
         #expect(throws: CustomHeaders.Problem.invalidName("Název")) { try CustomHeaders.validate(name: "Název") }
-        #expect(throws: CustomHeaders.Problem.invalidValue("X-A")) { try CustomHeaders.validate(name: "X-A", value: "") }
+        #expect(throws: CustomHeaders.Problem.invalidValue("X-A")) {
+            try CustomHeaders.validate(name: "X-A", value: "")
+        }
         #expect(throws: CustomHeaders.Problem.invalidValue("X-A")) {
             try CustomHeaders.validate(name: "X-A", value: "a\r\nX-Injected: 1")
         }
-        #expect(throws: CustomHeaders.Problem.invalidValue("X-A")) { try CustomHeaders.validate(name: "X-A", value: "a\u{0}b") }
+        #expect(throws: CustomHeaders.Problem.invalidValue("X-A")) {
+            try CustomHeaders.validate(name: "X-A", value: "a\u{0}b")
+        }
         #expect(throws: CustomHeaders.Problem.invalidValue("X-A")) {
             try CustomHeaders.validate(name: "X-A", value: String(repeating: "a", count: 5000))
         }
@@ -31,7 +37,9 @@ import Testing
 
     @Test func aSetOfNamesHasNoDuplicatesAndIsNotTooLong() throws {
         try CustomHeaders.validate(names: ["X-A", "X-B"])
-        #expect(throws: CustomHeaders.Problem.duplicateName("x-a")) { try CustomHeaders.validate(names: ["X-A", "x-a"]) }
+        #expect(throws: CustomHeaders.Problem.duplicateName("x-a")) {
+            try CustomHeaders.validate(names: ["X-A", "x-a"])
+        }
         let many = (0...CustomHeaders.maximumCount).map { "X-\($0)" }
         #expect(throws: CustomHeaders.Problem.tooMany) { try CustomHeaders.validate(names: many) }
     }
@@ -52,7 +60,8 @@ import Testing
         try await adapter.delete("b.md", ifVersion: nil)
 
         let requests = server.recordedRequests()
-        #expect(Set(requests.map(\.method)).isSuperset(of: ["OPTIONS", "PROPFIND", "PUT", "GET", "MOVE", "DELETE", "MKCOL"]))
+        let expected: Set<String> = ["OPTIONS", "PROPFIND", "PUT", "GET", "MOVE", "DELETE", "MKCOL"]
+        #expect(Set(requests.map(\.method)).isSuperset(of: expected))
         for request in requests {
             #expect(request.headers["X-Gateway-Key"] == Self.secret, "\(request.method)")
             #expect(request.headers["Authorization"] == "Bearer real")
@@ -88,12 +97,14 @@ import Testing
         let credentials = StaticCredentialProvider(.bearer(token: "real-token-value"))
         let headers = ["X-Gateway-Key": Self.secret]
         let request = WebDAVRequest(
-            method: "GET", url: Self.baseURL, headers: ["X-Gateway-Key": Self.secret, "Authorization": "Bearer real-token-value"])
+            method: "GET", url: Self.baseURL,
+            headers: ["X-Gateway-Key": Self.secret, "Authorization": "Bearer real-token-value"])
         let endpoint = NotificationEndpoint(url: Self.baseURL, headers: headers)
         var texts = ["\(request)", "\(String(reflecting: request))", "\(endpoint)", "\(String(reflecting: endpoint))"]
         do {
             _ = try await WebDAVAdapter.probe(
-                baseURL: Self.baseURL, credentials: credentials, transport: server, extraHeaders: headers, sleep: { _ in })
+                baseURL: Self.baseURL, credentials: credentials, transport: server, extraHeaders: headers,
+                sleep: { _ in })
         } catch {
             texts.append("\(error)")
             texts.append((error as NSError).localizedDescription)

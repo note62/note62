@@ -1,6 +1,7 @@
 import SharedUI
 import SwiftUI
 import SyncKit
+import ThemeKit
 
 /// The extra HTTP headers of a WebDAV account (for a reverse proxy that wants its own header). The names are kept
 /// in the account, the values in the Keychain: a stored value is never shown again.

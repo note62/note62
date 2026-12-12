@@ -31,7 +31,8 @@ struct NotifyEndpoint: Sendable {
     }
 
     static func message(_ event: String, cursor: String) -> String {
-        String(decoding: JSONValue.object(["event": .string(event), "cursor": .string(cursor)]).serialized(), as: UTF8.self)
+        let json = JSONValue.object(["event": .string(event), "cursor": .string(cursor)])
+        return String(decoding: json.serialized(), as: UTF8.self)
     }
 
     /// The answer to a plain HTTP request of the address: 429 when the token has no place left, otherwise "this is a
@@ -46,7 +47,8 @@ struct NotifyEndpoint: Sendable {
 
     /// Runs one connection until the client leaves or the task is cancelled.
     func serve(
-        _ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter, reservation: ConnectionLimiter.Reservation
+        _ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter,
+        reservation: ConnectionLimiter.Reservation
     ) async throws {
         guard await limiter.activate(reservation) else {
             try await outbound.close(.policyViolation, reason: "too many connections")

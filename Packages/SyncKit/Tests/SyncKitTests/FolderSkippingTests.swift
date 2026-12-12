@@ -74,7 +74,8 @@ import Testing
         try await fill(adapter)
         _ = try await adapter.list(since: nil)
         let file = try #require(try await adapter.stat("One/Two/Three/d.md"))
-        _ = try await adapter.write("One/Two/Three/d.md", data: Data("changed".utf8), condition: .matches(version: file.version))
+        _ = try await adapter.write(
+            "One/Two/Three/d.md", data: Data("changed".utf8), condition: .matches(version: file.version))
         let before = server.depthOneRequests()
         let listing = try await adapter.list(since: nil)
         // The root, One, Two and Three: not Other and its subfolder.
@@ -116,7 +117,8 @@ import Testing
         let first = try await adapter.list(since: nil)
         let before = server.depthOneRequests()
         let file = try #require(try await adapter.stat("One/Two/Three/d.md"))
-        _ = try await adapter.write("One/Two/Three/d.md", data: Data("changed".utf8), condition: .matches(version: file.version))
+        _ = try await adapter.write(
+            "One/Two/Three/d.md", data: Data("changed".utf8), condition: .matches(version: file.version))
         let second = try await adapter.list(since: nil)
         #expect(server.depthOneRequests() - before == 6)  // every folder: the root and five below it
         #expect(second.entries.first { $0.path == "One/Two/Three/d.md" }?.size == 7)

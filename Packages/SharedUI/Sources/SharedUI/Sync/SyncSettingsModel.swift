@@ -131,7 +131,9 @@ public final class SyncSettingsModel {
     private var typedHeaderValues: [String: String] {
         var result: [String: String] = [:]
         guard kind == .webDAV else { return result }
-        for row in headers where !row.value.isEmpty { result[row.name.trimmingCharacters(in: .whitespaces)] = row.value }
+        for row in headers where !row.value.isEmpty {
+            result[row.name.trimmingCharacters(in: .whitespaces)] = row.value
+        }
         return result
     }
 

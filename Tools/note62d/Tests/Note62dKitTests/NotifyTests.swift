@@ -19,7 +19,9 @@ private func endpoint(_ port: Int, token: String? = writeSecret, path: String = 
     return NotificationEndpoint(url: URL(string: "ws://localhost:\(port)\(path)")!, headers: headers)
 }
 
-private func live(_ env: Env, _ body: @escaping @Sendable (any TestClientProtocol, Int) async throws -> Void) async throws {
+private func live(
+    _ env: Env, _ body: @escaping @Sendable (any TestClientProtocol, Int) async throws -> Void
+) async throws {
     try await env.server.makeApplication().test(.live) { client in
         try await body(client, try #require(client.port))
     }
@@ -34,8 +36,9 @@ private func object(_ text: String) throws -> [String: String] {
 private func put(_ client: any TestClientProtocol, _ path: String, _ text: String, token: String = writeSecret)
     async throws -> HTTPResponse.Status
 {
-    try await client.execute(
-        uri: "/dav/" + (path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path), method: .put, headers: bearer(token), body: ByteBuffer(string: text)
+    let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
+    return try await client.execute(
+        uri: "/dav/" + encoded, method: .put, headers: bearer(token), body: ByteBuffer(string: text)
     ) { $0.status }
 }
 
@@ -111,9 +114,9 @@ struct NotifyTests {
             // The same address by plain HTTP: the usual answers.
             let withoutLogin = try await client.execute(uri: "/dav/.note62d/notify", method: .get) { $0.status }
             #expect(withoutLogin == .unauthorized)
-            let plain = try await client.execute(uri: "/dav/.note62d/notify", method: .get, headers: bearer(writeSecret)) {
-                $0.status
-            }
+            let plain = try await client.execute(
+                uri: "/dav/.note62d/notify", method: .get, headers: bearer(writeSecret)
+            ) { $0.status }
             #expect(plain.code == 426)
         }
     }
@@ -142,7 +145,9 @@ struct NotifyTests {
             let refused = try await connector.connect(endpoint(port))
             await #expect(throws: SyncAdapterError.self) { _ = try await refused.receive() }
             refused.close()
-            let status = try await client.execute(uri: "/dav/.note62d/notify", method: .get, headers: bearer(writeSecret)) {
+            let status = try await client.execute(
+                uri: "/dav/.note62d/notify", method: .get, headers: bearer(writeSecret)
+            ) {
                 $0.status
             }
             #expect(status.code == 429)
