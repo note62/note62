@@ -118,7 +118,8 @@ private struct ProtectedAttachmentPreview: View {
                     view
                 } else {
                     ContentUnavailableView(
-                        "This protected attachment cannot be shown here.", systemImage: "lock.doc")
+                        "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app.",
+                        systemImage: "lock.doc")
                 }
             case .locked?:
                 ContentUnavailableView(

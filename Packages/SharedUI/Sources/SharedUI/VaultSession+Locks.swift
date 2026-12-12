@@ -272,6 +272,7 @@ extension VaultSession {
                 throw NoteLockFailure.notAvailable(path)
             }
         }
+        await locks.recovery?.value  // the leftovers of an earlier run are settled before anything is planned
         locks.refresh()
         guard locks.state != .notConfigured else { throw NoteLockFailure.notConfigured }
         let key: LockPublicKey
@@ -290,12 +291,14 @@ extension VaultSession {
             AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths)
         }.value
         let names = shared == .copy ? copyNames(for: plan.shared) : [:]
-        let job = await OffMain.job {
-            Self.runLock(
-                LockJobInput(
-                    vault: vault, tree: tree, paths: paths, plan: plan, choice: shared, copyNames: names, key: key,
-                    session: unlocked, device: device))
-        }.value
+        let job = await runningTransition {
+            await OffMain.job {
+                Self.runLock(
+                    LockJobInput(
+                        vault: vault, tree: tree, paths: paths, plan: plan, choice: shared, copyNames: names, key: key,
+                        session: unlocked, device: device))
+            }.value
+        }
         pathsBeingLocked.subtract(locking)
         scrubWanted = true
         guard case .done(let outcomes, let attachments) = job else {
@@ -335,6 +338,7 @@ extension VaultSession {
         guard let unlocked = locks.currentSession else {
             throw locks.state == .notConfigured ? NoteLockFailure.notConfigured : NoteLockFailure.notUnlocked
         }
+        await locks.recovery?.value
         let reopened = try closeOpenNote(in: paths)
         let vault = vault
         let tree = root
@@ -343,12 +347,14 @@ extension VaultSession {
         let release = await OffMain.job {
             AttachmentProtection.planRelease(vault: vault, tree: tree, notes: paths, session: unlocked)
         }.value
-        let job = await OffMain.job {
-            Self.runUnlock(
-                UnlockJobInput(
-                    vault: vault, paths: paths, release: release.release, issues: release.issues, session: unlocked,
-                    device: device))
-        }.value
+        let job = await runningTransition {
+            await OffMain.job {
+                Self.runUnlock(
+                    UnlockJobInput(
+                        vault: vault, paths: paths, release: release.release, issues: release.issues,
+                        session: unlocked, device: device))
+            }.value
+        }
         guard case .done(let outcomes, let attachments) = job else {
             if let reopened { startOpening(reopened) }  // nothing was changed
             throw NoteLockFailure.failed("the transition journal cannot be written")

@@ -127,8 +127,14 @@ extension SyncEngine {
             report.lockErased.append(from)
             return true
         }
-        // Edited here after it was locked there: the edit is kept, encrypted, as a conflict copy next to the
-        // locked note. It is never uploaded readable.
+        return try await keepEditedCopy(of: from, locked: to, hash: hash, support: support)
+    }
+
+    /// `from` was edited here after it was locked on the other device: the edit is kept, encrypted, as a conflict
+    /// copy next to the locked note. It is never uploaded readable.
+    private func keepEditedCopy(
+        of from: String, locked to: String, hash: String, support: SyncLockSupport
+    ) async throws -> Bool {
         guard let data = try? await local.read(localName(from)) else { return false }
         guard let encrypted = support.encrypt(data) else {
             holdLocalFile(from)

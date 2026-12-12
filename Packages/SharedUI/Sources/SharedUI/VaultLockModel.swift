@@ -107,6 +107,10 @@ public final class VaultLockModel {
     @ObservationIgnored let storage: LockKeyStorage
     /// This device in the transition journal (docs/16); only tests change it.
     @ObservationIgnored var journalDeviceID = VaultSession.persistentLockDeviceID()
+    /// Lock transitions of this session that are running now (their in-flight marks are not for the crash recovery).
+    @ObservationIgnored var runningTransitions = 0
+    /// The crash recovery while it runs: a new transition waits for it.
+    @ObservationIgnored var recovery: Task<Void, Never>?
     @ObservationIgnored private(set) var session: LockSession?
     @ObservationIgnored private var lastActivity: Date
     /// Called before the key leaves the memory: the vault session saves and closes the open locked note. `false`

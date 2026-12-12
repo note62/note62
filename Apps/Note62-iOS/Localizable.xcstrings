@@ -1008,6 +1008,22 @@
           }
         }
       }
+    },
+    "A change that was interrupted left this file next to its counterpart. It was kept as it is.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přerušená změna nechala tento soubor vedle jeho protějšku. Zůstal beze změny."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A change that was interrupted left this file next to its counterpart. It was kept as it is."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -342,7 +342,9 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
         #expect(tree.item(at: "attachments/pic.png.n62lock")?.attachmentKind == .image)
         #expect(tree.fileNames.contains("pic.png") && tree.fileNames.contains("pic.png.n62lock"))
     }
+}
 
+extension ProtectedAttachmentsTests {
     // MARK: - Recovery
 
     @Test func aTransitionInterruptedAfterTheRecordIsCompletedAtTheNextStart() async throws {
@@ -415,6 +417,86 @@ private func imageBytes(_ extra: String = "") -> [UInt8] {
         #expect(!folder.exists("attachments/pic.png"))
         #expect(try fileBytes(folder, "attachments/pic.png.n62lock") == encrypted, "the proven file is kept as it is")
         #expect(session.lockJournal.pending().isEmpty)
+    }
+
+    // MARK: - Recovery never removes what the transition did not create
+
+    private func lockRecord(_ direction: LockJournalRecord.Direction) throws -> LockJournalRecord {
+        let plain = "attachments/pic.png"
+        let item =
+            direction == .lock
+            ? LockJournalRecord.Item(from: plain, to: plain + ".n62lock", isAttachment: true)
+            : .init(from: plain + ".n62lock", to: plain, isAttachment: true)
+        return try LockJournalRecord.transition(direction, items: [item], device: "mac-test")
+    }
+
+    @Test func anEncryptedFileFromAnotherDeviceIsKeptWhenALockWasInterrupted() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        // `pic.png.n62lock` came from another device before the lock began: it is not ours to remove.
+        let foreign = Array("N62LOCK 1\nforeign".utf8)
+        try folder.writeBytes("attachments/pic.png.n62lock", foreign)
+        try session.lockJournal.beginPending(try lockRecord(.lock), existingTargets: ["attachments/pic.png.n62lock"])
+
+        await session.recoverLockTransitions()
+        #expect(try fileBytes(folder, "attachments/pic.png.n62lock") == Data(foreign))
+        #expect(try fileBytes(folder, "attachments/pic.png") == Data(imageBytes("a")))
+        #expect(session.lockJournal.pending().isEmpty)
+        #expect(session.attachmentFailure?.name == "pic.png.n62lock")
+    }
+
+    @Test func aNewerReadableFileTheUnlockRefusedToReplaceIsKeptByTheRecovery() async throws {
+        let folder = try folder()
+        let first = try await start(folder)
+        try await first.lockNote("Secret.md")
+        first.stop()
+        let encrypted = try fileBytes(folder, "attachments/pic.png.n62lock")
+        // The unlock found `pic.png` (newer text, `destinationExists`); the app ended before the mark was cleared.
+        try folder.writeBytes("attachments/pic.png", imageBytes("newer"))
+        let journal = LockJournalStorage(vaultRoot: folder.url)
+        try journal.beginPending(try lockRecord(.unlock), existingTargets: ["attachments/pic.png"])
+
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        #expect(try fileBytes(folder, "attachments/pic.png") == Data(imageBytes("newer")))
+        #expect(try fileBytes(folder, "attachments/pic.png.n62lock") == encrypted)
+        #expect(journal.pending().isEmpty)
+    }
+
+    @Test func aTransitionThatIsRunningIsNotARecoveryCase() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        try folder.writeBytes("attachments/pic.png.n62lock", Array("N62LOCK 1\ntruncated".utf8))
+        try session.lockJournal.beginPending(try lockRecord(.lock))
+
+        session.locks.runningTransitions = 1  // a lock job of this session writes its marks right now
+        await session.recoverLockTransitions()
+        #expect(session.lockJournal.pending().count == 1)
+        #expect(folder.exists("attachments/pic.png"))
+        session.locks.runningTransitions = 0
+        await session.recoverLockTransitions()
+        #expect(session.lockJournal.pending().isEmpty)
+    }
+
+    @Test func aTransitionWaitsForARecoveryThatIsGoingOn() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        // A recovery that has not finished yet (held open by the test).
+        let (gate, release) = AsyncStream.makeStream(of: Void.self)
+        session.locks.recovery = Task { for await _ in gate { break } }
+        let locking = Task { try await session.lockNote("Secret.md") }
+        for _ in 0..<20 { await Task.yield() }
+        #expect(!folder.exists("Secret.md.n62lock"), "the lock has not started while the recovery runs")
+        #expect(session.locks.runningTransitions == 0)
+
+        release.yield()
+        let report = try await locking.value
+        session.locks.recovery = nil
+        #expect(report.issues.isEmpty)
+        #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
     }
 }
 

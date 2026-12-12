@@ -16653,22 +16653,6 @@
         }
       }
     },
-    "This protected attachment cannot be shown here.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tuto chráněnou přílohu tady nelze zobrazit."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This protected attachment cannot be shown here."
-          }
-        }
-      }
-    },
     "Unlock the notes to see this attachment.": {
       "localizations": {
         "cs": {
@@ -16745,6 +16729,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "A protected attachment can be at most 50 MB."
+          }
+        }
+      }
+    },
+    "A change that was interrupted left this file next to its counterpart. It was kept as it is.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přerušená změna nechala tento soubor vedle jeho protějšku. Zůstal beze změny."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A change that was interrupted left this file next to its counterpart. It was kept as it is."
+          }
+        }
+      }
+    },
+    "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento druh chráněného souboru nejde zobrazit v Note62. Pro otevření v jiné aplikaci zrušte ochranu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app."
           }
         }
       }

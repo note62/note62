@@ -174,11 +174,12 @@ import Testing
 
     @Test func aTransitionThatIsNotWhatTheAppWritesIsNotARecord() throws {
         // In place means `X` becomes `X.n62lock` (and back): a record that names an unrelated target is refused.
-        expectLockError(try LockJournalRecord.transition(.lock, items: [.init(from: "Keep.md", to: "Other.md")], device: "d"))
-        expectLockError(
-            try LockJournalRecord.transition(.lock, items: [.init(from: "Keep.md", to: "Other.md.n62lock")], device: "d"))
-        expectLockError(
-            try LockJournalRecord.transition(.unlock, items: [.init(from: "Keep.md.n62lock", to: "Other.md")], device: "d"))
+        func transition(_ direction: LockJournalRecord.Direction, _ from: String, _ to: String) throws {
+            _ = try LockJournalRecord.transition(direction, items: [.init(from: from, to: to)], device: "d")
+        }
+        expectLockError(try transition(.lock, "Keep.md", "Other.md"))
+        expectLockError(try transition(.lock, "Keep.md", "Other.md.n62lock"))
+        expectLockError(try transition(.unlock, "Keep.md.n62lock", "Other.md"))
         // A copy names its own target.
         _ = try LockJournalRecord.transition(
             .lock, items: [.init(from: "a.jpg", to: "a-2.jpg.n62lock", mode: .copy, isAttachment: true)], device: "d")

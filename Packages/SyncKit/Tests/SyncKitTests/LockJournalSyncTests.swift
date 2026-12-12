@@ -13,20 +13,34 @@ import VaultKit
 
     /// A real container of a throw-away key: the engine checks the header and the key id of what it is told is a
     /// locked file.
-    private static let keyPair: (kid: String, cipher: Data, key: LockPublicKey) = {
-        let created = try! LockKeyFile.create(
-            password: "pw", withRecovery: false, kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)),
-            policy: .testing, random: SystemLockRandom())
-        let key = created.unlocked.publicKey
-        return (created.file.kid, try! LockedFile.encrypt(Data("secret".utf8), to: key), key)
-    }()
-    static var cipher: Data { keyPair.cipher }
+    struct ThrowAwayKey: Sendable {
+        let kid: String
+        let cipher: Data
 
-    private static func support(_ device: String, encrypting: Bool = true, holdsKey: Bool = true) -> SyncLockSupport {
-        SyncLockSupport(
+        init() throws {
+            let created = try LockKeyFile.create(
+                password: "pw", withRecovery: false,
+                kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)), policy: .testing,
+                random: SystemLockRandom())
+            kid = created.file.kid
+            cipher = try LockedFile.encrypt(Data("secret".utf8), to: created.unlocked.publicKey)
+        }
+    }
+
+    let throwAway: ThrowAwayKey
+
+    init() throws {
+        throwAway = try ThrowAwayKey()
+    }
+
+    private var cipher: Data { throwAway.cipher }
+
+    private func support(_ device: String, encrypting: Bool = true, holdsKey: Bool = true) -> SyncLockSupport {
+        let kid = throwAway.kid
+        return SyncLockSupport(
             deviceID: device,
             encrypt: { encrypting ? Data("ENC:".utf8) + Data($0.reversed()) : nil },
-            hasKey: { holdsKey && $0 == keyPair.kid })
+            hasKey: { holdsKey && $0 == kid })
     }
 
     private func device(
@@ -34,7 +48,7 @@ import VaultKit
     ) -> TestDevice {
         TestDevice(
             name, server: server, clock: clock,
-            lock: journal ? Self.support(name.lowercased(), encrypting: encrypting, holdsKey: holdsKey) : nil)
+            lock: journal ? support(name.lowercased(), encrypting: encrypting, holdsKey: holdsKey) : nil)
     }
 
     typealias Entry = (path: String, data: Data)
@@ -58,7 +72,7 @@ import VaultKit
         let entry = try record(path, path + ".n62lock", by: writer)
         await phone.local.put(entry.path, entry.data)
         clock.advance(by: 10)
-        await phone.local.put(path + ".n62lock", Self.cipher)
+        await phone.local.put(path + ".n62lock", cipher)
         await phone.local.remove(path)
     }
 
@@ -75,7 +89,7 @@ import VaultKit
         let report = try await mac.sync()
 
         #expect(await mac.local.text("Secret.md") == nil)
-        #expect(await mac.local.data("Secret.md.n62lock") == Self.cipher)
+        #expect(await mac.local.data("Secret.md.n62lock") == cipher)
         #expect(report.lockErased == ["Secret.md"])
         #expect(report.conflicts.isEmpty)
         #expect(await mac.local.trashed.isEmpty)
@@ -139,12 +153,12 @@ import VaultKit
         try await mac.sync()
         let entry = try record("pic.png", "pic.png.n62lock", by: "phone", mode: .copy)
         await server.put(entry.path, entry.data)
-        await server.put("pic.png.n62lock", Self.cipher)
+        await server.put("pic.png.n62lock", cipher)
 
         let report = try await mac.sync()
         #expect(report.lockErased.isEmpty)
         #expect(await mac.local.text("pic.png") == "PNG")
-        #expect(await mac.local.data("pic.png.n62lock") == Self.cipher)
+        #expect(await mac.local.data("pic.png.n62lock") == cipher)
     }
 
     @Test func theRecordsAreSynchronizedAndAcknowledgedOnce() async throws {
@@ -209,7 +223,7 @@ import VaultKit
         // Unrelated target, and a target that is not a lock container: the file is handled as an ordinary deletion
         // (into the trash, recoverable), never erased for good.
         for (name, target, content) in [
-            ("Keep.md", "Other.md.n62lock", Self.cipher), ("Keep2.md", "Keep2.md.n62lock", Data("not a container".utf8)),
+            ("Keep.md", "Other.md.n62lock", cipher), ("Keep2.md", "Keep2.md.n62lock", Data("not a container".utf8)),
         ] {
             let mac = device("Mac-\(name)")
             await mac.local.put(name, "important\n")
@@ -255,7 +269,7 @@ import VaultKit
         // The other device wrote the record and the encrypted file but has not removed the readable one yet.
         let entry = try record("Secret.md", "Secret.md.n62lock", by: "phone")
         await server.put(entry.path, entry.data)
-        await server.put("Secret.md.n62lock", Self.cipher)
+        await server.put("Secret.md.n62lock", cipher)
         for _ in 0..<3 {
             let report = try await mac.sync()
             #expect(report.lockErased.isEmpty)
@@ -287,7 +301,7 @@ import VaultKit
         #expect(await mac.local.trashed.isEmpty)
         #expect(await mac.history.records.filter { $0.path == "Secret.md" }.allSatisfy { $0.reason == .saved })
 
-        await server.put("Secret.md.n62lock", Self.cipher)
+        await server.put("Secret.md.n62lock", cipher)
         let later = try await mac.sync()
         #expect(later.lockErased == ["Secret.md"])
         #expect(await mac.local.trashed.isEmpty)
@@ -315,7 +329,7 @@ import VaultKit
         let hooks = AdapterHooks()
         let mac = TestDevice(
             "Mac", clock: clock, adapter: RefusingAdapter(base: InMemorySyncAdapter(server: server, hooks: hooks)),
-            hooks: hooks, lock: Self.support("mac"))
+            hooks: hooks, lock: support("mac"))
         await mac.local.put("a.md", "one\n")
         await mac.local.put(".note62/lock-journal/20261212T101500Z-mac-\(UUID().uuidString.lowercased()).json", "{}")
         let report = try await mac.sync()

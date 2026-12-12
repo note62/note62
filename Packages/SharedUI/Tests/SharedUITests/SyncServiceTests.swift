@@ -61,7 +61,8 @@ struct Rig {
         service.start()
         #expect(await eventually { service.indicator == .synced })
         #expect(await rig.backend.server.text("A.md") == "# A\n")
-        #expect(service.lastReport?.uploaded == ["A.md"])
+        // The device also registers itself in the lock journal (an empty acknowledgement): that is not a note.
+        #expect(service.lastReport?.uploaded.filter { !$0.hasPrefix(".note62/") } == ["A.md"])
         #expect(service.lastRun != nil)
         #expect(service.failure == nil)
         service.stop()
@@ -341,7 +342,7 @@ struct Rig {
         let service = rig.service()
         service.start()
         #expect(await eventually { service.indicator == .synced })
-        #expect(await rig.backend.server.paths() == ["Secret.md.n62lock"])
+        #expect(await rig.backend.server.paths().filter { !$0.hasPrefix(".note62/") } == ["Secret.md.n62lock"])
         #expect(await rig.backend.server.data("Secret.md.n62lock") == Data(sealed))
         service.stop()
     }

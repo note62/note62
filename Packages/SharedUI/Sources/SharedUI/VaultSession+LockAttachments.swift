@@ -44,13 +44,15 @@ extension VaultSession {
     /// then the record that is synchronized. Throws when that is not possible, so nothing is changed.
     nonisolated static func beginTransitions(
         _ journal: LockJournalStorage, _ direction: LockJournalRecord.Direction, _ items: [LockJournalRecord.Item],
-        device: String, now: Date
+        vault: Vault, device: String
     ) throws -> [LockJournalRecord] {
         var records: [LockJournalRecord] = []
         for start in stride(from: 0, to: items.count, by: 1000) {
             let chunk = Array(items[start..<min(start + 1000, items.count)])
-            let record = try LockJournalRecord.transition(direction, items: chunk, device: device, time: now)
-            try journal.beginPending(record)
+            let record = try LockJournalRecord.transition(direction, items: chunk, device: device, time: Date())
+            // What exists already is not made by this transition: the crash recovery must never remove it.
+            let existing = chunk.filter { AttachmentProtection.regularFile(vault, $0.to) != nil }.map(\.to)
+            try journal.beginPending(record, existingTargets: Set(existing))
             try journal.append(record)
             records.append(record)
         }
@@ -176,7 +178,8 @@ extension VaultSession {
         let journal = LockJournalStorage(vaultRoot: job.vault.rootURL)
         let records: [LockJournalRecord]
         do {
-            records = try beginTransitions(journal, .lock, lockItems(job), device: job.device, now: Date())
+            records = try beginTransitions(
+                journal, .lock, lockItems(job), vault: job.vault, device: job.device)
         } catch {
             return .journalFailed
         }
@@ -210,7 +213,7 @@ extension VaultSession {
         }
         let records: [LockJournalRecord]
         do {
-            records = try beginTransitions(journal, .unlock, items, device: job.device, now: Date())
+            records = try beginTransitions(journal, .unlock, items, vault: job.vault, device: job.device)
         } catch {
             return .journalFailed
         }
@@ -260,28 +263,66 @@ extension VaultSession {
         await recoverLockTransitions()
     }
 
+    /// Runs a lock transition after a recovery that is going on, and tells the recovery not to touch it.
+    func runningTransition<T: Sendable>(_ body: () async -> T) async -> T {
+        await locks.recovery?.value
+        locks.runningTransitions += 1
+        defer { locks.runningTransitions -= 1 }
+        return await body()
+    }
+
     /// Finishes the transitions an earlier run began and did not end (a crash or a quit in the middle): an encrypted
     /// file that was written is checked and the plain one removed, or the unfinished encrypted file is dropped and
     /// written again. Unlock transitions need the key; without it the plain file that was just written is removed
     /// again, so the note stays protected. What cannot be finished now stays pending until the next unlock.
+    /// A file the transition did not create is never removed: it is kept and reported.
     func recoverLockTransitions() async {
+        // A transition that runs now has its in-flight mark on purpose; it is not a leftover.
+        guard locks.runningTransitions == 0, locks.recovery == nil, !lockJournal.pending().isEmpty else { return }
+        let task = Task { await performRecovery() }
+        locks.recovery = task
+        await task.value
+        locks.recovery = nil
+    }
+
+    private func performRecovery() async {
         let journal = lockJournal
-        guard !journal.pending().isEmpty else { return }
         let vault = vault
         let session = locks.currentSession
         locks.refresh()
         let key = try? locks.publicKey()
-        let changed = await OffMain.job {
+        let result = await OffMain.job {
             Self.recoverPending(vault: vault, journal: journal, key: key, session: session)
         }.value
-        if changed { await reload() }
+        if result.changed { await reload() }
+        if let kept = result.kept.first {
+            attachmentFailure = AttachmentFailure(
+                name: VaultPath.name(of: kept),
+                message: String(
+                    localized:
+                        "A change that was interrupted left this file next to its counterpart. It was kept as it is."))
+        }
+    }
+
+    struct RecoveryResult: Sendable {
+        var changed = false
+        /// Files the interrupted transition did not create and that stand in its way: they are kept.
+        var kept: [String] = []
+    }
+
+    private enum RecoveredItem {
+        case settled
+        case unresolved
+        case kept(String)
     }
 
     nonisolated static func recoverPending(
         vault: Vault, journal: LockJournalStorage, key: LockPublicKey?, session: LockSession?
-    ) -> Bool {
-        var changed = false
-        for record in journal.pending() {
+    ) -> RecoveryResult {
+        var result = RecoveryResult()
+        for mark in journal.pending() {
+            let record = mark.record
+            let existing = Set(mark.existingTargets)
             // The record may not have reached the journal (the crash came between the two writes).
             _ = try? journal.append(record)
             var unresolved = false
@@ -290,67 +331,78 @@ extension VaultSession {
                     AttachmentProtection.regularFile(vault, item.from) != nil,
                     AttachmentProtection.regularFile(vault, item.to) != nil
                 )
-                let resolved =
+                let ours = !existing.contains(item.to)
+                let outcome =
                     record.direction == .lock
-                    ? recoverLock(item, vault: vault, key: key, session: session)
-                    : recoverUnlock(item, vault: vault, session: session)
-                if !resolved { unresolved = true }
+                    ? recoverLock(item, ours: ours, vault: vault, key: key, session: session)
+                    : recoverUnlock(item, ours: ours, vault: vault, session: session)
+                switch outcome {
+                case .settled: break
+                case .unresolved: unresolved = true
+                case .kept(let path): result.kept.append(path)
+                }
                 let after = (
                     AttachmentProtection.regularFile(vault, item.from) != nil,
                     AttachmentProtection.regularFile(vault, item.to) != nil
                 )
-                if before != after { changed = true }
+                if before != after { result.changed = true }
             }
             if !unresolved { journal.finishPending(id: record.id) }
         }
-        return changed
+        return result
     }
 
-    /// `true` when the item is settled (finished or nothing left to do).
+    private nonisolated static func removeFile(_ url: URL) -> Bool {
+        (try? FileManager.default.removeItem(at: url)) != nil
+    }
+
     private nonisolated static func recoverLock(
-        _ item: LockJournalRecord.Item, vault: Vault, key: LockPublicKey?, session: LockSession?
-    ) -> Bool {
-        guard let from = AttachmentProtection.regularFile(vault, item.from) else { return true }
+        _ item: LockJournalRecord.Item, ours: Bool, vault: Vault, key: LockPublicKey?, session: LockSession?
+    ) -> RecoveredItem {
+        guard let from = AttachmentProtection.regularFile(vault, item.from) else { return .settled }
         if let to = AttachmentProtection.regularFile(vault, item.to) {
             // Both files exist: the plain one goes only when the encrypted one is proven to hold the same bytes.
             if let session, let plain = try? Data(contentsOf: from), let locked = try? Data(contentsOf: to) {
                 let proven = (try? session.decrypt(locked)) == plain
-                if proven { return (try? FileManager.default.removeItem(at: from)) != nil }
+                if proven { return removeFile(from) ? .settled : .unresolved }
             }
-            // Not proven (no key, or the encrypted file is incomplete): it is ours and the plain file is still
-            // here, so it is dropped and written again.
-            guard key != nil else { return false }
-            guard (try? FileManager.default.removeItem(at: to)) != nil else { return false }
+            // Not proven. An encrypted file that was there before the transition is not ours (it may come from
+            // another device): both files stay and the user is told.
+            guard ours else { return .kept(item.to) }
+            // It is ours and the plain file is still here, so it is dropped and written again.
+            guard key != nil, removeFile(to) else { return .unresolved }
         }
-        guard let key else { return false }
+        guard let key else { return .unresolved }
         if item.isAttachment {
-            return
-                (try? AttachmentProtection.encryptInPlace(vault: vault, path: item.from, key: key, session: session)
-                .get())
-                != nil
+            let done = try? AttachmentProtection.encryptInPlace(
+                vault: vault, path: item.from, key: key, session: session
+            ).get()
+            return done != nil ? .settled : .unresolved
         }
-        if case .success = encryptInPlace(vault: vault, path: item.from, key: key) { return true }
-        return false
+        if case .success = encryptInPlace(vault: vault, path: item.from, key: key) { return .settled }
+        return .unresolved
     }
 
     private nonisolated static func recoverUnlock(
-        _ item: LockJournalRecord.Item, vault: Vault, session: LockSession?
-    ) -> Bool {
-        guard let from = AttachmentProtection.regularFile(vault, item.from) else { return true }
+        _ item: LockJournalRecord.Item, ours: Bool, vault: Vault, session: LockSession?
+    ) -> RecoveredItem {
+        guard let from = AttachmentProtection.regularFile(vault, item.from) else { return .settled }
         if let to = AttachmentProtection.regularFile(vault, item.to) {
             if let session, let locked = try? Data(contentsOf: from), let plain = try? Data(contentsOf: to) {
                 let proven = (try? session.decrypt(locked)) == plain
-                if proven { return (try? FileManager.default.removeItem(at: from)) != nil }
+                if proven { return removeFile(from) ? .settled : .unresolved }
             }
-            // The plain file is the half-written one: back to protected.
-            guard (try? FileManager.default.removeItem(at: to)) != nil else { return false }
+            // A plain file that was there before is not ours (a newer text the unlock refused to replace): it
+            // stays. Only the file this transition wrote and did not finish is taken back.
+            guard ours else { return .kept(item.to) }
+            guard removeFile(to) else { return .unresolved }
         }
-        guard let session else { return true }  // the note stays protected; nothing more to do without the key
+        guard let session else { return .settled }  // the note stays protected; nothing more to do without the key
         if item.isAttachment {
-            return (try? AttachmentProtection.decryptInPlace(vault: vault, path: item.from, session: session).get())
-                != nil
+            let done = try? AttachmentProtection.decryptInPlace(vault: vault, path: item.from, session: session).get()
+            return done != nil ? .settled : .unresolved
         }
-        if case .success = decryptInPlace(vault: vault, path: item.from, session: session) { return true }
-        return false
+        if case .success = decryptInPlace(vault: vault, path: item.from, session: session) { return .settled }
+        return .unresolved
     }
 }
