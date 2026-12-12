@@ -27,12 +27,11 @@ extension AgentPanelModel {
         provider.kind?.efforts(ofModel: selectedModel) ?? []
     }
 
-    /// The effort the next message uses: the stored one or the nearest level the model has, the middle one by default.
+    /// The effort the next message uses (the one that is shown is the one that is sent): the stored level or the
+    /// default one of the provider, moved to the nearest level the model has.
     public var selectedEffort: AgentEffort? {
-        let levels = effortLevels
-        guard !levels.isEmpty else { return nil }
         let stored = effective.providerEfforts[provider.rawValue].flatMap(AgentEffort.init(rawValue:))
-        return (stored ?? .medium).nearest(in: levels)
+        return provider.kind?.resolvedEffort(stored: stored, model: selectedModel)
     }
 
     /// Chooses the model. The effort follows the levels of the new model.

@@ -12,6 +12,7 @@ struct AgentEffortTests {
         #expect(ProviderKind.anthropic.efforts(ofModel: "claude-opus-5-5") == AgentEffort.allCases)
         #expect(ProviderKind.anthropic.efforts(ofModel: "claude-sonnet-4-6") == [.low, .medium, .high, .max])
         #expect(ProviderKind.anthropic.efforts(ofModel: "claude-haiku-4-5").isEmpty)
+        #expect(ProviderKind.anthropic.efforts(ofModel: "claude-opus-4-5-20251101") == [.low, .medium, .high])
         #expect(ProviderKind.openAI.efforts(ofModel: "gpt-5") == [.low, .medium, .high])
         #expect(ProviderKind.openAI.efforts(ofModel: "gpt-4.1").isEmpty)
         #expect(ProviderKind.gemini.efforts(ofModel: "gemini-2.5-pro") == [.low, .medium, .high])
@@ -46,7 +47,8 @@ struct AgentEffortTests {
     @Test func geminiGetsAThinkingBudget() {
         let body = GeminiProvider.body(for: request, signatures: GeminiSignatures(), effort: .low)
         #expect(body["generationConfig"]?["thinkingConfig"]?["thinkingBudget"]?.intValue == 1024)
-        #expect(body["generationConfig"]?["maxOutputTokens"]?.intValue == 100)
+        // The thinking budget is added to the output limit, so the answer keeps its room.
+        #expect(body["generationConfig"]?["maxOutputTokens"]?.intValue == 100 + 1024)
     }
 
     @Test func aLevelTheModelDoesNotSupportIsNotSent() {
@@ -57,5 +59,13 @@ struct AgentEffortTests {
         let supported = ProviderCatalog.makeProvider(
             ProviderSettings(kind: .anthropic, model: "claude-opus-5-5", effort: .high), secrets: InMemorySecretStore())
         #expect((supported as? ClaudeProvider)?.configuration.effort == .high)
+    }
+
+    @Test func theDefaultLevelIsTheOneTheProviderUsesAndIsAlwaysSent() {
+        #expect(ProviderKind.anthropic.resolvedEffort(stored: nil, model: "claude-sonnet-5-5") == .high)
+        #expect(ProviderKind.anthropic.resolvedEffort(stored: nil, model: "claude-opus-5-5") == .medium)
+        #expect(ProviderKind.anthropic.resolvedEffort(stored: .xhigh, model: "claude-sonnet-4-6") == .high)
+        #expect(ProviderKind.anthropic.resolvedEffort(stored: .high, model: "claude-haiku-4-5") == nil)
+        #expect(ProviderKind.openAI.resolvedEffort(stored: nil, model: "gpt-5") == .medium)
     }
 }

@@ -97,9 +97,11 @@ public struct GeminiProvider: AgentProvider {
             "generationConfig": ["maxOutputTokens": .int(request.maxOutputTokens)],
         ]
         if let effort {
+            // The output limit includes the thinking tokens: the budget is added to it, so the answer keeps its room.
+            let budget = ProviderKind.geminiThinkingBudget(effort)
             object["generationConfig"] = [
-                "maxOutputTokens": .int(request.maxOutputTokens),
-                "thinkingConfig": ["thinkingBudget": .int(ProviderKind.geminiThinkingBudget(effort))],
+                "maxOutputTokens": .int(request.maxOutputTokens + budget),
+                "thinkingConfig": ["thinkingBudget": .int(budget)],
             ]
         }
         if !request.system.isEmpty {

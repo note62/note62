@@ -294,7 +294,8 @@ public final class AgentSettingsModel {
             ? current.model
             : current.providerModels[choice.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? kind.defaultModel
         let address = current.ollamaURL ?? ProviderKind.ollama.defaultBaseURL
-        let effort = current.providerEfforts[choice.rawValue].flatMap(AgentEffort.init(rawValue:))
+        let stored = current.providerEfforts[choice.rawValue].flatMap(AgentEffort.init(rawValue:))
+        let effort = kind.resolvedEffort(stored: stored, model: model)
         return ProviderSelection(
             choice: choice, model: model, baseURL: kind == .ollama ? address : nil, effort: effort)
     }

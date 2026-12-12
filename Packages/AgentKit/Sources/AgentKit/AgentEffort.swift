@@ -40,7 +40,9 @@ extension ProviderKind {
         switch self {
         case .anthropic:
             guard model.hasPrefix("claude-") else { return [] }
-            // Older generations have no effort setting; the 4.6 family has no `xhigh`.
+            // Older generations have no effort setting (Opus 4.5 has the three basic levels); the 4.6 family has
+            // no `xhigh`.
+            if model.contains("opus-4-5") { return [.low, .medium, .high] }
             if model.contains("-4-5") || model.contains("-3-") { return [] }
             if model.contains("-4-6") { return [.low, .medium, .high, .max] }
             return AgentEffort.allCases
@@ -53,6 +55,20 @@ extension ProviderKind {
         case .ollama:
             return []
         }
+    }
+
+    /// The level the provider uses when none is sent (High for Claude, except the models whose default is Medium).
+    public func defaultEffort(ofModel model: String) -> AgentEffort {
+        switch self {
+        case .anthropic: model.contains("opus-5-5") || model.contains("haiku-5-5") ? .medium : .high
+        default: .medium
+        }
+    }
+
+    /// The effort a request carries: the stored level or the default one, moved to the nearest level the model has
+    /// (`nil` for a model without the setting). The panel shows the same level it sends.
+    public func resolvedEffort(stored: AgentEffort?, model: String) -> AgentEffort? {
+        (stored ?? defaultEffort(ofModel: model)).nearest(in: efforts(ofModel: model))
     }
 
     /// The models the panel offers: the built-in list and the model of the settings when it is not in it.
@@ -70,4 +86,5 @@ extension ProviderKind {
         default: 24576
         }
     }
+
 }
