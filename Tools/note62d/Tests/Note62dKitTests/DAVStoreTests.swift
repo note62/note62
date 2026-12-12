@@ -205,8 +205,9 @@ struct DAVStoreIdentityTests {
 }
 
 struct DAVStoreFailureTests {
-    @Test func aFolderThatCannotBeListedIsAnErrorNotAnEmptyListing() async throws {
-        try #require(geteuid() != 0, "root ignores the permissions")
+    /// Root ignores the permissions of a folder (the CI container runs as root), so the test only runs otherwise.
+    @Test(.enabled(if: geteuid() != 0, "root ignores the permissions"))
+    func aFolderThatCannotBeListedIsAnErrorNotAnEmptyListing() async throws {
         let root = try folder()
         defer {
             chmod(root.appendingPathComponent("Closed").path, 0o755)
