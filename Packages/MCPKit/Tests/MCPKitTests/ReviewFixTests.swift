@@ -309,19 +309,29 @@ struct StatelessRequestTests {
     }
 
     @Test func twoClientsWithTheSameRequestIdDoNotCollideOrCancelEachOther() async throws {
+        // No timing: the calls tell when they run (both are registered then), and wait until the test lets them go.
+        let (started, startedSignal) = AsyncStream<Void>.makeStream()
+        let (release, releaseSignal) = AsyncStream<Void>.makeStream()
         let endpoint = MCPHTTPEndpoint(token: "t") {
             stubServer { _ in
-                try await Task.sleep(for: .milliseconds(300))
+                startedSignal.yield(())
+                for await _ in release {}  // ends when the test finishes `release`
+                try Task.checkCancellation()
                 return ToolOutput(["ok": true])
             }
         }
         async let first = endpoint.handle(request(call(id: 1)))
         async let second = endpoint.handle(request(call(id: 1)))
-        try await Task.sleep(for: .milliseconds(100))
+        var running = 0
+        for await _ in started {
+            running += 1
+            if running == 2 { break }
+        }
         // Two running calls have id 1: the cancellation is ambiguous, so it is not delivered to either.
         let cancel = await endpoint.handle(
             request(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": 1]]))
         #expect(cancel.status == 202)
+        releaseSignal.finish()
         let (a, b) = await (first, second)
         #expect(a.status == 200)
         #expect(b.status == 200)

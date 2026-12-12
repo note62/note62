@@ -50,11 +50,7 @@ final class Env: @unchecked Sendable {
         _ = try Vault.open(at: root)
         var configuration = Self.configuration(root: root, index: base.appendingPathComponent("index"))
         adjust(&configuration)
-        let fake = MCPTool(
-            name: "create_note", title: "Create", description: "A write tool for the tests.",
-            inputSchema: ["type": "object"], readOnly: false
-        ) { _ in ToolOutput(["created": true]) }
-        server = try NoteServer(configuration: configuration, extraTools: [fake], log: log)
+        server = try NoteServer(configuration: configuration, log: log)
         if ready { try await server.synchronize() }
     }
 

@@ -15,7 +15,7 @@ let package = Package(
         .package(path: "../../Packages/VaultKit"),
         .package(path: "../../Packages/IndexKit"),
         .package(path: "../../Packages/TasksKit"),
-        // Only the tests use it: the sync client of the app against this server (docs/13).
+        // The version history of the writes of agents (docs/13) and, in the tests, the sync client of the app.
         .package(path: "../../Packages/SyncKit"),
     ],
     targets: [
@@ -24,7 +24,7 @@ let package = Package(
             name: "Note62dKit",
             dependencies: [
                 .product(name: "Hummingbird", package: "hummingbird"),
-                "MCPKit", "VaultKit", "IndexKit", "TasksKit",
+                "MCPKit", "VaultKit", "IndexKit", "TasksKit", "SyncKit",
             ]),
         .executableTarget(name: "note62d", dependencies: ["Note62dKit"]),
         .testTarget(

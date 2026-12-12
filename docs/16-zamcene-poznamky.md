@@ -77,6 +77,7 @@ N62LOCK 1
 - **Starší nešifrované verze při zamknutí:**
   - Na zařízení, kde se poznámka zamyká, se všechny její dosavadní snímky v historii hned zašifrují (veřejným klíčem) a nešifrované originály se bezpečně smažou. Totéž platí pro base verzi v databázi stavu synchronizace.
   - Ostatní zařízení po synchronizaci poznají, že se z `Poznámka.md` stal `Poznámka.md.n62lock` (přesun + změna obsahu v jednom běhu), a svoje lokální snímky té poznámky zašifrují stejně – bez odemknutí, protože stačí veřejný klíč. Zařízení, které se dlouho nesynchronizovalo, to udělá při příští synchronizaci.
+  - Historie, kterou si vede server `note62d` pro zápisy agentů (docs/13), je takovou kopií mimo aplikaci: jakmile server uvidí `Poznámka.md.n62lock` (za provozu, nebo při startu), smaže z ní verze cesty `Poznámka.md` i všech cest v chráněných složkách. Zamčená poznámka ani chráněná složka se agentům nečte, nepřepisuje ani nepřesouvá a `note62d restore` do nich nezapisuje.
   - Kopie mimo Note62 aplikace neovlivní: verze souborů na WebDAV serveru (např. historie souborů v Nextcloudu), zálohy disku, exporty. Dialog zamknutí to řekne a doporučí je promazat, pokud obsahovaly citlivá data.
 
 ## Bezpečnostní poznámky
