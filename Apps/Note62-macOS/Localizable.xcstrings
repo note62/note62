@@ -1561,6 +1561,22 @@
         }
       }
     },
+    "Ask about your notes, search them, or have the agent draft a change.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ptej se na své poznámky, hledej v nich, nebo nech agenta navrhnout změnu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about your notes, search them, or have the agent draft a change."
+          }
+        }
+      }
+    },
     "Ask Apple Intelligence": {
       "localizations": {
         "cs": {
@@ -9001,6 +9017,22 @@
         }
       }
     },
+    "Summarize the open note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shrň otevřenou poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize the open note"
+          }
+        }
+      }
+    },
     "Switch to the dark appearance": {
       "localizations": {
         "cs": {
@@ -9029,6 +9061,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switch to the light appearance"
+          }
+        }
+      }
+    },
+    "Switched to %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přepnuto na %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to %@"
           }
         }
       }
@@ -9557,6 +9605,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "That folder already has another role."
+          }
+        }
+      }
+    },
+    "The agent never changes a note on its own: you approve each change, as the permission level in Settings says.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent nikdy nezmění poznámku sám: každou změnu schvaluješ podle úrovně oprávnění v Nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
           }
         }
       }
@@ -12501,6 +12565,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welcome to Note62"
+          }
+        }
+      }
+    },
+    "What do I have to do today?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co mám dnes na práci?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What do I have to do today?"
+          }
+        }
+      }
+    },
+    "Which tasks are overdue?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Které úkoly jsou po termínu?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which tasks are overdue?"
           }
         }
       }

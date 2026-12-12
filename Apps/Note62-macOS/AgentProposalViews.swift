@@ -37,13 +37,13 @@ struct ProposalCard: View {
                 Image(systemName: proposal.kind == .create ? "doc.badge.plus" : "pencil")
                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(chrome.accent)
                     .accessibilityHidden(true)
-                Text(title).chromeFont(12.5, .semibold).foregroundStyle(chrome.text).lineLimit(1)
+                Text(title).chromeFont(11.5, .semibold).foregroundStyle(chrome.text).lineLimit(1)
             }
             if model.isAgentWrite(proposal.id) {
-                Text("The agent wants to write this file.").chromeFont(12).foregroundStyle(chrome.muted)
+                Text("The agent wants to write this file.").chromeFont(11).foregroundStyle(chrome.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if !proposal.summary.isEmpty {
-                Text(proposal.summary).chromeFont(12).foregroundStyle(chrome.muted)
+                Text(proposal.summary).chromeFont(11).foregroundStyle(chrome.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -60,13 +60,13 @@ struct ProposalCard: View {
                     Button {
                         Task { await model.reject(proposal.id) }
                     } label: {
-                        Text("Reject").chromeFont(12.5, .semibold).frame(maxWidth: .infinity, minHeight: 32)
+                        Text("Reject").chromeFont(11.5, .semibold).frame(maxWidth: .infinity, minHeight: 32)
                     }
                     .buttonStyle(CardButtonStyle(prominent: false))
                     Button {
                         Task { await model.approve(proposal.id) }
                     } label: {
-                        Text("Approve and Write").chromeFont(12.5, .semibold).frame(maxWidth: .infinity, minHeight: 32)
+                        Text("Approve and Write").chromeFont(11.5, .semibold).frame(maxWidth: .infinity, minHeight: 32)
                     }
                     .buttonStyle(CardButtonStyle(prominent: true))
                 }
@@ -74,12 +74,12 @@ struct ProposalCard: View {
             case .applied:
                 HStack {
                     Label("Written to the note", systemImage: "checkmark.circle.fill")
-                        .chromeFont(12.5, .medium).foregroundStyle(chrome.addedText)
+                        .chromeFont(11.5, .medium).foregroundStyle(chrome.addedText)
                     Spacer()
                     Button("Open Note") { session.open(proposal.path) }.controlSize(.small)
                 }
             case .rejected:
-                Label("Rejected", systemImage: "xmark.circle").chromeFont(12.5, .medium).foregroundStyle(chrome.muted)
+                Label("Rejected", systemImage: "xmark.circle").chromeFont(11.5, .medium).foregroundStyle(chrome.muted)
             case .conflicted:
                 Label {
                     Text(
@@ -89,10 +89,10 @@ struct ProposalCard: View {
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill")
                 }
-                .chromeFont(12.5, .medium).foregroundStyle(chrome.dangerText)
+                .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)
             }
             if let problem {
-                Text(Self.text(of: problem)).chromeFont(12).foregroundStyle(chrome.dangerText)
+                Text(Self.text(of: problem)).chromeFont(11).foregroundStyle(chrome.dangerText)
             }
         }
         .padding(.horizontal, 12)

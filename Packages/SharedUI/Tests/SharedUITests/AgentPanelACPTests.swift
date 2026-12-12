@@ -25,7 +25,7 @@ import VaultKit
         func record(_ command: ACPAgentCommand) { lock.withLock { items.append(command) } }
     }
 
-    private func setup(
+    func setup(
         _ prompts: [[ScriptedACPAgent.Step]], sandboxed: Bool = false, mcp: [ACPMCPServer] = [],
         launchError: ACPError? = nil, secrets: [String: String] = [:]
     ) async throws -> Setup {
@@ -49,13 +49,13 @@ import VaultKit
             folder: folder, session: session, settings: settings, agent: agent, panel: panel, launches: launches)
     }
 
-    private func finish(_ setup: Setup) {
+    func finish(_ setup: Setup) {
         setup.panel.shutdown()
         setup.session.stop()
         withExtendedLifetime(setup.folder) {}
     }
 
-    private func ask(_ setup: Setup, _ text: String, wait: Bool = true) async -> Bool {
+    func ask(_ setup: Setup, _ text: String, wait: Bool = true) async -> Bool {
         setup.panel.draft = text
         setup.panel.send()
         guard wait else { return true }
@@ -417,15 +417,17 @@ import VaultKit
 
     // MARK: Choosing the agent
 
-    @Test func switchingTheAgentStartsANewConversation() async throws {
+    @Test func switchingTheAgentKeepsTheConversationWithADivider() async throws {
         let setup = try await setup([[.text("From the agent.")]])
         defer { finish(setup) }
         #expect(await ask(setup, "Hello"))
-        #expect(!setup.panel.entries.isEmpty)
+        let before = setup.panel.entries.count
+        #expect(before > 0)
 
         setup.panel.selectBackend(.api)
         #expect(setup.panel.backend == .api)
-        #expect(setup.panel.entries.isEmpty)
+        #expect(setup.panel.entries.count == before + 1)
+        if case .notice(.switchedTo)? = setup.panel.entries.last?.kind {} else { Issue.record("no divider") }
 
         setup.panel.selectBackend(.acp("unknown"))
         #expect(setup.panel.backend == .api)

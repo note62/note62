@@ -56,6 +56,9 @@ public final class AgentPanelModel {
     @ObservationIgnored var providerChosenHere = false
 
     @ObservationIgnored var built: Built?
+    /// What was said before the person switched to another agent: the new agent gets it as context with its first
+    /// message and it is cleared then.
+    @ObservationIgnored var handoff: [HandoffTurn] = []
     @ObservationIgnored var runTask: Task<Void, Never>?
     /// Changes with every new conversation; a turn of an older one does not touch the entries any more.
     @ObservationIgnored var generation = 0
@@ -312,7 +315,9 @@ public final class AgentPanelModel {
         }
     }
 
-    func resetConversation(notice: AgentNotice?) {
+    /// Ends what runs and drops the sessions, but keeps what is on screen.
+    func stopConversation() {
+        flushText()
         generation += 1
         discardPendingText()
         endACPConversation()
@@ -332,6 +337,11 @@ public final class AgentPanelModel {
             quickProposals = nil
             Task { for proposal in await quick.pending { try? await quick.reject(id: proposal.id) } }
         }
+    }
+
+    func resetConversation(notice: AgentNotice?) {
+        stopConversation()
+        handoff = []
         dismissedNote = nil
         dismissedSelection = nil
         entries = []

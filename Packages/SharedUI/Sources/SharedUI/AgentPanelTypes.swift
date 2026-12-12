@@ -64,6 +64,8 @@ public enum AgentNotice: Equatable, Sendable {
     case foldersChanged
     /// The permission level changed, so the conversation started again (the agent was started with the old one).
     case permissionChanged
+    /// The person switched to another agent; the conversation goes on and the new agent gets it as context.
+    case switchedTo(String)
     /// The open note could not be written, so the agent would read an older text than the editor shows; the
     /// message was not sent (the draft is still there).
     case noteNotSaved

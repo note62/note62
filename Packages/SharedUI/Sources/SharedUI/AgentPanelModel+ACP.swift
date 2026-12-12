@@ -99,13 +99,20 @@ extension AgentPanelModel {
         return result + acpChoices
     }
 
-    /// The providers of the direct API the header offers.
+    /// The providers of the direct API the header offers: the ones that are on in the settings and set up.
     public var providerChoices: [ProviderChoice] {
         let enabled = effective
         return ProviderChoice.allCases.filter { choice in
-            isSelected(choice)
-                || enabled.isAgentEnabled(choice == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api(choice))
+            enabled.isAgentEnabled(choice == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api(choice))
+                && isConfigured(choice)
         }
+    }
+
+    /// Whether the provider can be used now: its key is stored (Ollama needs none), and the model of the device is
+    /// available on this Mac.
+    public func isConfigured(_ choice: ProviderChoice) -> Bool {
+        guard let kind = choice.kind else { return onDevice.availability.isAvailable }
+        return !kind.requiresAPIKey || settings.keyState(for: kind) == .stored
     }
 
     /// Whether the conversation talks to this provider (not to an ACP agent).
@@ -131,9 +138,9 @@ extension AgentPanelModel {
         providerChosenHere = true
         let target: AgentBackend = choice == .appleOnDevice ? .onDevice : .api
         guard choice != provider || backend != target else { return }
-        resetConversation(notice: nil)
         backend = target
         provider = choice
+        handOver()
         selectionBox.value = settings.selection(for: choice, vault: vault.id)
         if let kind = choice.kind { Task { await settings.refreshKey(for: kind) } }
     }
@@ -143,7 +150,6 @@ extension AgentPanelModel {
     public func selectBackend(_ new: AgentBackend) {
         guard new != backend else { return }
         if case .acp(let id) = new, acpAgent(id) == nil { return }
-        resetConversation(notice: nil)
         backend = new
         // The provider of the panel follows the backend: the device model is its own backend.
         if new == .onDevice {
@@ -152,6 +158,7 @@ extension AgentPanelModel {
             provider = effective.provider == .appleOnDevice ? .anthropic : effective.provider
             selectionBox.value = settings.selection(for: provider, vault: vault.id)
         }
+        handOver()
     }
 
     /// The name of the chosen ACP agent as set in the settings.
@@ -200,7 +207,11 @@ extension AgentPanelModel {
                 runTask = nil
                 return
             }
-            let prompt = run.client.promptBlocks(text: text, context: context)
+            var prompt = run.client.promptBlocks(text: text, context: context)
+            if let earlier = handoffPrompt {
+                prompt.blocks.insert(.text(earlier), at: 0)
+                handoff = []
+            }
             for path in prompt.skipped { append(.skipped(path: path)) }
             let before = run.endedTurns
             let reason = try await run.client.prompt(session: run.sessionID, prompt.blocks)
@@ -412,7 +423,7 @@ extension AgentPanelModel {
         } else {
             card = AgentToolCard(id: call.id, title: "", kind: .other, status: .pending, detail: nil, paths: [])
         }
-        if let title = call.title ?? call.name, !title.isEmpty { card.title = title }
+        if let title = call.title ?? call.name, !title.isEmpty { card.title = Self.display(title, root: vault.rootURL) }
         if let kind = call.kind { card.kind = AgentToolCard.Kind(kind) }
         switch call.status {
         case .pending?: card.status = .pending
@@ -440,14 +451,23 @@ extension AgentPanelModel {
             switch item {
             case .text(let text):
                 let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !line.isEmpty { return String(line.prefix(400)) }
+                if !line.isEmpty { return display(String(line.prefix(400)), root: root) }
             case .diff(let path, _, _):
-                return relativePath(path, root: root) ?? path
+                return relativePath(path, root: root) ?? display(path, root: root)
             case .terminal, .other:
                 continue
             }
         }
         return nil
+    }
+
+    /// A text of the agent with the paths shortened: a file of the vault is shown relative to it
+    /// (`Journal/2026-12-12.md`), the home folder as `~` (so a file outside the vault shows with `~/`).
+    static func display(_ text: String, root: URL) -> String {
+        let base = root.standardizedFileURL.path
+        var result = text.replacingOccurrences(of: base + "/", with: "")
+        result = result.replacingOccurrences(of: NSHomeDirectory() + "/", with: "~/")
+        return result
     }
 
     /// The path in the vault for an absolute path of the agent (`nil` for anything outside it).

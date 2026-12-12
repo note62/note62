@@ -96,4 +96,22 @@ import VaultKit
         _ = session
         #expect(setup.panel.built?.allowsProposals == false)
     }
+
+    @Test func theMenuOffersOnlyProvidersThatAreSetUp() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        // No key is stored: the providers that need one are not offered, Ollama needs none.
+        #expect(!setup.panel.providerChoices.contains(.anthropic))
+        #expect(!setup.panel.providerChoices.contains(.openAI))
+        #expect(setup.panel.providerChoices.contains(.ollama))
+    }
+
+    @Test func aPathInTheCardOfAToolIsShownRelativeToTheVault() {
+        let root = URL(fileURLWithPath: "/Users/someone/Vault")
+        #expect(
+            AgentPanelModel.display("Read /Users/someone/Vault/Journal/2026-12-12.md", root: root)
+                == "Read Journal/2026-12-12.md")
+        let outside = AgentPanelModel.display("Read \(NSHomeDirectory())/Other/a.md", root: root)
+        #expect(outside == "Read ~/Other/a.md")
+    }
 }

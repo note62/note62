@@ -34,7 +34,9 @@ extension AgentPanelModel {
         let session = AgentSession(
             provider: provider, tools: tools, proposals: proposals, access: configuration.access,
             systemPrompt: AgentSession.systemPrompt(
-                instructions: effective.instructions, allowsProposals: allowsProposals))
+                instructions: effective.instructions, allowsProposals: allowsProposals),
+            history: handoffMessages)
+        handoff = []
         built = Built(
             session: session, proposals: proposals, excludedFolders: excluded, allowsProposals: allowsProposals,
             index: index)
