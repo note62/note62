@@ -46,6 +46,12 @@ struct TaskViewPanel: View {
         .accessibilityLabel(TaskViewTitle.text(model.kind))
     }
 
+    /// "6 tasks"; the Today view lists the overdue tasks too, so it counts both ("6 today · 55 overdue").
+    private var countText: LocalizedStringKey {
+        model.overdueCount > 0
+            ? "\(model.headerCount) today · \(model.overdueCount) overdue" : "\(model.headerCount) tasks"
+    }
+
     // MARK: Header and filters
 
     private var header: some View {
@@ -55,7 +61,7 @@ struct TaskViewPanel: View {
                     .chromeFont(16, .semibold)
                     .foregroundStyle(chrome.text)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(model.headerCount) tasks")
+                Text(countText)
                     .chromeFont(12)
                     .foregroundStyle(chrome.muted)
                     .monospacedDigit()

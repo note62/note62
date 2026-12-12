@@ -369,6 +369,22 @@
         }
       }
     },
+    "%lld today · %lld overdue": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld dnes · %lld po termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld today · %lld overdue"
+          }
+        }
+      }
+    },
     "%lld tokens in this conversation": {
       "localizations": {
         "cs": {

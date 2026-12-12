@@ -183,6 +183,10 @@ public enum PreviewLabels {
         for state in ["open", "progress", "done", "cancelled"] {
             labels["task.\(state)"] = string("task.\(state)")
         }
+        // The page writes dates like the app does (the same ICU locale, region included).
+        labels["locale"] = Locale.current.identifier(.bcp47)
+        labels["today"] = string("due.today")
+        labels["tomorrow"] = string("due.tomorrow")
         labels["diagramError"] = string("diagram.error")
         labels["properties"] = string("frontmatter.properties")
         labels["transclusionLimit"] = string("transclusion.limit")

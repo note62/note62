@@ -103,6 +103,7 @@ li.task > ul, li.task > ol { margin-left: 0; }
 li.task-done, li.task-cancelled { color: var(--n62-text-muted); }
 li.task-cancelled { text-decoration: line-through; }
 .chip { font-size: 0.82em; border-radius: 6px; padding: 0 0.45em; background: var(--n62-chrome); color: var(--n62-text-muted); white-space: nowrap; }
+.chip-date { font-weight: 500; color: var(--n62-accent); background: color-mix(in srgb, var(--n62-accent) 14%, transparent); }
 .chip-date.overdue { color: var(--n62-danger); background: color-mix(in srgb, var(--n62-danger) 12%, transparent); }
 .chip-priority { color: #b25e00; font-weight: 700; }
 .tasks-block { border: 1px dashed var(--n62-border); border-radius: 8px; padding: 0.4em 1em; color: var(--n62-text-muted); margin: 1em 0; }

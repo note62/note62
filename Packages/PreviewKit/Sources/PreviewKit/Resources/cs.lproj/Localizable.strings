@@ -24,3 +24,5 @@
 "view.open" = "Otevřít jako pohled";
 "view.more" = "%d dalších se nezobrazuje";
 "view.undated" = "Bez termínu";
+"due.today" = "Dnes";
+"due.tomorrow" = "Zítra";

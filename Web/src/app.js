@@ -120,8 +120,8 @@ let current = { text: "", note: null, env: null, today: null, time: "" };
 /** Static post-processing of nodes that were just rendered (`nodes` null: the whole page). */
 function hydrateStatic(nodes, today, time) {
   const roots = nodes === null ? [content] : nodes.filter((n) => n.nodeType === 1);
-  if (nodes === null) markOverdue(content, today, time);
-  else markOverdueIn(roots, today, time);
+  if (nodes === null) markOverdue(content, today, time, labels);
+  else markOverdueIn(roots, today, time, labels);
   for (const root of roots) {
     const placeholders = root.matches(".embed-pdf:not([data-ready])") ? [root] : [];
     for (const el of root.querySelectorAll(".embed-pdf:not([data-ready])")) placeholders.push(el);
@@ -365,6 +365,8 @@ window.note62 = {
     const root = document.createElement("div");
     const fresh = new PreviewDocument(root, deps);
     fresh.update(current.text, current.renderEnv || { notePath: "", links: {}, notes: {}, noteLinks: {} }, { envChanged: true });
+    // the chips are written like the page shows them (hydration after the render)
+    markOverdue(root, current.today, current.time, labels);
     const a = canonicalChildren(content);
     const b = canonicalChildren(root);
     let at = 0;

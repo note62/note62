@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import TasksKit
 import ViewsKit
 
 /// A board of notes or tasks (docs/18). A card dropped on another lane changes the state, the tag or the
@@ -99,7 +100,7 @@ private struct CardView: View {
                 .strikethrough(card.taskState == .done || card.taskState == .cancelled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
-                if let due = card.due { chip(Text(due.day.description)) }
+                if let due = card.due { TaskDueChip(due: due.taskDue, isOverdue: Self.isOverdue(due, card)) }
                 if let priority = card.priority {
                     Text(priority.token).chromeFont(11, .bold).foregroundStyle(chrome.dangerText)
                 }
@@ -118,11 +119,21 @@ private struct CardView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func chip(_ text: Text) -> some View {
-        text.chromeFont(11, .medium)
-            .foregroundStyle(chrome.accentText)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 1)
-            .background(chrome.accentSoft, in: Capsule())
+    /// A task that is open and past its date (a time that has come counts today), like the list of tasks.
+    private static func isOverdue(_ due: ViewDate, _ card: KanbanCard, now: Date = Date()) -> Bool {
+        guard card.line != nil, card.taskState != .done, card.taskState != .cancelled,
+            let today = TaskDates.day(now)
+        else { return false }
+        if due.day < today { return true }
+        guard due.day == today, let second = due.secondOfDay else { return false }
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
+        return second <= ((parts.hour ?? 0) * 60 + (parts.minute ?? 0)) * 60
+    }
+}
+
+private extension ViewDate {
+    /// The date of a card as the due date of a task (the same chip as in the list).
+    var taskDue: TaskDue {
+        TaskDue(date: day, time: secondOfDay.flatMap { TaskTime(hour: $0 / 3600, minute: $0 % 3600 / 60) })
     }
 }

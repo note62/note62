@@ -413,6 +413,7 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         #expect(await reload(model, until: { shown(model).count == 2 }))
         #expect(model.count == 2)
         #expect(model.headerCount == 1)
+        #expect(model.overdueCount == 1)
     }
 
     @Test func aRepeatingTaskIsWrittenToItsNote() async throws {

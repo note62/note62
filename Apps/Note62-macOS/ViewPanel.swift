@@ -175,14 +175,6 @@ struct ViewPanel: View {
             Text(ViewText.title(of: model)).chromeFont(14, .semibold).lineLimit(1)
             if model.isLoading { ProgressView().controlSize(.small) }
             Spacer(minLength: 0)
-            Button {
-                session.closeView()
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(.borderless)
-            .help("Close View")
-            .accessibilityLabel(Text("Close View"))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

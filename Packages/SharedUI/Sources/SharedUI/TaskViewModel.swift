@@ -260,6 +260,12 @@ public final class TaskViewModel {
         return sections.filter { $0.kind == .today }.reduce(0) { $0 + $1.rows.count }
     }
 
+    /// How many tasks of the Today view are overdue (they are listed above the ones due today; 0 in other views).
+    public var overdueCount: Int {
+        guard kind == .today else { return 0 }
+        return sections.filter { $0.kind == .overdue }.reduce(0) { $0 + $1.rows.count }
+    }
+
     /// Whether a filter is on.
     public var isFiltered: Bool { folder != nil || tagFilter != nil || priority != nil }
 

@@ -24,3 +24,5 @@
 "view.open" = "Open as a view";
 "view.more" = "%d more not shown";
 "view.undated" = "Undated";
+"due.today" = "Today";
+"due.tomorrow" = "Tomorrow";
