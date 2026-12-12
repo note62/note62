@@ -118,7 +118,7 @@ extension VaultIndex {
 
     /// Notes longer than this (bytes of the file) get their snippet from `SnippetBuilder`: `snippet()` of SQLite takes
     /// seconds on a note of 1 MB when the query matches many words.
-    static let longNoteBytes = 64 * 1024
+    static let longNoteBytes = 16 * 1024
 
     private static func longNoteSnippet(_ db: Database, row: Row, builder: SnippetBuilder?) throws -> String {
         let id: Int64 = row["fts_id"]
