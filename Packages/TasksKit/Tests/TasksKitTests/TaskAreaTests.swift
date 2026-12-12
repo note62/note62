@@ -159,6 +159,15 @@ private func keys(_ buckets: [TaskBucket]) -> [TaskBucketKey] { buckets.map(\.ke
         #expect(buckets[1].hasFolder == true)
     }
 
+    @Test func folderAvailabilityDoesNotDependOnTheOrderOfTasks() {
+        let noKnown = TaskAreaResolver(areasFolder: "Areas")
+        let areas = ["Inbox/a.md": "Work"]
+        let first = noKnown.group([entry("Inbox/a.md"), entry("Areas/Work/b.md")], by: .area) { areas[$0] }
+        let second = noKnown.group([entry("Areas/Work/b.md"), entry("Inbox/a.md")], by: .area) { areas[$0] }
+        #expect(first.map(\.hasFolder) == [true])
+        #expect(second.map(\.hasFolder) == [true])
+    }
+
     @Test func projectsWithinAreas() {
         let buckets = TaskAreaResolver(areasFolder: "Areas", projectsFolder: "Areas/Work/Projects")
             .group(all, by: .area, projectsWithinAreas: true)

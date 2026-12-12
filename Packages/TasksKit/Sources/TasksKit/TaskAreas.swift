@@ -161,6 +161,8 @@ public struct TaskAreaResolver: Sendable, Hashable {
                 byIdentity[identity] = TaskBucket(key: bucketKey, entries: [], hasFolder: hasFolder)
             }
             byIdentity[identity]?.entries.append(entry)
+            // One task backed by a folder is enough, whatever order the tasks come in.
+            if hasFolder { byIdentity[identity]?.hasFolder = true }
         }
         let buckets = order.compactMap { byIdentity[$0] }
         return buckets.sorted { lhs, rhs in

@@ -375,6 +375,15 @@ import Testing
         }
     }
 
+    @Test func assignmentToAFolderThatWentAwayIsRefusedAfterTheMove() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("A")
+            try vault.move(from: "A", to: "B")
+            #expect(throws: VaultError.notFound("A")) { try vault.setFolderRole(.areas, to: "A") }
+            #expect(vault.folderRoles.isEmpty)
+        }
+    }
+
     // MARK: PARA template
 
     @Test func templateCreatesFoldersWithRolesInBothLanguages() throws {

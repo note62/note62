@@ -183,15 +183,19 @@ extension Vault {
     ///   path that cannot be a role folder (root, hidden, `..`, a file), ``VaultError/alreadyExists(_:)`` when
     ///   the folder has another role, ``VaultError/symbolicLink(_:)``.
     public func setFolderRole(_ role: FolderRole, to path: String?) throws {
-        if let path {
-            let url = try url(for: path)
-            switch FileKind.of(path: url.path) {
-            case .directory: break
-            case .missing: throw VaultError.notFound(path)
-            default: throw VaultError.invalidPath(path)
+        // Checked under the lock of the roles, so a move that is just running is either done before the check
+        // (the old folder is refused) or after the assignment (which then follows it).
+        try updateFolderRoles { roles in
+            if let path {
+                let url = try url(for: path)
+                switch FileKind.of(path: url.path) {
+                case .directory: break
+                case .missing: throw VaultError.notFound(path)
+                default: throw VaultError.invalidPath(path)
+                }
             }
+            try roles.set(role, to: path)
         }
-        try updateFolderRoles { try $0.set(role, to: path) }
     }
 
     /// Reads the roles from `vault.json` (another device or opener may have changed them), replays the moves that
