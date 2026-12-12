@@ -1,0 +1,258 @@
+// swiftlint:disable identifier_name
+// Index arithmetic over scalar arrays reads best with short names.
+
+import Foundation
+
+/// Reference links (`[text][label]`, `[label][]`, `[label]`) and their definitions (`[label]: /url "title"`), and
+/// footnotes (`[^1]`, `[^1]: text`). A reference is a link only when its label is defined somewhere in the note, so
+/// the tokenizer collects the labels of the definitions in one pass and scans the lines that use a label again
+/// when the set of labels changes (see `MarkdownTokenizer`). Footnote labels are kept in the same set with a `^`
+/// in front.
+enum LinkReferences {
+    /// The key of a link label: case folded, runs of white space turned into one space, trimmed. Backslash escapes
+    /// are not interpreted (`[a\]]` matches `[A\]]`).
+    static func key(_ label: ArraySlice<Unicode.Scalar>) -> String {
+        var scalars = String.UnicodeScalarView()
+        var pendingSpace = false
+        for c in label {
+            if isUnicodeWhitespace(c) {
+                pendingSpace = !scalars.isEmpty
+            } else {
+                if pendingSpace { scalars.append(" ") }
+                pendingSpace = false
+                scalars.append(c)
+            }
+        }
+        let text = String(scalars)
+        // Case folding: `ẞ` and `SS` are the same label.
+        return text.uppercased().lowercased().replacingOccurrences(of: "ß", with: "ss")
+    }
+
+    static func footnoteKey(_ name: ArraySlice<Unicode.Scalar>) -> String { "^" + key(name) }
+
+    /// The `]` that closes the link label that starts with the `[` at `open`: at most 999 characters, no unescaped
+    /// brackets inside, not only white space. Nil when it is not a label.
+    static func labelEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+        guard open < hi, s[open] == "[" else { return nil }
+        var i = open + 1
+        var hasContent = false
+        while i < hi {
+            switch s[i] {
+            case "\\":
+                hasContent = true
+                i += i + 1 < hi && isASCIIPunctuation(s[i + 1]) ? 2 : 1
+                continue
+            case "[": return nil
+            case "]": return hasContent && i - open <= 1000 ? i : nil
+            default: if !isUnicodeWhitespace(s[i]) { hasContent = true }
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    /// A definition `[label]: destination "title"` that fills the line `s[from...]` (the title is optional).
+    struct Definition {
+        var label: Range<Int>
+        var destination: Range<Int>
+        var key: String
+    }
+
+    static func definition(_ s: Scalars, from: Int) -> Definition? {
+        guard from < s.count, s[from] == "[", let close = labelEnd(s, from, s.count), close + 1 < s.count,
+            s[close + 1] == ":"
+        else { return nil }
+        var j = close + 2
+        while j < s.count, isSpace(s[j]) { j += 1 }
+        guard let target = definitionDestination(s, from: j), hasOnlyATitleAfter(s, target.end) else { return nil }
+        return Definition(
+            label: (from + 1)..<close, destination: target.range, key: key(s[(from + 1)..<close]))
+    }
+
+    /// The destination of a definition at `start`: `<...>` (possibly empty) or a non-empty one without brackets.
+    private static func definitionDestination(_ s: Scalars, from start: Int) -> (range: Range<Int>, end: Int)? {
+        guard start < s.count else { return nil }
+        if s[start] == "<" { return angleDestination(s, start, s.count) }
+        guard let plain = plainDestination(s, start, s.count), !plain.range.isEmpty else { return nil }
+        return plain
+    }
+
+    /// Only white space, or a title (after a space) and then only white space, follows the destination.
+    private static func hasOnlyATitleAfter(_ s: Scalars, _ destinationEnd: Int) -> Bool {
+        var end = destinationEnd
+        while end < s.count, isSpace(s[end]) { end += 1 }
+        if end == s.count { return true }
+        guard end > destinationEnd, s[end] == "\"" || s[end] == "'" || s[end] == "(",
+            let titleEnd = titleEnd(s, end, s.count)
+        else { return false }
+        return s[titleEnd...].allSatisfy(isSpace)
+    }
+
+    /// A footnote definition `[^name]: text` at `from`: the end of `[^name]:` and the key.
+    static func footnoteDefinition(_ s: Scalars, from: Int) -> (end: Int, key: String)? {
+        guard let close = footnoteEnd(s, from, s.count), close + 1 < s.count, s[close + 1] == ":" else { return nil }
+        return (close + 2, footnoteKey(s[(from + 2)..<close]))
+    }
+
+    /// The `]` of a footnote reference `[^name]` at `open`: the name has no white space and no brackets.
+    static func footnoteEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+        guard open + 2 < hi, s[open] == "[", s[open + 1] == "^" else { return nil }
+        var i = open + 2
+        while i < hi {
+            if s[i] == "]" { return i > open + 2 ? i : nil }
+            if isUnicodeWhitespace(s[i]) || s[i] == "[" || s[i] == "\\" { return nil }
+            i += 1
+        }
+        return nil
+    }
+}
+
+// MARK: Raw HTML, autolinks and e-mail addresses
+
+/// End (exclusive) of an inline HTML tag (open tag with attributes, closing tag, processing instruction,
+/// declaration, CDATA) starting at `open`, or nil. Comments are `htmlCommentEnd`. A tag stays on one line.
+func htmlTagEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+    guard open + 2 < hi, s[open] == "<" else { return nil }
+    let first = s[open + 1]
+    if first == "/" { return closingTagEnd(s, open, hi) }
+    if first == "?" {
+        var j = open + 2
+        while j + 1 < hi {
+            if s[j] == "?", s[j + 1] == ">" { return j + 2 }
+            j += 1
+        }
+        return nil
+    }
+    if first == "!" {
+        let cdata: Scalars = ["[", "C", "D", "A", "T", "A", "["]
+        if open + 2 + cdata.count <= hi, Array(s[(open + 2)..<(open + 2 + cdata.count)]) == cdata {
+            var j = open + 2 + cdata.count
+            while j + 2 < hi {
+                if s[j] == "]", s[j + 1] == "]", s[j + 2] == ">" { return j + 3 }
+                j += 1
+            }
+            return nil
+        }
+        guard s[open + 2].value >= 65, s[open + 2].value <= 90 else { return nil }
+        var j = open + 3
+        while j < hi, s[j] != ">" { j += 1 }
+        return j < hi ? j + 1 : nil
+    }
+    return openTagEnd(s, open, hi)
+}
+
+private func isTagNameStart(_ c: Unicode.Scalar) -> Bool { isASCIILetter(c) }
+
+private func isTagNameScalar(_ c: Unicode.Scalar) -> Bool { isASCIILetter(c) || isASCIIDigit(c) || c == "-" }
+
+private func closingTagEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+    var j = open + 2
+    guard j < hi, isTagNameStart(s[j]) else { return nil }
+    while j < hi, isTagNameScalar(s[j]) { j += 1 }
+    while j < hi, isSpace(s[j]) { j += 1 }
+    return j < hi && s[j] == ">" ? j + 1 : nil
+}
+
+private func openTagEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+    var j = open + 1
+    guard isTagNameStart(s[j]) else { return nil }
+    while j < hi, isTagNameScalar(s[j]) { j += 1 }
+    while true {
+        let beforeSpace = j
+        while j < hi, isSpace(s[j]) { j += 1 }
+        guard j < hi else { return nil }
+        if s[j] == ">" { return j + 1 }
+        if s[j] == "/" { return j + 1 < hi && s[j + 1] == ">" ? j + 2 : nil }
+        // An attribute needs white space in front of it.
+        guard j > beforeSpace, isAttributeNameStart(s[j]) else { return nil }
+        while j < hi, isAttributeNameScalar(s[j]) { j += 1 }
+        var k = j
+        while k < hi, isSpace(s[k]) { k += 1 }
+        guard k < hi, s[k] == "=" else { continue }
+        k += 1
+        while k < hi, isSpace(s[k]) { k += 1 }
+        guard k < hi, let end = attributeValueEnd(s, k, hi) else { return nil }
+        j = end
+    }
+}
+
+/// End (exclusive) of a quoted or unquoted attribute value starting at `k`.
+private func attributeValueEnd(_ s: Scalars, _ start: Int, _ hi: Int) -> Int? {
+    var k = start
+    if s[k] == "\"" || s[k] == "'" {
+        let quote = s[k]
+        k += 1
+        while k < hi, s[k] != quote { k += 1 }
+        return k < hi ? k + 1 : nil
+    }
+    while k < hi, !isSpace(s[k]), !"\"'=<>`".unicodeScalars.contains(s[k]) { k += 1 }
+    return k > start ? k : nil
+}
+
+private func isAttributeNameStart(_ c: Unicode.Scalar) -> Bool { isASCIILetter(c) || c == "_" || c == ":" }
+
+private func isAttributeNameScalar(_ c: Unicode.Scalar) -> Bool {
+    isAttributeNameStart(c) || isASCIIDigit(c) || c == "." || c == "-"
+}
+
+/// End (exclusive) of `<scheme:...>` or `<user@host>` starting at `open`, or nil. A scheme has 2 to 32 characters.
+func autolinkEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
+    var j = open + 1
+    guard j < hi, isASCIILetter(s[j]) else { return nil }
+    while j < hi, isASCIILetter(s[j]) || isASCIIDigit(s[j]) || s[j] == "+" || s[j] == "." || s[j] == "-" { j += 1 }
+    if j < hi, s[j] == ":", (2...32).contains(j - open - 1) {
+        j += 1
+        while j < hi, s[j].value > 32, s[j].value != 127, s[j] != "<", s[j] != ">" { j += 1 }
+        return j < hi && s[j] == ">" ? j + 1 : nil
+    }
+    // `<foo@bar.example.com>`
+    guard let end = emailEnd(s, open + 1, hi, strictDomain: true), end < hi, s[end] == ">" else { return nil }
+    return end + 1
+}
+
+private func isEmailLocalScalar(_ c: Unicode.Scalar) -> Bool {
+    isASCIILetter(c) || isASCIIDigit(c) || ".!#$%&'*+/=?^_`{|}~-".unicodeScalars.contains(c)
+}
+
+/// True when `c` may be part of the name in front of the `@` of a bare address (GFM extended autolink).
+func isBareEmailScalar(_ c: Unicode.Scalar) -> Bool {
+    isASCIILetter(c) || isASCIIDigit(c) || c == "." || c == "-" || c == "_" || c == "+"
+}
+
+/// End (exclusive) of an e-mail address starting at `start`, or nil. With `strictDomain` it is the address of a
+/// `<...>` autolink (labels of letters, digits and `-`, at most 63 characters each); without, the GFM extended
+/// autolink (letters, digits, `-` and `_`, at least one dot, no `-` or `_` at the end, a final `.` is not part of
+/// the address).
+func emailEnd(_ s: Scalars, _ start: Int, _ hi: Int, strictDomain: Bool) -> Int? {
+    var j = start
+    while j < hi, strictDomain ? isEmailLocalScalar(s[j]) : isBareEmailScalar(s[j]) { j += 1 }
+    guard j > start, j < hi, s[j] == "@" else { return nil }
+    j += 1
+    let domainStart = j
+    if strictDomain {
+        var labelLength = 0
+        var lastDash = false
+        while j < hi {
+            let c = s[j]
+            if isASCIILetter(c) || isASCIIDigit(c) || c == "-" {
+                if labelLength == 0 && c == "-" { return nil }
+                labelLength += 1
+                lastDash = c == "-"
+                if labelLength > 63 { return nil }
+            } else if c == ".", labelLength > 0, !lastDash {
+                labelLength = 0
+            } else {
+                break
+            }
+            j += 1
+        }
+        return j > domainStart && labelLength > 0 && !lastDash ? j : nil
+    }
+    while j < hi, isASCIILetter(s[j]) || isASCIIDigit(s[j]) || s[j] == "-" || s[j] == "_" || s[j] == "." { j += 1 }
+    while j > domainStart, s[j - 1] == "." { j -= 1 }
+    guard j > domainStart, s[j - 1] != "-", s[j - 1] != "_" else { return nil }
+    guard s[domainStart..<j].contains(".") else { return nil }
+    return j
+}
+
+// swiftlint:enable identifier_name
