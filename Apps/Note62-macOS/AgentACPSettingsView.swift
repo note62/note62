@@ -41,17 +41,14 @@ struct AgentEditor: View {
     }
 
     @ViewBuilder private func fields(_ agent: ACPAgentSetting) -> some View {
-        TextField("Name", text: $name).onChange(of: name) { commit() }
-        TextField("Command", text: $executable, prompt: Text("claude-agent-acp"))
-            .autocorrectionDisabled()
-            .onChange(of: executable) { commit() }
-        TextField("Arguments", text: $arguments, prompt: Text("--flag value"))
-            .autocorrectionDisabled()
-            .onChange(of: arguments) { commit() }
+        field("Name", text: $name, prompt: "Name")
+        field("Command", text: $executable, prompt: "claude-agent-acp")
+        field("Arguments", text: $arguments, prompt: "--flag value")
         VStack(alignment: .leading, spacing: 4) {
             Text("Environment variables").font(.callout)
             TextEditor(text: $environment)
                 .font(.system(.body, design: .monospaced))
+                .scrollContentBackground(.hidden)
                 .frame(minHeight: 44, maxHeight: 90)
                 .autocorrectionDisabled()
                 .onChange(of: environment) { commit() }
@@ -68,6 +65,17 @@ struct AgentEditor: View {
             }
         }
         .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+    }
+
+    /// A row of the form: the label on the left, the field on the right, like the other rows of the pane.
+    private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: LocalizedStringKey) -> some View {
+        LabeledContent(title) {
+            TextField(title, text: text, prompt: Text(prompt))
+                .labelsHidden()
+                .multilineTextAlignment(.trailing)
+                .autocorrectionDisabled()
+                .onChange(of: text.wrappedValue) { commit() }
+        }
     }
 
     @ViewBuilder private func secrets(_ agent: ACPAgentSetting) -> some View {
@@ -95,9 +103,9 @@ struct AgentEditor: View {
                 }
             }
             HStack {
-                TextField("Variable", text: $secretName, prompt: Text("ANTHROPIC_API_KEY"))
+                TextField("Variable", text: $secretName, prompt: Text(verbatim: "ANTHROPIC_API_KEY"))
                     .autocorrectionDisabled()
-                SecureField("Value", text: $secretValue)
+                SecureField("Value", text: $secretValue, prompt: Text("Value"))
                 Button("Save") {
                     let variable = secretName
                     let value = secretValue

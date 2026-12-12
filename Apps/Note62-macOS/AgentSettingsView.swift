@@ -59,7 +59,7 @@ struct AgentSettingsView: View {
 
 // MARK: - Agent of the panel
 
-/// The agents of the panel as cards: the programs that speak ACP (found or not found on this Mac), the direct API
+/// The agents of the panel as rows: the programs that speak ACP (found or not found on this Mac), the direct API
 /// of the providers and the model of the device. A radio chooses the one a new conversation starts with, a switch
 /// the ones the panel offers.
 private struct AgentListSection: View {
@@ -68,6 +68,7 @@ private struct AgentListSection: View {
     @Environment(\.chrome) private var chrome
     @State private var searchPath: String?
     @State private var detecting = true
+    @State private var detectionStarted = false
     @State private var customCommand = ""
 
     private var current: AgentSettings { settings.settings(for: vaultID) }
@@ -98,12 +99,6 @@ private struct AgentListSection: View {
             Text("Agent in the Panel")
         } footer: {
             Text(footer)
-        }
-        .task {
-            detecting = true
-            if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
-            detecting = false
-            await settings.refreshACPSecrets(for: vaultID)
         }
         Section {
             ForEach(ProviderChoice.allCases, id: \.self) { choice in apiRow(choice) }
@@ -154,8 +149,8 @@ private struct AgentListSection: View {
         let key = AgentChoiceKey.acp(agent.id)
         return LabeledContent {
             HStack(spacing: 12) {
-                RadioDot(isOn: current.defaultAgentID == agent.id) { choose(acp: agent.id) }
-                panelSwitch(key)
+                RadioDot(isOn: current.defaultAgentID == agent.id, agent: agent.name) { choose(acp: agent.id) }
+                panelSwitch(key, agent: agent.name)
             }
         } label: {
             VStack(alignment: .leading, spacing: 3) {
@@ -171,9 +166,9 @@ private struct AgentListSection: View {
     }
 
     /// The switch that shows the agent in the panel or hides it.
-    private func panelSwitch(_ key: String) -> some View {
+    private func panelSwitch(_ key: String, agent: String) -> some View {
         Toggle(
-            "Show in the panel",
+            "Show \(agent) in the panel",
             isOn: Binding(
                 get: { current.isAgentEnabled(key) }, set: { settings.setAgent(key, enabled: $0, for: vaultID) })
         )
@@ -196,6 +191,15 @@ private struct AgentListSection: View {
                     .help("The program is started without a shell")
             }
         }
+        // Once, on the row that is always there (a task on the section would run for every row and after a scroll).
+        .task {
+            guard !detectionStarted else { return }
+            detectionStarted = true
+            detecting = true
+            if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
+            detecting = false
+            await settings.refreshACPSecrets(for: vaultID)
+        }
     }
 
     private func addCustom() {
@@ -215,10 +219,11 @@ private struct AgentListSection: View {
         return Group {
             LabeledContent {
                 HStack(spacing: 12) {
-                    RadioDot(isOn: current.defaultAgentID == nil && current.provider == choice) {
-                        choose(api: choice)
-                    }
-                    panelSwitch(key)
+                    RadioDot(
+                        isOn: current.defaultAgentID == nil && current.provider == choice,
+                        agent: ProviderTitle.text(choice)
+                    ) { choose(api: choice) }
+                    panelSwitch(key, agent: ProviderTitle.text(choice))
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
@@ -304,6 +309,8 @@ private struct AgentListSection: View {
 /// A round radio button in the colors of the theme.
 struct RadioDot: View {
     let isOn: Bool
+    /// The name of the agent, for the label of the button.
+    let agent: String
     let action: () -> Void
     @Environment(\.chrome) private var chrome
 
@@ -318,8 +325,8 @@ struct RadioDot: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityLabel(Text("Start a new conversation with this agent"))
-        .help("Start a new conversation with this agent")
+        .accessibilityLabel(Text("Start a new conversation with \(agent)"))
+        .help("Start a new conversation with \(agent)")
         .frame(width: 18)
     }
 }
@@ -336,6 +343,7 @@ private struct ProviderDetails: View {
     @FocusState private var addressFocused: Bool
     @State private var addressInvalid = false
     @State private var saving = false
+    @State private var loaded = false
 
     var body: some View {
         Group {
@@ -357,6 +365,8 @@ private struct ProviderDetails: View {
             if case .unavailable(let detail) = settings.keyState(for: kind) {
                 Text("The key cannot be stored: \(detail)").chromeFont(11.5).foregroundStyle(chrome.danger)
             }
+            // The loading hangs on this one row, which is always there; on the group it would run for every row,
+            // also for the ones that appear later (an error line), and wipe what was typed.
             LabeledContent("Model") {
                 TextField("Model", text: $modelField, prompt: Text(verbatim: kind.defaultModel))
                     .labelsHidden()
@@ -364,10 +374,10 @@ private struct ProviderDetails: View {
                     .onSubmit(saveModel)
                     .onChange(of: modelField) { saveModel() }
             }
+            .onAppear { if !loaded { load() } }
+            .onChange(of: vaultID) { load() }
             if kind == .ollama { addressRow }
         }
-        .onAppear(perform: load)
-        .onChange(of: vaultID) { load() }
     }
 
     /// Writes what was typed. It is written as it is typed (and not when the view goes away), so a text loaded from
@@ -408,6 +418,7 @@ private struct ProviderDetails: View {
         let url = settings.ollamaURL(vault: vaultID)
         addressField = url == ProviderKind.ollama.defaultBaseURL ? "" : url.absoluteString
         addressInvalid = false
+        loaded = true
     }
 
     private func saveAddress() {
@@ -453,10 +464,16 @@ private struct InstructionsSection: View {
             TextEditor(text: $text)
                 .font(chrome.font(12.5))
                 .scrollContentBackground(.hidden)
-                .padding(6)
                 .frame(height: 150)
-                .background(RoundedRectangle(cornerRadius: 6).fill(chrome.background))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(chrome.border))
+                .accessibilityLabel(Text("Basic Instructions"))
+                // Loaded once, on this one row (on the section it would run per row and replace what is typed).
+                .onAppear { if !loaded { load() } }
+                .onChange(of: vaultID) { load() }
+                // What was saved changes (Save, Restore Default, another scope): an untouched text follows it, a
+                // draft the person is typing stays.
+                .onChange(of: saved) { old, new in
+                    if text.trimmingCharacters(in: .whitespacesAndNewlines) == old { text = new }
+                }
             HStack(spacing: 8) {
                 Text("\(text.count) / \(AgentInstructions.characterLimit)")
                     .chromeFont(11.5)
@@ -478,13 +495,6 @@ private struct InstructionsSection: View {
         } footer: {
             Text("What the agent is told about Note62 and how to answer. They apply from a new conversation on.")
         }
-        .onAppear { load() }
-        .onChange(of: vaultID) { load() }
-        // What was saved changes (Save, Restore Default, another scope): an untouched text follows it, a draft the
-        // person is typing stays.
-        .onChange(of: saved) { old, new in
-            if text.trimmingCharacters(in: .whitespacesAndNewlines) == old { text = new }
-        }
     }
 
     private func load() {
@@ -505,14 +515,13 @@ private struct PermissionSection: View {
 
     var body: some View {
         Section {
-            LabeledContent("Permission Level") {
-                AppSegmentedControl(
-                    options: [
-                        (AgentPermissionLevel.read, Text("Read")), (.drafts, Text("Drafts")), (.write, Text("Write")),
-                    ],
-                    selection: Binding(get: { level }, set: { settings.setPermission($0, for: vaultID) })
-                )
-            }
+            AppSegmentedControl(
+                options: [
+                    (AgentPermissionLevel.read, Text("Read")), (.drafts, Text("Drafts")), (.write, Text("Write")),
+                ],
+                selection: Binding(get: { level }, set: { settings.setPermission($0, for: vaultID) })
+            )
+            .accessibilityLabel(Text("Permission Level"))
             Text(description(level)).chromeFont(12).foregroundStyle(chrome.muted)
         } header: {
             Text("Permission Level")

@@ -11005,18 +11005,18 @@
         }
       }
     },
-    "Show in the panel": {
+    "Show %@ in the panel": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zobrazit v panelu"
+            "value": "Zobrazit agenta %@ v panelu"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show in the panel"
+            "value": "Show %@ in the panel"
           }
         }
       }
@@ -11469,18 +11469,18 @@
         }
       }
     },
-    "Start a new conversation with this agent": {
+    "Start a new conversation with %@": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Začít novou konverzaci s tímto agentem"
+            "value": "Začít novou konverzaci s agentem %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start a new conversation with this agent"
+            "value": "Start a new conversation with %@"
           }
         }
       }
