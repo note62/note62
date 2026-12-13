@@ -1,0 +1,22 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 používá fotoaparát k pořízení fotky nebo naskenování dokumentu, který přidáte do vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 uses the camera to take a photo or scan a document that you add to your vault."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
