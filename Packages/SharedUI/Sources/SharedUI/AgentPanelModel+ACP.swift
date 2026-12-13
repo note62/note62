@@ -128,6 +128,7 @@ extension AgentPanelModel {
             for path in prompt.skipped { append(.skipped(path: path)) }
             let before = run.endedTurns
             turnsBeforePrompt = before
+            beginRemoteTurn()
             let reason = try await run.client.prompt(session: run.sessionID, prompt.blocks)
             await waitForTurnEnd(run, after: before, generation: turn)
             guard turn == generation else { return }

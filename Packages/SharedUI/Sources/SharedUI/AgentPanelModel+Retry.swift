@@ -104,8 +104,6 @@ extension AgentPanelModel {
             userEntryID = entries.last?.id ?? nextID
         }
         isRunning = true
-        // Without a running agent the window opens when the connection is made (after the notes were synchronized).
-        if acp.run != nil { beginRemoteTurn() }
         let turn = generation
         retryableTurn = RetryableTurn(
             userEntryID: userEntryID, text: text, attached: attached, recipient: currentRecipient, generation: turn)

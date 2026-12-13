@@ -123,11 +123,10 @@ extension AgentPanelModel {
         }
         // The server builds its copy of the vault when the connection starts and never refreshes it: what was edited a
         // moment ago has to be on the server by then. Runs that end here are not the agent's work (the window of the
-        // turn opens after), and the consumer of the runs has handled them by the time this returns (it was resumed
+        // turn opens just before the prompt goes out, `runACP`), and the consumer of the runs has handled them by the time this returns (it was resumed
         // before this task was).
         try await synchronizeForConnection(context: context, turn: turn)
         acp.remote.paths.reset()
-        beginRemoteTurn()
         let recorder = RemotePolicyRecorder()
         let link = settings.panelRemoteLink(agent: id, vault: vault.id, endpoint: endpoint, recorder: recorder)
         if let old = acp.remote.link { Task { await old.close() } }
@@ -231,7 +230,10 @@ extension AgentPanelModel {
 
     // MARK: What the agent changed on the server
 
-    /// The turn of a remote agent begins: what the synchronization brings from now on may be its work.
+    /// The turn of a remote agent begins: what the synchronization brings from now on may be its work. Called just
+    /// before the prompt is sent, on every path (new message, retry, new, reused or renewed connection), after the
+    /// synchronization and the checks of the context: what was brought before that is not the agent's, and a message
+    /// that is not sent leaves no window open.
     func beginRemoteTurn() {
         if case .remote = backend { acp.remote.tracker.turnStarted() }
     }

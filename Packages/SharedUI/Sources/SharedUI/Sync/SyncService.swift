@@ -300,14 +300,6 @@ public final class SyncService {
         await runTask?.value
     }
 
-    private static func isSynchronized(_ change: VaultChange) -> Bool {
-        switch change {
-        case .rescan: return true
-        case .changed(let path), .subtreeChanged(let path):
-            return !(path == ".note62" || path.hasPrefix(".note62/") || path == ".trash" || path.hasPrefix(".trash/"))
-        }
-    }
-
     // MARK: Scheduling
 
     func arm(after delay: Duration) {

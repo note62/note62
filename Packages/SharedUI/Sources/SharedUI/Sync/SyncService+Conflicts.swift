@@ -1,5 +1,6 @@
 import Foundation
 import SyncKit
+import VaultKit
 
 /// What the actions of the conflict window wait for (state of ``SyncService``, see `withConflictEngine`).
 struct ConflictQueue {
@@ -81,5 +82,16 @@ extension SyncService {
     func waitForConflictActions() async {
         guard conflictQueue.actions > 0 else { return }
         await withCheckedContinuation { conflictQueue.idleWaiters.append($0) }
+    }
+}
+
+extension SyncService {
+    /// Whether a change of the vault is one that is synchronized (the app's own files and the trash are not).
+    static func isSynchronized(_ change: VaultChange) -> Bool {
+        switch change {
+        case .rescan: return true
+        case .changed(let path), .subtreeChanged(let path):
+            return !(path == ".note62" || path.hasPrefix(".note62/") || path == ".trash" || path.hasPrefix(".trash/"))
+        }
     }
 }
