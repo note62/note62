@@ -219,4 +219,24 @@ import VaultKit
         ).sync()
         #expect(report.collisions.isEmpty)
     }
+
+    @Test func issueOfAnIgnoredPathComesBackWhenTheRuleIsRemovedAndTheCursorIsKept() async throws {
+        let clock = TestClock()
+        let server = InMemoryRemoteServer()
+        let storage = InMemoryStateStorage()
+        let issue = ListingIssue(kind: .nameNotNFC, name: "private/cafe\u{301}.md")
+        let ignoring = InMemoryLocalStore(clock: clock, ignoring: ["private"])
+        await ignoring.put("a.md", "a\n")
+        clock.advance(by: 10)
+        let first = try await engine(ignoring, server: server, storage: storage, issues: [issue], clock: clock).sync()
+        #expect(first.listingIssues.isEmpty)
+
+        // The rule is gone; the listing is incremental and does not show the unchanged name.
+        let open = InMemoryLocalStore(clock: clock)
+        await open.put("a.md", "a\n")
+        clock.advance(by: 10)
+        let second = try await engine(open, server: server, storage: storage, issues: [], clock: clock).sync()
+        #expect(!second.listingWasComplete)
+        #expect(second.listingIssues == [issue])
+    }
 }

@@ -205,11 +205,12 @@ public actor SyncEngine {
         // A token taken under another filter or size limit would skip changes that were left out then.
         if state.remoteToken != nil && state.remoteTokenScope != tokenScope { state.remoteToken = nil }
         let listing = try await adapter.list(since: useToken ? state.remoteToken : nil)
-        // Only names of paths this run synchronizes: a name the filter excludes is no problem of the user's.
-        let seen = await adapter.listingProblems().filter(concernsSynchronizedPath)
+        // The state keeps everything the listings left out: a rule that ignores a path may be removed later, and an
+        // incremental listing would not show the unchanged name again. Only the report is limited to what this run
+        // synchronizes.
         state.listingIssues = ListingIssue.updated(
-            (state.listingIssues ?? []).filter(concernsSynchronizedPath), with: seen, complete: listing.isComplete)
-        report.listingIssues = state.listingIssues ?? []
+            state.listingIssues ?? [], with: await adapter.listingProblems(), complete: listing.isComplete)
+        report.listingIssues = (state.listingIssues ?? []).filter(concernsSynchronizedPath)
         report.listingWasComplete = listing.isComplete
         var view = RemoteView()
         view.isComplete = listing.isComplete
