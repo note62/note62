@@ -122,8 +122,9 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
     /// this way: a protected note is not shown by transclusion (docs/16).
     private nonisolated static func protectedTwin(of plain: URL, host: String, rootPath: String) -> Resolution? {
         guard host == "vault" else { return nil }
+        // An attachment may have no extension (`scan`); a note (`X.md`) is protected as `X.md.n62lock` and never here.
         let kind = plain.pathExtension.lowercased()
-        guard !kind.isEmpty, kind != "md", kind != "markdown" else { return nil }
+        guard kind != "md", kind != "markdown" else { return nil }
         let twin = plain.deletingLastPathComponent()
             .appendingPathComponent(plain.lastPathComponent + protectedSuffix)
         var isDirectory: ObjCBool = false

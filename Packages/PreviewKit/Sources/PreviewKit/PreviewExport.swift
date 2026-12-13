@@ -22,6 +22,8 @@ public final class PreviewExporter {
     static let pageMargin: CGFloat = 54
 
     public let controller: PreviewController
+    /// How many bytes of images go into an exported HTML file (decrypted ones count while they are collected).
+    var imageBudget = 25_000_000
     #if os(macOS)
     private var window: NSWindow?
     #endif
@@ -73,12 +75,14 @@ public final class PreviewExporter {
             throw PreviewExportError.noContent
         }
         let css = Self.stylesheet(root: controller.schemeHandler.appRoot, usesMath: content.contains("class=\"katex"))
-        let protectedFiles = await protectedImages(in: content)
+        let protectedFiles = await protectedImages(in: content, budget: imageBudget)
         let parts = PageParts(
             title: title,
             content: Self.withoutVaultLinks(
                 Self.withoutViewButtons(
-                    Self.inlineImages(in: content, vaultRoot: controller.vaultRoot, protectedFiles: protectedFiles))),
+                    Self.inlineImages(
+                        in: content, vaultRoot: controller.vaultRoot, limit: imageBudget, protectedFiles: protectedFiles
+                    ))),
             css: css, rootStyle: page["style"] as? String ?? "", theme: page["theme"] as? String ?? "",
             language: page["lang"] as? String ?? "")
         return Self.standalone(parts)
@@ -202,11 +206,12 @@ public final class PreviewExporter {
 
     /// The protected attachments (`photo.jpg` stored as `photo.jpg.n62lock`) the page shows, decrypted by the host in
     /// memory: only what the preview itself may show (a locked session gives nothing, and the address stays).
-    private func protectedImages(in html: String) async -> [String: (bytes: Data, mime: String)] {
+    func protectedImages(in html: String, budget: Int) async -> [String: (bytes: Data, mime: String)] {
         guard let vaultRoot = controller.vaultRoot, let loader = controller.protectedResourceLoader,
             let pattern = try? NSRegularExpression(pattern: #"\ssrc="(note62://vault/[^"]*)""#)
         else { return [:] }
         var result: [String: (bytes: Data, mime: String)] = [:]
+        var total = 0  // what is held; an image that does not fit the budget is dropped at once, not collected
         let appRoot = controller.schemeHandler.appRoot
         for match in pattern.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
             guard let range = Range(match.range(at: 1), in: html) else { continue }
@@ -214,12 +219,28 @@ public final class PreviewExporter {
             guard result[address] == nil, let url = URL(string: address),
                 case .protected(let path) = PreviewSchemeHandler.resolve(
                     url: url, appRoot: appRoot, vaultRoot: vaultRoot),
-                case .data(let bytes) = await loader(path)
+                case .data(let bytes) = await loader(path), total + bytes.count <= budget
             else { continue }
+            total += bytes.count
             let plain = String(path.dropLast(protectedAttachmentSuffix.count))
-            result[address] = (bytes, PreviewSchemeHandler.mimeType(for: URL(fileURLWithPath: "/" + plain)))
+            var mime = PreviewSchemeHandler.mimeType(for: URL(fileURLWithPath: "/" + plain))
+            // No extension: the type comes from the first bytes.
+            if mime == "application/octet-stream", let sniffed = Self.imageMime(of: bytes) { mime = sniffed }
+            result[address] = (bytes, mime)
         }
         return result
+    }
+
+    /// The type of an image by its first bytes (an attachment without an extension has no name to tell it by).
+    nonisolated static func imageMime(of data: Data) -> String? {
+        let head = [UInt8](data.prefix(12))
+        if head.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
+        if head.starts(with: [0xFF, 0xD8, 0xFF]) { return "image/jpeg" }
+        if head.starts(with: Array("GIF8".utf8)) { return "image/gif" }
+        if head.count == 12, head.starts(with: Array("RIFF".utf8)), Array(head[8...]) == Array("WEBP".utf8) {
+            return "image/webp"
+        }
+        return nil
     }
 
     /// The file `note62://vault/…` points to, when the preview itself would serve it.

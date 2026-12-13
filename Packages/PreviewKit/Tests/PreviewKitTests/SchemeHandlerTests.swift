@@ -69,7 +69,7 @@ import WebKit
             at: fixture.vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
         for name in [
             "attachments/pic.png.n62lock", "Secret.md.n62lock", "attachments/plain.png",
-            "attachments/plain.png.n62lock",
+            "attachments/plain.png.n62lock", "attachments/scan.n62lock",
         ] {
             try "x".write(to: fixture.vault.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
@@ -85,6 +85,8 @@ import WebKit
         #expect(fixture.kind("note62://vault/attachments/pic.png.n62lock") == "forbidden")
         // A protected note is not shown by transclusion, a link that leaves the vault or a link is not followed.
         #expect(fixture.kind("note62://vault/Secret.md") == "notFound")
+        // An attachment without an extension has a twin as well.
+        #expect(fixture.kind("note62://vault/attachments/scan") == "protected")
         #expect(fixture.kind("note62://vault/attachments/evil.png") == "notFound")
         #expect(fixture.kind("note62://vault/attachments/missing.png") == "notFound")
         #expect(fixture.kind("note62://app/attachments/pic.png") == "notFound")

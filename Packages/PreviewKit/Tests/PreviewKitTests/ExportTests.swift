@@ -131,6 +131,37 @@ import PDFKit
         #expect(!hidden.contains("data:image/png"))
     }
 
+    @Test func theCollectionOfProtectedImagesStaysWithinTheBudgetOfTheExport() async throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("note62-export-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: vault) }
+        try FileManager.default.createDirectory(
+            at: vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+        for name in ["a.png", "b.png", "scan"] {
+            try Data("cipher".utf8).write(to: vault.appendingPathComponent("attachments/\(name).n62lock"))
+        }
+        let png = PageHarness.png
+        let budget = png.count + png.count / 2  // room for one image only
+        let exporter = exporter(vault: vault)
+        exporter.imageBudget = budget
+        exporter.controller.protectedResourceLoader = { _ in .data(png) }
+        try await exporter.load(text: "![](attachments/a.png)\n\n![](attachments/b.png)\n", notePath: "N.md")
+        let html = try await exporter.html(title: "t")
+        let inlined = html.components(separatedBy: "data:image/png;base64,").count - 1
+        #expect(inlined == 1)
+        // What is collected stays within the budget (nothing is held that cannot be exported).
+        let page = "<img src=\"note62://vault/attachments/a.png\"><img src=\"note62://vault/attachments/b.png\">"
+        let collected = await exporter.protectedImages(in: page, budget: budget)
+        #expect(collected.count == 1)
+        #expect(collected.values.reduce(0) { $0 + $1.bytes.count } <= budget)
+
+        // An attachment without an extension is found and exported as well.
+        let plain = self.exporter(vault: vault)
+        plain.controller.protectedResourceLoader = { _ in .data(png) }
+        try await plain.load(text: "![](attachments/scan)\n", notePath: "N.md")
+        let shown = try await plain.html(title: "t")
+        #expect(shown.contains("data:image/png;base64,"))
+    }
+
     @Test func htmlHasAViewBlockAsStaticTextOrAPlaceholder() async throws {
         let body = "type: table"
         let table = PreviewViewBlock.Table(
