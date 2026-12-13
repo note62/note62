@@ -260,6 +260,47 @@ struct TaskIdentityTests {
         #expect(try await tasks("a.md").map(\.id) == [ids[1]])
     }
 
+    /// Identical recurring lines, with or without the next occurrence above them: completing any of them and
+    /// reopening it again never moves an id from an unchanged line to another one.
+    @Test(arguments: [2, 3], [0, 1, 2, 3, 4, 5])
+    func identicalLinesKeepTheirIds(count: Int, variant: Int) async throws {
+        // variants 0...2: the completed copy, without an occurrence above; 3...5: with it
+        let occurrenceAbove = variant >= 3
+        let which = variant % 3
+        guard which < count else { return }
+        let next = "- [ ] a @2026-12-18 every week"
+        let same = "- [ ] a @2026-12-11 every week"
+        let original =
+            ((occurrenceAbove ? [next] : []) + Array(repeating: same, count: count)).joined(separator: "\n") + "\n"
+        try await write("a.md", original)
+        let ids = try await tasks("a.md").map(\.id)
+        let line = (occurrenceAbove ? 1 : 0) + which
+        let today = try #require(TaskDate("2026-12-11"))
+        let completed = try #require(TaskItem.completeRecurring(in: original, line: line, today: today))
+        try await write("a.md", completed.text)
+        let after = try await tasks("a.md")
+        var expected = ids
+        let doneLine = completed.completedLine
+        // only the first copy has the existing occurrence right above it; the others get an inserted one
+        let inserts = !(occurrenceAbove && which == 0)
+        if inserts {
+            // the inserted occurrence is a new task above the done one, the others keep their ids
+            #expect(!ids.contains(after[completed.openLine].id))
+            expected.insert(after[completed.openLine].id, at: completed.openLine)
+        }
+        #expect(after.map(\.id) == expected)
+        #expect(after[doneLine].task.state == .done)
+        // The undo cannot tell a reused neighbour from an inserted one, so that one goes with it (docs/07).
+        guard inserts else { return }
+        // The undo cannot tell a reused neighbour from an inserted one, so that one goes with it (docs/07).
+        guard inserts else { return }
+        let reopened = try #require(
+            TaskItem.reopenRecurring(in: completed.text, line: doneLine, to: .open, today: today))
+        #expect(reopened == original)
+        try await write("a.md", reopened)
+        #expect(try await tasks("a.md").map(\.id) == ids)
+    }
+
     @Test func aRecurringTaskThatJustChangedItsDateIsNotTakenForACompletion() async throws {
         try await write("a.md", "- [ ] Vynést bioodpad @2026-12-17 every week\n")
         let original = try await id("a.md", containing: "bioodpad")
