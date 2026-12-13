@@ -62,6 +62,13 @@ public struct Backlink: Sendable, Hashable {
     public var link: IndexedLink
 }
 
+/// One use of a tag in a note: the key, the spelling of that use and the path of the note.
+public struct TagUse: Sendable, Hashable {
+    public var tag: String
+    public var name: String
+    public var path: String
+}
+
 public struct TagCount: Sendable, Hashable {
     /// The key: NFC and lower case (`#Zahrada` and `#zahrada` are one tag).
     public var tag: String

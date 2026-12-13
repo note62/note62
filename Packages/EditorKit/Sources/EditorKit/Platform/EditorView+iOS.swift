@@ -311,7 +311,7 @@ public struct EditorView: UIViewRepresentable {
     }
 
     public static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {
-        coordinator.controller?.core.session.detach()
+        if let controller = coordinator.controller { controller.core.session.detach(controller) }
     }
 
     @MainActor

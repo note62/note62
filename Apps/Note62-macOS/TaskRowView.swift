@@ -288,26 +288,3 @@ private struct NoteLink: View {
         .accessibilityLabel(Text("Open note \(name)"))
     }
 }
-
-/// The due date as a short text: "Today", "Tomorrow", else the day and month, with the time when there is one.
-enum TaskDueText {
-    static func text(_ due: TaskDue, now: Date = Date()) -> String {
-        var parts: [String] = []
-        if let today = TaskDates.day(now) {
-            if due.date == today {
-                parts.append(String(localized: "Today"))
-            } else if due.date == today.adding(days: 1) {
-                parts.append(String(localized: "Tomorrow"))
-            } else if let date = TaskDates.date(due.date) {
-                let sameYear = due.date.year == today.year
-                parts.append(
-                    sameYear
-                        ? date.formatted(.dateTime.day().month(.abbreviated))
-                        : date.formatted(.dateTime.day().month(.abbreviated).year()))
-            }
-        }
-        if parts.isEmpty { parts.append("\(due.date)") }
-        if let time = due.time { parts.append("\(time)") }
-        return parts.joined(separator: " ")
-    }
-}

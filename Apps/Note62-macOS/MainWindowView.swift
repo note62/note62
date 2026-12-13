@@ -21,7 +21,7 @@ struct MainWindowView: View {
     @Binding var overlay: WindowOverlay?
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
-    @State private var refactor: RefactorModel?
+    @State var refactor: RefactorModel?
     /// The text the search of the vault starts with (a tag clicked in the right panel).
     @State private var searchSeed = ""
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
@@ -314,18 +314,6 @@ struct MainWindowView: View {
             }
         }
         return modes + themes
-    }
-
-    /// The board and the calendar of tasks, like the icons of the ribbon.
-    private var viewCommands: [PaletteCommand] {
-        [
-            PaletteCommand(id: "taskBoard", title: String(localized: "Kanban Board of Tasks")) {
-                session.openFixedView(.taskBoard)
-            },
-            PaletteCommand(id: "taskCalendar", title: String(localized: "Calendar of Tasks")) {
-                session.openFixedView(.calendar)
-            },
-        ]
     }
 
     /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.
