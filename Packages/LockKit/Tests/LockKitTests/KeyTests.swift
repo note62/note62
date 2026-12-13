@@ -32,15 +32,15 @@ import Testing
         #expect(throws: LockError.kdfParametersOutOfRange) { _ = try weak.file.unlock(password: "correct horse") }
         let absurd = KDFParameters(iterations: 4_000_000_000, salt: Data(repeating: 1, count: 16))
         #expect(throws: LockError.kdfParametersOutOfRange) {
-            _ = try LockKeyFile.create(password: "x", kdf: absurd, policy: Fixtures.policy)
+            _ = try LockKeyFile.create(password: "x", suite: .classical, kdf: absurd, policy: Fixtures.policy)
         }
         let shortSalt = KDFParameters(iterations: 3, salt: Data([1]))
         #expect(throws: LockError.kdfParametersOutOfRange) {
-            _ = try LockKeyFile.create(password: "x", kdf: shortSalt, policy: Fixtures.policy)
+            _ = try LockKeyFile.create(password: "x", suite: .classical, kdf: shortSalt, policy: Fixtures.policy)
         }
         let argon = KDFParameters(alg: "Argon2id", iterations: 3, salt: Data(repeating: 1, count: 16))
         #expect(throws: LockError.unsupportedKDF("Argon2id")) {
-            _ = try LockKeyFile.create(password: "x", kdf: argon, policy: Fixtures.policy)
+            _ = try LockKeyFile.create(password: "x", suite: .classical, kdf: argon, policy: Fixtures.policy)
         }
     }
 

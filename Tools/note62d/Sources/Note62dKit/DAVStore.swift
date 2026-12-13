@@ -306,21 +306,6 @@ final class DAVStore: Sendable {
         }
     }
 
-    /// Opens a regular file for reading, nil for anything else. The type seen by ``attributes(_:path:)`` is only a
-    /// first look: a pipe put in the place of the file since then must not hold the thread (a blocking open of a
-    /// pipe waits for a writer for ever), and a link must not be followed. So the file is opened without blocking
-    /// and the type is checked on the open descriptor.
-    static func openRegular(_ url: URL) -> FileHandle? {
-        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { return nil }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
-            close(descriptor)
-            return nil
-        }
-        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-    }
-
     // MARK: Writing
 
     enum Condition: Sendable, Equatable {
@@ -571,5 +556,22 @@ extension DAVStore {
     /// file system knows more aliases than this, the identity check in ``isHidden(_:)`` catches them.
     static func key(_ name: String) -> String {
         name.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
+    }
+}
+
+extension DAVStore {
+    /// Opens a regular file for reading, nil for anything else. The type seen by ``attributes(_:path:)`` is only a
+    /// first look: a pipe put in the place of the file since then must not hold the thread (a blocking open of a
+    /// pipe waits for a writer for ever), and a link must not be followed. So the file is opened without blocking
+    /// and the type is checked on the open descriptor.
+    static func openRegular(_ url: URL) -> FileHandle? {
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            close(descriptor)
+            return nil
+        }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 }
