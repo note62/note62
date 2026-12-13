@@ -85,7 +85,8 @@ import VaultKit
     @Test(.timeLimit(.minutes(1)))
     func lockingAFolderRefusesAClosedNoteWhoseFileChangedMeanwhileAndKeepsTheOpenNote() async throws {
         let folder = try lockNotesFolder()
-        let session = try await makeLockSession(folder, services: lockServices())
+        // No autosave of its own: the typed text stays unsaved until the test closes the note.
+        let session = try await makeLockSession(folder, services: lockServices(), autosave: .seconds(3600))
         defer { session.stop() }
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         session.select("Private/One.md")

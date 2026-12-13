@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 
 /// A clock that only moves when the test says so, to test debouncing without waiting.
 final class ManualClock: Clock, @unchecked Sendable {
@@ -82,4 +83,12 @@ func settle(_ rounds: Int = 20) async {
 @MainActor
 func waitForSleepers(_ clock: ManualClock, count: Int) async {
     for _ in 0..<1000 where clock.sleeperCount < count { await Task.yield() }
+}
+
+/// Lets the main actor run until `condition` holds. It does not look at the time: every turn gives the tasks that are
+/// waiting their go, and a condition that never holds ends the test through the issue and not by hanging.
+@MainActor
+func yieldUntil(_ message: String = "the condition never held", _ condition: () -> Bool) async {
+    for _ in 0..<100_000 where !condition() { await Task.yield() }
+    #expect(condition(), Comment(rawValue: message))
 }
