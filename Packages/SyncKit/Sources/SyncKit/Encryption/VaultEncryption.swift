@@ -55,6 +55,26 @@ public enum VaultEncryption {
         return NewVault(header: header, key: key, recoveryKey: recovery)
     }
 
+    /// The header of an existing vault with the key wrapped by a new password and a new recovery key, for the owner
+    /// of a server that holds the key (`note62d encryption password`). The vault key stays, so the data and the
+    /// devices that hold the key are untouched. `header` and `key` must belong together.
+    public static func rewrapped(
+        _ header: VaultHeader, key: VaultKey, newPassword: String,
+        configuration: VaultEncryptionConfiguration = .standard
+    ) throws -> NewVault {
+        guard header.matches(key) else { throw VaultEncryptionError.keyDoesNotMatch }
+        guard !newPassword.isEmpty else { throw VaultEncryptionError.emptyPassword }
+        var updated = header
+        let kdf = VaultHeader.PasswordKDF(
+            alg: VaultHeader.PasswordKDF.pbkdf2, iterations: configuration.kdfIterations,
+            salt: try bytes(configuration.random, 16))
+        try updated.setPassword(
+            newPassword, for: key, nonce: try bytes(configuration.random, 12), kdf: kdf, policy: configuration.policy)
+        let recovery = try RecoveryKey.generate(random: configuration.random)
+        try updated.setRecovery(recovery, for: key, nonce: try bytes(configuration.random, 12))
+        return NewVault(header: updated, key: key, recoveryKey: recovery)
+    }
+
     /// Turns the (empty) remote store into an encrypted vault. The header is written with `createOnly`, so two
     /// devices that set it up at the same time cannot both succeed (where the server honors conditions).
     public static func create(

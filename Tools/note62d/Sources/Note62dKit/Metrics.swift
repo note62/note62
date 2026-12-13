@@ -14,6 +14,7 @@ final class VaultMetrics: @unchecked Sendable {
     private var lastSeconds: Double?
     private var lastSuccess: Date?
     private var mode = "starting"
+    private var unlistable: Int?
 
     struct Snapshot: Sendable {
         var runs: Int
@@ -21,6 +22,8 @@ final class VaultMetrics: @unchecked Sendable {
         var lastSeconds: Double?
         var lastSuccess: Date?
         var watcher: String
+        /// Names the encrypted transport cannot list; nil when the vault is not served encrypted.
+        var unlistableNames: Int?
     }
 
     func indexRan(seconds: Double, now: Date = Date()) {
@@ -45,10 +48,19 @@ final class VaultMetrics: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// The vault is served in the encrypted transport; `count` names cannot be listed for the clients.
+    func unlistableNames(_ count: Int) {
+        lock.lock()
+        unlistable = count
+        lock.unlock()
+    }
+
     var snapshot: Snapshot {
         lock.lock()
         defer { lock.unlock() }
-        return Snapshot(runs: runs, errors: errors, lastSeconds: lastSeconds, lastSuccess: lastSuccess, watcher: mode)
+        return Snapshot(
+            runs: runs, errors: errors, lastSeconds: lastSeconds, lastSuccess: lastSuccess, watcher: mode,
+            unlistableNames: unlistable)
     }
 }
 
@@ -149,6 +161,9 @@ final class ServerMetrics: @unchecked Sendable {
         out.metric("note62d_index_last_duration_seconds", "Duration of the last indexing run.", "gauge")
         out.metric("note62d_index_last_success_timestamp_seconds", "When the last indexing run finished.", "gauge")
         out.metric("note62d_watcher", "How changes of the vault are found (1 for the mode in use).", "gauge")
+        out.metric(
+            "note62d_encryption_unlistable_names",
+            "Names of an encrypted-transport vault the clients cannot see (too long or not in NFC).", "gauge")
         for vault in vaults {
             let label = ["vault": vault.name]
             out.sample("note62d_vault_ready", label, vault.ready ? 1 : 0)
@@ -165,6 +180,9 @@ final class ServerMetrics: @unchecked Sendable {
                     "note62d_index_last_success_timestamp_seconds", label, success.timeIntervalSince1970.rounded())
             }
             out.sample("note62d_watcher", ["vault": vault.name, "mode": vault.index.watcher], 1)
+            if let names = vault.index.unlistableNames {
+                out.sample("note62d_encryption_unlistable_names", label, Double(names))
+            }
         }
         return out.text
     }

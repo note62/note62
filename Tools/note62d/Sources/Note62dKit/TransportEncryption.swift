@@ -17,16 +17,21 @@ struct TransportFiles: Sendable, Equatable {
 
     /// - Parameters:
     ///   - state: the state folder of the vault.
-    ///   - keyFile: the `key_file` of the configuration, if any.
+    ///   - keyFile: the `key_file` of the configuration (an absolute path), if any.
     init(state: URL, keyFile configured: String?) {
         directory = state.appendingPathComponent("encryption", isDirectory: true)
         keyFile = configured.map { URL(fileURLWithPath: $0) } ?? directory.appendingPathComponent("vault.key")
     }
 
     var header: URL { directory.appendingPathComponent(VaultHeader.fileName) }
-    /// The header before the last replacement: a client that damaged the header (a password change that went
-    /// wrong, a hostile proxy that changed what the client sent) leaves this to put back by hand.
-    var previousHeader: URL { directory.appendingPathComponent(VaultHeader.fileName + ".previous") }
+    /// The header `init` made, kept for ever: whatever a client does to the header, the owner can put this one
+    /// back (or wrap the key anew with `note62d encryption password`).
+    var original: URL { directory.appendingPathComponent(VaultHeader.fileName + ".original") }
+    /// Every header a client replaced, the last ``TransportHeader/historyLimit`` of them.
+    var history: URL { directory.appendingPathComponent("headers", isDirectory: true) }
+    var lock: URL { directory.appendingPathComponent("header.lock") }
+    /// The folder the probe of the client writes to (it is not the vault).
+    var probe: URL { directory.appendingPathComponent("probe", isDirectory: true) }
 }
 
 /// The vault key in its file: 32 bytes as Base64, with a line feed. Written with `0600` from the first moment.
@@ -57,25 +62,47 @@ enum TransportKeyFile {
     }
 }
 
+/// What the configuration says about the encrypted transport of one vault.
+struct TransportSettings: Sendable {
+    /// The vault must be served encrypted: without a header and a key the server is locked, never plain.
+    var required = false
+    /// A client may replace the header (change the password) over the network.
+    var headerWrites = true
+    var policy = VaultEncryptionPolicy.standard
+    /// The server empties the folder of the probe when it starts; a command that only looks (status) must not.
+    var cleansProbe = true
+}
+
 /// What the WebDAV endpoint of a vault does about encryption.
 enum TransportMode: Sendable {
-    /// No header: the plain WebDAV server.
+    /// No header and none required: the plain WebDAV server.
     case off
     /// Header and a key that fits it: the clients see an encrypted store.
     case encrypted(EncryptedTransport)
-    /// There is a header but no usable key (missing or wrong key file, damaged header): everything of the
-    /// synchronization interface is refused. It never serves the vault as a plain store, because a client that
-    /// expects encryption would send readable files to the proxy that is the reason for the encryption.
+    /// The encryption is required or begun, but there is no usable key or header (missing or wrong key file, damaged
+    /// or unreadable header, a state folder that is not there): everything of the synchronization interface is
+    /// refused. It never serves the vault as a plain store, because a client that expects encryption would send
+    /// readable files to the proxy that is the reason for the encryption.
     case locked(String)
 
     /// Looks at the folder at the start of the server.
     static func load(
-        _ files: TransportFiles, policy: VaultEncryptionPolicy = .standard,
-        log: @Sendable (String) -> Void = { _ in }
+        _ files: TransportFiles, settings: TransportSettings = TransportSettings(),
+        unlistable: @escaping @Sendable (String) -> Void = { _ in }, log: @Sendable (String) -> Void = { _ in }
     ) -> TransportMode {
-        guard FileManager.default.fileExists(atPath: files.header.path) else { return .off }
+        switch Presence.of(files.header) {
+        case .missing:
+            guard settings.required else { return .off }
+            return .locked(
+                "the encryption is required in the configuration, but there is no header at \(files.header.path) "
+                    + "(is the state folder mounted? `note62d encryption init` makes it)")
+        case .unreadable(let reason):
+            return .locked("the header \(files.header.path) cannot be examined (\(reason))")
+        case .present:
+            break
+        }
         do {
-            let transport = try EncryptedTransport.open(files, policy: policy)
+            let transport = try EncryptedTransport.open(files, settings: settings, unlistable: unlistable)
             if TransportKeyFile.isOpenToOthers(files.keyFile) {
                 log("the key file \(files.keyFile.path) can be read by other users: use the rights 0600")
             }
@@ -90,30 +117,43 @@ enum TransportMode: Sendable {
     }
 }
 
-/// The header the server hands out and takes (`n62-vault.json`), one at a time: a replacement compares the version
-/// and writes under one lock, so of two clients that change the password at once exactly one succeeds.
-actor TransportHeader {
+/// Does a file exist: an error other than "not there" (rights, a stale mount) is not "no".
+enum Presence {
+    case present
+    case missing
+    case unreadable(String)
+
+    static func of(_ url: URL) -> Presence {
+        var info = stat()
+        if stat(url.path, &info) == 0 { return .present }
+        let reason = errno
+        return reason == ENOENT || reason == ENOTDIR ? .missing : .unreadable(String(cString: strerror(reason)))
+    }
+}
+
+/// The header the server hands out and takes (`n62-vault.json`). It is read from the file every time (so that
+/// `note62d encryption password` and `disable` take effect at once), and a replacement compares the version, checks
+/// and writes under a lock of the file, so of two clients that change the password at once exactly one succeeds.
+struct TransportHeader: Sendable {
     struct Version: Sendable, Equatable {
         var etag: String
         var size: Int64
         var modified: Date
     }
 
-    private let files: TransportFiles
-    private var data: Data
-    private var modified: Date
+    /// The header is not there or cannot be read: the server does not give one out (and does not make one).
+    struct Unavailable: Error {}
 
-    init(files: TransportFiles) throws {
-        self.files = files
-        guard let data = FileManager.default.contents(atPath: files.header.path) else {
-            throw ConfigurationError("The header \(files.header.path) cannot be read.")
-        }
-        self.data = data
-        modified = Self.modificationTime(files.header)
+    static let historyLimit = 20
+
+    let files: TransportFiles
+
+    func read() throws -> (data: Data, version: Version) {
+        guard let data = FileManager.default.contents(atPath: files.header.path) else { throw Unavailable() }
+        let version = Version(
+            etag: Self.etag(of: data), size: Int64(data.count), modified: Self.modificationTime(files.header))
+        return (data, version)
     }
-
-    var content: Data { data }
-    var version: Version { Version(etag: Self.etag(of: data), size: Int64(data.count), modified: modified) }
 
     /// The version (ETag) of header bytes: derived from the content, so it is the same after a restart.
     static func etag(of data: Data) -> String { "\"" + ContentHash.sha256Hex(data).prefix(32) + "\"" }
@@ -123,55 +163,122 @@ actor TransportHeader {
             ?? Date(timeIntervalSince1970: 0)
     }
 
-    enum ReplaceFailure: Error { case versionMismatch, unwritable }
+    enum ReplaceFailure: Error {
+        case versionMismatch
+        /// The header was stored before (a captured one put back).
+        case replay
+        case unavailable
+        case unwritable
+    }
 
-    /// Replaces the header by `new` if the client saw the current one (`matching` holds its ETags). The old one is
-    /// kept as `n62-vault.json.previous`.
+    /// Replaces the header by `new` if the client saw the current one (`tags` hold its ETags; `*` is no version). The
+    /// replaced header is kept in the history, and a header that was ever stored (the original, the replaced ones,
+    /// the current one) is not accepted again: a header made by a client always has a new salt and a new nonce.
     func replace(with new: Data, matching tags: [String]) throws -> Version {
-        let current = Self.etag(of: data)
-        guard tags.contains("*") || tags.contains(where: { $0 == current || $0 == "W/" + current }) else {
-            throw ReplaceFailure.versionMismatch
-        }
         do {
-            try SecretFile.write(data, to: files.previousHeader, replacing: true)
-            try SecretFile.write(new, to: files.header, replacing: true)
+            return try SecretFile.withLock(files.lock) {
+                guard let current = FileManager.default.contents(atPath: files.header.path) else {
+                    throw ReplaceFailure.unavailable
+                }
+                let currentTag = Self.etag(of: current)
+                guard tags.contains(where: { $0 == currentTag || $0 == "W/" + currentTag }) else {
+                    throw ReplaceFailure.versionMismatch
+                }
+                guard !known(hash: ContentHash.sha256Hex(new), current: current) else { throw ReplaceFailure.replay }
+                let name = "\(Int(Date().timeIntervalSince1970 * 1000))-\(ContentHash.sha256Hex(current).prefix(16)).json"
+                try SecretFile.write(current, to: files.history.appendingPathComponent(name), replacing: true)
+                prune()
+                try SecretFile.write(new, to: files.header, replacing: true)
+                return try read().version
+            }
+        } catch let failure as ReplaceFailure {
+            throw failure
         } catch {
             throw ReplaceFailure.unwritable
         }
-        data = new
-        modified = Date()
-        return version
     }
+
+    /// Hashes of every header that was stored before: the file names of the history carry the first 16 hex digits.
+    private func known(hash: String, current: Data) -> Bool {
+        if ContentHash.sha256Hex(current) == hash { return true }
+        if let original = FileManager.default.contents(atPath: files.original.path),
+            ContentHash.sha256Hex(original) == hash
+        {
+            return true
+        }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: files.history.path)) ?? []
+        return names.contains { $0.hasSuffix("-" + hash.prefix(16) + ".json") }
+    }
+
+    /// Only the newest ``historyLimit`` are kept; the names start with the time, so they sort in order.
+    private func prune() {
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: files.history.path)) ?? [])
+            .filter { $0.hasSuffix(".json") }.sorted()
+        for name in names.dropLast(Self.historyLimit) {
+            try? FileManager.default.removeItem(at: files.history.appendingPathComponent(name))
+        }
+    }
+}
+
+/// Limits how many files are sealed or opened at once: each one is in memory twice (readable and encrypted), and
+/// whoever holds a token could otherwise ask for a big file many times at the same moment.
+final class CryptoGate: @unchecked Sendable {
+    static let limit = 4
+    private let lock = NSLock()
+    private var running = 0
+
+    /// True when there is a place; the caller must `leave()` after.
+    func enter() -> Bool {
+        lock.withLock {
+            guard running < Self.limit else { return false }
+            running += 1
+            return true
+        }
+    }
+
+    func leave() { lock.withLock { running -= 1 } }
 }
 
 /// The encrypted transport of one vault: the cipher of the key the server holds and the header it gives out.
 struct EncryptedTransport: Sendable {
     let cipher: VaultTransportCipher
     let header: TransportHeader
+    let headerWrites: Bool
+    let gate = CryptoGate()
+    /// The folder of the probe of the client, as a store of its own (it is not the vault).
+    let probeStore: DAVStore
+    /// Told about a name of the vault that cannot be listed (too long, not in NFC on a file system that keeps bytes).
+    let unlistable: @Sendable (String) -> Void
 
     /// Names of folders the clients never synchronize (the defaults of the sync client): they are hidden as well
     /// when the names are encrypted, because the client cannot tell them from the other names any more.
     static let hiddenFolders: Set<String> = [".git", ".trash"]
-    /// The folders of the capability probe of the client (`WebDAVAdapter.probeFolderPrefix`): they pass through
-    /// readable (they hold nothing of the vault) and are never listed.
+    /// The folders of the capability probe of the client (`WebDAVAdapter.probeFolderPrefix`).
     static let probePrefix = WebDAVAdapter.probeFolderPrefix
 
-    static func open(_ files: TransportFiles, policy: VaultEncryptionPolicy) throws -> EncryptedTransport {
+    static func open(
+        _ files: TransportFiles, settings: TransportSettings, unlistable: @escaping @Sendable (String) -> Void
+    ) throws -> EncryptedTransport {
         guard let data = FileManager.default.contents(atPath: files.header.path) else {
             throw ConfigurationError("The header \(files.header.path) cannot be read.")
         }
         let header = try VaultHeader.parse(data)
         let key = try TransportKeyFile.read(from: files.keyFile)
+        // What an earlier probe left (a client that went away) is gone; the folder is the server's, not the vault's.
+        if settings.cleansProbe { try? FileManager.default.removeItem(at: files.probe) }
+        try FileManager.default.createDirectory(
+            at: files.probe, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return EncryptedTransport(
-            cipher: try VaultTransportCipher(key: key, header: header, policy: policy),
-            header: try TransportHeader(files: files))
+            cipher: try VaultTransportCipher(key: key, header: header, policy: settings.policy),
+            header: TransportHeader(files: files), headerWrites: settings.headerWrites,
+            probeStore: DAVStore(root: files.probe), unlistable: unlistable)
     }
 
     /// Where a path of a request leads.
     enum Target: Equatable {
         case root
         case header
-        /// A folder of the probe, which passes through as it is.
+        /// A path of the probe of the client, in the exact shape it has.
         case probe(String)
         /// A path of the vault (the plain one, in NFC).
         case vault(String)
@@ -183,9 +290,22 @@ struct EncryptedTransport: Sendable {
         if relative.isEmpty { return .root }
         if relative == VaultHeader.fileName { return .header }
         // A name on the wire never has a dot, so a probe folder is recognised by its plain name only.
-        if relative.hasPrefix(Self.probePrefix) { return .probe(relative) }
+        if relative.hasPrefix(Self.probePrefix) { return Self.isProbePath(relative) ? .probe(relative) : .unknown }
         guard let plain = try? cipher.decryptPath(relative), Self.isShown(plain) else { return .unknown }
         return .vault(plain)
+    }
+
+    /// The paths the probe uses and no others: its folder (a lowercase UUID), `probe.txt`, `sub`, `sub/deep.txt`
+    /// and `sub/new.txt` in it.
+    static func isProbePath(_ path: String) -> Bool {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard let folder = parts.first, folder.hasPrefix(probePrefix) else { return false }
+        let id = String(folder.dropFirst(probePrefix.count))
+        guard let uuid = UUID(uuidString: id), uuid.uuidString.lowercased() == id else { return false }
+        switch Array(parts.dropFirst()) {
+        case [], ["probe.txt"], ["sub"], ["sub", "deep.txt"], ["sub", "new.txt"]: return true
+        default: return false
+        }
     }
 
     /// Does a client see this plain path at all?
@@ -195,16 +315,29 @@ struct EncryptedTransport: Sendable {
         return !parts.contains { hiddenFolders.contains($0) || $0.hasPrefix(probePrefix) }
     }
 
-    /// The name on the wire of a path of the vault, `nil` when the client does not see it (a hidden name, a name
-    /// too long or not usable, and on a file system that keeps the bytes of a name, one that is not in NFC: the
-    /// client could not address it by the name it gets).
+    /// The name on the wire of a path of the vault, `nil` when the client does not see it: a hidden name, a name
+    /// too long or not usable, and on a file system that keeps the bytes of a name, one that is not in NFC (the
+    /// client could not address it by the name it gets). A name that is left out for that reason is reported.
     func wirePath(of path: String) -> String? {
+        Self.wirePath(of: path, cipher: cipher, unlistable: unlistable)
+    }
+
+    static func wirePath(
+        of path: String, cipher: VaultTransportCipher, unlistable: @Sendable (String) -> Void
+    ) -> String? {
         let normalized = path.precomposedStringWithCanonicalMapping
+        guard isShown(normalized) else { return nil }
         #if !canImport(Darwin)
-        guard normalized.unicodeScalars.elementsEqual(path.unicodeScalars) else { return nil }
+        guard normalized.unicodeScalars.elementsEqual(path.unicodeScalars) else {
+            unlistable(path)
+            return nil
+        }
         #endif
-        guard Self.isShown(normalized) else { return nil }
-        return try? cipher.encryptPath(normalized)
+        guard let name = try? cipher.encryptPath(normalized) else {
+            unlistable(path)
+            return nil
+        }
+        return name
     }
 
     /// An entry of the store as the client sees it: the name on the wire, the size of the encrypted file. The
@@ -217,8 +350,8 @@ struct EncryptedTransport: Sendable {
         return shown
     }
 
-    func headerEntry() async -> DAVStore.Entry {
-        let version = await header.version
+    func headerEntry() throws -> DAVStore.Entry {
+        let version = try header.read().version
         return DAVStore.Entry(
             path: VaultHeader.fileName, isDirectory: false, size: version.size, modified: version.modified,
             etag: version.etag)
@@ -234,5 +367,32 @@ struct EncryptedTransport: Sendable {
             if let name, seen.insert(name).inserted { result.append(name) }
         }
         return result
+    }
+}
+
+/// The names of the vault that cannot be listed in the encrypted transport, told once each (the log gets one line per
+/// name, `/metrics` the count).
+final class UnlistableNames: @unchecked Sendable {
+    static let limit = 1000
+    private let lock = NSLock()
+    private var names: Set<String> = []
+    private let log: @Sendable (String) -> Void
+    private let count: @Sendable (Int) -> Void
+
+    init(log: @escaping @Sendable (String) -> Void, count: @escaping @Sendable (Int) -> Void) {
+        self.log = log
+        self.count = count
+    }
+
+    func note(_ path: String) {
+        let total: Int? = lock.withLock {
+            guard names.count < Self.limit, names.insert(path).inserted else { return nil }
+            return names.count
+        }
+        guard let total else { return }
+        log(
+            "not listed for the clients of the encrypted transport (a name over \(SyncEncryptionLimits.maximumNameBytes) "
+                + "bytes, or not in NFC): \(path)")
+        count(total)
     }
 }

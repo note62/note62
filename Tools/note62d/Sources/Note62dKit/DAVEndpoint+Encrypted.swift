@@ -21,7 +21,7 @@ extension DAVEndpoint {
             case .header:
                 return try await headerRequest(method, request, base: base, transport: transport)
             case .probe(let path):
-                return try await probeRequest(method, path, request, base: base)
+                return try await probeRequest(method, path, request, base: base, transport: transport)
             case .root:
                 guard method == "PROPFIND" else { return methodNotAllowed() }
                 return try await propfindEncrypted(plain: "", request, base: base, transport: transport)
@@ -34,21 +34,29 @@ extension DAVEndpoint {
             }
         } catch let failure as DAVStore.Failure {
             return Self.response(for: failure)
+        } catch is TransportHeader.Unavailable {
+            // The header is gone (`note62d encryption disable` while the server runs): nothing is given out.
+            return text(.serviceUnavailable, "The encrypted transport is locked.")
         } catch {
             return text(.internalServerError, "The request failed.")
         }
     }
 
-    /// The folder of the probe of the client: plain, and nothing of the vault.
+    /// The probe of the client: plain, small, in a folder of the server and not in the vault, and in no log of changes.
     private func probeRequest(
-        _ method: String, _ path: String, _ request: Request, base: String
+        _ method: String, _ path: String, _ request: Request, base: String, transport: EncryptedTransport
     ) async throws -> Response {
+        var probing = self
+        probing.store = transport.probeStore
+        probing.changes = ChangeLog()
+        probing.maxRequestBytes = 1024
+        probing.transport = .off
         switch method {
-        case "GET", "HEAD": return try await get(path, headOnly: method == "HEAD", request)
-        case "PROPFIND": return try await propfind(path, request, base: base)
-        case "PUT": return try await put(path, request)
-        case "DELETE": return try await delete(path, request)
-        case "MKCOL": return try await mkcol(path, request)
+        case "GET", "HEAD": return try await probing.get(path, headOnly: method == "HEAD", request)
+        case "PROPFIND": return try await probing.propfind(path, request, base: base)
+        case "PUT": return try await probing.put(path, request)
+        case "DELETE": return try await probing.delete(path, request)
+        case "MKCOL": return try await probing.mkcol(path, request)
         default: return methodNotAllowed()
         }
     }
@@ -70,7 +78,7 @@ extension DAVEndpoint {
     }
 
     private func methodNotAllowed() -> Response {
-        Response(status: .methodNotAllowed, headers: [.allow: "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL"])
+        Response(status: .methodNotAllowed, headers: [.allow: Self.encryptedAllow])
     }
 
     // MARK: Header
@@ -83,7 +91,7 @@ extension DAVEndpoint {
     ) async throws -> Response {
         switch method {
         case "GET", "HEAD":
-            let version = await transport.header.version
+            let (content, version) = try transport.header.read()
             var headers = Self.headers(
                 for: DAVStore.Entry(
                     path: VaultHeader.fileName, isDirectory: false, size: version.size, modified: version.modified,
@@ -96,10 +104,10 @@ extension DAVEndpoint {
             if method == "HEAD" { return Response(status: .ok, headers: headers) }
             return Response(
                 status: .ok, headers: headers,
-                body: .init(byteBuffer: ByteBuffer(bytes: await transport.header.content)))
+                body: .init(byteBuffer: ByteBuffer(bytes: content)))
         case "PROPFIND":
             guard Self.finiteDepth(of: request) != nil else { return Self.infiniteDepthRefusal() }
-            let entry = await transport.headerEntry()
+            let entry = try transport.headerEntry()
             return Self.multistatus([entry], base: base)
         case "PUT":
             return try await replaceHeader(request, transport: transport)
@@ -112,10 +120,14 @@ extension DAVEndpoint {
     /// A client changed the password (or set a new recovery key). The server accepts the same vault only, with the
     /// key check of the key it holds, and only over the version the client saw.
     private func replaceHeader(_ request: Request, transport: EncryptedTransport) async throws -> Response {
-        guard let match = request.headers[.ifMatch] else {
+        guard transport.headerWrites else {
+            return text(.forbidden, "This server does not take a new header over the network.")
+        }
+        // A version the client saw: no version at all and `*` (any) are not one.
+        let tags = (request.headers[.ifMatch] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard !tags.isEmpty, !tags.contains("*") else {
             return text(.preconditionRequired, "The header is replaced only over a version (If-Match).")
         }
-        let tags = match.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         var body = Data()
         for try await piece in request.body {
             body.append(contentsOf: piece.readableBytesView)
@@ -127,7 +139,7 @@ extension DAVEndpoint {
             return text(.badRequest, "This is not a header this server accepts for its vault.")
         }
         do {
-            let version = try await transport.header.replace(with: body, matching: tags)
+            let version = try transport.header.replace(with: body, matching: tags)
             await changes.record([VaultHeader.fileName])
             var headers = HTTPFields()
             headers[.eTag] = version.etag
@@ -135,12 +147,23 @@ extension DAVEndpoint {
             return Response(status: .noContent, headers: headers)
         } catch TransportHeader.ReplaceFailure.versionMismatch {
             return Response(status: .preconditionFailed)
+        } catch TransportHeader.ReplaceFailure.replay {
+            return text(.conflict, "This header was stored before.")
+        } catch TransportHeader.ReplaceFailure.unavailable {
+            return text(.serviceUnavailable, "The encrypted transport is locked.")
         } catch {
             return text(.internalServerError, "The header could not be stored.")
         }
     }
 
     // MARK: Files
+
+    /// Too many files are being sealed or opened at the moment (each is in memory twice): try again shortly.
+    private func busy() -> Response {
+        Response(
+            status: .serviceUnavailable, headers: [.retryAfter: "2", .contentType: "text/plain; charset=utf-8"],
+            body: .init(byteBuffer: ByteBuffer(string: "The server is busy with other files, try again shortly.\n")))
+    }
 
     private func getEncrypted(
         _ plain: String, headOnly: Bool, _ request: Request, transport: EncryptedTransport
@@ -162,6 +185,8 @@ extension DAVEndpoint {
         }
         defer { reader.close() }
         guard entry.size <= Int64(maxRequestBytes) else { return tooLarge() }
+        guard transport.gate.enter() else { return busy() }
+        defer { transport.gate.leave() }
         var content = Data()
         content.reserveCapacity(Int(entry.size))
         while content.count < Int(entry.size) {
@@ -185,6 +210,8 @@ extension DAVEndpoint {
         let limit = maxRequestBytes + Int(VaultTransportCipher.fileOverhead)
         if let length = request.headers[.contentLength].flatMap({ Int($0) }), length > limit { return tooLarge() }
         let condition = Self.condition(request)
+        guard transport.gate.enter() else { return busy() }
+        defer { transport.gate.leave() }
         // The path is checked before the body is read, as in the plain endpoint.
         let upload = try await store.beginUpload(plain)
         do {
@@ -231,7 +258,7 @@ extension DAVEndpoint {
         var entries = [shown]
         if depth == "1", found.isDirectory {
             entries += try await store.children(of: plain).compactMap { transport.wireEntry($0) }
-            if isRoot { entries.append(await transport.headerEntry()) }
+            if isRoot { entries.append(try transport.headerEntry()) }
         }
         return Self.multistatus(entries, base: base)
     }

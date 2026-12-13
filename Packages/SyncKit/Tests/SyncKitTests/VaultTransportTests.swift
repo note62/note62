@@ -88,4 +88,26 @@ import Testing
         }
         #expect(throws: VaultEncryptionError.self) { _ = try cipher.acceptedReplacement(Data("{}".utf8)) }
     }
+
+    @Test func theOwnerCanWrapTheSameKeyAgainWithANewPasswordAndRecoveryKey() throws {
+        let made = try VaultEncryption.makeVault(password: testPassword, configuration: fastEncryption)
+        let again = try VaultEncryption.rewrapped(
+            made.header, key: made.key, newPassword: "another password", configuration: fastEncryption)
+        #expect(again.header.vaultID == made.header.vaultID)
+        #expect(again.header != made.header)
+        let opened = try again.header.unlock(password: "another password", policy: fastEncryption.policy)
+        #expect(opened.exportedBytes() == made.key.exportedBytes())
+        #expect(throws: VaultEncryptionError.wrongPassword) {
+            _ = try again.header.unlock(password: testPassword, policy: fastEncryption.policy)
+        }
+        let phrase = try #require(again.recoveryPhrase)
+        #expect(phrase != made.recoveryPhrase)
+        let recovery = try #require(again.recoveryKey)
+        let byRecovery = try again.header.unlock(recoveryKey: recovery)
+        #expect(byRecovery.exportedBytes() == made.key.exportedBytes())
+        let stranger = try VaultEncryption.makeVault(password: testPassword, configuration: fastEncryption)
+        #expect(throws: VaultEncryptionError.keyDoesNotMatch) {
+            _ = try VaultEncryption.rewrapped(made.header, key: stranger.key, newPassword: "x", configuration: fastEncryption)
+        }
+    }
 }

@@ -63,6 +63,13 @@ public struct VaultConfiguration: Sendable, Equatable {
     /// Where the vault key of the encrypted transport is read from (ADR 0008); nil: `encryption/vault.key` in the state
     /// folder. Never inside a vault.
     public var encryptionKeyFile: String?
+    /// The vault must be served in the encrypted transport: without the header and the key the synchronization is
+    /// locked and never plain. A configured key file means the same (``requiresEncryption``).
+    public var encryptionRequired = false
+    /// A client may replace the header (change the password) over the network (ADR 0008).
+    public var encryptionHeaderWrites = true
+
+    public var requiresEncryption: Bool { encryptionRequired || encryptionKeyFile != nil }
 
     public init(
         name: String, path: String, indexDirectory: String? = nil, excludedFolders: [String] = [],
@@ -312,7 +319,10 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
         for item in try tables(file["vaults"], "[[vaults]]") {
             try reject(
-                unknown: item, allowed: ["name", "path", "index_dir", "state_dir", "exclude", "encryption_key_file"],
+                unknown: item, allowed: [
+                    "name", "path", "index_dir", "state_dir", "exclude", "encryption_key_file", "encryption_required",
+                    "encryption_header_writes",
+                ],
                 in: "[[vaults]]")
             guard let name = try string("name", in: item, "[[vaults]]"),
                 let path = try string("path", in: item, "[[vaults]]")
@@ -321,6 +331,8 @@ public struct ServerConfiguration: Sendable, Equatable {
             entry.indexDirectory = try string("index_dir", in: item, "[[vaults]]")
             entry.stateDirectory = try string("state_dir", in: item, "[[vaults]]")
             entry.encryptionKeyFile = try string("encryption_key_file", in: item, "[[vaults]]")
+            entry.encryptionRequired = try bool("encryption_required", in: item, "[[vaults]]") ?? false
+            entry.encryptionHeaderWrites = try bool("encryption_header_writes", in: item, "[[vaults]]") ?? true
             entry.excludedFolders = try exclusions(try strings("exclude", in: item, "[[vaults]]") ?? [])
             vaults.append(entry)
         }

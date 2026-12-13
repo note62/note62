@@ -123,7 +123,10 @@ final class VaultService: Sendable {
             store.removeOrphanedTemporaryFiles()
             let transport = Self.transport(
                 TransportFiles(state: stateDirectory, keyFile: vaultConfiguration.encryptionKeyFile),
-                policy: encryptionPolicy, log: log)
+                settings: TransportSettings(
+                    required: vaultConfiguration.requiresEncryption,
+                    headerWrites: vaultConfiguration.encryptionHeaderWrites, policy: encryptionPolicy),
+                metrics: metrics, log: log)
             (dav, notify) = Self.webDAV(
                 vault: vault, store: store, changes: changes, server: server, transport: transport)
         } else {
@@ -135,17 +138,21 @@ final class VaultService: Sendable {
     /// The mode of the encrypted transport (ADR 0008), decided by the files `note62d encryption init` made; what the
     /// start found is said in the log, a locked one loudly.
     private static func transport(
-        _ files: TransportFiles, policy: VaultEncryptionPolicy, log: @escaping @Sendable (String) -> Void
+        _ files: TransportFiles, settings: TransportSettings, metrics: VaultMetrics,
+        log: @escaping @Sendable (String) -> Void
     ) -> TransportMode {
-        let mode = TransportMode.load(files, policy: policy, log: log)
+        let names = UnlistableNames(log: log) { metrics.unlistableNames($0) }
+        let mode = TransportMode.load(files, settings: settings, unlistable: { names.note($0) }, log: log)
         switch mode {
         case .off: break
         case .encrypted:
+            metrics.unlistableNames(0)
             log("encrypted transport: on (the clients see an encrypted store, the files stay readable here)")
         case .locked(let reason):
+            // The reason names paths; it belongs to the log, the clients get a generic text.
             log(
-                "ENCRYPTED TRANSPORT LOCKED: \(reason). The synchronization interface refuses every request until the "
-                    + "key is back (key file: \(files.keyFile.path)); it never falls back to a plain store.")
+                "ENCRYPTED TRANSPORT LOCKED: \(reason). The synchronization interface refuses every request until "
+                    + "this is fixed (key file: \(files.keyFile.path)); it never falls back to a plain store.")
         }
         return mode
     }

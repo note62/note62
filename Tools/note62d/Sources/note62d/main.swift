@@ -18,7 +18,7 @@ let usage = """
            note62d tokens list [--config <file>]
            note62d tokens add <name> [--permission read|write|propose] [--vault <name>]... [--scope mcp|dav]...
            note62d tokens revoke <name>
-           note62d encryption init [--password-file <file>] [--vault <name>] [--config <file>]
+           note62d encryption init|password [--password-file <file>] [--vault <name>] [--config <file>]
            note62d encryption status|disable [--vault <name>] [--config <file>]
 
       --config <file>   the configuration file (default: $NOTE62D_CONFIG, else ./note62d.toml when it exists)
@@ -32,14 +32,18 @@ let usage = """
     encryption sets up the encrypted transport of a vault (docs/13): the clients see an encrypted store (ADR 0007), the
     server holds the vault key and keeps the notes readable, so the index, MCP and iCal go on working. init takes the
     password from the file (--password-file) or the standard input, writes the header and the key file (rights
-    0600; [encryption] key_file moves it) and prints the recovery key, once. Restart the server afterwards.
+    0600; [encryption] key_file moves it) and prints the recovery key, once. Restart the server afterwards. password
+    wraps the vault key again with a new password (and a new recovery key) from the key file: the way back when a
+    client replaced the header; it works while the server runs. Set [encryption] required = true so that a missing
+    header or key locks the server instead of serving a plain store.
 
     history lists the saved versions of a note (what the writes of agents replaced), newest first; restore puts
     one back (the newest when --version is not given) and keeps the text it replaces as a version too.
 
     Settings come from the file and from NOTE62D_* environment variables (the environment wins):
     NOTE62D_VAULT, NOTE62D_INDEX_DIR, NOTE62D_STATE_DIR, NOTE62D_AUDIT_MAX_BYTES, NOTE62D_EXCLUDE,
-    NOTE62D_ALLOW_INIT, NOTE62D_ENCRYPTION_KEY_FILE, NOTE62D_HOST, NOTE62D_PORT,
+    NOTE62D_ALLOW_INIT, NOTE62D_ENCRYPTION_KEY_FILE,
+    NOTE62D_ENCRYPTION_REQUIRED, NOTE62D_ENCRYPTION_HEADER_WRITES, NOTE62D_HOST, NOTE62D_PORT,
     NOTE62D_TIMEZONE, NOTE62D_ALLOWED_ORIGINS, NOTE62D_TOKENS (name:read|write|propose:secret, comma separated),
     NOTE62D_ICAL_FEEDS (name:secret, comma separated), NOTE62D_DAV, NOTE62D_DAV_MAX_REQUEST_BYTES,
     NOTE62D_TRUST_FORWARDED, NOTE62D_PUBLIC_PATH, NOTE62D_TOKEN_STORE, NOTE62D_METRICS, NOTE62D_METRICS_TOKEN,
@@ -121,8 +125,8 @@ while let argument = arguments.popFirst() {
     case "encryption":
         guard command == nil else { fail("Unknown argument: \(argument)\n\n\(usage)") }
         command = argument
-        guard let action = arguments.popFirst(), ["init", "status", "disable"].contains(action) else {
-            fail("encryption needs init, status or disable")
+        guard let action = arguments.popFirst(), ["init", "status", "password", "disable"].contains(action) else {
+            fail("encryption needs init, status, password or disable")
         }
         encryptionAction = action
     case "--password-file" where command == "encryption":
@@ -188,11 +192,21 @@ do {
             let created = try EncryptionCommands.initialize(
                 configuration: configuration, vault: vaultName, password: password)
             print("The encrypted transport is set up. Restart the server for it to take effect.")
-            print("Header: \(created.headerFile)")
+            print("Header: \(created.headerFile) (the first one is kept as \(created.originalFile))")
             print("Key file: \(created.keyFile) (the vault key; keep it as secret as the vault itself)")
             print("")
             print("Recovery key (shown now and kept nowhere; it opens the vault if the password is forgotten):")
             print(created.recoveryPhrase)
+            print("")
+            print(EncryptionCommands.requiredHint)
+        case "password":
+            let password = try readNewPassword(file: passwordFile)
+            let phrase = try EncryptionCommands.changePassword(
+                configuration: configuration, vault: vaultName, newPassword: password)
+            print("The password was changed; the running server hands out the new header at once.")
+            print("")
+            print("New recovery key (shown now and kept nowhere; the old one no longer works):")
+            print(phrase)
         case "status":
             for line in try EncryptionCommands.status(configuration: configuration, vault: vaultName) { print(line) }
         default:

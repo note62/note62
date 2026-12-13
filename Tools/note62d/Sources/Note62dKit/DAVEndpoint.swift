@@ -15,9 +15,9 @@ import MCPKit
 ///
 /// One endpoint belongs to one vault and shares nothing with another.
 struct DAVEndpoint: Sendable {
-    let store: DAVStore
-    let changes: ChangeLog
-    let maxRequestBytes: Int
+    var store: DAVStore
+    var changes: ChangeLog
+    var maxRequestBytes: Int
     let version: String
     /// Features announced in `X-Note62-Features`.
     let features: [String]
@@ -41,9 +41,10 @@ struct DAVEndpoint: Sendable {
         let method = request.method.rawValue
         // A server that has to encrypt and cannot refuses everything: it must never answer as a plain store.
         if case .locked(let reason) = transport {
-            return text(.serviceUnavailable, "The encrypted transport is locked: \(reason).")
+            // The reason (it names paths on the server) is in the log, not on the network.
+            return text(.serviceUnavailable, "The encrypted transport is locked.")
         }
-        if method == "OPTIONS" { return options() }
+        if method == "OPTIONS" { return options(encrypted: encryptedMode) }
         if Self.writeMethods.contains(method), token.permission != .write || token.writeMode == .proposals {
             // A "propose" token never changes the vault directly, and WebDAV has no way to leave a proposal.
             return text(.forbidden, "This token has only the read permission.")
@@ -74,10 +75,17 @@ struct DAVEndpoint: Sendable {
 
     static let writeMethods: Set<String> = ["PUT", "DELETE", "MKCOL", "MOVE"]
     static let allow = "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL, MOVE"
+    /// No `MOVE` in the encrypted transport: the content is bound to its path (ADR 0008).
+    static let encryptedAllow = "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL"
 
-    func options() -> Response {
+    private var encryptedMode: Bool {
+        if case .encrypted = transport { return true }
+        return false
+    }
+
+    func options(encrypted: Bool = false) -> Response {
         var headers = HTTPFields()
-        headers[.allow] = Self.allow
+        headers[.allow] = encrypted ? Self.encryptedAllow : Self.allow
         headers[.dav] = "1"
         headers[.xNote62Server] = "note62d/\(version)"
         headers[.xNote62Features] = features.joined(separator: ", ")
