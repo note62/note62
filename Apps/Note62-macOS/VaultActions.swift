@@ -49,6 +49,8 @@ extension FocusedValues {
     @Entry var sidebarVisible: Binding<Bool>?
     @Entry var appModel: AppModel?
     @Entry var agentPanelVisible: Binding<Bool>?
+    /// Opens the browser of the trash of the vault of the window.
+    @Entry var showTrash: Binding<Bool>?
 }
 
 struct Note62Commands: Commands {
@@ -57,6 +59,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.appModel) private var model
     @FocusedValue(\.agentPanelVisible) private var agentPanelVisible
     @FocusedValue(\.sidebarVisible) private var sidebarVisible
+    @FocusedValue(\.showTrash) private var showTrash
     @FocusedValue(\.viewMode) private var viewMode
     @FocusedValue(\.overlay) private var overlay
     @FocusedValue(\.inspectorTab) private var inspectorTab
@@ -151,6 +154,8 @@ struct Note62Commands: Commands {
                 }
             }
             .disabled(model?.session?.sync?.isEnabled != true)
+            Button("Trash…") { showTrash?.wrappedValue = true }
+                .disabled(showTrash == nil)
             Button("Export as HTML…") { noteActions?.exportHTML() }
                 .disabled(noteActions == nil)
             Button("Export as PDF…") { noteActions?.exportPDF() }

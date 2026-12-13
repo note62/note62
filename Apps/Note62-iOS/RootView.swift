@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 struct RootView: View {
     @State private var model = AppModel(
         store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
-        recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: UserDefaultsWorkspaceStore())
+        recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: UserDefaultsWorkspaceStore(),
+        trashSweepStore: UserDefaultsTrashSweepStore())
     @State private var isPicking = false
     @State private var pickerCreatesVault = false
     @Environment(AppearanceModel.self) private var appearance

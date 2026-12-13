@@ -135,6 +135,7 @@ struct MainWindowView: View {
         .sheet(item: $refactor) { item in
             RefactorSheet(session: session, model: item) { refactor = nil }
         }
+        .trashBrowser(of: session)
         .lockLifecycle(session: session)
         // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
         // are outside the first one and would fall back to the light colors (docs/09).

@@ -1,0 +1,158 @@
+import SharedUI
+import SwiftUI
+import ThemeKit
+
+// The trash of the vault (docs/09, "Koš"): a sheet with what lies in `.trash/`, with Restore, Delete Permanently and
+// Empty Trash. The model is the one of the iPhone (`TrashModel`); deleting for good always asks first.
+
+extension View {
+    /// The sheet of the trash of `session`, opened by Soubor › Koš… (`showTrash`).
+    func trashBrowser(of session: VaultSession) -> some View {
+        modifier(TrashBrowser(session: session))
+    }
+}
+
+private struct TrashBrowser: ViewModifier {
+    let session: VaultSession
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $isShown) {
+                TrashHost(session: session) { isShown = false }
+            }
+            .focusedSceneValue(\.showTrash, $isShown)
+    }
+}
+
+/// Makes the model when the sheet opens, so that every opening reads the trash again.
+private struct TrashHost: View {
+    @State private var model: TrashModel
+    let onClose: () -> Void
+
+    init(session: VaultSession, onClose: @escaping () -> Void) {
+        _model = State(initialValue: session.makeTrashModel())
+        self.onClose = onClose
+    }
+
+    var body: some View {
+        TrashSheet(model: model, onClose: onClose)
+    }
+}
+
+struct TrashSheet: View {
+    let model: TrashModel
+    let onClose: () -> Void
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Trash").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("Items stay here for \(model.retentionDays) days, then they are deleted for good.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            content
+            HStack {
+                Button("Empty Trash") { model.requestEmptyAll() }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    .disabled(model.rows.isEmpty || model.isBusy)
+                Spacer()
+                Button("Done", action: onClose)
+                    .keyboardShortcut(.cancelAction)
+                    .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+            }
+        }
+        .padding(20)
+        .frame(width: 520, height: 420)
+        .task { await model.load() }
+        .confirmationDialog(
+            question, isPresented: asking, titleVisibility: .visible, presenting: model.confirmation
+        ) { _ in
+            Button("Delete Permanently", role: .destructive) { Task { await model.confirm() } }
+            Button("Cancel", role: .cancel) { model.cancel() }
+        } message: { _ in
+            Text("This cannot be undone.")
+        }
+        .alert(
+            "The trash could not be changed",
+            isPresented: Binding(get: { model.actionFailure != nil }, set: { if !$0 { model.dismissFailure() } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            if case .failed(let text)? = model.actionFailure { Text(text) }
+        }
+    }
+
+    private var asking: Binding<Bool> {
+        Binding(get: { model.confirmation != nil }, set: { if !$0 { model.cancel() } })
+    }
+
+    private var question: LocalizedStringKey {
+        switch model.confirmation {
+        case .delete(let row)?: "Delete “\(row.name)” permanently?"
+        case .emptyAll(let count)?: "Delete all \(count) items permanently?"
+        case nil: ""
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.phase {
+        case .loading:
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .failed(let failure):
+            if case .unreadable(let text) = failure {
+                VStack(spacing: 8) {
+                    Label("The trash could not be read", systemImage: "exclamationmark.triangle")
+                    Text(text).font(.callout).foregroundStyle(.secondary)
+                    Button("Try Again") { Task { await model.load() } }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        case .loaded:
+            if model.rows.isEmpty {
+                Text("The trash is empty")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(model.rows) { row in
+                    TrashRowView(row: row, model: model)
+                }
+                .listStyle(.plain)
+            }
+        }
+    }
+}
+
+private struct TrashRowView: View {
+    let row: TrashRow
+    let model: TrashModel
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: row.isLocked ? "lock" : "doc.text")
+                .foregroundStyle(.secondary)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: row.name).lineLimit(1)
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button("Restore") { Task { await model.restore(row) } }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                .accessibilityLabel(Text("Restore “\(row.name)”"))
+            Button("Delete Permanently") { model.requestDelete(row) }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                .accessibilityLabel(Text("Delete “\(row.name)” permanently"))
+        }
+        .disabled(model.isBusy)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var detail: String {
+        let days = String(localized: "Deleted for good in \(row.daysLeft) d")
+        return row.folder.isEmpty ? days : "\(row.folder) · \(days)"
+    }
+}
