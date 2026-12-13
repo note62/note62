@@ -63,13 +63,16 @@ public struct HiddenComment: Sendable, Hashable {
     public var text: String
 }
 
-/// A fenced code block. `tasks`, `view`, `mermaid` and `plantuml` have meaning for Note62.
+/// A fenced code block. `tasks`, `view`, `mermaid`, `plantuml`, `graphviz` (`dot` or `graphviz`) and `markmap` have meaning for Note62.
 public struct CodeBlock: Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
         case tasks
         case view
         case mermaid
         case plantuml
+        /// Info string `dot` or `graphviz`.
+        case graphviz
+        case markmap
         /// Any other language (or none).
         case other
     }
