@@ -26,7 +26,9 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         self.vaultRoot = vaultRoot?.resolvingSymlinksInPath()
     }
 
-    /// Content-Security-Policy of the page: only our scheme and data: URIs, no remote code.
+    /// Content-Security-Policy of the page: only our scheme and data: URIs, no remote code. `'wasm-unsafe-eval'`
+    /// lets the page compile WebAssembly (the Graphviz engine); it does not allow `eval` or `new Function`
+    /// (docs/adr/0010-graphviz-markmap.md).
     var contentSecurityPolicy: String {
         Self.contentSecurityPolicy(allowsRemoteImages: allowsRemoteImages)
     }
@@ -35,7 +37,7 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         let img = allowsRemoteImages ? "note62: data: https:" : "note62: data:"
         return [
             "default-src 'none'",
-            "script-src 'self'",
+            "script-src 'self' 'wasm-unsafe-eval'",
             // KaTeX and Mermaid emit inline style attributes / <style> inside SVG
             "style-src 'self' 'unsafe-inline'",
             "img-src \(img)",

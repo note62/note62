@@ -1,0 +1,38 @@
+import AgentKit
+import Foundation
+
+/// Moves settings that still hold the old Gemini CLI preset to the Antigravity preset (`agy acp`).
+///
+/// It runs while the settings are decoded, so it applies the same way to the global settings and to the settings a
+/// vault has of its own. It is idempotent: once the record is replaced, there is nothing left to replace.
+enum LegacyGeminiPreset {
+    static let oldID = "gemini"
+    static let newID = "antigravity"
+
+    /// The preset as it shipped before Antigravity, so only an unchanged record is converted.
+    static let oldPreset = ACPAgentSetting(
+        id: oldID, name: "Gemini CLI", executable: "gemini", arguments: ["--experimental-acp"])
+
+    static func isUnchanged(_ agent: ACPAgentSetting) -> Bool { agent == oldPreset }
+
+    /// Replaces the unchanged old preset by the new one and follows it in the default agent and in the panel
+    /// switches. A hand-edited `gemini` record is left alone.
+    static func migrate(_ settings: inout AgentSettings) {
+        guard let position = settings.acpAgents.firstIndex(where: isUnchanged) else { return }
+        if settings.acpAgents.contains(where: { $0.id == newID }) {
+            // The person already has an Antigravity agent: only drop the old record.
+            settings.acpAgents.remove(at: position)
+        } else if let preset = ACPAgentCommand.presets.first(where: { $0.id == newID }) {
+            settings.acpAgents[position] = ACPAgentSetting(preset: preset)
+        } else {
+            return
+        }
+        if settings.defaultAgentID == oldID { settings.defaultAgentID = newID }
+        let oldKey = AgentChoiceKey.acp(oldID)
+        let newKey = AgentChoiceKey.acp(newID)
+        if settings.disabledAgents.contains(oldKey) {
+            settings.disabledAgents.removeAll { $0 == oldKey }
+            if !settings.disabledAgents.contains(newKey) { settings.disabledAgents.append(newKey) }
+        }
+    }
+}

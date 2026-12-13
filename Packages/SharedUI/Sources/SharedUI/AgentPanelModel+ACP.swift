@@ -91,20 +91,6 @@ extension AgentPanelModel {
 
     // MARK: Sending
 
-    func sendACP(_ text: String, attached: AgentContext) {
-        draft = ""
-        cancelRequested = false
-        append(
-            .user(
-                text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
-        recordContext(attached)
-        isRunning = true
-        let turn = generation
-        runTask = Task { [weak self] in
-            await self?.runACP(text, context: attached, generation: turn)
-        }
-    }
-
     /// Cancels the turn of the agent: the questions waiting for the user are answered as cancelled and the writes
     /// waiting for approval are rejected (the client does it, the agent ends the turn).
     func cancelACPTurn() {
@@ -112,9 +98,10 @@ extension AgentPanelModel {
         Task { await run.client.cancel(session: run.sessionID) }
     }
 
-    private func runACP(_ text: String, context: AgentContext, generation turn: Int) async {
+    func runACP(_ text: String, context: AgentContext, generation turn: Int) async {
         var started: ACPRun?
         var sentHandoff: [HandoffTurn] = []
+        var turnsBeforePrompt: Int?
         do {
             let run = try await ensureACPRun(turn: turn)
             started = run
@@ -139,6 +126,7 @@ extension AgentPanelModel {
             }
             for path in prompt.skipped { append(.skipped(path: path)) }
             let before = run.endedTurns
+            turnsBeforePrompt = before
             let reason = try await run.client.prompt(session: run.sessionID, prompt.blocks)
             await waitForTurnEnd(run, after: before, generation: turn)
             guard turn == generation else { return }
@@ -147,8 +135,15 @@ extension AgentPanelModel {
         } catch {
             guard turn == generation else { return }
             if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
+            // The updates the agent sent before the error may still be on their way: they belong above the failure, so
+            // the failure waits for the end of the turn that the client puts after them.
+            if let started, let before = turnsBeforePrompt {
+                await waitForTurnEnd(started, after: before, generation: turn)
+            }
+            guard turn == generation else { return }
             flushText()
             failACP(error, run: started)
+            noteTurnFailure()
         }
         guard turn == generation else { return }
         await syncProposals()
@@ -336,6 +331,8 @@ extension AgentPanelModel {
         switch event {
         case .update(_, let update):
             handleUpdate(update)
+        case .quota(_, let update):
+            recordQuota(update)
         case .noteRead(_, let path):
             recordEvidence([path])
         case .proposalCreated(_, let proposal):
@@ -371,6 +368,8 @@ extension AgentPanelModel {
         case .plan(let entries):
             flushText()
             setPlan(entries)
+        case .usage(let update):
+            recordQuota(update)
         case .userMessageChunk, .agentThoughtChunk, .other:
             break
         }
