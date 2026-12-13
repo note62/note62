@@ -55,6 +55,14 @@ struct TrashLedger: Equatable {
         var device: UInt64
         var inode: UInt64
         var stamp: Int64
+
+        /// Several items whose paths fold to one key (a file system that tells `a.md` from `A.md`) have one
+        /// record between them: it is made for the whole group, so it matches neither of them alone, and a
+        /// group that changes (an item added or gone) starts again from the moment it is next seen. The order
+        /// of the items does not matter.
+        func combined(with other: Identity) -> Identity {
+            Identity(device: device ^ other.device, inode: inode &+ other.inode, stamp: stamp &+ other.stamp)
+        }
     }
 
     struct Record: Equatable, Codable {
@@ -87,6 +95,8 @@ struct TrashLedger: Equatable {
     private(set) var seen: [String: Record] = [:]
     /// The snapshot was written by a newer version: it is read as unknown and never written over.
     private(set) var isForeign = false
+    /// How many bytes of the log this ledger was built from (see ``Vault/storeTrashLedger(_:)``).
+    private(set) var logBytes = 0
 
     init() {}
 
@@ -104,6 +114,7 @@ struct TrashLedger: Equatable {
             }
         }
         guard let log else { return }
+        logBytes = log.count
         let decoder = JSONDecoder()
         for line in log.split(separator: UInt8(ascii: "\n")) {
             guard let entry = try? decoder.decode(LogLine.self, from: Data(line)) else { continue }
@@ -139,18 +150,26 @@ struct TrashLedger: Equatable {
 
     /// The moment of the item at `path` (a folded path): the later of the note of the nearest folder (or of the
     /// path itself) and the moment the path was first seen. `nil` when nothing is known.
-    func time(for path: String) -> Double? {
+    ///
+    /// With `live` (the identity of everything that is in the trash now, by folded path) only the records that
+    /// were made for what lies at their path now count; the others are as good as unknown.
+    func time(for path: String, live: [String: Identity]? = nil) -> Double? {
+        func counts(_ key: String, _ record: Record?) -> Bool {
+            guard let record else { return false }
+            guard let live else { return true }
+            return live[key] == record.identity
+        }
         var ancestor: Double?
         var current = path
         while true {
-            if let time = moved[current]?.time {
-                ancestor = time
+            if let record = moved[current], counts(current, record) {
+                ancestor = record.time
                 break
             }
             guard let slash = current.lastIndex(of: "/") else { break }
             current = String(current[..<slash])
         }
-        switch (ancestor, seen[path]?.time) {
+        switch (ancestor, counts(path, seen[path]) ? seen[path]?.time : nil) {
         case (let a?, let s?): return max(a, s)
         case (let a?, nil): return a
         case (nil, let s?): return s
@@ -256,7 +275,19 @@ extension Vault {
         defer { close(directory) }
         try AtomicFile.write(
             ledger.encoded, inDirectory: directory, name: TrashLedger.fileName, path: TrashLedger.fileName)
-        unlinkat(directory, TrashLedger.logName, 0)
+        // The log is dropped only if nothing was appended to it since it was read (a move that did not wait for
+        // the lock appends without it); otherwise it stays and is folded in again the next time, which gives the
+        // same result because the lines are replayed in the order they were written.
+        var info = stat()
+        let size = fstatat(directory, TrashLedger.logName, &info, AT_SYMLINK_NOFOLLOW) == 0 ? Int(info.st_size) : 0
+        if size == ledger.logBytes { unlinkat(directory, TrashLedger.logName, 0) }
+    }
+
+    /// The size of the log now; changes whenever somebody notes a move or a forgetting.
+    func trashLogSize() -> Int64 {
+        var info = stat()
+        let path = rootURL.path + "/" + Self.trashFolderName + "/" + TrashLedger.logName
+        return lstat(path, &info) == 0 ? Int64(info.st_size) : 0
     }
 
     /// Appends to the log (`O_APPEND`, so lines of concurrent writers do not mix). Returns the size of the log.

@@ -69,7 +69,7 @@ extension Vault {
         ledger.dropRecords(notMatching: live)
         var changed = false
         for (item, key) in zip(raw, keys) {
-            let marked = ledger.markSeenIfNeeded(key, at: moment, identity: item.recordIdentity)
+            let marked = ledger.markSeenIfNeeded(key, at: moment, identity: live[key] ?? item.recordIdentity)
             changed = changed || marked
         }
         // A foreign (newer) ledger is not trusted and not written: everything is first seen `now`.
@@ -94,21 +94,31 @@ extension Vault {
     }
 
     /// Deletes the entry for good, but only if it is still the one that was listed. See
-    /// ``deleteFromTrash(_:shouldContinue:)``; returns whether it was deleted.
+    /// ``deleteFromTrash(_:requireRecord:shouldContinue:)``; returns whether it was deleted.
     @discardableResult
-    public func deleteFromTrash(_ entry: TrashEntry) throws -> Bool {
-        let result = deleteFromTrash([entry])
+    public func deleteFromTrash(_ entry: TrashEntry, requireRecord: Bool = true) throws -> Bool {
+        let result = deleteFromTrash([entry], requireRecord: requireRecord)
         if let failure = result.failure { throw failure }
         return result.deleted == 1
     }
 
-    /// Deletes the entries for good: one lock and one reading of the ledger for the whole batch, the identity of each
-    /// entry is checked one by one right before it is deleted: the same device, inode, kind and size, and the ledger
-    /// still gives the same moment. What is not that any more (restored, replaced, deleted meanwhile) is skipped. A
-    /// link is removed, never followed. Without the lock nothing is deleted. `shouldContinue` is asked before each
-    /// entry. A failure does not stop the others.
-    public func deleteFromTrash(_ entries: [TrashEntry], shouldContinue: () -> Bool = { true }) -> TrashDeletion {
-        deleteFromTrash(entries, chunkSize: Self.deletionChunkSize, shouldContinue: shouldContinue)
+    /// Deletes the entries for good: one lock for the whole batch (released between chunks of
+    /// ``deletionChunkSize``), and the identity of each entry is checked one by one right before it is deleted: the
+    /// same device, inode, kind and size, and the ledger gives the same moment. The ledger is read again whenever
+    /// its log changed, so a move to the trash that did not wait for the lock is seen. What is not the listed item
+    /// any more (restored, replaced, trashed again, deleted meanwhile) is skipped. A link is removed, never
+    /// followed. Without the lock nothing is deleted. `shouldContinue` is asked before each entry. A failure does
+    /// not stop the others.
+    ///
+    /// `requireRecord`: the emptying by age (which relies on the moment) needs a record that is valid for the item
+    /// now. A deletion the user confirmed by name does not: when the ledger could not be written (or has nothing
+    /// valid for the item) the item is deleted by its identity alone, but never against a record that says it
+    /// is another moment than the one that was listed.
+    public func deleteFromTrash(
+        _ entries: [TrashEntry], requireRecord: Bool = true, shouldContinue: () -> Bool = { true }
+    ) -> TrashDeletion {
+        deleteFromTrash(
+            entries, chunkSize: Self.deletionChunkSize, requireRecord: requireRecord, shouldContinue: shouldContinue)
     }
 
     /// How many entries a deletion handles under one hold of the lock; between chunks the lock is released, so a
@@ -116,7 +126,7 @@ extension Vault {
     static var deletionChunkSize: Int { 500 }
 
     func deleteFromTrash(
-        _ entries: [TrashEntry], chunkSize: Int, shouldContinue: () -> Bool = { true }
+        _ entries: [TrashEntry], chunkSize: Int, requireRecord: Bool = true, shouldContinue: () -> Bool = { true }
     ) -> TrashDeletion {
         var result = TrashDeletion()
         var start = 0
@@ -125,13 +135,22 @@ extension Vault {
             start += chunk.count
             do {
                 try AtomicFile.withLock(at: trashLedgerLockPath) {
-                    let ledger = loadTrashLedger()
+                    var logSize = trashLogSize()
+                    var ledger = loadTrashLedger()
                     result.ledgerReads += 1
                     var gone: [String] = []
                     for entry in chunk {
                         guard shouldContinue() else { break }
+                        // A note or a forgetting appended meanwhile (a move that did not wait for the lock) may
+                        // be about this very item: never decide on a ledger older than the log.
+                        let size = trashLogSize()
+                        if size != logSize {
+                            logSize = size
+                            ledger = loadTrashLedger()
+                            result.ledgerReads += 1
+                        }
                         do {
-                            if try deleteIfUnchanged(entry, ledger: ledger) {
+                            if try deleteIfUnchanged(entry, ledger: ledger, requireRecord: requireRecord) {
                                 result.deleted += 1
                                 gone.append(entry.path)
                             }
@@ -153,23 +172,27 @@ extension Vault {
         return result
     }
 
-    private func deleteIfUnchanged(_ entry: TrashEntry, ledger: TrashLedger) throws -> Bool {
+    private func deleteIfUnchanged(_ entry: TrashEntry, ledger: TrashLedger, requireRecord: Bool) throws -> Bool {
         guard let parts = try? VaultPath.validatedComponents(entry.path), parts.count >= 2,
             VaultPath.folded(parts[0]) == Self.trashFolderName, !(parts.count == 2 && TrashLedger.isReserved(parts[1]))
         else { throw VaultError.invalidPath(entry.path) }
-        // A foreign ledger says nothing about the moment; the identity below is all there is to check.
-        if !ledger.isForeign {
-            guard let recorded = ledger.time(for: VaultPath.folded(entry.path)),
-                abs(recorded - entry.trashedAt.timeIntervalSince1970) < 0.001
-            else { return false }
-        }
+        // What lies on the way to the item now, with the identities by folded path (as when listed).
         let directory: Int32
+        let live: [String: TrashLedger.Identity]
         do {
-            directory = try openDirectory(Array(parts.dropLast()), create: false, path: entry.path)
+            (directory, live) = try openTrashChain(parts)
         } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {
             return false
         }
         defer { close(directory) }
+        // A foreign ledger says nothing about the moment; the identity below is all there is to check.
+        if !ledger.isForeign {
+            if let recorded = ledger.time(for: VaultPath.folded(entry.path), live: live) {
+                guard abs(recorded - entry.trashedAt.timeIntervalSince1970) < 0.001 else { return false }
+            } else if requireRecord {
+                return false
+            }
+        }
         var info = stat()
         guard fstatat(directory, parts[parts.count - 1], &info, AT_SYMLINK_NOFOLLOW) == 0,
             Self.identity(of: info)
@@ -180,6 +203,38 @@ extension Vault {
             throw VaultError.io(entry.path, AtomicFile.posixError())
         }
         return true
+    }
+
+    /// Opens the folder that holds the item (by descriptors, `O_NOFOLLOW`) and tells the identity of every
+    /// component on the way, by folded path, the way ``listTrash(now:)`` keys them: when several names fold to
+    /// one key (a file system that tells letters' case) the identity is the combined one of them all.
+    private func openTrashChain(_ parts: [String]) throws -> (Int32, [String: TrashLedger.Identity]) {
+        var identities: [String: TrashLedger.Identity] = [:]
+        var current = try openDirectory([Self.trashFolderName], create: false, path: parts.joined(separator: "/"))
+        var path = Self.trashFolderName
+        for index in 1..<parts.count {
+            let name = parts[index]
+            path += "/" + name
+            do {
+                var group: TrashLedger.Identity?
+                for sibling in try Self.names(in: current) where VaultPath.folded(sibling) == VaultPath.folded(name) {
+                    var info = stat()
+                    guard fstatat(current, sibling, &info, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
+                    let identity = TrashLedger.Identity(info)
+                    group = group.map { $0.combined(with: identity) } ?? identity
+                }
+                if let group { identities[VaultPath.folded(path)] = group }
+                guard index < parts.count - 1 else { return (current, identities) }
+                let child = openat(current, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard child >= 0 else { throw VaultError.notFound(path) }
+                close(current)
+                current = child
+            } catch {
+                close(current)
+                throw error
+            }
+        }
+        return (current, identities)
     }
 
     /// Removes the folders of the trash that have nothing in them, under the lock of the trash (which
@@ -233,13 +288,13 @@ extension Vault {
                 guard child >= 0 else { continue }
                 defer { close(child) }
                 let folder = ([Self.trashFolderName] + prefix + [name]).joined(separator: "/")
-                identities[VaultPath.folded(folder)] = TrashLedger.Identity(info)
+                Self.add(&identities, VaultPath.folded(folder), TrashLedger.Identity(info))
                 try walkTrash(child, prefix: prefix + [name], into: &found, identities: &identities)
             } else {
                 if prefix.isEmpty && TrashLedger.isReserved(name) { continue }
                 let entryIdentity = Self.identity(of: info)
                 let path = ([Self.trashFolderName] + prefix + [name]).joined(separator: "/")
-                identities[VaultPath.folded(path)] = TrashLedger.Identity(info)
+                Self.add(&identities, VaultPath.folded(path), TrashLedger.Identity(info))
                 found.append(
                     RawTrashEntry(
                         path: path, kind: entryIdentity.kind,
@@ -247,6 +302,13 @@ extension Vault {
                         recordIdentity: TrashLedger.Identity(info)))
             }
         }
+    }
+
+    /// Notes the identity of what lies at a folded path; several items that fold to one path are one group.
+    private static func add(
+        _ identities: inout [String: TrashLedger.Identity], _ key: String, _ identity: TrashLedger.Identity
+    ) {
+        identities[key] = identities[key].map { $0.combined(with: identity) } ?? identity
     }
 
     private struct Identity: Equatable {

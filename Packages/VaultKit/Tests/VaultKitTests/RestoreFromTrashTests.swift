@@ -85,10 +85,11 @@ extension AtomicMoveTests {
                     trashPaths.append(try vault.moveToTrash("Src/n\(index).md"))
                 }
                 let outcomes = RaceOutcomes()
+                let sources = trashPaths
                 withMode(mode) {
-                    DispatchQueue.concurrentPerform(iterations: trashPaths.count) { index in
+                    DispatchQueue.concurrentPerform(iterations: sources.count) { index in
                         do {
-                            try vault.restoreFromTrash(trashPaths[index], to: "Back/target.md")
+                            try vault.restoreFromTrash(sources[index], to: "Back/target.md")
                             outcomes.record(won: true)
                         } catch let error as VaultError where error == .alreadyExists("Back/target.md") {
                             outcomes.record(won: false)

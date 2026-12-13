@@ -73,7 +73,7 @@ public struct VaultTrash: Sendable {
     /// whether it was deleted.
     @discardableResult
     public func deletePermanently(_ item: TrashItem) throws -> Bool {
-        try vault.deleteFromTrash(item.entry)
+        try vault.deleteFromTrash(item.entry, requireRecord: false)
     }
 
     /// Deletes what has been in the trash for more than `retentionDays` (counted from `now`). Returns the number
@@ -82,19 +82,24 @@ public struct VaultTrash: Sendable {
     @discardableResult
     public func emptyExpired(now: Date = Date(), shouldContinue: @Sendable () -> Bool = { true }) throws -> Int {
         let limit = now.addingTimeInterval(-Double(retentionDays) * 86400)
-        return try delete(try items(now: now).filter { $0.trashedAt < limit }, shouldContinue: shouldContinue)
+        return try delete(
+            try items(now: now).filter { $0.trashedAt < limit }, requireRecord: true, shouldContinue: shouldContinue)
     }
 
     /// Deletes exactly `items`, the list the user confirmed (the "Vysypat koš" action); whatever came into the trash
     /// since is left. Returns the number of items deleted.
     @discardableResult
     public func emptyAll(_ items: [TrashItem]) throws -> Int {
-        try delete(items, shouldContinue: { true })
+        try delete(items, requireRecord: false, shouldContinue: { true })
     }
 
-    /// One lock and one reading of the ledger for the whole list; the identity is checked per item.
-    private func delete(_ doomed: [TrashItem], shouldContinue: @Sendable () -> Bool) throws -> Int {
-        let result = vault.deleteFromTrash(doomed.map(\.entry), shouldContinue: shouldContinue)
+    /// One lock for the whole list; the identity is checked per item. By age (`requireRecord`) an item needs a valid
+    /// record of its moment; what the user confirmed by name does not.
+    private func delete(
+        _ doomed: [TrashItem], requireRecord: Bool, shouldContinue: @Sendable () -> Bool
+    ) throws -> Int {
+        let result = vault.deleteFromTrash(
+            doomed.map(\.entry), requireRecord: requireRecord, shouldContinue: shouldContinue)
         if let failure = result.failure { throw failure }
         return result.deleted
     }
