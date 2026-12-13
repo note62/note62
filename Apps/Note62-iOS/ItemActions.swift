@@ -41,10 +41,11 @@ struct ItemManagement: ViewModifier {
                 TrashUndoBar(session: session) { failure = $0 }
             }
             .confirmationDialog(
-                deleting.map { Text("Delete “\($0.name)”?") } ?? Text(verbatim: ""), isPresented: confirmingDelete,
+                deleting.map { Text("Move “\($0.name)” to the trash?") } ?? Text(verbatim: ""),
+                isPresented: confirmingDelete,
                 titleVisibility: .visible, presenting: deleting
             ) { folder in
-                Button("Delete", role: .destructive) { trash(folder.path) }
+                Button("Move to Trash", role: .destructive) { trash(folder.path) }
                 Button("Cancel", role: .cancel) {}
             } message: { folder in
                 Text("The folder and its notes (\(folder.notes)) go to the trash of the vault.")
@@ -109,7 +110,7 @@ struct TrashUndoBar: View {
         if let trashed = session.lastTrashed {
             HStack(spacing: 8) {
                 Image(systemName: "trash").foregroundStyle(palette.muted)
-                Text("Deleted “\(trashed.name)”")
+                Text("“\(trashed.name)” moved to the trash")
                     .foregroundStyle(palette.text)
                     .lineLimit(1)
                 Spacer(minLength: 8)
@@ -132,7 +133,7 @@ struct TrashUndoBar: View {
             .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: trashed) {
-                AccessibilityNotification.Announcement(String(localized: "Deleted “\(trashed.name)”")).post()
+                AccessibilityNotification.Announcement(String(localized: "“\(trashed.name)” moved to the trash")).post()
             }
         }
     }

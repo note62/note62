@@ -22,6 +22,7 @@ struct MainWindowView: View {
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
     @State var refactor: RefactorModel?
+    @State var trashing = ItemTrashing()
     /// The text the search of the vault starts with (a tag clicked in the right panel).
     @State private var searchSeed = ""
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
@@ -136,6 +137,7 @@ struct MainWindowView: View {
             RefactorSheet(session: session, model: item) { refactor = nil }
         }
         .trashBrowser(of: session)
+        .itemManagement(session, model: trashing, refactor: $refactor, lockFlow: $lockFlow)
         .lockLifecycle(session: session)
         // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
         // are outside the first one and would fall back to the light colors (docs/09).
@@ -412,7 +414,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
                 openSettings()
             },
-        ] + themeCommands + viewCommands + quickActionCommands + [
+        ] + themeCommands + viewCommands + trashCommands + quickActionCommands + [
             PaletteCommand(
                 id: "lineNumbers",
                 title: lineNumbers ? String(localized: "Hide Line Numbers") : String(localized: "Show Line Numbers")
