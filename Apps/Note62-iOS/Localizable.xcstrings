@@ -737,6 +737,22 @@
         }
       }
     },
+    "The note is being locked, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se právě zamyká, proto se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is being locked, so nothing was written."
+          }
+        }
+      }
+    },
     "The note no longer exists.": {
       "localizations": {
         "cs": {

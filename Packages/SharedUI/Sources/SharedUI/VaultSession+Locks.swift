@@ -70,6 +70,8 @@ extension VaultSession {
         let key = unlocked.encryptionKey
         let sessions = locks.sessionHolder
         noteTask = Task { [weak self] in
+            // When the read began: a read that began before an own write finished can show the older file.
+            let started = Date()
             let result = await OffMain.job { () -> Result<(String, OpenNote.Access), NoteFailure> in
                 do {
                     let data = try Data(contentsOf: try vault.url(for: path))
@@ -86,7 +88,7 @@ extension VaultSession {
             guard let self, !Task.isCancelled, self.note.path == path else { return }
             switch result {
             case .success(let (text, access)):
-                self.present(text, at: path, access: access)
+                self.present(text, at: path, access: access, readStartedAt: started)
             case .failure(let failure):
                 self.note = .failed(path: path, failure)
                 self.pendingReveal = nil

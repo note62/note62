@@ -429,4 +429,67 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         let expected = "- [ ] water @\(try day(1)) every day\n- [x] water @\(due) every day done:\(due)\n"
         #expect(await eventually { (try? read(session, "A.md")) == expected })
     }
+
+    /// Codex finding (PR 88): a task edit written while its note is being encrypted would be deleted with the plain
+    /// file without being in the encrypted copy.
+    @Test func aTaskOfANoteThatIsBeingLockedIsNotChanged() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "- [ ] one @\(try day(0))\n")
+        let session = try await taskSession(folder)
+        defer { session.stop() }
+        let model = session.showTaskView(.today)
+        await model.reload()
+        let row = try #require(model.sections.first?.rows.first)
+        session.pathsBeingLocked.insert("A.md")
+        model.setPriority(.high, of: row)
+        let expected = "- [ ] one @\(try day(0))\n"
+        let onDisk = try read(session, "A.md")
+        #expect(model.failure == .locking)
+        #expect(onDisk == expected)
+    }
+
+    /// Codex finding (PR 88): the edit of the open note is in its editor and its write fails; the task panel says so.
+    @Test func aTaskEditThatCannotBeSavedIsReported() async throws {
+        let folder = try TempFolder()
+        try folder.write("Sub/A.md", "- [ ] one @\(try day(0))\n")
+        let session = try await taskSession(folder)
+        defer { session.stop() }
+        let model = session.showTaskView(.today)
+        await model.reload()
+        let row = try #require(model.sections.first?.rows.first)
+        session.open("Sub/A.md")
+        #expect(await eventually { session.openNote?.path == "Sub/A.md" })
+        let note = try #require(session.openNote)
+        note.editor.attach(FakeBuffer())
+        try folder.remove("Sub")
+        try folder.write("Sub", "in the way")
+        model.setPriority(.high, of: row)
+        #expect(note.isDirty)
+        #expect(model.failure == .unavailable)
+    }
+
+    /// A task edit goes through a note that was closed after a failed write too, and its failure is reported too.
+    @Test func aTaskEditOfANoteKeptAfterAFailedWriteIsReported() async throws {
+        let folder = try TempFolder()
+        try folder.write("Sub/A.md", "- [ ] one @\(try day(0))\n")
+        try folder.write("B.md", "# B\n")
+        let session = try await taskSession(folder)
+        defer { session.stop() }
+        let model = session.showTaskView(.today)
+        await model.reload()
+        let row = try #require(model.sections.first?.rows.first)
+        session.open("Sub/A.md")
+        #expect(await eventually { session.openNote?.path == "Sub/A.md" })
+        let note = try #require(session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        try folder.remove("Sub")
+        try folder.write("Sub", "in the way")
+        buffer.type(" x", in: note)
+        session.select("B.md")
+        #expect(await eventually { session.openNote?.path == "B.md" })
+        #expect(session.unsavedClosedNotes.count == 1)
+        model.setPriority(.high, of: row)
+        #expect(model.failure == .unavailable)
+    }
 }

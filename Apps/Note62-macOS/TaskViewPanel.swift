@@ -359,6 +359,7 @@ private struct FailureBar: View {
         case .stale: "The note changed in the meantime. The view was read again, try the change once more."
         case .refused:
             "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields."
+        case .locking: "The note is being locked, so nothing was written."
         case .unavailable: "The note cannot be written."
         }
     }

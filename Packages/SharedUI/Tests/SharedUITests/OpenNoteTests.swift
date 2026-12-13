@@ -124,6 +124,64 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(note.text == versionA)
     }
 
+    /// Codex finding (PR 62): taking in a newer state of the file drops the predictions of the writes that are over,
+    /// so that an older text restored later by another app is a change, not the echo of an own write.
+    @Test func aNewerDiskStateMakesTheEchoOfAnOlderOwnWriteObsolete() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("x", in: note)
+        note.flushNow()
+        let stored = try onDisk(folder, "A.md")
+        #expect(stored == "one\nx\n")
+        // The echo of that write is never reported. The user types on, and another writer stores the newer text.
+        buffer.type("y", in: note)
+        note.diskDidChange("one\nxy\n")
+        #expect(note.conflict == nil)
+        buffer.type("z", in: note)
+        // Another app restores the first text: that is a change of the file, the user decides.
+        note.diskDidChange("one\nx\n")
+        #expect(note.conflict?.disk == "one\nx\n")
+    }
+
+    /// A write that is still running keeps its prediction when a newer state of the file is taken in: its echo that
+    /// arrives later is still the editor's own write.
+    @Test func aWriteThatIsStillRunningKeepsItsPredictionWhenANewerStateIsTakenIn() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("x", in: note)
+        note.saveNow()  // queued; its result is handled on the main thread, which this test does not give up yet
+        buffer.type("y", in: note)
+        note.diskDidChange("one\nxy\n")  // a newer state: equals the text of the editor, normalized
+        #expect(note.conflict == nil)
+        #expect(note.diskDidChange("one\nx\n") == false)  // the echo of the running write
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nxy")
+        await waitForStatus(note) { $0 != .saving }
+    }
+
+    /// Codex finding (PR 134): an older save of this editor that another app restores is no write of the app itself,
+    /// so it is not merged into the unsaved text without a question.
+    @Test func anOlderEditorSaveRestoredByAnotherAppIsAskedAbout() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\ntwo\n")
+        let (note, buffer) = try openNote(folder, "A.md", delay: .seconds(60))
+        buffer.type("three\n", in: note)
+        note.flushNow()
+        let first = try onDisk(folder, "A.md")
+        buffer.text = "ONE\ntwo\nthree\n"
+        buffer.type("", in: note)
+        note.flushNow()
+        let second = try onDisk(folder, "A.md")
+        #expect(second == "ONE\ntwo\nthree\n")
+        buffer.type("!", in: note)
+        #expect(note.isDirty)
+        note.diskDidChange(first)
+        #expect(note.conflict?.disk == first)
+        #expect(buffer.text == "ONE\ntwo\nthree\n!")
+    }
+
     @Test func aChangeOnDiskIsMergedWhenNothingIsUnsaved() throws {
         let folder = try TempFolder()
         try folder.write("A.md", "one\n")

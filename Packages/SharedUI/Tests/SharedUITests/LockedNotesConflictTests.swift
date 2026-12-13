@@ -464,17 +464,39 @@ import VaultKit
         buffer.type("jedna\n", in: note)
         note.flushNow()
         // The echo of that write, read again: the access is not replaced.
-        session.present(note.editor.text, at: "Secret.md.n62lock", access: probe(calls))
+        session.present(note.editor.text, at: "Secret.md.n62lock", access: probe(calls), readStartedAt: Date())
         buffer.type("dve\n", in: note)
         note.flushNow()
         #expect(calls.value == 0)
         #expect(!note.isDirty)
 
         // A read of a version that is not this editor's write: the new access is taken.
-        session.present("# Secret\n\nz jineho zarizeni\n", at: "Secret.md.n62lock", access: probe(calls))
+        session.present(
+            "# Secret\n\nz jineho zarizeni\n", at: "Secret.md.n62lock", access: probe(calls), readStartedAt: Date())
         buffer.type("tri\n", in: note)
         note.flushNow()
         #expect(calls.value == 1)
+    }
+
+    /// Codex finding (PR 134): a reload of an unlocked note that began before the newest own save finished can return
+    /// an older own save; it is no external change, so it raises no conflict and pauses no autosave.
+    @Test(.timeLimit(.minutes(1)))
+    func anOlderOwnSaveReadByAReloadOfALockedNoteIsNoConflict() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await unlockedSession(folder, lockFirst: true)
+        defer { session.stop() }
+        let (note, buffer) = try await openLocked(session)
+        let started = Date()
+        buffer.type("jedna\n", in: note)
+        note.flushNow()
+        let older = note.editor.text
+        buffer.type("dve\n", in: note)
+        note.flushNow()
+        buffer.type("tri", in: note)
+
+        session.present(older, at: "Secret.md.n62lock", access: probe(Calls()), readStartedAt: started)
+        #expect(note.conflict == nil)
+        #expect(!note.writeBlocked)
     }
 }
 

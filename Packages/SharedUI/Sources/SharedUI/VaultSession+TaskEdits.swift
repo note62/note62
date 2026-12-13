@@ -14,6 +14,11 @@ extension VaultSession {
     @discardableResult
     public func editTask(inNote path: String, line: Int, source: String, change: TaskChange) throws -> Bool {
         guard !isLockedPath(path) else { throw ViewEditError.taskNotFound(path: path, line: line) }
+        // A note that is being encrypted is replaced by its locked file: an edit written now would be deleted with the
+        // plain file without being in the encrypted copy.
+        guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else {
+            throw ViewEditError.noteBeingLocked(path: path)
+        }
         let edit = ViewEdit.updateTask(notePath: path, line: line, expectedSource: source, change: change)
         // A note closed with a failed write keeps its editor and retries; it holds the newest text, so the change
         // goes through it too (a direct write would be overwritten by the retry).
