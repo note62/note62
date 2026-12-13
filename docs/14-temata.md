@@ -53,7 +53,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 - Chybějící tokeny se doplní z výchozího tématu Note62, takže téma může měnit jen pár věcí.
 - `options` vytvoří v Nastavení → Vzhled ovládací prvky (přepínač, posuvník, výběr barvy, výběr ze seznamu, výběr složek). Hodnoty se ukládají zvlášť od tématu, takže aktualizace tématu je nepřepíše.
 - Volba má volitelný `description` (krátký popisek pod ovládacím prvkem, nejvýše 300 znaků). Sekce voleb se v Nastavení nezobrazí, když téma žádné nemá.
-- **Co volby dělají** (vestavěná témata): `tintedChrome` a `chromeAmount` smíchají akcent do pozadí postranního panelu a lišt (síla 0 až 0,3, výchozí vypnuto); `boldFolders` zobrazí názvy složek v postranním panelu tučně; `dimFolders` zeslabí uvedené složky i vše v nich (cesty od kořene vaultu); `headingRule` nakreslí v náhledu linku pod H1 a H2 (CSS proměnná `--n62-opt-heading-rule`).
+- **Co volby dělají** (vestavěná témata): `tintedChrome` a `chromeAmount` smíchají akcent do pozadí postranního panelu a lišt (síla 0 až 0,3, výchozí vypnuto); `boldFolders` zobrazí názvy složek v postranním panelu tučně; `dimFolders` zeslabí uvedené složky i vše v nich (cesty od kořene vaultu), tuto volbu mají všechna vestavěná témata; `headingRule` nakreslí v náhledu linku pod H1 a H2 (CSS proměnná `--n62-opt-heading-rule`).
 - Schéma `theme.json` je verzované a validované. Neplatné téma se nenačte a aplikace řekne proč.
 
 ### Upřesnění formátu (ThemeKit)
@@ -79,7 +79,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 - **Obsah:** `<id>/theme.json` a volitelně `<id>/preview.css`, plus položka složky `<id>/`. Při importu se přijme i archiv bez složky (soubory v kořeni). Cokoli jiného (písma, obrázky, další složky) odmítne celý archiv. Název složky musí být shodný s `id`.
 - **Export:** `ThemePackage.export(themeFolder:)` (`Data`, nebo `export(themeFolder:to:)` do souboru). Téma se nejdřív ověří přes `ThemeLoader`, neplatné se neexportuje. Výstup je reprodukovatelný (pevné datum položek).
 - **Import:** `ThemePackage.import(from:into:replacingExisting:)` (soubor, nebo `import(data:into:replacingExisting:)`) nainstaluje téma jako `<složka témat>/<id>/` a vrátí `LoadedTheme`. Soubory se rozbalí do paměti, připraví do skryté dočasné složky vedle cíle, ověří přes `ThemeLoader` a přesunou jedním krokem; při chybě se nic nezmění.
-- **Kolize `id`:** už nainstalované téma se stejným `id` je chyba `idCollision`; přepsat ho jde jen výslovně (`replacingExisting: true`, výměna je atomická). `id` vestavěného tématu (`note62`, `paper`, `high-contrast`) je vždy chyba `reservedID`.
+- **Kolize `id`:** už nainstalované téma se stejným `id` je chyba `idCollision`; přepsat ho jde jen výslovně (`replacingExisting: true`, výměna je atomická). `id` vestavěného tématu (`note62`, `paper`, `high-contrast`, `studio`) je vždy chyba `reservedID`.
 - **Ochrana:** odmítnuté jsou absolutní cesty, `..`, zpětná lomítka, `:`, prázdné a `.` komponenty (zip slip), symbolické odkazy, duplicitní položky a neočekávané soubory.
 - **Limity:** archiv nejvýše 1 MiB, nejvýše 8 položek, `theme.json` do 256 KiB, `preview.css` do 512 KiB. Skutečná velikost se počítá při rozbalování, ne podle hlavičky. Soubor nad 256 KiB s kompresním poměrem nad 200 : 1 je zip bomba; export výsledek ověří stejnými pravidly jako import, takže nevyrobí archiv, který import odmítne.
 - **Chyby:** typované (`ThemePackageError`), s čitelným popisem v cs a en (`localizedDescription`); nevalidní téma nese seznam problémů z validace.
@@ -91,6 +91,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 | **Note62** | výchozí, podle loga (akcent `#1F6FEB`, tmavý `#3B82F6`) |
 | **Papír** | teplé krémové pozadí, patkové písmo v náhledu, pro dlouhé čtení |
 | **Vysoký kontrast** | pro přístupnost, automaticky při zapnutém „Zvýšit kontrast“ v systému |
+| **Studio** | noční studio: tmavě námořnické pozadí, bílé nadpisy, světle modré odkazy a tagy bez podbarvení |
 | Komunitní palety | např. Nord, Gruvbox, Solarized, Catppuccin – jen pokud to licence palet dovolí (ověřit; většinou MIT) |
 
 ## Výběr a světlý / tmavý režim
