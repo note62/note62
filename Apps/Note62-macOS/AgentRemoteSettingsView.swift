@@ -9,12 +9,21 @@ import ThemeKit
 struct RemoteAgentsSection: View {
     let vaultID: UUID?
     @Environment(AgentSettingsModel.self) private var settings
+    @Environment(ActiveSync.self) private var activeSync
     @Environment(\.chrome) private var chrome
     @State private var tester: RemoteAgentTester?
     @State private var address = ""
     @State private var problem: ACPRemoteAddressError?
 
     private var current: AgentSettings { settings.settings(for: vaultID) }
+
+    /// A remote agent runs on the server that the encrypted synchronization of the open vault talks to.
+    private var sharesEncryptedSyncServer: Bool {
+        guard let account = activeSync.service?.account else { return false }
+        return current.remoteAgents.contains {
+            RemoteAgentTransportNotice.sharesEncryptedSyncServer(address: $0.address, account: account)
+        }
+    }
 
     var body: some View {
         Section {
@@ -36,6 +45,14 @@ struct RemoteAgentsSection: View {
             if let problem {
                 Text(RemoteAgentText.address(problem)).chromeFont(11.5).foregroundStyle(chrome.danger)
             }
+            if sharesEncryptedSyncServer {
+                Label {
+                    Text(RemoteAgentTransportNotice.encryptedAccount).chromeFont(11.5)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+            }
+            Text(RemoteAgentTransportNotice.general).chromeFont(11.5).foregroundStyle(chrome.muted)
         } header: {
             Text("Remote Agents")
         } footer: {
@@ -47,10 +64,10 @@ struct RemoteAgentsSection: View {
                 that cannot is not used.
                 """)
         }
-        .task {
-            if tester == nil { tester = RemoteAgentTester(settings: settings) }
-            await settings.refreshRemoteTokens(for: vaultID)
-        }
+        .task { if tester == nil { tester = RemoteAgentTester(settings: settings) } }
+        // The tokens are read again when the vault or Default / Custom changes: the window may stay open while the
+        // active vault changes, and the accounts differ by scope.
+        .task(id: settings.remoteScope(for: vaultID)) { await settings.refreshRemoteTokens(for: vaultID) }
     }
 
     private func add() {

@@ -133,76 +133,6 @@ enum AtomicFile {
         NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
 
-    /// Test hook for `fsync` of the temporary file (simulates a full or failing disk). It only applies to files
-    /// below `prefix`, so a test cannot disturb other tests running at the same time.
-    final class FsyncHook: @unchecked Sendable {
-        private let lock = NSLock()
-        private var replacements: [String: @Sendable (Int32) -> Int32] = [:]
-
-        /// One hook per prefix, so tests running in parallel in different folders do not replace each other.
-        func set(prefix: String, _ function: (@Sendable (Int32) -> Int32)?) {
-            lock.lock()
-            replacements[prefix] = function
-            lock.unlock()
-        }
-
-        func fsync(_ descriptor: Int32, path: String) -> Int32 {
-            lock.lock()
-            let match = replacements.first { path.hasPrefix($0.key) }?.value
-            lock.unlock()
-            return match?(descriptor) ?? Foundation.fsync(descriptor)
-        }
-    }
-
-    static let fsyncHook = FsyncHook()
-
-    /// Test hook for `flock` (simulates a file system without lock support), per path prefix.
-    final class FlockHook: @unchecked Sendable {
-        private let lock = NSLock()
-        private var failures: [String: Int32] = [:]
-
-        /// Makes `flock` below `prefix` fail with `code`; `nil` removes the hook.
-        func set(prefix: String, failingWith code: Int32?) {
-            lock.lock()
-            failures[prefix] = code
-            lock.unlock()
-        }
-
-        func lockFile(_ descriptor: Int32, _ operation: Int32, path: String) -> Int32 {
-            lock.lock()
-            let code = failures.first { path.hasPrefix($0.key) }?.value
-            lock.unlock()
-            if let code {
-                errno = code
-                return -1
-            }
-            return flock(descriptor, operation)
-        }
-    }
-
-    static let flockHook = FlockHook()
-
-    /// Test hook for the `link` call (to simulate file systems without hard links).
-    final class LinkHook: @unchecked Sendable {
-        private let lock = NSLock()
-        private var replacement: (@Sendable (String, String) -> Int32)?
-
-        func set(_ function: (@Sendable (String, String) -> Int32)?) {
-            lock.lock()
-            replacement = function
-            lock.unlock()
-        }
-
-        func link(_ source: String, _ destination: String) -> Int32 {
-            lock.lock()
-            let function = replacement
-            lock.unlock()
-            return function?(source, destination) ?? Foundation.link(source, destination)
-        }
-    }
-
-    static let linkHook = LinkHook()
-
     /// A lock file older than this is taken over by the `O_EXCL` fallback (its creator crashed).
     static let staleLockAge: TimeInterval = 10
     private static let lockAttempts = 200
@@ -250,6 +180,22 @@ enum AtomicFile {
         }
         defer { release(held) }
         return try body()
+    }
+
+    /// Like ``withLock(at:_:)`` but gives up after `attempts` tries (about 25 ms apart) instead of waiting for a
+    /// busy holder: returns `false` without running `body` when the lock stayed taken.
+    static func withLockIfFree(at lockPath: String, attempts: Int, _ body: () -> Void) throws -> Bool {
+        var tries = 0
+        let held = try acquireLock(
+            at: lockPath,
+            shouldGiveUp: {
+                tries += 1
+                return tries >= attempts
+            })
+        guard let held else { return false }
+        defer { release(held) }
+        body()
+        return true
     }
 
     private struct HeldLock {

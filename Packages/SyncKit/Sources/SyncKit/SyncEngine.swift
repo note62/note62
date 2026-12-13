@@ -44,6 +44,9 @@ public actor SyncEngine {
     /// `isRacy` of the remote files seen in this run (listing, `stat`, `read`), by path.
     var remoteRacy: [String: Bool] = [:]
     var isRunning = false
+    /// The state of this run was recorded for the same store before it was wrapped in the encryption layer (see
+    /// ``carriesOver(from:to:)``) and has not been checked against the remote listing yet.
+    var stateCarriedOver = false
     private var operationsSinceSave = 0
 
     struct RemoteView {
@@ -99,11 +102,19 @@ public actor SyncEngine {
         }
         if let loaded, loaded.remoteIdentifier == nil || loaded.remoteIdentifier == adapter.identifier {
             state = loaded
+        } else if let loaded, let old = loaded.remoteIdentifier, Self.carriesOver(from: old, to: adapter.identifier) {
+            state = loaded
+            // The cursor of the store before the encryption layer says nothing about the one behind it.
+            state.remoteToken = nil
+            state.remoteTokenScope = nil
+            stateCarriedOver = true
         } else {
             if loaded != nil { report.stateWasReset = true }
             state = SyncState()
         }
-        state.remoteIdentifier = adapter.identifier
+        // A carried-over state keeps its old identifier until the listing confirms it: a run that fails before
+        // that saves it as it was, and the next engine carries it over (and checks it) again.
+        if !stateCarriedOver { state.remoteIdentifier = adapter.identifier }
     }
 
     private func run() async throws {
@@ -117,6 +128,7 @@ public actor SyncEngine {
         operationsSinceSave = 0
         try await scanLocal()
         let listing = try await listRemote()
+        discardCarriedStateUnlessRemoteMatches(listing)
         excludeIgnoredPaths()
         try await resolveCaseGroups()
         try guardAgainstBrokenListing()

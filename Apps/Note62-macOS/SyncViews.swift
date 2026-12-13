@@ -234,6 +234,7 @@ struct SyncPopover: View {
                 Text("The first synchronization is running.").foregroundStyle(.secondary)
             }
             row("Server", Text(serverName))
+            if service.isEncrypted { row("Encryption", Text("On")) }
         }
         .font(.callout)
     }
@@ -340,6 +341,12 @@ struct SyncFailureText: View {
         case .server: "The server answered with an error. The next attempt follows by itself."
         case .suspiciousDeletion:
             "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted."
+        case .passwordRequired:
+            "The server requires encryption. Enter the password of its vault in Settings. Your credentials and notes stay as they are."
+        case .serverNotEncrypted:
+            "The server no longer holds an encrypted vault. Nothing is uploaded. See Settings › Synchronization › Encryption."
+        case .encryption:
+            "The encrypted data on the server could not be used. Nothing was deleted. The next attempt follows by itself."
         case .other: "The synchronization failed. The next attempt follows by itself."
         }
     }
@@ -402,6 +409,7 @@ private struct SyncSettingsForm: View {
                     testResult
                 }
             }
+            SyncEncryptionSection(model: model, service: service)
             Section {
                 Toggle(
                     "Synchronize this vault",
@@ -486,7 +494,7 @@ private struct SyncSettingsForm: View {
     }
 }
 
-private struct SetupErrorText: View {
+struct SetupErrorText: View {
     let error: SyncSetupError
 
     var body: some View {
@@ -496,6 +504,7 @@ private struct SetupErrorText: View {
             case .missingCredentials: Text("Enter the user name and the password.")
             case .notTested: Text("Test the connection first.")
             case .header(let problem): Text(SyncHeadersSection.text(problem))
+            case .encryption(let problem): EncryptionProblemText(problem: problem)
             case .keychain(let message):
                 VStack(alignment: .leading) {
                     Text("The Keychain refused to store the credentials.")

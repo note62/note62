@@ -172,5 +172,18 @@ private func makeController(_ text: String, selection: NSRange? = nil) -> (Edito
         #expect(controller.textView.selectedRange == NSRange(location: 10, length: 0))
         #expect(!session.isDirty)
     }
+
+    @Test func theBarInsertsATask() {
+        let (controller, session) = makeController("note")
+        controller.perform(.task)
+        #expect(controller.textView.text == "- [ ] note")
+        #expect(session.isDirty)
+    }
+
+    @Test func theBarWrapsTheSelection() {
+        let (controller, _) = makeController("word", selection: NSRange(location: 0, length: 4))
+        controller.perform(.bold)
+        #expect(controller.textView.text == "**word**")
+    }
 }
 #endif

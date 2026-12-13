@@ -63,6 +63,16 @@ public struct VaultConfiguration: Sendable, Equatable {
     public var excludedFolders: [String] = []
     /// Where the version history of agent writes and the audit log live (docs/13); never inside a vault.
     public var stateDirectory: String?
+    /// Where the vault key of the encrypted transport is read from (ADR 0008); nil: `encryption/vault.key` in the state
+    /// folder. Never inside a vault.
+    public var encryptionKeyFile: String?
+    /// The vault must be served in the encrypted transport: without the header and the key the synchronization is
+    /// locked and never plain. A configured key file means the same (``requiresEncryption``).
+    public var encryptionRequired = false
+    /// A client may replace the header (change the password) over the network (ADR 0008).
+    public var encryptionHeaderWrites = true
+
+    public var requiresEncryption: Bool { encryptionRequired || encryptionKeyFile != nil }
 
     public init(
         name: String, path: String, indexDirectory: String? = nil, excludedFolders: [String] = [],
@@ -240,7 +250,7 @@ public struct ServerConfiguration: Sendable, Equatable {
             unknown: file,
             allowed: [
                 "vault", "vaults", "server", "dav", "audit", "limits", "tokens", "ical", "monitoring", "rate_limit",
-                "acp",
+                "acp", "encryption",
             ],
             in: "the file")
 
@@ -288,6 +298,7 @@ public struct ServerConfiguration: Sendable, Equatable {
 
         try applyOperations(file: file, server: server, env: env, to: &result)
         try applyACP(file: file, to: &result)
+        try applyEncryption(file: file, env: env, to: &result)
         result.tokens = try tokens(file["tokens"], environment: env("TOKENS"))
         result.feeds = try feeds(file["ical"], environment: env("ICAL_FEEDS"))
         try result.validateVaultReferences()
@@ -314,13 +325,22 @@ public struct ServerConfiguration: Sendable, Equatable {
             defaultVault = defaultVaultName
         }
         for item in try tables(file["vaults"], "[[vaults]]") {
-            try reject(unknown: item, allowed: ["name", "path", "index_dir", "state_dir", "exclude"], in: "[[vaults]]")
+            try reject(
+                unknown: item,
+                allowed: [
+                    "name", "path", "index_dir", "state_dir", "exclude", "encryption_key_file", "encryption_required",
+                    "encryption_header_writes",
+                ],
+                in: "[[vaults]]")
             guard let name = try string("name", in: item, "[[vaults]]"),
                 let path = try string("path", in: item, "[[vaults]]")
             else { throw ConfigurationError("Every [[vaults]] entry needs name and path.") }
             var entry = VaultConfiguration(name: try validatedVaultName(name), path: path)
             entry.indexDirectory = try string("index_dir", in: item, "[[vaults]]")
             entry.stateDirectory = try string("state_dir", in: item, "[[vaults]]")
+            entry.encryptionKeyFile = try string("encryption_key_file", in: item, "[[vaults]]")
+            entry.encryptionRequired = try bool("encryption_required", in: item, "[[vaults]]") ?? false
+            entry.encryptionHeaderWrites = try bool("encryption_header_writes", in: item, "[[vaults]]") ?? true
             entry.excludedFolders = try exclusions(try strings("exclude", in: item, "[[vaults]]") ?? [])
             vaults.append(entry)
         }
