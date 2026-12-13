@@ -283,6 +283,11 @@ extension VaultSession {
     /// note that a tab shows already is never opened twice, that tab is activated.
     public func open(_ path: String, line: Int? = nil, inNewTab: Bool = false) {
         guard root.item(at: path)?.kind == .note else { return }
+        // A job of a tab of the phone that is not on screen any more: the tab keeps the note for its return.
+        if let owner = OpenOwner.current, !owner.isActive() {
+            owner.park(path, line)
+            return
+        }
         // A note that a tab shows already is not opened twice: that tab is activated and shows `line`.
         if let existing = tabShowing(path) {
             pendingReveal = line.map { (path, $0) }

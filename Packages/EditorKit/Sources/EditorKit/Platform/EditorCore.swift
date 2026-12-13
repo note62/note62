@@ -169,7 +169,7 @@ final class EditorCore {
     /// Another session for the same view: the old one keeps the text of the view, the new one shows its own.
     func rebind(to newSession: EditorSession, buffer: any EditorBuffer) {
         guard newSession !== session else { return }
-        session.detach()
+        session.detach(buffer)
         session = newSession
         newSession.attach(buffer)
     }

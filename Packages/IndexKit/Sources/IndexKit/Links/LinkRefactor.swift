@@ -410,9 +410,11 @@ public struct LinkRefactor: Sendable {
             let offset = pathRange.lowerBound - link.location.range.lowerBound
             var linkUnits = Array(linkText.utf16)
             linkUnits.replaceSubrange(offset..<(offset + pathRange.count), with: Array(chosen.source.utf16))
+            // The line of the destination: a definition may have it on the line after its label.
+            let line = document.location(of: pathRange).line
             rewrites.append(
                 LinkRewrite(
-                    line: link.location.line, before: linkText, after: String(decoding: linkUnits, as: UTF16.self),
+                    line: line, before: linkText, after: String(decoding: linkUnits, as: UTF16.self),
                     range: pathRange, replacement: chosen.source))
             expectations[position] = expected
             if let literal { literals[position] = literal }

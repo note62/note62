@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ (no folder)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (bez složky)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (no folder)"
+          }
+        }
+      }
+    },
     "`view: tag` needs a `tag` key": {
       "localizations": {
         "cs": {
@@ -13,6 +29,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "`view: tag` needs a `tag` key"
+          }
+        }
+      }
+    },
+    "A task with a date looks like `- [ ] Call the plumber @2026-12-24`.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol s datem vypadá takto: `- [ ] Zavolat instalatéra @2026-12-24`."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task with a date looks like `- [ ] Call the plumber @2026-12-24`."
+          }
+        }
+      }
+    },
+    "All": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
+    "By Area": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podle oblastí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Area"
           }
         }
       }
@@ -65,6 +129,22 @@
         }
       }
     },
+    "Complete: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokončit: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Complete: %@"
+          }
+        }
+      }
+    },
     "Create New Vault…": {
       "localizations": {
         "cs": {
@@ -77,6 +157,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create New Vault…"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zavřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hotovo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
           }
         }
       }
@@ -173,6 +285,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folders"
+          }
+        }
+      }
+    },
+    "In Progress": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozpracované"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Progress"
           }
         }
       }
@@ -305,6 +433,54 @@
         }
       }
     },
+    "No Area": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez oblasti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Area"
+          }
+        }
+      }
+    },
+    "No daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná denní poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No daily note"
+          }
+        }
+      }
+    },
+    "No Date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Date"
+          }
+        }
+      }
+    },
     "No note selected": {
       "localizations": {
         "cs": {
@@ -337,6 +513,22 @@
         }
       }
     },
+    "No Project": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez projektu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Project"
+          }
+        }
+      }
+    },
     "No results": {
       "localizations": {
         "cs": {
@@ -349,6 +541,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No results"
+          }
+        }
+      }
+    },
+    "No tasks here": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tasks here"
           }
         }
       }
@@ -381,6 +589,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note62 no longer has access to this folder. Choose it again with Open Vault."
+          }
+        }
+      }
+    },
+    "Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes"
+          }
+        }
+      }
+    },
+    "Nothing is burning today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnes nic nehoří"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is burning today"
           }
         }
       }
@@ -445,6 +685,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opening vault…"
+          }
+        }
+      }
+    },
+    "Opens the note on the line of the task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevře poznámku na řádku úkolu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the note on the line of the task"
+          }
+        }
+      }
+    },
+    "Opens today's note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevře dnešní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens today's note"
+          }
+        }
+      }
+    },
+    "Outside Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mimo složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outside Folders"
           }
         }
       }
@@ -545,6 +833,22 @@
         }
       }
     },
+    "Reopen: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znovu otevřít: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen: %@"
+          }
+        }
+      }
+    },
     "Saved": {
       "localizations": {
         "cs": {
@@ -577,18 +881,18 @@
         }
       }
     },
-    "Search Vault": {
+    "Search": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hledat v trezoru"
+            "value": "Hledat"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search Vault"
+            "value": "Search"
           }
         }
       }
@@ -598,13 +902,45 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hledání pro tento trezor není k dispozici."
+            "value": "Hledání pro tento vault není k dispozici."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Search is not available for this vault."
+          }
+        }
+      }
+    },
+    "Search the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledání ve vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search the vault"
+          }
+        }
+      }
+    },
+    "Search Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat ve vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Vault"
           }
         }
       }
@@ -621,6 +957,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Side by Side"
+          }
+        }
+      }
+    },
+    "Task cancelled": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol zrušený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task cancelled"
+          }
+        }
+      }
+    },
+    "Task done": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol hotový"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task done"
+          }
+        }
+      }
+    },
+    "Task in progress": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol rozpracovaný"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task in progress"
+          }
+        }
+      }
+    },
+    "Task open": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol otevřený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task open"
+          }
+        }
+      }
+    },
+    "Tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks"
           }
         }
       }
@@ -705,6 +1121,38 @@
         }
       }
     },
+    "The note cannot be written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do poznámky nejde zapisovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note cannot be written."
+          }
+        }
+      }
+    },
+    "The note changed in the meantime. The view was read again, try the change once more.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se mezitím změnila. Pohled se načetl znovu, zkuste změnu zopakovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note changed in the meantime. The view was read again, try the change once more."
+          }
+        }
+      }
+    },
     "The note changed on disk": {
       "localizations": {
         "cs": {
@@ -717,6 +1165,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note changed on disk"
+          }
+        }
+      }
+    },
+    "The note has unsaved changes that could not be written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka má neuložené změny, které se nepodařilo zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note has unsaved changes that could not be written."
           }
         }
       }
@@ -801,6 +1265,54 @@
         }
       }
     },
+    "The task is in a locked note, so the notification cannot change it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol je v zamčené poznámce, proto ho upozornění nemůže změnit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task is in a locked note, so the notification cannot change it."
+          }
+        }
+      }
+    },
+    "The task is no longer where the notification says.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol už není tam, kde říká upozornění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task is no longer where the notification says."
+          }
+        }
+      }
+    },
+    "The task was not changed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol se nezměnil"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task was not changed"
+          }
+        }
+      }
+    },
     "The vault folder cannot be read.": {
       "localizations": {
         "cs": {
@@ -833,6 +1345,22 @@
         }
       }
     },
+    "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuhle změnu nejde provést. Text nesmí obsahovat datum, prioritu ani opakování, ty se mění ve vlastních polích."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields."
+          }
+        }
+      }
+    },
     "This note is locked": {
       "localizations": {
         "cs": {
@@ -845,6 +1373,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This note is locked"
+          }
+        }
+      }
+    },
+    "This vault has no folder for the daily notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault nemá složku pro denní poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault has no folder for the daily notes."
           }
         }
       }
@@ -881,12 +1425,28 @@
         }
       }
     },
+    "Tomorrow": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zítra"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow"
+          }
+        }
+      }
+    },
     "Top Level": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kořen trezoru"
+            "value": "Kořen vaultu"
           }
         },
         "en": {
@@ -929,6 +1489,22 @@
         }
       }
     },
+    "Upcoming": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadcházející"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upcoming"
+          }
+        }
+      }
+    },
     "View Mode": {
       "localizations": {
         "cs": {
@@ -945,6 +1521,22 @@
         }
       }
     },
+    "Views of tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohledy úkolů"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Views of tasks"
+          }
+        }
+      }
+    },
     "Welcome to Note62": {
       "localizations": {
         "cs": {
@@ -957,22 +1549,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welcome to Note62"
-          }
-        }
-      }
-    },
-    "Your notes are plain Markdown files in a folder you choose.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poznámky jsou obyčejné soubory Markdown ve složce, kterou si vyberete."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your notes are plain Markdown files in a folder you choose."
           }
         }
       }
@@ -1005,6 +1581,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welcome to Note62.md"
+          }
+        }
+      }
+    },
+    "Words, `tag:` and `path:` are searched in the index.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V indexu se hledají slova, `tag:` a `path:`."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Words, `tag:` and `path:` are searched in the index."
+          }
+        }
+      }
+    },
+    "Your notes are plain Markdown files in a folder you choose.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky jsou obyčejné soubory Markdown ve složce, kterou si vyberete."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your notes are plain Markdown files in a folder you choose."
           }
         }
       }

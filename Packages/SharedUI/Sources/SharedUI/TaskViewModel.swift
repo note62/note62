@@ -182,7 +182,8 @@ public final class TaskViewModel {
     /// moment later); they stay hidden until it has caught up.
     @ObservationIgnored var departed: Set<String> = []
 
-    init(session: VaultSession, kind: TaskViewKind) {
+    /// A view of tasks that is not in a tab of the session (the phone shows one in its own tab).
+    public init(session: VaultSession, kind: TaskViewKind) {
         self.session = session
         self.kind = kind
         grouping = Self.storedGrouping(for: kind)
@@ -205,7 +206,7 @@ public final class TaskViewModel {
     // MARK: Showing
 
     /// Shows another view; the filters start again.
-    func select(_ kind: TaskViewKind) {
+    public func select(_ kind: TaskViewKind) {
         guard kind != self.kind else { return }
         self.kind = kind
         grouping = Self.storedGrouping(for: kind)
@@ -377,6 +378,18 @@ public final class TaskViewModel {
     public func setState(_ state: TaskState, of row: TaskViewRow) {
         guard let day = TaskDate(clock(), in: .current) else { return }
         apply(.setState(state, today: day), to: row)
+    }
+
+    /// Completes an open or in-progress task (a swipe): like a click on its circle, but a closed task is left alone.
+    public func complete(_ row: TaskViewRow) {
+        guard row.task.state == .open || row.task.state == .inProgress else { return }
+        toggle(row)
+    }
+
+    /// Moves the due date of the task to tomorrow (a swipe); the time of the day stays.
+    public func postponeToTomorrow(_ row: TaskViewRow) {
+        guard let today = TaskDate(clock(), in: .current), let tomorrow = today.adding(days: 1) else { return }
+        setDue(TaskDue(date: tomorrow, time: row.task.due?.time), of: row)
     }
 
     public func setDue(_ due: TaskDue?, of row: TaskViewRow) { apply(.setDue(due), to: row) }
