@@ -158,7 +158,8 @@ import VaultKit
             try await session.restoreLastTrashed()
         }
         // Nothing was replaced, and the item is still in the trash.
-        #expect(try String(contentsOf: folder.url.appendingPathComponent("B.md"), encoding: .utf8) == "# New B\n")
+        let current = try String(contentsOf: folder.url.appendingPathComponent("B.md"), encoding: .utf8)
+        #expect(current == "# New B\n")
         #expect(folder.exists(trashed.trashPath))
     }
 
@@ -226,6 +227,107 @@ import VaultKit
         #expect(folder.exists(trashed.trashPath))
     }
 
+    @Test func aClosedNoteThatStillTriesToSaveIsWrittenBeforeItsFolderGoesToTheTrash() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        session.open("Work/C.md")
+        #expect(await eventually { session.openNote?.path == "Work/C.md" })
+        let note = try #require(session.openNote)
+        let buffer = RecordingBuffer()
+        note.editor.attach(buffer)
+        buffer.text += "late text\n"
+        note.editor.userDidEdit()
+        // As if it had been closed with a failed write: it is kept and keeps trying.
+        session.unsavedClosedNotes.append(note)
+        session.openNote = nil
+        session.note = .none
+        let trashed = try await session.moveToTrash("Work")
+        let kept = try String(
+            contentsOf: folder.url.appendingPathComponent(trashed.trashPath + "/C.md"), encoding: .utf8)
+        #expect(kept.contains("late text"))
+        #expect(session.unsavedClosedNotes.isEmpty)
+        try await Task.sleep(for: .milliseconds(300))
+        // The retry did not bring the note back.
+        #expect(!folder.exists("Work"))
+    }
+
+    @Test func aClosedNoteThatCannotBeSavedRefusesTheDelete() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        session.open("B.md")
+        #expect(await eventually { session.openNote?.path == "B.md" })
+        let note = try #require(session.openNote)
+        let buffer = RecordingBuffer()
+        note.editor.attach(buffer)
+        buffer.text += "mine\n"
+        note.editor.userDidEdit()
+        try folder.write("B.md", "# changed elsewhere, and longer\n")
+        session.unsavedClosedNotes.append(note)
+        session.openNote = nil
+        session.note = .none
+        await #expect(throws: ItemError.unsavedConflict) { try await session.moveToTrash("B.md") }
+        #expect(folder.exists("B.md"))
+    }
+
+    // MARK: Roles
+
+    @Test func aFolderRoleComesBackWithTheFolder() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        try session.vault.setFolderRole(.journal, to: "Work")
+        #expect(session.vault.folderRoles[.journal] == "Work")
+        _ = try await session.moveToTrash("Work")
+        #expect(session.vault.folderRoles[.journal] == nil)
+        try await session.restoreLastTrashed()
+        #expect(session.vault.folderRoles[.journal] == "Work")
+    }
+
+    // MARK: Undo
+
+    @Test func theUndoGoesByItselfAfterAWhile() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        session.items.undoDuration = .milliseconds(100)
+        let trashed = try await session.moveToTrash("B.md")
+        #expect(session.lastTrashed == trashed)
+        #expect(await eventually { session.lastTrashed == nil })
+        #expect(folder.exists(trashed.trashPath))
+    }
+
+    @Test func aNewDeleteKeepsItsUndoWhileAnOlderOneIsTakenBack() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        _ = try await session.moveToTrash("A.md")
+        let restoring = Task { try await session.restoreLastTrashed() }
+        let second = try await session.moveToTrash("B.md")
+        try await restoring.value
+        #expect(session.lastTrashed == second)
+        #expect(folder.exists("A.md"))
+    }
+
+    // MARK: Folder of a list
+
+    @Test func theFolderOfAListFollowsMovesAndDeletes() {
+        let renamed = PathChange(revision: 1, moves: [PathChange.Move(from: "Work", to: "Job")])
+        #expect(renamed.followed(folder: "Work") == "Job")
+        #expect(renamed.followed(folder: "Work/Deep") == "Job/Deep")
+        #expect(renamed.followed(folder: "Workshop") == "Workshop")
+        #expect(renamed.followed(folder: "") == "")
+        let moved = PathChange(revision: 2, moves: [PathChange.Move(from: "Work/Deep", to: "Archive/Deep")])
+        #expect(moved.followed(folder: "Work/Deep") == "Archive/Deep")
+        #expect(moved.followed(folder: "Work") == "Work")
+        let removed = PathChange(revision: 3, removed: ["Work/Deep"])
+        #expect(removed.followed(folder: "Work/Deep") == "Work")
+        #expect(removed.followed(folder: "Work/Deep/Deeper") == "Work")
+        #expect(removed.followed(folder: "Work") == "Work")
+        #expect(PathChange(revision: 4, removed: ["Work"]).followed(folder: "Work/Deep") == "")
+    }
+
     // MARK: Recents and tabs
 
     @Test func theTrashedNoteLeavesTheRecentsAndTheHistory() async throws {
@@ -254,6 +356,7 @@ import VaultKit
         #expect(again == "Work/Ideas2026 2")
         let none = await session.createFolder(named: "  /: ", in: "Work")
         #expect(none == nil)
+        await #expect(throws: ItemError.invalidName) { try await session.makeFolder(named: "  /: ", in: "Work") }
     }
 }
 

@@ -9,14 +9,15 @@ struct NoteListColumn: View {
     @Binding var column: NavigationSplitViewColumn
     @State private var askingFolderName = false
     @State private var folderName = ""
-    @State private var folderFailed = false
+    @State private var folderFailure: String?
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
 
     /// The notes of the folder, the pinned ones first.
     private var notes: [TreeItem] {
         let all = session.root.item(at: folder)?.childNotes ?? []
-        return all.filter { session.isPinned($0.id) } + all.filter { !session.isPinned($0.id) }
+        let pins = Set(session.pinnedNotes)
+        return all.filter { pins.contains($0.id) } + all.filter { !pins.contains($0.id) }
     }
 
     var body: some View {
@@ -61,15 +62,22 @@ struct NoteListColumn: View {
         } message: {
             Text("The folder is made in “\(folder.isEmpty ? session.vault.name : VaultPath.name(of: folder))”.")
         }
-        .alert("The folder could not be created", isPresented: $folderFailed) {
+        .alert(
+            "The folder could not be created",
+            isPresented: Binding(get: { folderFailure != nil }, set: { if !$0 { folderFailure = nil } })
+        ) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("The name cannot be used as a file name.")
+            Text(folderFailure ?? "")
         }
     }
 
     private func createFolder() {
-        Task { if await session.createFolder(named: folderName, in: folder) == nil { folderFailed = true } }
+        Task {
+            do { try await session.makeFolder(named: folderName, in: folder) } catch {
+                folderFailure = ItemText.message((error as? ItemError) ?? .other(error.localizedDescription))
+            }
+        }
     }
 
     private func row(_ note: TreeItem) -> some View {
@@ -103,12 +111,13 @@ struct NoteListColumn: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: selected))
-        .swipeActions(edge: .trailing) {
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 actions.trash(note.id)
             } label: {
                 Label("Delete", systemImage: "trash")
             }
+            .tint(palette.danger)
             Button {
                 actions.move(note.id)
             } label: {

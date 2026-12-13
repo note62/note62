@@ -305,6 +305,22 @@
         }
       }
     },
+    "Delete “%@”?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat „%@“?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        }
+      }
+    },
     "Deleted “%@”": {
       "localizations": {
         "cs": {
@@ -1645,6 +1661,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file was changed by another app while you had unsaved changes here."
+          }
+        }
+      }
+    },
+    "The folder and its notes (%lld) go to the trash of the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka a její poznámky (%lld) se přesunou do koše vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder and its notes (%lld) go to the trash of the vault."
           }
         }
       }

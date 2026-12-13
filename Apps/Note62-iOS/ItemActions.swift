@@ -21,6 +21,15 @@ struct ItemManagement: ViewModifier {
     let session: VaultSession
     @State private var refactor: RefactorModel?
     @State private var failure: String?
+    @State private var deleting: DeletingFolder?
+
+    /// A folder asks before it goes to the trash: it takes all its notes along.
+    struct DeletingFolder: Identifiable {
+        let path: String
+        let name: String
+        let notes: Int
+        var id: String { path }
+    }
 
     func body(content: Content) -> some View {
         content
@@ -30,6 +39,15 @@ struct ItemManagement: ViewModifier {
             }
             .overlay(alignment: .bottom) {
                 TrashUndoBar(session: session) { failure = $0 }
+            }
+            .confirmationDialog(
+                deleting.map { Text("Delete “\($0.name)”?") } ?? Text(verbatim: ""), isPresented: confirmingDelete,
+                titleVisibility: .visible, presenting: deleting
+            ) { folder in
+                Button("Delete", role: .destructive) { trash(folder.path) }
+                Button("Cancel", role: .cancel) {}
+            } message: { folder in
+                Text("The folder and its notes (\(folder.notes)) go to the trash of the vault.")
             }
             .alert(
                 "The change could not be made",
@@ -51,13 +69,25 @@ struct ItemManagement: ViewModifier {
                 if let model = session.moveChooser(for: path) { refactor = model } else { failure = lockedMessage }
             },
             trash: { path in
-                Task {
-                    do { try await session.moveToTrash(path) } catch {
-                        failure = ItemText.message((error as? ItemError) ?? .other(error.localizedDescription))
-                    }
+                if let item = session.root.item(at: path), item.isFolder {
+                    deleting = DeletingFolder(path: path, name: item.displayName, notes: session.noteCount(in: path))
+                } else {
+                    trash(path)
                 }
             },
             togglePin: { path in session.setPinned(path, !session.isPinned(path)) })
+    }
+
+    private var confirmingDelete: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+    }
+
+    private func trash(_ path: String) {
+        Task {
+            do { try await session.moveToTrash(path) } catch {
+                failure = ItemText.message((error as? ItemError) ?? .other(error.localizedDescription))
+            }
+        }
     }
 
     private var lockedMessage: String { RefactorText.message(.lockedNote) }
@@ -74,9 +104,6 @@ struct TrashUndoBar: View {
     let session: VaultSession
     let fail: (String) -> Void
     @Environment(\.themePalette) private var palette
-
-    /// How long the undo is offered.
-    private static let duration = Duration.seconds(10)
 
     var body: some View {
         if let trashed = session.lastTrashed {
@@ -106,8 +133,6 @@ struct TrashUndoBar: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: trashed) {
                 AccessibilityNotification.Announcement(String(localized: "Deleted “\(trashed.name)”")).post()
-                try? await Task.sleep(for: Self.duration)
-                if !Task.isCancelled, session.lastTrashed == trashed { session.dismissLastTrashed() }
             }
         }
     }

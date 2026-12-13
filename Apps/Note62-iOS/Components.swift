@@ -93,20 +93,27 @@ struct SectionTitle: View {
     }
 }
 
-/// A button of the dialogs in the one style of the app (`AppButtonStyle`, docs/09). The style is 24 pt high, so the
-/// touch target around it is made as large as a finger.
+/// The style of the buttons of the app (`AppButtonStyle`) with a touch target as large as a finger: the style is 24 pt
+/// high, the pressed area and the highlight are the 44 pt around it.
+struct TouchButtonStyle: ButtonStyle {
+    let base: AppButtonStyle
+
+    func makeBody(configuration: Configuration) -> some View {
+        base.makeBody(configuration: configuration)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+/// A button of the dialogs in the one style of the app (docs/09).
 struct ActionButton: View {
     let title: LocalizedStringKey
     var kind: AppButtonStyle.Kind = .secondary
     let action: () -> Void
     @Environment(\.themePalette) private var palette
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) { Text(title) }
-            .buttonStyle(AppButtonStyle(kind, palette: palette))
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
-            .onTapGesture { if isEnabled { action() } }
+            .buttonStyle(TouchButtonStyle(base: AppButtonStyle(kind, palette: palette)))
     }
 }
