@@ -40,8 +40,9 @@ struct RemoteAgentsSection: View {
             Text(
                 """
                 A remote agent runs on your own server over the copy of the vault there. Note62 connects over an \
-                encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. Folders excluded from \
-                agents are not sent, but the server cannot know them: set them up on the server too.
+                encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The permission \
+                level and the folders excluded from agents are passed to the server, which has to enforce them; a server \
+                that cannot is not used.
                 """)
         }
         .task {
@@ -51,12 +52,15 @@ struct RemoteAgentsSection: View {
     }
 
     private func add() {
-        do {
-            try settings.addRemoteAgent(name: "", address: address, for: vaultID)
-            address = ""
-            problem = nil
-        } catch {
-            problem = error as? ACPRemoteAddressError ?? .malformed
+        let text = address
+        Task {
+            do {
+                try await settings.addRemoteAgent(name: "", address: text, for: vaultID)
+                address = ""
+                problem = nil
+            } catch {
+                problem = error as? ACPRemoteAddressError ?? .malformed
+            }
         }
     }
 }
@@ -76,6 +80,9 @@ private struct RemoteAgentEditor: View {
     @State private var token = ""
     @State private var problem: ACPRemoteAddressError?
     @State private var tokenRefused = false
+    @FocusState private var focus: Field?
+
+    private enum Field: Hashable { case name, address, serverAgent }
 
     private var agent: RemoteACPAgentSetting? { settings.remoteAgent(agentID, for: vaultID) }
 
@@ -93,12 +100,12 @@ private struct RemoteAgentEditor: View {
     }
 
     @ViewBuilder private func fields(_ agent: RemoteACPAgentSetting) -> some View {
-        field("Name", text: $name, prompt: Text("Name"))
-        field("Address", text: $address, prompt: Text(verbatim: "wss://agents.example.com/…"))
+        field("Name", text: $name, prompt: Text("Name"), focus: .name)
+        field("Address", text: $address, prompt: Text(verbatim: "wss://agents.example.com/…"), focus: .address)
         if let problem {
             Text(RemoteAgentText.address(problem)).chromeFont(11.5).foregroundStyle(chrome.danger)
         }
-        field("Agent on the server", text: $serverAgent, prompt: Text("Default"))
+        field("Agent on the server", text: $serverAgent, prompt: Text("Default"), focus: .serverAgent)
         tokenRow(agent)
         HStack {
             Button("Test Connection") { Task { await tester?.test(agent: agent.id, vault: vaultID) } }
@@ -112,22 +119,30 @@ private struct RemoteAgentEditor: View {
         .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
     }
 
-    private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: Text) -> some View {
+    /// The address and the agent are written when the field is left or submitted, not at every key: a half-typed
+    /// address would otherwise be saved (and a token for the old origin deleted) on the way.
+    private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: Text, focus field: Field)
+        -> some View
+    {
         LabeledContent(title) {
             TextField(title, text: text, prompt: prompt)
                 .labelsHidden()
                 .multilineTextAlignment(.trailing)
                 .autocorrectionDisabled()
-                .onChange(of: text.wrappedValue) { commit() }
+                .focused($focus, equals: field)
+                .onSubmit { commit(field) }
+                .onChange(of: focus) { old, new in
+                    if old == field, new != field { commit(field) }
+                }
         }
     }
 
     @ViewBuilder private func tokenRow(_ agent: RemoteACPAgentSetting) -> some View {
         LabeledContent("Token") {
             HStack {
-                if settings.hasRemoteToken(agent: agent.id) {
+                if settings.hasRemoteToken(agent: agent.id, for: vaultID) {
                     Label("Stored in the Keychain", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green).font(.caption)
+                        .chromeFont(11.5).foregroundStyle(chrome.accentText)
                     Button("Remove Token") { Task { await settings.removeRemoteToken(agent: agent.id, for: vaultID) } }
                 } else {
                     SecureField("Token", text: $token, prompt: Text("Token")).labelsHidden()
@@ -143,6 +158,9 @@ private struct RemoteAgentEditor: View {
             }
             .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         }
+        if let error = settings.remoteTokenError {
+            Text(verbatim: error).chromeFont(11.5).foregroundStyle(chrome.danger)
+        }
         if tokenRefused {
             Text("The token contains characters that cannot be sent.").chromeFont(11.5).foregroundStyle(chrome.danger)
         }
@@ -154,7 +172,7 @@ private struct RemoteAgentEditor: View {
         case .testing: Text("Testing…").chromeFont(11.5).foregroundStyle(chrome.muted)
         case .finished(let outcome):
             if case .ready = outcome {
-                Text(RemoteAgentText.outcome(outcome)).chromeFont(11.5).foregroundStyle(.green)
+                Text(RemoteAgentText.outcome(outcome)).chromeFont(11.5).foregroundStyle(chrome.accentText)
             } else {
                 Text(RemoteAgentText.outcome(outcome)).chromeFont(11.5).foregroundStyle(chrome.danger)
             }
@@ -168,14 +186,24 @@ private struct RemoteAgentEditor: View {
         loaded = true
     }
 
-    /// Writes what is typed into the setting once it is valid; an invalid address is shown and not stored.
-    private func commit() {
+    /// Writes what is typed once it is valid: the name at once, the address and the agent when their field is left
+    /// or submitted. An invalid address is shown and not stored.
+    private func commit(_ field: Field) {
         guard loaded, agent != nil else { return }
-        do {
-            try settings.updateRemoteAgent(agentID, name: name, address: address, agentID: serverAgent, for: vaultID)
-            problem = nil
-        } catch {
-            problem = error as? ACPRemoteAddressError ?? .malformed
+        switch field {
+        case .name:
+            settings.renameRemoteAgent(agentID, to: name, for: vaultID)
+        case .address, .serverAgent:
+            let (current, address, serverAgent) = (name, address, serverAgent)
+            Task {
+                do {
+                    try await settings.updateRemoteAgent(
+                        agentID, name: current, address: address, agentID: serverAgent, for: vaultID)
+                    problem = nil
+                } catch {
+                    problem = error as? ACPRemoteAddressError ?? .malformed
+                }
+            }
         }
     }
 }

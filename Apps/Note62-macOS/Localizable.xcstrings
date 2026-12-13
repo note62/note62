@@ -18601,18 +18601,34 @@
         }
       }
     },
-    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. Folders excluded from agents are not sent, but the server cannot know them: set them up on the server too.": {
+    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto Macu. Složky vyloučené z agentů se neposílají, ale server o nich neví: nastavte je i na serveru."
+            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto Macu. Úroveň oprávnění a složky vyloučené z agentů se předají serveru, který je musí vynutit; server, který to neumí, se nepoužije."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. Folders excluded from agents are not sent, but the server cannot know them: set them up on the server too."
+            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used."
+          }
+        }
+      }
+    },
+    "The server cannot enforce the permission level and the excluded folders. Update it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server neumí vynutit úroveň oprávnění a vyloučené složky. Aktualizujte ho."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server cannot enforce the permission level and the excluded folders. Update it."
           }
         }
       }
