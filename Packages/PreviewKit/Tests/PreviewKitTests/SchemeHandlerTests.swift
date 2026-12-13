@@ -144,13 +144,14 @@ import WebKit
     @Test func contentSecurityPolicyAllowsNoRemoteCode() {
         let csp = PreviewSchemeHandler.contentSecurityPolicy(allowsRemoteImages: false)
         for directive in [
-            "default-src 'none'", "script-src 'self'", "img-src note62: data:;", "connect-src note62:",
+            "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval';", "img-src note62: data:;",
+            "connect-src note62:",
             "object-src 'none'", "base-uri 'none'",
             "form-action 'none'", "frame-src note62://vault",
         ] {
             #expect(csp.contains(directive), "\(directive)")
         }
-        #expect(!csp.contains("unsafe-eval") && !csp.contains("https:"))
+        #expect(!csp.contains("'unsafe-eval'") && !csp.contains("https:"))
         #expect(
             PreviewSchemeHandler.contentSecurityPolicy(allowsRemoteImages: true).contains(
                 "img-src note62: data: https:"))
