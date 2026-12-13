@@ -19553,22 +19553,6 @@
         }
       }
     },
-    "The recovery key of this vault was not confirmed as saved. Create a new one.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "U tohoto vaultu nebylo potvrzeno uložení klíče pro obnovení. Vytvořte nový."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The recovery key of this vault was not confirmed as saved. Create a new one."
-          }
-        }
-      }
-    },
     "Create a new recovery key?": {
       "localizations": {
         "cs": {
@@ -19725,6 +19709,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Decide about the recovery key of this vault first."
+          }
+        }
+      }
+    },
+    "The recovery key of this vault was not confirmed as saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "U tohoto vaultu nebylo potvrzeno uložení klíče pro obnovení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recovery key of this vault was not confirmed as saved."
+          }
+        }
+      }
+    },
+    "Decide About the Recovery Key…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozhodnout o klíči pro obnovení…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decide About the Recovery Key…"
           }
         }
       }

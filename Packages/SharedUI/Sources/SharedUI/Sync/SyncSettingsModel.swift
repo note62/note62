@@ -290,6 +290,7 @@ public final class SyncSettingsModel {
             try await work()
         } catch {
             setupError = (error as? SyncSetupError) ?? .keychain((error as NSError).localizedDescription)
+            askAboutRecoveryKeyIfNeeded()
         }
     }
 }

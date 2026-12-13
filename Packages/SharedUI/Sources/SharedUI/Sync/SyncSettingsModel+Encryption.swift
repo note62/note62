@@ -149,9 +149,22 @@ extension SyncSettingsModel {
         }
     }
 
+    /// Opens the question about an unconfirmed recovery key (the row in the settings, or a refused action).
+    public func askAboutRecoveryKey() {
+        guard service.account.recoveryKeyPending, service.account.isEncrypted else { return }
+        encryptionStep = .recoveryKeyUnconfirmed
+        // A synchronization that is off goes on after the decision; one that runs just keeps running.
+        enablesAfterRecoveryKey = !service.isEnabled
+    }
+
+    /// The question was closed without an answer (or its action failed): the decision stays available.
+    public func dismissRecoveryKeyQuestion() {
+        if encryptionStep == .recoveryKeyUnconfirmed { encryptionStep = .idle }
+    }
+
     /// The user has the recovery key of the vault saved: the synchronization goes on, nothing on the server changes.
     public func keepRecoveryKey() async {
-        guard encryptionStep == .recoveryKeyUnconfirmed else { return }
+        guard service.account.recoveryKeyPending else { return }
         setupError = nil
         do {
             try await service.confirmRecoveryKeySaved()
@@ -164,7 +177,7 @@ extension SyncSettingsModel {
 
     /// The user has no saved key: a new one replaces the old (which stops working) and is shown.
     public func replaceUnconfirmedRecoveryKey() async {
-        guard encryptionStep == .recoveryKeyUnconfirmed else { return }
+        guard service.account.recoveryKeyPending else { return }
         setupError = nil
         do {
             try await showRenewedRecoveryKey(thenEnable: enablesAfterRecoveryKey)
@@ -254,5 +267,14 @@ extension SyncSettingsModel {
 
     private func fail(_ error: any Error) {
         setupError = (error as? SyncSetupError) ?? .keychain((error as NSError).localizedDescription)
+        askAboutRecoveryKeyIfNeeded()
+    }
+
+    /// An action was refused because the recovery key of the vault is unconfirmed (a window closed after a new key was
+    /// made): the question comes up, so the refusal is not a dead end.
+    func askAboutRecoveryKeyIfNeeded() {
+        if setupError == .encryption(.recoveryKeyNotConfirmed), service.account.isEncrypted {
+            askAboutRecoveryKey()
+        }
     }
 }

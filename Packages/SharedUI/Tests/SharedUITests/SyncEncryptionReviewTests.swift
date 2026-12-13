@@ -331,3 +331,40 @@ private final class Once: @unchecked Sendable {
         }
     }
 }
+
+extension SyncEncryptionReviewTests {
+    @Test func aRefusedActionOpensTheQuestionAboutTheKeyAndTheQuestionCanBeAskedAgain() async throws {
+        let server = InMemoryRemoteServer()
+        let client = try EncryptionClient(server: server, files: ["A.md": "# A\n"])
+        client.service.start()
+        _ = try await client.setUpEncryption()
+        // A new key is made, the window is closed before it is confirmed: the synchronization keeps running.
+        await client.model.renewRecoveryKey()
+        #expect(client.service.account.recoveryKeyPending && client.service.isEnabled)
+
+        let (service, model) = client.restarted()
+        service.start()
+        await model.load()
+        #expect(model.encryptionStep == .idle)
+        // A later "Apply Changes" is refused, and the refusal brings the question up.
+        await model.apply()
+        #expect(model.setupError == .encryption(.recoveryKeyNotConfirmed))
+        #expect(model.encryptionStep == .recoveryKeyUnconfirmed)
+
+        // Closed without an answer: gone from the screen, but the row asks again.
+        model.dismissRecoveryKeyQuestion()
+        #expect(model.encryptionStep == .idle)
+        #expect(service.account.recoveryKeyPending)
+        model.askAboutRecoveryKey()
+        #expect(model.encryptionStep == .recoveryKeyUnconfirmed)
+
+        // The answer works after the question was closed (the alert closes before its action runs).
+        model.dismissRecoveryKeyQuestion()
+        await model.keepRecoveryKey()
+        #expect(!service.account.recoveryKeyPending && model.encryptionStep == .idle)
+        #expect(service.isEnabled)
+        await model.apply()
+        #expect(model.setupError == nil)
+        service.stop()
+    }
+}

@@ -63,7 +63,9 @@ struct SyncEncryptionSection: View {
     }
 
     private var asksAboutKey: Binding<Bool> {
-        Binding(get: { model.encryptionStep == .recoveryKeyUnconfirmed }, set: { _ in })
+        Binding(
+            get: { model.encryptionStep == .recoveryKeyUnconfirmed },
+            set: { if !$0 { model.dismissRecoveryKeyQuestion() } })
     }
 
     /// The server holds an encrypted vault and this Mac cannot open it yet.
@@ -81,10 +83,12 @@ struct SyncEncryptionSection: View {
         Label("The data on the server are encrypted.", systemImage: "lock.fill")
         if service.account.recoveryKeyPending {
             Label(
-                "The recovery key of this vault was not confirmed as saved. Create a new one.",
+                "The recovery key of this vault was not confirmed as saved.",
                 systemImage: "exclamationmark.triangle.fill"
             )
             .foregroundStyle(.orange)
+            Button("Decide About the Recovery Key…") { model.askAboutRecoveryKey() }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         }
         HStack {
             Button("Change Password…") { sheet = .change }
