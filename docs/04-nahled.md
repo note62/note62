@@ -7,7 +7,7 @@
   - `note62://app/…` – HTML šablona, JS, CSS, písma z balíčku aplikace,
   - `note62://vault/<cesta>` – přílohy z vaultu (obrázky, PDF), handler kontroluje, že cesta nevede mimo vault (ani přes symbolický odkaz) a neservíruje skryté soubory a složky (`.note62`, `.git`).
 - Z `file://` by prohlížeč blokoval ES moduly kvůli CORS, proto vlastní schéma.
-- Content Security Policy: jen `note62:` a `data:`, žádné vzdálené zdroje. Obrázky z internetu (`![](https://…)`) jsou ve výchozím stavu vypnuté (`PreviewSchemeHandler.allowsRemoteImages = false`). Volba v nastavení zatím není; jde jen o vlastnost `PreviewController.allowsRemoteImages`. Výchozí hodnota zůstává otevřená otázka.
+- Content Security Policy: jen `note62:` a `data:`, žádné vzdálené zdroje. `script-src 'self' 'wasm-unsafe-eval'`: `'wasm-unsafe-eval'` dovolí jen kompilaci WebAssembly (engine Graphviz), `eval` a `new Function` zůstávají zakázané ([ADR 0010](adr/0010-graphviz-markmap.md)). Obrázky z internetu (`![](https://…)`) jsou ve výchozím stavu vypnuté (`PreviewSchemeHandler.allowsRemoteImages = false`). Volba v nastavení zatím není; jde jen o vlastnost `PreviewController.allowsRemoteImages`. Výchozí hodnota zůstává otevřená otázka.
 
 ## Vykreslování
 
@@ -33,6 +33,8 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 
 - **Mermaid:** mermaid.js přibalený v bundlu, vykreslení na straně klienta. Téma světlé/tmavé podle systému.
 - **PlantUML:** @plantuml/core (TeaVM build PlantUML do JS) běží ve `WKWebView` na macOS i iOS bez `unsafe-eval` (ověřeno prototypem, [ADR 0002](adr/0002-nahled.md)); první diagram ~200 ms včetně načtení enginu. Mermaid (~5 MB) i PlantUML (~4 MB) se načítají líně. Záložní server PlantUML zatím není (`Web/src/diagrams.js` vykresluje jen v prohlížeči; návrh: volitelná záloha, vypnutá ve výchozím stavu kvůli soukromí); neověřeno `!include`, `!theme` a fyzický iPhone.
+- **Graphviz (DOT):** bloky ` ```dot ` a ` ```graphviz `. `@viz-js/viz` (Graphviz přeložený do WebAssembly, ~1,5 MB, 0,5 MB gzip) se načte líně při prvním diagramu; vyžaduje `'wasm-unsafe-eval'` v CSP ([ADR 0010](adr/0010-graphviz-markmap.md)). Výchozí barvy čar, šipek a textu a průhledné pozadí se berou z tématu (světlé / tmavé); barvy zapsané ve zdroji platí dál. Chyba zdroje se zobrazí jako u ostatních diagramů, s hláškou Graphvizu. Výstup prochází DOMPurify (profil SVG).
+- **Markmap:** blok ` ```markmap `, osnova z nadpisů a (vnořených) odrážek. Knihovna `markmap-view` (d3) kreslí do skrytého SVG, ponechá se jen výsledné statické SVG: všechny uzly rozbalené, bez přiblížení, posunu a panelu nástrojů. Osnovu převádí vlastní malý převod nad markdown-it (ne `markmap-lib`, který by přinesl druhý markdown-it, KaTeX, highlight.js a Prism); surové HTML ve zdroji zůstane textem. Text uzlů je v `<foreignObject>`, proto má DOMPurify pro tento druh diagramu povolený `foreignObject` s HTML uvnitř (bez skriptů, obrázků a formulářů). Barvy textu a kódu přebírá z CSS proměnných tématu.
 - Výsledek diagramu (SVG) se cachuje podle hashe zdroje, takže při psaní jinde v poznámce se diagram nevykresluje znovu.
 - Chyba v diagramu se zobrazí místo diagramu jako červený blok s hláškou, zbytek náhledu funguje.
 

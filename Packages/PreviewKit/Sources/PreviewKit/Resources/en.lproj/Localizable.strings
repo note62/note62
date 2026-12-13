@@ -13,6 +13,7 @@
 "task.done" = "Completed task";
 "task.cancelled" = "Cancelled task";
 "diagram.error" = "Diagram error";
+"diagram.markmapEmpty" = "Empty mind map: write headings or a list";
 "frontmatter.properties" = "Properties";
 "transclusion.limit" = "Embedded note not rendered (cycle or too deep)";
 "tasks.placeholder" = "Task view";

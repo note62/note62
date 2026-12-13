@@ -170,17 +170,22 @@ public struct InMemorySyncAdapter: SyncAdapter {
     public let identifier: String
     public let capabilities: SyncCapabilities
     public let hooks: AdapterHooks
+    /// What ``listingProblems()`` reports (a test of what the user sees of them).
+    public let issues: [ListingIssue]
     private let server: InMemoryRemoteServer
 
     public init(
         server: InMemoryRemoteServer, capabilities: SyncCapabilities = .full, identifier: String = "memory://test",
-        hooks: AdapterHooks = AdapterHooks()
+        hooks: AdapterHooks = AdapterHooks(), issues: [ListingIssue] = []
     ) {
+        self.issues = issues
         self.server = server
         self.capabilities = capabilities
         self.identifier = identifier
         self.hooks = hooks
     }
+
+    public func listingProblems() async -> [ListingIssue] { issues }
 
     private var enforce: Bool { capabilities.contains(.conditionalWrite) }
     private var withHash: Bool { capabilities.contains(.contentHash) }
