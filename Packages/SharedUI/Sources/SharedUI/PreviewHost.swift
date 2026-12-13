@@ -65,6 +65,8 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     /// The text the page shows, to find its ```` ```tasks ```` blocks again when the index changes.
     private var shownText = ""
+    /// The vault path of the shown note or diagram file (what its `!include` lines are relative to).
+    private var shownPath = ""
     private var taskViewsTask: Task<Void, Never>?
     /// Where each ```` ```view ```` block of the shown note comes from, to open it in the window.
     private var viewBlockSources: [String: ViewBlockSource] = [:]
@@ -73,6 +75,11 @@ public final class PreviewHost: PreviewControllerDelegate {
     public func show(text: String, path: String) {
         hasContent = true
         shownText = text
+        // What the `!include` lines of the previous note stood for says nothing about the lines of this one.
+        if path != shownPath, controller.environment.diagramIncludes != nil {
+            controller.environment.diagramIncludes = nil
+        }
+        shownPath = path
         controller.setDocument(text: text, notePath: path)
         refreshTaskViews()
     }
@@ -83,16 +90,24 @@ public final class PreviewHost: PreviewControllerDelegate {
         taskViewsTask?.cancel()
         guard hasContent, let session else { return }
         let text = shownText
+        let path = shownPath
         taskViewsTask = Task { [weak self] in
             let views = await session.taskBlockViews(in: text)
             let blocks = await session.viewBlocks(in: text)
+            // `nil` for a text without `!include`: the page then has nothing to wait for (and nothing to render again)
+            let includes =
+                PlantUMLIncludeResolver.mayContainInclude(text)
+                ? await session.diagramIncludes(in: text, notePath: path) : nil
             guard let self, !Task.isCancelled else { return }
             viewBlockSources = blocks.sources
-            guard views != controller.environment.taskViews || blocks.views != controller.environment.viewBlocks
+            guard
+                views != controller.environment.taskViews || blocks.views != controller.environment.viewBlocks
+                    || includes != controller.environment.diagramIncludes
             else { return }
             var environment = controller.environment
             environment.taskViews = views
             environment.viewBlocks = blocks.views
+            environment.diagramIncludes = includes
             controller.environment = environment
         }
     }
@@ -110,6 +125,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         guard hasContent else { return }
         hasContent = false
         shownText = ""
+        shownPath = ""
         taskViewsTask?.cancel()
         viewBlockSources = [:]
         controller.setDocument(text: "", notePath: "")
@@ -141,6 +157,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).
         environment.viewBlocks = hasContent ? controller.environment.viewBlocks : [:]
+        environment.diagramIncludes = hasContent ? controller.environment.diagramIncludes : nil
         return PreviewExporter(
             vaultRoot: session.vault.rootURL, environment: environment, theme: PreviewTheme(css: css),
             colorScheme: theme.appearance == .dark ? .dark : .light)
