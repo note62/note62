@@ -81,7 +81,7 @@ Klient mění jen hlavičku (`changePassword`, `resetPassword`, `setRecoveryKey`
 **Nechrání:**
 
 - data na serveru (ukradený disk, záloha, kompromitovaný server, správce serveru): server drží klíč i čitelná data,
-- **MCP, iCal a spojení vzdálených agentů nejsou šifrované tímto režimem**, jdou jen přes TLS: z nedůvěryhodné sítě je nepoužívat. Klient by na to měl u vzdáleného agenta upozornit (úkol aplikace, tento ADR to nedělá),
+- **MCP, iCal a spojení vzdálených agentů nejsou šifrované tímto režimem**, jdou jen přes TLS: z nedůvěryhodné sítě je nepoužívat. Aplikace na to u nastavení vzdáleného agenta trvale upozorní a u agenta na témže serveru jako šifrovaný účet synchronizace to zvýrazní jako varování (#311, `RemoteAgentTransportNotice`),
 - přístupový token k serveru: prostředník ho vidí. Obsah číst ani podvrhnout nemůže (AEAD), ale může mazat soubory nebo vracet staré verze (stejně jako v ADR 0007 se to nepozná). Zmírňuje to koš a historie verzí na serveru a pojistka `suspiciousRemoteDeletion` na klientovi; token je nutné po podezření odvolat (`note62d tokens revoke`),
 - zařízení v nedůvěryhodné síti má čitelnou kopii vaultu a klíč,
 - metadata jako v ADR 0007 (struktura stromu, počet souborů, velikosti plus 53 B, časy, délky názvů přesně na bajt); navíc server sám vidí vše,
@@ -89,7 +89,17 @@ Klient mění jen hlavičku (`changePassword`, `resetPassword`, `setRecoveryKey`
 
 ### 7. Přechod mezi režimy
 
-Klient, který se synchronizoval bez šifrování, má stav synchronizace vázaný na identifikátor úložiště (ADR 0007 bod 1: identifikátor adaptéru plus ID vaultu). Po zapnutí šifrovaného přenosu se server klientovi bez šifrování jeví jako šifrovaný (`remoteIsEncrypted`, `PlaintextGuardAdapter`): klient odmítne, nic nestáhne ani nenahraje. Je to záměr. Zařízení je nutné nastavit znovu s heslem: stáhne se čitelný vault ze serveru (nebo se po `disable` vrátí na nešifrovaný režim). Aplikace (část 2 ADR 0007) k tomu musí nabídnout postup; tento ADR mění jen server.
+**Zapnutí (`init` na serveru, který klient už synchronizuje bez šifrování).** Server se klientovi bez šifrování po restartu jeví jako šifrovaný (`remoteIsEncrypted`, `PlaintextGuardAdapter`; restart zahodí kurzor změn, takže klient dostane úplný výpis a v něm hlavičku): klient nic nestáhne ani nenahraje a nastavení synchronizace hlásí „Server teď vyžaduje šifrování“ s polem pro heslo. „Odemknout“ (`unlockEncryption`) vezme heslo, otevře hlavičku, uloží klíč do Keychainu a účet přepne na šifrovaný; **přihlašovací údaje a adresa zůstávají**, nic se neodebírá.
+
+Co se při tom dělo do #311: identifikátor úložiště pro stav synchronizace je u šifrované vrstvy `<identifikátor>#n62enc:<ID vaultu>`, takže se uložený stav zahodil (`stateWasReset`) a engine začínal bez základu. Důsledek (ověřeno testem): každý soubor se přečetl znovu (porovnání obsahu, protože šifrovaná vrstva nezná hash), a soubor změněný od posledního běhu na kterékoli straně skončil jako **konfliktní kopie**, i když druhá strana ho nezměnila.
+
+Co se změnilo: engine převezme uložený stav, když je nový identifikátor tentýž úložiště za šifrovanou vrstvou (`SyncEngine.carriesOver`). Server `note62d` v tomto režimu drží verze čitelného souboru (bod 2), takže verze v základu pořád sedí: nezměněné soubory se nečtou ani nezapisují, změna z jedné strany se přenese, změna z obou stran se sloučí jako dřív. Kurzor změn se zahodí (výpis je úplný). Převzatý stav se **důvěřuje jen tehdy, když výpis je úplný a obsahuje každý soubor, který stav zná**; jinak (soubor na serveru zmizel, jiné úložiště na téže adrese, výpis, který o mazání nic neříká) se začne od prázdného stavu jako dřív: porovná se obsah, nic se nesmaže a rozdílné soubory skončí jako konflikt. Soubor, který se na serveru mezitím smazal, se tedy po převodu nahraje znovu (nic se neztratí).
+
+**K POTVRZENÍ:** převzetí stavu platí jen pro přechod z nešifrovaného účtu na šifrovanou vrstvu téhož úložiště, ne naopak a ne pro jiný vault na stejném místě. Cena za jistotu: smazání na serveru, které proběhlo mezi zapnutím a převodem, se nepřenese (soubor se vrátí).
+
+**Vypnutí (`disable` na serveru, který klient synchronizuje jako šifrovaný).** Klient s šifrovaným účtem dostane úplný výpis bez hlavičky. Šifrovaná vrstva to nebere jako smazání vaultu (`headerMissing`, `remoteNotEncrypted`) a běh skončí, nic se nenahraje; nastavení hlásí „Server už nemá šifrovaný vault. Nic se nenahrává“ (nový druh selhání `serverNotEncrypted`). Dřív formulář u serveru, kde data jsou, nabízel „nový vault“, který se pak odmítl jako neprázdný server; teď se nabídne jen u prázdného serveru a jinak se vypíše důvod.
+
+**K POTVRZENÍ:** aplikace **nikdy sama nepřejde na čitelný přenos**, ani když server šifrování vypnul (prostředník by mohl hlavičku jen odstranit a donutit klienta k čitelnému nahrání). Uživatel to udělá výslovně: odebere přihlašovací údaje a nastaví synchronizaci znovu bez šifrování (poznámky na zařízení zůstanou, první běh porovná obsah, rozdílné soubory skončí jako konflikt). Aplikace na to poučí, tlačítko „zpět na čitelný přenos“ nepřidává. Jde o rozhodnutí vlastníka, jestli takový krok usnadnit.
 
 ## Důsledky
 
@@ -97,7 +107,7 @@ Klient, který se synchronizoval bez šifrování, má stav synchronizace vázan
 - ADR 0007 říká, že šifrovaný vault a headless se vylučují; to platí jen pro plné šifrování. Šifrovaný přenos je volitelná cesta, kdy server klíč drží.
 - Čtení souboru, který je větší než `max_request_bytes`, `GET` v tomto režimu odmítne (`413`): soubor se šifruje celý jednou zprávou, takže se musí vejít do paměti (nešifrovaný `GET` se streamuje). Limit zápisu je stejný, takže jde jen o soubor, který vznikl mimo synchronizaci.
 - Každý `GET` a `PUT` souboru se šifruje a dešifruje celý v paměti: server potřebuje paměť na největší soubor krát počet souběžných požadavků.
-- Neověřeno: reálný provoz za reverzní proxy a TLS inspekcí, velké soubory (100 MB) a souběžná zátěž, Linux (CI), chování s Finderem a jinými WebDAV klienty (záměrně nečtou).
+- Neověřeno: reálný provoz za reverzní proxy a TLS inspekcí, velké soubory (100 MB) a souběžná zátěž, Linux (CI), chování s Finderem a jinými WebDAV klienty (záměrně nečtou). Převod zařízení je ověřen proti serveru v paměti, ne proti skutečnému `note62d` (ověření v provozu patří do #311, bod 3).
 
 ## Ověření
 
@@ -119,3 +129,6 @@ Testy `Tools/note62d/Tests/Note62dKitTests/EncryptedTransport*Tests.swift`:
 - `disable` za běhu: `GET` i `PUT` hlavičky `503` a hlavička ani historie se znovu nevytvoří; `OPTIONS` bez `MOVE`; relativní `key_file` se odmítne; limit souběžného šifrování,
 - `init` na serveru s daty (data čitelná, práva `0600`, heslo ani klíč nikde ve výpisu), `init` dvakrát, krátké heslo, soubor na místě klíče, `disable`, konfigurace `key_file`,
 - MCP a index nad daty nahranými přes šifrovaný přenos vidí čitelný obsah a klíč ne.
+- převod zařízení (`Packages/SharedUI/Tests/SharedUITests/SyncTransportConversionTests.swift`, server v paměti, který se uprostřed „stane šifrovaným“ s týmiž daty a verzemi): účet bez šifrování se zeptá na heslo a nic se nezmění, špatné heslo nic nezmění, po odemčení zůstávají adresa a přihlašovací údaje; změny z obou stran mezitím se přenesou bez konfliktních kopií, nezměněné soubory se nečtou ani nezapisují a nic se nemaže; nezměněný převod nepřenese nic; smazání na serveru mezitím nic neztratí a nevytvoří konflikt; po `disable` se na server nic nenahraje, nabídka „nový vault“ se u neprázdného serveru odmítne a poznámky na zařízení zůstanou,
+- převzetí stavu (`CarriedStateTests`): jen úložiště za šifrovanou vrstvou, ne jiný vault, ne opačný směr,
+- upozornění u vzdáleného agenta (`RemoteAgentTransportNoticeTests`): stejný host jako šifrovaný účet synchronizace varuje, jiný host, nešifrovaný účet a S3 ne.
