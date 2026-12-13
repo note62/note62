@@ -1,0 +1,311 @@
+import Foundation
+import Observation
+import VaultKit
+
+// Pinned notes, the trash of the vault with its undo, and the paths that changed (docs/09, "iPhone"). Renaming and
+// moving are in `VaultSession+Refactor.swift`.
+
+/// Paths that changed: notes and folders that moved (a rename is a move) or went away. The views that remember a
+/// path (the tabs of the phone) follow them.
+public struct PathChange: Equatable, Sendable {
+    public struct Move: Equatable, Sendable {
+        public let from: String
+        public let to: String
+
+        public init(from: String, to: String) {
+            self.from = from
+            self.to = to
+        }
+    }
+
+    /// Grows with every change, so a view sees that there is a new one even when the paths are the same.
+    public var revision = 0
+    public var moves: [Move] = []
+    /// Items that are not in the vault any more (in the trash).
+    public var removed: [String] = []
+
+    public init(revision: Int = 0, moves: [Move] = [], removed: [String] = []) {
+        self.revision = revision
+        self.moves = moves
+        self.removed = removed
+    }
+
+    /// Where the folder `path` is after this change: moved folders (and the ones below them) have new paths, and a
+    /// folder that went to the trash (or lies in one) is replaced by the folder that held it.
+    public func followed(folder path: String) -> String {
+        var result = path
+        for move in moves where VaultPath.isDescendant(result, of: move.from) {
+            let rest = VaultPath.components(result).dropFirst(VaultPath.components(move.from).count)
+            result = ([move.to] + rest).joined(separator: "/")
+        }
+        for gone in removed where !gone.isEmpty && VaultPath.isDescendant(result, of: gone) {
+            result = VaultPath.parent(of: gone)
+        }
+        return result
+    }
+}
+
+/// What the last move to the trash did, kept for the undo.
+public struct TrashedItem: Sendable, Equatable {
+    /// Where the item was.
+    public let path: String
+    /// Where it is now, under `.trash/`.
+    public let trashPath: String
+    public let isFolder: Bool
+    /// The name as the tree showed it.
+    public let name: String
+    /// The pinned notes among the item (the item itself, or the notes of a folder): the undo pins them again.
+    let pinned: [String]
+    /// The folder roles (journal, inbox, ...) of the folders among the item, by the name of the role: the trash
+    /// takes them away, the undo gives them back.
+    let roles: [String: String]
+}
+
+/// Why a note or a folder could not be pinned, trashed or taken back from the trash.
+public enum ItemError: Error, Equatable, Sendable {
+    case notFound(String)
+    /// Locked notes (and folders that hold them) are not trashed from here.
+    case lockedNote
+    /// The open note could not be written, so deleting it would lose what was typed.
+    case unsavedChanges
+    /// The open note has an unresolved conflict with the file on disk; settle it first.
+    case unsavedConflict
+    /// The name of a new folder is empty or has nothing that can be a file name.
+    case invalidName
+    /// Every numbered name of a new folder is taken.
+    case alreadyExists(String)
+    /// Something took the place of the item meanwhile; it stays in the trash.
+    case restoreTargetExists(String)
+    case other(String)
+}
+
+/// The state of ``VaultSession`` that the item management adds (`VaultSession.swift` has no room for more).
+@MainActor
+@Observable
+final class ItemTracking {
+    var pinned: [String] = []
+    var lastTrashed: TrashedItem?
+    var pathChange = PathChange()
+    /// How long the undo of the trash is offered.
+    var undoDuration = Duration.seconds(10)
+    @ObservationIgnored var undoExpiry: Task<Void, Never>?
+}
+
+extension VaultSession {
+    // MARK: - Pinned notes
+
+    /// The pinned notes that exist, in the order they were pinned.
+    public var pinnedNotes: [String] {
+        items.pinned.filter { root.item(at: $0)?.kind == .note }
+    }
+
+    public func isPinned(_ path: String) -> Bool {
+        let key = VaultPath.normalized(path)
+        return items.pinned.contains { VaultPath.normalized($0) == key }
+    }
+
+    /// Pins or unpins a note. The pins belong to this device, like the tabs.
+    public func setPinned(_ path: String, _ pinned: Bool) {
+        guard root.item(at: path)?.kind == .note else { return }
+        let key = VaultPath.normalized(path)
+        items.pinned.removeAll { VaultPath.normalized($0) == key }
+        if pinned { items.pinned.append(path) }
+        persistWorkspace()
+    }
+
+    // MARK: - Paths that changed
+
+    /// The paths of the moves were followed by the tabs, the selection and the pins.
+    func recordPathChange(moves: [(from: String, to: String)] = [], removed: [String] = []) {
+        guard !moves.isEmpty || !removed.isEmpty else { return }
+        items.pathChange = PathChange(
+            revision: items.pathChange.revision + 1, moves: moves.map { PathChange.Move(from: $0.from, to: $0.to) },
+            removed: removed)
+    }
+
+    /// The last change of paths (a rename, a move, the trash).
+    public var pathChange: PathChange { items.pathChange }
+
+    // MARK: - Trash
+
+    /// The last item that went to the trash, as long as the undo is offered.
+    public var lastTrashed: TrashedItem? { items.lastTrashed }
+
+    /// The bar that offers the undo is closed; the item stays in the trash of the vault (`.trash/`).
+    public func dismissLastTrashed() {
+        items.undoExpiry?.cancel()
+        items.lastTrashed = nil
+    }
+
+    /// The undo is offered for a while, then the bar goes by itself (the item stays in the trash).
+    private func offerUndo(of trashed: TrashedItem) {
+        items.undoExpiry?.cancel()
+        items.lastTrashed = trashed
+        let duration = items.undoDuration
+        items.undoExpiry = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled, let self, self.items.lastTrashed == trashed else { return }
+            self.items.lastTrashed = nil
+        }
+    }
+
+    /// How many notes lie in the folder `path` (at any depth); a note counts as one.
+    public func noteCount(in path: String) -> Int {
+        func count(_ item: TreeItem) -> Int { item.children.reduce(0) { $0 + ($1.isFolder ? count($1) : 1) } }
+        guard let item = root.item(at: path) else { return 0 }
+        return item.isFolder ? count(item) : 1
+    }
+
+    /// Moves a note or a folder to the trash of the vault (`.trash/` in the vault; nothing empties it yet). What is
+    /// typed in the open note is written first, and the note is closed when it is the item or lies in it.
+    @discardableResult
+    public func moveToTrash(_ path: String) async throws -> TrashedItem {
+        guard let item = root.item(at: path), !path.isEmpty else { throw ItemError.notFound(path) }
+        try refuseLocked(path)
+        try settleClosedNotes(under: path)
+        let shown = openNotePath.flatMap { VaultPath.isDescendant($0, of: path) ? $0 : nil }
+        if let open = openNote, shown != nil {
+            if open.conflict != nil { throw ItemError.unsavedConflict }
+            open.flushNow()
+            if open.conflict != nil { throw ItemError.unsavedConflict }
+            if open.isDirty { throw ItemError.unsavedChanges }
+        }
+        // The editor goes first: a late autosave must not write the note back to where it was.
+        if shown != nil {
+            noteTask?.cancel()
+            pendingReveal = nil
+            closeOpenNote()
+            note = .none
+        }
+        let vault = vault
+        let rolesBelow = Dictionary(
+            vault.folderRoles.assigned.filter { VaultPath.isDescendant($0.path, of: path) }.map {
+                ($0.role.rawValue, $0.path)
+            }, uniquingKeysWith: { first, _ in first })
+        let trashPath: String
+        do {
+            trashPath = try await OffMain.job { try vault.moveToTrash(path) }.value
+        } catch {
+            if let shown { startOpening(shown) }
+            if let failure = error as? VaultError, case .notFound = failure { throw ItemError.notFound(path) }
+            throw ItemError.other((error as NSError).localizedDescription)
+        }
+        let trashed = TrashedItem(
+            path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
+            pinned: items.pinned.filter { VaultPath.isDescendant($0, of: path) }, roles: rolesBelow)
+        forget(path)
+        await reload()
+        await handle([
+            item.isFolder ? .subtreeChanged(path) : .changed(path), .subtreeChanged(VaultPath.parent(of: path)),
+        ])
+        offerUndo(of: trashed)
+        recordPathChange(removed: [path])
+        persistWorkspace()
+        return trashed
+    }
+
+    /// Takes the last trashed item back to where it was; refuses when something is there now.
+    public func restoreLastTrashed() async throws {
+        guard let trashed = items.lastTrashed else { return }
+        let vault = vault
+        do {
+            try await OffMain.job { try Self.restore(trashed, in: vault) }.value
+        } catch let failure as ItemError {
+            throw failure
+        } catch {
+            throw ItemError.other((error as NSError).localizedDescription)
+        }
+        items.pinned.append(contentsOf: trashed.pinned.filter { !isPinned($0) })
+        // Another item may have been trashed meanwhile: its undo stays.
+        if items.lastTrashed == trashed { dismissLastTrashed() }
+        await reload()
+        await handle(
+            [
+                trashed.isFolder ? .subtreeChanged(trashed.path) : .changed(trashed.path),
+                .subtreeChanged(VaultPath.parent(of: trashed.path)),
+            ])
+        persistWorkspace()
+    }
+
+    /// A rename, not a copy: the item never exists twice, and nothing is replaced.
+    nonisolated private static func restore(_ trashed: TrashedItem, in vault: Vault) throws {
+        let source = vault.rootURL.appendingPathComponent(trashed.trashPath)
+        let target = vault.rootURL.appendingPathComponent(trashed.path)
+        var info = stat()
+        guard lstat(source.path, &info) == 0 else { throw ItemError.notFound(trashed.trashPath) }
+        guard lstat(target.path, &info) != 0 else { throw ItemError.restoreTargetExists(trashed.path) }
+        let parent = VaultPath.parent(of: trashed.path)
+        if !parent.isEmpty { try vault.createDirectory(at: parent) }
+        try FileManager.default.moveItem(at: source, to: target)
+        // The trash took the roles of the folders away; they get them back unless a newer choice took their place.
+        for (name, path) in trashed.roles {
+            if let role = FolderRole(rawValue: name) { _ = try? vault.restoreFolderRole(role, to: path) }
+        }
+    }
+
+    /// Notes that were closed with a failed write keep trying to save: they are written now, or the delete is
+    /// refused, because their retry would write the file back to where it was.
+    private func settleClosedNotes(under path: String) throws {
+        let kept = unsavedClosedNotes.filter { VaultPath.isDescendant($0.path, of: path) }
+        for note in kept {
+            note.flushNow()
+            if note.isDirty && (note.conflict != nil || note.writeBlocked) { throw ItemError.unsavedConflict }
+            if note.isDirty { throw ItemError.unsavedChanges }
+        }
+        unsavedClosedNotes.removeAll { !$0.isDirty || VaultPath.isDescendant($0.path, of: path) }
+    }
+
+    // MARK: - New folder
+
+    /// Creates a folder called `name` (a number is added when the name is taken) in `folder`, expands the folders
+    /// above it and selects it. Returns its path.
+    @discardableResult
+    public func makeFolder(named name: String, in folder: String = "") async throws -> String {
+        let base = Self.fileName(forTitle: name)
+        guard !base.isEmpty else { throw ItemError.invalidName }
+        let vault = vault
+        let made = await OffMain.job { () -> Result<String, ItemError> in
+            for number in 1..<1000 {
+                let path = VaultPath.join(folder, number == 1 ? base : "\(base) \(number)")
+                if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { continue }
+                do { try vault.createDirectory(at: path) } catch {
+                    return .failure(.other((error as NSError).localizedDescription))
+                }
+                return .success(path)
+            }
+            return .failure(.alreadyExists(VaultPath.join(folder, base)))
+        }.value
+        let path = try made.get()
+        await reload()
+        reveal(path)
+        return path
+    }
+
+    /// Locked notes are encrypted files that the trash would keep as they are, but their folders carry marks and
+    /// keys that this move does not follow: they stay where they are for now.
+    private func refuseLocked(_ path: String) throws {
+        refreshLockedFolders()
+        let holdsLockedFolder = lockedFolders.contains { VaultPath.isDescendant($0, of: path) }
+        if isLockedPath(path) || isInLockedFolder(path) || holdsLockedFolder || containsLockedNote(path) {
+            throw ItemError.lockedNote
+        }
+    }
+
+    private func containsLockedNote(_ path: String) -> Bool {
+        func any(_ item: TreeItem) -> Bool { item.children.contains { $0.isLocked || ($0.isFolder && any($0)) } }
+        guard let item = root.item(at: path) else { return false }
+        return item.isLocked || any(item)
+    }
+
+    /// Everything that remembers the item or what lies in it lets go of it.
+    private func forget(_ path: String) {
+        let below = { (other: String) in VaultPath.isDescendant(other, of: path) }
+        items.pinned.removeAll(where: below)
+        expanded = expanded.filter { !below($0) }
+        recentPaths.removeAll(where: below)
+        recentsStore?.save(recentPaths, vault: vault.id)
+        for index in tabs.indices { tabs[index].history.removeNotes(under: path) }
+        if let selected = selection, below(selected) { selection = nil }
+        if let shown = openAttachmentPath, below(shown) { openAttachmentPath = nil }
+    }
+}

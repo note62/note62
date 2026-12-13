@@ -291,6 +291,21 @@ extension Vault {
         }
     }
 
+    /// Gives `role` back to `path` (a folder that returns from the trash), but only while nothing has taken its
+    /// place: the role has no folder, is not switched off, and the folder has no other role. Checked and written
+    /// under the lock of the roles, so a newer choice (from this device or a synchronized `vault.json`) is never
+    /// overwritten. Returns whether the role was given back.
+    @discardableResult
+    public func restoreFolderRole(_ role: FolderRole, to path: String) throws -> Bool {
+        var restored = false
+        try updateFolderRoles { roles in
+            guard roles[role] == nil, !roles.isUnused(role), roles.role(of: path) == nil else { return }
+            try roles.set(role, to: actualSpelling(of: path))
+            restored = true
+        }
+        return restored
+    }
+
     /// The path with every component spelled as the directory listing has it. On a case-insensitive volume `areas`
     /// and `Areas` are one folder, and a role has to carry the spelling the paths of the notes use, or it would
     /// neither match them nor follow a move; on a case-sensitive one a name that exists as given is kept.

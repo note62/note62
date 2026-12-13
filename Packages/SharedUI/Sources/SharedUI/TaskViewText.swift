@@ -1,0 +1,131 @@
+import Foundation
+import SwiftUI
+import TasksKit
+
+/// The names of the views of tasks (the sidebar and tabs of the Mac, the segments of the phone).
+public enum TaskViewTitle {
+    public static func text(_ kind: TaskViewKind) -> Text {
+        switch kind {
+        case .today: Text("Today")
+        case .overdue: Text("Overdue")
+        case .upcoming: Text("Upcoming")
+        case .inProgress: Text("In Progress")
+        case .noDate: Text("No Date")
+        case .done: Text("Done")
+        case .byArea: Text("By Area")
+        case .tag(let name): Text(verbatim: "#\(name)")
+        }
+    }
+
+    /// The title of a tab that shows the view.
+    public static func string(_ kind: TaskViewKind) -> String {
+        switch kind {
+        case .today: String(localized: "Today")
+        case .overdue: String(localized: "Overdue")
+        case .upcoming: String(localized: "Upcoming")
+        case .inProgress: String(localized: "In Progress")
+        case .noDate: String(localized: "No Date")
+        case .done: String(localized: "Done")
+        case .byArea: String(localized: "By Area")
+        case .tag(let name): "#\(name)"
+        }
+    }
+
+    /// The small icon of the tab of a view.
+    public static func symbol(_ kind: TaskViewKind) -> String {
+        switch kind {
+        case .today: "star"
+        case .overdue: "exclamationmark.circle"
+        case .upcoming: "calendar.badge.clock"
+        case .inProgress: "circle.lefthalf.filled"
+        case .noDate: "tray"
+        case .done: "checkmark.circle"
+        case .byArea: "square.grid.2x2"
+        case .tag: "number"
+        }
+    }
+}
+
+/// Dates of tasks as `Date` and back (the calendar of the person, the day written in the note).
+public enum TaskDates {
+    public static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }
+
+    /// Noon of the day, so that a day more or less is never in doubt.
+    public static func date(_ day: TaskDate) -> Date? {
+        calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12))
+    }
+
+    public static func day(_ date: Date) -> TaskDate? { TaskDate(date, in: .current) }
+}
+
+/// The due date as a short text: "Today", "Tomorrow", else the day and month, with the time when there is one.
+public enum TaskDueText {
+    public static func text(_ due: TaskDue, now: Date = Date()) -> String {
+        var parts: [String] = []
+        if let today = TaskDates.day(now) {
+            if due.date == today {
+                parts.append(String(localized: "Today"))
+            } else if due.date == today.adding(days: 1) {
+                parts.append(String(localized: "Tomorrow"))
+            } else if let date = TaskDates.date(due.date) {
+                let sameYear = due.date.year == today.year
+                parts.append(
+                    sameYear
+                        ? date.formatted(.dateTime.day().month(.abbreviated))
+                        : date.formatted(.dateTime.day().month(.abbreviated).year()))
+            }
+        }
+        if parts.isEmpty { parts.append("\(due.date)") }
+        if let time = due.time { parts.append("\(time)") }
+        return parts.joined(separator: " ")
+    }
+}
+
+/// The explanation of a change of a task that was not written.
+public enum TaskEditFailureText {
+    public static func message(_ failure: TaskEditFailure) -> String {
+        switch failure {
+        case .stale:
+            String(localized: "The note changed in the meantime. The view was read again, try the change once more.")
+        case .refused:
+            String(
+                localized:
+                    "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields."
+            )
+        case .locking: String(localized: "The note is being locked, so nothing was written.")
+        case .unavailable: String(localized: "The note cannot be written.")
+        }
+    }
+}
+
+extension TaskViewSection {
+    /// The heading of the group: Overdue, Today, a day, or the folder, area or project of a grouped view (empty
+    /// for the one group of a view that is not grouped). `dayText` writes the heading of a day.
+    public func title(grouping: TaskGrouping?, dayText: (Date) -> String) -> String {
+        if let bucket { return Self.bucketTitle(bucket, grouping: grouping) }
+        return switch kind {
+        case .overdue: String(localized: "Overdue")
+        case .today: String(localized: "Today")
+        case .day(let date): TaskDates.date(date).map(dayText) ?? "\(date)"
+        case .all: ""
+        }
+    }
+
+    private static func bucketTitle(_ bucket: TaskViewBucket, grouping: TaskGrouping?) -> String {
+        switch bucket.key {
+        case .folder(let name), .project(let name): return name
+        case .area(let name):
+            return bucket.hasFolder ? name : String(localized: "\(name) (no folder)")
+        case .unassigned:
+            switch grouping {
+            case .area: return String(localized: "No Area")
+            case .project: return String(localized: "No Project")
+            default: return String(localized: "Outside Folders")
+            }
+        }
+    }
+}

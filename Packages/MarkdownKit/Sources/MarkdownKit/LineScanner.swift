@@ -14,7 +14,7 @@ struct LineScanner {
     let s: Scalars
     let number: Int
     let overrides: Overrides
-    /// Text of the next line, for tables and block IDs.
+    /// Text of the next line, for tables, block IDs, setext underlines and the destination of a definition.
     let nextLine: () -> Scalars?
     /// The last character of the next line that is not a space (UTF-16), nil when it has none: a line can only be
     /// a setext underline when it ends in `=` or `-`.
@@ -47,6 +47,8 @@ struct LineScanner {
         state.headerCells = 0
         let pendingText = state.openText
         state.openText = false
+        let pendingDefinition = state.definition
+        state.definition = .none
         let bom = number == 0 && s.first == "\u{FEFF}" ? 1 : 0
         var cursor = Cursor(index: bom, column: 0)
 
@@ -56,6 +58,9 @@ struct LineScanner {
         let matched = matchContainers(&cursor)
         out.matchedAll = matched == openCount
         out.matched = matched
+        if pendingDefinition != .none, matched == openCount, continueDefinition(pendingDefinition, cursor) {
+            return finish()
+        }
 
         // Inside fenced code: the fence ends with its container or with a closing fence.
         if let open = state.fence {

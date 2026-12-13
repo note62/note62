@@ -250,6 +250,21 @@ func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: String) {
         #expect(replacement.text == "start more")
     }
 
+    @Test func aBufferThatIsNotAttachedAnyMoreDoesNotDetachTheNewOne() {
+        let (session, first, _, _) = makeSession("start")
+        let second = StringBuffer()
+        session.attach(second)
+        type(session, second, " more")
+        // The old view is torn down after the new one was attached.
+        session.detach(first)
+        #expect(session.text == "start more")
+        let third = StringBuffer()
+        session.attach(third)
+        #expect(third.text == "start more")
+        session.detach(third)
+        #expect(session.text == "start more")
+    }
+
     @Test func aDetachedBufferLeavesItsTextToTheNextOne() {
         let (session, buffer, _, _) = makeSession("start")
         type(session, buffer, " more")
