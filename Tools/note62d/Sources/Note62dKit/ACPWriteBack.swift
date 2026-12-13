@@ -42,6 +42,8 @@ struct ACPWriteBack: Sendable {
     let limits: ACPConfiguration
     let log: @Sendable (String) -> Void
     var clock: @Sendable () -> Date = { Date() }
+    /// Called just before a note is committed (the place where another client can still get in between).
+    var beforeCommit: @Sendable (String) async -> Void = { _ in }
 
     private static let tool = "acp_write"
 
@@ -100,21 +102,26 @@ struct ACPWriteBack: Sendable {
         _ writes: [String], final: Bool, files: [String: ACPCopyFile], in copy: ACPWorkingCopy,
         report: inout ACPSyncReport
     ) async {
-        let allowance = max(0, limits.maxChangesPerSession - copy.applied)
+        let cap = limits.maxChangesPerSession
         let batch = max(1, limits.maxChangesPerSync)
-        let allowed = Array(writes.prefix(allowance))
+        // The limit counts notes that were written, not paths that were looked at: a note without a change of
+        // content, a refused one or one in conflict leaves the room for the next. Attempts are limited per sync only.
         var index = 0
-        while index < allowed.count {
-            if !final, index >= batch { break }
-            for path in allowed[index..<min(index + batch, allowed.count)] {
-                await write(path, scanned: files[path], in: copy, report: &report)
-            }
-            index += batch
+        var attempts = 0
+        while index < writes.count, copy.applied < cap, final || attempts < batch {
+            await write(writes[index], scanned: files[writes[index]], in: copy, report: &report)
+            index += 1
+            attempts += 1
         }
-        report.deferred += max(0, allowed.count - index)
+        let rest = writes[index...]
+        guard !rest.isEmpty else { return }
+        guard copy.applied >= cap else {
+            report.deferred += rest.count
+            return
+        }
         // Over the limit of the session: never applied, said path by path so the owner can find them.
-        for path in writes.dropFirst(allowed.count) {
-            await record(path, .refused, "not applied, more than \(limits.maxChangesPerSession) notes in one session")
+        for path in rest {
+            await record(path, .refused, "not applied, more than \(cap) notes in one session")
             report.refused += 1
             if let file = files[path] { copy.settle(path, file) }
         }
@@ -190,6 +197,7 @@ struct ACPWriteBack: Sendable {
                 return
             }
             if existing == nil { try await ensureFolders(of: path) }
+            await beforeCommit(path)
             try await upload(path, data, condition: precondition.condition)
             copy.setBase(path, hash: hash, of: file)
             copy.clearConflict(path)
@@ -200,6 +208,11 @@ struct ACPWriteBack: Sendable {
             await forgetIfLocked(path, precondition.version)
         } catch {
             let before = report.conflicts + report.refused
+            // The vault changed between the check and the commit: the version of the agent is kept for the end.
+            switch error as? DAVStore.Failure {
+            case .preconditionFailed?, .conflict?: copy.markConflict(path)
+            default: break
+            }
             await failed(path, error, in: &report)
             if report.conflicts + report.refused > before { settle() }
         }
@@ -285,7 +298,7 @@ struct ACPWriteBack: Sendable {
                 continue
             }
             do {
-                let name = try await freeConflictName(for: path)
+                let name = try await freeConflictName(for: path, in: copy)
                 try await ensureFolders(of: name)
                 try await upload(name, data, condition: .createOnly)
                 copy.clearConflict(path)
@@ -296,7 +309,7 @@ struct ACPWriteBack: Sendable {
         }
     }
 
-    private func freeConflictName(for path: String) async throws -> String {
+    private func freeConflictName(for path: String, in copy: ACPWorkingCopy) async throws -> String {
         let parts = VaultPath.components(path)
         let file = parts.last ?? path
         let stem = file.lowercased().hasSuffix(".md") ? String(file.dropLast(3)) : file
@@ -309,6 +322,9 @@ struct ACPWriteBack: Sendable {
         for number in 1...100 {
             let name = number == 1 ? "\(stem) (\(label)).md" : "\(stem) (\(label) \(number)).md"
             let candidate = VaultPath.join(folder, name)
+            // The same rules as for any path that is written: a locked twin (`X.md.n62lock`) or a hidden place
+            // means another name.
+            if refusal(candidate, in: copy) != nil { continue }
             if try await service.store.lookup(candidate) == nil { return candidate }
         }
         throw DAVStore.Failure.conflict

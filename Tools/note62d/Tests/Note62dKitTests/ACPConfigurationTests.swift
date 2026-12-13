@@ -130,3 +130,49 @@ struct ACPConfigurationTests {
         #expect(message?.contains("more than one default") == true)
     }
 }
+
+/// The keys of the documentation and of the example file are the keys the parser accepts (a documented key that the
+/// parser rejects stops the server from starting).
+struct ACPDocumentedKeysTests {
+    private static let root = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+
+    private func file(_ path: String) throws -> String {
+        try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    /// The names in backticks of the row of the table that starts with `prefix`.
+    private func keys(inRow prefix: String, of text: String) throws -> Set<String> {
+        let row = try #require(text.split(separator: "\n").first { $0.hasPrefix(prefix) })
+        let names = try #require(row.split(separator: "|").first)
+        let list = names.drop { $0 != "`" }.dropFirst().prefix { $0 != "`" }
+        let afterTable = list.split(separator: " ", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+        return Set(afterTable.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+    }
+
+    @Test func theDocumentationNamesExactlyTheKeysTheParserAccepts() throws {
+        let text = try file("docs/13-headless.md")
+        let general = try keys(inRow: "| `[acp] ", of: text)
+        let agents = try keys(inRow: "| `[[acp.agents]] ", of: text)
+        #expect(!general.isEmpty && !agents.isEmpty)
+        // `agents` is the table of the agents, documented in its own row.
+        #expect(general == ServerConfiguration.acpKeys.subtracting(["agents"]))
+        #expect(agents == ServerConfiguration.agentKeys)
+    }
+
+    @Test func theExampleFileParsesWithEveryAcpKeyOn() throws {
+        let text = try file("Tools/note62d/note62d.example.toml")
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let start = try #require(lines.firstIndex { $0 == "# [acp]" })
+        var block: [String] = []
+        for line in lines[start...] {
+            guard line.hasPrefix("#") else { break }
+            block.append(String(line.dropFirst(line.hasPrefix("# ") ? 2 : 1)))
+        }
+        // The example names a vault of its own; the test has another one.
+        let configuration = try parse(block.filter { !$0.hasPrefix("vaults") }.joined(separator: "\n"))
+        #expect(configuration.acp.maxChangesPerSession == 5000)
+        #expect(configuration.acp.agents.first?.name == "coder")
+    }
+}

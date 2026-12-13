@@ -90,12 +90,14 @@ public struct ACPConfiguration: Sendable, Equatable {
 }
 
 extension ServerConfiguration {
-    private static let acpKeys: Set<String> = [
+    static let acpKeys: Set<String> = [
         "connections", "connections_per_token", "configure_timeout_seconds", "terminate_grace_seconds",
-        "max_snapshot_files", "max_snapshot_bytes", "max_file_bytes", "max_changes_per_sync", "max_deletes_per_sync",
+        "max_snapshot_files", "max_snapshot_bytes", "max_file_bytes",
+        "max_changes_per_sync", "max_changes_per_session",
+        "max_deletes_per_sync",
         "work_dir", "agents",
     ]
-    private static let agentKeys: Set<String> = [
+    static let agentKeys: Set<String> = [
         "name", "command", "args", "env", "pass_env", "vaults", "default", "isolated",
     ]
 
