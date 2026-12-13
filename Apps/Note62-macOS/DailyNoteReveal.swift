@@ -6,15 +6,19 @@ extension DailyNoteCommand {
     ///
     /// The note is a file: the sidebar goes to the files and shows where it is, so that the ribbon does not keep
     /// marking the section the user has just left. The section is the stored one of the main window.
-    @MainActor func performAndReveal(in session: VaultSession) async {
+    ///
+    /// Returns whether a note was opened. A sidebar the user has hidden stays hidden: only the ribbon, whose
+    /// buttons always show it, brings it back.
+    @MainActor @discardableResult func performAndReveal(in session: VaultSession) async -> Bool {
         let path: String? =
             switch self {
             case .today: await session.openDailyNote()
             case .previousDay: await session.openAdjacentDailyNote(-1)
             case .nextDay: await session.openAdjacentDailyNote(1)
             }
-        guard let path else { return }
+        guard let path else { return false }
         UserDefaults.standard.set(SidebarSection.files.rawValue, forKey: SidebarSection.storageKey)
         session.reveal(path)
+        return true
     }
 }
