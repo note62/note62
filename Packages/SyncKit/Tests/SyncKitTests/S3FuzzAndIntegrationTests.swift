@@ -119,7 +119,7 @@ struct S3IntegrationTests {
             await mac.local.remove("pic.bin")
             await mac.edit("Files/pic.bin", content)
             let moved = try await mac.sync(advance: 3)
-            #expect(moved.moved == [.init(from: "pic.bin", to: "Files/pic.bin")])
+            #expect(moved.moved == [.init(from: "pic.bin", to: "Files/pic.bin", wasUploaded: true)])
             try await phone.sync(advance: 3)
             #expect(await phone.local.text("Files/pic.bin") == "binary")
             #expect(await phone.local.text("pic.bin") == nil)
