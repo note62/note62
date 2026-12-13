@@ -2,7 +2,12 @@
 
 Note62 je nativní aplikace na poznámky pro macOS a iOS nad složkou Markdown souborů (vault). Má editor se zvýrazněním syntaxe a vykreslený náhled, vlastní synchronizaci, úkoly a integraci AI agentů.
 
-Tento adresář je podrobný návrh aplikace.
+Tento adresář je podrobný návrh aplikace. Číslované dokumenty níže jsou **návrh**; skutečný stav kódu popisuje technická příručka a pro uživatele je průvodce:
+
+| Dokumentace podle kódu | Obsah |
+| --- | --- |
+| [Technická příručka](prirucka/README.md) | Architektura, komponenty, data a formáty, šifrování, komunikace, přehled ADR, stav projektu, rozpory návrhu a kódu |
+| [Průvodce](pruvodce/README.md) | Note62 na Macu, klávesové zkratky, provoz `note62d` |
 
 ## Obsah
 
