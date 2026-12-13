@@ -184,6 +184,8 @@ public final class AgentSettingsModel {
     /// Numbers the readings of the stored tokens (`refreshRemoteTokens`); only the newest one is kept.
     @ObservationIgnored var remoteRefreshGeneration = 0
     @ObservationIgnored var tokenLockWaiters: [CheckedContinuation<Void, Never>] = []
+    /// The network the panel connects to remote agents with (tests replace it with a fake one).
+    @ObservationIgnored public var remoteEnvironment = RemoteLinkEnvironment.live
     @ObservationIgnored public let secrets: any SecretStore
     @ObservationIgnored let store: any AgentSettingsStore
     /// The settings of the vaults read so far (`nil`: the vault has none).

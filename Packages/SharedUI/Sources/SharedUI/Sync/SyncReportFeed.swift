@@ -1,0 +1,51 @@
+import Foundation
+import SyncKit
+
+/// What one finished synchronization run brought from the server into the vault: the paths that were downloaded,
+/// merged, moved or deleted on this device because the server's side changed.
+public struct SyncPull: Sendable, Equatable {
+    public var paths: [String]
+    /// The saved state was lost, so the run compared everything by content: more may have changed than `paths` lists.
+    public var wasReset: Bool
+
+    public init(paths: [String], wasReset: Bool = false) {
+        self.paths = paths
+        self.wasReset = wasReset
+    }
+
+    public init(_ report: SyncReport) {
+        var paths = report.downloaded + report.merged + report.deletedLocal + report.moved.map(\.to)
+        paths += report.moved.map(\.from) + report.conflicts.map(\.copyPath)
+        var seen = Set<String>()
+        self.init(paths: paths.filter { seen.insert($0).inserted }, wasReset: report.stateWasReset)
+    }
+
+    public var isEmpty: Bool { paths.isEmpty && !wasReset }
+}
+
+/// Tells who listens how each synchronization run of a vault ended (every window of the vault may listen). The panel
+/// of a remote agent uses it to learn what the agent changed on the server: the changes come into the vault with the
+/// synchronization, not through the connection to the agent.
+public final class SyncReportFeed: @unchecked Sendable {
+    private let lock = NSLock()
+    private var listeners: [UUID: AsyncStream<SyncPull>.Continuation] = [:]
+
+    public init() {}
+
+    /// The runs that end from now on.
+    public func stream() -> AsyncStream<SyncPull> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<SyncPull>.makeStream(bufferingPolicy: .unbounded)
+        lock.withLock { listeners[id] = continuation }
+        continuation.onTermination = { [weak self] _ in self?.lock.withLock { self?.listeners[id] = nil } }
+        return stream
+    }
+
+    /// A run ended successfully (also one that found nothing: the listener counts the runs).
+    public func publish(_ report: SyncReport) { publish(SyncPull(report)) }
+
+    public func publish(_ pull: SyncPull) {
+        let all = lock.withLock { Array(listeners.values) }
+        for listener in all { listener.yield(pull) }
+    }
+}

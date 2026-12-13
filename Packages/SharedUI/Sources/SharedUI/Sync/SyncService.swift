@@ -105,6 +105,8 @@ public final class SyncService {
     public private(set) var consecutiveFailures = 0
     /// How many runs started (tests).
     public private(set) var runCount = 0
+    /// Tells who listens how each successful run ended (the panel of a remote agent learns what the server changed).
+    public nonisolated let reports = SyncReportFeed()
 
     @ObservationIgnored let accounts: any SyncAccountStore
     @ObservationIgnored let credentials: any SyncCredentialStore
@@ -369,6 +371,7 @@ public final class SyncService {
             collisions = report.collisions
             lastRun = clock()
             syncedCursor = cursor
+            reports.publish(report)
             failure = nil
             consecutiveFailures = 0
             arm(after: rerunRequested ? schedule.debounce : schedule.interval)
