@@ -12,46 +12,131 @@ public protocol SpotlightIndexing: Sendable {
     func removeAll(vault: UUID) async throws
 }
 
+/// The vaults that have entries in the system index, kept outside the vaults (and outside this launch), so a change of
+/// the settings can reach a vault that is not open any more.
+@MainActor
+public protocol SpotlightVaultRegistry: AnyObject {
+    func vaults() -> Set<UUID>
+    func add(_ vault: UUID)
+    func remove(_ vault: UUID)
+}
+
+/// The registry of tests and of a host that does not persist.
+@MainActor
+public final class MemorySpotlightVaultRegistry: SpotlightVaultRegistry {
+    private var stored: Set<UUID> = []
+    public init(_ vaults: Set<UUID> = []) { stored = vaults }
+    public func vaults() -> Set<UUID> { stored }
+    public func add(_ vault: UUID) { stored.insert(vault) }
+    public func remove(_ vault: UUID) { stored.remove(vault) }
+}
+
 /// Keeps the system index of the notes current (docs/10, "Spotlight"): after every change of the search index of a
 /// vault (and of the settings) it asks ``SpotlightPlanner`` what is different and sends only that to the system.
 ///
 /// The first run for a vault in a launch removes what an earlier launch left (the system keeps its index, this object
 /// does not keep its state), then indexes everything again.
+///
+/// The settings apply to every vault: ``settingsDidChange()`` also takes the entries out of vaults that are not open
+/// any more (by the identifiers of the entries made in this launch; for vaults only the registry knows, all their
+/// entries go, and the first run after the vault is opened makes them again).
 @MainActor
 public final class SpotlightSynchronizer {
+    private struct Tracked {
+        weak var session: VaultSession?
+    }
+
     private let indexer: any SpotlightIndexing
     private let settings: @MainActor () -> SpotlightSettings
+    private let registry: any SpotlightVaultRegistry
     /// Per vault: the identifier of every entry made and the fingerprint it was made from.
     private var states: [UUID: [String: String]] = [:]
     private var running: Set<UUID> = []
-    private var again: Set<UUID> = []
+    /// Sessions that asked for a run while one was going on, per vault: the run may end with its own session, and
+    /// then one of these carries on.
+    private var waiting: [UUID: [Tracked]] = [:]
+    /// Every session that asked for a run (weakly), so a change of the settings reaches all open windows.
+    private var tracked: [Tracked] = []
+    /// The settings the system index matches.
+    private var applied: SpotlightSettings
 
     /// Entries are sent in batches of this size, so a large vault does not hold all the excerpts at once.
     static let batchSize = 200
 
-    public init(indexer: any SpotlightIndexing, settings: @escaping @MainActor () -> SpotlightSettings) {
+    public init(
+        indexer: any SpotlightIndexing, settings: @escaping @MainActor () -> SpotlightSettings,
+        registry: any SpotlightVaultRegistry = MemorySpotlightVaultRegistry()
+    ) {
         self.indexer = indexer
         self.settings = settings
+        self.registry = registry
+        applied = settings()
     }
 
     /// Brings the system index of the vault of `session` up to date. A call that comes while a run is going on is
-    /// merged into one more run.
+    /// kept (with its session) and served by that run or, when the run's own session ended meanwhile, by the next
+    /// live one.
     public func sync(_ session: VaultSession) async {
         let vault = session.vault.id
+        track(session)
         guard !running.contains(vault) else {
-            again.insert(vault)
+            waiting[vault, default: []].append(Tracked(session: session))
             return
         }
         running.insert(vault)
         defer { running.remove(vault) }
-        repeat {
-            again.remove(vault)
-            await run(session, vault: vault)
-        } while again.contains(vault) && !session.isStopped
+        var current: VaultSession? = session
+        while let active = current {
+            if !active.isStopped { await run(active, vault: vault) }
+            let queued = (waiting.removeValue(forKey: vault) ?? []).compactMap(\.session).filter { !$0.isStopped }
+            guard !queued.isEmpty else { break }
+            current = active.isStopped ? queued.last : active
+        }
+    }
+
+    /// Applies a change of the settings to every vault: the entries of vaults that are not open go away, the open
+    /// ones are synced. Does nothing when the settings are those the index matches, and the change is not used up
+    /// by the first caller: it is handled once for all vaults.
+    public func settingsDidChange() async {
+        let new = settings()
+        guard new != applied else { return }
+        tracked.removeAll { $0.session == nil }
+        let live = tracked.compactMap(\.session).filter { !$0.isStopped }
+        let open = Set(live.map(\.vault.id))
+        var complete = true
+        for vault in Set(states.keys).union(registry.vaults()).subtracting(open) {
+            let cleared = await clear(vault: vault, settings: new)
+            complete = complete && cleared
+        }
+        // A failed removal leaves the old settings in place, so the next notification tries again.
+        if complete { applied = new }
+        for session in live { await sync(session) }
     }
 
     /// Forgets what was indexed for the vaults (the next run removes the entries and makes them again).
     public func reset() { states = [:] }
+
+    private func track(_ session: VaultSession) {
+        tracked.removeAll { $0.session == nil || $0.session === session }
+        tracked.append(Tracked(session: session))
+    }
+
+    /// Takes out of the system index what `settings` do not allow, for a vault that is not open.
+    private func clear(vault: UUID, settings: SpotlightSettings) async -> Bool {
+        do {
+            if let state = states[vault] {
+                let ids = SpotlightPlanner.idsToRemove(indexed: Array(state.keys), settings: settings)
+                if !ids.isEmpty { try await indexer.remove(ids: ids) }
+                for id in ids { states[vault]?[id] = nil }
+            } else {
+                try await indexer.removeAll(vault: vault)
+                registry.remove(vault)
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
 
     private func run(_ session: VaultSession, vault: UUID) async {
         guard !session.isStopped, let index = session.index else { return }
@@ -59,6 +144,7 @@ public final class SpotlightSynchronizer {
         if states[vault] == nil {
             do { try await indexer.removeAll(vault: vault) } catch { return }
             states[vault] = [:]
+            registry.add(vault)
         }
         // A search index that cannot be read now says nothing: no entry is removed because of that.
         guard let candidates = settings.isEnabled ? await Self.candidates(index: index) : [] else { return }

@@ -36,8 +36,10 @@ struct CoreSpotlightIndexer: SpotlightIndexing {
 @MainActor
 enum SpotlightService {
     static let settingsKey = "spotlight.settings"
+    static let vaultsKey = "spotlight.vaults"
 
-    static let synchronizer = SpotlightSynchronizer(indexer: CoreSpotlightIndexer(), settings: { settings() })
+    static let synchronizer = SpotlightSynchronizer(
+        indexer: CoreSpotlightIndexer(), settings: { settings() }, registry: DefaultsSpotlightVaultRegistry())
 
     /// What the user chose; the defaults (everything indexed) when nothing is stored.
     static func settings(_ defaults: UserDefaults = .standard) -> SpotlightSettings {
@@ -47,18 +49,32 @@ enum SpotlightService {
         return stored
     }
 
-    private static var lastSettings = settings()
-
-    /// Called for every change of the defaults: syncs only when the setting of Spotlight is another one.
-    static func settingsMayHaveChanged(_ session: VaultSession?) {
-        let current = settings()
-        guard current != lastSettings else { return }
-        lastSettings = current
-        sync(session)
+    /// Called for every change of the defaults, by every window: the synchronizer compares with what the system
+    /// index matches and handles a change once, for all vaults and windows.
+    static func settingsMayHaveChanged() {
+        Task { await synchronizer.settingsDidChange() }
     }
 
     static func sync(_ session: VaultSession?) {
         guard let session else { return }
         Task { await synchronizer.sync(session) }
+    }
+}
+
+/// The vaults with entries in Spotlight, in the defaults (not in a vault), so a change of the settings reaches a vault
+/// that is closed.
+@MainActor
+final class DefaultsSpotlightVaultRegistry: SpotlightVaultRegistry {
+    private let defaults = UserDefaults.standard
+
+    func vaults() -> Set<UUID> {
+        Set((defaults.stringArray(forKey: SpotlightService.vaultsKey) ?? []).compactMap(UUID.init(uuidString:)))
+    }
+
+    func add(_ vault: UUID) { store(vaults().union([vault])) }
+    func remove(_ vault: UUID) { store(vaults().subtracting([vault])) }
+
+    private func store(_ vaults: Set<UUID>) {
+        defaults.set(vaults.map(\.uuidString).sorted(), forKey: SpotlightService.vaultsKey)
     }
 }

@@ -121,6 +121,16 @@ public enum SpotlightPlanner {
         return plan
     }
 
+    /// The entries of a vault that are not allowed under `settings`, judged by their identifiers alone (no session of
+    /// the vault is needed): all of them when indexing is off, those in excluded folders otherwise. Locked folders
+    /// are not known here; they are handled when the vault is open again.
+    public static func idsToRemove(indexed: [String], settings: SpotlightSettings) -> [String] {
+        indexed.filter { id in
+            guard let parsed = SpotlightIdentifier.parse(id) else { return true }
+            return !isIndexable(path: parsed.path, lockedFolders: [], settings: settings)
+        }.sorted()
+    }
+
     /// The entry for a candidate and the text of its note.
     public static func item(vault: UUID, candidate: SpotlightCandidate, text: String) -> SpotlightItem {
         SpotlightItem(

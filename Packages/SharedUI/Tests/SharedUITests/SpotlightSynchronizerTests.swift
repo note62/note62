@@ -117,3 +117,141 @@ actor MemorySpotlight: SpotlightIndexing {
         #expect(await system.paths().allSatisfy { !$0.hasSuffix(".n62lock") })
     }
 }
+
+/// A system index whose first `index` call waits until the test lets it go, so a second request can arrive meanwhile.
+actor GatedSpotlight: SpotlightIndexing {
+    private let inner = MemorySpotlight()
+    private var gate: CheckedContinuation<Void, Never>?
+    private var held = true
+    private(set) var isWaiting = false
+
+    func index(_ items: [SpotlightItem]) async throws {
+        if held {
+            isWaiting = true
+            await withCheckedContinuation { gate = $0 }
+            isWaiting = false
+            held = false
+        }
+        try await inner.index(items)
+    }
+    func remove(ids: [String]) async throws { try await inner.remove(ids: ids) }
+    func removeAll(vault: UUID) async throws { try await inner.removeAll(vault: vault) }
+    func release() {
+        gate?.resume()
+        gate = nil
+    }
+    func paths() async -> [String] { await inner.paths() }
+}
+
+@MainActor
+@Suite struct SpotlightSettingsAcrossVaultsTests {
+    private func vaultFolder(_ name: String) throws -> TempFolder {
+        let folder = try TempFolder()
+        try folder.write("\(name).md", "# \(name)\n")
+        try folder.write("Work/\(name) report.md", "# \(name) report\n")
+        return folder
+    }
+
+    @Test func switchingOffRemovesTheEntriesOfAVaultThatIsNotOpenAnymore() async throws {
+        let aFolder = try vaultFolder("Alpha")
+        let a = try await makeIndexedSession(aFolder)
+        defer { withExtendedLifetime(aFolder) {} }
+        let bFolder = try vaultFolder("Beta")
+        let b = try await makeIndexedSession(bFolder)
+        defer { withExtendedLifetime(bFolder) {} }
+        defer { b.stop() }
+        let system = MemorySpotlight()
+        var settings = SpotlightSettings()
+        let sync = SpotlightSynchronizer(indexer: system, settings: { settings })
+        await sync.sync(a)
+        await sync.sync(b)
+        #expect(await system.paths().count == 4)
+        a.stop()
+        settings.isEnabled = false
+        await sync.settingsDidChange()
+        #expect(await system.paths().isEmpty)
+        // Both come back when indexing is on again and the vaults are synced.
+        settings.isEnabled = true
+        await sync.settingsDidChange()
+        #expect(await system.paths().count == 2)
+    }
+
+    @Test func anExcludedFolderTakesOnlyItsEntriesOutOfAClosedVault() async throws {
+        let aFolder = try vaultFolder("Alpha")
+        let a = try await makeIndexedSession(aFolder)
+        defer { withExtendedLifetime(aFolder) {} }
+        let bFolder = try vaultFolder("Beta")
+        let b = try await makeIndexedSession(bFolder)
+        defer { withExtendedLifetime(bFolder) {} }
+        defer { b.stop() }
+        let system = MemorySpotlight()
+        var settings = SpotlightSettings()
+        let sync = SpotlightSynchronizer(indexer: system, settings: { settings })
+        await sync.sync(a)
+        await sync.sync(b)
+        a.stop()
+        settings.excludedFolders = ["Work"]
+        await sync.settingsDidChange()
+        #expect(await system.paths() == ["Alpha.md", "Beta.md"])
+    }
+
+    @Test func theChangeIsHandledOnceForEveryWindowNotUsedUpByTheFirst() async throws {
+        let oneFolder = try vaultFolder("Alpha")
+        let one = try await makeIndexedSession(oneFolder)
+        defer { withExtendedLifetime(oneFolder) {} }
+        let twoFolder = try vaultFolder("Beta")
+        let two = try await makeIndexedSession(twoFolder)
+        defer { withExtendedLifetime(twoFolder) {} }
+        defer {
+            one.stop()
+            two.stop()
+        }
+        let system = MemorySpotlight()
+        var settings = SpotlightSettings()
+        let sync = SpotlightSynchronizer(indexer: system, settings: { settings })
+        await sync.sync(one)
+        await sync.sync(two)
+        settings.excludedFolders = ["Work"]
+        // Two windows hear about the same change; both vaults are brought up to date by the first call.
+        await sync.settingsDidChange()
+        await sync.settingsDidChange()
+        #expect(await system.paths() == ["Alpha.md", "Beta.md"])
+    }
+
+    @Test func aVaultOnlyTheRegistryKnowsLosesItsEntriesWhenIndexingIsSwitchedOff() async throws {
+        let system = MemorySpotlight()
+        let vault = UUID()
+        try await system.index([
+            SpotlightItem(
+                id: SpotlightIdentifier.make(vault: vault, path: "Old.md"), vaultID: vault, path: "Old.md",
+                title: "Old", excerpt: "", tags: [], fingerprint: "x")
+        ])
+        var settings = SpotlightSettings()
+        let registry = MemorySpotlightVaultRegistry([vault])
+        let sync = SpotlightSynchronizer(indexer: system, settings: { settings }, registry: registry)
+        settings.isEnabled = false
+        await sync.settingsDidChange()
+        #expect(await system.paths().isEmpty)
+        #expect(registry.vaults().isEmpty)
+    }
+
+    @Test func aRequestOfASecondWindowSurvivesTheEndOfTheFirstOneMidRun() async throws {
+        let folder = try vaultFolder("Alpha")
+        let first = try await makeIndexedSession(folder)
+        let second = try await makeIndexedSession(folder)
+        defer { second.stop() }
+        let system = GatedSpotlight()
+        let sync = SpotlightSynchronizer(indexer: system, settings: { SpotlightSettings() })
+        let run = Task { await sync.sync(first) }
+        #expect(await eventuallyQuery { await system.isWaiting })
+        // The second window asks while the first run waits, and the first window closes.
+        await sync.sync(second)
+        first.stop()
+        try folder.write("Late.md", "# Late\n")
+        let revision = second.indexRevision
+        #expect(await eventually { second.indexRevision > revision })
+        await system.release()
+        await run.value
+        #expect(await system.paths().contains("Late.md"))
+    }
+}
