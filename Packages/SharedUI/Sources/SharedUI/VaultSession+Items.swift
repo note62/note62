@@ -317,6 +317,7 @@ extension VaultSession {
     public func makeFolder(named name: String, in folder: String = "") async throws -> String {
         let base = Self.fileName(forTitle: name)
         guard !base.isEmpty else { throw ItemError.invalidName }
+        if isHeldByMove(folder) { throw ItemError.beingMoved }
         let vault = vault
         let made = await OffMain.job { () -> Result<String, ItemError> in
             for number in 1..<1000 {
@@ -333,6 +334,14 @@ extension VaultSession {
         await reload()
         reveal(path)
         return path
+    }
+
+    /// True when `path` is, or lies in, an item that is being locked or moved to the trash in this window or another
+    /// one: nothing opens it, writes it or creates something in it until that is done. Compared by path components
+    /// (`Work` holds `Work/D.md`, not `Workshop/D.md`).
+    func isHeldByMove(_ path: String) -> Bool {
+        let held = { (entry: String) in VaultPath.isDescendant(path, of: entry) }
+        return pathsBeingLocked.contains(where: held) || items.beingTrashed.contains(where: held)
     }
 
     /// Locked notes are encrypted files that the trash would keep as they are, but their folders carry marks and

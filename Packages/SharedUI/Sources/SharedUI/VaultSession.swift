@@ -494,9 +494,7 @@ public final class VaultSession {
 
     /// Shows the note `path` (a line, when given, is selected once the note is in the editor).
     func startOpening(_ path: String, line: Int? = nil) {
-        guard !pathsBeingLocked.contains(VaultPath.normalized(path)),
-            !items.beingTrashed.contains(VaultPath.normalized(path))
-        else { return }
+        guard !isHeldByMove(path) else { return }
         openAttachmentPath = nil
         taskView = nil
         openView = nil
