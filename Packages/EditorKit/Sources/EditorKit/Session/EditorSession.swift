@@ -146,28 +146,6 @@ public final class EditorSession {
     /// The text as it is now: the buffer's, or what the last buffer had when it went away.
     public var text: String { buffer?.text ?? detachedText ?? initialText }
 
-    /// Toggles the task on the 0-based line `line` of the text, like ⌘Enter does. Returns `false` when the
-    /// line is no task or no editor is attached.
-    @discardableResult
-    public func toggleTask(atLine line: Int) -> Bool {
-        guard let buffer, line >= 0 else { return false }
-        let current = buffer.text as NSString
-        var location = 0
-        for _ in 0..<line {
-            let parts = current.lineParts(at: location)
-            guard parts.full.upperBound < current.length else { return false }
-            location = parts.full.upperBound
-        }
-        let selection = NSRange(location: location, length: 0)
-        guard
-            let edit = EditorCommands.edit(
-                .toggleTask, in: current, selection: selection, context: EditorContext(lineKind: .plain)),
-            edit.replacement != "" || edit.range.length > 0
-        else { return false }
-        buffer.applyUserEdit(edit)
-        return true
-    }
-
     /// Replaces the text by `updated`, which somebody else computed from the current text (a task changed in a
     /// view, docs/07): the change is one edit of the user, so it is saved and can be undone. Without a text view
     /// the retained text changes (and is saved as an edit of the user), so a note with unsaved edits never gets
