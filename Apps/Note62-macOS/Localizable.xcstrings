@@ -513,6 +513,22 @@
         }
       }
     },
+    "No Repeat": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Repeat"
+          }
+        }
+      }
+    },
     "Note Actions": {
       "localizations": {
         "cs": {
@@ -637,6 +653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reopening brings back the vault you used last with its tabs. An empty window shows your vaults."
+          }
+        }
+      }
+    },
+    "Repeat": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opakování"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeat"
           }
         }
       }

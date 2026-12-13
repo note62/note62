@@ -26,6 +26,10 @@ public protocol PreviewControllerDelegate: AnyObject {
     /// The reader chose a state of a task in the context menu. The host writes it like a click on the circle does
     /// (one edit of the user, which can be undone); the preview then updates.
     func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget)
+    /// The menu opens over a task: what it has now (to check the current choices); nil offers the states only.
+    func preview(_ preview: PreviewController, detailsOf task: PreviewTaskTarget) -> PreviewTaskDetails?
+    /// The reader chose a priority, repeat or due date in the menu; the host writes it like a state.
+    func preview(_ preview: PreviewController, change: PreviewTaskChange, of task: PreviewTaskTarget)
 }
 
 extension PreviewControllerDelegate {
@@ -523,7 +527,7 @@ public final class PreviewController {
         case .diagramsDone(let stats):
             diagramStats = stats
         case .contextMenu(let context, let stamp):
-            if isCurrent(stamp) { showContextMenu(for: context, stamp: stamp) }
+            if isCurrent(stamp) { presentContextMenu(for: context, stamp: stamp) }
         default:
             deliverToDelegate(message)
         }

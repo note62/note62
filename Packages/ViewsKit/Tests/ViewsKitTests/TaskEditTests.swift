@@ -84,6 +84,18 @@ import Testing
         #expect(lines(none)[9] == "- [ ] Koupit semínka @2026-12-11 #k-udělání")
     }
 
+    @Test func changesTheRecurrence() throws {
+        let weekly = try edit(.setRecurrence(.interval(count: 1, unit: .week)), line: 14, in: plan)
+        expectOnlyChanged(plan, weekly, lines: [14])
+        #expect(lines(weekly)[14] == "- [ ] Bez termínu a bez tagu every week")
+        let daily = try edit(.setRecurrence(.interval(count: 1, unit: .day)), line: 13, in: plan)
+        expectOnlyChanged(plan, daily, lines: [13])
+        #expect(lines(daily)[13] == "- [ ] Vynést bioodpad @2026-12-10 every day")
+        let none = try edit(.setRecurrence(nil), line: 13, in: plan)
+        #expect(lines(none)[13] == "- [ ] Vynést bioodpad @2026-12-10")
+        #expect(try edit(.setRecurrence(.interval(count: 1, unit: .week)), line: 13, in: plan) == plan)
+    }
+
     // MARK: Lane tags
 
     private let lanes = ["k-udělání", "čeká", "hotovo"]
