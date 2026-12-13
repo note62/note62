@@ -16,23 +16,14 @@ struct GeneralPreferencesTests {
     }
 
     @Test func lastUsedNeverChangesTheMode() {
-        let choice = DefaultViewMode.lastUsed
-        #expect(choice.mode(current: .preview, previousPath: "a.md", newPath: "b.md") == .preview)
-        #expect(choice.mode(current: .split, previousPath: nil, newPath: "b.md") == .split)
+        #expect(DefaultViewMode.lastUsed.mode(current: .preview) == .preview)
+        #expect(DefaultViewMode.lastUsed.mode(current: .split) == .split)
     }
 
-    @Test func aNewlyOpenedNoteUsesTheDefault() {
-        #expect(DefaultViewMode.preview.mode(current: .editor, previousPath: "a.md", newPath: "b.md") == .preview)
-        #expect(DefaultViewMode.split.mode(current: .editor, previousPath: nil, newPath: "b.md") == .split)
-        #expect(DefaultViewMode.editor.mode(current: .preview, previousPath: "a.md", newPath: "b.md") == .editor)
-    }
-
-    @Test func theSameNoteKeepsTheModeTheUserChose() {
-        #expect(DefaultViewMode.editor.mode(current: .preview, previousPath: "a.md", newPath: "a.md") == .preview)
-    }
-
-    @Test func noNoteLeavesTheModeAlone() {
-        #expect(DefaultViewMode.preview.mode(current: .editor, previousPath: "a.md", newPath: nil) == .editor)
+    @Test func aFixedDefaultReplacesTheMode() {
+        #expect(DefaultViewMode.preview.mode(current: .editor) == .preview)
+        #expect(DefaultViewMode.split.mode(current: .editor) == .split)
+        #expect(DefaultViewMode.editor.mode(current: .preview) == .editor)
     }
 
     @Test func onlyRestoreOpensTheLastVault() {
