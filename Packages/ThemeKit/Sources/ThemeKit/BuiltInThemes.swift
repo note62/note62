@@ -195,6 +195,7 @@ enum BuiltInThemeSources {
           "fonts": { "editor": "system-serif", "preview": "system-serif" },
           "options": [
             { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
+            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
             { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": false }
           ]
         }
@@ -264,7 +265,8 @@ enum BuiltInThemeSources {
             }
           },
           "options": [
-            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": true }
+            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": true },
+            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] }
           ]
         }
         """#
@@ -324,6 +326,7 @@ enum BuiltInThemeSources {
           },
           "options": [
             { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
+            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
             { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": false }
           ]
         }
