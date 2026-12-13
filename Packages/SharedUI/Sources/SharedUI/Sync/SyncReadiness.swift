@@ -7,6 +7,9 @@ public enum SyncReadiness: Equatable, Sendable {
     case ready
     /// The run failed as a whole (no connection, no access): what was edited may not be on the server.
     case failed
+    /// No run that started after the request has ended, so nothing says what is on the server: the run waits for the
+    /// window where the user settles conflicts, or the service is paused, locked, being set up again or stopped.
+    case notRun
     /// The run went through but could not handle these files.
     case failedFiles(Set<String>)
 
@@ -26,7 +29,7 @@ public enum SyncReadiness: Equatable, Sendable {
     func allows(note: String?) -> Bool {
         switch self {
         case .ready: return true
-        case .failed: return false
+        case .failed, .notRun: return false
         case .failedFiles(let paths):
             guard let note else { return true }
             return !paths.contains { VaultPathMatch.same($0, note) }
@@ -69,13 +72,19 @@ extension SyncReadiness {
 
 extension SyncService {
     /// Synchronizes (twice: a run that was going may have looked at the vault before the last edit) and says how it
-    /// went. `syncNow()` returns normally also when the run failed; the result is in the state of the service and in
-    /// the reports of the runs.
+    /// went. `syncNow()` returns normally also when the run failed, and also when it did not run at all (a deferral
+    /// for the conflict window, a service that is stopped, being set up again or locked, a run that was cancelled);
+    /// the result is in the state of the service and in the reports of the runs. Only a run that started after the
+    /// request and ended proves what is on the server, so without one the result is `.notRun`, never `.ready`.
+    /// A vault that is not synchronized (no account, or sync switched off) has nothing to wait for and is `.ready`.
     func synchronizeBeforeConnecting() async -> SyncReadiness {
         guard started, account.isEnabled else { return .ready }
         let earlier = reports.publishedCount
+        // Every run that started after this point saw the vault as it is now; the one that is going now did not.
+        let requested = runCount
         await syncNow()
         await syncNow()
+        guard lastCompletedRun > requested else { return .notRun }
         if failure != nil { return .failed }
         var left = SyncReadiness.unsynchronized(in: reports.reports(after: earlier))
         left.formUnion(failedFiles.map(\.path))

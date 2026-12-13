@@ -105,6 +105,8 @@ public final class SyncService {
     public private(set) var consecutiveFailures = 0
     /// How many runs started (tests).
     public private(set) var runCount = 0
+    /// The number (`runCount` when it started) of the last run that ended with a result for the current account.
+    public private(set) var lastCompletedRun = 0
     /// Tells who listens how each successful run ended (the panel of a remote agent learns what the server changed).
     public nonisolated let reports = SyncReportFeed()
 
@@ -331,19 +333,19 @@ public final class SyncService {
         rerunRequested = false
         firstPendingChange = nil
         runCount += 1
-        let current = generation
+        let current = generation, number = runCount
         let previous = Self.lastRuns[vault.id]
         let task = Task { [weak self] in
             // A run that was cancelled may still be going: wait until it has let go of the state.
             await previous?.value
             guard !Task.isCancelled else { return }
-            await self?.perform(generation: current, allowMassDeletion: allowMassDeletion)
+            await self?.perform(generation: current, number: number, allowMassDeletion: allowMassDeletion)
         }
         Self.lastRuns[vault.id] = task
         runTask = task
     }
 
-    private func perform(generation current: Int, allowMassDeletion: Bool) async {
+    private func perform(generation current: Int, number: Int, allowMassDeletion: Bool) async {
         var outcome: Result<SyncReport, any Error>
         var conflicts: Int?
         var cursor: String?
@@ -361,6 +363,7 @@ public final class SyncService {
         guard current == generation, !Task.isCancelled else { return }
         isRunning = false
         runTask = nil
+        lastCompletedRun = number
         if let conflicts { openConflicts = conflicts }
         switch outcome {
         case .success(let report):

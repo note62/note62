@@ -162,7 +162,10 @@ extension AgentPanelModel {
         // `syncNow` does not pass a cancellation on to its run, so this can resume long after the conversation was
         // reset: it must not touch the link or the state of the conversation that has begun since.
         try checkStartIsCurrent(turn)
-        if case .failed = readiness { throw RemoteAgentLaunchError(issue: .notSynchronized) }
+        switch readiness {
+        case .failed, .notRun: throw RemoteAgentLaunchError(issue: .notSynchronized)
+        case .ready, .failedFiles: break
+        }
         acp.remote.freshness.record(unsynchronized: readiness.unsynchronized)
         try checkContextIsOnServer(context)
     }
