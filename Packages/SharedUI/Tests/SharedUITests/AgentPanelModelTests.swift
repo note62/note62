@@ -28,7 +28,7 @@ import VaultKit
         func record(_ id: String) { lock.withLock { ids.append(id) } }
     }
 
-    private func setup(
+    func setup(
         _ answers: [[ScriptedAgentProvider.Step]], withKey: Bool = true,
         files: [String: String] = ["Garden.md": "# Garden\n\n- [ ] Water the plants !!!\n- [ ] Buy seeds\n"]
     ) async throws -> Setup {
@@ -50,7 +50,7 @@ import VaultKit
             folder: folder, session: session, settings: settings, provider: provider, panel: panel, models: models)
     }
 
-    private func finish(_ setup: Setup) {
+    func finish(_ setup: Setup) {
         setup.panel.shutdown()
         setup.session.stop()
         withExtendedLifetime(setup.folder) {}
@@ -393,26 +393,6 @@ import VaultKit
         panel.refreshContext()
         #expect(panel.attachedContext.currentNote == "Garden.md")
         #expect(panel.attachedContext.selection?.text == "Garden")
-    }
-
-    @Test func aNoteOpenedAgainIsAttachedEvenWhenNobodyPolledTheContextInBetween() async throws {
-        let setup = try await setup([], files: ["Garden.md": "# Garden\n", "Other.md": "# Other\n"])
-        defer { finish(setup) }
-        let first = NSObject()
-        let second = NSObject()
-        let third = NSObject()
-        var source = AgentComposerContext(note: "Garden.md", noteToken: ObjectIdentifier(first))
-        let panel = AgentPanelModel(
-            vault: setup.session.vault, settings: setup.settings, indexProvider: { setup.session.index },
-            context: { source })
-        panel.refreshContext()
-        panel.dismissNoteChip()
-        #expect(panel.attachedContext.currentNote == nil)
-
-        // The panel was not on screen (no polling): another note was shown and the first one was opened again.
-        source = AgentComposerContext(note: "Other.md", noteToken: ObjectIdentifier(second))
-        source = AgentComposerContext(note: "Garden.md", noteToken: ObjectIdentifier(third))
-        #expect(panel.attachedContext.currentNote == "Garden.md")
     }
 
     @Test func aLockedOrExcludedOpenNoteIsReportedAsOffLimits() async throws {

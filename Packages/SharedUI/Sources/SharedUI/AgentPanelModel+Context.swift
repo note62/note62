@@ -49,5 +49,6 @@ extension AgentPanelModel {
         current.note != nil && current.note == dismissedNote && current.noteToken == dismissedNoteToken
     }
 
-    public func dismissSelectionChip() { dismissedSelection = context.selection }
+    /// Takes off the selection that is shown now: the polled copy may still hold the previous one.
+    public func dismissSelectionChip() { dismissedSelection = contextSource().selection }
 }
