@@ -7,6 +7,8 @@ public struct AboutInfo: Sendable, Equatable {
     public static let fallbackCopyright = "© 2026 Note62"
     /// The address of the source repository shown in the window.
     public static let repositoryURL = URL(string: "https://github.com/note62/note62")!
+    /// The address of the website of the project shown in the window.
+    public static let websiteURL = URL(string: "https://note62.com")!
 
     public let version: String?
     public let build: String?

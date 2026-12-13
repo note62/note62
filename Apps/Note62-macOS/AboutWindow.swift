@@ -32,6 +32,7 @@ struct AboutWindowView: View {
                 .textSelection(.enabled)
             Text(info.copyright).font(chrome.font(11, .regular)).foregroundStyle(chrome.muted)
             HStack(spacing: 8) {
+                Button("Website") { NSWorkspace.shared.open(AboutInfo.websiteURL) }
                 Button("Source Code") { NSWorkspace.shared.open(AboutInfo.repositoryURL) }
                 Button(copied ? "Copied" : "Copy Version") { copyVersion() }
                 if updater.isOffered {
