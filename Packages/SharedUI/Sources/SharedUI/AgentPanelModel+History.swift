@@ -161,8 +161,13 @@ extension AgentPanelModel {
         guard let directory = historyStore?.directory, let state = conversation,
             AgentHistoryStore.wasDeleted(state.id, for: directory)
         else { return }
+        // What the person took off the chips is not undone by the new conversation (a note they did not want to send
+        // stays unsent).
+        let chips = (note: dismissedNote, selection: dismissedSelection)
         conversation = nil
         resetConversation(notice: .conversationDeleted)
+        dismissedNote = chips.note
+        dismissedSelection = chips.selection
         refreshHistoryLater()
     }
 

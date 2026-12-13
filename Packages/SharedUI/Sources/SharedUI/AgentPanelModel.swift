@@ -126,8 +126,8 @@ public final class AgentPanelModel {
     @ObservationIgnored var acpEventGate: (@MainActor (ACPEvent) async -> Void)?
     static let flushInterval: Duration = .milliseconds(60)
     /// What the user took off the chips (the note, or the text of the selection), until it changes.
-    private var dismissedNote: String?
-    private var dismissedSelection: AgentContext.Selection?
+    var dismissedNote: String?
+    var dismissedSelection: AgentContext.Selection?
 
     struct Built {
         let session: AgentSession

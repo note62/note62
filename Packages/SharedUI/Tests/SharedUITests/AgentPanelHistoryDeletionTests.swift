@@ -107,4 +107,65 @@ extension AgentPanelHistoryTests {
         #expect(files(first).isEmpty)
         #expect(second.panel.conversation?.id == deleted)
     }
+
+    /// The notice that the conversation was replaced is not part of the new conversation on the disk.
+    @Test func theNoticeOfTheReplacedConversationIsNotSaved() async throws {
+        let first = try await setup([[.text("A.")]])
+        defer { finish(first) }
+        let second = try await setup([[.text("B.")], [.text("C.")]], history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        #expect(await ask(second, "one"))
+        first.panel.deleteAllConversations()
+        #expect(await ask(second, "two"))
+        #expect(second.panel.entries.contains { $0.kind == .notice(.conversationDeleted) })
+        let record = try store(second).readPlain(try #require(second.panel.conversation?.id))
+        #expect(!record.entries.contains { $0.value.map { if case .notice = $0 { true } else { false } } ?? false })
+    }
+
+    /// A chip the person took off stays off in the new conversation: the note is not sent after all.
+    @Test func aChipTakenOffStaysOffWhenTheConversationIsReplaced() async throws {
+        let first = try await setup([[.text("A.")]])
+        defer { finish(first) }
+        let second = try await setup([[.text("B.")], [.text("C.")]], history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        second.note.path = "Garden.md"
+        second.panel.refreshContext()
+        #expect(second.panel.attachedContext.currentNote == "Garden.md")
+        second.panel.dismissNoteChip()
+        #expect(await ask(second, "one"))
+        first.panel.deleteAllConversations()
+        #expect(await ask(second, "two"))
+        #expect(second.panel.conversation != nil)
+        #expect(second.panel.entries.contains { $0.kind == .user(text: "two", note: nil, selectionCharacters: nil) })
+        #expect(second.panel.attachedContext.currentNote == nil)
+    }
+
+    /// A quick action over a conversation that was deleted elsewhere runs in a new conversation, which is saved.
+    @Test func aQuickActionOverADeletedConversationStartsANewOneAndIsSaved() async throws {
+        let first = try await setup([[.text("A.")]])
+        defer { finish(first) }
+        let second = try await setup(
+            [[.text("B.")]], history: first.history, folder: first.folder, onDevice: "# Garden\n\nFixed\n")
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        second.note.path = "Garden.md"
+        #expect(await ask(second, "one"))
+        let deleted = try #require(second.panel.conversation?.id)
+        first.panel.deleteAllConversations()
+        second.panel.runQuickAction(.fixSpelling, on: .note)
+        #expect(await eventually { !second.panel.isRunning })
+        second.panel.saveHistoryNow()
+        #expect(second.panel.entries.contains { $0.kind == .notice(.conversationDeleted) })
+        #expect(second.panel.conversation?.id != deleted)
+        #expect(files(first).count == 1)
+        #expect(files(first) != ["\(deleted).json"])
+    }
 }
