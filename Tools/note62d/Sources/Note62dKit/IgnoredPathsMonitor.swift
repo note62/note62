@@ -31,10 +31,16 @@ actor IgnoredPathsMonitor {
         let store = store
         let current = await Task.detached { Self.scan(vault: vault, store: store) }.value
         defer { snapshot = current }
-        guard let previous = snapshot else { return }
+        guard let previous = snapshot else {
+            // Nothing is known of what happened before this look: no folder is vouched for until it is seen again.
+            store.folderVersions.changedEverything()
+            return
+        }
         var paths = Set<String>()
         for (path, stamp) in current where previous[path] != stamp { paths.insert(path) }
         for path in previous.keys where current[path] == nil { paths.insert(path) }
+        // The watcher does not report these, so their folders get their new versions here.
+        for path in paths { store.recordExternalChange(path.hasSuffix("/") ? String(path.dropLast()) : path) }
         if !paths.isEmpty { await changes.record(paths.sorted()) }
     }
 
