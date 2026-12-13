@@ -270,6 +270,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
             applyLineNumbers()
         }
         textView.isEditable = configuration.isEditable
+        core.session.find.isEditable = configuration.isEditable
     }
 
     /// Shows or hides the gutter (⌘ the setting of the editor) and gives it the colors of the theme.
@@ -360,6 +361,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         if popup != nil { validateCompletion() }
         if datePopup != nil { validateDate() }
         lineNumbers?.selectionDidChange()
+        core.session.find.selectionDidChange()
         core.selectionDidChange(to: textView.selectedRange()) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -398,6 +400,11 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         case #selector(NSResponder.insertTab(_:)): return run(.indent)
         case #selector(NSResponder.insertBacktab(_:)): return run(.outdent)
         case #selector(NSResponder.deleteBackward(_:)): return run(.deleteBackward)
+        case #selector(NSResponder.cancelOperation(_:)):
+            // Esc closes the search bar also when the keyboard is in the text.
+            guard core.session.find.isVisible else { return false }
+            core.session.find.close()
+            return true
         default: return false
         }
     }
@@ -449,7 +456,13 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     // MARK: Scrolling together with the preview
 
-    @objc private func textStorageChanged() { scrollIndex = nil }
+    @objc private func textStorageChanged() {
+        scrollIndex = nil
+        // Only when the characters changed (not the highlighting), and after the edit is done: the search reads the
+        // text and draws over it.
+        guard textView.textStorage?.editedMask.contains(.editedCharacters) == true else { return }
+        Task { @MainActor [weak self] in self?.core.session.find.textDidChange() }
+    }
 
     @objc private func clipDidScroll() {
         guard Date() >= scrollSuppressedUntil, core.session.onScroll != nil else { return }
@@ -530,6 +543,7 @@ public struct EditorView: NSViewRepresentable {
         context.coordinator.controller = controller
         controller.scheduleLinkDecoration()
         controller.textView.isEditable = configuration.isEditable
+        session.find.isEditable = configuration.isEditable
         return controller.scrollView
     }
 

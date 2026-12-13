@@ -1,4 +1,5 @@
 import AppKit
+import EditorKit
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -32,6 +33,8 @@ extension FocusedValues {
     @Entry var agentPanelVisible: Binding<Bool>?
     /// Opens the browser of the trash of the vault of the window.
     @Entry var showTrash: Binding<Bool>?
+    /// The search in the text of the open note (⌘F).
+    @Entry var editorFind: EditorFind?
 }
 
 struct Note62Commands: Commands {
@@ -41,6 +44,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.agentPanelVisible) private var agentPanelVisible
     @FocusedValue(\.sidebarVisible) private var sidebarVisible
     @FocusedValue(\.showTrash) private var showTrash
+    @FocusedValue(\.editorFind) private var editorFind
     @FocusedValue(\.viewMode) private var viewMode
     @FocusedValue(\.overlay) private var overlay
     @FocusedValue(\.inspectorTab) private var inspectorTab
@@ -181,6 +185,20 @@ struct Note62Commands: Commands {
                 .disabled(model?.session?.locks.state != .unlocked)
             Button("Unlock All…") { lockFlow?.wrappedValue = .unlockAll }
                 .disabled(model?.session?.locks.state != .locked)
+        }
+        CommandGroup(after: .textEditing) {
+            Menu("Find") {
+                Button("Find…") { editorFind?.open() }
+                    .keyboardShortcut("f")
+                Button("Find and Replace…") { editorFind?.open(replace: true) }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
+                    .disabled(editorFind?.canReplace != true)
+                Button("Find Next") { editorFind?.next() }
+                    .keyboardShortcut("g")
+                Button("Find Previous") { editorFind?.previous() }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+            }
+            .disabled(editorFind == nil)
         }
         CommandGroup(replacing: .printItem) {
             Button("Print…") { noteActions?.printNote() }
