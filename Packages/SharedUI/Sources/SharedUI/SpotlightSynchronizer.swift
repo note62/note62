@@ -55,6 +55,9 @@ public final class SpotlightSynchronizer {
     /// Sessions that asked for a run while one was going on, per vault: the run may end with its own session, and
     /// then one of these carries on.
     private var waiting: [UUID: [Tracked]] = [:]
+    /// Closed vaults whose cleanup was asked for while a run of the vault was going on: it is done when that run ends,
+    /// so it sees every entry the run made.
+    private var cleanupAfterRun: Set<UUID> = []
     /// Every session that asked for a run (weakly), so a change of the settings reaches all open windows.
     private var tracked: [Tracked] = []
     /// The settings the system index matches.
@@ -92,6 +95,10 @@ public final class SpotlightSynchronizer {
             guard !queued.isEmpty else { break }
             current = active.isStopped ? queued.last : active
         }
+        // The settings changed while the run went on and no window shows the vault now: clean up what the run made.
+        if cleanupAfterRun.remove(vault) != nil, !hasLiveSession(for: vault) {
+            _ = await clear(vault: vault, settings: settings())
+        }
     }
 
     /// Applies a change of the settings to every vault: the entries of vaults that are not open go away, the open
@@ -105,6 +112,11 @@ public final class SpotlightSynchronizer {
         let open = Set(live.map(\.vault.id))
         var complete = true
         for vault in Set(states.keys).union(registry.vaults()).subtracting(open) {
+            if running.contains(vault) {
+                // Not now: the run may still publish entries that `states` does not hold yet.
+                cleanupAfterRun.insert(vault)
+                continue
+            }
             let cleared = await clear(vault: vault, settings: new)
             complete = complete && cleared
         }
@@ -115,6 +127,10 @@ public final class SpotlightSynchronizer {
 
     /// Forgets what was indexed for the vaults (the next run removes the entries and makes them again).
     public func reset() { states = [:] }
+
+    private func hasLiveSession(for vault: UUID) -> Bool {
+        tracked.contains { $0.session.map { !$0.isStopped && $0.vault.id == vault } ?? false }
+    }
 
     private func track(_ session: VaultSession) {
         tracked.removeAll { $0.session == nil || $0.session === session }

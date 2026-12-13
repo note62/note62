@@ -254,4 +254,22 @@ actor GatedSpotlight: SpotlightIndexing {
         await run.value
         #expect(await system.paths().contains("Late.md"))
     }
+
+    @Test func aCleanupOfAClosedVaultWaitsForTheRunThatIsStillPublishing() async throws {
+        let folder = try vaultFolder("Alpha")
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await makeIndexedSession(folder)
+        let system = GatedSpotlight()
+        var settings = SpotlightSettings()
+        let sync = SpotlightSynchronizer(indexer: system, settings: { settings })
+        let run = Task { await sync.sync(session) }
+        #expect(await eventuallyQuery { await system.isWaiting })
+        // The window closes while the first entries are on their way, and the user switches indexing off.
+        session.stop()
+        settings.isEnabled = false
+        await sync.settingsDidChange()
+        await system.release()
+        await run.value
+        #expect(await system.paths().isEmpty)
+    }
 }
