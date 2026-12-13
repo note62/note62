@@ -29,11 +29,12 @@ extension AgentPanelModel {
     /// app or the length of the text), the provider of the settings does, and the panel says why.
     ///
     /// "Suggest title" makes no proposal of text, because it renames the note: the checked name goes to `onTitle`
-    /// (the app opens its rename dialog with it, so nothing is renamed before the person confirms) and the panel
+    /// (the app opens its rename dialog with it, so nothing is renamed before the person confirms, and answers
+    /// whether it did) and the panel
     /// says what was suggested. Tags and the title are those of a whole note, never of a selection.
     public func runQuickAction(
         _ action: QuickAction, on target: QuickActionTarget,
-        onTitle: (@MainActor (_ path: String, _ name: String) -> Void)? = nil
+        onTitle: (@MainActor (_ path: String, _ name: String) -> Bool)? = nil
     ) {
         refreshContext()
         guard action.worksOnSelection || target == .note else { return }
@@ -117,29 +118,39 @@ extension AgentPanelModel {
     /// Says what was suggested and hands the name to the app, which asks before it renames the note.
     private func show(
         _ suggestion: TitleSuggestion, announced: QuickActionFallback?, path: String,
-        onTitle: (@MainActor (_ path: String, _ name: String) -> Void)?
+        onTitle: (@MainActor (_ path: String, _ name: String) -> Bool)?
     ) {
         if announced == nil, let late = suggestion.fallback { append(.notice(.onDeviceFallback(late))) }
-        append(.assistant(text: QuickActionText.titleSuggested(suggestion.name)))
-        onTitle?(path, suggestion.name)
+        // The dialog opens before the panel says so; when it cannot (a locked note), the panel does not promise it.
+        let opened = onTitle?(path, suggestion.name) ?? false
+        append(
+            .assistant(
+                text: opened
+                    ? QuickActionText.titleSuggested(suggestion.name)
+                    : QuickActionText.titleNotRenamable(suggestion.name)))
     }
 
     /// The tags of the vault the agent may see, the most used first. A tag counts only when a note that the agent may
     /// use has it: the names of tags go to the model, and to the provider of the settings when the device cannot
     /// work, so the tags of locked notes and of folders excluded from the agent stay out.
     private func knownTags(access: AgentNoteAccess) async -> [String] {
-        guard let index = indexProvider(), let counts = try? await index.tags() else { return [] }
-        let ordered = counts.sorted {
-            $0.noteCount != $1.noteCount ? $0.noteCount > $1.noteCount : $0.tag < $1.tag
+        guard let index = indexProvider(), let uses = try? await index.tagUses() else { return [] }
+        // One row for each note and tag: the notes the agent may not use are left out first, so their tags, and the
+        // spelling they gave to a tag, do not count at all.
+        var allowed: [String: Bool] = [:]
+        var notes: [String: Int] = [:]
+        var spellings: [String: [String: Int]] = [:]
+        for use in uses {
+            let ok = allowed[use.path] ?? access.canUse(use.path)
+            allowed[use.path] = ok
+            guard ok else { continue }
+            notes[use.tag, default: 0] += 1
+            spellings[use.tag, default: [:]][use.name, default: 0] += 1
         }
-        var names: [String] = []
-        for count in ordered.prefix(300) {
-            guard !Task.isCancelled else { return [] }
-            let notes = (try? await index.notes(taggedWith: count.tag, includeSubtags: false)) ?? []
-            if notes.contains(where: { access.canUse($0.path) }) { names.append(count.name) }
-            if names.count == 150 { break }
+        let ordered = notes.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+        return ordered.prefix(150).map { tag, _ in
+            spellings[tag]?.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? tag
         }
-        return names
     }
 
     /// The names (without `.md`) of the notes in the folder of `path`, locked ones too: a locked note takes its name.

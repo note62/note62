@@ -6,7 +6,7 @@ import MarkdownKit
 enum TagSuggestions {
     /// How many tags one action adds to a note.
     static let maxSuggested = 5
-    /// The longest tag (in characters).
+    /// The longest tag (in Unicode scalars, as the inline tags are scanned).
     static let maxLength = 40
     /// How many known tags of the vault are shown to the model, and how many characters they may take together
     /// (the context window of the model of the device is small).
@@ -49,19 +49,25 @@ enum TagSuggestions {
         return result
     }
 
-    /// The words of an answer that could be tags: separated by line breaks, commas, semicolons or spaces, without
-    /// bullets, numbering and the `#` of a tag.
+    /// The words of an answer that could be tags. A line counts only when it is one token or a list of tokens
+    /// separated by commas or semicolons (after a bullet, a number and the `#`): a line of a sentence ("Here are
+    /// some tags:") is the model talking, not a tag, and is skipped as a whole.
     private static func candidates(in answer: String) -> [String] {
         var words: [String] = []
         for line in answer.split(whereSeparator: \.isNewline) {
-            for part in line.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }) {
-                var word = String(part).trimmingCharacters(in: CharacterSet(charactersIn: "\"'`*.•–—()[]"))
-                if word.hasPrefix("#") { word.removeFirst() }
-                if word.isEmpty || word == "-" || word.allSatisfy({ $0.isNumber || $0 == "." || $0 == ")" }) {
-                    continue
-                }
-                words.append(word)
+            var text = line.trimmingCharacters(in: .whitespaces)
+            for marker in ["- ", "* ", "• ", "– "] where text.hasPrefix(marker) {
+                text.removeFirst(marker.count)
+                break
             }
+            if let match = text.firstMatch(of: /^\d{1,3}[.)]\s+/) { text.removeFirst(match.output.count) }
+            let parts = text.split(whereSeparator: { $0 == "," || $0 == ";" }).map { part -> String in
+                var word = String(part).trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'`*.•–—()[]"))
+                if word.hasPrefix("#") { word.removeFirst() }
+                return word
+            }
+            guard !parts.contains(where: { $0.contains(where: \.isWhitespace) }) else { continue }
+            words.append(contentsOf: parts.filter { !$0.isEmpty && $0 != "-" })
         }
         return words
     }
@@ -70,7 +76,8 @@ enum TagSuggestions {
     /// starts with a letter, goes on with letters, digits, `-`, `_` and `/`, and is not a color (`#ff0000`).
     static func normalized(_ word: String) -> String? {
         let tag = word.precomposedStringWithCanonicalMapping
-        guard !tag.isEmpty, tag.count <= maxLength, tag.unicodeScalars.first?.properties.isAlphabetic == true,
+        guard !tag.isEmpty, tag.unicodeScalars.count <= maxLength,
+            tag.unicodeScalars.first?.properties.isAlphabetic == true,
             tag.unicodeScalars.allSatisfy(isTagScalar),
             !tag.hasSuffix("/"), !tag.contains("//"), !isHexColor(tag)
         else { return nil }
@@ -107,8 +114,10 @@ enum TagSuggestions {
 
 /// Checks the title the model suggests and makes a file name of it.
 enum TitleSuggestions {
-    /// The longest name (in characters), well under the limit of the file systems.
+    /// The longest name in characters, and in bytes of UTF-8: a file name has at most 255 bytes, and `.md.n62lock`
+    /// takes 11 of them, so the name stays well under.
     static let maxLength = 80
+    static let maxBytes = 200
     /// The highest number added to a name that is taken (`Name 2`, `Name 3`, ...).
     static let maxNumber = 99
 
@@ -126,7 +135,7 @@ enum TitleSuggestions {
         let base = clean(answer)
         guard !base.isEmpty else { throw QuickActionError.emptyAnswer }
         let currentKey = key(current)
-        guard base != current else { throw QuickActionError.noChange }
+        guard base != current.precomposedStringWithCanonicalMapping else { throw QuickActionError.noChange }
         let taken = Set(existing.map(key)).subtracting([currentKey])
         // The same name in another case is a rename of its own, not a collision with the note itself.
         if !taken.contains(key(base)) { return base }
@@ -155,23 +164,32 @@ enum TitleSuggestions {
         else { return "" }
         while line.hasPrefix("#") { line.removeFirst() }
         line = line.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'`*_“”‘’«»"))
-        if line.lowercased().hasSuffix(".md") { line.removeLast(3) }
         // A tab is a separator before it is a control character.
         let spaced = line.unicodeScalars.map { $0 == "\t" ? " " : $0 }
         let scalars = spaced.filter { !forbidden.contains($0) && $0 != "`" }
         var name = String(String.UnicodeScalarView(scalars)).precomposedStringWithCanonicalMapping
         name = name.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-        while name.hasPrefix(".") { name.removeFirst() }
-        while name.hasSuffix(".") || name.hasSuffix(" ") { name.removeLast() }
+        name = trimmed(name)
+        // The extension goes after the dots and spaces at the end ("Name.md." is "Name"), and only once.
+        if name.lowercased().hasSuffix(".md") { name = trimmed(String(name.dropLast(3))) }
         return limited(name, reserving: "")
     }
 
-    /// At most `maxLength` characters including `suffix`, cut at a space when there is one in the last third.
+    private static func trimmed(_ name: String) -> String {
+        var name = name
+        while name.hasPrefix(".") { name.removeFirst() }
+        while name.hasSuffix(".") || name.hasSuffix(" ") { name.removeLast() }
+        return name
+    }
+
+    /// At most `maxLength` characters and `maxBytes` bytes including `suffix`, cut at a space when there is one in the
+    /// last third.
     private static func limited(_ name: String, reserving suffix: String) -> String {
         let room = maxLength - suffix.count
-        guard name.count > room else { return name }
-        let cut = String(name.prefix(room))
-        if let space = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: space) > room * 2 / 3 {
+        var cut = String(name.prefix(room))
+        while cut.utf8.count + suffix.utf8.count > maxBytes { cut.removeLast() }
+        guard cut != name else { return name }
+        if let space = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: space) > cut.count * 2 / 3 {
             return String(cut[..<space]).trimmingCharacters(in: .whitespaces)
         }
         return cut.trimmingCharacters(in: .whitespaces)

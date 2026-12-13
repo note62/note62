@@ -156,8 +156,12 @@ public struct QuickActionRunner: Sendable {
     private func generateOnDevice(request: QuickActionRequest, input: String) async throws -> String {
         if request.action == .convertToTasks {
             let instructions = QuickAction.guidedTaskInstructions()
-            if let tasks = try await onDevice.generateTasks(instructions: instructions, prompt: input) {
-                return GeneratedTasks.lines(from: tasks).joined(separator: "\n")
+            do {
+                if let tasks = try await onDevice.generateTasks(instructions: instructions, prompt: input) {
+                    return GeneratedTasks.lines(from: tasks).joined(separator: "\n")
+                }
+            } catch OnDeviceError.malformedAnswer {
+                // The typed answer did not decode: ask for text, as for a model without guided generation.
             }
         }
         return try await generate(with: OnDeviceProvider(model: onDevice), request: request, input: input)

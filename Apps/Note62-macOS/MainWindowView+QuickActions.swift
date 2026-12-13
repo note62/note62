@@ -58,9 +58,10 @@ extension MainWindowView {
         inspectorTab = .agent
         agent.runQuickAction(action, on: target) { path, name in
             // The suggested title is a rename: the dialog asks, and shows what else changes (links), before it renames.
-            guard let model = session.renameModel(for: path) else { return }
+            guard let model = session.renameModel(for: path) else { return false }
             model.name = name
             refactor = model
+            return true
         }
     }
 }

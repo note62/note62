@@ -41,6 +41,11 @@ public enum QuickActionText {
         String(localized: "Suggested title: “\(name)”. Confirm the rename in the dialog.")
     }
 
+    /// What the panel says when a title was suggested and the note cannot be renamed now (locked, not in the tree).
+    public static func titleNotRenamable(_ name: String) -> String {
+        String(localized: "Suggested title: “\(name)”. The note cannot be renamed from here now.")
+    }
+
     /// Why the model of the device cannot be used.
     public static func reason(_ reason: OnDeviceUnavailableReason) -> String {
         switch reason {
@@ -110,6 +115,8 @@ public enum QuickActionText {
         case .unavailable(let why): reason(why)
         case .refused: String(localized: "The model on this device did not answer this request.")
         case .contextTooLarge: String(localized: "The text is too long for the model on this device.")
+        case .malformedAnswer:
+            String(localized: "The model on this device answered in a form that could not be read.")
         case .failed(let detail): String(localized: "The model on this device failed: \(detail)")
         }
     }

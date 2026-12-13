@@ -198,6 +198,20 @@ extension VaultIndex {
         }
     }
 
+    /// Every tag with the note that has it (one row for a note and a tag, whatever the number of uses), in one query,
+    /// so the caller can leave out the notes it must not see and count the rest itself.
+    public func tagUses() async throws -> [TagUse] {
+        try await read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT t.tag AS tag, t.name AS name, n.path AS path FROM tags t JOIN notes n ON n.id = t.note_id
+                    GROUP BY t.note_id, t.tag, t.name ORDER BY n.path_key, t.tag
+                    """
+            ).map { TagUse(tag: $0["tag"], name: $0["name"], path: $0["path"]) }
+        }
+    }
+
     /// Notes with a tag (`#area` also finds `#area/sub` with `includeSubtags`), by path.
     public func notes(taggedWith tag: String, includeSubtags: Bool = true) async throws -> [IndexedNote] {
         var key = tag.hasPrefix("#") ? String(tag.dropFirst()) : tag

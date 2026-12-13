@@ -25,6 +25,8 @@ public struct GeneratedTask: Sendable, Hashable {
 enum GeneratedTasks {
     static let maxTasks = 50
     static let maxTextLength = 300
+    /// Tags kept on one task; more are cut off, the task stays.
+    static let maxTags = 5
 
     /// The task lines (`- [ ] text !! @2026-12-31 #tag`) of the typed tasks, without those that are not usable.
     static func lines(from tasks: [GeneratedTask]) -> [String] {
@@ -36,7 +38,7 @@ enum GeneratedTasks {
             if let priority = priority(from: task.priority), !hasPriorityToken(text) { line += " " + priority.token }
             let due = task.due.flatMap { TaskDate($0.trimmingCharacters(in: .whitespaces)) }
             if let due, !text.contains("@") { line += " @" + due.description }
-            for tag in uniqueTags(task.tags) where !text.lowercased().contains("#" + tag.lowercased()) {
+            for tag in uniqueTags(task.tags).prefix(maxTags) where !text.lowercased().contains("#" + tag.lowercased()) {
                 line += " #" + tag
             }
             if let safe = safeLine(line), !result.contains(safe) { result.append(safe) }
@@ -49,7 +51,7 @@ enum GeneratedTasks {
     /// else `nil`. A done or cancelled task, a `done:` date, a block ID and a second due date are not accepted; a
     /// task is always written open, whatever the answer says.
     static func safeLine(_ line: String) -> String? {
-        guard line.count <= maxTextLength + 80, let item = TaskItem.parse(line: line), item.state == .open,
+        guard line.count <= maxTextLength + 400, let item = TaskItem.parse(line: line), item.state == .open,
             item.completedOn == nil, item.blockID == nil, !item.hasExtraDueDates, item.prefix.isEmpty,
             !item.text.trimmingCharacters(in: .whitespaces).isEmpty
         else { return nil }

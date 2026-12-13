@@ -18216,6 +18216,38 @@
           }
         }
       }
+    },
+    "Suggested title: “%@”. The note cannot be renamed from here now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navržený název: „%@“. Poznámku teď odtud nejde přejmenovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested title: “%@”. The note cannot be renamed from here now."
+          }
+        }
+      }
+    },
+    "The model on this device answered in a form that could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model v tomto zařízení odpověděl ve tvaru, který nejde přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model on this device answered in a form that could not be read."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -70,6 +70,9 @@ public enum OnDeviceError: Error, Equatable, Sendable, CustomStringConvertible {
     case refused
     /// The text and the answer do not fit in the context window of the model.
     case contextTooLarge
+    /// Guided generation returned something that does not fit the typed answer (a decoding error). The caller may ask
+    /// for text instead.
+    case malformedAnswer
     case failed(String)
 
     public var description: String {
@@ -77,6 +80,7 @@ public enum OnDeviceError: Error, Equatable, Sendable, CustomStringConvertible {
         case .unavailable(let reason): "The on-device model is not available (\(reason.rawValue))."
         case .refused: "The on-device model did not answer this request."
         case .contextTooLarge: "The text is too long for the on-device model."
+        case .malformedAnswer: "The on-device model answered in a form that could not be read."
         case .failed(let message): "The on-device model failed: \(message)"
         }
     }

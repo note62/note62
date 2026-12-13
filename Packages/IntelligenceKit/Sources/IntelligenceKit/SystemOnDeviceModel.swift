@@ -66,6 +66,7 @@ struct FoundationOnDeviceModel: OnDeviceModel {
         if name.hasPrefix("exceededContextWindowSize") || name.hasPrefix("contextSizeExceeded") {
             return .contextTooLarge
         }
+        if name.hasPrefix("decodingFailure") { return .malformedAnswer }
         if name.hasPrefix("guardrailViolation") || name.hasPrefix("refusal") { return .refused }
         return .failed((error as NSError).localizedDescription)
     }

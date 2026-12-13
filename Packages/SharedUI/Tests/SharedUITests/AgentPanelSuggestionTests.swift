@@ -99,7 +99,10 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
         defer { finish(setup) }
         var suggested: [(String, String)] = []
 
-        setup.panel.runQuickAction(.suggestTitle, on: .note) { path, name in suggested.append((path, name)) }
+        setup.panel.runQuickAction(.suggestTitle, on: .note) { path, name in
+            suggested.append((path, name))
+            return true
+        }
         #expect(await eventually { !setup.panel.isRunning && !suggested.isEmpty })
 
         // "Garden Notes" is taken by a note of the folder, and "Locked Away" by a locked one.
@@ -121,10 +124,26 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
         defer { finish(setup) }
         var names: [String] = []
 
-        setup.panel.runQuickAction(.suggestTitle, on: .note) { _, name in names.append(name) }
+        setup.panel.runQuickAction(.suggestTitle, on: .note) { _, name in
+            names.append(name)
+            return true
+        }
         #expect(await eventually { !setup.panel.isRunning && !names.isEmpty })
 
         #expect(names == ["Locked Away 2"])
+    }
+
+    @Test func theReplyDoesNotPromiseADialogThatDidNotOpen() async throws {
+        let setup = try await setup(onDevice: RecordingOnDeviceModel("Fresh Name"))
+        defer { finish(setup) }
+
+        setup.panel.runQuickAction(.suggestTitle, on: .note) { _, _ in false }
+        #expect(await eventually { !setup.panel.isRunning && !setup.panel.entries.isEmpty })
+
+        let texts = setup.panel.entries.compactMap { entry -> String? in
+            if case .assistant(let text) = entry.kind { text } else { nil }
+        }
+        #expect(texts == [QuickActionText.titleNotRenamable("Fresh Name")])
     }
 
     @Test func tagsAndTitleAreNeverRunOnASelection() async throws {

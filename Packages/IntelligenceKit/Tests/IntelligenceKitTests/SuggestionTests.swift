@@ -57,7 +57,9 @@ struct SuggestionTests {
             ff0000
             a b
             has space,
+            Here are some tags:
             #last-one
+            #sixth-one
             """
         let model = FakeOnDeviceModel(answer: answer)
 
@@ -66,9 +68,9 @@ struct SuggestionTests {
         // `garden` and `present` are on the note; `9lives` and the color are not tags; five at most.
         #expect(
             outcome.proposal.proposedText
-                == "---\ntags: [garden, ok-one, ok_two, ok/three, quoted, a]\n---\nText #present\n")
+                == "---\ntags: [garden, ok-one, ok_two, ok/three, quoted, last-one]\n---\nText #present\n")
         let tags = TagSuggestions.parse(answer, known: [], present: ["garden", "present"])
-        #expect(tags == ["ok-one", "ok_two", "ok/three", "quoted", "a"])
+        #expect(tags == ["ok-one", "ok_two", "ok/three", "quoted", "last-one"])
     }
 
     @Test(arguments: [
@@ -76,6 +78,7 @@ struct SuggestionTests {
         ("---\ntags: []\n---\nText\n", "---\ntags: [new]\n---\nText\n"),
         ("---\ntitle: T\n---\nText\n", "---\ntitle: T\ntags: [new]\n---\nText\n"),
         ("---\r\ntitle: T\r\n---\r\nText\r\n", "---\r\ntitle: T\r\ntags: [new]\r\n---\r\nText\r\n"),
+        ("---\nx: .nan\n---\nText\n", "---\nx: .nan\ntags: [new]\n---\nText\n"),
     ])
     func tagsExtendTheFrontMatterWithoutTouchingTheRest(_ before: String, _ after: String) throws {
         let text = try NoteTagEditor.adding(["new"], to: before)
@@ -88,12 +91,34 @@ struct SuggestionTests {
         "---\ntags: [garden] # my tags\n---\nText\n",
         "---\ntags: [garden,\n  kitchen]\n---\nText\n",
         "---\ntitle: [unclosed\n---\nText\n",
+        "---\ntitle: X\n\nText\n",
+        "\u{FEFF}--- \ntitle: X\n\nText\n",
     ])
     func tagsAreNotProposedWhenTheFrontMatterCannotBeExtendedSafely(_ before: String) async throws {
         let env = try QuickEnv(files: ["Note.md": before])
         await #expect(throws: QuickActionError.frontmatterNotEditable) {
             try await runner(FakeOnDeviceModel(answer: "new")).run(request(.suggestTags), proposals: env.proposals)
         }
+    }
+
+    @Test func tagsThatYamlReadsAsBooleansAreQuoted() throws {
+        for before in ["Text\n", "---\ntags: [a]\n---\nText\n", "---\ntags:\n  - a\n---\nText\n"] {
+            let text = try NoteTagEditor.adding(["yes", "No", "null", "on"], to: before)
+            let tags = MarkdownDocument(text).frontmatter?.tags
+            #expect(tags?.suffix(4) == ["yes", "No", "null", "on"])
+        }
+    }
+
+    @Test func aSentenceOfTheModelGivesNoTags() {
+        let answer = "Here are some tags:\ncycling\nSure, I can help with that\n- repair, bike; chain"
+        #expect(TagSuggestions.parse(answer, known: [], present: []) == ["cycling", "repair", "bike", "chain"])
+    }
+
+    @Test func aTagIsLimitedByUnicodeScalars() {
+        let combining = "a" + String(repeating: "q\u{0301}", count: 25)
+        #expect(combining.count == 26)
+        #expect(TagSuggestions.normalized(combining) == nil)
+        #expect(TagSuggestions.normalized("a" + String(repeating: "b", count: 39)) != nil)
     }
 
     @Test func noValidNewTagIsNoProposal() async throws {
@@ -116,7 +141,7 @@ struct SuggestionTests {
     @Test func tagsOfAMaliciousAnswerAreOnlyWhatIsValid() {
         let answer = "../../etc/passwd\n<script>x</script>\n#ok\nrm -rf /\n-rf"
         let tags = TagSuggestions.parse(answer, known: [], present: [])
-        #expect(tags == ["ok", "rm"])
+        #expect(tags == ["ok"])
         for tag in tags { #expect(TagSuggestions.normalized(tag) == tag) }
     }
 
@@ -180,6 +205,31 @@ struct SuggestionTests {
     func titlesAreCleanedToFileNames(_ answer: String, _ expected: String) throws {
         let name = try TitleSuggestions.fileName(from: answer, current: "Other", existing: [])
         #expect(name == expected)
+    }
+
+    @Test func theExtensionIsTakenOffAfterTheDotsAndOnce() throws {
+        let name = try TitleSuggestions.fileName(from: "Name.md.\n", current: "Other", existing: [])
+        #expect(name == "Name")
+        let twice = try TitleSuggestions.fileName(from: "Name.md.md\n", current: "Other", existing: [])
+        #expect(twice == "Name.md")
+    }
+
+    @Test func theCurrentNameIsComparedAfterNormalization() async throws {
+        let env = try QuickEnv(files: ["Cafe\u{0301}.md": "Text\n"])
+        await #expect(throws: QuickActionError.noChange) {
+            try await runner(FakeOnDeviceModel(answer: "Caf\u{00E9}")).suggestTitle(
+                request(.suggestTitle, path: "Cafe\u{0301}.md"), proposals: env.proposals)
+        }
+    }
+
+    @Test func aTitleIsLimitedInBytesToo() throws {
+        let emoji = String(repeating: "😀", count: 80)
+        let name = try TitleSuggestions.fileName(from: emoji, current: "Other", existing: [])
+        #expect(name.utf8.count <= TitleSuggestions.maxBytes)
+        #expect(!name.isEmpty)
+        let numbered = try TitleSuggestions.fileName(from: emoji, current: "Other", existing: [name])
+        #expect(numbered.utf8.count + ".md.n62lock".utf8.count <= 255)
+        #expect(numbered.hasSuffix(" 2"))
     }
 
     @Test func aLongTitleIsCutAtAWordAndStillValid() throws {
@@ -352,6 +402,25 @@ struct SuggestionTests {
         #expect(!outcome.usedOnDevice)
         #expect(outcome.fallback == .inputTooLong(limit: 4000))
         #expect(outcome.proposal.proposedText == "Text\n\n- [ ] A\n")
+    }
+
+    @Test func aGuidedAnswerThatDoesNotDecodeFallsBackToText() async throws {
+        let env = try QuickEnv(files: ["Note.md": "Text\n"])
+        let model = FakeOnDeviceModel(answer: "- [ ] From text")
+        model.guidedFailure = OnDeviceError.malformedAnswer
+
+        let outcome = try await runner(model).run(request(.convertToTasks), proposals: env.proposals)
+
+        #expect(model.guidedCalls == 1)
+        #expect(outcome.usedOnDevice)
+        #expect(outcome.proposal.proposedText == "Text\n\n- [ ] From text\n")
+    }
+
+    @Test func aTaskWithManyTagsKeepsTheFirstFive() {
+        let tags = (1...12).map { "tag-" + String(repeating: "x", count: 30) + "\($0)" }
+        let lines = GeneratedTasks.lines(from: [GeneratedTask(title: "Do it", tags: tags)])
+        #expect(lines.count == 1)
+        #expect(lines[0].split(separator: " ").filter { $0.hasPrefix("#") }.count == GeneratedTasks.maxTags)
     }
 
     @Test func aFailureOfGuidedGenerationPropagates() async throws {
