@@ -141,7 +141,16 @@ struct ACPBaseline: Sendable {
                 baseline.isComplete = false
                 continue
             }
-            guard access.isPlainNote(node.path) else { continue }
+            guard access.isPlainNote(node.path) else {
+                // Locked in place or next to a twin: when it is unlocked during the turn, that is not a creation. A note
+                // that is not there any more is not known either. No note is left out without a trace.
+                if access.isPresent(node.path) {
+                    baseline.lockedBefore.insert(node.path)
+                } else {
+                    baseline.isComplete = false
+                }
+                continue
+            }
             if baseline.entries.count >= limits.maxNotes {
                 baseline.isComplete = false
                 break

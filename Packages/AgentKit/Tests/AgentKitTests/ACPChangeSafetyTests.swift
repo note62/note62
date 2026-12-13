@@ -312,6 +312,7 @@ extension ACPClient {
     func testEdited() -> Set<String> { userEdited }
     func testBeginSettling() { settling = Task {} }
     func testSetApplied(_ path: String, _ text: String) { appliedTexts[path] = text }
+    func testLoadedModes(_ id: String) -> ACPSessionModes? { sessions[id]?.modes }
     func testMarkCancelling(_ id: String) { sessions[id]?.cancelling = true }
     func testApplied() -> [String: String] { appliedTexts }
 }
@@ -418,5 +419,15 @@ struct ACPSettlementSafetyTests {
         #expect(reason == .cancelled)
         #expect(await rig.agent.requests("session/prompt").isEmpty)
         await client.shutdown()
+    }
+
+    @Test func aNoteLockedInPlaceAtTheStartIsNotCreatedWhenUnlocked() async throws {
+        let rig = try await ACPHarness.make(
+            files: ["Plan.md": "one\n", "Secret.md": "N62LOCK 1\nciphertext\n"], excluded: [])
+        let session = try await rig.openSession()
+        try await turn(rig, session) { try rig.env.write("Secret.md", "unlocked text\n") }
+        let changes = await rig.log.settledChanges().flatMap { $0 }
+        #expect(!changes.contains { $0.path == "Secret.md" })
+        await rig.client.shutdown()
     }
 }
