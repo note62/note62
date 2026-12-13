@@ -12,6 +12,8 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var excludedFolders: [String] = []
     /// The ACP agents the user set up (docs/08, "Spuštění"). Their secret variables are not here, see `ACPAgentSetting`.
     public var acpAgents: [ACPAgentSetting] = []
+    /// The remote ACP agents (a server with an agent, `RemoteACPAgentSetting`). The tokens are in the secret store.
+    public var remoteAgents: [RemoteACPAgentSetting] = []
     /// The agent a new conversation starts with: the ID of one of `acpAgents`, `nil` for the direct API.
     public var defaultAgentID: String?
     /// The provider of the direct API a new conversation starts with (docs/08, "Poskytovatelé").
@@ -37,6 +39,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         model = (try? container.decodeIfPresent(String.self, forKey: .model)) ?? defaults.model
         excludedFolders = (try? container.decodeIfPresent([String].self, forKey: .excludedFolders)) ?? []
         acpAgents = (try? container.decodeIfPresent([ACPAgentSetting].self, forKey: .acpAgents)) ?? []
+        remoteAgents = (try? container.decodeIfPresent([RemoteACPAgentSetting].self, forKey: .remoteAgents)) ?? []
         defaultAgentID = try? container.decodeIfPresent(String.self, forKey: .defaultAgentID)
         provider = (try? container.decodeIfPresent(ProviderChoice.self, forKey: .provider)) ?? defaults.provider
         providerModels =
@@ -158,6 +161,8 @@ public final class AgentSettingsModel {
     }
     /// Accounts of the secret variables of ACP agents that have a stored value.
     public internal(set) var acpSecretsStored: Set<String> = []
+    /// Accounts of the tokens of remote ACP agents that have a stored value.
+    public internal(set) var remoteTokensStored: Set<String> = []
     /// Grows when the settings of a vault were set or removed, so that views that show them are redrawn.
     public internal(set) var overrideRevision = 0
     @ObservationIgnored public let secrets: any SecretStore
