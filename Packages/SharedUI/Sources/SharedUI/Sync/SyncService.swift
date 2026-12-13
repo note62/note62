@@ -379,7 +379,10 @@ public final class SyncService {
             // The next run must not reuse an engine that may have been built from a state that failed.
             // A vault that was set up again on the server (or a key that no longer fits) is not found by the old engine
             // either: the password brings a new one.
-            if [.notConfigured, .passwordRequired, .encryption].contains(failed.kind) { engine = nil }
+            let needsNewEngine: [SyncFailure.Kind] = [
+                .notConfigured, .passwordRequired, .encryption, .serverNotEncrypted,
+            ]
+            if needsNewEngine.contains(failed.kind) { engine = nil }
             if failed.retriesAutomatically {
                 arm(after: schedule.backoff(afterFailures: consecutiveFailures))
             } else {
