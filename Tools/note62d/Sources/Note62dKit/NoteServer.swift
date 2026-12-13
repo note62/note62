@@ -4,6 +4,7 @@ import Hummingbird
 import IndexKit
 import MCPKit
 import NIOCore
+import SyncKit
 import TasksKit
 import VaultKit
 
@@ -64,6 +65,8 @@ public final class NoteServer: Sendable {
         var peerAddress: (@Sendable (Request, SocketAddress?) -> String?)?
         var registryInterval: TimeInterval = 1
         var inotifyLimit: Int? = WatchLimit.inotifyLimit()
+        /// The key derivation a header may have when a client replaces it (the tests use a cheap one).
+        var encryptionPolicy: VaultEncryptionPolicy = .standard
     }
 
     init(
@@ -95,7 +98,7 @@ public final class NoteServer: Sendable {
             try VaultService(
                 configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, stateDirectory: $0.state,
                 server: configuration, registry: registry, extraTools: extraTools,
-                inotifyLimit: hooks.inotifyLimit, log: log)
+                inotifyLimit: hooks.inotifyLimit, encryptionPolicy: hooks.encryptionPolicy, log: log)
         }
         self.services = services
         servicesByName = Dictionary(uniqueKeysWithValues: services.map { ($0.name, $0) })
