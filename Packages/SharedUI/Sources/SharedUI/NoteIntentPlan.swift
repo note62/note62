@@ -20,6 +20,8 @@ public enum NoteIntentFailure: Error, Equatable, Sendable {
     case notFound(String)
     /// More notes have this name; `titles` are the first few.
     case ambiguous(String, titles: [String])
+    /// The notes are still being indexed, so a name cannot be looked up yet.
+    case indexNotReady
     /// The data could not be written.
     case failed
 }

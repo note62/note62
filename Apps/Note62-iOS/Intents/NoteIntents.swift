@@ -16,7 +16,9 @@ struct NewNoteIntent: AppIntent {
     @Parameter(title: "Text") var text: String?
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        _ = try await performNoteIntent { try await $0.intentCreateNote(title: noteTitle, text: text ?? "") }
+        _ = try await performNoteIntent(opensNote: true) {
+            try await $0.intentCreateNote(title: noteTitle, text: text ?? "")
+        }
         return .result(dialog: "The note was created.")
     }
 }
@@ -55,7 +57,7 @@ struct OpenDailyNoteIntent: AppIntent {
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
-        _ = try await performNoteIntent { try await $0.intentOpenDaily() }
+        _ = try await performNoteIntent(opensNote: true) { try await $0.intentOpenDaily() }
         return .result()
     }
 }
@@ -68,7 +70,7 @@ struct OpenNoteIntent: AppIntent {
     @Parameter(title: "Note Name") var name: String
 
     @MainActor func perform() async throws -> some IntentResult {
-        _ = try await performNoteIntent { try await $0.intentOpenNote(named: name) }
+        _ = try await performNoteIntent(needsIndex: true, opensNote: true) { try await $0.intentOpenNote(named: name) }
         return .result()
     }
 }

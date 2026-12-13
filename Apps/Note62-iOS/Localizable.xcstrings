@@ -5917,6 +5917,22 @@
         }
       }
     },
+    "The notes are still being indexed. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky se ještě indexují. Zkuste to za chvíli znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes are still being indexed. Try again in a moment."
+          }
+        }
+      }
+    },
     "The notes could not be locked": {
       "localizations": {
         "cs": {
