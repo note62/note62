@@ -325,7 +325,7 @@ private struct FoldersField: View {
     var body: some View {
         VStack(alignment: .leading) {
             Text(label)
-            TextField("Folders, separated by commas", text: $text, prompt: Text("Projects, Archive/2024"))
+            TextField("Folders, separated by commas", text: $text, prompt: Text(verbatim: ""))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
         }

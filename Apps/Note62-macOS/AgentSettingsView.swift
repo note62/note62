@@ -191,7 +191,7 @@ private struct AgentListSection: View {
     private var customCommandRow: some View {
         LabeledContent("Program and arguments") {
             HStack(spacing: 8) {
-                TextField("Program and arguments", text: $customCommand, prompt: Text(verbatim: "my-agent --acp"))
+                TextField("Program and arguments", text: $customCommand, prompt: Text(verbatim: ""))
                     .labelsHidden()
                     .multilineTextAlignment(.trailing)
                     .autocorrectionDisabled()

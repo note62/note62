@@ -9937,22 +9937,6 @@
         }
       }
     },
-    "Personal": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Osobní"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Personal"
-          }
-        }
-      }
-    },
     "Pick a note in the sidebar or press ⌘N to create a new one.": {
       "localizations": {
         "cs": {
@@ -10205,22 +10189,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Projects"
-          }
-        }
-      }
-    },
-    "Projects, Archive/2024": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Projekty, Archiv/2024"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Projects, Archive/2024"
           }
         }
       }
