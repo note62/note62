@@ -19,7 +19,7 @@ struct PlantUMLIncludeTests {
     }
 
     private func result(_ source: String, in files: [String: String] = [:], from path: String = "N.md") -> Include {
-        let results = text(files).resolve(in: source, from: path)
+        let results = text(files).resolve(diagramSource: source, from: path)
         return results.values.first ?? PreviewDiagramInclude(error: "no include found")
     }
 
@@ -48,7 +48,7 @@ struct PlantUMLIncludeTests {
 
     @Test func everyDistinctLineIsAnsweredOnce() {
         let results = text(["a.puml": "A"]).resolve(
-            in: "!include a.puml\n  !include a.puml  \n!include b.puml\r\n", from: "N.md")
+            diagramSource: "!include a.puml\n  !include a.puml  \n!include b.puml\r\n", from: "N.md")
         #expect(Set(results.keys) == ["!include a.puml", "!include b.puml"])
         #expect(results["!include a.puml"]?.text == "A")
         #expect(results["!include b.puml"]?.error != nil)
@@ -212,7 +212,8 @@ struct PlantUMLIncludeTests {
             "dir/.git/config", ".hidden.puml", "..",
         ]
         for argument in arguments {
-            let found = try #require(resolver.resolve(in: "!include \(argument)", from: "Note.md").values.first)
+            let found = try #require(
+                resolver.resolve(diagramSource: "!include \(argument)", from: "Note.md").values.first)
             #expect(found.text == nil, Comment(rawValue: argument))
             #expect(found.error != nil, Comment(rawValue: argument))
         }
@@ -220,7 +221,8 @@ struct PlantUMLIncludeTests {
 
     @Test func aCandidateAboveTheRootIsRefusedEvenFromAFolder() throws {
         let resolver = PlantUMLIncludeResolver { _ in .text("secret") }
-        let found = try #require(resolver.resolve(in: "!include ../../x.puml", from: "A/Note.md").values.first)
+        let found = try #require(
+            resolver.resolve(diagramSource: "!include ../../x.puml", from: "A/Note.md").values.first)
         #expect(found.text == nil)
     }
 
@@ -229,7 +231,8 @@ struct PlantUMLIncludeTests {
             (PlantUMLIncludeFile.locked, "locked.puml"), (.tooLarge, "locked.puml"), (.unreadable, "locked.puml"),
         ] {
             let found = try #require(
-                resolver(["locked.puml": file]).resolve(in: "!include locked.puml", from: "N.md").values.first)
+                resolver(["locked.puml": file]).resolve(diagramSource: "!include locked.puml", from: "N.md").values
+                    .first)
             #expect(found.text == nil)
             let message = try #require(found.error)
             #expect(message.contains(needle))
@@ -255,7 +258,8 @@ struct PlantUMLIncludeTests {
             Issue.record("the library must not read \(path)")
             return .notFound
         }
-        let found = try #require(resolver.resolve(in: "!include <C4/C4_Component>", from: "N.md").values.first)
+        let found = try #require(
+            resolver.resolve(diagramSource: "!include <C4/C4_Component>", from: "N.md").values.first)
         #expect(found.text != nil)
     }
 
@@ -271,32 +275,33 @@ struct PlantUMLIncludeTests {
 
     @Test func aLineInABlockCommentIsNotReadButTheFileStaysValid() {
         let source = "@startuml\n/'\n!include missing.puml\n'/\nA -> B\n@enduml"
-        let results = text([:]).resolve(in: source, from: "N.md")
+        let results = text([:]).resolve(diagramSource: source, from: "N.md")
         #expect(results["!include missing.puml"]?.text == "!include missing.puml", "kept inside the comment")
         #expect(results["!include missing.puml"]?.error == nil)
         // a one line comment and a comment that closes on its own line
         let more = "/' !include one.puml '/\n' /' !include two.puml\n!include three.puml"
-        let found = text(["three.puml": "3"]).resolve(in: more, from: "N.md")
+        let found = text(["three.puml": "3"]).resolve(diagramSource: more, from: "N.md")
         #expect(found["!include three.puml"]?.text == "3")
     }
 
     @Test func aRealIncludeBeatsTheSameLineInAComment() {
         let source = "/'\n!include missing.puml\n'/\n!include missing.puml"
-        let results = text([:]).resolve(in: source, from: "N.md")
+        let results = text([:]).resolve(diagramSource: source, from: "N.md")
         #expect(results["!include missing.puml"]?.error != nil)
     }
 
     @Test func aFailureInABranchBecomesAnAssertionThatFailsOnlyWhenTheBranchRuns() {
         for open in ["!if (1==0)", "!ifdef NOPE", "!ifndef NOPE"] {
             let source = "\(open)\n!include missing.puml\n!endif\n"
-            let found = text([:]).resolve(in: source, from: "N.md")["!include missing.puml"]
+            let found = text([:]).resolve(diagramSource: source, from: "N.md")["!include missing.puml"]
             #expect(found?.error == nil, Comment(rawValue: open))
             #expect(found?.text?.hasPrefix("!assert 1 == 2 : \"") == true, Comment(rawValue: open))
         }
         // after !endif the include is real again
-        let after = text([:]).resolve(in: "!if (1==0)\n!endif\n!include missing.puml", from: "N.md")
+        let after = text([:]).resolve(diagramSource: "!if (1==0)\n!endif\n!include missing.puml", from: "N.md")
         #expect(after["!include missing.puml"]?.error != nil)
-        let elseBranch = text([:]).resolve(in: "!if (1==0)\n!else\n!include missing.puml\n!endif", from: "N.md")
+        let elseBranch = text([:]).resolve(
+            diagramSource: "!if (1==0)\n!else\n!include missing.puml\n!endif", from: "N.md")
         #expect(elseBranch["!include missing.puml"]?.error == nil)
     }
 
@@ -325,6 +330,73 @@ struct PlantUMLIncludeTests {
         #expect(result("!include open.puml", in: files).text == "skinparam z 3")
         #expect(result("!include plain.puml", in: files).text == "skinparam w 4")
         #expect(result("!include lines.puml", in: files).text == "skinparam w 4", "nested includes still expand")
+    }
+
+    // MARK: blocks of a note
+
+    @Test func eachBlockIsReadOnItsOwnAndProseBeforeItSaysNothing() {
+        let note = """
+            The token `/'` starts a comment and `'/` is how it ends. Here only /' is written.
+
+            ```plantuml
+            !include a.puml
+            ```
+
+            ```plantuml
+            /'
+            !include b.puml
+            ```
+
+            ```plantuml
+            !include c.puml
+            ```
+            """
+        let results = text(["a.puml": "A", "b.puml": "B", "c.puml": "C"]).resolve(in: note, from: "N.md")
+        #expect(results["!include a.puml"]?.text == "A", "a comment mark in a sentence is not in the diagram")
+        #expect(results["!include b.puml"]?.text == "!include b.puml", "it is a comment up to the end of its block")
+        #expect(results["!include c.puml"]?.text == "C", "a comment does not run into the next block")
+    }
+
+    @Test func onlyPlantUMLBlocksAreRead() {
+        let note = """
+            ```swift
+            !include code.puml
+            ```
+
+            ~~~plantuml
+            !include tilde.puml
+            ~~~
+
+            - ```plantuml
+              !include list.puml
+              ```
+
+            ````plantuml
+            ```
+            !include long.puml
+            ````
+
+            ```plantuml
+            !include open.puml
+            """
+        let files = ["tilde.puml": "T", "list.puml": "L", "long.puml": "G", "open.puml": "O", "code.puml": "X"]
+        let results = text(files).resolve(in: note, from: "N.md")
+        #expect(
+            Set(results.keys) == [
+                "!include tilde.puml", "!include list.puml", "!include long.puml", "!include open.puml",
+            ])
+        #expect(results["!include long.puml"]?.text == "G", "a shorter fence does not close a longer one")
+        #expect(results["!include open.puml"]?.text == "O", "a block that is never closed runs to the end")
+    }
+
+    @Test func aDiagramFileIsReadAsAWholeAndItsStateStaysInIt() {
+        let resolver = text(["a.puml": "A"])
+        let source = "@startuml\n!include a.puml\n@enduml\n"
+        #expect(resolver.resolve(diagramSource: source, from: "d.puml")["!include a.puml"]?.text == "A")
+        // the same file as the preview shows it (wrapped in a block) gives the same answers
+        let wrapped = "```plantuml\n" + source + "```\n"
+        #expect(
+            resolver.resolve(in: wrapped, from: "d.puml") == resolver.resolve(diagramSource: source, from: "d.puml"))
     }
 
     // MARK: the scanner
@@ -384,10 +456,13 @@ struct PlantUMLIncludeTests {
         var environment = PreviewEnvironment()
         #expect(environment.json["diagramIncludes"] == nil, "no answer yet: the page waits")
         environment.diagramIncludes = [
-            "!include a.puml": PreviewDiagramInclude(text: "A"), "!include b.puml": PreviewDiagramInclude(error: "no"),
+            "N.md": [
+                "!include a.puml": PreviewDiagramInclude(text: "A"),
+                "!include b.puml": PreviewDiagramInclude(error: "no"),
+            ]
         ]
-        let json = try #require(environment.json["diagramIncludes"] as? [String: [String: Any]])
-        #expect(json["!include a.puml"]?["text"] as? String == "A")
-        #expect(json["!include b.puml"]?["error"] as? String == "no")
+        let json = try #require(environment.json["diagramIncludes"] as? [String: [String: [String: Any]]])
+        #expect(json["N.md"]?["!include a.puml"]?["text"] as? String == "A")
+        #expect(json["N.md"]?["!include b.puml"]?["error"] as? String == "no")
     }
 }

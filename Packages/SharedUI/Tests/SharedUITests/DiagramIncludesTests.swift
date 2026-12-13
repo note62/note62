@@ -2,6 +2,7 @@ import Foundation
 @_spi(Testing) import LockKit
 import PreviewKit
 import Testing
+import ThemeKit
 import VaultKit
 
 @testable import SharedUI
@@ -28,7 +29,9 @@ import VaultKit
         let session = try await makeSession(folder)
         defer { session.stop() }
         let source = "@startuml\n!include ../lib/common.puml\nA -> B\n@enduml\n"
-        let includes = await session.diagramIncludes(in: source, notePath: "docs/arch.puml")
+        // the preview of a diagram file is the file in a block, as the app hands it over
+        let wrapped = DiagramFile.plantuml.previewMarkdown(for: source)
+        let includes = await session.diagramIncludes(in: wrapped, notePath: "docs/arch.puml")
         #expect(includes["!include ../lib/common.puml"]?.text == "skinparam z 3")
     }
 
@@ -94,15 +97,21 @@ import VaultKit
         let host = PreviewHost()
         host.attach(session)
         host.show(text: note(line), path: "Public.md")
-        #expect(await eventually { host.controller.environment.diagramIncludes?[line]?.text == "skinparam q 4" })
+        #expect(
+            await eventually {
+                host.controller.environment.diagramIncludes?["Public.md"]?[line]?.text == "skinparam q 4"
+            })
         // locked: the text that was authorised goes away, even though nothing else changed
         session.lockNotes()
         host.refreshTaskViews()
-        #expect(await eventually { host.controller.environment.diagramIncludes?[line]?.error != nil })
-        #expect(host.controller.environment.diagramIncludes?[line]?.text == nil)
+        #expect(await eventually { host.controller.environment.diagramIncludes?["Public.md"]?[line]?.error != nil })
+        #expect(host.controller.environment.diagramIncludes?["Public.md"]?[line]?.text == nil)
         try await session.locks.unlock(password: "pw")
         host.refreshTaskViews()
-        #expect(await eventually { host.controller.environment.diagramIncludes?[line]?.text == "skinparam q 4" })
+        #expect(
+            await eventually {
+                host.controller.environment.diagramIncludes?["Public.md"]?[line]?.text == "skinparam q 4"
+            })
     }
 
     @Test func aDiagramFileEmbeddedInANoteGetsItsIncludesAnswered() async throws {
@@ -117,7 +126,49 @@ import VaultKit
         host.show(text: "![[seq.puml]]\n", path: "N.md")
         #expect(
             await eventually {
-                host.controller.environment.diagramIncludes?["!include common.puml"]?.text == "skinparam e 5"
+                host.controller.environment.diagramIncludes?["Docs/seq.puml.n62diagram.md"]?["!include common.puml"]?
+                    .text
+                    == "skinparam e 5"
             })
+    }
+
+    @Test func theSameLineInTwoEmbeddedFilesIsAnsweredFromEachFolder() async throws {
+        let folder = try TempFolder()
+        let diagram = "@startuml\n!include style.puml\nA -> B\n@enduml\n"
+        try folder.write("A/one.puml", diagram)
+        try folder.write("B/two.puml", diagram)
+        try folder.write("A/style.puml", "skinparam a 1")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let one = "A/one.puml.n62diagram.md"
+        let two = "B/two.puml.n62diagram.md"
+        let embedded = [
+            one: DiagramFile.plantuml.previewMarkdown(for: diagram),
+            two: DiagramFile.plantuml.previewMarkdown(for: diagram),
+        ]
+        let answers = await session.diagramIncludeAnswers(
+            text: "![[A/one.puml]]\n![[B/two.puml]]\n", path: "N.md", embedded: embedded)
+        let line = "!include style.puml"
+        #expect(answers?[one]?[line]?.text == "skinparam a 1")
+        #expect(answers?[two]?[line]?.text == nil && answers?[two]?[line]?.error != nil, "B has no style.puml")
+        #expect(answers?["N.md"]?.isEmpty == true)
+    }
+
+    @Test func anExportAnswersTheIncludesWithoutThePreviewEverBeingShown() async throws {
+        let folder = try TempFolder()
+        try folder.write("common.puml", "skinparam e 5")
+        try folder.write("Docs/seq.puml", "@startuml\n!include common.puml\n@enduml\n")
+        try folder.write("Docs/common.puml", "skinparam f 6")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let host = PreviewHost()
+        host.attach(session)
+        let theme = ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:])
+        let text = note("!include <C4/C4_Container>\n!include common.puml") + "\n![[seq.puml]]\n"
+        let exporter = try #require(host.makeExporter(session: session, note: "N.md", text: text, theme: theme))
+        let includes = try #require(exporter.controller.environment.diagramIncludes)
+        #expect(includes["N.md"]?["!include <C4/C4_Container>"]?.text?.contains("Person(") == true)
+        #expect(includes["N.md"]?["!include common.puml"]?.text == "skinparam e 5")
+        #expect(includes["Docs/seq.puml.n62diagram.md"]?["!include common.puml"]?.text == "skinparam f 6")
     }
 }

@@ -8,10 +8,14 @@ import WebKit
 /// stays as it is (nothing is fetched).
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(3))) struct PlantUMLIncludePageTests {
-    typealias Includes = [String: PreviewDiagramInclude]
+    typealias Includes = [String: [String: PreviewDiagramInclude]]
 
-    private func resolve(_ note: String, files: [String: String] = [:], path: String = "N.md") -> Includes {
+    private func resolve(_ note: String, files: [String: String], path: String) -> [String: PreviewDiagramInclude] {
         PlantUMLIncludeResolver { files[$0].map { .text($0) } ?? .notFound }.resolve(in: note, from: path)
+    }
+
+    private func scoped(_ note: String, files: [String: String] = [:], path: String = "N.md") -> Includes {
+        [path: resolve(note, files: files, path: path)]
     }
 
     @Test func c4DiagramFromTheBundledLibraryDrawsOffline() async throws {
@@ -36,7 +40,7 @@ import WebKit
             @enduml
             ```
             """
-        harness.controller.environment = PreviewEnvironment(diagramIncludes: resolve(note))
+        harness.controller.environment = PreviewEnvironment(diagramIncludes: scoped(note))
         try await harness.render(note, note: "N.md")
         await harness.diagramsIdle()
         #expect(
@@ -54,14 +58,14 @@ import WebKit
         defer { harness.cleanup() }
         let note = "```plantuml\n@startuml\n!include style.puml\nAlice -> Bob : hi\n@enduml\n```\n"
         harness.controller.environment = PreviewEnvironment(
-            diagramIncludes: resolve(note, files: ["style.puml": "skinparam backgroundColor #FFFF00"]))
+            diagramIncludes: scoped(note, files: ["style.puml": "skinparam backgroundColor #FFFF00"]))
         try await harness.render(note, note: "N.md")
         await harness.diagramsIdle()
         let before = harness.number(await harness.js("return window.note62.stats().rendered"))
         #expect(
             harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 1)
         harness.controller.environment = PreviewEnvironment(
-            diagramIncludes: resolve(note, files: ["style.puml": "skinparam backgroundColor #00FF00"]))
+            diagramIncludes: scoped(note, files: ["style.puml": "skinparam backgroundColor #00FF00"]))
         try await harness.render(note, note: "N.md")
         await harness.diagramsIdle()
         let after = harness.number(await harness.js("return window.note62.stats().rendered"))
@@ -73,7 +77,7 @@ import WebKit
         defer { harness.cleanup() }
         let note =
             "```plantuml\n!include missing.puml\n```\n\n```plantuml\n!include https://example.com/x.puml\n```\n"
-        harness.controller.environment = PreviewEnvironment(diagramIncludes: resolve(note))
+        harness.controller.environment = PreviewEnvironment(diagramIncludes: scoped(note))
         try await harness.render(note, note: "N.md")
         await harness.diagramsIdle()
         #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 2)
@@ -101,14 +105,14 @@ import WebKit
         #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 0)
         // answered with a file
         harness.controller.environment = PreviewEnvironment(diagramIncludes: [
-            line: PreviewDiagramInclude(text: "skinparam x 1")
+            "N.md": [line: PreviewDiagramInclude(text: "skinparam x 1")]
         ])
         try await harness.render(note, note: "N.md")
         await harness.diagramsIdle()
         #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 1)
         // the file is gone: the picture goes, the message comes
         harness.controller.environment = PreviewEnvironment(diagramIncludes: [
-            line: PreviewDiagramInclude(error: "chybí")
+            "N.md": [line: PreviewDiagramInclude(error: "chybí")]
         ])
         try await harness.render(note, note: "N.md")
         await harness.diagramsIdle()
@@ -116,7 +120,7 @@ import WebKit
         #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 1)
         // and it comes back
         harness.controller.environment = PreviewEnvironment(diagramIncludes: [
-            line: PreviewDiagramInclude(text: "skinparam x 2")
+            "N.md": [line: PreviewDiagramInclude(text: "skinparam x 2")]
         ])
         try await harness.render(note, note: "N.md")
         await harness.diagramsIdle()
@@ -127,7 +131,7 @@ import WebKit
         harness.controller.environment = PreviewEnvironment()
         try await harness.render(waiting, note: "N.md")
         harness.controller.environment = PreviewEnvironment(
-            diagramIncludes: ["!include other.puml": PreviewDiagramInclude(error: "chybí")])
+            diagramIncludes: ["N.md": ["!include other.puml": PreviewDiagramInclude(error: "chybí")]])
         try await harness.render(waiting, note: "N.md")
         #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 1)
     }
@@ -149,12 +153,38 @@ import WebKit
             > ```
             """
         let files = ["whole.puml": "@startuml\nAlice -> Bob : hi\n@enduml"]
-        harness.controller.environment = PreviewEnvironment(diagramIncludes: resolve(note, files: files))
+        harness.controller.environment = PreviewEnvironment(diagramIncludes: scoped(note, files: files))
         try await harness.render(note, note: "N.md")
         await harness.diagramsIdle()
         #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 1)
         #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 0)
         let text = await harness.js("return document.querySelector('.diagram').textContent") as? String
         #expect(text?.contains("Alice") == true && text?.contains("Assertion") != true, "\(text ?? "")")
+    }
+
+    @Test func eachEmbeddedDiagramDrawsFromTheAnswersOfItsOwnFile() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let fence = "```plantuml\n@startuml\n!include style.puml\nA -> B : x\n@enduml\n```\n"
+        let one = "A/one.puml.n62diagram.md"
+        let two = "B/two.puml.n62diagram.md"
+        let note = "![[A/one.puml]]\n\n![[B/two.puml]]\n"
+        let line = "!include style.puml"
+        harness.controller.environment = PreviewEnvironment(
+            links: [
+                "A/one.puml": PreviewLinkTarget(path: one), "B/two.puml": PreviewLinkTarget(path: two),
+            ],
+            embeddedNotes: [one: fence, two: fence],
+            diagramIncludes: [
+                one: [line: PreviewDiagramInclude(text: "skinparam a 1")],
+                two: [line: PreviewDiagramInclude(error: "chybí v B")],
+            ])
+        try await harness.render(note, note: "N.md")
+        await harness.diagramsIdle()
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 1)
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 1)
+        let first = await harness.js(
+            "return document.querySelectorAll('.transclusion')[0].querySelectorAll('svg').length")
+        #expect(harness.number(first) == 1, "the first file has its answer")
     }
 }

@@ -4,16 +4,14 @@ import PreviewKit
 import VaultKit
 
 extension VaultSession {
-    /// What the `!include` lines of the PlantUML diagrams in `text` stand for (docs/04): the bundled C4-PlantUML
-    /// library, or files of the vault, relative to `notePath`. The files are read off the main thread, up to
-    /// ``PlantUMLIncludeResolver/maxFileBytes`` each, and never outside the vault. A file in a locked folder is read
-    /// only while the notes are unlocked. Empty (without reading anything) when the text has no `!include`.
-    func diagramIncludes(in text: String, notePath: String) async -> [String: PreviewDiagramInclude] {
-        guard PlantUMLIncludeResolver.mayContainInclude(text) else { return [:] }
+    /// Reads the files that `!include` names (docs/04): relative to the note, off the main thread when the
+    /// resolver runs there, up to ``PlantUMLIncludeResolver/maxFileBytes`` each, never outside the vault. A file in a
+    /// locked folder is read only while the notes are unlocked (the state is the one of now).
+    func includeResolver() -> PlantUMLIncludeResolver {
         let vault = vault
         let folders = markedFolders
         let isUnlocked = locks.currentSession != nil
-        let resolver = PlantUMLIncludeResolver { path in
+        return PlantUMLIncludeResolver { path in
             if !isUnlocked, LockedFolderStorage.isLocked(folder: VaultPath.parent(of: path), among: folders) {
                 return .locked
             }
@@ -27,6 +25,50 @@ extension VaultSession {
                 return .unreadable
             }
         }
+    }
+
+    /// What the `!include` lines of the PlantUML blocks in the Markdown `text` of the note `notePath` stand for.
+    /// Empty (without reading anything) when the text has no `!include`.
+    func diagramIncludes(in text: String, notePath: String) async -> [String: PreviewDiagramInclude] {
+        guard PlantUMLIncludeResolver.mayContainInclude(text) else { return [:] }
+        let resolver = includeResolver()
         return await OffMain.job { resolver.resolve(in: text, from: notePath) }.value
+    }
+
+    /// The answers for everything the page draws from `text` (the note `path`) and from the notes and diagram files it
+    /// embeds (`embedded`, by path), by the path of the text that holds the line: the same line includes another file
+    /// in another folder. `nil` when none of the texts can hold an `!include`. Off the main thread.
+    func diagramIncludeAnswers(
+        text: String, path: String, embedded: [String: String]
+    ) async -> [String: [String: PreviewDiagramInclude]]? {
+        guard Self.mayInclude(text: text, embedded: embedded) else { return nil }
+        let resolver = includeResolver()
+        return await OffMain.job { Self.includeAnswers(resolver, text: text, path: path, embedded: embedded) }.value
+    }
+
+    /// The same, on the calling thread: for an export, which asks for its answers and needs them at once.
+    func diagramIncludeAnswersNow(
+        text: String, path: String, embedded: [String: String]
+    ) -> [String: [String: PreviewDiagramInclude]]? {
+        guard Self.mayInclude(text: text, embedded: embedded) else { return nil }
+        return Self.includeAnswers(includeResolver(), text: text, path: path, embedded: embedded)
+    }
+
+    private nonisolated static func mayInclude(text: String, embedded: [String: String]) -> Bool {
+        let may = PlantUMLIncludeResolver.mayContainInclude
+        return may(text) || embedded.values.contains(where: may)
+    }
+
+    private nonisolated static func includeAnswers(
+        _ resolver: PlantUMLIncludeResolver, text: String, path: String, embedded: [String: String]
+    ) -> [String: [String: PreviewDiagramInclude]] {
+        var answers: [String: [String: PreviewDiagramInclude]] = [:]
+        for (embedPath, source) in embedded where PlantUMLIncludeResolver.mayContainInclude(source) {
+            // a diagram file is embedded as a note of its own; its includes are relative to the file
+            let file = DiagramFile.filePath(fromEmbedPath: embedPath) ?? embedPath
+            answers[embedPath] = resolver.resolve(in: source, from: file)
+        }
+        answers[path] = resolver.resolve(in: text, from: path)
+        return answers
     }
 }

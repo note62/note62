@@ -140,9 +140,10 @@ public struct PreviewEnvironment: Sendable, Equatable {
     public var taskViews: [String: PreviewTaskView]
     /// Results of ```` ```view ```` blocks (docs/18) by the key of the block, the same as for `taskViews`.
     public var viewBlocks: [String: PreviewViewBlock]
-    /// What the `!include` lines of PlantUML diagrams stand for (``PlantUMLIncludeResolver``), by the line without
-    /// surrounding white space. `nil` until the host has looked: a diagram that includes something waits for it.
-    public var diagramIncludes: [String: PreviewDiagramInclude]?
+    /// What the `!include` lines of PlantUML diagrams stand for (``PlantUMLIncludeResolver``), by the path of the
+    /// note or diagram file whose text holds the line (the same line means another file in another folder), then by
+    /// the line without surrounding white space. `nil` until the host has looked: a diagram that includes something waits for it.
+    public var diagramIncludes: [String: [String: PreviewDiagramInclude]]?
     /// Strings the page shows itself (callout titles, task states ...). Defaults to the localised ones.
     public var labels: [String: String]
 
@@ -152,7 +153,7 @@ public struct PreviewEnvironment: Sendable, Equatable {
         embeddedNotes: [String: String] = [:],
         taskViews: [String: PreviewTaskView] = [:],
         viewBlocks: [String: PreviewViewBlock] = [:],
-        diagramIncludes: [String: PreviewDiagramInclude]? = nil,
+        diagramIncludes: [String: [String: PreviewDiagramInclude]]? = nil,
         labels: [String: String] = PreviewLabels.localized()
     ) {
         self.links = links
@@ -174,7 +175,7 @@ public struct PreviewEnvironment: Sendable, Equatable {
             "viewBlocks": viewBlocks.mapValues(\.json),
             "labels": labels,
         ]
-        if let diagramIncludes { object["diagramIncludes"] = diagramIncludes.mapValues(\.json) }
+        if let diagramIncludes { object["diagramIncludes"] = diagramIncludes.mapValues { $0.mapValues(\.json) } }
         return object
     }
 }

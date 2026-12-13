@@ -78,17 +78,33 @@ public struct PlantUMLIncludeResolver: Sendable {
     /// Whether `text` can hold an `!include` line at all (a cheap test before anything is read).
     public static func mayContainInclude(_ text: String) -> Bool { text.contains("!include") }
 
-    /// The result for every distinct `!include` line of `text`, by the line (``PlantUMLIncludeDirective/key(of:)``).
-    /// `notePath` is the vault path of the note or the diagram file that holds the text.
+    /// The result for every distinct `!include` line of the ```` ```plantuml ```` blocks of the Markdown `text`, by the
+    /// line (``PlantUMLIncludeDirective/key(of:)``). Every block is read on its own: what comes before it in the note
+    /// (an unclosed comment mark in a sentence) says nothing about it. `notePath` is the vault path of the note.
     public func resolve(in text: String, from notePath: String) -> [String: PreviewDiagramInclude] {
         guard Self.mayContainInclude(text) else { return [:] }
-        let directory = Self.directory(of: notePath)
-        // An answer that counts: a real include beats a conditional one, which beats a line in a comment.
         var results: [String: (rank: Int, answer: PreviewDiagramInclude)] = [:]
+        for block in Self.plantUMLBlocks(in: text) { collect(block, from: notePath, into: &results) }
+        return results.mapValues(\.answer)
+    }
+
+    /// Like ``resolve(in:from:)`` for a source that is a diagram as a whole (a diagram file read as it is).
+    public func resolve(diagramSource: String, from path: String) -> [String: PreviewDiagramInclude] {
+        guard Self.mayContainInclude(diagramSource) else { return [:] }
+        var results: [String: (rank: Int, answer: PreviewDiagramInclude)] = [:]
+        collect(Self.lines(of: diagramSource).map(Self.withoutQuoteMarks), from: path, into: &results)
+        return results.mapValues(\.answer)
+    }
+
+    /// Scans the lines of one diagram. An answer that counts: a real include beats a conditional one, which beats a
+    /// line in a comment.
+    private func collect(
+        _ lines: [Substring], from path: String,
+        into results: inout [String: (rank: Int, answer: PreviewDiagramInclude)]
+    ) {
+        let directory = Self.directory(of: path)
         var scanner = PlantUMLLineScanner()
-        for raw in Self.lines(of: text) {
-            // In a quote or a callout the note has `>` before the lines; the page sees the block without them.
-            let line = Self.withoutQuoteMarks(raw)
+        for line in lines {
             let key = PlantUMLIncludeDirective.key(of: line)
             switch scanner.scan(line) {
             case .other:
@@ -113,7 +129,6 @@ public struct PlantUMLIncludeResolver: Sendable {
                 }
             }
         }
-        return results.mapValues(\.answer)
     }
 
     private static func answer(for failure: PlantUMLIncludeFailure, isConditional: Bool) -> PreviewDiagramInclude {

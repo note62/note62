@@ -41,8 +41,8 @@ describe("plantuml fence with includes", () => {
   const src = "@startuml\n!include common.puml\nA -> B\n@enduml";
 
   it("hashes the expanded text, so a changed included file renders the diagram again", () => {
-    const a = render(fence(src), { diagramIncludes: { "!include common.puml": { text: "skinparam x 1" } } });
-    const b = render(fence(src), { diagramIncludes: { "!include common.puml": { text: "skinparam x 2" } } });
+    const a = render(fence(src), { diagramIncludes: { "Note.md": { "!include common.puml": { text: "skinparam x 1" } } } });
+    const b = render(fence(src), { diagramIncludes: { "Note.md": { "!include common.puml": { text: "skinparam x 2" } } } });
     expect(hashOf(a)).toBeTruthy();
     expect(hashOf(a)).not.toBe(hashOf(b));
     expect(a).toContain("skinparam x 1");
@@ -58,12 +58,24 @@ describe("plantuml fence with includes", () => {
   it("shows the message of Swift in place of the diagram", () => {
     const html = render(fence(src), {
       labels: { diagramError: "Chyba v diagramu" },
-      diagramIncludes: { "!include common.puml": { error: "Soubor chybí <x>" } },
+      diagramIncludes: { "Note.md": { "!include common.puml": { error: "Soubor chybí <x>" } } },
     });
     expect(html).toContain("diagram-error");
     expect(html).toContain("Chyba v diagramu");
     expect(html).toContain("Soubor chybí &lt;x&gt;");
     expect(hashOf(html)).toBeUndefined();
+  });
+
+  it("takes the answer of the file the diagram comes from", () => {
+    const answers = {
+      "A/one.puml.n62diagram.md": { "!include style.puml": { text: "skinparam a 1" } },
+      "B/two.puml.n62diagram.md": { "!include style.puml": { error: "missing in B" } },
+    };
+    const html = render(fence("!include style.puml"), { notePath: "A/one.puml.n62diagram.md", diagramIncludes: answers });
+    expect(html).toContain("skinparam a 1");
+    const other = render(fence("!include style.puml"), { notePath: "B/two.puml.n62diagram.md", diagramIncludes: answers });
+    expect(other).toContain("missing in B");
+    expect(hashOf(render(fence("!include style.puml"), { notePath: "C/x.md", diagramIncludes: answers }))).toBeUndefined();
   });
 
   it("does not touch mermaid blocks or diagrams without includes", () => {

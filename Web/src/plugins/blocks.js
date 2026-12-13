@@ -54,7 +54,7 @@ export function blockIdPlugin(md) {
 }
 
 // `!include` lines of a PlantUML diagram. The engine has neither a file system nor a network, so Swift answers
-// them (env.diagramIncludes, by the trimmed line): the line is replaced by the text of the file, nested includes
+// them (env.diagramIncludes, by the note path, then the trimmed line): the line is replaced by the text of the file, nested includes
 // already expanded. Same line shape as PlantUMLIncludeDirective in PreviewKit.
 const INCLUDE_LINE = /^\s*!include(?:url|_once|_many|sub)?[ \t]+\S/;
 
@@ -83,7 +83,8 @@ export function fencesPlugin(md) {
       let src = tok.content;
       let hash = ` data-hash="${hashString(lang + "\n" + src)}"`;
       if (lang === "plantuml") {
-        const expanded = expandIncludes(src, env && env.diagramIncludes);
+        // the answers are by the file the text comes from: the same line includes another file in another folder
+        const expanded = expandIncludes(src, own(env && env.diagramIncludes, (env && env.notePath) || ""));
         if (expanded.error !== undefined) {
           const title = esc(own(env && env.labels, "diagramError") || "Diagram error");
           return (

@@ -98,7 +98,7 @@ public final class PreviewHost: PreviewControllerDelegate {
             let views = await session.taskBlockViews(in: text)
             let blocks = await session.viewBlocks(in: text)
             // `nil` for a text without `!include`: the page then has nothing to wait for (and nothing to render again)
-            let includes = await Self.diagramIncludes(for: text, path: path, embedded: embedded, session: session)
+            let includes = await session.diagramIncludeAnswers(text: text, path: path, embedded: embedded)
             guard let self, !Task.isCancelled else { return }
             viewBlockSources = blocks.sources
             guard
@@ -111,22 +111,6 @@ public final class PreviewHost: PreviewControllerDelegate {
             environment.diagramIncludes = includes
             controller.environment = environment
         }
-    }
-
-    /// The answers for the `!include` lines of the shown text and of the diagram files it embeds (the lines of the
-    /// shown text win). `nil` when none of them can hold one: the page then has nothing to wait for.
-    private static func diagramIncludes(
-        for text: String, path: String, embedded: [String: String], session: VaultSession
-    ) async -> [String: PreviewDiagramInclude]? {
-        let mayInclude = PlantUMLIncludeResolver.mayContainInclude
-        guard mayInclude(text) || embedded.values.contains(where: mayInclude) else { return nil }
-        var answers: [String: PreviewDiagramInclude] = [:]
-        for (embedPath, source) in embedded.sorted(by: { $0.key < $1.key }) where mayInclude(source) {
-            let file = DiagramFile.filePath(fromEmbedPath: embedPath) ?? embedPath
-            answers.merge(await session.diagramIncludes(in: source, notePath: file)) { _, new in new }
-        }
-        answers.merge(await session.diagramIncludes(in: text, notePath: path)) { _, new in new }
-        return answers
     }
 
     /// The day or the minute changed: the page marks the dates that are past (also of plain tasks, which have no
@@ -187,7 +171,9 @@ public final class PreviewHost: PreviewControllerDelegate {
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).
         environment.viewBlocks = hasContent ? controller.environment.viewBlocks : [:]
-        environment.diagramIncludes = hasContent ? controller.environment.diagramIncludes : nil
+        // Answered from the text that is exported, whatever the preview has shown (it may never have been opened).
+        environment.diagramIncludes = session.diagramIncludeAnswersNow(
+            text: text, path: note, embedded: environment.embeddedNotes)
         return PreviewExporter(
             vaultRoot: session.vault.rootURL, environment: environment, theme: PreviewTheme(css: css),
             colorScheme: theme.appearance == .dark ? .dark : .light)
