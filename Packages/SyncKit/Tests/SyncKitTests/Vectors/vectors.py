@@ -50,7 +50,7 @@ def component(name, parent):
 print("name1", component("Notes", ""))
 print("name2", component("a.md", "Notes"))
 print("name3", component("Příliš žluťoučký.md", "Složka"))
-print("longest", len(component("a" * 173, "")))
+print("longest", len(component("a" * 175, "")))
 
 # Header
 vault_id = b64u(bytes(range(0x60, 0x70)))
@@ -84,4 +84,4 @@ header = {
     "recoveryWrap": {"nonce": b64(recovery_nonce), "sealed": b64(recovery_sealed)},
 }
 print("header json:")
-print(json.dumps(header, indent=2, sort_keys=True, separators=(",", " : "), ensure_ascii=False).replace("/", "/"))
+print(json.dumps(header, indent=2, sort_keys=True, separators=(",", " : "), ensure_ascii=False))

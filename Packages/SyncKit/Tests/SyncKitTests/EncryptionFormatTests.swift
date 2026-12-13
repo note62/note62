@@ -145,8 +145,8 @@ import Testing
             try VaultCrypto.encryptComponent(longest + "a", parent: "", key: key)
         }
         #expect(throws: VaultEncryptionError.invalidPath) { try VaultCrypto.encryptPath("a//b", key: key) }
-        // A character of three bytes: the limit is in bytes.
-        let wide = String(repeating: "ž", count: 87)  // 174 bytes
+        // A character of two bytes: the limit is in bytes.
+        let wide = String(repeating: "ž", count: 88)  // 176 bytes
         #expect(throws: VaultEncryptionError.self) { try VaultCrypto.encryptComponent(wide, parent: "", key: key) }
     }
 
@@ -203,4 +203,26 @@ import Testing
           "version" : 1
         }
         """
+
+    @Test func longestNameFitsIntoTheTokenLimitAndOneMoreDoesNot() throws {
+        let limit = SyncEncryptionLimits.maximumNameBytes
+        let token = try VaultCrypto.encryptComponent(String(repeating: "a", count: limit), parent: "", key: key)
+        #expect(token.utf8.count == 255)
+        #expect(throws: VaultEncryptionError.self) {
+            try VaultCrypto.encryptComponent(String(repeating: "a", count: limit + 1), parent: "", key: key)
+        }
+    }
+
+    @Test func decryptedNameThatIsNotAUsableComponentIsRefused() throws {
+        for name in [".", "..", "a/b", "a\u{0}b"] {
+            let sealed = try NameSIV.seal(Data(name.utf8), key: key.nameKeyBytes, aad: Data("N62N 1\n".utf8))
+            let token = Base64URL.encode(sealed)
+            #expect(throws: VaultEncryptionError.invalidPath) {
+                try VaultCrypto.decryptComponent(token, parent: "", key: key)
+            }
+            #expect(throws: VaultEncryptionError.invalidPath) {
+                try VaultCrypto.encryptComponent(name, parent: "", key: key)
+            }
+        }
+    }
 }

@@ -311,7 +311,8 @@ import Testing
         #expect(first.uploaded.contains("other.md"))
         let second = try await mac.sync()  // the same again on the next run: nothing stops the whole run
         #expect(second.failed.map(\.path).contains(long))
-        let stored = try #require(await server.data(VaultCrypto.encryptPath("other.md", key: created.key)))
+        let otherPath = try VaultCrypto.encryptPath("other.md", key: created.key)
+        let stored = try #require(await server.data(otherPath))
         let opened = try VaultCrypto.decryptFile(stored, path: "other.md", key: created.key)
         #expect(opened == Data("# Other\nedited\n".utf8))
         let kept = await mac.local.data(long)
@@ -334,7 +335,11 @@ import Testing
         let local = await phone.local.data("Moved/a.md")
         #expect(local == text)
         let again = try await phone.sync()  // and does not throw the next time either
-        _ = again
+        #expect(again.failed.map(\.path).contains("a.md"))
+        let remote = await server.data(stored)
+        #expect(remote == damaged)  // the damaged remote file was not replaced or removed
+        let kept = await phone.local.data("Moved/a.md")
+        #expect(kept == text)
     }
 
     @Test func namesThatDoNotOpenAreNotADeletion() async throws {
@@ -352,5 +357,100 @@ import Testing
         #expect(after == before)
         let trashed = await phone.local.trashed
         #expect(trashed.isEmpty)
+    }
+
+    // MARK: Incremental listings
+
+    private struct StubListingAdapter: SyncAdapter {
+        let listing: RemoteListing
+        var identifier: String { "stub" }
+        var capabilities: SyncCapabilities { [.conditionalWrite, .changeToken] }
+        func list(since token: String?) async throws -> RemoteListing { listing }
+        func stat(_ path: String) async throws -> RemoteFileInfo? { nil }
+        func read(_ path: String) async throws -> RemoteFile { throw SyncAdapterError.notFound(path) }
+        func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
+            throw SyncAdapterError.rejected("stub")
+        }
+        func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
+            throw SyncAdapterError.rejected("stub")
+        }
+        func delete(_ path: String, ifVersion version: String?) async throws {}
+    }
+
+    @Test func incrementalListingWithANameThatDoesNotOpenSaysNothingAboutDeletions() async throws {
+        let server = InMemoryRemoteServer()
+        let created = try await createVault(on: server)
+        let key = created.key
+        let header = try VaultHeader.parse(try #require(await server.data(VaultHeader.fileName)))
+        let folder = try VaultCrypto.encryptPath("Dir", key: key)
+        let file = try VaultCrypto.encryptPath("Dir/x.md", key: key)
+        let leaf = String(file.split(separator: "/").last ?? "")
+        // The file of "Dir" under another folder: the right shape, made for another parent, does not open.
+        let lost = "\(try VaultCrypto.encryptComponent("Other", parent: "", key: key))/\(leaf)"
+        let known = RemoteFileInfo(path: file, version: "v1", size: 80)
+        let unknown = RemoteFileInfo(path: lost, version: "v2", size: 80)
+
+        func listed(_ entries: [RemoteFileInfo]) async throws -> RemoteListing {
+            let listing = RemoteListing(
+                entries: entries, deleted: [folder, file], token: "42", isComplete: false, completeFolders: [folder])
+            let adapter = try EncryptedSyncAdapter(
+                inner: StubListingAdapter(listing: listing), key: key, header: header, random: SystemLockRandom())
+            return try await adapter.list(since: "41")
+        }
+
+        let clean = try await listed([known])
+        #expect(clean.deleted == ["Dir", "Dir/x.md"])
+        #expect(clean.completeFolders == ["Dir"])
+        #expect(clean.token == "42")
+
+        let suspicious = try await listed([known, unknown])
+        #expect(suspicious.deleted.isEmpty)
+        #expect(suspicious.completeFolders.isEmpty)
+        #expect(suspicious.token == nil)
+        #expect(!suspicious.isComplete)
+    }
+
+    @Test func folderMovedOnTheServerDoesNotDeleteLocalFilesAndTheCursorStays() async throws {
+        let server = InMemoryRemoteServer()
+        let clock = TestClock()
+        let created = try await createVault(on: server)
+        let key = created.key
+        let caps: SyncCapabilities = [.conditionalWrite, .changeToken]
+        let mac = TestDevice(
+            "Mac", clock: clock,
+            adapter: try await VaultEncryption.unlock(
+                InMemorySyncAdapter(server: server, capabilities: caps), key: key, configuration: fastEncryption),
+            hooks: AdapterHooks())
+        let phone = TestDevice(
+            "Phone", clock: clock,
+            adapter: try await VaultEncryption.unlock(
+                InMemorySyncAdapter(server: server, capabilities: caps), key: key, configuration: fastEncryption),
+            hooks: AdapterHooks())
+        await mac.edit("Dir/x.md", "# X\n")
+        await mac.edit("Dir/y.md", "# Y\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await phone.sync()  // the second run is an incremental one
+        let before = await phone.engine.remoteToken
+        #expect(before != nil)
+
+        // The server (or another client) moves the folder: the old names go away, the files appear under a folder
+        // whose name is for another parent, so their names do not open.
+        let otherFolder = try VaultCrypto.encryptComponent("Other", parent: "", key: key)
+        for name in ["Dir/x.md", "Dir/y.md"] {
+            let path = try VaultCrypto.encryptPath(name, key: key)
+            let data = try #require(await server.data(path))
+            await server.remove(path)
+            await server.put("\(otherFolder)/\(path.split(separator: "/").last ?? "")", data)
+        }
+        let files = await phone.local.files.mapValues(\.data)
+        let report = try await phone.sync()
+        #expect(report.deletedLocal.isEmpty)
+        let after = await phone.local.files.mapValues(\.data)
+        #expect(after == files)
+        let trashed = await phone.local.trashed
+        #expect(trashed.isEmpty)
+        let cursor = await phone.engine.remoteToken
+        #expect(cursor == nil)  // not moved past what was not understood: the next run lists everything again
     }
 }
