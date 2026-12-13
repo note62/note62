@@ -39,4 +39,21 @@ struct TagListingTests {
     func empty() {
         #expect(TagListing.rows(vaultTags: [], taskTags: []).isEmpty)
     }
+
+    @Test("accents are kept, nested tags are their own rows, NFD equals NFC")
+    func accentsAndNestedTags() {
+        let rows = TagListing.rows(
+            vaultTags: [
+                VaultTag(name: "a", noteCount: 1), VaultTag(name: "a/b", noteCount: 2),
+                VaultTag(name: "café", noteCount: 1), VaultTag(name: "cafe", noteCount: 1),
+            ],
+            taskTags: [
+                TaskTagCount(name: "A/B", count: 1), TaskTagCount(name: "cafe\u{0301}", count: 3),
+            ])
+        #expect(rows.count == 4)
+        #expect(rows.first { $0.name == "a/b" }?.openTaskCount == 1)
+        #expect(rows.first { $0.name == "a" }?.openTaskCount == 0)
+        #expect(rows.first { $0.name == "café" }?.openTaskCount == 3)
+        #expect(rows.first { $0.name == "cafe" }?.openTaskCount == 0)
+    }
 }
