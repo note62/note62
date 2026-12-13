@@ -106,10 +106,30 @@ function contains(shape, x, y) {
   return inside;
 }
 
+let measureContext;
+
+/** Width of the text from real font metrics (canvas, like the engine does), or null when unavailable. */
+function measuredWidth(text, size) {
+  try {
+    measureContext ??= document.createElement("canvas").getContext("2d") || false;
+    if (!measureContext) return null;
+    const style = text.getAttribute("font-style") === "italic" ? "italic " : "";
+    const weight = text.getAttribute("font-weight") === "bold" ? "bold " : "";
+    measureContext.font = `${style}${weight}${size}px ${text.getAttribute("font-family") || "sans-serif"}`;
+    const w = measureContext.measureText(text.textContent || "").width;
+    return w > 0 ? w : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Points along the text that must all lie in a shape for the text to count as drawn on it. */
 function probes(text, x, y) {
   const size = parseFloat(text.getAttribute("font-size")) || 14;
-  const width = parseFloat(text.getAttribute("textLength")) || (text.textContent || "").length * size * 0.55;
+  const chars = (text.textContent || "").length;
+  // without real metrics a deliberately low estimate (about the narrowest common glyph, "i" is 0.22 em): a shape is sized to
+  // fit the real text, so a too short text still ends inside it, while a too long one could miss it
+  const width = parseFloat(text.getAttribute("textLength")) || measuredWidth(text, size) || chars * size * 0.2;
   const anchor = text.getAttribute("text-anchor") || "start";
   const left = anchor === "middle" ? x - width / 2 : anchor === "end" ? x - width : x;
   // the ends are inset, so a label that merely starts at the edge of a shape (a branch label next to a

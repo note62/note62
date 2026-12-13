@@ -80,6 +80,16 @@ describe("diagram text contrast", () => {
     expect(f.corner).toBe("#000000"); // inside the bounding box, outside the diamond
   });
 
+  it("narrow glyphs: the width estimate never pushes the end of the text out of its shape", () => {
+    // 20 narrow characters in a box sized by the engine to the real (small) width
+    const svg = `<svg><rect x="0" y="0" width="62" height="28" fill="#000080"/>` +
+      `<text x="7" y="18" font-size="14" fill="#000000">${"i".repeat(20)}</text></svg>`;
+    expect(fills(fixSvgTextContrast(svg, "light"))["i".repeat(20)]).toBe("#FFFFFF");
+    const anchored = `<svg><rect x="0" y="0" width="62" height="28" fill="#000080"/>` +
+      `<text x="31" y="18" font-size="14" text-anchor="middle" fill="#000000">${"i".repeat(20)}</text></svg>`;
+    expect(fills(fixSvgTextContrast(anchored, "light"))["i".repeat(20)]).toBe("#FFFFFF");
+  });
+
   it("leaves text on a translucent fill alone (its real colour depends on what is behind)", () => {
     const svg = `<svg><rect x="0" y="0" width="80" height="30" fill="#00000080"/><text x="5" y="20" font-size="14" fill="#000000">note</text></svg>`;
     expect(fills(fixSvgTextContrast(svg, "light")).note).toBe("#000000");
