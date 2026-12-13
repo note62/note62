@@ -169,7 +169,7 @@ Adaptér vzniká jen v `SyncBackend` (`LiveSyncBackend`, `MemorySyncBackend`) a 
 
 ### Mimo rozsah části 2
 
-- iOS: nastavení synchronizace tam zatím není; zapojení v `SyncService` platí i pro iOS, až UI vznikne.
+- iOS: nastavení a běh jsou hotové (F5-6, #312), viz [06](../06-sync.md); chování šifrování je stejné jako na Macu.
 - Zobrazení `listingIssues()` (názvy na serveru, které se nedají otevřít, a pozastavené mazání) a akce „přepsat poškozenou vzdálenou verzi lokální“.
 - Zapnutí šifrování na serveru, kde už něco je, a vypnutí šifrování (převod dat).
 - Klíč pro obnovení nejde zrušit bez náhrady, jen nahradit novým.
