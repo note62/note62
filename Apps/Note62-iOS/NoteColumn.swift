@@ -31,6 +31,7 @@ struct NoteColumn: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if session.openNote != nil {
+                    ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
                     ToolbarItem(placement: .topBarTrailing) {
                         Picker("View Mode", selection: Binding(get: { effectiveMode }, set: { mode = $0 })) {
                             ForEach(modes) { mode in
