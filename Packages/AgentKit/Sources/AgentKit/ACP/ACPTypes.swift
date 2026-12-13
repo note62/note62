@@ -250,7 +250,9 @@ public enum ACPSessionUpdate: Sendable, Equatable {
     case toolCall(ACPToolCall)
     case toolCallUpdate(ACPToolCall)
     case plan([ACPPlanEntry])
-    /// Slash commands, modes, config options, usage and other updates the client does not use yet.
+    /// `config_option_update`: the whole list of the session options with their current values.
+    case configOptions([ACPConfigOption])
+    /// Slash commands, modes, usage and other updates the client does not use yet.
     case other(kind: String)
 
     init(_ value: JSONValue?) {
@@ -270,6 +272,8 @@ public enum ACPSessionUpdate: Sendable, Equatable {
                     status: $0["status"]?.stringValue ?? "pending")
             }
             self = .plan(entries)
+        case "config_option_update":
+            self = .configOptions(ACPConfigOption.list(value?["configOptions"]))
         default: self = .other(kind: kind)
         }
     }

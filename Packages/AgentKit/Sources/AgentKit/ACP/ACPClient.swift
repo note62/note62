@@ -43,12 +43,12 @@ public struct ACPClientConfiguration: Sendable {
 ///   answers the agent only when the user approves it (success) or rejects it (an error).
 /// - A permission request without a valid choice of the user is answered as cancelled, never as approval.
 public actor ACPClient {
-    private struct PermissionWait {
+    struct PermissionWait {
         let resolver: OneShot<ACPPermissionDecision>
         let task: Task<Void, Never>
     }
 
-    private struct SessionState {
+    struct SessionState {
         var promptActive = false
         /// Set by `cancel` during a turn: writes asked for after it are refused.
         var cancelling = false
@@ -56,12 +56,14 @@ public actor ACPClient {
         var permissions: [UUID: PermissionWait] = [:]
         /// `session/load` is running: the agent replays the conversation as updates, which the panel already has.
         var replaying = false
+        /// The options the agent announced (`ACPConfigOption`).
+        var configOptions: [ACPConfigOption] = []
     }
 
     /// Updates, proposals, outside changes and the end of the connection. Has one consumer.
     public nonisolated let events: AsyncStream<ACPEvent>
 
-    private let connection: ACPConnection
+    let connection: ACPConnection
     private let eventSink: AsyncStream<ACPEvent>.Continuation
     private let access: AgentNoteAccess
     private let proposals: ProposalStore
@@ -69,9 +71,9 @@ public actor ACPClient {
     let configuration: ACPClientConfiguration
     let rootPath: String
     private let rootPaths: [[String]]
-    private var initializeResult: ACPInitializeResult?
+    var initializeResult: ACPInitializeResult?
     private var initializing = false
-    private var sessions: [ACPSessionID: SessionState] = [:]
+    var sessions: [ACPSessionID: SessionState] = [:]
     private var appliedTexts: [String: String] = [:]
     private var ownProposals: [UUID: String] = [:]
     private var closed = false
@@ -170,7 +172,9 @@ public actor ACPClient {
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
-        sessions[id] = SessionState()
+        var state = SessionState()
+        state.configOptions = ACPConfigOption.list(result["configOptions"])
+        sessions[id] = state
         return id
     }
 
@@ -301,7 +305,9 @@ public actor ACPClient {
                 return
             }
             if sessions[sessionID]?.replaying == true { return }
-            eventSink.yield(.update(sessionID: sessionID, ACPSessionUpdate(update)))
+            let parsed = ACPSessionUpdate(update)
+            if case .configOptions(let options) = parsed { sessions[sessionID]?.configOptions = options }
+            eventSink.yield(.update(sessionID: sessionID, parsed))
         default:
             // `$/…` notifications and extensions are optional for the receiver.
             if !method.hasPrefix("$/") { eventSink.yield(.diagnostic("Ignored notification \(method).")) }
@@ -573,11 +579,13 @@ extension ACPClient {
         do {
             // The notifications of the replay are handled before this response (the connection dispatches the
             // messages in the order they came), so the flag is still set for all of them.
-            _ = try await connection.request("session/load", .object(parameters))
+            let result = try await connection.request("session/load", .object(parameters))
+            state.configOptions = ACPConfigOption.list(result["configOptions"])
         } catch {
             sessions[id] = nil
             throw error
         }
         sessions[id]?.replaying = false
+        sessions[id]?.configOptions = state.configOptions
     }
 }
