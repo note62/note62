@@ -45,6 +45,15 @@ enum PreviewTaskMenuModel {
         }
     }
 
+    /// The task a ```` ```tasks ```` block showed (its line and the text of the line) in the note as it is now: on
+    /// the same line, else the only task with that line. nil when it is gone or not unambiguous.
+    static func locate(line: Int, source: String, in text: String) -> TaskItem? {
+        let tasks = TaskItem.parseAll(in: text)
+        if let task = tasks.first(where: { $0.lineNumber == line && $0.source == source }) { return task }
+        let same = tasks.filter { $0.source == source }
+        return same.count == 1 ? same[0] : nil
+    }
+
     private static func priority(_ value: TaskPriority?) -> PreviewTaskPriority {
         switch value {
         case nil: .none
@@ -87,8 +96,12 @@ extension PreviewHost {
             else { return nil }
             return PreviewMenuTask(path: note.path, line: line, task: task)
         case .viewTask(let path, let line, let source):
-            guard let task = TaskItem.parse(line: source) else { return nil }
-            return PreviewMenuTask(path: path, line: line, task: task)
+            // Read in the context of the whole note: a line alone knows nothing of the link definitions of the note,
+            // so it would read the tokens inside a reference link as the metadata of the task.
+            guard let text = session?.currentText(ofNote: path),
+                let found = PreviewTaskMenuModel.locate(line: line, source: source, in: text)
+            else { return nil }
+            return PreviewMenuTask(path: path, line: found.lineNumber, task: found)
         }
     }
 

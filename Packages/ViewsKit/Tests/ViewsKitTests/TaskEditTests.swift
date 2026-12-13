@@ -93,7 +93,8 @@ import Testing
         #expect(lines(daily)[13] == "- [ ] Vynést bioodpad @2026-12-10 every day")
         let none = try edit(.setRecurrence(nil), line: 13, in: plan)
         #expect(lines(none)[13] == "- [ ] Vynést bioodpad @2026-12-10")
-        #expect(try edit(.setRecurrence(.interval(count: 1, unit: .week)), line: 13, in: plan) == plan)
+        let same = try edit(.setRecurrence(.interval(count: 1, unit: .week)), line: 13, in: plan)
+        #expect(same == plan)
     }
 
     // MARK: Lane tags
