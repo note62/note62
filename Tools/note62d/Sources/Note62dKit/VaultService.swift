@@ -124,7 +124,8 @@ final class VaultService: Sendable {
             let transport = Self.transport(
                 TransportFiles(state: stateDirectory, keyFile: vaultConfiguration.encryptionKeyFile),
                 settings: TransportSettings(
-                    required: vaultConfiguration.requiresEncryption,
+                    // The mark in the vault outlives a lost state folder (`note62d encryption init` makes it).
+                    required: vaultConfiguration.requiresEncryption || EncryptionMarker.isSet(in: vault.rootURL),
                     headerWrites: vaultConfiguration.encryptionHeaderWrites, policy: encryptionPolicy),
                 metrics: metrics, log: log)
             (dav, notify) = Self.webDAV(

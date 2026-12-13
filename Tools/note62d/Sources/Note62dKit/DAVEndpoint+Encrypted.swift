@@ -51,6 +51,10 @@ extension DAVEndpoint {
         probing.changes = ChangeLog()
         probing.maxRequestBytes = 1024
         probing.transport = .off
+        // Few folders and not for long: a client that makes them without end gets a refusal, not the disk.
+        let folder = String(path.split(separator: "/").first ?? "")
+        let creates = ["PUT", "MKCOL"].contains(method)
+        if creates && !transport.probeJanitor.admit(folder) { return busy() }
         switch method {
         case "GET", "HEAD": return try await probing.get(path, headOnly: method == "HEAD", request)
         case "PROPFIND": return try await probing.propfind(path, request, base: base)
@@ -135,13 +139,14 @@ extension DAVEndpoint {
             body.append(contentsOf: piece.readableBytesView)
             if body.count > Self.maximumHeaderBytes { return tooLarge() }
         }
+        let accepted: VaultHeader
         do {
-            _ = try transport.cipher.acceptedReplacement(body)
+            accepted = try transport.cipher.acceptedReplacement(body)
         } catch {
             return text(.badRequest, "This is not a header this server accepts for its vault.")
         }
         do {
-            let version = try transport.header.replace(with: body, matching: tags)
+            let version = try transport.header.replace(with: accepted, matching: tags)
             await changes.record([VaultHeader.fileName])
             var headers = HTTPFields()
             headers[.eTag] = version.etag
@@ -187,8 +192,10 @@ extension DAVEndpoint {
         }
         defer { reader.close() }
         guard entry.size <= Int64(maxRequestBytes) else { return tooLarge() }
-        guard transport.gate.enter() else { return busy() }
-        defer { transport.gate.leave() }
+        // The place is kept until the sealed file is sent (a slow reader holds the memory, so it holds the place).
+        guard await transport.gate.enter() else { return busy() }
+        var released = false
+        defer { if !released { transport.gate.leave() } }
         var content = Data()
         content.reserveCapacity(Int(entry.size))
         while content.count < Int(entry.size) {
@@ -203,7 +210,15 @@ extension DAVEndpoint {
             return text(.internalServerError, "The file could not be encrypted.")
         }
         headers[.contentLength] = String(sealed.count)
-        return Response(status: .ok, headers: headers, body: .init(byteBuffer: ByteBuffer(bytes: sealed)))
+        released = true
+        let gate = transport.gate
+        return Response(
+            status: .ok, headers: headers,
+            body: ResponseBody(contentLength: sealed.count) { writer in
+                defer { gate.leave() }
+                try await writer.write(ByteBuffer(bytes: sealed))
+                try await writer.finish(nil)
+            })
     }
 
     private func putEncrypted(
@@ -212,16 +227,20 @@ extension DAVEndpoint {
         let limit = maxRequestBytes + Int(VaultTransportCipher.fileOverhead)
         if let length = request.headers[.contentLength].flatMap({ Int($0) }), length > limit { return tooLarge() }
         let condition = Self.condition(request)
-        guard transport.gate.enter() else { return busy() }
-        defer { transport.gate.leave() }
         // The path is checked before the body is read, as in the plain endpoint.
         let upload = try await store.beginUpload(plain)
         do {
+            // The body is read (up to the limit) before a place is taken: a slow upload holds no place of the others.
             var sealed = Data()
             for try await piece in request.body {
                 sealed.append(contentsOf: piece.readableBytesView)
                 if sealed.count > limit { throw DAVStore.Failure.tooLarge }
             }
+            guard await transport.gate.enter() else {
+                await store.abort(upload)
+                return busy()
+            }
+            defer { transport.gate.leave() }
             let content: Data
             do {
                 content = try transport.cipher.open(sealed, path: plain)

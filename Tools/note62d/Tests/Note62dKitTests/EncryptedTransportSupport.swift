@@ -24,7 +24,8 @@ struct EncryptedEnv {
 
     init(
         password: String = transportPassword, adjust: (inout ServerConfiguration) -> Void = { _ in },
-        log: @escaping @Sendable (String) -> Void = { _ in }, tamper: (TransportFiles) throws -> Void = { _ in }
+        log: @escaping @Sendable (String) -> Void = { _ in }, unmarked: Bool = false,
+        tamper: (TransportFiles) throws -> Void = { _ in }
     ) async throws {
         var phrase = ""
         var found: TransportFiles?
@@ -36,6 +37,8 @@ struct EncryptedEnv {
                 phrase = try EncryptionCommands.initialize(
                     configuration: configuration, password: password, encryption: cheapEncryption
                 ).recoveryPhrase
+                // `init` marks the vault; a test of a server that is not required takes the mark away.
+                if unmarked { try EncryptionMarker.remove(in: URL(fileURLWithPath: configuration.vaults[0].path)) }
                 let opened = try NoteServer.openedVault(configuration, named: nil)
                 let files = TransportFiles(state: opened.state, keyFile: opened.configuration.encryptionKeyFile)
                 try tamper(files)

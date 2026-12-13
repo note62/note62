@@ -16,14 +16,16 @@ public enum EncryptionCommands {
         public var keyFile: String
         public var headerFile: String
         public var originalFile: String
+        public var markFile: String
     }
 
     /// What `init` tells the owner next to the recovery key: without it a missing state folder would let the server
     /// start as a plain one.
     public static let requiredHint =
-        "Set `[encryption] required = true` in the configuration (or NOTE62D_ENCRYPTION_REQUIRED=1): then a server "
-        + "that cannot find the header or the key is locked instead of serving the vault as a plain store. A "
-        + "configured key_file implies it."
+        "The vault is marked (.note62/encryption-required): a server that cannot find the header or the key is "
+        + "locked instead of serving the vault as a plain store, also when the state folder is lost. "
+        + "`[encryption] required = true` says the same in the configuration; `note62d encryption disable` removes "
+        + "the mark."
 
     /// Takes the password from what was read from a file or from the standard input: without the line feed that
     /// ends the line (one, or `\r\n`), and not otherwise changed.
@@ -40,7 +42,9 @@ public enum EncryptionCommands {
         configuration: ServerConfiguration, vault name: String? = nil, password: String,
         encryption: VaultEncryptionConfiguration = .standard
     ) throws -> Created {
-        let files = try self.files(configuration, vault: name)
+        let opened = try NoteServer.openedVault(configuration, named: name)
+        let files = TransportFiles(state: opened.state, keyFile: opened.configuration.encryptionKeyFile)
+        try files.requireOwner()
         guard !FileManager.default.fileExists(atPath: files.header.path),
             !FileManager.default.fileExists(atPath: files.original.path)
         else {
@@ -64,14 +68,17 @@ public enum EncryptionCommands {
             // The first header is kept for good, apart from the one a client may replace.
             try SecretFile.write(encoded, to: files.original, replacing: false)
             try SecretFile.write(encoded, to: files.header, replacing: false)
+            // The vault remembers that it is to be served encrypted, whatever happens to the state folder.
+            try EncryptionMarker.write(vaultID: opened.vault.id, in: opened.vault.rootURL)
         } catch {
             try? FileManager.default.removeItem(at: files.keyFile)
             try? FileManager.default.removeItem(at: files.original)
+            try? FileManager.default.removeItem(at: files.header)
             throw error
         }
         return Created(
             recoveryPhrase: vault.recoveryPhrase ?? "", keyFile: files.keyFile.path, headerFile: files.header.path,
-            originalFile: files.original.path)
+            originalFile: files.original.path, markFile: EncryptionMarker.url(in: opened.vault.rootURL).path)
     }
 
     /// What the server would do with the files now, one line each. Nothing secret is in it.
@@ -81,9 +88,10 @@ public enum EncryptionCommands {
     ) throws -> [String] {
         let opened = try NoteServer.openedVault(configuration, named: name)
         let files = TransportFiles(state: opened.state, keyFile: opened.configuration.encryptionKeyFile)
+        let marked = EncryptionMarker.isSet(in: opened.vault.rootURL)
         let settings = TransportSettings(
-            required: opened.configuration.requiresEncryption,
-            headerWrites: opened.configuration.encryptionHeaderWrites, policy: encryption.policy, cleansProbe: false)
+            required: opened.configuration.requiresEncryption || marked,
+            headerWrites: opened.configuration.encryptionHeaderWrites, policy: encryption.policy, preparesProbe: false)
         var lines: [String] = []
         let unlisted = UnlistedScan()
         let mode = TransportMode.load(files, settings: settings, unlistable: { unlisted.add($0) })
@@ -98,7 +106,8 @@ public enum EncryptionCommands {
         }
         lines.append(
             settings.required
-                ? "Required: yes (never plain: a missing header or key locks the server)"
+                ? "Required: yes (never plain: a missing header or key locks the server; "
+                    + (marked ? "the vault is marked" : "set in the configuration") + ")"
                 : "Required: no (a missing header means a plain server; see [encryption] required)")
         let data = FileManager.default.contents(atPath: files.header.path)
         if let data, let header = try? VaultHeader.parse(data) {
@@ -119,7 +128,9 @@ public enum EncryptionCommands {
             lines.append(key + ")")
         }
         if case .encrypted(let transport) = mode {
-            let hidden = unlistedNames(in: opened.vault.rootURL, transport: transport, scan: unlisted)
+            let hidden = unlistedNames(
+                in: opened.vault.rootURL, excluded: opened.configuration.excludedFolders, transport: transport,
+                scan: unlisted)
             lines.append(
                 "Names the clients cannot see: \(hidden.count)\(hidden.count >= UnlistedScan.limit ? "+" : "")")
             for path in hidden.prefix(20) { lines.append("  \(path)") }
@@ -129,13 +140,17 @@ public enum EncryptionCommands {
     }
 
     /// Walks the vault the way a listing would and collects the names that are left out (too long, not NFC).
-    private static func unlistedNames(in root: URL, transport: EncryptedTransport, scan: UnlistedScan) -> [String] {
+    private static func unlistedNames(
+        in root: URL, excluded: [String], transport: EncryptedTransport, scan: UnlistedScan
+    ) -> [String] {
+        // The folders the configuration excludes do not exist for the clients: they are not walked.
+        let store = DAVStore(root: root, excludedFolders: excluded)
         let rootPath = root.standardizedFileURL.path
         guard let walker = FileManager.default.enumerator(atPath: rootPath) else { return [] }
         while let relative = walker.nextObject() as? String {
             if scan.isFull { break }
             let parts = relative.split(separator: "/").map(String.init)
-            if parts.contains(where: { EncryptedTransport.hiddenFolders.contains($0) }) {
+            if store.isHidden(parts) || parts.contains(where: { EncryptedTransport.hiddenFolders.contains($0) }) {
                 walker.skipDescendants()
                 continue
             }
@@ -152,6 +167,7 @@ public enum EncryptionCommands {
         encryption: VaultEncryptionConfiguration = .standard
     ) throws -> String {
         let files = try self.files(configuration, vault: name)
+        try files.requireOwner()
         guard newPassword.precomposedStringWithCanonicalMapping.count >= minimumPasswordLength else {
             throw ConfigurationError("The password must have at least \(minimumPasswordLength) characters.")
         }
@@ -164,7 +180,7 @@ public enum EncryptionCommands {
         let parsed = try VaultHeader.parse(current.data)
         let fresh = try VaultEncryption.rewrapped(parsed, key: key, newPassword: newPassword, configuration: encryption)
         do {
-            _ = try header.replace(with: try fresh.header.encoded(), matching: [current.version.etag])
+            _ = try header.replace(with: fresh.header, matching: [current.version.etag])
         } catch {
             throw ConfigurationError("The header could not be replaced (\(error)); run the command again.")
         }
@@ -174,13 +190,22 @@ public enum EncryptionCommands {
     /// Back to the plain WebDAV server. The notes were never encrypted on the disk, so nothing is converted; the
     /// clients that were set up with the password cannot use the server as they are (they see a plain store).
     public static func disable(configuration: ServerConfiguration, vault name: String? = nil) throws -> [String] {
-        let files = try self.files(configuration, vault: name)
-        guard FileManager.default.fileExists(atPath: files.header.path) else {
+        let opened = try NoteServer.openedVault(configuration, named: name)
+        let files = TransportFiles(state: opened.state, keyFile: opened.configuration.encryptionKeyFile)
+        try files.requireOwner()
+        let marked = EncryptionMarker.isSet(in: opened.vault.rootURL)
+        guard FileManager.default.fileExists(atPath: files.header.path) || marked else {
             throw ConfigurationError("The encrypted transport is not set up (no header at \(files.header.path)).")
+        }
+        // The mark goes first: with it left behind, a failed removal of the rest would lock the server for good.
+        try EncryptionMarker.remove(in: opened.vault.rootURL)
+        if !FileManager.default.fileExists(atPath: files.header.path) {
+            return ["There was no header (the state folder was lost?); the mark of the vault was removed."]
         }
         try FileManager.default.removeItem(at: files.header)
         try? FileManager.default.removeItem(at: files.original)
         try? FileManager.default.removeItem(at: files.history)
+        try? FileManager.default.removeItem(at: files.seen)
         var lines = ["The encrypted transport is switched off. Restart the server for it to take effect."]
         if FileManager.default.fileExists(atPath: files.keyFile.path) {
             do {

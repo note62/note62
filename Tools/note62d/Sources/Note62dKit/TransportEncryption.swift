@@ -30,6 +30,8 @@ struct TransportFiles: Sendable, Equatable {
     /// Every header a client replaced, the last ``TransportHeader/historyLimit`` of them.
     var history: URL { directory.appendingPathComponent("headers", isDirectory: true) }
     var lock: URL { directory.appendingPathComponent("header.lock") }
+    /// The fingerprints of all the headers stored so far (no limit; see ``TransportHeader/replace(with:matching:)``).
+    var seen: URL { directory.appendingPathComponent("headers.seen") }
     /// The folder the probe of the client writes to (it is not the vault).
     var probe: URL { directory.appendingPathComponent("probe", isDirectory: true) }
 }
@@ -69,8 +71,9 @@ struct TransportSettings: Sendable {
     /// A client may replace the header (change the password) over the network.
     var headerWrites = true
     var policy = VaultEncryptionPolicy.standard
-    /// The server empties the folder of the probe when it starts; a command that only looks (status) must not.
-    var cleansProbe = true
+    /// The server empties the folder of the probe and makes it when it starts; a command that only looks (status)
+    /// touches nothing.
+    var preparesProbe = true
 }
 
 /// What the WebDAV endpoint of a vault does about encryption.
@@ -172,9 +175,11 @@ struct TransportHeader: Sendable {
     }
 
     /// Replaces the header by `new` if the client saw the current one (`tags` hold its ETags; `*` is no version). The
-    /// replaced header is kept in the history, and a header that was ever stored (the original, the replaced ones,
-    /// the current one) is not accepted again: a header made by a client always has a new salt and a new nonce.
-    func replace(with new: Data, matching tags: [String]) throws -> Version {
+    /// replaced header goes to the history, and a header that was ever stored is not accepted again. "The same
+    /// header" is meant by what a client always renews (the salt of the key derivation and the nonces of the wraps),
+    /// not by the bytes: other spaces or another order of keys do not make an old header new. The stored bytes are the
+    /// canonical encoding of the parsed header, never the body that came in.
+    func replace(with new: VaultHeader, matching tags: [String]) throws -> Version {
         do {
             return try SecretFile.withLock(files.lock) {
                 guard let current = FileManager.default.contents(atPath: files.header.path) else {
@@ -184,12 +189,16 @@ struct TransportHeader: Sendable {
                 guard tags.contains(where: { $0 == currentTag || $0 == "W/" + currentTag }) else {
                     throw ReplaceFailure.versionMismatch
                 }
-                guard !known(hash: ContentHash.sha256Hex(new), current: current) else { throw ReplaceFailure.replay }
+                let seen = seenFingerprints(current: current)
+                let fingerprint = Self.fingerprint(of: new)
+                guard !seen.contains(fingerprint) else { throw ReplaceFailure.replay }
                 let name =
                     "\(Int(Date().timeIntervalSince1970 * 1000))-\(ContentHash.sha256Hex(current).prefix(16)).json"
                 try SecretFile.write(current, to: files.history.appendingPathComponent(name), replacing: true)
                 prune()
-                try SecretFile.write(new, to: files.header, replacing: true)
+                // Remembered for good, before the header is written: a crash in between loses nothing.
+                try remember(fingerprint)
+                try SecretFile.write(try new.encoded(), to: files.header, replacing: true)
                 return try read().version
             }
         } catch let failure as ReplaceFailure {
@@ -199,13 +208,31 @@ struct TransportHeader: Sendable {
         }
     }
 
-    /// Hashes of every header that was stored before: the file names of the history carry the first 16 hex digits.
-    private func known(hash: String, current: Data) -> Bool {
-        if ContentHash.sha256Hex(current) == hash { return true }
-        let original = FileManager.default.contents(atPath: files.original.path).map { ContentHash.sha256Hex($0) }
-        if original == hash { return true }
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: files.history.path)) ?? []
-        return names.contains { $0.hasSuffix("-" + hash.prefix(16) + ".json") }
+    /// What identifies a header as a new one: the salt of the key derivation and the nonces of both wraps.
+    static func fingerprint(of header: VaultHeader) -> String {
+        var bytes = Data()
+        for part in [header.kdf.salt, header.passwordWrap.nonce, header.recoveryWrap?.nonce ?? Data()] {
+            bytes.append(contentsOf: withUnsafeBytes(of: UInt32(part.count).bigEndian) { Array($0) })
+            bytes.append(part)
+        }
+        return ContentHash.sha256Hex(bytes)
+    }
+
+    /// The fingerprints of every header stored so far: the current one, the original and the file that remembers the
+    /// others without a limit (a line of 64 characters per replacement, the history of whole headers is limited).
+    private func seenFingerprints(current: Data) -> Set<String> {
+        var result: Set<String> = []
+        for data in [current, FileManager.default.contents(atPath: files.original.path)] {
+            if let data, let header = try? VaultHeader.parse(data) { result.insert(Self.fingerprint(of: header)) }
+        }
+        let text = FileManager.default.contents(atPath: files.seen.path).flatMap { String(bytes: $0, encoding: .utf8) }
+        for line in (text ?? "").split(separator: "\n") { result.insert(String(line)) }
+        return result
+    }
+
+    private func remember(_ fingerprint: String) throws {
+        let existing = FileManager.default.contents(atPath: files.seen.path) ?? Data()
+        try SecretFile.write(existing + Data((fingerprint + "\n").utf8), to: files.seen, replacing: true)
     }
 
     /// Only the newest ``historyLimit`` are kept; the names start with the time, so they sort in order.
@@ -219,22 +246,110 @@ struct TransportHeader: Sendable {
 }
 
 /// Limits how many files are sealed or opened at once: each one is in memory twice (readable and encrypted), and
-/// whoever holds a token could otherwise ask for a big file many times at the same moment.
+/// whoever holds a token could otherwise ask for a big file many times at the same moment. A request that finds no
+/// free place waits a little for one (the others are usually quick) and is refused only after that.
 final class CryptoGate: @unchecked Sendable {
     static let limit = 4
+    /// How long a request waits for a place, in seconds.
+    static let patience: TimeInterval = 5
+
+    private struct Waiter {
+        var id: Int
+        var continuation: CheckedContinuation<Bool, Never>
+        var timer: Task<Void, Never>?
+    }
+
     private let lock = NSLock()
     private var running = 0
+    private var waiters: [Waiter] = []
+    private var nextID = 0
+    private let sleep: @Sendable (TimeInterval) async -> Void
 
-    /// True when there is a place; the caller must `leave()` after.
-    func enter() -> Bool {
-        lock.withLock {
-            guard running < Self.limit else { return false }
-            running += 1
-            return true
+    init(sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) {
+        self.sleep = sleep
+    }
+
+    /// True when there is a place (at once or after a wait); the caller must `leave()` after. False when none came
+    /// free in ``patience`` seconds.
+    func enter(patience: TimeInterval = CryptoGate.patience) async -> Bool {
+        let id: Int? = lock.withLock {
+            if running < Self.limit {
+                running += 1
+                return nil
+            }
+            nextID += 1
+            return nextID
+        }
+        guard let id else { return true }
+        return await withCheckedContinuation { continuation in
+            let sleep = sleep
+            let timer = Task { [weak self] in
+                await sleep(patience)
+                self?.expire(id)
+            }
+            let resumeNow: Bool = lock.withLock {
+                // A place may have come free between the check and here.
+                if running < Self.limit {
+                    running += 1
+                    return true
+                }
+                waiters.append(Waiter(id: id, continuation: continuation, timer: timer))
+                return false
+            }
+            if resumeNow {
+                timer.cancel()
+                continuation.resume(returning: true)
+            }
         }
     }
 
-    func leave() { lock.withLock { running -= 1 } }
+    func leave() {
+        let next: Waiter? = lock.withLock {
+            guard !waiters.isEmpty else {
+                running -= 1
+                return nil
+            }
+            // The place goes to the one that waited longest.
+            return waiters.removeFirst()
+        }
+        next?.timer?.cancel()
+        next?.continuation.resume(returning: true)
+    }
+
+    private func expire(_ id: Int) {
+        let gone: Waiter? = lock.withLock {
+            guard let index = waiters.firstIndex(where: { $0.id == id }) else { return nil }
+            return waiters.remove(at: index)
+        }
+        gone?.continuation.resume(returning: false)
+    }
+}
+
+/// The folders of the probe of the client are few and short-lived: older ones are removed when a new one comes, and
+/// no more than ``limit`` exist at once, so a client that makes folders without end cannot fill the disk.
+struct ProbeJanitor: Sendable {
+    static let limit = 16
+    static let maximumAge: TimeInterval = 10 * 60
+
+    let directory: URL
+    var now: @Sendable () -> Date = { Date() }
+
+    /// May the folder `name` be used: it exists already, or there is a place for one more after the old ones went.
+    func admit(_ name: String) -> Bool {
+        let manager = FileManager.default
+        let names = (try? manager.contentsOfDirectory(atPath: directory.path)) ?? []
+        var fresh: [String] = []
+        for entry in names {
+            let url = directory.appendingPathComponent(entry)
+            let modified = (try? manager.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+            if let modified, now().timeIntervalSince(modified) > Self.maximumAge {
+                try? manager.removeItem(at: url)
+            } else {
+                fresh.append(entry)
+            }
+        }
+        return fresh.contains(name) || fresh.count < Self.limit
+    }
 }
 
 /// The encrypted transport of one vault: the cipher of the key the server holds and the header it gives out.
@@ -243,6 +358,7 @@ struct EncryptedTransport: Sendable {
     let header: TransportHeader
     let headerWrites: Bool
     let gate = CryptoGate()
+    let probeJanitor: ProbeJanitor
     /// The folder of the probe of the client, as a store of its own (it is not the vault).
     let probeStore: DAVStore
     /// Told about a name of the vault that cannot be listed (too long, not in NFC on a file system that keeps bytes).
@@ -263,13 +379,18 @@ struct EncryptedTransport: Sendable {
         let header = try VaultHeader.parse(data)
         let key = try TransportKeyFile.read(from: files.keyFile)
         // What an earlier probe left (a client that went away) is gone; the folder is the server's, not the vault's.
-        if settings.cleansProbe { try? FileManager.default.removeItem(at: files.probe) }
-        try FileManager.default.createDirectory(
-            at: files.probe, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // A command that only looks (`status`) makes nothing: as another user it would leave a folder the server
+        // cannot clean.
+        if settings.preparesProbe {
+            try? FileManager.default.removeItem(at: files.probe)
+            try FileManager.default.createDirectory(
+                at: files.probe, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
         return EncryptedTransport(
             cipher: try VaultTransportCipher(key: key, header: header, policy: settings.policy),
             header: TransportHeader(files: files), headerWrites: settings.headerWrites,
-            probeStore: DAVStore(root: files.probe), unlistable: unlistable)
+            probeJanitor: ProbeJanitor(directory: files.probe), probeStore: DAVStore(root: files.probe),
+            unlistable: unlistable)
     }
 
     /// Where a path of a request leads.

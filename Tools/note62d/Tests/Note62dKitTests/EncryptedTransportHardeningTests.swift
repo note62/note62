@@ -44,7 +44,7 @@ struct EncryptedTransportHardeningTests {
 
     @Test func aStateFolderThatIsGoneLocksARequiredServer() async throws {
         let setup = try await EncryptedEnv(
-            adjust: { $0.vaults[0].encryptionRequired = true },
+            adjust: { $0.vaults[0].encryptionRequired = true }, unmarked: true,
             tamper: { try FileManager.default.removeItem(at: $0.directory) })
         try await setup.env.run { client in
             let response = try await rawRequest(client, .propfind, "", headers: [.depth: "1"])
@@ -64,10 +64,12 @@ struct EncryptedTransportHardeningTests {
 
     @Test func aServerThatIsNotRequiredToEncryptServesPlainAndAnEncryptedClientRefusesIt() async throws {
         var key: VaultKey?
-        let setup = try await EncryptedEnv(tamper: { files in
-            key = try TransportKeyFile.read(from: files.keyFile)
-            try FileManager.default.removeItem(at: files.header)
-        })
+        let setup = try await EncryptedEnv(
+            unmarked: true,
+            tamper: { files in
+                key = try TransportKeyFile.read(from: files.keyFile)
+                try FileManager.default.removeItem(at: files.header)
+            })
         let remembered = try #require(key)
         try await setup.env.run { client in
             let listing = try await rawRequest(client, .propfind, "", headers: [.depth: "1"])
@@ -397,13 +399,25 @@ struct EncryptedTransportHardeningTests {
 
     // MARK: K: the concurrency limit
 
-    @Test func onlyAFewFilesAreSealedOrOpenedAtOnce() {
-        let gate = CryptoGate()
-        for _ in 0..<CryptoGate.limit { #expect(gate.enter()) }
-        #expect(!gate.enter())
+    @Test func onlyAFewFilesAreSealedOrOpenedAtOnce() async {
+        let clock = ManualPatience()
+        let gate = CryptoGate(sleep: { await clock.sleep($0) })
+        for _ in 0..<CryptoGate.limit {
+            let entered = await gate.enter()
+            #expect(entered)
+        }
+        // No place: the fifth waits, and is refused when its patience is over (no real time passes here).
+        let refused = Task { await gate.enter() }
+        await clock.waitUntilSleeping(1)
+        await clock.fire()
+        let refusedResult = await refused.value
+        #expect(!refusedResult)
+        // A place that comes free goes to the one that waits.
+        let waiting = Task { await gate.enter() }
+        await clock.waitUntilSleeping(2)
         gate.leave()
-        #expect(gate.enter())
-        #expect(!gate.enter())
+        let waitingResult = await waiting.value
+        #expect(waitingResult)
     }
 
     // MARK: status, init
@@ -418,6 +432,8 @@ struct EncryptedTransportHardeningTests {
         #expect(EncryptionCommands.requiredHint.contains("required = true"))
         let status = try EncryptionCommands.status(configuration: env.server.configuration, encryption: cheapEncryption)
         #expect(status.contains { $0.hasPrefix("Original header: kept") })
-        #expect(status.contains { $0.hasPrefix("Required: no") })
+        // `init` marks the vault, so the encryption is required without anything in the configuration.
+        #expect(status.contains { $0.hasPrefix("Required: yes") })
+        #expect(FileManager.default.fileExists(atPath: created.markFile))
     }
 }
