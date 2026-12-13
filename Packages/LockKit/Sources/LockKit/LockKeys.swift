@@ -54,45 +54,61 @@ public struct KDFParameters: Codable, Sendable, Equatable {
 // MARK: - Unlocked key
 
 /// The private key of a vault key pair, in memory. Obtain it from ``LockKeyFile`` (password, recovery key, device cache).
-/// Drop it (and every copy) when the vault locks; Swift cannot guarantee zeroing of CryptoKit key storage.
-/// `@unchecked Sendable`: the only stored key is an immutable value; swift-crypto on Linux does not declare it `Sendable`.
+/// Drop it (and every copy) when the vault locks: the 32 secret bytes live in ``SecretBytes`` and are overwritten with zeros
+/// when the key is released. Swift cannot guarantee zeroing of CryptoKit key storage.
+/// `@unchecked Sendable`: the only stored values are immutable (`SecretBytes`, `String`, enums); swift-crypto on Linux does not
+/// declare its key types `Sendable`, which is why the key objects are rebuilt from the 32 secret bytes on use.
 public final class UnlockedKey: @unchecked Sendable {
     public let kid: String
-    let privateKey: Curve25519.KeyAgreement.PrivateKey
+    public let suite: LockKeySuite
+    /// 32 bytes: the X25519 private key, or the X-Wing seed.
+    let secret: SecretBytes
     public let publicKey: LockPublicKey
 
     /// Validates the key ID (it becomes a file name), so no unlocked key with an unusable `kid` can exist.
-    init(kid: String, privateKey: Curve25519.KeyAgreement.PrivateKey) throws {
+    /// Throws ``LockError/hybridUnsupported`` for a hybrid key on a device without X-Wing.
+    init(kid: String, suite: LockKeySuite, secret: Data, released: (@Sendable ([UInt8]) -> Void)? = nil) throws {
         self.kid = kid
-        self.privateKey = privateKey
-        self.publicKey = try LockPublicKey(kid: kid, rawRepresentation: privateKey.publicKey.rawRepresentation)
+        self.suite = suite
+        self.secret = SecretBytes(secret, released: released)
+        let raw: Data
+        switch suite {
+        case .classical:
+            raw = try lockGuard {
+                try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: secret).publicKey.rawRepresentation
+            }
+        case .hybrid:
+            raw = try lockGuard { try HybridBackend.publicKey(seed: secret) }
+        }
+        self.publicKey = try LockPublicKey(kid: kid, suite: suite, rawRepresentation: raw)
     }
 
-    /// Builds a key from raw bytes without a key file to check against (tests only).
+    /// Builds a classical key from raw bytes without a key file to check against (tests only).
     convenience init(kid: String, rawPrivateKey: Data) throws {
-        let key = try lockGuard { try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: rawPrivateKey) }
-        try self.init(kid: kid, privateKey: key)
+        try self.init(kid: kid, suite: .classical, secret: rawPrivateKey)
     }
 
     /// Restores a key from raw bytes cached on the device (Keychain), checking it against the public key in the key file.
     public convenience init(kid: String, rawPrivateKey: Data, matching file: LockKeyFile) throws {
         try file.validateStructure()
         guard file.kid == kid else { throw LockError.keyMismatch(expected: file.kid, supplied: kid) }
-        let key = try lockGuard { try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: rawPrivateKey) }
-        guard LockBytes.constantTimeEquals(key.publicKey.rawRepresentation, file.publicKey) else {
+        try self.init(kid: kid, suite: file.suite, secret: rawPrivateKey)
+        guard LockBytes.constantTimeEquals(publicKey.rawRepresentation, file.publicKey) else {
             throw LockError.invalidKeyFile("private key does not match the public key")
         }
-        try self.init(kid: kid, privateKey: key)
     }
 
-    /// Raw private key bytes, for caching in the Keychain (see ``LockDeviceKeyStore``). Callers should wipe the result.
+    /// Raw private key bytes (32), for caching in the Keychain (see ``LockDeviceKeyStore``). Callers should wipe the result.
     public var rawPrivateKey: Data {
-        // Deep copy: CryptoKit's `rawRepresentation` can alias the key's own storage, and callers (and we) wipe the result.
-        Data(Array(privateKey.rawRepresentation))
+        // A copy: callers (and we) wipe the result, and it must not alias the stored secret.
+        secret.withBytes { Data(Array($0)) }
     }
 
-    func unwrap(_ encKey: Data, kid: String, aad: Data) throws -> Data {
-        try LockKeyWrap.open(encKey, with: privateKey, info: LockedFile.hpkeInfo(kid: kid), aad: aad)
+    func unwrap(_ parsed: LockedFile.Parsed, aad: Data) throws -> Data {
+        // The suite of a file is bound into the HPKE info, but a mismatch is also caught here for a clear failure.
+        guard parsed.suite == suite else { throw LockError.authenticationFailed }
+        return try LockKeyWrap.open(
+            parsed.encKey, with: self, info: LockedFile.hpkeInfo(kid: parsed.kid, suite: suite), aad: aad)
     }
 
     func seal(secretFor successor: LockPublicKey, info: Data, aad: Data) throws -> Data {
@@ -107,36 +123,14 @@ public final class UnlockedKey: @unchecked Sendable {
     }
 }
 
-enum LockKeyWrap {
-    static func seal(_ secret: Data, to key: LockPublicKey, info: Data, aad: Data) throws -> Data {
-        try lockGuard {
-            let publicKey = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: key.rawRepresentation)
-            var sender = try HPKE.Sender(recipientKey: publicKey, ciphersuite: LockedFile.suite, info: info)
-            return sender.encapsulatedKey + (try sender.seal(secret, authenticating: aad))
-        }
-    }
-
-    static func open(
-        _ sealed: Data, with key: Curve25519.KeyAgreement.PrivateKey, info: Data, aad: Data
-    ) throws -> Data {
-        guard sealed.count > 32 else { throw LockError.authenticationFailed }
-        do {
-            var recipient = try HPKE.Recipient(
-                privateKey: key, ciphersuite: LockedFile.suite, info: info, encapsulatedKey: sealed.prefix(32))
-            return try recipient.open(sealed.dropFirst(32), authenticating: aad)
-        } catch {
-            throw LockError.authenticationFailed
-        }
-    }
-}
-
 // MARK: - Key file
 
 /// A key pair file, `.note62/lock-keys/<kid>.json` (see `docs/16`). Contains the public key, the private key wrapped with the
 /// password (and optionally with the recovery key), or, for a retired pair, the private key sealed to its successor's public key.
 /// Key pairs are never deleted.
 public struct LockKeyFile: Codable, Sendable, Equatable {
-    public static let currentVersion = 1
+    /// Newest key file version: 1 is the classical X25519 pair, 2 the hybrid (X-Wing) pair with the `suite` field.
+    public static let currentVersion = 2
 
     public struct Wrap: Codable, Sendable, Equatable {
         public let nonce: Data
@@ -159,14 +153,31 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
 
     public let version: Int
     public let kid: String
+    /// The suite of this pair, fixed for its whole life (version 1 files are always classical).
+    public let suite: LockKeySuite
     public let createdAt: Date
     public let publicKey: Data
     public let passwordWrap: PasswordWrap?
     public let recoveryWrap: Wrap?
     public let retired: Retirement?
 
+    /// Memberwise initializer (the version is explicit so tests can build files of other versions).
+    init(
+        version: Int, kid: String, suite: LockKeySuite = .classical, createdAt: Date, publicKey: Data,
+        passwordWrap: PasswordWrap?, recoveryWrap: Wrap?, retired: Retirement?
+    ) {
+        self.version = version
+        self.kid = kid
+        self.suite = suite
+        self.createdAt = createdAt
+        self.publicKey = publicKey
+        self.passwordWrap = passwordWrap
+        self.recoveryWrap = recoveryWrap
+        self.retired = retired
+    }
+
     public var lockPublicKey: LockPublicKey {
-        get throws { try LockPublicKey(kid: kid, rawRepresentation: publicKey) }
+        get throws { try LockPublicKey(kid: kid, suite: suite, rawRepresentation: publicKey) }
     }
 
     public var isRetired: Bool { retired != nil }
@@ -184,8 +195,12 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
     }
 
     /// Creates a new key pair protected by `password` (and optionally a recovery key).
+    ///
+    /// `suite` defaults to the hybrid post-quantum suite. On a device that cannot do it this throws
+    /// ``LockError/hybridUnsupported``; it never falls back to ``LockKeySuite/classical``, which has to be asked for.
     public static func create(
         password: String,
+        suite: LockKeySuite = .hybrid,
         withRecovery: Bool = false,
         kdf: KDFParameters? = nil,
         policy: LockPolicy = .standard,
@@ -193,15 +208,15 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
         random: any LockRandom = SystemLockRandom()
     ) throws -> Created {
         guard !password.isEmpty else { throw LockError.emptyPassword }
+        try suite.requireSupport()
         var secret = try LockBytes.randomData(random, 32)
         defer { LockBytes.wipe(&secret) }
-        let privateKey = try lockGuard { try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: secret) }
         let kid = LockBytes.hex(try LockBytes.randomData(random, 16))
-        let publicKey = privateKey.publicKey.rawRepresentation
         let parameters = try kdf ?? KDFParameters.standard(random: random)
-        let unlocked = try UnlockedKey(kid: kid, privateKey: privateKey)
+        let unlocked = try UnlockedKey(kid: kid, suite: suite, secret: secret)
+        let publicKey = unlocked.publicKey.rawRepresentation
 
-        let identity = Identity(kid: kid, publicKey: publicKey)
+        let identity = Identity(kid: kid, publicKey: publicKey, suite: suite)
         let passwordWrap = try makePasswordWrap(
             secret: secret, identity: identity, key: parameters.deriveKey(password: password, policy: policy),
             kdf: parameters, random: random)
@@ -213,7 +228,7 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
             recoveryKey = key
         }
         let file = LockKeyFile(
-            version: currentVersion, kid: kid, createdAt: LockKeyFile.wholeSeconds(now), publicKey: publicKey,
+            suite: suite, kid: kid, createdAt: LockKeyFile.wholeSeconds(now), publicKey: publicKey,
             passwordWrap: passwordWrap, recoveryWrap: recoveryWrap, retired: nil)
         return Created(file: file, unlocked: unlocked, recoveryKey: recoveryKey)
     }
@@ -224,6 +239,7 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
     public func unlock(password: String, policy: LockPolicy = .standard) throws -> UnlockedKey {
         try validateStructure()
         guard !password.isEmpty else { throw LockError.emptyPassword }
+        try suite.requireSupport()
         if retired != nil { throw LockError.keyRetired(kid) }
         guard let passwordWrap else { throw LockError.invalidKeyFile("no password wrap") }
         let key = try passwordWrap.kdf.deriveKey(password: password, policy: policy)
@@ -234,6 +250,7 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
     /// Unlocks the private key with the recovery key.
     public func unlock(recoveryKey: RecoveryKey) throws -> UnlockedKey {
         try validateStructure()
+        try suite.requireSupport()
         if retired != nil { throw LockError.keyRetired(kid) }
         guard let recoveryWrap else { throw LockError.noRecoveryKey }
         let key = recoveryWrapKey(recoveryKey)
@@ -270,7 +287,7 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
         defer { LockBytes.wipe(&secret) }
         let key = try RecoveryKey.generate(random: random)
         let wrap = try LockKeyFile.makeRecoveryWrap(
-            secret: secret, identity: Identity(kid: kid, publicKey: publicKey), key: key, random: random)
+            secret: secret, identity: Identity(kid: kid, publicKey: publicKey, suite: suite), key: key, random: random)
         return (replacing(recoveryWrap: .some(wrap)), key)
     }
 
@@ -282,11 +299,13 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
     ) throws -> LockKeyFile {
         try requireOwner(unlocked)
         guard successor.kid != kid else { throw LockError.invalidKeyFile("a pair cannot succeed itself") }
+        // The private key of a hybrid pair must not end up protected by the X25519 key of a classical successor.
+        if suite == .hybrid && successor.suite == .classical { throw LockError.downgradeRefused }
         let sealed = try unlocked.seal(
             secretFor: successor, info: retirementInfo(successor: successor.kid),
             aad: wrapAAD(purpose: "retired", extra: ""))
         return LockKeyFile(
-            version: version, kid: kid, createdAt: createdAt, publicKey: publicKey, passwordWrap: nil,
+            suite: suite, kid: kid, createdAt: createdAt, publicKey: publicKey, passwordWrap: nil,
             recoveryWrap: nil,
             retired: Retirement(at: LockKeyFile.wholeSeconds(date), successor: successor.kid, sealedPrivateKey: sealed))
     }
@@ -302,14 +321,14 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
         defer { LockBytes.wipe(&secret) }
         let parameters = try kdf ?? KDFParameters.standard(random: random)
         let wrap = try LockKeyFile.makePasswordWrap(
-            secret: secret, identity: Identity(kid: kid, publicKey: publicKey),
+            secret: secret, identity: Identity(kid: kid, publicKey: publicKey, suite: suite),
             key: parameters.deriveKey(password: newPassword, policy: policy), kdf: parameters, random: random)
         return replacing(passwordWrap: .some(wrap))
     }
 
     private func replacing(passwordWrap: PasswordWrap?? = nil, recoveryWrap: Wrap?? = nil) -> LockKeyFile {
         LockKeyFile(
-            version: version, kid: kid, createdAt: createdAt, publicKey: publicKey,
+            suite: suite, kid: kid, createdAt: createdAt, publicKey: publicKey,
             passwordWrap: passwordWrap ?? self.passwordWrap, recoveryWrap: recoveryWrap ?? self.recoveryWrap,
             retired: retired)
     }
@@ -327,12 +346,15 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
     }
 
     func validateStructure() throws {
-        guard version == LockKeyFile.currentVersion else {
+        guard version == suite.keyFileVersion else {
             throw LockError.invalidKeyFile("unsupported version \(version)")
         }
         guard LockBytes.isValidKeyID(kid) else { throw LockError.invalidKeyID }
-        guard publicKey.count == 32 else { throw LockError.invalidKeyFile("public key length") }
-        _ = try lockGuard { try Curve25519.KeyAgreement.PublicKey(rawRepresentation: publicKey) }
+        guard publicKey.count == suite.publicKeyLength else { throw LockError.invalidKeyFile("public key length") }
+        switch suite {
+        case .classical: _ = try lockGuard { try Curve25519.KeyAgreement.PublicKey(rawRepresentation: publicKey) }
+        case .hybrid: try lockGuard { try HybridBackend.validate(publicKey: publicKey) }
+        }
         if let retired {
             guard LockBytes.isValidKeyID(retired.successor) else { throw LockError.invalidKeyID }
         }
@@ -343,7 +365,7 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
         try validateStructure()
         guard let retired, retired.successor == successor.kid else { throw LockError.keyUnavailable(kid) }
         var raw = try LockKeyWrap.open(
-            retired.sealedPrivateKey, with: successor.privateKey,
+            retired.sealedPrivateKey, with: successor,
             info: retirementInfo(successor: successor.kid), aad: wrapAAD(purpose: "retired", extra: ""))
         defer { LockBytes.wipe(&raw) }
         return try UnlockedKey(kid: kid, rawPrivateKey: raw, matching: self)
@@ -367,7 +389,7 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
     }
 
     private func wrapAAD(purpose: String, extra: String) -> Data {
-        LockKeyFile.wrapAAD(kid: kid, publicKey: publicKey, purpose: purpose, extra: extra)
+        LockKeyFile.wrapAAD(kid: kid, publicKey: publicKey, purpose: purpose, extra: extra, suite: suite)
     }
 
     private func kdfDescription(_ kdf: KDFParameters) -> String {
@@ -375,31 +397,45 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
     }
 
     private func retirementInfo(successor: String) -> Data {
-        Data("N62LOCK-KEY 1\nretired\n\(kid)\n\(successor)".utf8)
+        Data("N62LOCK-KEY \(suite.keyFileVersion)\nretired\n\(kid)\n\(successor)".utf8)
     }
 
     private func recoveryWrapKey(_ recoveryKey: RecoveryKey) -> SymmetricKey {
-        LockKeyFile.recoveryWrapKey(recoveryKey, kid: kid)
+        LockKeyFile.recoveryWrapKey(recoveryKey, kid: kid, suite: suite)
     }
 
-    static func wrapAAD(kid: String, publicKey: Data, purpose: String, extra: String) -> Data {
-        Data("N62LOCK-KEY 1\n\(purpose)\n\(kid)\n\(publicKey.base64EncodedString())\n\(extra)".utf8)
+    /// The header line carries the key file version, so wraps of a pair cannot be moved between suites.
+    static func wrapAAD(
+        kid: String, publicKey: Data, purpose: String, extra: String, suite: LockKeySuite = .classical
+    ) -> Data {
+        Data(
+            "N62LOCK-KEY \(suite.keyFileVersion)\n\(purpose)\n\(kid)\n\(publicKey.base64EncodedString())\n\(extra)".utf8
+        )
     }
 
     static func kdfDescription(_ kdf: KDFParameters) -> String {
         "\(kdf.alg)\n\(kdf.iterations)\n\(kdf.salt.base64EncodedString())"
     }
 
-    static func recoveryWrapKey(_ recoveryKey: RecoveryKey, kid: String) -> SymmetricKey {
+    static func recoveryWrapKey(
+        _ recoveryKey: RecoveryKey, kid: String, suite: LockKeySuite = .classical
+    ) -> SymmetricKey {
         HKDF<SHA256>.deriveKey(
             inputKeyMaterial: SymmetricKey(data: recoveryKey.entropy), salt: Data(kid.utf8),
-            info: Data("N62LOCK-KEY 1 recovery".utf8), outputByteCount: 32)
+            info: Data("N62LOCK-KEY \(suite.keyFileVersion) recovery".utf8), outputByteCount: 32)
     }
 
     /// What the wraps of one key pair are bound to.
     struct Identity {
         let kid: String
         let publicKey: Data
+        let suite: LockKeySuite
+
+        init(kid: String, publicKey: Data, suite: LockKeySuite = .classical) {
+            self.kid = kid
+            self.publicKey = publicKey
+            self.suite = suite
+        }
     }
 
     /// `key` is the password-derived wrapping key (`kdf.deriveKey`).
@@ -407,7 +443,8 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
         secret: Data, identity: Identity, key: SymmetricKey, kdf: KDFParameters, random: any LockRandom
     ) throws -> PasswordWrap {
         let aad = wrapAAD(
-            kid: identity.kid, publicKey: identity.publicKey, purpose: "password", extra: kdfDescription(kdf))
+            kid: identity.kid, publicKey: identity.publicKey, purpose: "password", extra: kdfDescription(kdf),
+            suite: identity.suite)
         return PasswordWrap(kdf: kdf, wrap: try seal(secret, with: key, aad: aad, random: random))
     }
 
@@ -415,8 +452,9 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
         secret: Data, identity: Identity, key: RecoveryKey, random: any LockRandom
     ) throws -> Wrap {
         try seal(
-            secret, with: recoveryWrapKey(key, kid: identity.kid),
-            aad: wrapAAD(kid: identity.kid, publicKey: identity.publicKey, purpose: "recovery", extra: ""),
+            secret, with: recoveryWrapKey(key, kid: identity.kid, suite: identity.suite),
+            aad: wrapAAD(
+                kid: identity.kid, publicKey: identity.publicKey, purpose: "recovery", extra: "", suite: identity.suite),
             random: random)
     }
 
@@ -432,14 +470,34 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
 
 extension LockKeyFile {
     private enum CodingKeys: String, CodingKey {
-        case version, kid, createdAt, publicKey, passwordWrap, recoveryWrap, retired
+        case version, kid, suite, createdAt, publicKey, passwordWrap, recoveryWrap, retired
+    }
+
+    /// Initializer for a valid file: the version follows from the suite.
+    init(
+        suite: LockKeySuite, kid: String, createdAt: Date, publicKey: Data, passwordWrap: PasswordWrap?,
+        recoveryWrap: Wrap?, retired: Retirement?
+    ) {
+        self.init(
+            version: suite.keyFileVersion, kid: kid, suite: suite, createdAt: createdAt, publicKey: publicKey,
+            passwordWrap: passwordWrap, recoveryWrap: recoveryWrap, retired: retired)
     }
 
     /// Decoding validates the structure (key ID, public key, version, successor), so an invalid file never exists in memory.
+    /// Version 1 has no `suite` field and is classical; version 2 must say `XWING-MLKEM768-X25519`. Any other version or suite
+    /// (a file from a newer build) is a typed error, not a guess.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let version = try container.decode(Int.self, forKey: .version)
+        let suiteName = try container.decodeIfPresent(String.self, forKey: .suite)
+        let suite: LockKeySuite
+        switch (version, suiteName) {
+        case (1, nil): suite = .classical
+        case (2, LockKeySuite.hybrid.rawValue?): suite = .hybrid
+        default: throw LockError.invalidKeyFile("unsupported version \(version)")
+        }
         self.init(
-            version: try container.decode(Int.self, forKey: .version),
+            suite: suite,
             kid: try container.decode(String.self, forKey: .kid),
             createdAt: try container.decode(Date.self, forKey: .createdAt),
             publicKey: try container.decode(Data.self, forKey: .publicKey),
@@ -447,5 +505,17 @@ extension LockKeyFile {
             recoveryWrap: try container.decodeIfPresent(Wrap.self, forKey: .recoveryWrap),
             retired: try container.decodeIfPresent(Retirement.self, forKey: .retired))
         try validateStructure()
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(version, forKey: .version)
+        try container.encode(kid, forKey: .kid)
+        if suite != .classical { try container.encode(suite.rawValue, forKey: .suite) }
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(publicKey, forKey: .publicKey)
+        try container.encodeIfPresent(passwordWrap, forKey: .passwordWrap)
+        try container.encodeIfPresent(recoveryWrap, forKey: .recoveryWrap)
+        try container.encodeIfPresent(retired, forKey: .retired)
     }
 }
