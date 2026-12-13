@@ -101,6 +101,9 @@ public final class VaultSession {
     /// Counts the reads of `.note62/views` that finished; it grows also when a view changed without changing the
     /// list (the blocks of the preview that refer to it are evaluated again).
     public internal(set) var savedViewsRevision = 0
+    /// Counts the batches of changes of the vault that touched a diagram file (or may have): a note that embeds one
+    /// reads it again.
+    public internal(set) var diagramRevision = 0
     /// Why an attachment could not be stored (the app shows it once and clears it).
     public var attachmentFailure: AttachmentFailure?
     /// How links to new attachments are written (a setting of the vault).
@@ -527,9 +530,18 @@ public final class VaultSession {
 
     // MARK: - Watcher events
 
+    /// A change of a diagram file, of a folder (it may hold one) or lost events.
+    nonisolated static func mayTouchDiagram(_ change: VaultChange) -> Bool {
+        switch change {
+        case .changed(let path): DiagramFile.isDiagram(path)
+        case .subtreeChanged, .rescan: true
+        }
+    }
+
     func handle(_ batch: [VaultChange]) async {
         indexEvents?.yield(batch)
         broadcast(batch)
+        if batch.contains(where: Self.mayTouchDiagram) { diagramRevision += 1 }
         sync?.vaultDidChange(batch)
         let vault = vault
         let current = root

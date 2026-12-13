@@ -43,6 +43,20 @@ public enum DiagramFile: String, Sendable, Hashable, CaseIterable {
     /// Whether `fileName` (or a path) is a diagram file.
     public static func isDiagram(_ fileName: String) -> Bool { Self(fileName: fileName) != nil }
 
+    /// The suffix of the path under which the preview knows a diagram file that a note embeds. The page renders what
+    /// `![[…]]` points to as an embedded note when its path ends with `.md`, so the host hands it the diagram as the
+    /// text of a note at this path (the code block of the diagram) and maps the path back when a link is clicked.
+    static let embedSuffix = ".n62diagram.md"
+
+    /// The path the page gets for the diagram file at `path` (see ``embedSuffix``).
+    public static func embedPath(for path: String) -> String { path + embedSuffix }
+
+    /// The path of the diagram file for a path of the page, `nil` when it is not an ``embedPath(for:)``.
+    public static func filePath(fromEmbedPath path: String) -> String? {
+        guard path.hasSuffix(embedSuffix), path.count > embedSuffix.count else { return nil }
+        return String(path.dropLast(embedSuffix.count))
+    }
+
     /// The text that makes the preview of a note draw `source` as one diagram: a fenced code block of the language,
     /// the same block that a note holds, so the same renderer (and its message for a source that is not valid) is
     /// used. The fence is longer than any run of backticks inside the source, so nothing in it can end the block.
