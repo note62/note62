@@ -143,7 +143,11 @@ public final class TaskViewModel {
     public static let defaultDoneDays = 7
     /// The look back of the done view: 7 or 30 days.
     public var doneDays = TaskViewModel.defaultDoneDays {
-        didSet { if doneDays != oldValue { needsReload = true } }
+        didSet {
+            guard doneDays != oldValue else { return }
+            needsReload = true
+            session.setTaskDoneDays(doneDays)
+        }
     }
     /// How the tasks are grouped: nil is the groups of the view itself (Overdue, Today, days). Remembered for each
     /// kind of view; the view by area starts grouped by area.
@@ -188,6 +192,8 @@ public final class TaskViewModel {
     public init(session: VaultSession, kind: TaskViewKind) {
         self.session = session
         self.kind = kind
+        // A view opened later starts with the look back chosen before, the one the sidebar counts.
+        doneDays = session.taskDoneDays
         grouping = Self.storedGrouping(for: kind)
     }
 
