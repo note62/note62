@@ -44,7 +44,7 @@ N62LOCK 1
 
 - Heslo se na zařízení nikdy neukládá. Bez hesla a bez klíče pro obnovení jsou zamčené poznámky nenávratně ztracené – aplikace to při nastavení jasně řekne.
 - **KDF (rozhodnuto ve fázi 1, F1-8):** PBKDF2-HMAC-SHA256, výchozí 600 000 iterací, sůl 16 B, z `_CryptoExtras` ve swift-crypto (CommonCrypto na Apple, BoringSSL na Linuxu), bez nové závislosti. Argon2id by vyžadoval nativní knihovnu (libsodium), kterou nelze bez dalšího úsilí ověřit na macOS, iOS i Linuxu. Algoritmus a parametry jsou v souboru páru klíčů (`kdf.alg`), takže Argon2id jde přidat později bez změny formátu. Při otevření se odmítnou parametry pod 210 000 a nad 10 000 000 iterací.
-- Stejný formát a stejné klíče později použije šifrování celého vaultu (06), aby existoval jen jeden šifrovací mechanismus.
+- Šifrování celého vaultu (06, [ADR 0007](adr/0007-sifrovani-vaultu.md)) má vlastní formát souboru (potřebuje vazbu na cestu a šifrované názvy), ale sdílí s tímto návrhem KDF (PBKDF2 se stejnými parametry a mezemi) a klíč pro obnovení (`RecoveryKey`).
 - HPKE je v CryptoKit od macOS 14 / iOS 17, minimum aplikace (15/18) to pokrývá.
 
 ## Co zamčená poznámka nedělá

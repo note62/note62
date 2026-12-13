@@ -92,8 +92,12 @@ extension AgentSettingsModel {
             store.saveOverride(settings, for: vault)
             overrideCache[vault] = .some(settings)
         } else {
+            // The remote agents of the vault go with its settings, and so do their tokens (no scope uses them).
+            let gone = override(for: vault)?.remoteAgents.map(\.id) ?? []
+            let scope = remoteScope(for: vault)
             store.removeOverride(for: vault)
             overrideCache[vault] = .some(nil)
+            if !gone.isEmpty { purgeRemoteTokens(agents: gone, scope: scope) }
         }
         overrideRevision += 1
     }
