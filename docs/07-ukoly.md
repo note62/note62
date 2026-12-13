@@ -71,6 +71,7 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
 
 ## Opakování
 
+- **Zobrazení:** v řádku úkolu, v bloku `tasks` a ve výběru data se opakování ukazuje lokalizovaně (`Každý týden`, `Každé 2 týdny`, `Každý týden: po, čt`; anglicky `Every week`, `Every 2 weeks`, `Every week: Mon, Thu`). V souboru zůstává token `every …`, je to syntaxe a nepřekládá se.
 - Po označení opakovaného úkolu jako hotového aplikace:
   1. nechá hotový řádek s `done:` (historie),
   2. **nad něj** vloží nový otevřený řádek se stejným textem, tagy a prioritou a s posunutým termínem.

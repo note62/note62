@@ -115,6 +115,20 @@ import Testing
         }
     }
 
+    @Test func aLaneOfTheDestinationBoardIsValidatedAgainstThatBoard() async throws {
+        let board = try await board(projects, TestVault())
+        let edit = try board.edit(
+            movingCard: "Projects/Kolo.md", toLane: "review", destinationLaneIDs: ["review", nil])
+        #expect(
+            edit
+                == .setProperty(
+                    notePath: "Projects/Kolo.md", key: "status", value: .text("review"), expected: .value(.text("idea"))
+                ))
+        #expect(throws: ViewEditError.unknownLane("active")) {
+            try board.edit(movingCard: "Projects/Kolo.md", toLane: "active", destinationLaneIDs: ["review"])
+        }
+    }
+
     @Test func numericLanesAreWrittenAsNumbers() throws {
         let text = "---\nrank: 1\n---\n"
         let notes = [

@@ -137,13 +137,13 @@ Fuzzy hledání pracuje bez diakritiky a podle začátků slov (`appn` najde „
 
 | Proměnná | Hodnota |
 | --- | --- |
-| `{{title}}` | název nové poznámky |
+| `{{title}}` | název nové poznámky; při vložení do existující poznámky její název bez přípony (`Sync`, ne `Sync.md`) |
 | `{{date}}`, `{{date:YYYY-MM-DD}}` | dnešní datum, volitelně formát |
 | `{{time}}`, `{{time:HH:mm}}` | aktuální čas |
 | `{{yesterday}}`, `{{tomorrow}}` | sousední dny (pro odkazy v denních poznámkách) |
 | `{{cursor}}` | kam se po vložení postaví kurzor |
 
 - Nová poznámka ze šablony: Soubor → Nová poznámka ze šablony. Šablony jsou poznámky ve složce šablon včetně podsložek. Proměnná, kterou Note62 nezná, zůstane v textu. To, za co se proměnná dosadí (třeba název s `{{`), se znovu nevyhodnocuje. `{{date}}` a `{{yesterday}}`/`{{tomorrow}}` se u denní poznámky řídí dnem poznámky, `{{time}}` aktuálním časem; `{{yesterday}}`/`{{tomorrow}}` se píšou ve formátu denních poznámek (`[[{{yesterday}}]]` je odkaz na včerejší poznámku), jiný formát jde za dvojtečkou. Kurzor: řádek s `{{cursor}}` se po otevření označí jako výsledek hledání.
-- Šablona se dá vložit do existující poznámky (příkaz „Vložit šablonu“). Frontmatter šablony se sloučí s existujícím. (Zatím neimplementováno.)
+- Šablona se dá vložit do existující poznámky lomítkovým menu („Šablona: název“, jen na začátku řádku). Vloží se text šablony bez frontmatteru (uzavřeného `---` i `...`, s řádky LF i CRLF); proměnné se dosadí, `{{cursor}}` se vynechá a kurzor skončí za vloženým textem. Příkaz „Vložit šablonu“ z nabídky, který by frontmatter sloučil s existujícím, zatím není.
 - Šablona může mít ve frontmatteru `folder:`, kam se nová poznámka uloží. Šablona pro projekt pak sama skončí v `Projects/`. Klíč `folder:` je pokyn pro Note62, v nové poznámce už není (frontmatter, který by tím zůstal prázdný, zmizí). Cesta vedoucí mimo vault se ignoruje. Při shodě názvu se přidá číslo (`Název 2.md`).
 - Kalendář denních poznámek v levém panelu zatím není.

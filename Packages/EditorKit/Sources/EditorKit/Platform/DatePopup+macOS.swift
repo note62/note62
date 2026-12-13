@@ -429,9 +429,14 @@ public struct DatePickerPanel: View {
         case .interval(1, .week): String(localized: "date.repeat.week", bundle: .module)
         case .interval(1, .month): String(localized: "date.repeat.month", bundle: .module)
         case .interval(1, .year): String(localized: "date.repeat.year", bundle: .module)
-        case .some(let other): other.token
+        case .some(let other): RecurrenceLabel.text(for: other)
         }
     }
+}
+
+/// A view whose origin is at the top left, the document of the scroll view of the popover (it starts at the top).
+private final class TopLeftView: NSView {
+    override var isFlipped: Bool { true }
 }
 
 /// The date popover, a subview of the text view that sits under the caret (like the list of suggestions, so it
@@ -440,16 +445,30 @@ public struct DatePickerPanel: View {
 final class DatePopupView: NSView {
     let model: DatePopupModel
     private let host: NSHostingView<DatePickerPanel>
+    private let scroll = NSScrollView()
+    /// The height of the whole panel; the view is lower when the editor is (the rest scrolls).
+    let contentHeight: CGFloat
 
     init(model: DatePopupModel, palette: DatePanelPalette) {
         self.model = model
         host = NSHostingView(rootView: DatePickerPanel(model: model, palette: palette, framed: true))
         host.frame = NSRect(x: 0, y: 0, width: DatePickerPanel.width, height: 500)
-        let size = NSSize(width: DatePickerPanel.width, height: host.fittingSize.height)
-        super.init(frame: NSRect(origin: .zero, size: size))
-        host.frame = bounds
-        host.autoresizingMask = [.width, .height]
-        addSubview(host)
+        contentHeight = host.fittingSize.height
+        super.init(frame: NSRect(x: 0, y: 0, width: DatePickerPanel.width, height: contentHeight))
+        host.frame = NSRect(x: 0, y: 0, width: DatePickerPanel.width, height: contentHeight)
+        scroll.frame = bounds
+        scroll.autoresizingMask = [.width, .height]
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = false
+        scroll.autohidesScrollers = true
+        scroll.verticalScrollElasticity = .none
+        scroll.horizontalScrollElasticity = .none
+        scroll.hasHorizontalScroller = false
+        scroll.scrollerStyle = .overlay
+        let document = TopLeftView(frame: host.frame)
+        document.addSubview(host)
+        scroll.documentView = document
+        addSubview(scroll)
         wantsLayer = true
         shadow = NSShadow()
         layer?.shadowOpacity = 0.25
@@ -459,5 +478,16 @@ final class DatePopupView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Makes the view at most `maxHeight` high, so a small editor does not clip the lower controls: the panel
+    /// scrolls instead (scrolled to the top when it is made lower).
+    func fit(maxHeight: CGFloat) {
+        let height = min(contentHeight, maxHeight)
+        guard abs(frame.height - height) > 0.5 else { return }
+        setFrameSize(NSSize(width: frame.width, height: height))
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        scroll.hasVerticalScroller = contentHeight > height
+    }
 }
 #endif
