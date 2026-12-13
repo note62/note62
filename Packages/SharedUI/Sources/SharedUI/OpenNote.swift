@@ -474,7 +474,10 @@ public final class OpenNote {
         let bytes = Array(NoteText.normalized(disk).utf8)
         let mayBeOlder = activeWrites > 0 || readStartedAt < lastWriteFinished
         let isOwnSave = pendingSaves.contains(bytes) || saves.contains(disk, at: path)
-        if isOwnSave, bytes == newestSave || mayBeOlder {
+        // A read that began before the newest write finished can show any earlier save of this editor, also one that a
+        // merge already took out of the echo filter (`editorSaves` outlives it); a fresh read of it is a restore.
+        let isEarlierSave = mayBeOlder && editorSaves.contains(disk, at: path)
+        if isOwnSave && (bytes == newestSave || mayBeOlder) || isEarlierSave {
             // The echo of a write of this editor (the newest one, or an older one that was read late): nothing
             // changed. The disk has the text of the editor only normalized (the final newline): that is the
             // baseline, and loading it would only add the newline to the text the user is typing in.
