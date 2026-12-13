@@ -16,13 +16,18 @@ extension SyncEngine {
         else { return }
         guard case .absent = try await localState(from, fresh: true).state,
             case .present = try await localState(to, fresh: true).state,
-            case .present = initialRemote(from), let base = state.entries[from]
+            case .present = initialRemote(from)
         else { return }
+        // Without a base (the lock was synchronized and the base went with it) a readable file on the server is a
+        // late upload of another device; the encrypted twin on the server tells the lock is still in force (an
+        // unlock elsewhere removes it).
+        let base = state.entries[from]
+        if base == nil, case .absent = initialRemote(to) { return }
         guard let remote = try? await adapter.read(from) else {
             holdLocalFile(from)
             return
         }
-        guard ContentHash.sha256Hex(remote.data) != base.hash else { return }
+        if let base, ContentHash.sha256Hex(remote.data) == base.hash { return }
         guard let locked = try? await local.read(localName(to)), let encrypted = support.encrypt(remote.data) else {
             holdLocalFile(from)
             return

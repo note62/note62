@@ -208,12 +208,18 @@ enum AttachmentProtection {
         guard !all.isEmpty else { return plan }
         var sharedWith: [String: [String]] = [:]
         let others = Self.notes(in: tree, where: { !$0.isLocked && !protecting.contains(VaultPath.normalized($0.id)) })
+        // A note that cannot be read may link to anything: no attachment is exclusive then (the dialog asks).
+        var unreadable: [String] = []
         for other in others {
-            guard let text = plainText(vault, other.id) else { continue }
+            guard let text = plainText(vault, other.id) else {
+                unreadable.append(other.id)
+                continue
+            }
             for path in attachments(in: text, of: other.id, index: index, tree: tree) where all.contains(path) {
                 sharedWith[path, default: []].append(other.id)
             }
         }
+        if !unreadable.isEmpty { for path in all { sharedWith[path, default: []].append(contentsOf: unreadable) } }
         for path in all.sorted() {
             if size(of: path, in: vault).map({ $0 > LockedAttachment.maximumPlainSize }) ?? false {
                 plan.tooLarge.append(path)

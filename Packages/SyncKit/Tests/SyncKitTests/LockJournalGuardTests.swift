@@ -41,6 +41,24 @@ extension LockJournalSyncTests {
         }
     }
 
+    @Test func aReadableUploadAfterTheLockWasSynchronizedStaysEncryptedHere() async throws {
+        let mac = device("Mac")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await lock(mac, "Secret.md", as: "mac")
+        try await mac.sync()  // the lock is uploaded, the base of the readable note is gone
+        await server.put("Secret.md", "late edit\n")  // another device uploads after the source was deleted
+
+        try await mac.sync()
+        #expect(await mac.local.text("Secret.md") == nil)
+        #expect(await server.data("Secret.md") == nil)
+        var kept: [Data] = []
+        for path in await mac.local.paths() where path.contains("konflikt") {
+            if let data = await mac.local.data(path) { kept.append(data) }
+        }
+        #expect(kept.contains(encrypted("late edit\n")))
+    }
+
     @Test func aLockStartedHereWaitsWhenTheServerCannotRefuseADeletionOfAChangedSource() async throws {
         let hooks = AdapterHooks()
         let adapter = InMemorySyncAdapter(server: server, capabilities: [.changeToken], hooks: hooks)

@@ -104,4 +104,23 @@ import VaultKit
             ).first)
         #expect(record.time == later)
     }
+
+    @Test func anUnreadableNoteMakesEveryAttachmentShared() async throws {
+        let folder = try TempFolder()
+        try folder.write("Secret.md", "# Secret\n\n![](attachments/pic.png)\n")
+        try folder.write("Other.md", "# Other\n")
+        try folder.writeBytes("attachments/pic.png", imageBytes("a"))
+        let session = try await start(folder)
+        defer { session.stop() }
+        // The other note cannot be read as text (a directory in its place for the reader).
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0], ofItemAtPath: folder.url.appendingPathComponent("Other.md").path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o644], ofItemAtPath: folder.url.appendingPathComponent("Other.md").path)
+        }
+        let plan = await session.attachmentPlan(forLocking: ["Secret.md"])
+        #expect(plan.exclusive.isEmpty)
+        #expect(plan.shared.map(\.path) == ["attachments/pic.png"])
+    }
 }

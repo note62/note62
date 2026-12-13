@@ -201,7 +201,7 @@ public actor SyncEngine {
         for entry in listing.entries {
             let path = VaultPath.normalized(entry.path)
             guard inScope(path) else {
-                remoteScopeNarrowed = true
+                if narrowsScope(path) { remoteScopeNarrowed = true }
                 continue
             }
             if entry.size > options.maximumFileSize {
@@ -216,7 +216,7 @@ public actor SyncEngine {
         }
         for path in listing.deleted {
             let normalized = VaultPath.normalized(path)
-            if !inScope(normalized) { remoteScopeNarrowed = true }
+            if narrowsScope(normalized) { remoteScopeNarrowed = true }
             view.deleted.insert(normalized)
         }
         if !listing.isComplete { expandDeletions(in: &view, completeFolders: listing.completeFolders) }
@@ -311,6 +311,13 @@ public actor SyncEngine {
         paths.formUnion(remoteView.deleted)
         let sorted = paths.filter { inScope($0) && !skippedPaths.contains($0) }.sorted()
         return Self.placingFilesAfterTheirContents(sorted) { remoteView.entries[$0] != nil }
+    }
+
+    /// A path the filter allows but this run leaves out (a lock journal file without lock support): a later run with
+    /// support must see it, so the change token stays. What the filter excludes does not count: the token is tied to
+    /// the filter (`tokenScope`), and a change of the filter drops it.
+    func narrowsScope(_ path: String) -> Bool {
+        options.filter.isSyncable(path) && !inScope(path)
     }
 
     /// What this run synchronizes: not what the filter excludes, and the lock journal only with its support on.
