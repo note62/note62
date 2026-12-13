@@ -90,6 +90,13 @@ public protocol AgentSettingsStore: Sendable {
     /// global settings (`AgentSettingsModel.migrateLegacySettings(vaults:)`).
     func legacyVaultsMigrated() -> Bool
     func markLegacyVaultsMigrated()
+    /// The remote agents of a vault whose tokens still have to be copied into the scope of the vault. The work is
+    /// stored, so that it is finished after a restart or a failure of the Keychain; an agent leaves the list only once
+    /// its token is there (or there was nothing to copy).
+    func pendingTokenCopies(for vault: UUID) -> [String]
+    func setPendingTokenCopies(_ agents: [String], for vault: UUID)
+    /// The vaults that have tokens to copy.
+    func vaultsWithPendingTokenCopies() -> [UUID]
 }
 
 extension AgentSettingsStore {
@@ -99,6 +106,9 @@ extension AgentSettingsStore {
     public func overrideVaults() -> [UUID] { [] }
     public func legacyVaultsMigrated() -> Bool { false }
     public func markLegacyVaultsMigrated() {}
+    public func pendingTokenCopies(for vault: UUID) -> [String] { [] }
+    public func setPendingTokenCopies(_ agents: [String], for vault: UUID) {}
+    public func vaultsWithPendingTokenCopies() -> [UUID] { [] }
 }
 
 /// Settings in `UserDefaults` as one JSON value.
@@ -127,6 +137,23 @@ public struct UserDefaultsAgentSettingsStore: AgentSettingsStore, @unchecked Sen
     public func legacyVaultsMigrated() -> Bool { defaults.bool(forKey: migratedKey) }
     public func markLegacyVaultsMigrated() { defaults.set(true, forKey: migratedKey) }
 
+    private var pendingPrefix: String { "\(key).tokenCopy." }
+
+    public func pendingTokenCopies(for vault: UUID) -> [String] {
+        defaults.stringArray(forKey: pendingPrefix + vault.uuidString.lowercased()) ?? []
+    }
+
+    public func setPendingTokenCopies(_ agents: [String], for vault: UUID) {
+        let name = pendingPrefix + vault.uuidString.lowercased()
+        if agents.isEmpty { defaults.removeObject(forKey: name) } else { defaults.set(agents, forKey: name) }
+    }
+
+    public func vaultsWithPendingTokenCopies() -> [UUID] {
+        defaults.dictionaryRepresentation().keys.compactMap { name in
+            name.hasPrefix(pendingPrefix) ? UUID(uuidString: String(name.dropFirst(pendingPrefix.count))) : nil
+        }
+    }
+
     private func overrideKey(_ vault: UUID) -> String { "\(key).vault.\(vault.uuidString.lowercased())" }
 
     public func loadOverride(for vault: UUID) -> AgentSettings? {
@@ -153,6 +180,7 @@ public final class MemoryAgentSettingsStore: AgentSettingsStore, @unchecked Send
     private var settings: AgentSettings
     private var overrides: [UUID: AgentSettings] = [:]
     private var migrated = false
+    private var pendingCopies: [UUID: [String]] = [:]
 
     public init(_ settings: AgentSettings = AgentSettings()) { self.settings = settings }
 
@@ -166,6 +194,11 @@ public final class MemoryAgentSettingsStore: AgentSettingsStore, @unchecked Send
     public func overrideVaults() -> [UUID] { lock.withLock { Array(overrides.keys) } }
     public func legacyVaultsMigrated() -> Bool { lock.withLock { migrated } }
     public func markLegacyVaultsMigrated() { lock.withLock { migrated = true } }
+    public func pendingTokenCopies(for vault: UUID) -> [String] { lock.withLock { pendingCopies[vault] ?? [] } }
+    public func setPendingTokenCopies(_ agents: [String], for vault: UUID) {
+        lock.withLock { pendingCopies[vault] = agents.isEmpty ? nil : agents }
+    }
+    public func vaultsWithPendingTokenCopies() -> [UUID] { lock.withLock { Array(pendingCopies.keys) } }
 }
 
 /// Whether an API key is stored.

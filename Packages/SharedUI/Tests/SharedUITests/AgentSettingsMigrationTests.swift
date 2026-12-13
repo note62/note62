@@ -174,4 +174,66 @@ import Testing
         #expect(second.settings(for: vaultB).acpAgents.isEmpty)
         #expect(second.settings(for: vaultB).permission == .write)
     }
+
+    @Test func aCopyOfTokensThatFailedIsStoredAndFinishedLater() async throws {
+        let secrets = RefusingWriteStore()
+        let store = MemoryAgentSettingsStore()
+        let model = AgentSettingsModel(store: store, secrets: secrets)
+        let remote = try await model.addRemoteAgent(name: "Home", address: address)
+        #expect(await model.saveRemoteToken("remote-token", agent: remote))
+        await secrets.refuseWrites(true)
+
+        model.migrateLegacySettings(vaults: [vaultA])
+        await model.settleTokens()
+        // The conversion is done, but the copy is not: the work is still stored and the error is shown.
+        #expect(model.legacyMigrated)
+        #expect(store.pendingTokenCopies(for: vaultA) == [remote])
+        #expect(model.remoteTokenError != nil)
+        #expect(!model.hasRemoteToken(agent: remote, for: vaultA))
+
+        // After a restart (a new model over the same stores) the copy is finished and the stored work is gone.
+        await secrets.refuseWrites(false)
+        let restarted = AgentSettingsModel(store: store, secrets: secrets)
+        restarted.resumeTokenCopies()
+        await restarted.settleTokens()
+        #expect(store.pendingTokenCopies(for: vaultA).isEmpty)
+        #expect(store.vaultsWithPendingTokenCopies().isEmpty)
+        #expect(restarted.hasRemoteToken(agent: remote, for: vaultA))
+        let copied = "acp-remote.\(vaultA.uuidString.lowercased()).\(remote).token"
+        #expect(await secrets.secret(for: copied)?.contains("remote-token") == true)
+    }
+
+    @Test func anAgentRemovedBeforeTheCopyIsFinishedGetsNoToken() async throws {
+        let secrets = RefusingWriteStore()
+        let store = MemoryAgentSettingsStore()
+        let model = AgentSettingsModel(store: store, secrets: secrets)
+        let remote = try await model.addRemoteAgent(name: "Home", address: address)
+        #expect(await model.saveRemoteToken("remote-token", agent: remote))
+        await secrets.refuseWrites(true)
+        model.migrateLegacySettings(vaults: [vaultA])
+        await model.settleTokens()
+        await secrets.refuseWrites(false)
+
+        await model.removeRemoteAgent(remote, for: vaultA)
+        model.resumeTokenCopies()
+        await model.settleTokens()
+        #expect(store.pendingTokenCopies(for: vaultA).isEmpty)
+        let copied = "acp-remote.\(vaultA.uuidString.lowercased()).\(remote).token"
+        #expect(await secrets.secret(for: copied) == nil)
+    }
+}
+
+/// A secret store whose writes can be refused, as a Keychain that says no.
+private actor RefusingWriteStore: SecretStore {
+    private struct Refused: Error {}
+    private var values: [String: String] = [:]
+    private var refusing = false
+
+    func refuseWrites(_ refuse: Bool) { refusing = refuse }
+    func secret(for account: String) async -> String? { values[account] }
+    func setSecret(_ value: String, for account: String) async throws {
+        if refusing { throw Refused() }
+        values[account] = value
+    }
+    func removeSecret(for account: String) async throws { values[account] = nil }
 }

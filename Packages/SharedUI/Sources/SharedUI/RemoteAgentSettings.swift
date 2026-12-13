@@ -160,34 +160,47 @@ extension AgentSettingsModel {
         return result
     }
 
-    /// Copies the tokens of remote agents from the global scope to the scope of a vault that got a copy of those agents
-    /// (the global ones stay: other vaults may still be converted from them). A token the vault already has is kept.
-    func copyRemoteTokens(agents ids: [String], to vault: UUID) {
+    /// Copies the tokens of the remote agents a vault still waits for (`AgentSettingsStore.pendingTokenCopies`) from the
+    /// global scope to the scope of the vault. The global ones stay: other vaults may still be converted from them. A
+    /// token the vault already has is kept. An agent is taken off the stored list only after its copy was made, so a
+    /// failure (or the end of the app) leaves it for the next try (`resumeTokenCopies`).
+    func copyRemoteTokens(to vault: UUID) {
         // One after another, and every token operation waits for the one before (`settleTokens`).
         let before = pendingTokenWork
-        let scope = vault.uuidString.lowercased()
         pendingTokenWork = Task { [weak self] in
             await before?.value
-            await self?.withTokenLock { await self?.copyNow(agents: ids, scope: scope) }
+            await self?.withTokenLock { await self?.copyNow(to: vault) }
         }
+    }
+
+    /// Finishes the copying of tokens that an earlier run did not complete (the app was quit, the Keychain said no).
+    public func resumeTokenCopies() {
+        for vault in store.vaultsWithPendingTokenCopies() { copyRemoteTokens(to: vault) }
     }
 
     /// Waits until the copying of tokens to the scope of a vault is done.
     func settleTokens() async { await pendingTokenWork?.value }
 
-    private func copyNow(agents ids: [String], scope: String) async {
-        for id in ids {
+    private func copyNow(to vault: UUID) async {
+        let scope = vault.uuidString.lowercased()
+        // An agent that was removed meanwhile has nothing to copy (and must not get a token it would never use).
+        let existing = Set(override(for: vault)?.remoteAgents.map(\.id) ?? [])
+        var remaining: [String] = []
+        for id in store.pendingTokenCopies(for: vault) where existing.contains(id) {
             let target = "acp-remote.\(scope).\(id).token"
             do {
-                guard let value = try await secrets.secret(for: "acp-remote.global.\(id).token"),
-                    try await secrets.secret(for: target) == nil
-                else { continue }
-                try await secrets.setSecret(value, for: target)
-                remoteTokensStored.insert(target)
+                let source = try await secrets.secret(for: "acp-remote.global.\(id).token")
+                let present = try await secrets.secret(for: target) != nil
+                if let source, !present {
+                    try await secrets.setSecret(source, for: target)
+                    remoteTokensStored.insert(target)
+                }
             } catch {
                 remoteTokenError = Self.describe(error)
+                remaining.append(id)
             }
         }
+        store.setPendingTokenCopies(remaining, for: vault)
     }
 
     // MARK: Token
@@ -272,6 +285,7 @@ extension AgentSettingsModel {
         // the Keychain, the older result is dropped, so it cannot show the tokens of the scope that was left.
         remoteRefreshGeneration += 1
         let mine = remoteRefreshGeneration
+        if let vault, !store.pendingTokenCopies(for: vault).isEmpty { copyRemoteTokens(to: vault) }
         await settleTokens()
         await withTokenLock {
             guard mine == remoteRefreshGeneration else { return }

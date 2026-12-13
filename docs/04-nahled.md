@@ -7,7 +7,7 @@
   - `note62://app/…` – HTML šablona, JS, CSS, písma z balíčku aplikace,
   - `note62://vault/<cesta>` – přílohy z vaultu (obrázky, PDF), handler kontroluje, že cesta nevede mimo vault (ani přes symbolický odkaz) a neservíruje skryté soubory a složky (`.note62`, `.git`).
 - Z `file://` by prohlížeč blokoval ES moduly kvůli CORS, proto vlastní schéma.
-- Content Security Policy: jen `note62:` a `data:`, žádné vzdálené zdroje. Obrázky z internetu (`![](https://…)`) se načtou jen po zapnutí v nastavení (návrh: výchozí zapnuto, otevřená otázka).
+- Content Security Policy: jen `note62:` a `data:`, žádné vzdálené zdroje. Obrázky z internetu (`![](https://…)`) jsou ve výchozím stavu vypnuté (`PreviewSchemeHandler.allowsRemoteImages = false`). Volba v nastavení zatím není; jde jen o vlastnost `PreviewController.allowsRemoteImages`. Výchozí hodnota zůstává otevřená otázka.
 
 ## Vykreslování
 
@@ -32,7 +32,7 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 ## Diagramy
 
 - **Mermaid:** mermaid.js přibalený v bundlu, vykreslení na straně klienta. Téma světlé/tmavé podle systému.
-- **PlantUML:** @plantuml/core (TeaVM build PlantUML do JS) běží ve `WKWebView` na macOS i iOS bez `unsafe-eval` (ověřeno prototypem, [ADR 0002](adr/0002-nahled.md)); první diagram ~200 ms včetně načtení enginu. Mermaid (~5 MB) i PlantUML (~4 MB) se načítají líně. Server PlantUML zůstává jen jako volitelná záloha (vypnuto ve výchozím stavu, kvůli soukromí); neověřeno `!include`, `!theme` a fyzický iPhone.
+- **PlantUML:** @plantuml/core (TeaVM build PlantUML do JS) běží ve `WKWebView` na macOS i iOS bez `unsafe-eval` (ověřeno prototypem, [ADR 0002](adr/0002-nahled.md)); první diagram ~200 ms včetně načtení enginu. Mermaid (~5 MB) i PlantUML (~4 MB) se načítají líně. Záložní server PlantUML zatím není (`Web/src/diagrams.js` vykresluje jen v prohlížeči; návrh: volitelná záloha, vypnutá ve výchozím stavu kvůli soukromí); neověřeno `!include`, `!theme` a fyzický iPhone.
 - Výsledek diagramu (SVG) se cachuje podle hashe zdroje, takže při psaní jinde v poznámce se diagram nevykresluje znovu.
 - Chyba v diagramu se zobrazí místo diagramu jako červený blok s hláškou, zbytek náhledu funguje.
 
@@ -65,12 +65,14 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 
 ## Export a tisk
 
+Export (HTML, PDF) a tisk jsou zatím zapojené jen v aplikaci pro macOS (`Apps/Note62-macOS/NoteExport.swift`); iOS je nevolá.
+
 | Formát | Jak |
 | --- | --- |
 | PDF | tisková operace webového pohledu (`NSPrintOperation`) s tiskovým CSS, jen na macOS; podrobnosti níže |
 | Tisk | ⌘P, systémový dialog tisku z náhledu |
 | HTML | jeden soubor: HTML + inline CSS + obrázky jako `data:` URI + diagramy jako inline SVG |
-| Markdown pro sdílení | volitelně převede `[[wikilinky]]` na běžné odkazy a `![[obrázek]]` na `![](...)` a zkopíruje přílohy vedle |
+| Markdown pro sdílení (zatím není: `NoteExport.Format` má jen HTML a PDF) | volitelně převede `[[wikilinky]]` na běžné odkazy a `![[obrázek]]` na `![](...)` a zkopíruje přílohy vedle |
 
 - Export dělá `PreviewExporter` v PreviewKit: vlastní stránka s týmž kódem, tématem a vaultem jako náhled, takže nezávisí na tom, co okno zrovna ukazuje (náhled nemusel být vůbec otevřený). Text bere z editoru, včetně neuložených změn.
 - PDF: tisková operace webového pohledu do souboru (`NSPrintOperation` s `jobDisposition = .save`), takže je stránkované a nese tiskové CSS; `WKWebView.createPDF` dává jen jednu dlouhou stránku. Okraje 54 pt, zalomení se vyhýbá kódu, tabulkám a obrázkům a nechává nadpis s textem. Záhlaví s názvem zatím není (WebKit nezná `@page` záhlaví).

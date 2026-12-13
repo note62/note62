@@ -110,7 +110,11 @@ extension AgentSettingsModel {
         overrideCache[vault] = .some(start)
         overrideRevision += 1
         // The tokens of the remote agents live under the scope of the settings: the copy needs its own.
-        if !start.remoteAgents.isEmpty { copyRemoteTokens(agents: start.remoteAgents.map(\.id), to: vault) }
+        // The work is stored first and finished from there (`copyRemoteTokens`), so it is not lost with the process.
+        if !start.remoteAgents.isEmpty {
+            store.setPendingTokenCopies(start.remoteAgents.map(\.id), for: vault)
+            copyRemoteTokens(to: vault)
+        }
     }
 
     /// Changes the settings that apply to a vault (the global ones without a vault).
