@@ -11,7 +11,8 @@ public enum AgentStepText {
     /// The line of a step: "Reading note “Journal/2026-12-12”", "Read note …", "Reading note … – failed". `count` is
     /// the number of things merged into the line (more than one gives "Read 4 notes").
     public static func title(
-        _ step: AgentStep, state: AgentStepState, count: Int? = nil, generic: Bool? = nil
+        _ step: AgentStep, state: AgentStepState, count: Int? = nil, generic: Bool? = nil,
+        failure: AgentStepFailure? = nil
     ) -> String {
         // A step that failed or was interrupted is worded as the attempt ("Reading … – failed").
         let running = state != .done
@@ -22,7 +23,13 @@ public enum AgentStepText {
             : single(step, running: running)
         guard total <= 1 else { return line }
         switch state {
-        case .failed: return String(localized: "\(line) – failed")
+        case .failed:
+            switch failure {
+            case .declinedByApp?: return String(localized: "\(line) – declined by the app")
+            case .notFound?: return String(localized: "\(line) – not found")
+            case .toolError?: return String(localized: "\(line) – error of the agent's tool")
+            case nil: return String(localized: "\(line) – failed")
+            }
         case .interrupted: return String(localized: "\(line) – interrupted")
         case .running, .done: return line
         }
@@ -77,6 +84,17 @@ public enum AgentStepText {
             let object = object(target)
             return running ? String(localized: "Moving \(object)") : String(localized: "Moved \(object)")
         case .searchNotes:
+            // The agent looked somewhere else than in the notes (its own files): it must not say "the notes".
+            if step.targets.contains(.outsideVault) {
+                if case .query(let text)? = target {
+                    let query = shortened(text, limit: 60)
+                    return running
+                        ? String(localized: "Searching for “\(query)” outside the vault")
+                        : String(localized: "Searched for “\(query)” outside the vault")
+                }
+                return running
+                    ? String(localized: "Searching outside the vault") : String(localized: "Searched outside the vault")
+            }
             if case .query(let text)? = target {
                 let query = shortened(text, limit: 60)
                 return running
@@ -147,15 +165,22 @@ public struct AgentStepItem: Identifiable, Equatable, Sendable {
     /// The start of the result, shortened (the detail of the line).
     public var output: String?
 
+    /// Why the call failed, when it is known.
+    public var failure: AgentStepFailure?
+
     public let title: String
 
-    public init(id: Int, step: AgentStep, state: AgentStepState, input: String?, output: String?) {
+    public init(
+        id: Int, step: AgentStep, state: AgentStepState, input: String?, output: String?,
+        failure: AgentStepFailure? = nil
+    ) {
         self.id = id
         self.step = step
         self.state = state
         self.input = input
         self.output = output
-        title = AgentStepText.title(step, state: state)
+        self.failure = failure
+        title = AgentStepText.title(step, state: state, failure: failure)
     }
 
     /// What the call touched, one text per thing (shown when the call touched more than one).
@@ -246,6 +271,9 @@ public enum AgentSteps {
         return result
     }
 
+    /// "Exit code 1": the short result of a command (its output is never shown, it may list names the agent may not see).
+    static func exitCodeText(_ code: Int) -> String { String(localized: "Exit code \(code)") }
+
     public static func lines(_ entries: [AgentChatEntry]) -> [AgentStepLine] {
         lines(entries, item: stepItem)
     }
@@ -267,9 +295,12 @@ public enum AgentSteps {
                 case .failed: .failed
                 case .interrupted: .interrupted
                 }
+            var output = step.showsOutput ? card.detail : nil
+            // A command shows how it ended, never what it printed.
+            if !step.showsOutput, step.action == .runCommand, let code = card.exitCode { output = exitCodeText(code) }
             return AgentStepItem(
-                id: entry.id, step: step, state: state, input: step.showsInput ? card.input : nil,
-                output: step.showsOutput ? card.detail : nil)
+                id: entry.id, step: step, state: state, input: step.showsInput ? card.input : nil, output: output,
+                failure: state == .failed ? card.failure : nil)
         default:
             return nil
         }

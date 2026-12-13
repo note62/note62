@@ -412,6 +412,7 @@ extension AgentPanelModel {
         recordEvidence(touched.named)
         if card.rawUnsafe || step.isProtected { card.rawInput = nil }
         card.input = step.showsInput ? Self.inputDetail(of: card, root: vault.rootURL) : nil
+        Self.recordOutcome(of: call, on: &card, step: step)
         if !step.showsOutput {
             card.detail = nil
         } else if let content = call.content, let detail = Self.detail(of: content, root: vault.rootURL) {

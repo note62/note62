@@ -109,13 +109,12 @@ public enum AgentMarkdown {
                 flushParagraph()
                 flushList()
                 blocks.append(.rule)
-            } else if let marker = Self.marker(of: line),
-                // A numbered line that is not `1.` does not interrupt a paragraph (a year at the end of a sentence).
-                paragraph.isEmpty || !marker.isOrdered || marker.number == 1
-            {
+            } else if let marker = Self.marker(of: line), canStartItem(marker) {
                 flushParagraph()
                 items.append(
-                    FlatItem(indent: marker.indent, isOrdered: marker.isOrdered, number: marker.number, text: marker.content))
+                    FlatItem(
+                        indent: marker.indent, isOrdered: marker.isOrdered, number: marker.number,
+                        text: marker.content))
                 blankBefore = false
             } else if let last = items.last {
                 let indent = Self.indent(of: line)
@@ -130,6 +129,11 @@ public enum AgentMarkdown {
             } else {
                 paragraph.append(trimmed)
             }
+        }
+
+        /// A numbered line that is not `1.` does not interrupt a paragraph (a year at the end of a sentence).
+        private func canStartItem(_ marker: Marker) -> Bool {
+            paragraph.isEmpty || !marker.isOrdered || marker.number == 1
         }
 
         private mutating func addCode(_ fence: Fence, body: String, closed: Bool) {
@@ -208,12 +212,8 @@ public enum AgentMarkdown {
         }
 
         static func dropIndent(_ line: String, up count: Int) -> String {
-            var removed = 0
-            return String(line.drop { character in
-                guard removed < count, character == " " else { return false }
-                removed += 1
-                return true
-            })
+            let spaces = line.prefix { $0 == " " }.count
+            return String(line.dropFirst(min(spaces, count)))
         }
 
         static func indent(of line: String) -> Int {

@@ -37,7 +37,10 @@ import Testing
 
     @Test func aListRightAfterAParagraphLineWithoutABlankLineIsStillAList() {
         let blocks = AgentMarkdown.blocks("Soubory:\n- A\n- B")
-        #expect(blocks == [.paragraph("Soubory:"), .list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["A", "B"])))])
+        #expect(
+            blocks == [
+                .paragraph("Soubory:"), .list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["A", "B"]))),
+            ])
     }
 
     @Test func numberedListsKeepTheirFirstNumber() {
@@ -50,7 +53,8 @@ import Testing
     @Test func nestedItemsBelongToTheItemAbove() {
         let text = "- fruit\n  - apple\n  - pear\n    1. green\n    2. yellow\n- vegetables"
         let blocks = AgentMarkdown.blocks(text)
-        let numbers = AgentMarkdownBlock.list(AgentMarkdownList(isOrdered: true, start: 1, items: items(["green", "yellow"])))
+        let numbers = AgentMarkdownBlock.list(
+            AgentMarkdownList(isOrdered: true, start: 1, items: items(["green", "yellow"])))
         let inner = AgentMarkdownBlock.list(
             AgentMarkdownList(
                 isOrdered: false, start: 0,
@@ -70,12 +74,18 @@ import Testing
 
     @Test func aBlankLineBetweenItemsKeepsTheListAndATextAfterItEndsIt() {
         let blocks = AgentMarkdown.blocks("- a\n\n- b\n\nDone.")
-        #expect(blocks == [.list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["a", "b"]))), .paragraph("Done.")])
+        #expect(
+            blocks == [
+                .list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["a", "b"]))), .paragraph("Done."),
+            ])
     }
 
     @Test func aContinuationLineBelongsToTheItem() {
         let blocks = AgentMarkdown.blocks("- first line\n  second line\n- next")
-        #expect(blocks == [.list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["first line\nsecond line", "next"])))])
+        #expect(
+            blocks == [
+                .list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["first line\nsecond line", "next"])))
+            ])
     }
 
     @Test func fencedCodeKeepsItsLinesAndIsNotReadAsAList() {
@@ -113,7 +123,8 @@ import Testing
         #expect(AgentMarkdown.blocks("-5 degrees") == [.paragraph("-5 degrees")])
         #expect(AgentMarkdown.blocks("1.5 kg") == [.paragraph("1.5 kg")])
         // A number that is not 1 does not interrupt a sentence.
-        #expect(AgentMarkdown.blocks("It happened in\n2026. Then more") == [.paragraph("It happened in\n2026. Then more")])
+        #expect(
+            AgentMarkdown.blocks("It happened in\n2026. Then more") == [.paragraph("It happened in\n2026. Then more")])
     }
 
     // MARK: Streaming
@@ -131,7 +142,10 @@ import Testing
 
     @Test func aHalfWrittenItemAndALoneMarkerAreSensible() {
         let half = AgentMarkdown.blocks("Soubory:\n\n- [Vít")
-        #expect(half == [.paragraph("Soubory:"), .list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["[Vít"])))])
+        #expect(
+            half == [
+                .paragraph("Soubory:"), .list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["[Vít"]))),
+            ])
         let lone = AgentMarkdown.blocks("- a\n-")
         #expect(lone == [.list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["a", ""])))])
         #expect(AgentMarkdown.blocks("") == [])

@@ -54,6 +54,20 @@ extension AgentPanelModel {
         }
     }
 
+    /// What the update says about the end of the call: why it failed (the category only) and the exit code of a command.
+    static func recordOutcome(of call: ACPToolCall, on card: inout AgentToolCard, step: AgentStep) {
+        if let code = AgentStepFailure.exitCode(of: call.rawOutput) { card.exitCode = code }
+        guard card.status == .failed else {
+            card.failure = nil
+            return
+        }
+        let message = AgentStepFailure.message(content: call.content, rawOutput: call.rawOutput)
+        // A later update without a message does not take back what an earlier one said.
+        if message != nil || card.failure == nil || step.isProtected {
+            card.failure = AgentStepFailure.classify(message, step: step)
+        }
+    }
+
     /// The command of a shell call, the arguments of a tool of Note62, or the words of the agent for the other calls
     /// that have no file to name (the detail of the line).
     static func inputDetail(of card: AgentToolCard, root: URL) -> String? {
@@ -62,7 +76,10 @@ extension AgentPanelModel {
         }
         switch card.kind {
         case .execute:
-            guard let command = AgentStepDescriber.commandString(card.rawInput) else { return nil }
+            guard let command = AgentStepDescriber.commandString(card.rawInput) else {
+                // The agent sent no command: what it sent (its title) is shown, not nothing.
+                return card.title.isEmpty ? nil : AgentStepText.shortened(card.title, limit: 400)
+            }
             return AgentStepText.shortened(display(command, root: root), limit: 400)
         case .search, .fetch, .other:
             return card.title.isEmpty ? nil : AgentStepText.shortened(card.title, limit: 200)

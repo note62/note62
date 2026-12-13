@@ -57,6 +57,10 @@ public struct AgentToolCard: Equatable, Sendable, Identifiable {
     public var step: AgentStep?
     /// The command or the arguments for the detail of the line (`nil` for a step the agent may not see).
     public var input: String?
+    /// Why the call failed, when the protocol or the app says (only the category, never the text of the error).
+    public var failure: AgentStepFailure?
+    /// The exit code of a shell call, when the agent reported it.
+    public var exitCode: Int?
     /// The call may have read notes it does not name (a search, a command): a note protected later may be in the
     /// conversation (docs/16).
     var evidenceUnknown = false
