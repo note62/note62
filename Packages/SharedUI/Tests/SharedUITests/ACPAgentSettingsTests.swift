@@ -53,6 +53,57 @@ import Testing
         #expect(saved.environment == ["MODE": "fast"])
     }
 
+    @Test func aStaleEditorCannotWriteASecretVariableBackToThePlainSettings() async throws {
+        let model = model()
+        let id = model.addACPAgent(named: "Mine")
+        var stale = try #require(model.acpAgent(id))
+        stale.environment = ["FAKE_API_KEY": "plain-value", "MODE": "fast"]
+        model.updateACPAgent(stale)
+        #expect(await model.saveACPSecret(agent: id, variable: "FAKE_API_KEY", value: "top-secret-value"))
+        // The editor still holds the old environment and saves it after another edit.
+        stale.name = "Renamed"
+        model.updateACPAgent(stale)
+        let saved = try #require(model.acpAgent(id))
+        #expect(saved.name == "Renamed")
+        #expect(saved.environment == ["MODE": "fast"])
+        #expect(saved.secretVariables == ["FAKE_API_KEY"])
+    }
+
+    @Test func aSecretVariableIsDroppedFromThePlainEnvironmentOfEveryCopyOfTheAgent() async throws {
+        let model = model()
+        let vault = UUID()
+        let id = model.addACPAgent(named: "Mine")
+        var agent = try #require(model.acpAgent(id))
+        agent.environment = ["FAKE_API_KEY": "plain-global", "MODE": "fast"]
+        model.updateACPAgent(agent)
+        model.setUsesOwnSettings(true, for: vault)
+        var own = try #require(model.acpAgent(id, for: vault))
+        own.environment = ["FAKE_API_KEY": "plain-own", "MODE": "slow"]
+        model.updateACPAgent(own, for: vault)
+        // The secret is saved in the scope of the vault; the global copy has to lose the plain value too.
+        #expect(await model.saveACPSecret(agent: id, variable: "FAKE_API_KEY", value: "top-secret", for: vault))
+        #expect(model.acpAgent(id)?.environment == ["MODE": "fast"])
+        #expect(model.acpAgent(id, for: vault)?.environment == ["MODE": "slow"])
+        // Both copies still reach the stored value: the Keychain account depends on the agent, not on the scope.
+        #expect(model.acpAgent(id)?.secretVariables == ["FAKE_API_KEY"])
+        #expect(model.acpAgent(id, for: vault)?.secretVariables == ["FAKE_API_KEY"])
+        #expect(model.secretAccount(agent: id, variable: "FAKE_API_KEY") == "acp.\(id).FAKE_API_KEY")
+    }
+
+    @Test func aSecretSavedInTheGlobalScopeStaysUsableInAVaultCopy() async throws {
+        let model = model()
+        let vault = UUID()
+        let id = model.addACPAgent(named: "Mine")
+        model.setUsesOwnSettings(true, for: vault)
+        var own = try #require(model.acpAgent(id, for: vault))
+        own.environment = ["FAKE_API_KEY": "plain-own"]
+        model.updateACPAgent(own, for: vault)
+        #expect(await model.saveACPSecret(agent: id, variable: "FAKE_API_KEY", value: "top-secret"))
+        #expect(model.acpAgent(id, for: vault)?.environment == [:])
+        #expect(model.acpAgent(id, for: vault)?.secretVariables == ["FAKE_API_KEY"])
+        #expect(model.acpAgent(id)?.secretVariables == ["FAKE_API_KEY"])
+    }
+
     @Test func theSettingsSurviveARestart() {
         let store = MemoryAgentSettingsStore()
         let first = model(store)

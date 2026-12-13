@@ -472,3 +472,19 @@ struct WriteMarkerTests {
         #expect(throws: ToolError.self) { _ = try rules.certainlyLocked(among: ["A.md", "D.md"]) }
     }
 }
+
+extension WriteHardeningTests {
+    @Test func theHeaderOfAProposalCutInsideACharacterIsStillRead() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let frontmatter = "---\nstatus: pending\n---\n"
+        // The 2048-byte head ends after the first byte of the three-byte character.
+        let text = frontmatter + String(repeating: "a", count: 2047 - frontmatter.utf8.count) + "漢漢"
+        let file = directory.appendingPathComponent("Proposal x.md")
+        try Data(text.utf8).write(to: file)
+        let read = try #require(NoteWriter.readHead(file))
+        #expect(read.0.contains("status: pending"))
+        #expect(read.1 == text.utf8.count)
+    }
+}

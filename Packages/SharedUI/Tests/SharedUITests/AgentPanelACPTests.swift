@@ -562,3 +562,39 @@ extension AgentPanelACPTests {
         #expect(kinds[2] == .assistant(text: "Done."))
     }
 }
+
+extension AgentPanelACPTests {
+    @Test func removingTheChosenAgentKeepsTheModelOfTheDevice() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        setup.settings.setProvider(.appleOnDevice)
+        let panel = AgentPanelModel(
+            session: setup.session, settings: setup.settings, acpLauncher: setup.agent.launcher, isSandboxed: false,
+            mcpServers: { _ in [] })
+        defer { panel.shutdown() }
+        #expect(panel.backend == .acp("fake"))
+        #expect(panel.provider == .appleOnDevice)
+        await setup.settings.removeACPAgent("fake")
+        panel.applySettings()
+        #expect(panel.backend == .onDevice)
+        #expect(panel.provider == .appleOnDevice)
+    }
+
+    @Test func theAPIChosenInsteadOfTheDeviceModelSurvivesTheNextSettingsCheck() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        setup.settings.setProvider(.appleOnDevice)
+        let panel = AgentPanelModel(
+            session: setup.session, settings: setup.settings, acpLauncher: setup.agent.launcher, isSandboxed: false,
+            mcpServers: { _ in [] })
+        defer { panel.shutdown() }
+        panel.selectBackend(.api)
+        #expect(panel.backend == .api)
+        let chosen = panel.provider
+        #expect(chosen != .appleOnDevice)
+        // The settings are checked again when a message is sent.
+        panel.applySettings()
+        #expect(panel.backend == .api)
+        #expect(panel.provider == chosen)
+    }
+}

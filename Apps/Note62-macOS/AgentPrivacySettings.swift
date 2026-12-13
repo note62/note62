@@ -14,18 +14,8 @@ struct HistorySection: View {
     private var days: Int { settings.settings(for: vaultID).historyRetentionDays }
 
     var body: some View {
-        SettingsCard(
-            title: "Conversation History",
-            footer:
-                """
-                Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a \
-                copy of the vault. A conversation that held a note you protect with a password later is encrypted and \
-                shows as a locked conversation.
-                """
-        ) {
-            HStack {
-                Text("Keep conversations").chromeFont(12.5).foregroundStyle(chrome.text)
-                Spacer()
+        Section {
+            LabeledContent("Keep conversations") {
                 Picker(
                     "Keep conversations",
                     selection: Binding(get: { days }, set: { settings.setHistoryRetention(days: $0, for: vaultID) })
@@ -37,6 +27,15 @@ struct HistorySection: View {
                 .labelsHidden()
                 .fixedSize()
             }
+        } header: {
+            Text("Conversation History")
+        } footer: {
+            Text(
+                """
+                Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a \
+                copy of the vault. A conversation that held a note you protect with a password later is encrypted and \
+                shows as a locked conversation.
+                """)
         }
     }
 
@@ -64,19 +63,7 @@ struct PrivacySection: View {
     private var folders: [String] { settings.settings(for: vaultID).excludedFolders }
 
     var body: some View {
-        SettingsCard(
-            title: "Privacy",
-            footer:
-                """
-                The agent sees the notes it reads with its tools, and the note and the selection you attach in the \
-                panel. With the direct API they go to the provider you chose; an agent program and its provider \
-                get what the agent reads. Locked notes and the folders below are never sent.
-
-                Note62 cannot influence two things: an agent program may keep its own record of its sessions outside \
-                Note62, and a provider of the direct API may keep what it receives, by its own rules. Deleting a \
-                conversation here deletes only the copy of Note62.
-                """
-        ) {
+        Section {
             if folders.isEmpty {
                 Text("No folders are excluded.").chromeFont(12).foregroundStyle(chrome.muted)
             }
@@ -94,14 +81,30 @@ struct PrivacySection: View {
                     .accessibilityLabel(Text("Remove the folder “\(folder)”"))
                 }
             }
-            HStack(spacing: 6) {
-                TextField("Folder", text: $folderField, prompt: Text("Personal"))
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(addFolder)
-                Button("Add Folder", action: addFolder)
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                    .disabled(folderField.trimmingCharacters(in: .whitespaces).isEmpty)
+            LabeledContent("Folder") {
+                HStack(spacing: 8) {
+                    TextField("Folder", text: $folderField, prompt: Text("Personal"))
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .onSubmit(addFolder)
+                    Button("Add Folder", action: addFolder)
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                        .disabled(folderField.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
+        } header: {
+            Text("Privacy")
+        } footer: {
+            Text(
+                """
+                The agent sees the notes it reads with its tools, and the note and the selection you attach in the \
+                panel. With the direct API they go to the provider you chose; an agent program and its provider \
+                get what the agent reads. Locked notes and the folders below are never sent.
+
+                Note62 cannot influence two things: an agent program may keep its own record of its sessions outside \
+                Note62, and a provider of the direct API may keep what it receives, by its own rules. Deleting a \
+                conversation here deletes only the copy of Note62.
+                """)
         }
     }
 
