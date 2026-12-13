@@ -174,6 +174,21 @@ Závěry:
 - Většinu rozdílu dělá načítání úkolů po změně indexu: `refreshTaskCounts` (`VaultSession+TaskCounts.swift`, čtyři dotazy) a `refreshTaskTags` (`VaultSession+TaskViews.swift`, další čtyři) volá `indexDidChange` (`VaultSession+Links.swift`). Dotaz zpracuje každý vyhovující úkol (zdroj řádku se parsuje na `TaskItem`), třeba dotaz „bez data“ skoro všechny. Výsledky se po spočtení zahodí, ale paměť, kterou si na to proces vzal, mu zůstane: při vypnutém načítání je paměť v klidu o ~28 MiB (5 000) a ~66 MiB (20 000) menší. `malloc_zone_pressure_relief` po dokončení dotazů paměť nevrátil (ověřeno u 5 000 poznámek: 46,0 MiB před i po).
 - Index se staví na pozadí a paměť neroste dál: po načtení poznámky 1 MB je nárůst ~1 MiB.
 
-Rozhodnutí: pro zkušební provoz je to v pořádku (46–58 MiB u 5 000 poznámek, ~100 MiB u 20 000, vault takové velikosti je okrajový případ). Možné zmenšení, které nic nemění na chování a nebylo součástí #257: počítat čísla a štítky úkolů v SQL místo načítání všech úkolů, nebo štítky načítat až když je panel otevřený; dotazy `today` a `overdue` mají stejné SQL. Jakákoli taková změna musí zachovat výsledky pohledů (`TaskQuery.evaluate`).
+Rozhodnutí: pro zkušební provoz je to v pořádku (46–58 MiB u 5 000 poznámek, ~100 MiB u 20 000, vault takové velikosti je okrajový případ). Zmenšení bylo provedeno v #265, viz níže.
+
+### Počty a štítky úkolů v SQL (#265)
+
+Co se změnilo: `VaultIndex.taskCounts(context:)` spočte čtyři čísla postranního panelu jedním dotazem (dotazy `today` a `overdue` se tedy neprovádějí dvakrát) a `VaultIndex.taskTagCounts(excludingPathSuffix:)` spočte štítky přes `json_each`. Žádný řádek úkolu se nenačítá ani neparsuje. Štítky se čtou jen tehdy, když je na obrazovce panel „Štítky“ (`VaultSession.setTaskTagsShown(_:)`, volá ho panel při zobrazení a skrytí). Chování pohledů se nemění: `TaskCountsTests` (IndexKit) porovnává počty, časy dnešních úkolů a štítky se `TaskQuery.evaluate` nad náhodně generovaným vaultem (úkoly bez data, s časem, po termínu, dnešní, hotové, zrušené, opakované, ve vnořených blocích a komentářích, štítky s diakritikou v NFC i NFD a vnořené štítky, poznámka se jménem zamčené) v 5 časových pásmech kolem přelomu dne a v kontextech bez času i s časem.
+
+Měření stejným postupem jako #257 (`scripts/bench-vault.sh --sizes "5000 20000" --runs 1`, Apple M1 Max, 64 GB, vault `gen-vault` se seedem 1). Před: `origin/main` před změnou, po: tato větev, každé jen **jedno** měření (ne medián ze tří), takže rozptyl několika MiB je možný. Paměť modelu okna (`phys_footprint`) 2 s po dokončení indexace:
+
+| | 5 000 před | 5 000 po | 20 000 před | 20 000 po |
+| --- | ---: | ---: | ---: | ---: |
+| první spuštění (index se staví), v klidu | 50,1 MiB | 19,2 MiB | 98,1 MiB | 48,9 MiB |
+| další spuštění (index už je), v klidu | 61,9 MiB | 16,9 MiB | 92,5 MiB | 22,1 MiB |
+| první spuštění, špička do konce indexace | 66,1 MiB | 67,7 MiB | 98,7 MiB | 85,1 MiB |
+
+Špička při první indexaci se nezměnila (tu dělá indexace, ne úkoly). Neměřeno: čas procesoru jedné obnovy počtů (benchmark ho nevypisuje; měří jen časy pohledů, které se touto změnou nemění) a skutečná aplikace s oknem.
+
 
 Nevyzkoušeno: skutečná aplikace s oknem, editorem a náhledem (AppKit, WebKit), vliv `IndexEnrichment.system` (vektory a text příloh; benchmark ho má vypnutý). Vypnutí načítání úkolů bylo dočasné nastavení měřicího programu a do repozitáře se nedostalo.
