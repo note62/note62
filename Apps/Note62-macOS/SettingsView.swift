@@ -19,6 +19,9 @@ struct SettingsView: View {
         let symbol: String
     }
 
+    /// Wide enough for the row of tabs in every language of the app.
+    static let width: CGFloat = 640
+
     private static let tabs = [
         TabItem(id: SettingsTab.general, title: "General", symbol: "gearshape"),
         TabItem(id: SettingsTab.appearance, title: "Appearance", symbol: "paintpalette"),
@@ -33,16 +36,18 @@ struct SettingsView: View {
     /// The tabs are a row of the buttons of the app on a solid bar (no system toolbar, which is translucent).
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 2) {
+            HStack(spacing: 4) {
                 ForEach(Self.tabs, id: \.id) { item in
                     Button {
                         tab = item.id
                     } label: {
                         VStack(spacing: 3) {
                             Image(systemName: item.symbol).font(.system(size: 16, weight: .regular)).frame(height: 20)
-                            Text(item.title).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(item.title).lineLimit(1).fixedSize()
                         }
-                        .frame(maxWidth: .infinity)
+                        // As wide as its title: equal widths cut the long ones (“Synchronization”).
+                        .frame(minWidth: 56)
+                        .padding(.horizontal, 8)
                     }
                     .buttonStyle(SettingsTabStyle(isSelected: tab == item.id, colors: AppButtonColors(chrome)))
                     .accessibilityAddTraits(tab == item.id ? .isSelected : [])
@@ -50,6 +55,7 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
             .background(chrome.chrome)
             .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
             vaultBanner
@@ -58,7 +64,7 @@ struct SettingsView: View {
         .background(chrome.background)
         .environment(\.chrome, chrome)
         // The width is fixed, the height is the user's: long panes (roles of folders, agents) need the room.
-        .frame(width: 520)
+        .frame(width: Self.width)
         .frame(minHeight: 420, idealHeight: 620, maxHeight: .infinity)
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(appearance.active(colorScheme, contrast).tint)
