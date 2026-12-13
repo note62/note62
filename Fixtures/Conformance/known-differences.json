@@ -29,8 +29,8 @@
       "kind": "intentional"
     },
     "referenceLinks": {
-      "description": "A definition of a link reference that goes over several lines (`[foo]:` and the destination or the title on the next line, a title over lines, a label over lines) is not recognised; the single line form `[foo]: /url \"title\"` is. Whether the first line is a definition depends on the lines after it, as many as the title or the label spans, and the tokenizer decides a line from its own text, the state before it and one line after it so that typing scans only the lines around it (docs/03); the links of the model (`Link.location`, `targetRange`) are read from one line as well (docs/02).",
-      "kind": "intentional"
+      "description": "A definition of a link reference that goes over several lines is not recognised; the single line form `[foo]: /url \"title\"` is. Known limitation, to be fixed (it is no wanted difference). Examples 193, 195 and 198 have the destination on the line after `[foo]:` (193 and 195 the title on a third line) and 217 the title on the line after a complete definition: one line of lookahead, which the tokenizer has, and the state of the line before would be enough, but the model (`Link.location`, `targetRange`, docs/02) reads a definition from one line and TasksKit has to follow. Examples 196 (a title over several lines) and 541 (a label over lines) need as many lines of lookahead as the title or the label spans, which the line based tokenizer of docs/03 does not do.",
+      "kind": "limitation"
     },
     "strikethrough": {
       "description": "`~text~` with one tilde is a strikethrough in the GFM spec; the preview (markdown-it) and MarkdownKit know `~~text~~` only.",
