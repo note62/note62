@@ -16,10 +16,9 @@ Značení: **V** = vnitřní rozpor kódu nebo konfigurace, **?** = neověřeno.
 8. Lokalizace okna konfliktů používá jednou slovo „trezor“ („Otevřete trezor se zapnutou synchronizací…“, `Apps/Note62-macOS/Localizable.xcstrings`), jinde aplikace všude říká „vault“.
 9. **V** Převod na úkoly: validátor připustí 50 úkolů, schéma řízeného generování v zařízení jen 30 (`SystemTaskGeneration.swift`). Dokument (17) to popisuje; sjednotit limit je věc kódu.
 10. **V** Dvě jména na WebDAV, která se po normalizaci NFC srazí, se zapíšou do `listingIssues()`, které aplikace nečte; uživatel se o kolizi nedozví.
-11. **V** Server `note62d` nahlásí `folderETagsDeep = false` (ETag složky je mělký); klient proto nepřeskakuje nezměněné podsložky. Popsáno v `13-headless.md`, případná změna je věc kódu.
 
 ## Neověřeno
 
-12. **?** Hledání v poznámce (⌘F): kód systémový find bar nezapíná (`usesFindBar`, `isFindInteractionEnabled` se nikde nenastavují); spuštěním neověřeno. Dokument 03 to uvádí jako „zatím není“.
-13. **?** „Hledání v odemčených poznámkách přes dočasný index v paměti“ (16): v kódu nenalezeno, spuštěním neověřeno.
-14. **?** Odemknutí zamčených poznámek hodinkami Apple Watch: položka Keychainu má `.biometryCurrentSet`, což ho nejspíš vylučuje (neověřeno).
+11. **?** Hledání v poznámce (⌘F): kód systémový find bar nezapíná (`usesFindBar`, `isFindInteractionEnabled` se nikde nenastavují); spuštěním neověřeno. Dokument 03 to uvádí jako „zatím není“.
+12. **?** „Hledání v odemčených poznámkách přes dočasný index v paměti“ (16): v kódu nenalezeno, spuštěním neověřeno.
+13. **?** Odemknutí zamčených poznámek hodinkami Apple Watch: položka Keychainu má `.biometryCurrentSet`, což ho nejspíš vylučuje (neověřeno).
