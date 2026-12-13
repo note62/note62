@@ -14,7 +14,9 @@ import Testing
         #expect(DiagramFile.isDiagram(name))
     }
 
-    @Test(arguments: ["note.md", "image.png", "flow", "flow.puml.n62lock", "flow.pumlx", ".puml", "dir/.mmd", "flow.", ""])
+    @Test(arguments: [
+        "note.md", "image.png", "flow", "flow.puml.n62lock", "flow.pumlx", ".puml", "dir/.mmd", "flow.", "",
+    ])
     func otherFilesAreNotDiagrams(name: String) {
         #expect(DiagramFile(fileName: name) == nil)
         #expect(!DiagramFile.isDiagram(name))
@@ -31,7 +33,9 @@ import Testing
     @Test func previewMarkdownWrapsTheSourceInOneBlock() {
         let text = DiagramFile.mermaid.previewMarkdown(for: "graph TD\n  A --> B")
         #expect(text == "```mermaid\ngraph TD\n  A --> B\n```\n")
-        #expect(DiagramFile.plantuml.previewMarkdown(for: "@startuml\n@enduml\n") == "```plantuml\n@startuml\n@enduml\n```\n")
+        #expect(
+            DiagramFile.plantuml.previewMarkdown(for: "@startuml\n@enduml\n")
+                == "```plantuml\n@startuml\n@enduml\n```\n")
     }
 
     @Test func previewMarkdownKeepsAnEmptySourceAnEmptyBlock() {
