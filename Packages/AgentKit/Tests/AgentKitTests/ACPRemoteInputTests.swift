@@ -3,8 +3,8 @@ import Testing
 
 @testable import AgentKit
 
-private func isReconnecting(_ state: ACPRemoteState) -> Bool {
-    if case .reconnecting = state { true } else { false }
+private func isDisconnected(_ state: ACPRemoteState) -> Bool {
+    if case .disconnected = state { true } else { false }
 }
 
 private func options(maxBytes: Int = 1_024, maxIgnored: Int = 3) -> ACPRemoteOptions {
@@ -38,8 +38,8 @@ struct ACPRemoteInputTests {
         let (socket, transport) = try await connected(rig)
         socket.push(String(repeating: "x", count: 2_000))
 
-        let down = await rig.states.wait(isReconnecting)
-        #expect(down == .reconnecting(attempt: 1, retryIn: 1, reason: .protocolViolation))
+        let down = await rig.states.wait(isDisconnected)
+        #expect(down == .disconnected(.protocolViolation))
         #expect(socket.closedWith == [ACPRemoteCloseCode.messageTooBig])
         let ended = await Result { for try await _ in transport.messages {} }
         #expect(throws: ACPError.lineTooLong(1_024)) { try ended.get() }
@@ -61,7 +61,8 @@ struct ACPRemoteInputTests {
         let rig = try LinkRig.make(options: options(maxBytes: 64))
         let (socket, transport) = try await connected(rig)
         await #expect(throws: ACPError.lineTooLong(64)) { try await transport.send(Data(count: 100)) }
-        #expect(socket.sent.isEmpty)
+        // Only the configuration of the policy was sent.
+        #expect(socket.sent.count == 1)
         await rig.link.close()
     }
 
@@ -69,9 +70,31 @@ struct ACPRemoteInputTests {
         let rig = try LinkRig.make(options: options(maxIgnored: 3))
         let (socket, _) = try await connected(rig)
         for _ in 0..<4 { socket.pushBinary() }
-        let down = await rig.states.wait(isReconnecting)
-        #expect(down == .reconnecting(attempt: 1, retryIn: 1, reason: .protocolViolation))
+        let down = await rig.states.wait(isDisconnected)
+        #expect(down == .disconnected(.protocolViolation))
         #expect(socket.closedWith == [ACPRemoteCloseCode.policyViolation])
+        await rig.link.close()
+    }
+
+    @Test func aFloodIsReportedAsWhatItIsNotAsALongLine() async throws {
+        let rig = try LinkRig.make(options: options(maxIgnored: 3))
+        let (socket, transport) = try await connected(rig)
+        for _ in 0..<4 { socket.pushBinary() }
+        let ended = await Result { for try await _ in transport.messages {} }
+        #expect(throws: ACPError.malformed("The server sent too many frames that carry no message.")) {
+            try ended.get()
+        }
+        await rig.link.close()
+    }
+
+    @Test func messagesNobodyReadsDoNotFillTheMemory() async throws {
+        let rig = try LinkRig.make(options: options(maxBytes: 4_096))
+        let (socket, transport) = try await connected(rig)
+        for _ in 0...ACPRemoteTransport.maxQueuedMessages { socket.push("{}") }
+        let down = await rig.states.wait(isDisconnected)
+        #expect(down == .disconnected(.protocolViolation))
+        #expect(socket.closedWith == [ACPRemoteCloseCode.policyViolation])
+        _ = transport
         await rig.link.close()
     }
 
@@ -122,7 +145,7 @@ struct ACPRemoteInputTests {
         let rig = try LinkRig.make()
         let (socket, transport) = try await connected(rig)
         socket.serverDrop()
-        await rig.states.wait(isReconnecting)
+        await rig.states.wait(isDisconnected)
         await #expect(throws: ACPError.self) { try await transport.send(Data("{}".utf8)) }
         await rig.link.close()
     }

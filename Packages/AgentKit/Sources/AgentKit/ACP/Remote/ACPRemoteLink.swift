@@ -1,17 +1,19 @@
 import Foundation
 
-/// The link to a remote agent: it opens the connection, keeps its state for the panel and, when the connection
-/// drops, opens it again after a pause that doubles up to ``ACPRemoteOptions/backoffMax`` (with jitter, so that
-/// the devices of one person do not come back at once).
+/// The link to a remote agent: it opens the connection when somebody asks for it (``open()``), keeps its state for
+/// the panel and, while somebody waits, opens it again after a failure, after a pause that doubles up to
+/// ``ACPRemoteOptions/backoffMax`` (with jitter, so that the devices of one person do not come back at once).
 ///
-/// One consumer (the conversation of the panel) calls ``open()`` and gets a transport for an ``ACPClient``. A
-/// connection that dropped takes its ACP session with it: the agent on the server is not the same one after the
-/// reconnect, so the consumer starts a new session (the panel hands the conversation over, as it does when the
-/// agent is switched). While the connection is down the link keeps trying and the ``states`` say so.
-///
+/// - Nothing connects by itself: with nobody waiting, a connection that dropped stays down (``ACPRemoteState/disconnected(_:)``)
+///   and no agent process idles on the server for nobody. The next ``open()`` connects.
+/// - One consumer (the conversation of the panel) calls ``open()`` and gets a transport for an ``ACPClient``. A
+///   connection that dropped takes its ACP session with it: the consumer starts a new session (the panel hands the
+///   conversation over, as it does when the agent is switched).
 /// - A refusal of the token (`401`, `403`, close code 4401 or 4403) is not tried again: the state is
 ///   ``ACPRemoteState/authenticationFailed(_:)`` until ``open()`` is called again (after the token was changed).
-/// - Every other failure (no network, a refused upgrade, a missing hello, a lost connection) is tried again.
+/// - A failure that retrying cannot mend (another version of the protocol, a server that cannot enforce the
+///   permission level or the excluded folders, `404`, `426`) is ``ACPRemoteState/failed(_:)`` and is not tried again.
+///   Every other failure (no network, a refused upgrade, a missing hello, a lost connection) is tried again.
 /// - A connection that ended because the application closed its transport leaves the link idle.
 /// - The token is read for every try, handed to the header and not kept; nothing here puts it in a state, an error
 ///   or a log.
@@ -22,6 +24,7 @@ public actor ACPRemoteLink {
 
     private let endpoint: ACPRemoteEndpoint
     private let token: @Sendable () async throws -> String?
+    private let policy: @Sendable () -> ACPRemotePolicy
     private let connector: any ACPRemoteSocketConnector
     private let options: ACPRemoteOptions
     private let sleep: @Sendable (TimeInterval) async -> Void
@@ -32,15 +35,16 @@ public actor ACPRemoteLink {
     private typealias Waiter = CheckedContinuation<ACPRemoteTransport, any Error>
     private var waiters: [UUID: Waiter] = [:]
     private var order: [UUID] = []
-    private var parked: ACPRemoteTransport?
     private var claimed: ACPRemoteTransport?
     private var closedForGood = false
 
     /// - Parameters:
     ///   - token: asked for before every try (it may have changed in the settings); `nil` means there is none.
+    ///   - policy: the permission level and the excluded folders, asked for before every try (they may have changed).
     ///   - sleep: waits the given seconds and returns early when its task is cancelled.
     public init(
         endpoint: ACPRemoteEndpoint, token: @escaping @Sendable () async throws -> String?,
+        policy: @escaping @Sendable () -> ACPRemotePolicy = { ACPRemotePolicy() },
         connector: any ACPRemoteSocketConnector, options: ACPRemoteOptions = ACPRemoteOptions(),
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
         random: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
@@ -48,6 +52,7 @@ public actor ACPRemoteLink {
     ) {
         self.endpoint = endpoint
         self.token = token
+        self.policy = policy
         self.connector = connector
         self.options = options
         self.sleep = sleep
@@ -73,13 +78,6 @@ public actor ACPRemoteLink {
     /// when nobody else waits).
     public func open() async throws -> ACPRemoteTransport {
         if closedForGood { throw ACPRemoteLinkError.ended }
-        if let ready = parked {
-            parked = nil
-            if ready.endReason == nil {
-                claimed = ready
-                return ready
-            }
-        }
         startRunnerIfNeeded()
         let id = UUID()
         return try await withTaskCancellationHandler {
@@ -106,13 +104,15 @@ public actor ACPRemoteLink {
         runner?.cancel()
         runner = nil
         failWaiters(ACPRemoteLinkError.ended)
-        let open = [parked, claimed].compactMap { $0 }
-        parked = nil
+        let open = [claimed].compactMap { $0 }
         claimed = nil
         setState(.ended)
         sink.finish()
         for transport in open { await transport.close() }
     }
+
+    /// How many `open()` calls wait (for the tests).
+    var waiting: Int { waiters.count }
 
     // MARK: - Running
 
@@ -132,7 +132,7 @@ public actor ACPRemoteLink {
         order.removeAll { $0 == id }
         continuation.resume(throwing: CancellationError())
         // Nobody waits and nobody has a connection: stop trying.
-        if waiters.isEmpty, claimed == nil, parked == nil, runner != nil {
+        if waiters.isEmpty, claimed == nil, runner != nil {
             runner?.cancel()
             runner = nil
             setState(.idle)
@@ -146,14 +146,19 @@ public actor ACPRemoteLink {
         for continuation in all.values { continuation.resume(throwing: error) }
     }
 
-    private func deliver(_ transport: ACPRemoteTransport) {
-        guard let id = order.first, let continuation = waiters.removeValue(forKey: id) else {
-            parked = transport
-            return
-        }
+    /// Hands the connection to the first one who waits. Returns false when nobody does (the waiters gave up).
+    private func deliver(_ transport: ACPRemoteTransport) -> Bool {
+        guard let id = order.first, let continuation = waiters.removeValue(forKey: id) else { return false }
         order.removeFirst()
         claimed = transport
         continuation.resume(returning: transport)
+        return true
+    }
+
+    private func failed(_ reason: ACPRemoteFailure) {
+        runner = nil
+        setState(.failed(reason))
+        failWaiters(ACPRemoteLinkError.failed(reason))
     }
 
     private func authenticationFailed(_ reason: ACPRemoteAuthFailure) {
@@ -170,23 +175,32 @@ public actor ACPRemoteLink {
             do {
                 let secret = try? await token()
                 let transport = try await ACPRemoteDialer.dial(
-                    endpoint: endpoint, token: secret, connector: connector, options: options, sleep: sleep)
-                if Task.isCancelled || closedForGood {
+                    endpoint: endpoint, token: secret, policy: policy(), connector: connector, options: options,
+                    sleep: sleep)
+                if Task.isCancelled || closedForGood || !deliver(transport) {
+                    // Nobody wants it any more: no agent is left running on the server for nobody.
                     await transport.close()
+                    if !closedForGood {
+                        runner = nil
+                        setState(.idle)
+                    }
                     return
                 }
                 let since = now()
                 setState(.connected)
-                deliver(transport)
-                switch await transport.waitUntilEnded() {
+                let end = await transport.waitUntilEnded()
+                if claimed === transport { claimed = nil }
+                switch end {
                 case .closedLocally:
-                    if !closedForGood {
+                    // A new `open()` may have come before this task woke up: it is answered, not left waiting.
+                    if closedForGood { return }
+                    if waiters.isEmpty {
                         runner = nil
-                        claimed = nil
-                        parked = nil
                         setState(.idle)
+                        return
                     }
-                    return
+                    failures = 0
+                    continue
                 case .authRevoked(let reason):
                     authenticationFailed(reason)
                     return
@@ -194,8 +208,11 @@ public actor ACPRemoteLink {
                     failure = reason
                 }
                 if now().timeIntervalSince(since) >= options.stableAfter { failures = 0 }
-                if claimed === transport { claimed = nil }
-                if parked === transport { parked = nil }
+                if waiters.isEmpty {
+                    runner = nil
+                    setState(failure.isPermanent ? .failed(failure) : .disconnected(failure))
+                    return
+                }
             } catch is CancellationError {
                 return
             } catch ACPRemoteLinkError.authenticationFailed(let reason) {
@@ -207,6 +224,10 @@ public actor ACPRemoteLink {
                 failure = .unreachable
             }
             if Task.isCancelled { return }
+            if failure.isPermanent {
+                failed(failure)
+                return
+            }
             failures += 1
             let pause = delay(afterFailures: failures)
             setState(.reconnecting(attempt: failures, retryIn: pause, reason: failure))

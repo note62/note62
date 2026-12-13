@@ -11,6 +11,14 @@ private func isAuthFailure(_ state: ACPRemoteState) -> Bool {
     if case .authenticationFailed = state { true } else { false }
 }
 
+private func isFailed(_ state: ACPRemoteState) -> Bool {
+    if case .failed = state { true } else { false }
+}
+
+private func isDisconnected(_ state: ACPRemoteState) -> Bool {
+    if case .disconnected = state { true } else { false }
+}
+
 private func readyConnector(_ connector: FakeConnector) -> FakeSocket {
     let socket = FakeSocket()
     socket.hello()
@@ -18,21 +26,39 @@ private func readyConnector(_ connector: FakeConnector) -> FakeSocket {
     return socket
 }
 
+private func socket(_ prepare: (FakeSocket) -> Void) -> FakeSocket {
+    let socket = FakeSocket()
+    prepare(socket)
+    return socket
+}
+
+/// Waits until `count` calls of `open()` wait on the link.
+private func waitForWaiters(_ link: ACPRemoteLink, _ count: Int = 1) async {
+    while await link.waiting < count { await Task.yield() }
+}
+
 @Suite("ACP remote link: connecting")
 struct ACPRemoteLinkConnectTests {
-    @Test func connectsWithTheTokenInTheHeaderAndReportsTheStates() async throws {
-        let rig = try LinkRig.make(agent: "claude")
-        _ = readyConnector(rig.connector)
+    @Test func connectsWithTheTokenInTheHeaderAndSendsThePolicy() async throws {
+        let policy = ACPRemotePolicy(permission: .drafts, excludedFolders: ["Personal", "Work/Private"])
+        let rig = try LinkRig.make(agent: "claude", policy: policy)
+        let server = readyConnector(rig.connector)
         let transport = try await rig.link.open()
         await rig.states.wait { $0 == .connected }
 
-        let seen = rig.states.all
-        #expect(seen == [.idle, .connecting(attempt: 1), .connected])
+        #expect(rig.states.all == [.idle, .connecting(attempt: 1), .connected])
         let request = try #require(rig.connector.requests.first)
         #expect(request.headers["Authorization"] == "Bearer \(remoteToken)")
         #expect(request.headers["X-Note62-Agent"] == "claude")
         #expect(!request.url.absoluteString.contains(remoteToken))
         #expect(rig.connector.maxMessageBytes == [ACPRemoteOptions().maxMessageBytes])
+        let configuration = try #require(server.configuration)
+        #expect(configuration["permission"]?.stringValue == "drafts")
+        #expect(configuration["excludedFolders"] == ["Personal", "Work/Private"])
+        #expect(server.sent.first == configuration.text)
+        #expect(
+            transport.serverInfo
+                == ACPRemoteServerInfo(protocolVersion: 1, enforcesPermission: true, enforcesExcludedFolders: true))
         await transport.close()
         await rig.link.close()
     }
@@ -40,11 +66,7 @@ struct ACPRemoteLinkConnectTests {
     @Test func aRefusedUpgradeIsAnAuthenticationFailureAndIsNotRepeated() async throws {
         for status in [401, 403] {
             let rig = try LinkRig.make()
-            rig.connector.enqueue { _ in
-                let socket = FakeSocket()
-                socket.reject(status: status)
-                return socket
-            }
+            rig.connector.enqueue(socket { $0.reject(status: status) })
             let failure = await #expect(throws: ACPRemoteLinkError.self) { try await rig.link.open() }
             #expect(failure == .authenticationFailed(.rejected(status: status)))
             await rig.states.wait(isAuthFailure)
@@ -59,9 +81,7 @@ struct ACPRemoteLinkConnectTests {
     @Test func aCloseCodeOfTheProtocolAfterTheUpgradeIsAnAuthenticationFailure() async throws {
         for (code, status) in [(4401, 401), (4403, 403)] {
             let rig = try LinkRig.make()
-            let socket = FakeSocket()
-            socket.serverClose(code: code)
-            rig.connector.enqueue(socket)
+            rig.connector.enqueue(socket { $0.serverClose(code: code) })
             let failure = await #expect(throws: ACPRemoteLinkError.self) { try await rig.link.open() }
             #expect(failure == .authenticationFailed(.rejected(status: status)))
             #expect(rig.connector.requests.count == 1)
@@ -85,11 +105,7 @@ struct ACPRemoteLinkConnectTests {
 
     @Test func afterAnAuthenticationFailureOpenTriesAgain() async throws {
         let rig = try LinkRig.make()
-        rig.connector.enqueue { _ in
-            let socket = FakeSocket()
-            socket.reject(status: 401)
-            return socket
-        }
+        rig.connector.enqueue(socket { $0.reject(status: 401) })
         _ = await #expect(throws: ACPRemoteLinkError.self) { try await rig.link.open() }
         _ = readyConnector(rig.connector)
         let transport = try await rig.link.open()
@@ -109,46 +125,21 @@ struct ACPRemoteLinkConnectTests {
         #expect(down == .reconnecting(attempt: 1, retryIn: 1, reason: .noGreeting))
         #expect(Set(silent.closedWith) == [ACPRemoteCloseCode.goingAway])
 
-        let socket = readyConnector(rig.connector)
+        let server = readyConnector(rig.connector)
         await rig.sleeper.release(1)
         let transport = try await attempt
-        #expect(socket.closedWith.isEmpty)
+        #expect(server.closedWith.isEmpty)
         await transport.close()
         await rig.link.close()
     }
 
     @Test func aWrongGreetingIsAnOutageWithItsReason() async throws {
         let cases: [(FakeSocket, ACPRemoteFailure)] = [
-            (
-                {
-                    let s = FakeSocket(); s.push("{\"jsonrpc\":\"2.0\",\"method\":\"x\"}"); return s
-                }(), .protocolViolation
-            ),
-            (
-                {
-                    let s = FakeSocket(); s.pushBinary(); return s
-                }(), .protocolViolation
-            ),
-            (
-                {
-                    let s = FakeSocket(); s.push("nonsense"); return s
-                }(), .protocolViolation
-            ),
-            (
-                {
-                    let s = FakeSocket(); s.hello(version: 2); return s
-                }(), .unsupportedProtocol
-            ),
-            (
-                {
-                    let s = FakeSocket(); s.serverClose(code: 1011); return s
-                }(), .closed(code: 1011)
-            ),
-            (
-                {
-                    let s = FakeSocket(); s.reject(status: 404); return s
-                }(), .rejected(status: 404)
-            ),
+            (socket { $0.push("{\"jsonrpc\":\"2.0\",\"method\":\"x\"}") }, .protocolViolation),
+            (socket { $0.pushBinary() }, .protocolViolation),
+            (socket { $0.push("nonsense") }, .protocolViolation),
+            (socket { $0.serverClose(code: 1011) }, .closed(code: 1011)),
+            (socket { $0.reject(status: 503) }, .rejected(status: 503)),
         ]
         for (socket, reason) in cases {
             let rig = try LinkRig.make()
@@ -160,33 +151,72 @@ struct ACPRemoteLinkConnectTests {
             await rig.link.close()
         }
     }
+
+    @Test func whatRetryingCannotMendIsNotRetried() async throws {
+        let cases: [(FakeSocket, ACPRemoteFailure)] = [
+            (socket { $0.hello(version: 2) }, .unsupportedProtocol),
+            (socket { $0.hello(permissions: false) }, .missingCapabilities),
+            (socket { $0.hello(excludedFolders: false) }, .missingCapabilities),
+            (socket { $0.reject(status: 404) }, .rejected(status: 404)),
+            (socket { $0.reject(status: 426) }, .rejected(status: 426)),
+        ]
+        for (socket, reason) in cases {
+            let rig = try LinkRig.make()
+            rig.connector.enqueue(socket)
+            let failure = await #expect(throws: ACPRemoteLinkError.self) { try await rig.link.open() }
+            #expect(failure == .failed(reason))
+            await rig.states.wait(isFailed)
+            #expect(rig.states.all.last == .failed(reason))
+            #expect(rig.connector.requests.count == 1)
+            // The agent was not configured, and nothing was sent to a server that cannot enforce it.
+            #expect(socket.configuration == nil)
+            let pauses = await rig.sleeper.count(1)
+            #expect(pauses == 0)
+            await rig.link.close()
+        }
+    }
 }
 
 @Suite("ACP remote link: outage and reconnect")
 struct ACPRemoteLinkOutageTests {
-    @Test func aDroppedConnectionIsOpenedAgainAfterAPause() async throws {
+    @Test func aDroppedConnectionStaysDownUntilSomebodyAsks() async throws {
         let rig = try LinkRig.make()
         let first = readyConnector(rig.connector)
-        let second = readyConnector(rig.connector)
+        _ = readyConnector(rig.connector)
         let one = try await rig.link.open()
+
+        first.serverDrop()
+        let down = await rig.states.wait(isDisconnected)
+        #expect(down == .disconnected(.connectionLost))
+        let ended = await Result { for try await _ in one.messages {} }
+        #expect(throws: ACPError.self) { try ended.get() }
+        // Nobody asked: no new connection, no pause, no agent started on the server.
+        #expect(rig.connector.requests.count == 1)
+        let pauses = await rig.sleeper.count(1)
+        #expect(pauses == 0)
+
+        let two = try await rig.link.open()
+        #expect(two !== one)
+        #expect(rig.connector.requests.count == 2)
+        await two.close()
+        await rig.link.close()
+    }
+
+    @Test func aDroppedConnectionIsOpenedAgainWhileSomebodyWaits() async throws {
+        let rig = try LinkRig.make()
+        let first = readyConnector(rig.connector)
+        _ = readyConnector(rig.connector)
+        let one = try await rig.link.open()
+        let next = Task { try await rig.link.open() }
+        await waitForWaiters(rig.link)
 
         first.serverDrop()
         let down = await rig.states.wait(isReconnecting)
         #expect(down == .reconnecting(attempt: 1, retryIn: 1, reason: .connectionLost))
-        let ended = await Result { for try await _ in one.messages {} }
-        #expect(throws: ACPError.self) { try ended.get() }
-
-        async let next = rig.link.open()
         await rig.sleeper.release(1)
-        let two = try await next
+        let two = try await next.value
         #expect(two !== one)
-        #expect(rig.connector.requests.count == 2)
-        #expect(second.closedWith.isEmpty)
-        await rig.states.wait { $0 == .connected }
-        #expect(
-            rig.states.all.suffix(3) == [
-                .reconnecting(attempt: 1, retryIn: 1, reason: .connectionLost), .connecting(attempt: 2), .connected,
-            ])
+        await rig.states.wait { $0 == .connected && rig.states.all.contains(.connecting(attempt: 2)) }
         await two.close()
         await rig.link.close()
     }
@@ -199,60 +229,60 @@ struct ACPRemoteLinkOutageTests {
         for pause in [1.0, 2, 4, 8, 8] { await rig.sleeper.release(pause) }
         let open = try await transport
         await rig.states.wait { $0 == .connected }
-        let reasons = rig.states.all.compactMap { state -> TimeInterval? in
+        let pauses = rig.states.all.compactMap { state -> TimeInterval? in
             if case .reconnecting(_, let retryIn, _) = state { retryIn } else { nil }
         }
-        #expect(reasons == [1, 2, 4, 8, 8])
+        #expect(pauses == [1, 2, 4, 8, 8])
         await open.close()
         await rig.link.close()
     }
 
-    @Test func theSeriesRestartsOnlyAfterAConnectionThatLived() async throws {
-        let clock = ClockBox()
-        let rig = try LinkRig.make(now: { clock.now })
-        rig.connector.enqueueFailure(ACPRemoteSocketError.failed)
-        let shortLived = readyConnector(rig.connector)
-        let longLived = readyConnector(rig.connector)
-        _ = readyConnector(rig.connector)
+    @Test func theSeriesContinuesAfterAShortConnectionAndRestartsAfterALongOne() async throws {
+        for (lived, expected) in [(0.0, (2, 2.0)), (500.0, (1, 1.0))] {
+            let clock = ClockBox()
+            let rig = try LinkRig.make(now: { clock.now })
+            rig.connector.enqueueFailure(ACPRemoteSocketError.failed)
+            let server = readyConnector(rig.connector)
+            _ = readyConnector(rig.connector)
 
-        let first = Task { try await rig.link.open() }
-        await rig.sleeper.release(1)
-        let a = try await first.value
-        shortLived.serverDrop()  // dropped at once: still the second failure in a row
-        await rig.states.wait { $0 == .reconnecting(attempt: 2, retryIn: 2, reason: .connectionLost) }
-        async let second = rig.link.open()
-        await rig.sleeper.release(2)
-        let b = try await second
-
-        clock.advance(by: 500)
-        longLived.serverDrop()  // after a long connection the series starts again
-        await rig.states.wait { $0 == .reconnecting(attempt: 1, retryIn: 1, reason: .connectionLost) }
-        #expect(a !== b)
-        await rig.link.close()
+            let first = Task { try await rig.link.open() }
+            await rig.sleeper.release(1)
+            _ = try await first.value
+            let second = Task { try await rig.link.open() }
+            await waitForWaiters(rig.link)
+            clock.advance(by: lived)
+            server.serverDrop()
+            let down = await rig.states.wait { state in
+                if case .reconnecting(let attempt, _, .connectionLost) = state { attempt == expected.0 } else { false }
+            }
+            #expect(down == .reconnecting(attempt: expected.0, retryIn: expected.1, reason: .connectionLost))
+            second.cancel()
+            await rig.link.close()
+        }
     }
 
     @Test func aPingThatIsNotAnsweredEndsTheConnection() async throws {
         let rig = try LinkRig.make()
-        let socket = readyConnector(rig.connector)
+        let server = readyConnector(rig.connector)
         let transport = try await rig.link.open()
         await rig.sleeper.release(31)
         await rig.sleeper.waitForSleep(31)
-        #expect(socket.pingCount == 1)
+        #expect(server.pingCount == 1)
 
-        socket.pingFails = true
+        server.pingFails = true
         await rig.sleeper.release(31)
-        let down = await rig.states.wait(isReconnecting)
-        #expect(down == .reconnecting(attempt: 1, retryIn: 1, reason: .connectionLost))
-        #expect(socket.closedWith == [ACPRemoteCloseCode.goingAway])
+        let down = await rig.states.wait(isDisconnected)
+        #expect(down == .disconnected(.connectionLost))
+        #expect(server.closedWith == [ACPRemoteCloseCode.goingAway])
         _ = transport
         await rig.link.close()
     }
 
     @Test func revokingTheTokenOnAnOpenConnectionStopsTheRetries() async throws {
         let rig = try LinkRig.make()
-        let socket = readyConnector(rig.connector)
+        let server = readyConnector(rig.connector)
         _ = try await rig.link.open()
-        socket.serverClose(code: ACPRemoteCloseCode.unauthorized)
+        server.serverClose(code: ACPRemoteCloseCode.unauthorized)
         await rig.states.wait(isAuthFailure)
         #expect(rig.states.all.last == .authenticationFailed(.rejected(status: 401)))
         let pauses = await rig.sleeper.count(1)
@@ -269,6 +299,7 @@ struct ACPRemoteLinkOutageTests {
         await rig.states.wait { $0 == .idle && rig.states.all.count > 1 }
         let pauses = await rig.sleeper.count(1)
         #expect(pauses == 0)
+        #expect(rig.connector.requests.count == 1)
 
         _ = readyConnector(rig.connector)
         let second = try await rig.link.open()
@@ -278,28 +309,44 @@ struct ACPRemoteLinkOutageTests {
         await rig.link.close()
     }
 
-    @Test func aConnectionThatCameWhileNobodyWaitedIsHandedOverByOpen() async throws {
+    @Test func openRightAfterClosingTheTransportGetsAConnection() async throws {
         let rig = try LinkRig.make()
-        let first = readyConnector(rig.connector)
-        let one = try await rig.link.open()
         _ = readyConnector(rig.connector)
-        first.serverDrop()
-        await rig.states.wait(isReconnecting)
-        await rig.sleeper.release(1)
-        await rig.states.wait { $0 == .connected && rig.states.all.filter { $0 == .connected }.count == 2 }
-        let two = try await rig.link.open()
-        #expect(two !== one)
-        #expect(rig.connector.requests.count == 2)
+        var transport = try await rig.link.open()
+        for _ in 0..<25 {
+            _ = readyConnector(rig.connector)
+            await transport.close()
+            // No pause between the two: the link may not have noticed the end yet.
+            transport = try await rig.link.open()
+        }
+        #expect(rig.connector.requests.count == 26)
         await rig.link.close()
+    }
+
+    @Test func aConnectionNobodyWaitsForAnyMoreIsClosed() async throws {
+        let rig = try LinkRig.make()
+        let server = FakeSocket()
+        server.hello()
+        rig.connector.enqueue { _ in
+            await Task.yield()
+            return server
+        }
+        let waiting = Task { try await rig.link.open() }
+        await waitForWaiters(rig.link)
+        waiting.cancel()
+        _ = await waiting.result
+        await rig.states.wait { $0 == .idle && rig.states.all.count > 1 }
+        await rig.link.close()
+        #expect(rig.connector.requests.count <= 1)
     }
 
     @Test func closingTheLinkEndsEverything() async throws {
         let rig = try LinkRig.make()
-        let socket = readyConnector(rig.connector)
+        let server = readyConnector(rig.connector)
         let transport = try await rig.link.open()
         await rig.link.close()
         await rig.states.wait { $0 == .ended }
-        #expect(socket.closedWith == [ACPRemoteCloseCode.normal])
+        #expect(server.closedWith == [ACPRemoteCloseCode.normal])
         let end = await transport.waitUntilEnded()
         #expect(end == .closedLocally)
         let failure = await #expect(throws: ACPRemoteLinkError.self) { try await rig.link.open() }

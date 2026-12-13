@@ -4,7 +4,8 @@ import Foundation
 /// (docs/08, "Vzdálení agenti"). The result is a transport, or an error that says whether trying again makes sense.
 enum ACPRemoteDialer {
     static func dial(
-        endpoint: ACPRemoteEndpoint, token: String?, connector: any ACPRemoteSocketConnector, options: ACPRemoteOptions,
+        endpoint: ACPRemoteEndpoint, token: String?, policy: ACPRemotePolicy,
+        connector: any ACPRemoteSocketConnector, options: ACPRemoteOptions,
         sleep: @escaping @Sendable (TimeInterval) async -> Void
     ) async throws -> ACPRemoteTransport {
         guard let token = token?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
@@ -20,18 +21,24 @@ enum ACPRemoteDialer {
         } catch {
             throw classify(error)
         }
+        let info: ACPRemoteServerInfo
         do {
-            try await withTaskCancellationHandler {
+            info = try await withTaskCancellationHandler {
                 try await greeting(of: socket, timeout: options.helloTimeout, sleep: sleep)
             } onCancel: {
                 socket.close(code: ACPRemoteCloseCode.goingAway)
             }
+            // A server that cannot enforce the policy is not given the agent at all.
+            guard info.enforcesPermission, info.enforcesExcludedFolders else {
+                throw ACPRemoteLinkError.failed(.missingCapabilities)
+            }
+            try await socket.send(configuration(policy))
         } catch {
             socket.close(code: ACPRemoteCloseCode.goingAway)
             if Task.isCancelled { throw CancellationError() }
             throw classify(error)
         }
-        return ACPRemoteTransport(socket: socket, options: options, sleep: sleep)
+        return ACPRemoteTransport(socket: socket, info: info, options: options, sleep: sleep)
     }
 
     /// Whether the failure is a refusal of the token (not tried again) or something that may pass.
@@ -54,11 +61,20 @@ enum ACPRemoteDialer {
         }
     }
 
-    /// Reads the first message, which must be `{"event":"hello","protocol":1}`, within the timeout.
+    /// The first message of the client after the hello: the policy the server has to enforce.
+    static func configuration(_ policy: ACPRemotePolicy) -> String {
+        JSONValue.object([
+            "event": "configure", "permission": .string(policy.permission.rawValue),
+            "excludedFolders": .array(policy.excludedFolders.map { .string($0) }),
+        ]).text
+    }
+
+    /// Reads the first message, `{"event":"hello","protocol":1,"permissions":true,"excludedFolders":true}`, within
+    /// the timeout.
     private static func greeting(
         of socket: any ACPRemoteSocket, timeout: TimeInterval, sleep: @escaping @Sendable (TimeInterval) async -> Void
-    ) async throws {
-        try await withThrowingTaskGroup(of: Bool.self) { group in
+    ) async throws -> ACPRemoteServerInfo {
+        try await withThrowingTaskGroup(of: ACPRemoteServerInfo?.self) { group in
             group.addTask {
                 let frame = try await socket.receive()
                 guard case .text(let text) = frame, let hello = JSONValue.parse(Data(text.utf8)),
@@ -67,18 +83,22 @@ enum ACPRemoteDialer {
                 guard hello["protocol"]?.intValue == ACPRemoteEndpoint.protocolVersion else {
                     throw ACPRemoteLinkError.failed(.unsupportedProtocol)
                 }
-                return true
+                return ACPRemoteServerInfo(
+                    protocolVersion: ACPRemoteEndpoint.protocolVersion,
+                    enforcesPermission: hello["permissions"] == true,
+                    enforcesExcludedFolders: hello["excludedFolders"] == true)
             }
             group.addTask {
                 await sleep(timeout)
-                if Task.isCancelled { return true }
+                if Task.isCancelled { return nil }
                 // Closed before the throw: a read of the real socket ends only when the socket does, and the group
                 // waits for it.
                 socket.close(code: ACPRemoteCloseCode.goingAway)
                 throw ACPRemoteLinkError.failed(.noGreeting)
             }
             defer { group.cancelAll() }
-            _ = try await group.next()
+            guard let info = try await group.next() ?? nil else { throw CancellationError() }
+            return info
         }
     }
 }

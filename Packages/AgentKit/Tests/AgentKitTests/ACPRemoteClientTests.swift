@@ -124,6 +124,19 @@ struct ACPRemoteClientTests {
         await rig.finish()
     }
 
+    @Test func noLocalMcpServerGoesToARemoteAgent() async throws {
+        let rig = try await RemoteHarness.make()
+        _ = try await rig.client.initialize()
+        let local = ACPMCPServer.http(
+            name: "note62", url: "http://127.0.0.1:47262/mcp", headers: ["Authorization": "Bearer local-mcp-token"])
+        _ = try await rig.client.newSession(mcpServers: [local])
+        let created = try #require(await rig.rig.agent.requests("session/new").first)
+        #expect(created["params"]?["mcpServers"] == [])
+        let wire = await rig.rig.agent.received.map(\.text).joined()
+        #expect(!wire.contains("local-mcp-token") && !wire.contains("47262"))
+        await rig.finish()
+    }
+
     @Test func aTurnWorksOverTheLink() async throws {
         let rig = try await RemoteHarness.make { agent, method, id, _ in
             guard method == "session/prompt" else { return }
@@ -221,6 +234,14 @@ struct ACPRemoteProbeTests {
         #expect(connector.requests.count == 1)
     }
 
+    @Test func aServerThatCannotEnforceThePolicyIsNotUsed() async throws {
+        let socket = FakeSocket()
+        socket.hello(excludedFolders: false)
+        let (result, _) = try await probe(socket)
+        #expect(result == .unreachable(.missingCapabilities))
+        #expect(socket.configuration == nil)
+    }
+
     @Test func anotherVersionOfAcpIsIncompatible() async throws {
         let rig = await RemoteAgentRig.make(protocolVersion: 2)
         let (result, _) = try await probe(rig.socket)
@@ -263,14 +284,13 @@ struct ACPRemoteSecrecyTests {
         let transport = try await rig.link.open()
         first.push("not json")
         first.serverDrop()
-        await rig.states.wait { if case .reconnecting = $0 { true } else { false } }
-        rig.connector.enqueue { _ in
-            let socket = FakeSocket()
-            socket.reject(status: 401)
-            return socket
-        }
-        await rig.sleeper.release(1)
+        await rig.states.wait { if case .disconnected = $0 { true } else { false } }
+        let refused = FakeSocket()
+        refused.reject(status: 401)
+        rig.connector.enqueue(refused)
+        let again = Task { try await rig.link.open() }
         await rig.states.wait { if case .authenticationFailed = $0 { true } else { false } }
+        _ = await again.result
         for request in rig.connector.requests { note(request) }
         for state in rig.states.all { note(state) }
         note(ACPRemoteLinkError.authenticationFailed(.rejected(status: 401)))

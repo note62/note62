@@ -72,6 +72,10 @@ public struct ACPRemoteEndpoint: Sendable, Equatable, CustomStringConvertible {
         guard components.query == nil else { throw ACPRemoteAddressError.hasQuery }
         guard components.fragment == nil else { throw ACPRemoteAddressError.hasFragment }
         guard let host = components.host, !host.isEmpty else { throw ACPRemoteAddressError.missingHost }
+        // A percent sign in the host (an encoded name, an IPv6 zone) hides where the token would go.
+        guard !host.contains("%"), components.percentEncodedHost?.contains("%") != true else {
+            throw ACPRemoteAddressError.malformed
+        }
         switch scheme {
         case "wss", "https":
             components.scheme = "wss"
@@ -115,6 +119,13 @@ public struct ACPRemoteEndpoint: Sendable, Equatable, CustomStringConvertible {
     /// unreasonably long.
     public static func isValidToken(_ token: String) -> Bool {
         (1...4_096).contains(token.utf8.count) && token.utf8.allSatisfy { (0x21...0x7E).contains($0) }
+    }
+
+    /// `scheme://host:port` of the address: the place a token belongs to.
+    public var origin: String {
+        let scheme = url.scheme ?? "wss"
+        let port = url.port ?? (scheme == "ws" ? 80 : 443)
+        return "\(scheme)://\((url.host ?? "").lowercased()):\(port)"
     }
 
     /// The request with the headers of the protocol: `Authorization: Bearer <token>`, `X-Note62-ACP`, and

@@ -87,7 +87,16 @@ final class FakeSocket: ACPRemoteSocket, @unchecked Sendable {
     func serverClose(code: Int?) { continuation.finish(throwing: ACPRemoteSocketError.closed(code: code)) }
     func serverDrop() { continuation.finish(throwing: ACPRemoteSocketError.failed) }
     func reject(status: Int) { continuation.finish(throwing: ACPRemoteSocketError.handshakeRejected(status: status)) }
-    func hello(version: Int = 1) { push("{\"event\":\"hello\",\"protocol\":\(version)}") }
+    func hello(version: Int = 1, permissions: Bool = true, excludedFolders: Bool = true) {
+        push(
+            "{\"event\":\"hello\",\"protocol\":\(version),\"permissions\":\(permissions),"
+                + "\"excludedFolders\":\(excludedFolders)}")
+    }
+
+    /// The `configure` message the client sent after the hello, as a value.
+    var configuration: JSONValue? {
+        sent.compactMap { JSONValue.parse(Data($0.utf8)) }.first { $0["event"]?.stringValue == "configure" }
+    }
     func handleClientMessages(_ handler: @escaping @Sendable (String) -> Void) { lock.withLock { onSend = handler } }
 
     var sent: [String] { lock.withLock { sentTexts } }
@@ -197,7 +206,11 @@ struct RemoteAgentRig {
             transport: agentSide, handler: scriptedAgent(protocolVersion: protocolVersion, other: other))
         await agent.start()
         let (queue, queueSink) = AsyncStream<String>.makeStream(bufferingPolicy: .unbounded)
-        socket.handleClientMessages { queueSink.yield($0) }
+        socket.handleClientMessages { text in
+            // The configure message is for the server, not for the agent.
+            if JSONValue.parse(Data(text.utf8))?["event"]?.stringValue == "configure" { return }
+            queueSink.yield(text)
+        }
         Task {
             for await text in queue { try? await bridge.send(Data(text.utf8)) }
         }
@@ -224,12 +237,14 @@ struct LinkRig {
 
     static func make(
         token: String? = remoteToken, options: ACPRemoteOptions = LinkRig.defaultOptions, agent: String? = nil,
+        policy: ACPRemotePolicy = ACPRemotePolicy(),
         now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 0) }
     ) throws -> LinkRig {
         let connector = FakeConnector()
         let sleeper = ManualSleeper()
         let link = ACPRemoteLink(
-            endpoint: try makeEndpoint(agent: agent), token: { token }, connector: connector, options: options,
+            endpoint: try makeEndpoint(agent: agent), token: { token }, policy: { policy }, connector: connector,
+            options: options,
             sleep: sleeper.sleeper(), random: { 0 }, now: now)
         return LinkRig(link: link, connector: connector, sleeper: sleeper, states: StateReader(link.states))
     }

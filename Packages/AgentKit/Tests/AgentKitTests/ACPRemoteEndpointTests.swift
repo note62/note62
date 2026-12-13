@@ -52,6 +52,19 @@ struct ACPRemoteEndpointTests {
         #expect(throws: ACPRemoteAddressError.malformed) { try ACPRemoteEndpoint(address: long) }
     }
 
+    @Test func aPercentSignInTheHostIsRefused() {
+        for address in ["wss://exa%6dple.com/acp", "wss://evil.com%2f@good.com/acp", "wss://[fe80::1%25en0]/acp"] {
+            #expect(throws: ACPRemoteAddressError.self, "\(address)") { try ACPRemoteEndpoint(address: address) }
+        }
+    }
+
+    @Test func theOriginIsTheSchemeTheHostAndThePort() throws {
+        #expect(try ACPRemoteEndpoint(address: "wss://Agents.Example.com/a/b").origin == "wss://agents.example.com:443")
+        #expect(
+            try ACPRemoteEndpoint(address: "wss://agents.example.com:8443/x").origin == "wss://agents.example.com:8443")
+        #expect(try ACPRemoteEndpoint(address: "ws://localhost/x").origin == "ws://localhost:80")
+    }
+
     @Test func validatesTheAgentName() throws {
         let named = try ACPRemoteEndpoint(address: "wss://host/acp", agentID: " claude-code_2 ")
         let blank = try ACPRemoteEndpoint(address: "wss://host/acp", agentID: "  ")

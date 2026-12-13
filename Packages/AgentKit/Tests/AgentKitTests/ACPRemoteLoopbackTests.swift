@@ -96,10 +96,13 @@ private final class RemoteLoopbackServer: @unchecked Sendable {
             let context = NWConnection.ContentContext(identifier: "close", metadata: [metadata])
             connection.send(content: nil, contentContext: context, isComplete: true, completion: .idempotent)
         case .sendLarge(let count):
-            send("{\"event\":\"hello\",\"protocol\":1}", on: connection)
-            send(String(repeating: "x", count: count), on: connection)
+            send("{\"event\":\"hello\",\"protocol\":1,\"permissions\":true,\"excludedFolders\":true}", on: connection)
+            // After the configuration of the client, which the client sends right after the hello.
+            connection.receiveMessage { [weak self] _, _, _, _ in
+                self?.send(String(repeating: "x", count: count), on: connection)
+            }
         case .echo:
-            send("{\"event\":\"hello\",\"protocol\":1}", on: connection)
+            send("{\"event\":\"hello\",\"protocol\":1,\"permissions\":true,\"excludedFolders\":true}", on: connection)
             receiveLoop(connection)
         }
     }
@@ -113,6 +116,56 @@ private final class RemoteLoopbackServer: @unchecked Sendable {
             }
             self.receiveLoop(connection)
         }
+    }
+}
+
+/// A bare TCP server that answers the first request with fixed bytes (an HTTP response the WebSocket server of the
+/// system would never send) and remembers what it was sent.
+private final class RawHTTPServer: @unchecked Sendable {
+    private var listener: NWListener!
+    private let queue = DispatchQueue(label: "note62.tests.raw-http")
+    private let lock = NSLock()
+    private var requestTexts: [String] = []
+    private var connections: [NWConnection] = []
+    private(set) var port: UInt16 = 0
+
+    var requests: [String] { lock.withLock { requestTexts } }
+
+    /// - Parameter response: the bytes sent for each request; `{PORT}` is not replaced here, the caller builds them.
+    init(response: @escaping @Sendable () -> String) async throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredInterfaceType = .loopback
+        let queue = queue
+        let listener = try NWListener(using: parameters, on: .any)
+        self.listener = listener
+        listener.newConnectionHandler = { [weak self] connection in
+            guard let owner = self else { return }
+            owner.lock.withLock { owner.connections.append(connection) }
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, _, _ in
+                let text = data.flatMap { String(bytes: $0, encoding: .utf8) } ?? ""
+                owner.lock.withLock { owner.requestTexts.append(text) }
+                connection.send(
+                    content: Data(response().utf8), contentContext: .finalMessage, isComplete: true,
+                    completion: .contentProcessed { _ in })
+            }
+        }
+        let once = Latch()
+        port = try await withCheckedThrowingContinuation { continuation in
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready: if once.claim() { continuation.resume(returning: listener.port?.rawValue ?? 0) }
+                case .failed(let error): if once.claim() { continuation.resume(throwing: error) }
+                default: break
+                }
+            }
+            listener.start(queue: queue)
+        }
+    }
+
+    func stop() {
+        listener.cancel()
+        for connection in lock.withLock({ connections }) { connection.cancel() }
     }
 }
 
@@ -136,7 +189,10 @@ struct ACPRemoteLoopbackTests {
         let transport = try await link.open()
         try await transport.send(Data("{\"jsonrpc\":\"2.0\",\"method\":\"ping\"}".utf8))
         var iterator = transport.messages.makeAsyncIterator()
+        // The server echoes everything: first the configuration the client sends after the hello.
+        let configuration = try await iterator.next()
         let echoed = try await iterator.next()
+        #expect(configuration.map(utf8)?.contains("\"event\":\"configure\"") == true)
         #expect(echoed.map(utf8) == "{\"jsonrpc\":\"2.0\",\"method\":\"ping\"}")
 
         let headers = try #require(server.upgradeHeaders.first)
@@ -176,6 +232,45 @@ struct ACPRemoteLoopbackTests {
         await link.close()
     }
 
+    @Test func aRefusalOfTheUpgradeWithStatus401IsAnAuthenticationFailure() async throws {
+        let server = try await RawHTTPServer {
+            "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        }
+        defer { server.stop() }
+        let link = try link(port: server.port)
+        let failure = await #expect(throws: ACPRemoteLinkError.self) { try await link.open() }
+        #expect(failure == .authenticationFailed(.rejected(status: 401)))
+        let request = try #require(server.requests.first)
+        #expect(request.contains("Bearer \(remoteToken)"))
+        await link.close()
+    }
+
+    @Test func aRedirectIsNotFollowedAndTheTokenGoesNowhereElse() async throws {
+        let elsewhere = try await RawHTTPServer { "HTTP/1.1 500 Nope\r\nContent-Length: 0\r\n\r\n" }
+        defer { elsewhere.stop() }
+        let target = elsewhere.port
+        let server = try await RawHTTPServer {
+            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:\(target)/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        }
+        defer { server.stop() }
+        let link = try link(port: server.port)
+        let states = StateReader(link.states)
+        let waiting = Task { try await link.open() }
+        let down = await states.wait {
+            if case .reconnecting = $0 { true } else { false }
+        }
+        guard case .reconnecting(_, _, let reason)? = down else {
+            Issue.record("expected an outage, got \(String(describing: down))")
+            return
+        }
+        #expect(reason == .rejected(status: 302))
+        waiting.cancel()
+        await link.close()
+        #expect(server.requests.count >= 1)
+        // Nothing reached the address the redirect named, so the token did not either.
+        #expect(elsewhere.requests.isEmpty)
+    }
+
     @Test func aMessageOverTheLimitEndsTheConnection() async throws {
         let server = try await RemoteLoopbackServer(.sendLarge(5_000))
         defer { server.stop() }
@@ -185,9 +280,9 @@ struct ACPRemoteLoopbackTests {
         let states = StateReader(link.states)
         let transport = try await link.open()
         let down = await states.wait {
-            if case .reconnecting = $0 { true } else { false }
+            if case .disconnected = $0 { true } else { false }
         }
-        guard case .reconnecting(_, _, let reason)? = down else {
+        guard case .disconnected(let reason)? = down else {
             Issue.record("expected an outage, got \(String(describing: down))")
             return
         }

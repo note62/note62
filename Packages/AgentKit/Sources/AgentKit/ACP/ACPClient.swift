@@ -163,7 +163,8 @@ public actor ACPClient {
     /// `session/new` with the vault root as the working directory.
     public func newSession(mcpServers: [ACPMCPServer] = []) async throws -> ACPSessionID {
         guard let initializeResult else { throw ACPError.notInitialized }
-        for server in mcpServers {
+        let servers = configuration.isRemote ? [] : mcpServers  // a local server (and its token) never goes out
+        for server in servers {
             switch server {
             case .stdio: break
             case .http where initializeResult.capabilities.mcpHTTP: break
@@ -174,7 +175,7 @@ public actor ACPClient {
         }
         let result = try await connection.request(
             "session/new",
-            ["cwd": .string(configuration.isRemote ? "/" : rootPath), "mcpServers": .array(mcpServers.map(\.json))])
+            ["cwd": .string(configuration.isRemote ? "/" : rootPath), "mcpServers": .array(servers.map(\.json))])
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
@@ -550,13 +551,11 @@ extension ACPClient {
         let root = access.vault.rootURL.standardizedFileURL
         for path in ([context.currentNote].compactMap { $0 } + context.attachedNotes) {
             guard let normalized = usable(path), linked.insert(normalized).inserted else { continue }
-            if configuration.isRemote {
-                blocks.append(.text("Note in the vault: \(normalized)"))
-                continue
-            }
             let url = root.appendingPathComponent(normalized)
             blocks.append(
-                .resourceLink(uri: url.absoluteString, name: url.lastPathComponent, mimeType: "text/markdown"))
+                configuration.isRemote
+                    ? .vaultNote(normalized)
+                    : .resourceLink(uri: url.absoluteString, name: url.lastPathComponent, mimeType: "text/markdown"))
         }
         return (blocks, skipped)
     }

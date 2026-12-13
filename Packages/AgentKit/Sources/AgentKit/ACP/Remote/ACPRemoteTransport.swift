@@ -19,19 +19,27 @@ public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
     public let messages: AsyncThrowingStream<Data, any Error>
     private let continuation: AsyncThrowingStream<Data, any Error>.Continuation
     private let socket: any ACPRemoteSocket
+    /// What the server said in its hello.
+    public let serverInfo: ACPRemoteServerInfo
     private let maxMessageBytes: Int
     private let result = OneShot<ACPRemoteEnd>()
     private let lock = NSLock()
     private var finished: ACPRemoteEnd?
     private var tasks: [Task<Void, Never>] = []
 
+    /// More messages than this waiting to be read end the connection (a peer that sends faster than the client
+    /// reads must not fill the memory).
+    static let maxQueuedMessages = 4_096
+
     init(
-        socket: any ACPRemoteSocket, options: ACPRemoteOptions,
+        socket: any ACPRemoteSocket, info: ACPRemoteServerInfo, options: ACPRemoteOptions,
         sleep: @escaping @Sendable (TimeInterval) async -> Void
     ) {
         self.socket = socket
+        serverInfo = info
         maxMessageBytes = options.maxMessageBytes
-        let (stream, continuation) = AsyncThrowingStream<Data, any Error>.makeStream(bufferingPolicy: .unbounded)
+        let (stream, continuation) = AsyncThrowingStream<Data, any Error>.makeStream(
+            bufferingPolicy: .bufferingOldest(Self.maxQueuedMessages))
         messages = stream
         self.continuation = continuation
         let limit = options.maxMessageBytes
@@ -47,12 +55,21 @@ public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
                             self?.finish(.failed(.protocolViolation), code: ACPRemoteCloseCode.messageTooBig)
                             return
                         }
-                        if data.isEmpty { ignored += 1 } else { continuation.yield(data) }
+                        if data.isEmpty {
+                            ignored += 1
+                        } else if case .dropped = continuation.yield(data) {
+                            self?.finish(
+                                .failed(.protocolViolation), code: ACPRemoteCloseCode.policyViolation,
+                                error: .malformed("The server sent messages faster than they were read."))
+                            return
+                        }
                     case .binary:
                         ignored += 1
                     }
                     if ignored > maxIgnored {
-                        self?.finish(.failed(.protocolViolation), code: ACPRemoteCloseCode.policyViolation)
+                        self?.finish(
+                            .failed(.protocolViolation), code: ACPRemoteCloseCode.policyViolation,
+                            error: .malformed("The server sent too many frames that carry no message."))
                         return
                     }
                 }
@@ -70,7 +87,21 @@ public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
                 }
             }
         }
-        lock.withLock { tasks = [reader, pinger] }
+        let alreadyOver = lock.withLock { () -> Bool in
+            tasks = [reader, pinger]
+            return finished != nil
+        }
+        // The connection may have ended before the tasks were known to `finish`.
+        if alreadyOver {
+            reader.cancel()
+            pinger.cancel()
+        }
+    }
+
+    deinit {
+        let running = lock.withLock { tasks }
+        for task in running { task.cancel() }
+        if lock.withLock({ finished }) == nil { socket.close(code: ACPRemoteCloseCode.goingAway) }
     }
 
     /// The reason the connection is over, `nil` while it is open.
@@ -92,7 +123,7 @@ public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
     }
 
     /// Ends the connection once: closes the socket, finishes the stream and tells the link why.
-    private func finish(_ end: ACPRemoteEnd, code: Int) {
+    private func finish(_ end: ACPRemoteEnd, code: Int, error: ACPError? = nil) {
         let (first, running) = lock.withLock { () -> (Bool, [Task<Void, Never>]) in
             guard finished == nil else { return (false, []) }
             finished = end
@@ -109,7 +140,7 @@ public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
         case .failed(.closed):
             continuation.finish()
         case .failed(.protocolViolation):
-            continuation.finish(throwing: ACPError.lineTooLong(maxMessageBytes))
+            continuation.finish(throwing: error ?? ACPError.lineTooLong(maxMessageBytes))
         case .failed:
             continuation.finish(throwing: ACPError.disconnected("The connection to the server was lost."))
         }
