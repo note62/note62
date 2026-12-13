@@ -54,17 +54,32 @@ enum ACPSnapshotError: Error, CustomStringConvertible {
 }
 
 /// What the copy had when the agent got it (or when a change was last applied): the digest of the content the vault
-/// had, and the size and time of change of the copy, so the next look can tell what the agent touched.
+/// had, and the size and the change time of the copy, so the next look can tell what the agent touched.
 struct ACPBaseEntry: Sendable, Equatable {
     var hash: String
     var size: Int
-    var modified: Date
+    var changed: Int64
 }
 
-/// A file of the copy as it is now.
+/// A file of the copy as it is now. `changed` is the status change time in nanoseconds (`ctime`): unlike the time of
+/// modification an agent cannot set it, and it moves with every write.
 struct ACPCopyFile: Sendable, Equatable {
     var size: Int
-    var modified: Date
+    var changed: Int64
+
+    init(size: Int, changed: Int64) {
+        self.size = size
+        self.changed = changed
+    }
+
+    init(_ info: stat) {
+        #if canImport(Darwin)
+        let time = info.st_ctimespec
+        #else
+        let time = info.st_ctim
+        #endif
+        self.init(size: Int(info.st_size), changed: Int64(time.tv_sec) * 1_000_000_000 + Int64(time.tv_nsec))
+    }
 }
 
 /// The working copy of one session (docs/13, "Vzdálení ACP agenti"): the files of the vault the agent may see, copied
@@ -80,20 +95,27 @@ final class ACPWorkingCopy: @unchecked Sendable {
     let workspace: URL
     let temporary: URL
     let policy: ACPViewPolicy
-    private let lock = NSLock()
+    let lock = NSLock()
     private var entries: [String: ACPBaseEntry] = [:]
     /// The paths whose last change could not be applied because the vault changed meanwhile.
     private var conflicted: Set<String> = []
+    /// Files that were looked at and are not applied (not notes, refused): not looked at again until they change.
+    private var settled: [String: ACPCopyFile] = [:]
     private(set) var skipped = 0
+    /// The held lock of the session (see ``removeStale(in:)``) and the device of the workspace.
+    var lockDescriptor: Int32 = -1
+    private(set) var device: dev_t = 0
 
     static let folderPrefix = "note62d-acp-"
+    /// Tells the copies of this run in the log; the lock, not the name, says whether a copy is still in use.
+    static let instance = String(UUID().uuidString.prefix(8)).lowercased()
 
     /// Copies the visible files of the vault. Throws ``ACPSnapshotError`` when they exceed the limits.
     init(policy: ACPViewPolicy, limits: ACPConfiguration, workDirectory: URL) throws {
         self.policy = policy
         let fileManager = FileManager.default
         directory = workDirectory.appendingPathComponent(
-            Self.folderPrefix + "\(getpid())-" + UUID().uuidString, isDirectory: true)
+            Self.folderPrefix + "\(Self.instance)-" + UUID().uuidString, isDirectory: true)
         workspace = directory.appendingPathComponent("workspace", isDirectory: true)
         temporary = directory.appendingPathComponent("tmp", isDirectory: true)
         try fileManager.createDirectory(
@@ -101,10 +123,14 @@ final class ACPWorkingCopy: @unchecked Sendable {
         try fileManager.createDirectory(
             at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         do {
+            try takeLock()
             try fileManager.createDirectory(
                 at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             try fileManager.createDirectory(
                 at: temporary, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            var root = stat()
+            guard stat(workspace.path, &root) == 0 else { throw ACPSnapshotError.unreadable }
+            device = root.st_dev
             var totals = (files: 0, bytes: 0)
             try copy(from: policy.vault.rootURL, path: "", limits: limits, totals: &totals)
         } catch {
@@ -114,23 +140,6 @@ final class ACPWorkingCopy: @unchecked Sendable {
     }
 
     deinit { remove() }
-
-    /// Removes the copy (everything of the session).
-    func remove() {
-        try? FileManager.default.removeItem(at: directory)
-    }
-
-    /// Removes the folders of sessions of processes that are gone (a crash or a kill leaves them behind).
-    static func removeStale(in workDirectory: URL) {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: workDirectory.path)) ?? []
-        for name in names where name.hasPrefix(folderPrefix) {
-            let rest = name.dropFirst(folderPrefix.count)
-            guard let owner = rest.split(separator: "-").first.flatMap({ pid_t($0) }) else { continue }
-            if owner != getpid(), kill(owner, 0) != 0, errno == ESRCH {
-                try? FileManager.default.removeItem(at: workDirectory.appendingPathComponent(name))
-            }
-        }
-    }
 
     // MARK: Making the copy
 
@@ -182,7 +191,7 @@ final class ACPWorkingCopy: @unchecked Sendable {
         else { throw ACPSnapshotError.unreadable }
         guard let file = Self.fileInfo(target) else { throw ACPSnapshotError.unreadable }
         lock.withLock {
-            entries[path] = ACPBaseEntry(hash: ContentHash.sha256Hex(data), size: file.size, modified: file.modified)
+            entries[path] = ACPBaseEntry(hash: ContentHash.sha256Hex(data), size: file.size, changed: file.changed)
         }
     }
 
@@ -198,49 +207,6 @@ final class ACPWorkingCopy: @unchecked Sendable {
         return head.starts(with: Data("N62LOCK".utf8))
     }
 
-    /// The content of a regular file (not a link, not a special file), nil when it is none, cannot be read or is
-    /// longer than `limit`.
-    static func contents(of url: URL, limit: Int) -> Data? {
-        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard descriptor >= 0 else { return nil }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, Int(info.st_size) <= limit else {
-            return nil
-        }
-        return try? handle.readToEnd() ?? Data()
-    }
-
-    static func fileInfo(_ url: URL) -> ACPCopyFile? {
-        var info = stat()
-        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        let modified = (attributes?[.modificationDate] as? Date) ?? .distantPast
-        return ACPCopyFile(size: Int(info.st_size), modified: modified)
-    }
-
-    /// The regular files of the copy now, by their path in the vault. Links are not followed and not listed; neither
-    /// is anything inside a folder that is a link.
-    func scan() -> [String: ACPCopyFile] {
-        var found: [String: ACPCopyFile] = [:]
-        func visit(_ folder: URL, _ path: String) {
-            guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
-            for name in names {
-                let child = VaultPath.join(path, name)
-                let url = folder.appendingPathComponent(name)
-                var info = stat()
-                guard lstat(url.path, &info) == 0 else { continue }
-                switch info.st_mode & S_IFMT {
-                case S_IFDIR: visit(url, child)
-                case S_IFREG: if let file = Self.fileInfo(url) { found[child] = file }
-                default: continue
-                }
-            }
-        }
-        visit(workspace, "")
-        return found
-    }
-
     func url(of path: String) -> URL { workspace.appendingPathComponent(path) }
 
     // MARK: State of the paths
@@ -249,10 +215,13 @@ final class ACPWorkingCopy: @unchecked Sendable {
     var basePaths: [String] { lock.withLock { Array(entries.keys) } }
 
     func setBase(_ path: String, hash: String, of file: ACPCopyFile) {
-        lock.withLock { entries[path] = ACPBaseEntry(hash: hash, size: file.size, modified: file.modified) }
+        lock.withLock { entries[path] = ACPBaseEntry(hash: hash, size: file.size, changed: file.changed) }
     }
 
     func dropBase(_ path: String) { lock.withLock { entries[path] = nil } }
+
+    func settle(_ path: String, _ file: ACPCopyFile) { lock.withLock { settled[path] = file } }
+    func isSettled(_ path: String, _ file: ACPCopyFile) -> Bool { lock.withLock { settled[path] == file } }
 
     func markConflict(_ path: String) { lock.withLock { _ = conflicted.insert(path) } }
     func clearConflict(_ path: String) { lock.withLock { _ = conflicted.remove(path) } }

@@ -36,7 +36,14 @@ final class ACPHost: @unchecked Sendable {
                 "The folder of the working copies of agents (\(workDirectory.path)) lies inside a vault. Set "
                     + "[acp] work_dir to a folder outside of every vault.")
         }
-        ACPWorkingCopy.removeStale(in: workDirectory)
+        for agent in configuration.agents where !agent.isIsolated {
+            log(
+                "agent \(agent.name) is not isolated: the server does not promise the permission level and the "
+                    + "excluded folders to clients (see docs/13)")
+        }
+        let stale = ACPWorkingCopy.removeStale(in: workDirectory)
+        if stale.removed > 0 { log("removed \(stale.removed) working copies left by an earlier run") }
+        if stale.failed > 0 { log("\(stale.failed) working copies left by an earlier run could not be removed") }
     }
 
     var isEnabled: Bool { configuration.isEnabled }
@@ -81,10 +88,12 @@ final class ACPHost: @unchecked Sendable {
         }
     }
 
-    /// Waits (a limited time) until every session has finished its end: the agent gone, the changes applied, the
-    /// working copy removed.
+    /// Waits until every session has finished its end: the agent gone, the changes applied, the working copy removed.
+    /// The wait is long on purpose (the last write-back of a big copy takes a while; a process that is stopped in the
+    /// middle of it loses the work of the agent) but not endless; a supervisor that kills sooner needs a longer grace
+    /// period of its own (docs/13).
     func drain() async {
-        let deadline = Date().addingTimeInterval(configuration.terminateGrace + 10)
+        let deadline = Date().addingTimeInterval(configuration.terminateGrace + 120)
         while running.sessions > 0 && Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
