@@ -35,6 +35,8 @@ public enum RefactorError: Error, Equatable, Sendable {
     case lockedNote
     /// A note that the change touches is being encrypted: nothing is written until it is done.
     case noteBeingLocked
+    /// The item is on its way to the trash.
+    case beingTrashed
     /// What `LinkRefactor` said.
     case refactor(LinkRefactorError)
     case other(String)
@@ -77,6 +79,10 @@ extension VaultSession {
     public func planRefactor(_ request: RefactorRequest) async throws -> RefactorPreview {
         guard !isLockedPath(request.path) else { throw RefactorError.lockedNote }
         try refuseWhileLocking([request.path])
+        // Another window may be locking the note, or moving it to the trash.
+        if let busy = busyError(for: request.path) {
+            throw busy == .beingMoved ? RefactorError.beingTrashed : RefactorError.noteBeingLocked
+        }
         try flushForRefactor()
         let (refactor, _) = try await refactorTools()
         let source = request.path
