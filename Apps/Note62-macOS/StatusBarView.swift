@@ -6,8 +6,8 @@ import SwiftUI
 /// The status bar over the whole width of the window (docs/09), 26 pt: on the left the vault switcher, the state
 /// of synchronization and of saving and, while it works, of the indexing, on the right the facts about the open
 /// note (the format, the number of backlinks, of words, of characters and of lines and, while the editor is shown,
-/// the line and column of the cursor), the state of the agent and the switch of the light and dark appearance. The backlinks and the agent open their cards
-/// of the right panel.
+/// the line and column of the cursor) and the state of the agent. The backlinks and the agent open their cards of
+/// the right panel.
 struct WindowStatusBar: View {
     static let height: CGFloat = 26
 
@@ -58,7 +58,6 @@ struct WindowStatusBar: View {
                 }
             }
             if let agent { AgentStatusButton(model: agent) { showCard(.agent) } }
-            AppearanceToggle()
         }
         .chromeFont(11.5)
         .foregroundStyle(chrome.muted)
@@ -215,32 +214,6 @@ private struct AgentStatusButton: View {
         case .running: "Agent: working"
         case .waitingForApproval: "Agent: waiting for your approval"
         }
-    }
-}
-
-/// The icon that switches the window between the light and the dark appearance.
-private struct AppearanceToggle: View {
-    @Environment(AppearanceModel.self) private var appearance
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.chrome) private var chrome
-    @State private var hovering = false
-
-    var body: some View {
-        let dark = colorScheme == .dark
-        Button {
-            appearance.setMode(dark ? .light : .dark)
-        } label: {
-            Image(systemName: dark ? "sun.max" : "moon")
-                .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(hovering ? chrome.text : chrome.muted)
-                .frame(width: 22, height: 20)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? chrome.hover : .clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(dark ? Text("Switch to the light appearance") : Text("Switch to the dark appearance"))
-        .accessibilityLabel(dark ? Text("Switch to the light appearance") : Text("Switch to the dark appearance"))
     }
 }
 
