@@ -6,7 +6,7 @@ import Foundation
 // list back. Parsed by hand, so an option of a type or a category this client does not know is only skipped.
 
 /// One value of a `select` option.
-public struct ACPConfigChoice: Sendable, Equatable, Identifiable {
+public struct ACPConfigChoice: Sendable, Equatable, Identifiable, Codable {
     public var value: String
     public var name: String
     public var detail: String?
@@ -16,7 +16,7 @@ public struct ACPConfigChoice: Sendable, Equatable, Identifiable {
 }
 
 /// A `select` option of a session: the model, the level of thinking and others.
-public struct ACPConfigOption: Sendable, Equatable, Identifiable {
+public struct ACPConfigOption: Sendable, Equatable, Identifiable, Codable {
     public var id: String
     public var name: String
     public var detail: String?
@@ -27,6 +27,22 @@ public struct ACPConfigOption: Sendable, Equatable, Identifiable {
     /// The model of the older, removed API (`models` in the response, `session/set_model`): an agent that has no
     /// option of the category `model` may still announce its models this way (e.g. adapters of Codex).
     public internal(set) var isLegacyModel = false
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, detail, category, currentValue, choices, isLegacyModel
+    }
+
+    /// Decodes an option the panel remembered (settings of an older version have none; what is missing is skipped).
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        detail = try container.decodeIfPresent(String.self, forKey: .detail)
+        category = try container.decodeIfPresent(String.self, forKey: .category)
+        currentValue = try container.decode(String.self, forKey: .currentValue)
+        choices = try container.decode([ACPConfigChoice].self, forKey: .choices)
+        isLegacyModel = try container.decodeIfPresent(Bool.self, forKey: .isLegacyModel) ?? false
+    }
 
     public static let modelCategory = "model"
     public static let effortCategory = "thought_level"

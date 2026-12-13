@@ -46,6 +46,10 @@ final class ACPRun {
 final class ACPState {
     /// The model and the effort the agent announced (`AgentPanelModel+ACPModel`); the panel shows them.
     var options: [ACPConfigOption] = []
+    /// Whether `options` are those of a session (otherwise the panel shows the remembered ones).
+    var announced = false
+    /// The last change of an option sent to the agent: the next change and the next prompt wait for it.
+    var configTask: Task<Void, Never>?
     var run: ACPRun?
     /// The store of an agent that is gone: its proposals can still be shown as rejected.
     var lastProposals: ProposalStore?

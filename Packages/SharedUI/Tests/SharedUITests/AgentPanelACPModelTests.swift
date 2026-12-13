@@ -9,7 +9,7 @@ import Testing
 @Suite struct AgentPanelACPModelTests {
     private let helper = AgentPanelACPTests()
 
-    private func setup(
+    func setup(
         _ prompts: [[ScriptedACPAgent.Step]], configOptions: [ScriptedACPAgent.ConfigOption] = [],
         legacyModels: ScriptedACPAgent.LegacyModels? = nil
     ) async throws -> AgentPanelACPTests.Setup {
@@ -27,7 +27,7 @@ import Testing
             launches: AgentPanelACPTests.Launches())
     }
 
-    private var options: [ScriptedACPAgent.ConfigOption] {
+    var options: [ScriptedACPAgent.ConfigOption] {
         [
             .init("model", "Model", category: "model", values: [("fast", "Fast"), ("deep", "Deep")], current: "fast"),
             .init(
@@ -81,15 +81,6 @@ import Testing
         #expect(await helper.ask(setup, "Hello"))
         #expect(setup.agent.outcomes.filter { $0.hasPrefix("config:") }.isEmpty)
         #expect(setup.panel.acpModelTitle == "Fast · Low")
-    }
-
-    @Test func theOptionsGoWithTheConversation() async throws {
-        let setup = try await setup([[.text("One")]], configOptions: options)
-        defer { helper.finish(setup) }
-        #expect(await helper.ask(setup, "Hello"))
-        #expect(!setup.panel.acpOptions.isEmpty)
-        setup.panel.newConversation()
-        #expect(setup.panel.acpOptions.isEmpty)
     }
 
     @Test func anOptionWithOneValueIsAShownNotChosen() async throws {

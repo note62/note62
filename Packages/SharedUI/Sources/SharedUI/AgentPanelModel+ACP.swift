@@ -118,6 +118,8 @@ extension AgentPanelModel {
         do {
             let run = try await ensureACPRun(turn: turn)
             started = run
+            // A change of the model or the effort the user just made is applied before the question is sent.
+            await acp.configTask?.value
             guard turn == generation else { return }
             if Task.isCancelled {
                 // Stopped while the agent was starting: nothing was sent.
@@ -260,8 +262,8 @@ extension AgentPanelModel {
             }
             acp.run = run
             if case .acp(let agent) = backend {
-                acpOptions = await prepareACPOptions(
-                    client: client, session: session, agent: agent, isRestored: isRestored)
+                announceACPOptions(
+                    await prepareACPOptions(client: client, session: session, agent: agent, isRestored: isRestored))
             }
             return run
         } catch {
@@ -288,7 +290,8 @@ extension AgentPanelModel {
         acp.earlyCancelled = []
         acp.agentWrites = []
         acp.lastProposals = nil
-        acpOptions = []
+        resetACPOptions()
+        acp.configTask = nil
         guard let run = acp.run else { return }
         acp.run = nil
         run.eventTask?.cancel()
@@ -357,7 +360,7 @@ extension AgentPanelModel {
             break
         case .disconnected(let error):
             acp.run = nil
-            acpOptions = []
+            resetACPOptions()
             acp.lastProposals = run.proposals
             Task { await run.launched.terminate() }
             let reason = (error as ACPError).description
@@ -378,7 +381,7 @@ extension AgentPanelModel {
             flushText()
             setPlan(entries)
         case .configOptions(let options):
-            acpOptions = options
+            announceACPOptions(options)
         case .userMessageChunk, .agentThoughtChunk, .other:
             break
         }

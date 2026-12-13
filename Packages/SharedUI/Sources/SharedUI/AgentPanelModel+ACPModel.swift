@@ -6,10 +6,37 @@ import Foundation
 /// one value, sends the change with `session/set_config_option` and remembers it per agent and vault, so a new session
 /// of the same agent starts with it. An agent that announces nothing has nothing to choose from: the panel shows its name.
 extension AgentPanelModel {
-    /// The options the agent announced for the session, with their current values.
-    public internal(set) var acpOptions: [ACPConfigOption] {
-        get { acp.options }
-        set { acp.options = newValue }
+    /// The options of the agent: those the running session announced, otherwise the last ones remembered for this agent
+    /// and vault (another conversation, a restart), with the remembered choice as the current value. Empty until the
+    /// agent announced something for the first time.
+    public var acpOptions: [ACPConfigOption] {
+        if acp.announced { return acp.options }
+        guard case .acp(let agent) = backend else { return [] }
+        let settings = effective
+        let chosen = settings.acpChoices[agent] ?? [:]
+        return (settings.acpOffers[agent] ?? []).map { option in
+            var shown = option
+            if let value = chosen[option.id], option.choices.contains(where: { $0.value == value }) {
+                shown.currentValue = value
+            }
+            return shown
+        }
+    }
+
+    /// A session announced its options: they are shown and replace the remembered ones.
+    func announceACPOptions(_ options: [ACPConfigOption]) {
+        acp.options = options
+        acp.announced = true
+        guard case .acp(let agent) = backend else { return }
+        settings.updateSettings(for: vault.id) { settings in
+            settings.acpOffers[agent] = options.isEmpty ? nil : options
+        }
+    }
+
+    /// The session is gone: the remembered options are shown again.
+    func resetACPOptions() {
+        acp.options = []
+        acp.announced = false
     }
 
     /// The option of the model, if the agent announced one.
@@ -36,20 +63,29 @@ extension AgentPanelModel {
         return parts.isEmpty ? acpAgentName : parts.joined(separator: " · ")
     }
 
-    /// Sets an option of the running agent. The answer of the agent is the list that is shown; when the agent refuses
-    /// (or does not know the method), nothing changes and nothing is reported.
+    /// Sets an option. With a running session the agent applies it (its answer is the list that is shown; when it
+    /// refuses, or does not know the method, nothing changes and nothing is reported). Without one the choice is only
+    /// remembered and the next session starts with it. The changes go one after another and a prompt waits for them.
     public func selectACPChoice(option: String, value: String) {
-        guard case .acp(let agent) = backend, let run = acp.run, !isRunning else { return }
-        Task { [weak self] in
+        guard case .acp(let agent) = backend, !isRunning else { return }
+        guard let run = acp.run else {
+            guard acpOptions.first(where: { $0.id == option })?.choices.contains(where: { $0.value == value }) == true
+            else { return }
+            settings.updateSettings(for: vault.id) { $0.acpChoices[agent, default: [:]][option] = value }
+            return
+        }
+        let previous = acp.configTask
+        acp.configTask = Task { [weak self] in
+            await previous?.value
             do {
                 let updated = try await run.client.setConfigOption(session: run.sessionID, option: option, value: value)
                 guard let self, acp.run === run else { return }
-                acpOptions = updated
+                announceACPOptions(updated)
                 settings.updateSettings(for: vault.id) { $0.acpChoices[agent, default: [:]][option] = value }
             } catch {
                 // Nothing changes and nothing is reported; an option the agent turned out not to support is gone.
                 guard let self, acp.run === run else { return }
-                acpOptions = await run.client.configOptions(session: run.sessionID)
+                announceACPOptions(await run.client.configOptions(session: run.sessionID))
             }
         }
     }
@@ -61,8 +97,10 @@ extension AgentPanelModel {
     ) async -> [ACPConfigOption] {
         var options = await client.configOptions(session: session)
         guard !isRestored, let stored = effective.acpChoices[agent] else { return options }
-        // In the order of the agent: a model can change what the effort offers.
-        for id in options.map(\.id) {
+        // In the order of the agent; a model can add an option (the effort), so the list is read again after each change.
+        var done: Set<String> = []
+        while let id = options.map(\.id).first(where: { !done.contains($0) && stored[$0] != nil }) {
+            done.insert(id)
             guard let value = stored[id], options.first(where: { $0.id == id })?.currentValue != value,
                 let updated = try? await client.setConfigOption(session: session, option: id, value: value)
             else { continue }
