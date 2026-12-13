@@ -181,6 +181,8 @@ public final class AgentSettingsModel {
     /// Token operations run one at a time (`withTokenLock`), so that a read and the write that depends on it
     /// cannot be interleaved with another write.
     @ObservationIgnored var tokenLockHeld = false
+    /// Numbers the readings of the stored tokens (`refreshRemoteTokens`); only the newest one is kept.
+    @ObservationIgnored var remoteRefreshGeneration = 0
     @ObservationIgnored var tokenLockWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored public let secrets: any SecretStore
     @ObservationIgnored let store: any AgentSettingsStore

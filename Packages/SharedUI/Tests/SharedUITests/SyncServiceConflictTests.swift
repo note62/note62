@@ -164,7 +164,8 @@ import VaultKit
         let service = SyncService(
             vault: rig.vault,
             services: SyncServices(
-                accounts: rig.stores, credentials: rig.stores, backend: backend, schedule: fastSchedule))
+                accounts: rig.stores, credentials: rig.stores, backend: backend, keys: InMemoryVaultKeyStore(),
+                schedule: fastSchedule))
         service.start()
         await service.syncNow()
         #expect(backend.confirmations == [false])
@@ -358,11 +359,17 @@ final class ConfirmationBackend: SyncBackend, @unchecked Sendable {
         try await base.probe(account, secret: secret)
     }
 
+    func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter {
+        try await base.makeAdapter(account: account, vault: vault)
+    }
+
     func makeEngine(
-        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool,
+        preparation: AdapterPreparation
     ) async throws -> SyncEngine {
         lock.withLock { recorded.append(allowMassDeletion) }
         return try await base.makeEngine(
-            account: account, vault: vault, principal: principal, allowMassDeletion: allowMassDeletion)
+            account: account, vault: vault, principal: principal, allowMassDeletion: allowMassDeletion,
+            preparation: preparation)
     }
 }

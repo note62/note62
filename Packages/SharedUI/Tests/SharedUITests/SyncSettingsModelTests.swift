@@ -23,6 +23,7 @@ private struct Setup {
             vault: vault,
             services: SyncServices(
                 accounts: FileSyncAccountStore(applicationSupport: support.url), credentials: stores, backend: backend,
+                keys: InMemoryVaultKeyStore(),
                 schedule: SyncSchedule(debounce: .milliseconds(60), interval: .seconds(30))))
     }
 }
@@ -191,6 +192,7 @@ private struct Setup {
             services: SyncServices(
                 accounts: setup.stores, credentials: setup.stores,
                 backend: GatedBackend(base: setup.backend, gate: gate),
+                keys: InMemoryVaultKeyStore(),
                 schedule: SyncSchedule(debounce: .milliseconds(60), interval: .seconds(30))))
         let model = SyncSettingsModel(service: service)
         await model.load()
@@ -250,10 +252,16 @@ private struct GatedBackend: SyncBackend {
         return try await base.probe(account, secret: secret)
     }
 
+    func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter {
+        try await base.makeAdapter(account: account, vault: vault)
+    }
+
     func makeEngine(
-        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool,
+        preparation: AdapterPreparation
     ) async throws -> SyncEngine {
         try await base.makeEngine(
-            account: account, vault: vault, principal: principal, allowMassDeletion: allowMassDeletion)
+            account: account, vault: vault, principal: principal, allowMassDeletion: allowMassDeletion,
+            preparation: preparation)
     }
 }

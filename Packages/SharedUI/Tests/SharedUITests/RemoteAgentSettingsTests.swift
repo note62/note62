@@ -441,6 +441,33 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(!model.hasRemoteToken(agent: id))
     }
 
+    @Test func theStoredTokensFollowTheScopeAndALateReadingOfTheOldOneIsDropped() async throws {
+        let secrets = GatedStore()
+        let model = model(secrets: secrets)
+        let (first, second) = (UUID(), UUID())
+        let id = try await model.addRemoteAgent(name: "A", address: address)
+        model.setUsesOwnSettings(true, for: first)
+        model.setUsesOwnSettings(true, for: second)
+        _ = await model.saveRemoteToken("token-one", agent: id, for: first)
+        _ = await model.saveRemoteToken("token-two", agent: id, for: second)
+        // A fresh model knows nothing yet; the reading for the first vault is stuck in the Keychain.
+        let fresh = AgentSettingsModel(store: model.store, secrets: secrets)
+        await secrets.gateNextRead()
+        let old = Task { await fresh.refreshRemoteTokens(for: first) }
+        await secrets.waitUntilBlocked()
+        // The active vault changes: the newer reading is for the second one.
+        let newer = Task { await fresh.refreshRemoteTokens(for: second) }
+        await Task.yield()
+        await secrets.release()
+        await old.value
+        await newer.value
+        #expect(fresh.hasRemoteToken(agent: id, for: second))
+        #expect(!fresh.hasRemoteToken(agent: id, for: first))
+        // And back: the state matches the scope that is shown.
+        await fresh.refreshRemoteTokens(for: first)
+        #expect(fresh.hasRemoteToken(agent: id, for: first))
+    }
+
     @Test func aRecordForAnotherOriginIsNeverHandedOut() async throws {
         let secrets = InMemorySecretStore()
         let model = model(secrets: secrets)

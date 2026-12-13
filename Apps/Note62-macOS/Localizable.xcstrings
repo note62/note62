@@ -19585,6 +19585,694 @@
         }
       }
     },
+    "Encrypt the data on the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šifrovat data na serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypt the data on the server"
+          }
+        }
+      }
+    },
+    "The data on the server are encrypted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data na serveru jsou zašifrovaná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The data on the server are encrypted."
+          }
+        }
+      }
+    },
+    "Change Password…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit heslo…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Password…"
+          }
+        }
+      }
+    },
+    "New Recovery Key…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový klíč pro obnovení…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Recovery Key…"
+          }
+        }
+      }
+    },
+    "Encryption password": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heslo k šifrování"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encryption password"
+          }
+        }
+      }
+    },
+    "If you lose the password and the recovery key, nobody can read the data on the server, not even us. The notes on your Macs stay as they are.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Když ztratíte heslo i klíč pro obnovení, data na serveru nepřečte nikdo, ani my. Poznámky na vašich Macích zůstanou, jak jsou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you lose the password and the recovery key, nobody can read the data on the server, not even us. The notes on your Macs stay as they are."
+          }
+        }
+      }
+    },
+    "I understand that a lost password cannot be recovered": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozumím, že ztracené heslo nejde obnovit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I understand that a lost password cannot be recovered"
+          }
+        }
+      }
+    },
+    "Changing the password does not revoke the old one: whoever knows it, or holds an old recovery key, can still open the data on the server. If the password leaks, set up a new vault on a new server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna hesla neodvolá to staré: kdo ho zná nebo má starý klíč pro obnovení, data na serveru dál otevře. Při úniku hesla založte nový vault na novém serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the password does not revoke the old one: whoever knows it, or holds an old recovery key, can still open the data on the server. If the password leaks, set up a new vault on a new server."
+          }
+        }
+      }
+    },
+    "Encryption cannot be turned off for this account. To stop, remove the credentials and set the synchronization up again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šifrování u tohoto účtu nejde vypnout. Chcete-li přestat, odeberte přihlašovací údaje a synchronizaci nastavte znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encryption cannot be turned off for this account. To stop, remove the credentials and set the synchronization up again."
+          }
+        }
+      }
+    },
+    "Names and contents are encrypted on this Mac before they are sent, so the server cannot read them. It works only on an empty server and cannot be turned off later. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Názvy i obsah se šifrují na tomto Macu ještě před odesláním, takže je server nepřečte. Funguje jen na prázdném serveru a později ho nejde vypnout. Nejdřív aktualizujte Note62 na všech zařízeních a nastavte to jen z jednoho. Použijte aspoň 12 znaků, třeba větu z několika slov."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names and contents are encrypted on this Mac before they are sent, so the server cannot read them. It works only on an empty server and cannot be turned off later. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words."
+          }
+        }
+      }
+    },
+    "Change the password": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna hesla"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the password"
+          }
+        }
+      }
+    },
+    "Current password": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Současné heslo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current password"
+          }
+        }
+      }
+    },
+    "Without the password and this key, the encrypted data on the server are lost.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez hesla a tohoto klíče jsou šifrovaná data na serveru ztracená."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without the password and this key, the encrypted data on the server are lost."
+          }
+        }
+      }
+    },
+    "I saved the recovery key in a safe place": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení jsem uložil(a) na bezpečné místo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I saved the recovery key in a safe place"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokračovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        }
+      }
+    },
+    "The password is too weak: use at least 12 characters, and not only a few different ones.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heslo je příliš slabé: použijte aspoň 12 znaků, ne jen několik různých."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The password is too weak: use at least 12 characters, and not only a few different ones."
+          }
+        }
+      }
+    },
+    "The passwords differ.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hesla se liší."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The passwords differ."
+          }
+        }
+      }
+    },
+    "Confirm that you understand a lost password cannot be recovered.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potvrďte, že rozumíte, že ztracené heslo nejde obnovit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm that you understand a lost password cannot be recovered."
+          }
+        }
+      }
+    },
+    "The password is wrong. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heslo není správné. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The password is wrong. Nothing was changed."
+          }
+        }
+      }
+    },
+    "The recovery key does not belong to this vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení nepatří k tomuto vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recovery key does not belong to this vault."
+          }
+        }
+      }
+    },
+    "Encryption can only be set up on an empty server. This one already holds files.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šifrování jde nastavit jen na prázdném serveru. Tento už obsahuje soubory."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encryption can only be set up on an empty server. This one already holds files."
+          }
+        }
+      }
+    },
+    "The server does not hold an encrypted vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na serveru není šifrovaný vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not hold an encrypted vault."
+          }
+        }
+      }
+    },
+    "Enter the password of the encrypted vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte heslo k šifrovanému vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the password of the encrypted vault."
+          }
+        }
+      }
+    },
+    "Another device changed the vault at the same time. Try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jiné zařízení změnilo vault ve stejnou chvíli. Zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another device changed the vault at the same time. Try again."
+          }
+        }
+      }
+    },
+    "The encryption could not use what is on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šifrování nemohlo použít, co je na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The encryption could not use what is on the server."
+          }
+        }
+      }
+    },
+    "The server holds an encrypted vault and this Mac needs its password. Enter it in Settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na serveru je šifrovaný vault a tento Mac potřebuje jeho heslo. Zadejte ho v Nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server holds an encrypted vault and this Mac needs its password. Enter it in Settings."
+          }
+        }
+      }
+    },
+    "The encrypted data on the server could not be used. Nothing was deleted. The next attempt follows by itself.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šifrovaná data na serveru nešla použít. Nic se nesmazalo. Další pokus následuje sám."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The encrypted data on the server could not be used. Nothing was deleted. The next attempt follows by itself."
+          }
+        }
+      }
+    },
+    "On": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapnuto"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        }
+      }
+    },
+    "To encrypt, turn the synchronization off first and use an empty server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro šifrování nejdřív vypněte synchronizaci a použijte prázdný server."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To encrypt, turn the synchronization off first and use an empty server."
+          }
+        }
+      }
+    },
+    "There is no encrypted vault on this server. Set up a new one with a new password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tomto serveru není šifrovaný vault. Založte nový s novým heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no encrypted vault on this server. Set up a new one with a new password."
+          }
+        }
+      }
+    },
+    "Create Encrypted Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Založit šifrovaný vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Encrypted Vault"
+          }
+        }
+      }
+    },
+    "Create a new recovery key?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit nový klíč pro obnovení?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a new recovery key?"
+          }
+        }
+      }
+    },
+    "Create New Key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit nový klíč"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create New Key"
+          }
+        }
+      }
+    },
+    "The current recovery key stops working.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosavadní klíč pro obnovení přestane platit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current recovery key stops working."
+          }
+        }
+      }
+    },
+    "Turn the synchronization off before you turn encryption on.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Než zapnete šifrování, vypněte synchronizaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn the synchronization off before you turn encryption on."
+          }
+        }
+      }
+    },
+    "Do you have the recovery key of this vault?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máte klíč pro obnovení tohoto vaultu?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do you have the recovery key of this vault?"
+          }
+        }
+      }
+    },
+    "I Have a Saved Key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mám uložený klíč"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I Have a Saved Key"
+          }
+        }
+      }
+    },
+    "Create a New Key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit nový klíč"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a New Key"
+          }
+        }
+      }
+    },
+    "It is not known whether the recovery key of this vault was saved. A new key replaces the old one, which then stops working.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neví se, zda byl klíč pro obnovení tohoto vaultu uložen. Nový klíč nahradí starý, který pak přestane platit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not known whether the recovery key of this vault was saved. A new key replaces the old one, which then stops working."
+          }
+        }
+      }
+    },
+    "Enter the password of the encrypted vault to synchronize. If the server is empty now, a new vault can be set up instead.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro synchronizaci zadejte heslo k šifrovanému vaultu. Je-li server nyní prázdný, jde místo toho založit nový vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the password of the encrypted vault to synchronize. If the server is empty now, a new vault can be set up instead."
+          }
+        }
+      }
+    },
+    "Decide about the recovery key of this vault first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív se rozhodněte, co s klíčem pro obnovení tohoto vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decide about the recovery key of this vault first."
+          }
+        }
+      }
+    },
+    "The recovery key of this vault was not confirmed as saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "U tohoto vaultu nebylo potvrzeno uložení klíče pro obnovení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recovery key of this vault was not confirmed as saved."
+          }
+        }
+      }
+    },
+    "Decide About the Recovery Key…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozhodnout o klíči pro obnovení…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decide About the Recovery Key…"
+          }
+        }
+      }
+    },
     "The agent reads and searches your notes and changes nothing. A local agent’s own tools that write are refused.": {
       "localizations": {
         "cs": {

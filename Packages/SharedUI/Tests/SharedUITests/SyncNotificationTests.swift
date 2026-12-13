@@ -82,6 +82,7 @@ private struct Notified {
             vault: rig.vault,
             services: SyncServices(
                 accounts: rig.stores, credentials: rig.stores, backend: backend,
+                keys: InMemoryVaultKeyStore(),
                 schedule: SyncSchedule(
                     debounce: notifySchedule.debounce, maxDebounce: notifySchedule.maxDebounce,
                     interval: notifySchedule.interval, backoffBase: notifySchedule.backoffBase,
@@ -272,7 +273,8 @@ private struct Notified {
         let service = SyncService(
             vault: rig.vault,
             services: SyncServices(
-                accounts: rig.stores, credentials: rig.stores, backend: backend, schedule: fastSchedule))
+                accounts: rig.stores, credentials: rig.stores, backend: backend, keys: InMemoryVaultKeyStore(),
+                schedule: fastSchedule))
         let before = try #require(service.account.testedAt)
         service.start()
         #expect(await eventually { service.indicator == .synced })
