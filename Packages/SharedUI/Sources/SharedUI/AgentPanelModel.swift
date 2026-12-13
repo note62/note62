@@ -232,24 +232,6 @@ public final class AgentPanelModel {
 
     // MARK: State
 
-    public var availability: AgentAvailability {
-        if case .acp(let id) = backend {
-            if acpAgent(id) == nil { return .acpAgentMissing }
-            return isSandboxed ? .acpSandboxed : .ready
-        }
-        if backend == .onDevice {
-            if case .unavailable(let reason) = onDevice.availability { return .onDeviceUnavailable(reason) }
-            return indexProvider() == nil ? .needsIndex : .ready
-        }
-        if let kind = provider.kind, kind.requiresAPIKey {
-            switch settings.keyState(for: kind) {
-            case .missing, .unavailable: return .needsAPIKey
-            case .unknown, .stored: break
-            }
-        }
-        return indexProvider() == nil ? .needsIndex : .ready
-    }
-
     public var canSend: Bool {
         !isRunning && availability == .ready && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

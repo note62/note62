@@ -8,7 +8,7 @@ import VaultKit
 public struct AgentSettings: Sendable, Codable, Equatable {
     /// The model ID used for the API (docs/08: the newest Sonnet by default).
     public var model = ClaudeConfiguration.defaultModel
-    /// Vault-relative folders the agent never sees (docs/08, "Soukromí"). They apply to every vault.
+    /// Vault-relative folders the agent never sees (docs/08, "Soukromí").
     public var excludedFolders: [String] = []
     /// The ACP agents the user set up (docs/08, "Spuštění"). Their secret variables are not here, see `ACPAgentSetting`.
     public var acpAgents: [ACPAgentSetting] = []
@@ -39,6 +39,15 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var historyRetentionDays = AgentSettings.defaultRetentionDays
 
     public static let defaultRetentionDays = 90
+
+    /// What a vault starts with (docs/09): no agent, no provider (every provider and the model of the device are off in
+    /// the panel), the default permission level. API keys are kept for the whole device, so they are not part of it.
+    public static var forNewVault: AgentSettings {
+        var settings = AgentSettings()
+        settings.disabledAgents =
+            ProviderChoice.allCases.map { $0 == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api($0) }
+        return settings
+    }
     /// What the settings offer (`0`: never).
     public static let retentionChoices = [7, 30, 90, 365, 0]
 
@@ -86,6 +95,17 @@ public protocol AgentSettingsStore: Sendable {
     func removeOverride(for vault: UUID)
     /// The vaults that have settings of their own.
     func overrideVaults() -> [UUID]
+    /// Whether the vaults that existed before every vault got settings of its own were given their copy of the
+    /// global settings (`AgentSettingsModel.migrateLegacySettings(vaults:)`).
+    func legacyVaultsMigrated() -> Bool
+    func markLegacyVaultsMigrated()
+    /// The remote agents of a vault whose tokens still have to be copied into the scope of the vault. The work is
+    /// stored, so that it is finished after a restart or a failure of the Keychain; an agent leaves the list only once
+    /// its token is there (or there was nothing to copy).
+    func pendingTokenCopies(for vault: UUID) -> [String]
+    func setPendingTokenCopies(_ agents: [String], for vault: UUID)
+    /// The vaults that have tokens to copy.
+    func vaultsWithPendingTokenCopies() -> [UUID]
 }
 
 extension AgentSettingsStore {
@@ -93,6 +113,11 @@ extension AgentSettingsStore {
     public func saveOverride(_ settings: AgentSettings, for vault: UUID) {}
     public func removeOverride(for vault: UUID) {}
     public func overrideVaults() -> [UUID] { [] }
+    public func legacyVaultsMigrated() -> Bool { false }
+    public func markLegacyVaultsMigrated() {}
+    public func pendingTokenCopies(for vault: UUID) -> [String] { [] }
+    public func setPendingTokenCopies(_ agents: [String], for vault: UUID) {}
+    public func vaultsWithPendingTokenCopies() -> [UUID] { [] }
 }
 
 /// Settings in `UserDefaults` as one JSON value.
@@ -114,6 +139,28 @@ public struct UserDefaultsAgentSettingsStore: AgentSettingsStore, @unchecked Sen
 
     public func save(_ settings: AgentSettings) {
         if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: key) }
+    }
+
+    private var migratedKey: String { "\(key).vaultsMigrated" }
+
+    public func legacyVaultsMigrated() -> Bool { defaults.bool(forKey: migratedKey) }
+    public func markLegacyVaultsMigrated() { defaults.set(true, forKey: migratedKey) }
+
+    private var pendingPrefix: String { "\(key).tokenCopy." }
+
+    public func pendingTokenCopies(for vault: UUID) -> [String] {
+        defaults.stringArray(forKey: pendingPrefix + vault.uuidString.lowercased()) ?? []
+    }
+
+    public func setPendingTokenCopies(_ agents: [String], for vault: UUID) {
+        let name = pendingPrefix + vault.uuidString.lowercased()
+        if agents.isEmpty { defaults.removeObject(forKey: name) } else { defaults.set(agents, forKey: name) }
+    }
+
+    public func vaultsWithPendingTokenCopies() -> [UUID] {
+        defaults.dictionaryRepresentation().keys.compactMap { name in
+            name.hasPrefix(pendingPrefix) ? UUID(uuidString: String(name.dropFirst(pendingPrefix.count))) : nil
+        }
     }
 
     private func overrideKey(_ vault: UUID) -> String { "\(key).vault.\(vault.uuidString.lowercased())" }
@@ -141,6 +188,8 @@ public final class MemoryAgentSettingsStore: AgentSettingsStore, @unchecked Send
     private let lock = NSLock()
     private var settings: AgentSettings
     private var overrides: [UUID: AgentSettings] = [:]
+    private var migrated = false
+    private var pendingCopies: [UUID: [String]] = [:]
 
     public init(_ settings: AgentSettings = AgentSettings()) { self.settings = settings }
 
@@ -152,6 +201,13 @@ public final class MemoryAgentSettingsStore: AgentSettingsStore, @unchecked Send
     }
     public func removeOverride(for vault: UUID) { lock.withLock { overrides[vault] = nil } }
     public func overrideVaults() -> [UUID] { lock.withLock { Array(overrides.keys) } }
+    public func legacyVaultsMigrated() -> Bool { lock.withLock { migrated } }
+    public func markLegacyVaultsMigrated() { lock.withLock { migrated = true } }
+    public func pendingTokenCopies(for vault: UUID) -> [String] { lock.withLock { pendingCopies[vault] ?? [] } }
+    public func setPendingTokenCopies(_ agents: [String], for vault: UUID) {
+        lock.withLock { pendingCopies[vault] = agents.isEmpty ? nil : agents }
+    }
+    public func vaultsWithPendingTokenCopies() -> [UUID] { lock.withLock { Array(pendingCopies.keys) } }
 }
 
 /// Whether an API key is stored.
@@ -185,6 +241,9 @@ public final class AgentSettingsModel {
     public internal(set) var remoteTokenError: String?
     /// Grows when the settings of a vault were set or removed, so that views that show them are redrawn.
     public internal(set) var overrideRevision = 0
+    /// Whether the vaults that existed before every vault got settings of its own have their copy of the global
+    /// settings. From then on a vault without settings of its own starts empty (`AgentSettings.forNewVault`).
+    public internal(set) var legacyMigrated: Bool
     /// The cleaning of tokens of a scope that was given up; token operations wait for it.
     @ObservationIgnored var pendingTokenWork: Task<Void, Never>?
     /// Token operations run one at a time (`withTokenLock`), so that a read and the write that depends on it
@@ -209,6 +268,7 @@ public final class AgentSettingsModel {
         self.secrets = secrets
         self.account = account
         settings = store.load()
+        legacyMigrated = store.legacyVaultsMigrated()
     }
 
     /// A readable name of a model ID: `claude-sonnet-5-5` is "Claude Sonnet 5.5". An ID of another shape is

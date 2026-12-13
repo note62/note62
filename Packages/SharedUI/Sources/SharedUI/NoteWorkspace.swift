@@ -46,7 +46,7 @@ public struct NoteWorkspace: View {
             let split = shown == .split
             let half = geometry.size.width / 2
             ZStack(alignment: .leading) {
-                EditorView(session: note.editor, configuration: configuration(theme))
+                editorView(obscured: shown == .preview)
                     .frame(width: split ? half : geometry.size.width)
                     .opacity(shown == .preview ? 0 : 1)
                     .allowsHitTesting(shown != .preview)
@@ -92,6 +92,16 @@ public struct NoteWorkspace: View {
         } message: {
             Text("The file was changed by another app while you had unsaved changes here.")
         }
+    }
+
+    /// The editor. Alone under the preview it is hidden for AppKit too: a view that is only transparent keeps its
+    /// cursor rects, and its I-beam would flash over the hand of a task circle in the preview above it.
+    private func editorView(obscured: Bool) -> EditorView {
+        var view = EditorView(session: note.editor, configuration: configuration(theme))
+        #if os(macOS)
+        view.isObscured = obscured
+        #endif
+        return view
     }
 
     /// What is on screen: "side by side" needs `minimumSplitWidth`, otherwise only the editor is shown.
