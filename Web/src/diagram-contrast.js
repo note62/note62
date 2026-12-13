@@ -75,16 +75,46 @@ function boxOf(el) {
       const n = numbers(d);
       if (n.length < 4 || n.length % 2) return null;
       let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
+      const poly = [];
       for (let i = 0; i < n.length; i += 2) {
+        poly.push([n[i], n[i + 1]]);
         x1 = Math.min(x1, n[i]);
         x2 = Math.max(x2, n[i]);
         y1 = Math.min(y1, n[i + 1]);
         y2 = Math.max(y2, n[i + 1]);
       }
-      return [x1, y1, x2, y2];
+      const box = [x1, y1, x2, y2];
+      box.poly = poly; // lets the caller test real containment, not just the bounding box
+      return box;
     }
   }
   return null;
+}
+
+/** Whether the point lies inside the shape itself (polygon test for polygons and paths, else the box). */
+function contains(shape, x, y) {
+  const [x1, y1, x2, y2] = shape.box;
+  if (x < x1 || x > x2 || y < y1 || y > y2) return false;
+  const poly = shape.box.poly;
+  if (!poly) return true;
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Points along the text that must all lie in a shape for the text to count as drawn on it. */
+function probes(text, x, y) {
+  const size = parseFloat(text.getAttribute("font-size")) || 14;
+  const width = parseFloat(text.getAttribute("textLength")) || (text.textContent || "").length * size * 0.55;
+  const anchor = text.getAttribute("text-anchor") || "start";
+  const left = anchor === "middle" ? x - width / 2 : anchor === "end" ? x - width : x;
+  // the ends are inset, so a label that merely starts at the edge of a shape (a branch label next to a
+  // decision diamond) is not taken for text inside it
+  return [left + 1, left + width / 2, left + width - 1].map((px) => [px, y]);
 }
 
 function transformed(el, svg) {
@@ -101,10 +131,11 @@ export function fixTextContrast(svg, theme) {
   const shapes = [];
   for (const el of svg.querySelectorAll(SHAPES)) {
     const fill = parseColor(el.getAttribute("fill"));
-    if (!fill || fill.a < 0.5 || transformed(el, svg)) continue; // transparent, gradient or moved
+    if (!fill || fill.a === 0 || transformed(el, svg)) continue; // invisible, gradient or moved
     const box = boxOf(el);
     if (!box) continue;
-    shapes.push({ fill, box, area: (box[2] - box[0]) * (box[3] - box[1]) });
+    // a translucent fill has no known colour without compositing: text on it is left alone
+    shapes.push({ fill, opaque: fill.a === 1, box, area: (box[2] - box[0]) * (box[3] - box[1]) });
   }
   if (!shapes.length) return;
   for (const text of svg.querySelectorAll("text")) {
@@ -114,13 +145,13 @@ export function fixTextContrast(svg, theme) {
     const x = parseFloat(text.getAttribute("x"));
     const y = parseFloat(text.getAttribute("y")) - 0.3 * (parseFloat(text.getAttribute("font-size")) || 14);
     if (Number.isNaN(x) || Number.isNaN(y)) continue;
+    const points = probes(text, x, y);
     let best = null;
     for (const s of shapes) {
-      const [x1, y1, x2, y2] = s.box;
-      if (x < x1 - 1 || x > x2 + 1 || y < y1 || y > y2) continue;
+      if (!points.every(([px, py]) => contains(s, px, py))) continue;
       if (!best || s.area <= best.area) best = s; // smallest wins, the later one on a tie (drawn on top)
     }
-    if (best && contrast(themeText, best.fill) < MIN_CONTRAST) text.setAttribute("fill", readableOn(best.fill));
+    if (best && best.opaque && contrast(themeText, best.fill) < MIN_CONTRAST) text.setAttribute("fill", readableOn(best.fill));
   }
 }
 

@@ -69,6 +69,24 @@ describe("diagram text contrast", () => {
     }
   });
 
+  it("does not recolour a label that only starts at the edge of a diamond (activity branch label)", () => {
+    const svg = `<svg><polygon points="50,10 90,30 50,50 10,30" fill="#000080"/>` +
+      `<text x="90" y="28" font-size="11" fill="#000000">no</text>` +
+      `<text x="40" y="34" font-size="11" fill="#000000">in</text>` +
+      `<text x="12" y="14" font-size="11" fill="#000000">corner</text></svg>`;
+    const f = fills(fixSvgTextContrast(svg, "light"));
+    expect(f.no).toBe("#000000"); // outside the fill: stays readable on the page background
+    expect(f.in).toBe("#FFFFFF");
+    expect(f.corner).toBe("#000000"); // inside the bounding box, outside the diamond
+  });
+
+  it("leaves text on a translucent fill alone (its real colour depends on what is behind)", () => {
+    const svg = `<svg><rect x="0" y="0" width="80" height="30" fill="#00000080"/><text x="5" y="20" font-size="14" fill="#000000">note</text></svg>`;
+    expect(fills(fixSvgTextContrast(svg, "light")).note).toBe("#000000");
+    const over = `<svg><rect x="0" y="0" width="80" height="30" fill="#000080"/><rect x="0" y="0" width="80" height="30" fill="#FFFFFF80"/><text x="5" y="20" font-size="14" fill="#000000">t</text></svg>`;
+    expect(fills(fixSvgTextContrast(over, "light")).t).toBe("#000000");
+  });
+
   it("leaves a gradient fill alone and survives a svg without shapes", () => {
     const grad = `<svg><rect x="0" y="0" width="50" height="50" fill="url(#g)"/><text x="5" y="20" font-size="14" fill="#000000">t</text></svg>`;
     expect(fills(fixSvgTextContrast(grad, "light")).t).toBe("#000000");
