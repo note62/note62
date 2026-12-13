@@ -322,10 +322,15 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(removed == "---\na: \"hello\n? world\nend\"\n---\n")
     }
 
-    @Test func aMultilineQuotedValueIsReplacedWholeEvenWithAHashLine() throws {
+    @Test func aMultilineQuotedValueWithAHashLineIsReplacedWholeOrNotAtAll() throws {
         let text = "---\na: 'one\n# two\n? three'\nb: 1\n---\n"
-        let edited = try #require(FrontmatterEditing.setting(.text("nova"), for: "a", in: text))
-        #expect(edited == "---\na: nova\nb: 1\n---\n")
+        // The `? three'` line may be a complex key as far as a line can tell: the property is not edited, its
+        // neighbour is.
+        #expect(FrontmatterEditing.setting(.text("nova"), for: "a", in: text) == nil)
+        let edited = try #require(FrontmatterEditing.setting(.number("2"), for: "b", in: text))
+        #expect(edited == "---\na: 'one\n# two\n? three'\nb: 2\n---\n")
+        let plain = "---\na: 'one\n# two\nthree'\nb: 1\n---\n"
+        #expect(FrontmatterEditing.setting(.text("nova"), for: "a", in: plain) == "---\na: nova\nb: 1\n---\n")
     }
 
     @Test func aBlockScalarWithQuestionMarkAndHashLinesIsNotMisread() throws {
@@ -338,17 +343,19 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(last.contains("  ? y\nd: 3\n"))
     }
 
-    @Test func aRealComplexKeyAfterAScalarIsStillRefused() {
-        let text = "---\na: \"x\"\n? k\n: 1\nb: 1\n---\n"
-        #expect(FrontmatterEditing.setting(.number("2"), for: "b", in: text) == nil)
-    }
-
-    @Test func aFrontmatterWithAComplexKeyIsNotEdited() {
-        let text = "---\n? [a, b]\n: 1\nc: 2\n---\n"
-        #expect(FrontmatterEditing.setting(.number("3"), for: "c", in: text) == nil)
-        #expect(FrontmatterEditing.removing("c", from: text) == nil)
+    @Test func aComplexKeyBlocksOnlyItsOwnProperty() throws {
+        let text = "---\n? k\n: 1\nc: 2\n---\n"
+        #expect(FrontmatterEditing.setting(.number("3"), for: "k", in: text) == nil)
+        #expect(FrontmatterEditing.removing("k", from: text) == nil)
+        let edited = try #require(FrontmatterEditing.setting(.number("3"), for: "c", in: text))
+        #expect(edited == "---\n? k\n: 1\nc: 3\n---\n")
         let bare = "---\n?\n  a\n: 1\nc: 2\n---\n"
-        #expect(FrontmatterEditing.setting(.number("3"), for: "c", in: bare) == nil)
+        #expect(FrontmatterEditing.setting(.number("3"), for: "a", in: bare) == nil)
+        let other = try #require(FrontmatterEditing.removing("c", from: bare))
+        #expect(other == "---\n?\n  a\n: 1\n---\n")
+        // The property before a complex key is the one whose lines end with the `?`.
+        let before = "---\nc: 2\n?\n  a\n: 1\n---\n"
+        #expect(FrontmatterEditing.setting(.number("3"), for: "c", in: before) == nil)
     }
 
     @Test func removingTheOnlyPropertyOfAFrontmatterWithBlankLinesRemovesIt() throws {

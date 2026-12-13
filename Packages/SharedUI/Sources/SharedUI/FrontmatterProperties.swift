@@ -134,17 +134,23 @@ public enum FrontmatterEditing {
         }
         var lines = layout.lines
         var new = yamlLines(key: key, value: value).map { $0 + layout.terminator }
-        if let range = layout.span(ofKey: key) {
-            // A comment at the end of the property's first line belongs to the file, not to the old value.
-            if let comment = layout.scan[range.lowerBound].comment, !new.isEmpty {
+        switch layout.locate(key) {
+        case .unsure:
+            return nil
+        case .found(let range, let comment):
+            // A comment at the end of the property's first line belongs to the file, not to the old value; it is
+            // kept only where it is certain to be one (see `Layout.locate`).
+            if let comment, !new.isEmpty {
                 new[0] = String(new[0].dropLast(layout.terminator.count)) + comment + layout.terminator
             }
             lines.replaceSubrange(range, with: new)
-        } else if let closing = layout.closing {
-            lines.insert(contentsOf: new, at: closing)
-        } else {
-            let fence = "---" + layout.terminator
-            lines.insert(contentsOf: [fence] + new + [fence], at: 0)
+        case .absent:
+            if let closing = layout.closing {
+                lines.insert(contentsOf: new, at: closing)
+            } else {
+                let fence = "---" + layout.terminator
+                lines.insert(contentsOf: [fence] + new + [fence], at: 0)
+            }
         }
         return verified(lines.joined(), against: layout, changing: key)
     }
@@ -153,7 +159,7 @@ public enum FrontmatterEditing {
     /// else, like a comment, is in it).
     public static func removing(_ key: String, from text: String) -> String? {
         let layout = Layout(text)
-        guard !layout.isInvalid, layout.isSafeToEdit, let range = layout.span(ofKey: key),
+        guard !layout.isInvalid, layout.isSafeToEdit, case .found(let range, _) = layout.locate(key),
             let closing = layout.closing
         else { return nil }
         var lines = layout.lines
@@ -212,12 +218,9 @@ public enum FrontmatterEditing {
         var closing: Int?
         var entries: [FrontmatterEntry] = []
         var isInvalid = false
-        /// False for a structure that cannot be rewritten line by line: a flow mapping as the document, a complex
-        /// key (`? key`), or several keys on one line.
+        /// False for a structure that cannot be rewritten line by line: a flow mapping as the document, or
+        /// several keys on one line. (A doubt about one property is `Location.unsure`, not this.)
         var isSafeToEdit = true
-        /// Per line of the note: inside a multi-line scalar, and the comment that ends it.
-        var scan: [FrontmatterLineScan] = []
-
         init(_ text: String) {
             terminator = text.contains("\r\n") ? "\r\n" : "\n"
             lines = Self.split(text)
@@ -233,39 +236,7 @@ public enum FrontmatterEditing {
             let first = lines[frontmatter.yamlStartLine..<yamlEnd].first(where: Self.isContentLine)
             let isFlow = first?.trimmingCharacters(in: .whitespaces).hasPrefix("{") == true
             let lineNumbers = entries.map(\.line)
-            guard let scan = FrontmatterScanner.scan(lines, range: frontmatter.yamlStartLine..<yamlEnd) else {
-                // A quote that never closes: the scanner cannot be sure where anything is, so nothing is edited.
-                isSafeToEdit = false
-                return
-            }
-            self.scan = scan
-            let hasComplexKey = (frontmatter.yamlStartLine..<yamlEnd).contains {
-                !scan[$0].startsInsideScalar && Self.isComplexKeyIndicator(lines[$0])
-            }
-            isSafeToEdit = !isFlow && !hasComplexKey && Set(lineNumbers).count == lineNumbers.count
-        }
-
-        /// A line that starts with `?` and a blank (or nothing): the indicator of a complex mapping key.
-        private static func isComplexKeyIndicator(_ line: String) -> Bool {
-            line.hasPrefix("?") && (line.dropFirst().first.map { $0 == " " || $0 == "\t" || $0.isNewline } ?? true)
-        }
-
-        /// The lines of the property: from its key to the end of its value. Comments and blank lines after the
-        /// value stay out of the range (they belong to the file, not to the value); a block scalar (`|`, `>`)
-        /// keeps all its indented lines, and so does a multi-line quoted scalar; a `#` among them is text.
-        func span(ofKey key: String) -> Range<Int>? {
-            guard let index = entries.lastIndex(where: { $0.key == key }), let closing else { return nil }
-            let start = entries[index].line
-            let limit = min(index + 1 < entries.count ? entries[index + 1].line : closing, lines.count)
-            var end = start + 1
-            var line = start + 1
-            while line < limit {
-                let text = lines[line].trimmingCharacters(in: .whitespacesAndNewlines)
-                // A line inside a quoted or block scalar is text, even when it looks like a comment.
-                if !text.isEmpty, !text.hasPrefix("#") || scan[line].startsInsideScalar { end = line + 1 }
-                line += 1
-            }
-            return start..<end
+            isSafeToEdit = !isFlow && Set(lineNumbers).count == lineNumbers.count
         }
 
         private static func isContentLine(_ line: String) -> Bool {
