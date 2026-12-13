@@ -231,6 +231,9 @@ extension VaultSession {
                 trashed.isFolder ? .subtreeChanged(trashed.path) : .changed(trashed.path),
                 .subtreeChanged(VaultPath.parent(of: trashed.path)),
             ])
+        // What lay in a folder that was protected meanwhile is plain text again: it is locked like any moved note.
+        let autoLock = await lockMovedNotes([(from: trashed.trashPath, to: trashed.path)])
+        if !autoLock.failed.isEmpty { unprotectedMovedNotes = autoLock.failed }
         persistWorkspace()
     }
 

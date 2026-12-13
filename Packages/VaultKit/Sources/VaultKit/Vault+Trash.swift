@@ -48,17 +48,24 @@ extension Vault {
         // The rename and the roles are one step under the lock of the roles, like in ``move(from:to:)``: a concurrent
         // move of the restored folder cannot leave a role on a path that is already gone.
         try serializingFolderRoles(requireLock: false) { locked in
-            do {
-                try AtomicMove.renameWithoutReplacing(
-                    from: from, to: to, isDirectory: sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
-                    lockPath: moveLockPath)
-            } catch let failure as POSIXFailure {
-                throw mapMoveFailure(failure, source: trashPath, destination: destination)
+            // The lock of the trash is held over the rename and the forgetting of the record, so an emptying
+            // that runs at the same time (which holds descriptors of what it is about to delete) never sees the
+            // item leave the trash in between; if the lock cannot be taken the restore is refused, not risked.
+            try withTrashLock { held in
+                guard held else { throw VaultError.io(path: trashPath, message: "The trash is in use.") }
+                do {
+                    try AtomicMove.renameWithoutReplacing(
+                        from: from, to: to, isDirectory: sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                        lockPath: moveLockPath)
+                } catch let failure as POSIXFailure {
+                    throw mapMoveFailure(failure, source: trashPath, destination: destination)
+                }
+                // What was restored is not in the trash any more: its moment must not meet a later item at the
+                // same path.
+                noteForgotten([trashPath])
             }
             if locked && !roles.isEmpty { giveBackFolderRoles(roles) }
         }
-        // What was restored is not in the trash any more: its moment must not meet a later item at the same path.
-        try? withTrashLock { held in if held { noteForgotten([trashPath]) } }
     }
 
     private func giveBackFolderRoles(_ roles: [FolderRole: String]) {

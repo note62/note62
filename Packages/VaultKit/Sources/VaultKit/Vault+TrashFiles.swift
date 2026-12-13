@@ -37,6 +37,9 @@ public struct TrashDeletion: Sendable {
     public var failure: (any Error)?
     /// How many times the ledger was read (once per call, whatever the number of entries).
     public var ledgerReads = 0
+    /// How many folders of the trash were listed to find the names that fold to the same path (once per folder
+    /// and chunk, whatever the number of entries in it).
+    public var directoryReads = 0
 }
 
 extension Vault {
@@ -139,6 +142,7 @@ extension Vault {
                     var ledger = loadTrashLedger()
                     result.ledgerReads += 1
                     var gone: [String] = []
+                    var names = NameIndex()
                     for entry in chunk {
                         guard shouldContinue() else { break }
                         // A note or a forgetting appended meanwhile (a move that did not wait for the lock) may
@@ -148,9 +152,12 @@ extension Vault {
                             logSize = size
                             ledger = loadTrashLedger()
                             result.ledgerReads += 1
+                            names = NameIndex()
                         }
                         do {
-                            if try deleteIfUnchanged(entry, ledger: ledger, requireRecord: requireRecord) {
+                            let removed = try deleteIfUnchanged(
+                                entry, ledger: ledger, requireRecord: requireRecord, names: &names)
+                            if removed {
                                 result.deleted += 1
                                 gone.append(entry.path)
                             }
@@ -158,6 +165,7 @@ extension Vault {
                             result.failure = result.failure ?? error
                         }
                     }
+                    result.directoryReads += names.reads
                     noteForgotten(gone)
                     let root = try? openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName)
                     if let root {
@@ -172,7 +180,9 @@ extension Vault {
         return result
     }
 
-    private func deleteIfUnchanged(_ entry: TrashEntry, ledger: TrashLedger, requireRecord: Bool) throws -> Bool {
+    private func deleteIfUnchanged(
+        _ entry: TrashEntry, ledger: TrashLedger, requireRecord: Bool, names: inout NameIndex
+    ) throws -> Bool {
         guard let parts = try? VaultPath.validatedComponents(entry.path), parts.count >= 2,
             VaultPath.folded(parts[0]) == Self.trashFolderName, !(parts.count == 2 && TrashLedger.isReserved(parts[1]))
         else { throw VaultError.invalidPath(entry.path) }
@@ -180,7 +190,7 @@ extension Vault {
         let directory: Int32
         let live: [String: TrashLedger.Identity]
         do {
-            (directory, live) = try openTrashChain(parts)
+            (directory, live) = try openTrashChain(parts, names: &names)
         } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {
             return false
         }
@@ -205,10 +215,36 @@ extension Vault {
         return true
     }
 
+    /// The names of the folders met in a batch, grouped by their folded form: a folder is listed once however
+    /// many of its entries are deleted. The batch holds the lock of the trash, and what a move that did not wait
+    /// for it adds meanwhile is another item, which cannot change what is decided about the listed ones, so the
+    /// index is only dropped when the ledger is read again.
+    struct NameIndex {
+        private var folders: [String: [String: [String]]] = [:]
+        private(set) var reads = 0
+
+        /// The names in the folder `directory` (which lies at `path`, the path of the item being looked at,
+        /// whose last component is `name`) that fold to the same as `name`.
+        mutating func group(of name: String, in directory: Int32, at path: String) throws -> [String] {
+            let folder = VaultPath.parent(of: path)
+            if folders[folder] == nil {
+                var groups: [String: [String]] = [:]
+                for sibling in try Vault.names(in: directory) {
+                    groups[VaultPath.folded(sibling), default: []].append(sibling)
+                }
+                folders[folder] = groups
+                reads += 1
+            }
+            return folders[folder]?[VaultPath.folded(name)] ?? []
+        }
+    }
+
     /// Opens the folder that holds the item (by descriptors, `O_NOFOLLOW`) and tells the identity of every
     /// component on the way, by folded path, the way ``listTrash(now:)`` keys them: when several names fold to
     /// one key (a file system that tells letters' case) the identity is the combined one of them all.
-    private func openTrashChain(_ parts: [String]) throws -> (Int32, [String: TrashLedger.Identity]) {
+    private func openTrashChain(
+        _ parts: [String], names: inout NameIndex
+    ) throws -> (Int32, [String: TrashLedger.Identity]) {
         var identities: [String: TrashLedger.Identity] = [:]
         var current = try openDirectory([Self.trashFolderName], create: false, path: parts.joined(separator: "/"))
         var path = Self.trashFolderName
@@ -217,7 +253,7 @@ extension Vault {
             path += "/" + name
             do {
                 var group: TrashLedger.Identity?
-                for sibling in try Self.names(in: current) where VaultPath.folded(sibling) == VaultPath.folded(name) {
+                for sibling in try names.group(of: name, in: current, at: path) {
                     var info = stat()
                     guard fstatat(current, sibling, &info, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
                     let identity = TrashLedger.Identity(info)
@@ -330,7 +366,7 @@ extension Vault {
             inode: UInt64(info.st_ino))
     }
 
-    private static func names(in directory: Int32) throws -> [String] {
+    fileprivate static func names(in directory: Int32) throws -> [String] {
         let copy = dup(directory)
         guard copy >= 0, let stream = fdopendir(copy) else {
             let failure = AtomicFile.posixError()

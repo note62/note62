@@ -372,4 +372,51 @@ final class MemoryTrashSweepStore: TrashSweepStore {
         #expect(removed == 1)
         #expect(!folder.exists(trashed.trashPath))
     }
+
+    // MARK: Restoring into a protected folder
+
+    private func protectedFolderSession() async throws -> (TempFolder, VaultSession) {
+        let folder = try lockNotesFolder()
+        try folder.write("Later/N.md", "# N\n\n\(secret)\n")
+        let session = try await makeLockSession(folder, services: lockServices())
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        return (folder, session)
+    }
+
+    @Test func theUndoLocksANoteThatCameBackIntoAFolderProtectedMeanwhile() async throws {
+        let (folder, session) = try await protectedFolderSession()
+        defer { session.stop() }
+        _ = try await session.moveToTrash("Later/N.md")
+        _ = try await session.lockFolder("Later")
+        try await session.restoreLastTrashed()
+        #expect(folder.exists("Later/N.md.n62lock"))
+        #expect(!folder.exists("Later/N.md"))
+        #expect(session.unprotectedMovedNotes.isEmpty)
+    }
+
+    @Test func theBrowserLocksANoteThatCameBackIntoAFolderProtectedMeanwhile() async throws {
+        let (folder, session) = try await protectedFolderSession()
+        defer { session.stop() }
+        _ = try await session.moveToTrash("Later/N.md")
+        _ = try await session.lockFolder("Later")
+        let model = session.makeTrashModel()
+        await model.load()
+        let row = try #require(model.rows.first)
+        let path = await model.restore(row)
+        #expect(path == "Later/N.md")
+        #expect(folder.exists("Later/N.md.n62lock"))
+        #expect(!folder.exists("Later/N.md"))
+    }
+
+    @Test func aRestoreThatCannotLockSaysSo() async throws {
+        let (folder, session) = try await protectedFolderSession()
+        defer { session.stop() }
+        _ = try await session.moveToTrash("Later/N.md")
+        _ = try await session.lockFolder("Later")
+        // The keys vanish: the note comes back as plain text, and the session says so.
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent(".note62/locked.json"))
+        try await session.restoreLastTrashed()
+        #expect(folder.exists("Later/N.md"))
+        #expect(session.unprotectedMovedNotes == ["Later/N.md"])
+    }
 }

@@ -129,4 +129,74 @@ import Testing
             #expect(!folder.exists(".trash/\(TrashLedger.logName)"))
         }
     }
+
+    // MARK: Restoring while the trash is being emptied
+
+    /// Holds the lock of the trash on another thread until `release` is signalled.
+    private final class LockHolder: @unchecked Sendable {
+        let started = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let finished = DispatchSemaphore(value: 0)
+
+        func hold(_ path: String) {
+            DispatchQueue.global().async {
+                try? AtomicFile.withLock(at: path) {
+                    self.started.signal()
+                    self.release.wait()
+                }
+                self.finished.signal()
+            }
+        }
+    }
+
+    @Test func aRestoreWaitsForTheLockOfTheTrashAndTheItemStaysUntilThen() throws {
+        try withVault { vault, folder in
+            try folder.write("Dir/a.md", "a\n")
+            try vault.moveToTrash("Dir", at: at(0))
+            let lockPath = vault.trashLedgerLockPath
+            AtomicFile.flockHook.count(prefix: lockPath)
+            let holder = LockHolder()
+            holder.hold(lockPath)
+            holder.started.wait()
+            let restored = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                try? vault.restoreFromTrash(".trash/Dir", to: "Dir")
+                restored.signal()
+            }
+            // The restore has tried the lock more than once (the holder took it with the first call): it is
+            // waiting, and nothing has been renamed.
+            var waited = 0
+            while AtomicFile.flockHook.calls(below: lockPath) < 3 && waited < 400 {
+                Thread.sleep(forTimeInterval: 0.025)
+                waited += 1
+            }
+            #expect(AtomicFile.flockHook.calls(below: lockPath) >= 3)
+            #expect(folder.exists(".trash/Dir/a.md"))
+            #expect(!folder.exists("Dir"))
+            holder.release.signal()
+            restored.wait()
+            holder.finished.wait()
+            #expect(folder.exists("Dir/a.md"))
+            #expect(!folder.exists(".trash/Dir"))
+            #expect(vault.loadTrashLedger().moved.isEmpty)
+        }
+    }
+
+    // MARK: Many entries in one folder
+
+    @Test func emptyingManyEntriesOfOneFolderListsEachFolderOncePerChunk() throws {
+        try withVault { vault, folder in
+            for index in 0..<120 {
+                try folder.write("Bulk/f\(index).md", "n\(index)\n")
+            }
+            try vault.moveToTrash("Bulk", at: at(0))
+            let entries = try vault.listTrash(now: at(1))
+            #expect(entries.count == 120)
+            let result = vault.deleteFromTrash(entries, chunkSize: 1000)
+            #expect(result.deleted == 120)
+            // The root of the trash and the folder: two listings, not one per entry.
+            #expect(result.directoryReads == 2)
+            #expect(!folder.exists(".trash/Bulk"))
+        }
+    }
 }

@@ -88,6 +88,9 @@ extension VaultSession {
             await self.reload()
             await self.handle(
                 restored.flatMap { [VaultChange.changed($0), .subtreeChanged(VaultPath.parent(of: $0))] })
+            // A note that came back into a folder protected meanwhile is plain text: lock it like a moved note.
+            let autoLock = await self.lockMovedNotes(restored.map { (from: "", to: $0) })
+            if !autoLock.failed.isEmpty { self.unprotectedMovedNotes = autoLock.failed }
             self.dismissUndoWhenGone(touching: gone)
         }
     }
