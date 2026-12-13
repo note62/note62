@@ -52,6 +52,34 @@ private struct SecurityForm: View {
                 Text("After this time without activity the key leaves the memory and protected notes are hidden.")
             }
             Section {
+                switch locks.suite {
+                case .hybrid:
+                    Text("The key protection of this vault is post-quantum (X-Wing).")
+                case .classical:
+                    if locks.hybridSupported {
+                        Text(
+                            """
+                            This vault uses classic key protection (X25519), which a future quantum computer could break. \
+                            Switching to post-quantum protection is not available yet.
+                            """
+                        )
+                        .foregroundStyle(.secondary)
+                    } else {
+                        Text(
+                            """
+                            This vault uses classic key protection (X25519), which a future quantum computer could break, \
+                            because this system has no post-quantum protection (macOS 26 or newer).
+                            """
+                        )
+                        .foregroundStyle(.secondary)
+                    }
+                case nil:
+                    EmptyView()
+                }
+            } header: {
+                Text("Key Protection")
+            }
+            Section {
                 if locks.hasRecoveryKey {
                     Text("This vault has a recovery key.")
                 } else {
@@ -74,7 +102,7 @@ private struct SecurityForm: View {
             }
         }
         .formStyle(.grouped)
-        .frame(height: 340)
+        .frame(height: 420)
         .sheet(item: $flow) { item in
             LockFlowSheet(session: session, flow: item) { flow = nil }
         }

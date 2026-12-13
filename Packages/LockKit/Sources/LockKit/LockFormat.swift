@@ -9,14 +9,26 @@ import Crypto
 /// Public key of a vault key pair: all that is needed to lock (encrypt) a file. Safe to keep unprotected.
 public struct LockPublicKey: Sendable, Equatable {
     public let kid: String
-    /// Raw X25519 public key (32 bytes).
+    /// How files are wrapped to this key.
+    public let suite: LockKeySuite
+    /// Raw public key: X25519 (32 bytes) or X-Wing (1216 bytes), see ``suite``.
     public let rawRepresentation: Data
 
-    public init(kid: String, rawRepresentation: Data) throws {
+    public init(kid: String, suite: LockKeySuite = .classical, rawRepresentation: Data) throws {
         guard LockBytes.isValidKeyID(kid) else { throw LockError.invalidKeyID }
-        // Validates the length.
-        _ = try lockGuard { try Curve25519.KeyAgreement.PublicKey(rawRepresentation: rawRepresentation) }
+        switch suite {
+        case .classical:
+            // Validates the length.
+            _ = try lockGuard { try Curve25519.KeyAgreement.PublicKey(rawRepresentation: rawRepresentation) }
+        case .hybrid:
+            // Only the length: a device without X-Wing must still be able to list the key files of a vault.
+            guard rawRepresentation.count == suite.publicKeyLength else {
+                throw LockError.cryptoFailure("hybrid public key length")
+            }
+            try lockGuard { try HybridBackend.validate(publicKey: rawRepresentation) }
+        }
         self.kid = kid
+        self.suite = suite
         self.rawRepresentation = rawRepresentation
     }
 
@@ -33,12 +45,16 @@ public struct LockPublicKey: Sendable, Equatable {
 /// Container format `.n62lock`, see `docs/16-zamcene-poznamky.md`:
 ///
 ///     N62LOCK 1
-///     {"alg":"AES-256-GCM","kid":"<kid>","wrap":"HPKE-X25519","encKey":"<base64>","nonce":"<base64>"}
+///     {"alg":"AES-256-GCM","kid":"<kid>","wrap":"HPKE-XWING","encKey":"<base64>","nonce":"<base64>"}
 ///     <base64 of ciphertext || 16-byte GCM tag>
 ///
 /// - Every file gets a fresh random 256-bit data key and a fresh random 96-bit nonce.
-/// - The data key is wrapped with HPKE (RFC 9180, base mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM)
-///   to the vault public key, so locking needs no password. `encKey` is `enc (32 B) || sealed data key (48 B)`.
+/// - The data key is wrapped with HPKE (RFC 9180, base mode, HKDF-SHA256, AES-256-GCM) to the vault public key, so locking
+///   needs no password. The KEM is chosen by `wrap`, which is the suite of the key pair (``LockKeySuite``): `HPKE-XWING` is the
+///   hybrid post-quantum X-Wing KEM (ML-KEM-768 + X25519; `encKey` is `enc (1120 B) || sealed data key (48 B)`) and is what
+///   new files get; `HPKE-X25519` is DHKEM(X25519) (`enc (32 B) || sealed data key (48 B)`) and is only read, or written when
+///   the caller explicitly locks to a classical key. A key pair never changes its suite and a file is never silently written
+///   with a weaker suite than the key it is locked to.
 /// - Authentication: the content AEAD authenticates `"N62LOCK 1\n" + alg + "\n" + nonce(base64)` (version, algorithm and nonce).
 ///   The HPKE `info` binds version, wrap algorithm and `kid`; the HPKE `aad` is the same content AAD. Together every metadata field is
 ///   authenticated (`encKey` and `kid` through the HPKE open, `alg` and `nonce` through the content tag), yet re-wrapping the data key
@@ -53,18 +69,17 @@ public enum LockedFile {
     static let version = "1"
     static let headerLine = "N62LOCK 1"
     static let contentAlgorithm = "AES-256-GCM"
-    static let wrapAlgorithm = "HPKE-X25519"
-    static let maximumMetadataBytes = 2048
+    static let maximumMetadataBytes = 4096
     static let tagLength = 16
-    static let wrappedKeyLength = 32 + 32 + 16
 
-    /// A computed property: swift-crypto on Linux does not mark `HPKE.Ciphersuite` as `Sendable`.
+    /// The classical (X25519) HPKE suite. A computed property: swift-crypto on Linux does not mark `HPKE.Ciphersuite` as `Sendable`.
     static var suite: HPKE.Ciphersuite {
         HPKE.Ciphersuite(kem: .Curve25519_HKDF_SHA256, kdf: .HKDF_SHA256, aead: .AES_GCM_256)
     }
 
     struct Parsed {
         let kid: String
+        let suite: LockKeySuite
         let encKey: Data
         let nonce: Data
         let nonceText: String
@@ -76,6 +91,12 @@ public enum LockedFile {
     /// Key ID the file is encrypted for (parses and validates the container structure, does not decrypt).
     public static func keyID(of data: Data) throws -> String {
         try parse(data).kid
+    }
+
+    /// Suite the data key of the file is wrapped with (parses and validates the container structure, does not decrypt).
+    /// Works on every device; ``decrypt(_:with:)`` of a hybrid file needs ``LockKeySuite/isSupportedHere``.
+    public static func suite(of data: Data) throws -> LockKeySuite {
+        try parse(data).suite
     }
 
     /// Whether the data starts with the `N62LOCK` magic (a cheap check; says nothing about validity).
@@ -93,6 +114,8 @@ public enum LockedFile {
     private static func encryptUnguarded(
         _ plaintext: Data, to key: LockPublicKey, random: any LockRandom
     ) throws -> Data {
+        // Before any work, and never replaced by a weaker suite: a hybrid key on a device without X-Wing is an error.
+        try key.suite.requireSupport()
         var keyBytes = try LockBytes.randomData(random, 32)
         defer { LockBytes.wipe(&keyBytes) }
         let nonceBytes = try LockBytes.randomData(random, 12)
@@ -103,7 +126,8 @@ public enum LockedFile {
         let sealed = try AES.GCM.seal(
             plaintext, using: dataKey, nonce: AES.GCM.Nonce(data: nonceBytes), authenticating: aad)
         let encKey = try wrap(keyBytes, to: key, aad: aad)
-        return assemble(kid: key.kid, encKey: encKey, nonceText: nonceText, body: sealed.ciphertext + sealed.tag)
+        return assemble(
+            kid: key.kid, suite: key.suite, encKey: encKey, nonceText: nonceText, body: sealed.ciphertext + sealed.tag)
     }
 
     /// Decrypts a locked file with the unlocked private key of the pair it was encrypted for.
@@ -114,9 +138,10 @@ public enum LockedFile {
 
     private static func decryptUnguarded(_ data: Data, with key: UnlockedKey) throws -> Data {
         let parsed = try parse(data)
+        try parsed.suite.requireSupport()
         guard parsed.kid == key.kid else { throw LockError.keyMismatch(expected: parsed.kid, supplied: key.kid) }
         let aad = contentAAD(nonceText: parsed.nonceText)
-        var keyBytes = try key.unwrap(parsed.encKey, kid: parsed.kid, aad: aad)
+        var keyBytes = try key.unwrap(parsed, aad: aad)
         defer { LockBytes.wipe(&keyBytes) }
         let box = try AES.GCM.SealedBox(
             nonce: AES.GCM.Nonce(data: parsed.nonce),
@@ -130,7 +155,9 @@ public enum LockedFile {
     }
 
     /// Re-wraps the data key of a locked file to another key pair (`newKey`) without touching the ciphertext.
-    /// Used when migrating files from a retired pair to the primary pair. `key` must be the pair the file is encrypted for.
+    /// Used when migrating files from a retired pair to the primary pair, and to move a classical file to a hybrid pair.
+    /// `key` must be the pair the file is encrypted for. Moving a hybrid file to a classical pair is refused
+    /// (``LockError/downgradeRefused``).
     public static func rewrap(
         _ data: Data, with key: UnlockedKey, to newKey: LockPublicKey
     ) throws -> Data {
@@ -139,9 +166,12 @@ public enum LockedFile {
 
     private static func rewrapUnguarded(_ data: Data, with key: UnlockedKey, to newKey: LockPublicKey) throws -> Data {
         let parsed = try parse(data)
+        if parsed.suite == .hybrid && newKey.suite == .classical { throw LockError.downgradeRefused }
+        try parsed.suite.requireSupport()
+        try newKey.suite.requireSupport()
         guard parsed.kid == key.kid else { throw LockError.keyMismatch(expected: parsed.kid, supplied: key.kid) }
         let aad = contentAAD(nonceText: parsed.nonceText)
-        var keyBytes = try key.unwrap(parsed.encKey, kid: parsed.kid, aad: aad)
+        var keyBytes = try key.unwrap(parsed, aad: aad)
         defer { LockBytes.wipe(&keyBytes) }
         let box = try AES.GCM.SealedBox(
             nonce: AES.GCM.Nonce(data: parsed.nonce),
@@ -155,7 +185,8 @@ public enum LockedFile {
         }
         let encKey = try wrap(keyBytes, to: newKey, aad: aad)
         return assemble(
-            kid: newKey.kid, encKey: encKey, nonceText: parsed.nonceText, body: parsed.ciphertextAndTag)
+            kid: newKey.kid, suite: newKey.suite, encKey: encKey, nonceText: parsed.nonceText,
+            body: parsed.ciphertextAndTag)
     }
 
     // MARK: Internals
@@ -164,24 +195,28 @@ public enum LockedFile {
         Data("\(headerLine)\n\(contentAlgorithm)\n\(nonceText)".utf8)
     }
 
-    static func hpkeInfo(kid: String) -> Data {
-        Data("\(headerLine)\n\(wrapAlgorithm)\n\(kid)".utf8)
+    /// HPKE `info`: binds the version, the suite (`wrap` value) and the key ID, so none of them can be swapped in a file.
+    static func hpkeInfo(kid: String, suite: LockKeySuite = .classical) -> Data {
+        Data("\(headerLine)\n\(suite.wrapAlgorithm)\n\(kid)".utf8)
     }
 
     private static func wrap(_ keyBytes: Data, to key: LockPublicKey, aad: Data) throws -> Data {
-        let publicKey = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: key.rawRepresentation)
-        var sender = try HPKE.Sender(recipientKey: publicKey, ciphersuite: suite, info: hpkeInfo(kid: key.kid))
-        return sender.encapsulatedKey + (try sender.seal(keyBytes, authenticating: aad))
+        try LockKeyWrap.seal(keyBytes, to: key, info: hpkeInfo(kid: key.kid, suite: key.suite), aad: aad)
     }
 
-    private static func assemble(kid: String, encKey: Data, nonceText: String, body: Data) -> Data {
-        let metadata = canonicalMetadata(kid: kid, encKey: encKey.base64EncodedString(), nonce: nonceText)
+    private static func assemble(
+        kid: String, suite: LockKeySuite, encKey: Data, nonceText: String, body: Data
+    ) -> Data {
+        let metadata = canonicalMetadata(
+            kid: kid, wrap: suite.wrapAlgorithm, encKey: encKey.base64EncodedString(), nonce: nonceText)
         return Data("\(headerLine)\n\(metadata)\n\(body.base64EncodedString())\n".utf8)
     }
 
-    static func canonicalMetadata(kid: String, encKey: String, nonce: String) -> String {
-        // Values are Base64 or a validated key ID, so no JSON escaping is ever needed.
-        "{\"alg\":\"\(contentAlgorithm)\",\"kid\":\"\(kid)\",\"wrap\":\"\(wrapAlgorithm)\",\"encKey\":\"\(encKey)\",\"nonce\":\"\(nonce)\"}"
+    static func canonicalMetadata(
+        kid: String, wrap: String = LockKeySuite.classical.wrapAlgorithm, encKey: String, nonce: String
+    ) -> String {
+        // Values are Base64, a validated key ID or a known algorithm name, so no JSON escaping is ever needed.
+        "{\"alg\":\"\(contentAlgorithm)\",\"kid\":\"\(kid)\",\"wrap\":\"\(wrap)\",\"encKey\":\"\(encKey)\",\"nonce\":\"\(nonce)\"}"
     }
 
     static func parse(_ data: Data) throws -> Parsed {
@@ -193,7 +228,8 @@ public enum LockedFile {
         let body = try LockBytes.decodeBase64(bodyText)
         guard body.count >= tagLength else { throw LockError.truncated }
         return Parsed(
-            kid: meta.kid, encKey: meta.encKey, nonce: meta.nonce, nonceText: meta.nonceText, ciphertextAndTag: body)
+            kid: meta.kid, suite: meta.suite, encKey: meta.encKey, nonce: meta.nonce, nonceText: meta.nonceText,
+            ciphertextAndTag: body)
     }
 
     /// Checks the magic and the version line and returns exactly three lines.
@@ -233,15 +269,20 @@ public enum LockedFile {
             let encKeyText = fields["encKey"], let nonceText = fields["nonce"]
         else { throw LockError.malformedFile("metadata") }
         guard alg == contentAlgorithm else { throw LockError.unsupportedAlgorithm(String(alg.prefix(32))) }
-        guard wrap == wrapAlgorithm else { throw LockError.unsupportedAlgorithm(String(wrap.prefix(32))) }
+        guard let suite = LockKeySuite(wrapAlgorithm: wrap) else {
+            throw LockError.unsupportedAlgorithm(String(wrap.prefix(32)))
+        }
         guard LockBytes.isValidKeyID(kid) else { throw LockError.invalidKeyID }
         // Canonical form only: the line must be byte-identical to what we would write.
-        guard line == Data(canonicalMetadata(kid: kid, encKey: encKeyText, nonce: nonceText).utf8) else {
+        guard line == Data(canonicalMetadata(kid: kid, wrap: wrap, encKey: encKeyText, nonce: nonceText).utf8) else {
             throw LockError.malformedFile("metadata is not canonical")
         }
         let encKey = try LockBytes.decodeBase64(encKeyText)
         let nonce = try LockBytes.decodeBase64(nonceText)
-        guard encKey.count == wrappedKeyLength, nonce.count == 12 else { throw LockError.malformedFile("field length") }
-        return Parsed(kid: kid, encKey: encKey, nonce: nonce, nonceText: nonceText, ciphertextAndTag: Data())
+        guard encKey.count == suite.wrappedKeyLength, nonce.count == 12 else {
+            throw LockError.malformedFile("field length")
+        }
+        return Parsed(
+            kid: kid, suite: suite, encKey: encKey, nonce: nonce, nonceText: nonceText, ciphertextAndTag: Data())
     }
 }
