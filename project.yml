@@ -141,6 +141,7 @@ targets:
       - package: SharedUI
     settings:
       base:
+        INFOPLIST_FILE: Apps/Note62-iOS/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.note62.app
         PRODUCT_NAME: Note62
         GENERATE_INFOPLIST_FILE: YES

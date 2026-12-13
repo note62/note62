@@ -73,13 +73,12 @@ public final class ViewPanelModel: Identifiable {
     /// Whether the text differs from the saved one (a view that was not saved always does).
     public var hasUnsavedChanges: Bool { !(savedText?.utf8.elementsEqual(sourceText.utf8) ?? false) }
 
-    /// Whether the text was edited since the view was opened or saved. A view of the ribbon that was not saved is
-    /// not "changed" until it is edited, so the header does not say "not saved" about a view nobody touched.
+    /// Whether the text was edited since the view was opened or saved.
     public var hasEdits: Bool { !openedText.utf8.elementsEqual(sourceText.utf8) }
 
-    /// Whether the header says "not saved": a view without a name that was edited, or that was a saved view and was
-    /// deleted. A view of the ribbon nobody touched says nothing.
-    public var isNotSaved: Bool { name == nil && (hasEdits || hasBeenSaved) }
+    /// Whether the bar says "not saved": every view without a name, a fresh one as well as a saved view that was
+    /// deleted elsewhere.
+    public var isNotSaved: Bool { name == nil }
 
     /// Whether the text is a definition that can be saved.
     public var canSave: Bool {

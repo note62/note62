@@ -6,10 +6,7 @@ import UniformTypeIdentifiers
 /// Content of the scene: the welcome screen until a vault is open, then the vault (a stack on the phone, three
 /// columns on the tablet). Owns the folder picker, because the welcome screen and the vault menu both open it.
 struct RootView: View {
-    @State private var model = AppModel(
-        store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
-        recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: UserDefaultsWorkspaceStore(),
-        trashSweepStore: UserDefaultsTrashSweepStore())
+    @State private var model = AppModelFactory.make()
     @State private var isPicking = false
     @State private var pickerCreatesVault = false
     @Environment(AppearanceModel.self) private var appearance
@@ -62,8 +59,12 @@ struct RootView: View {
             Text(OpenFailureText.message(failure))
         }
         // Nothing typed is lost: the note is written when the app goes to the background.
+        // The synchronization follows the app: a run after the return to the foreground, and the next background
+        // refresh is asked for when the app leaves it.
         .onChange(of: scenePhase) {
             if scenePhase != .active { model.session?.saveOpenNote() }
+            if scenePhase == .active { model.session?.sync?.appDidBecomeActive() }
+            if scenePhase == .background { SyncBackgroundRefresh.schedule(for: model.session) }
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             model.refreshRecents()
