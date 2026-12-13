@@ -188,13 +188,24 @@ public actor SyncEngine {
         return "2|\(options.maximumFileSize)|" + patterns.joined(separator: "\n")
     }
 
+    /// Names of plain paths (not in NFC, colliding) concern the user only when the filter synchronizes the path; the
+    /// other kinds name opaque objects of an encrypted store, which are no paths of the vault.
+    private func concernsSynchronizedPath(_ issue: ListingIssue) -> Bool {
+        switch issue.kind {
+        case .nameNotNFC, .duplicateName: options.filter.isSyncable(VaultPath.normalized(issue.name))
+        case .foreignName, .unopenableName: true
+        }
+    }
+
     private func listRemote() async throws -> RemoteListing {
         let useToken = adapter.capabilities.contains(.changeToken)
         // A token taken under another filter or size limit would skip changes that were left out then.
         if state.remoteToken != nil && state.remoteTokenScope != tokenScope { state.remoteToken = nil }
         let listing = try await adapter.list(since: useToken ? state.remoteToken : nil)
+        // Only names of paths this run synchronizes: a name the filter excludes is no problem of the user's.
+        let seen = await adapter.listingProblems().filter(concernsSynchronizedPath)
         state.listingIssues = ListingIssue.updated(
-            state.listingIssues ?? [], with: await adapter.listingProblems(), complete: listing.isComplete)
+            (state.listingIssues ?? []).filter(concernsSynchronizedPath), with: seen, complete: listing.isComplete)
         report.listingIssues = state.listingIssues ?? []
         report.listingWasComplete = listing.isComplete
         var view = RemoteView()

@@ -176,4 +176,19 @@ import VaultKit
         let decodedOld = try JSONDecoder().decode(SyncState.self, from: old)
         #expect(decodedOld.listingIssues == nil)
     }
+
+    @Test func issueOfAPathTheFilterExcludesIsNotReported() async throws {
+        let clock = TestClock()
+        let local = InMemoryLocalStore(clock: clock)
+        await local.put("a.md", "a\n")
+        let ignored = ListingIssue(kind: .nameNotNFC, name: ".note62/workspace-cafe\u{301}.json")
+        let real = ListingIssue(kind: .nameNotNFC, name: "cafe\u{301}.md")
+        let opaque = ListingIssue(kind: .foreignName, name: ".note62/workspace-x.json")
+        clock.advance(by: 10)
+        let report = try await engine(
+            local, server: InMemoryRemoteServer(), storage: InMemoryStateStorage(), issues: [ignored, real, opaque],
+            clock: clock
+        ).sync()
+        #expect(report.listingIssues == [real, opaque])
+    }
 }
