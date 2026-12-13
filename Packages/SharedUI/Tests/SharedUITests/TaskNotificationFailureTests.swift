@@ -4,60 +4,112 @@ import VaultKit
 
 @testable import SharedUI
 
-/// What the user is told when the button of a notification does not change the task (issue 233).
+/// What the user is told when the button of a notification does not change the task (issue 233): every failure waits
+/// for its vault until the user confirms it.
 @MainActor
 @Suite struct TaskNotificationFailureTests {
-    private func response(
-        _ harness: Harness, _ action: TaskNotificationResponse.Kind, text: String
-    ) async throws -> TaskNotificationResponse {
-        let notes = try #require(await harness.session.index?.notes())
-        let tasks =
-            try await harness.session.index?.tasks(inNote: try #require(notes.first { $0.path == "A.md" }).id) ?? []
-        let task = try #require(tasks.first { $0.task.text == text })
-        return TaskNotificationResponse(
-            kind: action, vaultID: harness.session.vault.id, taskID: task.id, notePath: "A.md", line: task.line,
-            source: task.task.source)
+    private static let done = "- [ ] call @2026-12-11 14:30"
+
+    /// A response whose task is not in the index (the place is the one of the notification): the action reaches the
+    /// checks of the note.
+    private func reply(in session: VaultSession, path: String = "A.md") -> TaskNotificationResponse {
+        TaskNotificationResponse(
+            kind: .action(.done), vaultID: session.vault.id, taskID: "none", notePath: path, line: 0,
+            source: Self.done)
     }
 
-    /// Issue 233: a failed action is shown to the user (the window of the vault), as a localized text for that vault.
-    @Test func aFailedActionIsRememberedForTheWindowOfItsVaultUntilItIsDismissed() async throws {
-        let harness = try await Harness(["A.md": "# Note\n- [ ] call @2026-12-11 14:30\n"])
-        defer { harness.stop() }
-        harness.service.attach(harness.session)
-        let good = try await response(harness, .action(.done), text: "call")
-        let stale = TaskNotificationResponse(
-            kind: good.kind, vaultID: good.vaultID, taskID: good.taskID, notePath: good.notePath, line: good.line,
-            source: "- [ ] call @2026-12-11 14:30 edited")
-        await harness.service.perform(stale, in: harness.session)
-        #expect(
-            harness.service.lastActionFailure == String(localized: "The task is no longer where the notification says.")
-        )
-        #expect(harness.service.lastActionFailureVault == harness.session.vault.id)
-        harness.service.dismissActionFailure()
-        #expect(harness.service.lastActionFailure == nil)
-        #expect(harness.service.lastActionFailureVault == nil)
-    }
+    private func lockedMessage() -> String { String(localized: "The note is being locked, so nothing was written.") }
 
-    @Test func aSuccessfulActionClearsTheFailureOfTheOneBefore() async throws {
-        let harness = try await Harness(["A.md": "# Note\n- [ ] call @2026-12-11 14:30\n"])
+    @Test func failuresWaitInOrderUntilTheUserConfirmsEachAndALaterActionDoesNotRemoveThem() async throws {
+        let harness = try await Harness(["A.md": "# Note\n" + Self.done + "\n"])
         defer { harness.stop() }
         harness.service.attach(harness.session)
-        let good = try await response(harness, .action(.done), text: "call")
         harness.session.pathsBeingLocked.insert("A.md")
-        await harness.service.perform(good, in: harness.session)
-        #expect(
-            harness.service.lastActionFailure == String(localized: "The note is being locked, so nothing was written."))
+        await harness.service.perform(reply(in: harness.session), in: harness.session)
+        let stale = TaskNotificationResponse(
+            kind: .action(.done), vaultID: harness.session.vault.id, taskID: "none", notePath: "Gone.md", line: 0,
+            source: Self.done)
         harness.session.pathsBeingLocked.removeAll()
+        await harness.service.perform(stale, in: harness.session)
+        #expect(harness.service.actionFailures.count == 2)
+        #expect(harness.service.actionFailures.first?.message == lockedMessage())
+        // An action that goes well does not remove what the user has not seen.
+        let good = TaskNotificationResponse(
+            kind: .action(.done), vaultID: harness.session.vault.id, taskID: "none", notePath: "A.md", line: 1,
+            source: Self.done)
         await harness.service.perform(good, in: harness.session)
-        #expect(harness.service.lastActionFailure == nil)
-        #expect(harness.service.lastActionFailureVault == nil)
+        #expect(harness.service.actionFailures.count == 2)
+        let first = try #require(harness.service.failureToShow(in: harness.session))
+        #expect(first.message == lockedMessage())
+        harness.service.dismissActionFailure(first.id)
+        #expect(harness.service.actionFailures.count == 1)
+        #expect(harness.service.failureToShow(in: harness.session)?.id != first.id)
+    }
+
+    @Test func aTaskInALockedNoteReportsThatNotificationsCannotChangeIt() async throws {
+        let harness = try await Harness(["A.md": "# Note\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        await harness.service.perform(reply(in: harness.session, path: "S.md.n62lock"), in: harness.session)
+        #expect(
+            harness.service.lastActionFailure
+                == String(localized: "The task is in a locked note, so the notification cannot change it."))
+    }
+
+    @Test func aFailureIsShownOnlyByTheWindowOfItsVault() async throws {
+        let harness = try await Harness(["A.md": "# Note\n"])
+        let otherFolder = try TempFolder()
+        try otherFolder.write("B.md", "# B\n")
+        let other = try await makeIndexedSession(otherFolder)
+        defer {
+            harness.stop()
+            other.stop()
+        }
+        harness.service.attach(harness.session)
+        harness.service.attach(other)
+        harness.session.pathsBeingLocked.insert("A.md")
+        await harness.service.perform(reply(in: harness.session), in: harness.session)
+        other.pathsBeingLocked.insert("B.md")
+        await harness.service.perform(reply(in: other, path: "B.md"), in: other)
+        #expect(harness.service.actionFailures.count == 2)
+        #expect(harness.service.failureToShow(in: harness.session)?.vaultID == harness.session.vault.id)
+        #expect(harness.service.failureToShow(in: other)?.vaultID == other.vault.id)
+        #expect(harness.service.failureToShow(in: harness.session)?.id != harness.service.failureToShow(in: other)?.id)
+    }
+
+    @Test func aVaultOpenInTwoWindowsShowsTheFailureInTheFirstOneOnly() async throws {
+        let harness = try await Harness(["A.md": "# Note\n"])
+        let second = try await makeIndexedSession(harness.folder)
+        defer {
+            harness.stop()
+            second.stop()
+        }
+        harness.service.attach(harness.session)
+        harness.service.attach(second)
+        harness.session.pathsBeingLocked.insert("A.md")
+        await harness.service.perform(reply(in: harness.session), in: harness.session)
+        #expect(harness.service.failureToShow(in: harness.session) != nil)
+        #expect(harness.service.failureToShow(in: second) == nil)
+        // The first window closes: the second one takes the failure over.
+        harness.service.detach(harness.session)
+        #expect(harness.service.failureToShow(in: second) != nil)
+    }
+
+    @Test func aFailureOfAVaultThatWasClosedIsNotShownLater() async throws {
+        let harness = try await Harness(["A.md": "# Note\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        harness.session.pathsBeingLocked.insert("A.md")
+        await harness.service.perform(reply(in: harness.session), in: harness.session)
+        #expect(harness.service.actionFailures.count == 1)
+        harness.service.detach(harness.session)
+        #expect(harness.service.actionFailures.isEmpty)
     }
 
     @Test func aNoteWithUnsavedChangesThatCannotBeWrittenReportsIt() async throws {
         let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
         defer { harness.stop() }
         harness.service.attach(harness.session)
-        let reply = try await response(harness, .action(.done), text: "call")
         harness.session.open("A.md")
         #expect(await eventually { harness.session.openNote?.path == "A.md" })
         let note = try #require(harness.session.openNote)
@@ -66,7 +118,7 @@ import VaultKit
         buffer.type("typed\n", in: note)
         note.editor.externalChange("- [ ] call @2026-12-11 14:30\nelsewhere\n")
         #expect(note.conflict != nil)
-        await harness.service.perform(reply, in: harness.session)
+        await harness.service.perform(reply(in: harness.session), in: harness.session)
         #expect(
             harness.service.lastActionFailure
                 == String(localized: "The note has unsaved changes that could not be written."))

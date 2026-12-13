@@ -58,15 +58,17 @@ private struct TaskNotificationsModifier: ViewModifier {
             .alert(
                 "The task was not changed",
                 isPresented: Binding(
-                    get: {
-                        service.lastActionFailure != nil && service.lastActionFailureVault == model.session?.vault.id
-                    },
-                    set: { if !$0 { service.dismissActionFailure() } }),
-                presenting: service.lastActionFailure
+                    get: { model.session.flatMap(service.failureToShow) != nil },
+                    set: {
+                        if !$0, let failure = model.session.flatMap(service.failureToShow) {
+                            service.dismissActionFailure(failure.id)
+                        }
+                    }),
+                presenting: model.session.flatMap(service.failureToShow)
             ) { _ in
                 Button("OK", role: .cancel) {}
-            } message: { message in
-                Text(message)
+            } message: { failure in
+                Text(failure.message)
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 service.refresh()

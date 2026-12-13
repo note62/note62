@@ -30,11 +30,12 @@ public final class TaskNotificationService {
     public private(set) var authorization: NotificationAuthorization = .notDetermined
     /// The reminders that were handed to the system the last time.
     public private(set) var scheduled: [ScheduledReminder] = []
-    /// What went wrong with the last button of a notification (the task changed or the note cannot be written), as
-    /// a localized text. The window of the vault shows it until ``dismissActionFailure()``.
-    public private(set) var lastActionFailure: String?
-    /// The vault whose notification action failed: only the window of that vault shows ``lastActionFailure``.
-    public private(set) var lastActionFailureVault: UUID?
+    /// What went wrong with the buttons of notifications (the task changed, the note is locked or cannot be written)
+    /// that the user has not seen yet, oldest first. Actions run in the background, so a failure waits until the user
+    /// confirms it (``dismissActionFailure(_:)``); a later action never removes it.
+    public private(set) var actionFailures: [TaskActionFailure] = []
+    /// The text of the newest failure that waits.
+    public var lastActionFailure: String? { actionFailures.last?.message }
 
     @ObservationIgnored private let center: any TaskNotificationCenter
     @ObservationIgnored private let defaults: UserDefaults
@@ -43,6 +44,7 @@ public final class TaskNotificationService {
     @ObservationIgnored private let timeZone: @MainActor () -> TimeZone
     @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private var sessions: [ObjectIdentifier: VaultSession] = [:]
+    @ObservationIgnored private var attachOrder: [VaultSession] = []
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var running = false
@@ -96,6 +98,7 @@ public final class TaskNotificationService {
     /// Starts planning the tasks of `session`.
     public func attach(_ session: VaultSession) {
         guard sessions.updateValue(session, forKey: ObjectIdentifier(session)) == nil else { return }
+        attachOrder.append(session)
         watch(session)
         flushWaiting()
         refresh()
@@ -104,6 +107,11 @@ public final class TaskNotificationService {
     /// The vault is closed: its tasks no longer count (what is already scheduled stays with the system).
     public func detach(_ session: VaultSession) {
         sessions[ObjectIdentifier(session)] = nil
+        attachOrder.removeAll { $0 === session }
+        // The last window of the vault is gone: a failure that nobody saw is not shown days later.
+        if !attachOrder.contains(where: { $0.vault.id == session.vault.id }) {
+            actionFailures.removeAll { $0.vaultID == session.vault.id }
+        }
     }
 
     private func watch(_ session: VaultSession) {
@@ -300,19 +308,37 @@ public final class TaskNotificationService {
         for response in queued { handle(response) }
     }
 
-    /// The failure of an action is remembered for the window of its vault.
+    /// The failure of an action waits for the window of its vault.
     private func fail(_ message: String, in vault: UUID) {
-        lastActionFailure = message
-        lastActionFailureVault = vault
+        actionFailures.append(TaskActionFailure(message: message, vaultID: vault))
     }
 
-    /// The user has seen the failure of the last action.
-    public func dismissActionFailure() {
-        lastActionFailure = nil
-        lastActionFailureVault = nil
+    /// The user has seen this failure.
+    public func dismissActionFailure(_ id: UUID) {
+        actionFailures.removeAll { $0.id == id }
+    }
+
+    /// The failure that `session` shows now: the oldest one of its vault, and only in the window that was attached
+    /// first when the vault is open in several (the others stay quiet).
+    public func failureToShow(in session: VaultSession) -> TaskActionFailure? {
+        guard let first = attachOrder.first(where: { $0.vault.id == session.vault.id }), first === session else {
+            return nil
+        }
+        return actionFailures.first { $0.vaultID == session.vault.id }
     }
 
     private static var taskGoneText: String { String(localized: "The task is no longer where the notification says.") }
+
+    /// A task of a locked note, or of one that is being locked, is not changed from a notification; the user is told.
+    private func refusesLockedNote(_ path: String, in session: VaultSession) -> Bool {
+        if LockedNoteName.isLocked(VaultPath.name(of: path)) {
+            fail(
+                String(localized: "The task is in a locked note, so the notification cannot change it."),
+                in: session.vault.id)
+            return true
+        }
+        return refusesWhileLocking(path, in: session)
+    }
 
     /// A note that is being encrypted is replaced by its locked file, so a change written now would be lost.
     private func refusesWhileLocking(_ path: String, in session: VaultSession) -> Bool {
@@ -345,10 +371,7 @@ public final class TaskNotificationService {
         case .open:
             session.open(path, line: line)
         case .action(let action):
-            dismissActionFailure()
-            guard !LockedNoteName.isLocked(VaultPath.name(of: path)), !refusesWhileLocking(path, in: session) else {
-                return
-            }
+            if refusesLockedNote(path, in: session) { return }
             if let open = session.openNote, VaultPath.normalized(open.path) == VaultPath.normalized(path) {
                 // What was typed in the editor goes to the file first; the editor takes the change back. When it
                 // cannot be written (a conflict nobody settled, a failed write) the file is not touched.
@@ -402,3 +425,11 @@ public final class TaskNotificationService {
 
 /// The note kept changing under the action, so nothing was written.
 private struct ActionConflict: Error {}
+
+/// A notification action that did not change the task, with the reason for the user.
+public struct TaskActionFailure: Equatable, Identifiable, Sendable {
+    public let id = UUID()
+    /// A localized text.
+    public let message: String
+    public let vaultID: UUID
+}

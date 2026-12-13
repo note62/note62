@@ -15041,6 +15041,22 @@
         }
       }
     },
+    "The task is in a locked note, so the notification cannot change it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol je v zamčené poznámce, proto ho upozornění nemůže změnit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task is in a locked note, so the notification cannot change it."
+          }
+        }
+      }
+    },
     "The task is no longer where the notification says.": {
       "localizations": {
         "cs": {
