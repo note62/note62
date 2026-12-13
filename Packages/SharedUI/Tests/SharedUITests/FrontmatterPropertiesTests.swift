@@ -289,6 +289,60 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(edited == "---\ntags: [q] # the tags\nz: 1\n---\n")
     }
 
+    @Test func aDoubledApostropheDoesNotEndASingleQuotedValue() throws {
+        let text = "---\na: 'it''s # still value'\nb: 'x' # real\n---\n"
+        let first = try #require(FrontmatterEditing.setting(.text("new"), for: "a", in: text))
+        #expect(first == "---\na: new\nb: 'x' # real\n---\n")
+        let second = try #require(FrontmatterEditing.setting(.text("yeah"), for: "b", in: text))
+        #expect(second.contains("b: yeah # real\n"))
+    }
+
+    @Test func aTabBeforeQuotesAndEscapedQuotesAreRespected() throws {
+        let tabbed = "---\na:\t\"x # y\" # note\nb: 1\n---\n"
+        let first = try #require(FrontmatterEditing.setting(.text("new"), for: "a", in: tabbed))
+        #expect(first == "---\na: new # note\nb: 1\n---\n")
+        let escaped = "---\na: \"say \\\"hi\\\" # not a comment\\\\\" # c\nb: 1\n---\n"
+        let second = try #require(FrontmatterEditing.setting(.text("nova"), for: "a", in: escaped))
+        #expect(second == "---\na: nova # c\nb: 1\n---\n")
+    }
+
+    @Test func anApostropheInsideAPlainValueOpensNoQuote() throws {
+        let text = "---\na: rock 'n' roll # c\nb: don't # d\nc: 1\n---\n"
+        let first = try #require(FrontmatterEditing.setting(.text("nova"), for: "a", in: text))
+        #expect(first.contains("a: nova # c\nb: don't # d\n"))
+        let second = try #require(FrontmatterEditing.setting(.text("nova"), for: "b", in: text))
+        #expect(second.contains("b: nova # d\nc: 1\n"))
+    }
+
+    @Test func aQuestionMarkLineInsideAQuotedScalarIsNotAComplexKey() throws {
+        let text = "---\na: \"hello\n? world\nend\"\nb: 1\n---\n"
+        let edited = try #require(FrontmatterEditing.setting(.number("2"), for: "b", in: text))
+        #expect(edited == "---\na: \"hello\n? world\nend\"\nb: 2\n---\n")
+        let removed = try #require(FrontmatterEditing.removing("b", from: text))
+        #expect(removed == "---\na: \"hello\n? world\nend\"\n---\n")
+    }
+
+    @Test func aMultilineQuotedValueIsReplacedWholeEvenWithAHashLine() throws {
+        let text = "---\na: 'one\n# two\n? three'\nb: 1\n---\n"
+        let edited = try #require(FrontmatterEditing.setting(.text("nova"), for: "a", in: text))
+        #expect(edited == "---\na: nova\nb: 1\n---\n")
+    }
+
+    @Test func aBlockScalarWithQuestionMarkAndHashLinesIsNotMisread() throws {
+        let text = "---\na: |\n  ? x\n  # x\n  tail\nb: 1\nc: >-\n  ? y\nd: 2\n---\n"
+        let edited = try #require(FrontmatterEditing.setting(.number("2"), for: "b", in: text))
+        #expect(edited == "---\na: |\n  ? x\n  # x\n  tail\nb: 2\nc: >-\n  ? y\nd: 2\n---\n")
+        let replaced = try #require(FrontmatterEditing.setting(.text("nova"), for: "a", in: text))
+        #expect(replaced == "---\na: nova\nb: 1\nc: >-\n  ? y\nd: 2\n---\n")
+        let last = try #require(FrontmatterEditing.setting(.number("3"), for: "d", in: text))
+        #expect(last.contains("  ? y\nd: 3\n"))
+    }
+
+    @Test func aRealComplexKeyAfterAScalarIsStillRefused() {
+        let text = "---\na: \"x\"\n? k\n: 1\nb: 1\n---\n"
+        #expect(FrontmatterEditing.setting(.number("2"), for: "b", in: text) == nil)
+    }
+
     @Test func aFrontmatterWithAComplexKeyIsNotEdited() {
         let text = "---\n? [a, b]\n: 1\nc: 2\n---\n"
         #expect(FrontmatterEditing.setting(.number("3"), for: "c", in: text) == nil)
