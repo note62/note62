@@ -23,6 +23,9 @@ public protocol PreviewControllerDelegate: AnyObject {
     func preview(_ preview: PreviewController, editLine line: Int)
     /// The user scrolled the preview; `line` is the (fractional) source line at the top.
     func preview(_ preview: PreviewController, didScrollToLine line: Double)
+    /// The reader chose a state of a task in the context menu. The host writes it like a click on the circle does
+    /// (one edit of the user, which can be undone); the preview then updates.
+    func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget)
 }
 
 extension PreviewControllerDelegate {
@@ -34,6 +37,7 @@ extension PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, openURL url: URL) {}
     public func preview(_ preview: PreviewController, editLine line: Int) {}
     public func preview(_ preview: PreviewController, didScrollToLine line: Double) {}
+    public func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget) {}
 }
 
 /// Timings of one update (for the benchmark and diagnostics).
@@ -197,7 +201,7 @@ public final class PreviewController {
         // forward page errors and CSP violations so they can be seen (and tested)
         configuration.userContentController.addUserScript(
             WKUserScript(source: PageBridge.diagnosticsScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = Self.makeWebView(configuration)
         #if DEBUG
         webView.isInspectable = true
         #endif
@@ -518,6 +522,8 @@ public final class PreviewController {
             break
         case .diagramsDone(let stats):
             diagramStats = stats
+        case .contextMenu(let context, let stamp):
+            if isCurrent(stamp) { showContextMenu(for: context, stamp: stamp) }
         default:
             deliverToDelegate(message)
         }
@@ -577,7 +583,7 @@ public final class PreviewController {
     }
 
     /// A line-bound message is valid only for the revision and note the editor holds right now.
-    private func isCurrent(_ stamp: DocumentStamp) -> Bool {
+    func isCurrent(_ stamp: DocumentStamp) -> Bool {
         stamp.revision == documentRevision && stamp.note == documentNote
     }
 
