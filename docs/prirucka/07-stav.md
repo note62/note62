@@ -1,6 +1,6 @@
 # 07 – Stav
 
-Stav k `main` po sloučení PR #300 (commit `1f95b671`), otevřené PR a issue podle GitHubu ke dni vzniku této příručky. Aktuální seznam vždy na GitHubu (`gh pr list`, `gh issue list`).
+Stav k `main` po sloučení PR #317 (commit `c574d34c`), otevřené PR a issue podle GitHubu ke dni vzniku této příručky. Aktuální seznam vždy na GitHubu (`gh pr list`, `gh issue list`).
 
 ## Hotovo (na `main`)
 
@@ -17,8 +17,8 @@ Stav k `main` po sloučení PR #300 (commit `1f95b671`), otevřené PR a issue p
 | Úkoly | gramatika, pevné pohledy, bloky `tasks`, opakování, seskupení podle oblasti a projektu, notifikace s akcemi | `TasksKit`, `SharedUI/Task*.swift` |
 | Pohledy | tabulka, kanban, kalendář, uložené pohledy, vizuální editor definice, bloky `view` | `ViewsKit`, `Apps/Note62-macOS/View*.swift` |
 | Zamčené poznámky | zamčení poznámky a složky, Touch ID, klíč pro obnovení, automatické zamčení | `LockKit`, `Apps/Note62-macOS/Lock*.swift` |
-| Synchronizace | WebDAV a S3, rozšíření `note62d`, konflikty s oknem řešení, historie verzí, šifrování vaultu | `SyncKit`, `SharedUI/Sync/` |
-| Koš | vysypání po 30 dnech, prohlížeč koše s obnovou (Soubor › Koš…) | `VaultKit/TrashLedger.swift`, `SyncKit/History/VaultTrash.swift`, `Apps/Note62-macOS/TrashViews.swift` |
+| Synchronizace | WebDAV a S3, rozšíření `note62d`, konflikty s oknem řešení, historie verzí, šifrování vaultu, převod účtu na šifrovaný přenos `note62d` bez konfliktů | `SyncKit`, `SharedUI/Sync/` |
+| Koš | přesun poznámky a složky do koše s vrácením (⌘⌫ ve stromu, ⌘Z), vysypání po 30 dnech, prohlížeč koše s obnovou (Soubor › Koš…) | `VaultKit/TrashLedger.swift`, `SyncKit/History/VaultTrash.swift`, `Apps/Note62-macOS/ItemTrashing.swift`, `TrashViews.swift` |
 | Agent | panel s historií konverzací, přímé API (Anthropic, OpenAI, Gemini, Ollama), model v zařízení, lokální ACP agenti (jen přímá verze), návrhy úprav ke schválení, rychlé akce AI | `AgentKit`, `IntelligenceKit`, `SharedUI/AgentPanelModel*.swift` |
 | MCP | server MCP jen pro čtení na `127.0.0.1` s tokenem, konfigurace pro klienty | `MCPKit`, `Apps/Note62-macOS/McpSettingsView.swift` |
 | Vzhled | témata Note62, Papír, Vysoký kontrast, akcentní barva, volby témat, vlastní témata ze složky | `ThemeKit`, `SharedUI/AppearanceModel.swift` |
@@ -37,10 +37,10 @@ Na `main` existuje základ aplikace (`Apps/Note62-iOS/`): úvodní obrazovka (ot
 
 | PR | Název | Issue | Co přinese |
 | --- | --- | --- | --- |
-| #317 | Mac: Přesunout do koše pro poznámky a složky | #297 | Smazání z Macu (dnes na Macu akce Smazat není) |
 | #316 | F5-7 iPad: hardwarová klávesnice, více oken, editor vedle náhledu | #313 | iPad |
 | #315 | F5-6 iOS: nastavení a běh synchronizace včetně šifrování vaultu | #312, #304 | synchronizace na iOS |
-| #314 | Šifrovaný přenos note62d: převod zařízení bez konfliktů, upozornění u vzdáleného agenta, návod | #311 | aplikační část ADR 0008 |
+| #321 | Archivovat: přesun poznámky nebo složky do složky s rolí Archiv | #298 | akce Archivovat |
+| #320 | Šifrování vaultu: volitelné sdílení klíče přes iCloud Keychain | #306 | klíč vaultu přes iCloud Keychain (výchozí vypnuto) |
 | #303 | F7-2b Vzdálení ACP agenti: server v note62d (část 2) | #201 | server vzdálených agentů |
 | #281 | Agent: zabezpečení zápisu u ACP agentů a úrovně Čtení / Koncepty / Zápis | #180 | rozlišení Koncepty / Zápis, zabezpečení zápisu agenta mimo schválení |
 | #235 | Zamčené poznámky: šifrování příloh a žurnál přechodů | #195 | šifrované přílohy, žurnál zámků |
@@ -50,10 +50,9 @@ Na `main` existuje základ aplikace (`Apps/Note62-iOS/`): úvodní obrazovka (ot
 
 | Issue | Téma |
 | --- | --- |
-| #298 | Archivovat: přesun do složky s rolí Archiv (role existuje, akce ne) |
+| #311 | Šifrovaný přenos: zbývá ověření v provozu (aplikační část sloučená v #314) |
 | #302 | Vzdálení ACP agenti v panelu agenta (výběr, stavy spojení) |
 | #307 | Zamčené poznámky: hybridní postkvantové zabalení klíčů |
-| #306 | Šifrování vaultu: volitelné sdílení klíče přes iCloud Keychain |
 | #304 | Šifrování vaultu: iOS, potíže výpisu (`listingIssues`), převod existujících dat |
 | #230, #231, #260, #261, #268, #258 | navazující práce na zamčených poznámkách (synchronizace zámků, odložené přepisy odkazů, okrajové případy) |
 | #242 | nevyřízené nálezy review ze sloučených PR |

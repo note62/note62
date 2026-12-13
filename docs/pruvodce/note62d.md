@@ -153,7 +153,7 @@ docker compose exec note62d note62d encryption status
 - `init` zapíše do vaultu značku `.note62/encryption-required`: server pak bez klíče nebo hlavičky naběhne **zamčený** (`503`), nikdy tiše nešifrovaný. Totéž vynutí `[encryption] required = true`.
 - Heslo změníte `note62d encryption password`; vypnutí `note62d encryption disable`. Příkazy spouštějte pod uživatelem serveru.
 - V aplikaci se server nastaví jako běžný WebDAV a aplikace si řekne o heslo. **Nové zařízení musí o heslo požádat** – pokud nepožádá, server šifrování nemá.
-- Zařízení, která se se serverem synchronizovala bez šifrování, je potřeba nastavit znovu; plynulý převod v aplikaci je rozpracovaný (#314).
+- Zařízení, která se se serverem už synchronizovala bez šifrování, po restartu serveru hlásí „Server teď vyžaduje šifrování“; po zadání hesla pokračují se stejným účtem a přenesou jen změny. Podrobný postup zapnutí na běžícím kontejneru (heslo ze souboru tajemství) je v [`docs/13-headless.md`](../13-headless.md) („Šifrovaný přenos“).
 - Chrání jen synchronizaci. MCP, iCal a vzdálení agenti jdou dál jen přes TLS – z nedůvěryhodné sítě je nepoužívejte.
 
 ## Reverzní proxy

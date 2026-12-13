@@ -180,7 +180,7 @@ Cesta role musí být relativní, ne kořen, bez `.`, `..` a skrytých částí.
 
 **Umístění.** `<vault>/.trash/`, vedle `.note62/`, ne v ní (`Vault.trashFolderName`). Strom, sledování, index i synchronizace ji ignorují. Koš je místní pro zařízení.
 
-**Co se do koše dostane** (na `main`): soubory, které smazala synchronizace (vzdálené smazání, `SyncEngine` → `local.trash`), kopie konfliktů po vyřešení „Ponechat moje“ / „Ponechat vzdálené“ (`SyncEngine+Conflicts.swift`) a na iOS smazání poznámky nebo složky (`Apps/Note62-iOS/ItemActions.swift`). Mazání do koše na Macu je rozpracované (#317).
+**Co se do koše dostane:** poznámka nebo složka přesunutá do koše z aplikace (`VaultSession.moveToTrash`; Mac `Apps/Note62-macOS/ItemTrashing.swift`, `NoteActions.swift`, iOS `Apps/Note62-iOS/ItemActions.swift`), soubory, které smazala synchronizace (vzdálené smazání, `SyncEngine` → `local.trash`), a kopie konfliktů po vyřešení „Ponechat moje“ / „Ponechat vzdálené“ (`SyncEngine+Conflicts.swift`).
 
 **Přesun do koše** (`Vault.moveToTrash(_:at:)`, `Vault+Move.swift`): relativní cesta se zachová (`Notes/a.md` → `.trash/Notes/a.md`); při kolizi se přidá číslo od 2 (`a 2.md`), nejvýš 10 000 pokusů. Role přesunuté složky se odeberou. Záznam do rejstříku se zapíše **před** přejmenováním.
 
@@ -277,7 +277,7 @@ Klíče úkolů v `orphan_tasks`, `pending_tasks` a `pending_hints` jsou jen oti
 | Pole | Význam |
 | --- | --- |
 | `formatVersion` | `1`; vyšší verze = chyba `unsupportedStateVersion`, nečitelný soubor = začít znovu |
-| `remoteIdentifier` | identifikátor úložiště (`WebDAV`: URL bez přihlašovacích údajů; S3: `s3:<host>/<bucket>/<prefix>`; šifrované: `<vnitřní>#n62enc:<vaultID>`); jiný = reset stavu |
+| `remoteIdentifier` | identifikátor úložiště (`WebDAV`: URL bez přihlašovacích údajů; S3: `s3:<host>/<bucket>/<prefix>`; šifrované: `<vnitřní>#n62enc:<vaultID>`); jiný = reset stavu, s výjimkou přechodu téhož úložiště na šifrovanou vrstvu (`SyncEngine.carriesOver`, `SyncEngine+CarriedState.swift`), kdy se stav převezme, pokud úplný výpis obsahuje všechny známé soubory |
 | `remoteToken` | kurzor změn (jen `note62d`) |
 | `remoteTokenScope` | `"2|<max. velikost>|<vzory>"`; při změně filtru se kurzor zahodí |
 | `entries` | cesta → `SyncBaseEntry` |

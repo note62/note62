@@ -1,6 +1,6 @@
 # 08 – Rozpory návrhu a kódu
 
-Místa, kde číslovaný dokument v `docs/` (návrh) říká něco jiného než kód na `main`. Seznam vznikl při psaní této příručky (#318). Dokumenty, které upravují otevřené PR (`06`, `08`, `09`, `13`, `16`, `01`, ADR 0007 a 0008), se tu jen vypisují, aby se PR nesrazily; opravit je má navazující práce. Opraveno přímo v #318: výběr data v `03-editor.md`, řádek PDF v tabulce `04-nahled.md`, stav testů CI v ADR 0003.
+Místa, kde číslovaný dokument v `docs/` (návrh) říká něco jiného než kód na `main`. Seznam vznikl při psaní této příručky (#318). Dokumenty, které upravují otevřené PR (`01`, `06`, `08`, `09`, `13`, `16`, ADR 0007), se tu jen vypisují, aby se PR nesrazily; opravit je má navazující práce. Opraveno přímo v #318: výběr data v `03-editor.md`, řádek PDF v tabulce `04-nahled.md`, stav testů CI v ADR 0003.
 
 Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimplementované (návrh, často bez označení), **V** = vnitřní rozpor dokumentu nebo kódu.
 
@@ -36,7 +36,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 19. **N** Export na iOS: PDF a tisk jsou `#if os(macOS)`, iOS export nevolá.
 20. ~~Řádek PDF v tabulce (`WKWebView.createPDF`)~~ – opraveno v #318.
 
-## 06 – Synchronizace (upravuje #314, #315, #235; jen výpis)
+## 06 – Synchronizace (upravuje #315, #235; jen výpis)
 
 21. **V** „Principy“: synchronizuje se vše kromě `.note62/workspace-*.json` aj.; kód vynechává celou `.note62/` (`Vault.isExcluded`) a dokument to na jiném místě sám říká.
 22. **Z** Tabulka stavu nezná `remoteRacy`, `remoteTokenScope`, `conflicts` a význam `modified = -1`.
@@ -72,7 +72,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 46. **N** Vzdálený server `note62-bridge` a výběr vzdáleného agenta v panelu: na `main` je jen klient a nastavení (#303, #302).
 47. **V** (kód) Komentář v `Packages/MCPKit/Sources/MCPKit/WriteProposals.swift` tvrdí, že AgentKit se na Linuxu nesestaví; CI ho na Linuxu sestavuje a testuje (`scripts/packages.py list --platform linux`).
 
-## 13 – Headless (upravuje #314, #303; jen výpis)
+## 13 – Headless (upravuje #303; jen výpis)
 
 48. **Z** „HTTP server: Hummingbird nebo Vapor (návrh)“: je Hummingbird 2 a hummingbird-websocket.
 49. **N** CloudKit adaptér „funguje jen na macOS“: CloudKit adaptér neexistuje.

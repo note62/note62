@@ -6,7 +6,7 @@ Note62 má tři na sobě nezávislé mechanismy:
 | --- | --- | --- | --- |
 | **Zamčené poznámky** (`.n62lock`) | obsah vybraných poznámek na disku, na serveru i v zálohách | klíčový pár vaultu; soukromý klíč zabalený heslem, na Macu v Keychainu s Touch ID | Hotovo na Macu (LockKit, aplikace, `n62`). iOS zamčené poznámky neotevře. Šifrování příloh a žurnál zámků rozpracované (#235). |
 | **Šifrování vaultu** (ADR 0007) | názvy i obsah všech souborů na synchronizačním serveru | symetrický klíč vaultu, zabalený heslem v hlavičce `n62-vault.json`; v Keychainu zařízení | Hotovo: jádro v SyncKit, nastavení na Macu. iOS rozpracované (#315, #304). |
-| **Šifrovaný přenos `note62d`** (ADR 0008) | synchronizaci mezi aplikací a `note62d` přes nedůvěryhodnou cestu (TLS inspekce, cizí proxy) | klíč vaultu drží server | Serverová část hotová. Převod zařízení a upozornění v aplikaci rozpracované (#314, #311). |
+| **Šifrovaný přenos `note62d`** (ADR 0008) | synchronizaci mezi aplikací a `note62d` přes nedůvěryhodnou cestu (TLS inspekce, cizí proxy) | klíč vaultu drží server | Hotovo: server (#310) i aplikace (#314). Ověření v provozu zbývá (#311). |
 
 Všechny tři používají CryptoKit na Applu a swift-crypto (`Crypto`, `_CryptoExtras`, `3.10.0..<4.0.0`) na Linuxu. Vlastní kryptografické primitivy kód nemá, jen skládá standardní (AES-GCM, AES-GCM-SIV, HPKE, HKDF, PBKDF2, HMAC).
 
@@ -202,7 +202,7 @@ sequenceDiagram
 - **Omezení protokolu:** `MOVE` vrací `405` a `Allow` ho nenabízí; náhrada hlavičky vyžaduje `If-Match` (jinak `428`) a má nejvýš 64 KiB (`DAVEndpoint+Encrypted.swift`); klientům se nevypisují `.git` a `.trash`. Šifrování a nahrávání nejvýš 4 souběžně (`TransportLimits.swift`), pak `503` s `Retry-After`.
 - **Změna hesla z klienta:** `[encryption] header_writes` (výchozí `true`) povolí klientovi přepsat hlavičku; server ověří jen, že patří k témuž vaultu, odmítne starou hlavičku (replay, `409`) a odebrání zabalení pro obnovení.
 - **Co nechrání:** jen cestu mezi klientem a serverem. Server a token chráněné nejsou; MCP, iCal a vzdálení agenti jdou dál jen přes TLS.
-- **Aplikace:** na `main` jde k takovému serveru připojit heslem. Převod existujícího nešifrovaného účtu bez konfliktů, výzva „server teď vyžaduje šifrování“ a upozornění u vzdáleného agenta jsou rozpracované (#314, issue #311).
+- **Aplikace:** k takovému serveru se připojí heslem. Účet, který se synchronizoval bez šifrování, server po `init` odmítne jako šifrovaný a nastavení hlásí „Server teď vyžaduje šifrování“; po zadání hesla zůstanou adresa i přihlašovací údaje a engine převezme uložený stav (`SyncEngine.carriesOver`, `SyncEngine+CarriedState.swift`), takže se přenese jen to, co se změnilo, bez konfliktních kopií. Po `note62d encryption disable` šifrovaný účet nic čitelně nenahraje (`serverNotEncrypted`); na čitelný přenos se přejde jen ručně. U vzdáleného agenta aplikace upozorní, že spojení chrání jen TLS, a u agenta na stejném serveru jako šifrovaný účet to zvýrazní (`SharedUI/RemoteAgentTransportNotice.swift`).
 
 ## Přehled algoritmů a parametrů
 

@@ -1,6 +1,6 @@
 # Technická příručka Note62 – jak to je
 
-Číslované dokumenty v [`docs/`](../README.md) jsou původní návrh aplikace: co se má postavit a proč. Tahle příručka popisuje **skutečný stav kódu** na větvi `main` (stav k sloučení PR #300, commit `1f95b671`). Každé podstatné tvrzení odkazuje na soubor v repu, kde se dá ověřit. Kde se návrh a kód rozcházejí, platí pro čtenáře příručky kód a rozpor je zapsaný v [08 – Rozpory návrhu a kódu](08-rozpory.md).
+Číslované dokumenty v [`docs/`](../README.md) jsou původní návrh aplikace: co se má postavit a proč. Tahle příručka popisuje **skutečný stav kódu** na větvi `main` (stav po sloučení PR #317, commit `c574d34c`). Každé podstatné tvrzení odkazuje na soubor v repu, kde se dá ověřit. Kde se návrh a kód rozcházejí, platí pro čtenáře příručky kód a rozpor je zapsaný v [08 – Rozpory návrhu a kódu](08-rozpory.md).
 
 Uživatelský a provozní průvodce je zvlášť v [`docs/pruvodce/`](../pruvodce/README.md).
 

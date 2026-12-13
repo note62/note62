@@ -55,7 +55,7 @@ Zleva doprava:
 - **Nová poznámka:** ⌘N nebo tlačítko „Nová poznámka (⌘N)“ v postranním panelu; dostane název „Bez názvu“. Ze šablony: Soubor › „Nová poznámka ze šablony“. **Nová složka:** tlačítko „Nová složka“.
 - **Kontextová nabídka poznámky:** „Otevřít“, „Otevřít v nové kartě“, „Přejmenovat…“, „Přesunout…“, „Chránit heslem…“. U přílohy navíc „Otevřít v systémové aplikaci“ a „Zobrazit ve Finderu“.
 - **Přejmenování a přesun** (i přetažením ve stromu) přepíše odkazy v ostatních poznámkách. Dialog ukáže, kolik odkazů a poznámek se změní („Hledám odkazy…“, „Upravuji odkazy…“). Po dokončení se objeví lišta s tlačítkem „Zpět“, které vrátí vše do původního stavu; v postranním panelu funguje i ⌘Z. Odkazy uvnitř zamčených poznámek se nepřepíšou (dialog na to upozorní) a zamčené poznámky samy přejmenovat ani přesunout nejdou.
-- **Smazání:** na Macu zatím v aplikaci není (rozpracováno, #317). Poznámku smažete ve Finderu; soubory smazané synchronizací končí v [koši](#koš).
+- **Přesunout do koše:** v nabídce „…“ v liště poznámky, v kontextové nabídce stromu a karty, v nabídce Soubor nebo ⌘⌫ ve stromu souborů. Poznámka se přesune hned, u složky se aplikace nejdřív zeptá („Přesunout „…“ do koše?“). Neuložený text se před přesunem uloží. Dole se na chvíli ukáže „„…“ je v koši“ s tlačítkem „Zpět“; vrátit jde i ⌘Z ve stromu. Zamčené poznámky (a složky, které je obsahují) se do koše přesunout nedají. Natrvalo se maže jen v [koši](#koš).
 - **Přílohy:** obrázek nebo soubor vložte (⌘V) nebo přetáhněte do editoru. Uloží se do složky `attachments/` vedle poznámky jako `název-YYYY-MM-DD-HHMM.přípona` (nejvýš 256 MiB) a do textu se vloží `![[název]]`. Soubor přetažený na složku ve stromu se do ní zkopíruje. Obrázky a PDF se otevřou v prohlížeči přílohy („Zpět k poznámce“). Složky příloh jsou ve stromu skryté, dokud nezapnete „Zobrazit složky příloh“ v nabídce „Vaulty“.
 - **Zpětné odkazy** (pravý panel, ⌥⌘B): „Odkazy“ ukazuje poznámky, které sem odkazují, „Nepropojené zmínky“ místa, kde se název poznámky objevuje bez odkazu; tlačítko „Propojit“ z nich udělá odkaz.
 - **Vlastnosti** (pravý panel): úprava frontmatteru YAML s typy „Text“, „Číslo“, „Datum“, „Zaškrtávátko“, „Seznam“, „Tagy“ („Přidat vlastnost“). **Informace:** cesta, vytvořeno, změněno, velikost, počty a stav šifrování.
@@ -227,7 +227,7 @@ Volba **„Šifrovat data na serveru“** zašifruje názvy i obsah všech soubo
 - Později: „Změnit heslo…“, „Nový klíč pro obnovení…“, „Zapomněli jste heslo?“. Změna hesla neodvolá staré heslo – kdo ho zná, data dál otevře; při úniku hesla založte nový šifrovaný vault.
 - Bez hesla i klíče pro obnovení jsou šifrovaná data na serveru ztracená (poznámky na vašich Macích zůstanou).
 
-Se serverem `note62d` v režimu šifrovaného přenosu se aplikace připojí stejně (zadá heslo, které nastavil správce serveru). Výzva při přechodu existujícího účtu na šifrovaný přenos je rozpracovaná (#314).
+Se serverem `note62d` v režimu šifrovaného přenosu se aplikace připojí stejně (zadá heslo, které nastavil správce serveru). Když správce zapne šifrovaný přenos na serveru, se kterým se už synchronizujete, aplikace přestane synchronizovat a v nastavení ukáže „Server teď vyžaduje šifrování“; po zadání hesla pokračuje se stejným účtem a přenese jen změny. Pokud server šifrování později vypne, aplikace nic nenahraje; zpět na nešifrovaný přenos přejdete odebráním přihlašovacích údajů a novým nastavením.
 
 ## Agenti a AI
 
@@ -259,7 +259,7 @@ Nastavení › Agent › „Server MCP“: **„Zapnout server MCP“** zpříst
 
 ## Koš
 
-Koš je složka `.trash` ve vaultu, jen na tomto Macu (nesynchronizuje se). Na Macu do něj na `main` přicházejí soubory smazané synchronizací (smazané na jiném zařízení) a kopie konfliktů po „Ponechat moje“ / „Ponechat vzdálené“. Mazání poznámek z aplikace na Macu je rozpracované (#317).
+Koš je složka `.trash` ve vaultu, jen na tomto Macu (nesynchronizuje se). Přicházejí do něj poznámky a složky, které přesunete do koše (viz [Poznámky, složky a přílohy](#poznámky-složky-a-přílohy)), soubory smazané synchronizací (smazané na jiném zařízení) a kopie konfliktů po „Ponechat moje“ / „Ponechat vzdálené“.
 
 Soubor › **„Koš…“** otevře seznam položek; každá zůstane v koši 30 dní a pak se smaže natrvalo. U položky „Obnovit“ (vrátí soubor na původní místo; je-li tam jiný, obnoví ho jako `název (obnoveno).md`) a „Smazat natrvalo“, dole „Vysypat koš“. Mazání natrvalo nejde vrátit. Položky starší 30 dní se smažou samy při otevření vaultu (nejvýš jednou denně).
 

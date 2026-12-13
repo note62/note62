@@ -11,7 +11,7 @@ Záznamy rozhodnutí jsou v [`docs/adr/`](../adr/). Tabulka shrnuje jejich stav,
 | [0005](../adr/0005-linux.md) | Swift na Linuxu: GRDB, Hummingbird, inotify (prototyp P5) | navrženo (issue #13); bod 6 „rozhodnuto vlastníkem“ (vlastní SQLite) | Implementováno: `note62d` na Hummingbird 2, vlastní SQLite 3.55.0 v image, `InotifyWatcher`, Linux job v CI. |
 | [0006](../adr/0006-s3.md) | S3 adaptér: podpis, podmíněné zápisy, přesun | návrh (issue #50) | Implementováno: `S3Adapter`, vlastní SigV4, sonda; CI proti Garage. AWS S3 a další služby neověřené. |
 | [0007](../adr/0007-sifrovani-vaultu.md) | Šifrování vaultu na straně klienta | návrh, k potvrzení vlastníkem (issue #198) | Implementováno: jádro v SyncKit (#274) a nastavení na Macu (#305). iOS rozpracované (#315). |
-| [0008](../adr/0008-sifrovany-prenos-note62d.md) | `note62d` v režimu šifrovaného přenosu | návrh, k potvrzení vlastníkem (issue #308) | Serverová část implementována (#310); aplikační část rozpracovaná (#314). |
+| [0008](../adr/0008-sifrovany-prenos-note62d.md) | `note62d` v režimu šifrovaného přenosu | návrh, k potvrzení vlastníkem (issue #308) | Implementováno: server (#310) a převod zařízení, výzva k heslu a upozornění u vzdáleného agenta v aplikaci (#314). Ověření v provozu zbývá (#311). |
 
 ## Body čekající na potvrzení vlastníkem
 
@@ -56,6 +56,8 @@ Body označené **K POTVRZENÍ** v textu ADR:
 6. Strop paměti při souběhu (až zhruba 12 × `max_request_bytes`); pro slabší stroj snížit `max_request_bytes`.
 7. Výchozí `header_writes = true` (změna hesla z klienta funguje, ale prostředník může hlavičku znehodnotit).
 8. Server nemůže ověřit zabalení klíče v nové hlavičce, jen že patří k témuž vaultu.
+9. Převzetí stavu synchronizace platí jen pro přechod z nešifrovaného účtu na šifrovanou vrstvu téhož úložiště; smazání na serveru mezi zapnutím a převodem se nepřenese (soubor se vrátí).
+10. Aplikace nikdy sama nepřejde na čitelný přenos, ani když server šifrování vypne; uživatel musí odebrat přihlašovací údaje a nastavit synchronizaci znovu.
 
 ### Otevřené otázky mimo ADR
 
