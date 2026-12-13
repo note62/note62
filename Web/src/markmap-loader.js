@@ -14,8 +14,8 @@ function timeout(ms) {
 }
 
 /** Renders an outline to a static SVG string. Throws when the source has no nodes. */
-export async function renderMarkmap(src) {
-  const tree = outlineToTree(src);
+export async function renderMarkmap(src, { notePath = "" } = {}) {
+  const tree = outlineToTree(src, notePath);
   if (!tree.content && tree.children.length === 0) throw Object.assign(new Error("Empty mind map"), { code: "empty" });
   const holder = document.createElement("div");
   holder.setAttribute("aria-hidden", "true");
@@ -56,7 +56,9 @@ export async function renderMarkmap(src) {
     const h = Math.max(1, Math.ceil(y2 - y1 + 2 * pad));
     // the library fits the map to its viewport with a transform; a fixed viewBox replaces that
     svg.querySelector(":scope > g")?.removeAttribute("transform");
-    svg.removeAttribute("style");
+    // only the temporary viewport size goes: markmap keeps --markmap-max-width (label wrapping) in the style
+    svg.style.removeProperty("width");
+    svg.style.removeProperty("height");
     svg.setAttribute("viewBox", `${Math.floor(x1 - pad)} ${Math.floor(y1 - pad)} ${w} ${h}`);
     svg.setAttribute("width", String(w));
     svg.setAttribute("height", String(h));

@@ -5,6 +5,7 @@
 
 import DOMPurify from "dompurify";
 import { own } from "./util.js";
+import { PURIFY_CONFIG } from "./sanitize.js";
 
 const cache = new Map(); // key -> { html, error }
 const CACHE_LIMIT = 200;
@@ -100,19 +101,19 @@ function themeText() {
   return v || (theme === "dark" ? "#f2f2f7" : "#1d1d1f");
 }
 
-async function renderGraphviz(src) {
+async function renderGraphviz(src, _jobTheme, ctx) {
   graphvizPromise ||= import("./graphviz-loader.js");
   const { renderDot } = await graphvizPromise;
-  const svg = await renderDot(src, { text: themeText() });
+  const svg = await renderDot(src, { text: ctx.text });
   return DOMPurify.sanitize(svg, SANITIZE_SVG);
 }
 
-async function renderMarkmapDiagram(src) {
+async function renderMarkmapDiagram(src, _jobTheme, ctx) {
   markmapPromise ||= import("./markmap-loader.js");
   const { renderMarkmap } = await markmapPromise;
   let svg;
   try {
-    svg = await renderMarkmap(src);
+    svg = await renderMarkmap(src, { notePath: ctx.notePath });
   } catch (e) {
     if (e && e.code === "empty") throw new Error(own(labels, "markmapEmpty") || e.message);
     throw e;
@@ -120,6 +121,7 @@ async function renderMarkmapDiagram(src) {
   // node text lives in <foreignObject> (inline HTML made by markdown-it with raw HTML off): allowed here only
   return DOMPurify.sanitize(svg, {
     USE_PROFILES: { svg: true, svgFilters: true, html: true },
+    ALLOWED_URI_REGEXP: PURIFY_CONFIG.ALLOWED_URI_REGEXP, // links to notes use the note62: scheme
     ADD_TAGS: ["foreignObject"],
     HTML_INTEGRATION_POINTS: { foreignobject: true },
     FORBID_TAGS: ["script", "iframe", "object", "embed", "form", "input", "button", "img", "video", "audio"],
@@ -129,8 +131,8 @@ async function renderMarkmapDiagram(src) {
 const RENDERERS = {
   mermaid: (src, jobTheme) => renderMermaid(src, jobTheme),
   plantuml: (src, jobTheme) => renderPlantUML(src, jobTheme),
-  graphviz: (src) => renderGraphviz(src),
-  markmap: (src) => renderMarkmapDiagram(src),
+  graphviz: renderGraphviz,
+  markmap: renderMarkmapDiagram,
 };
 
 /** The diagram source: kept as text of the placeholder (attributes cannot carry "-->" through DOMPurify). */
@@ -183,6 +185,8 @@ export function hydrateDiagrams(root, onChange, scopes = null) {
     if (el.dataset.done === hash && el.dataset.theme === theme) continue;
     const kind = el.dataset.kind;
     const jobTheme = theme; // captured now: the queue runs later, possibly after a theme switch
+    // captured now too: the colour belongs to the cache key's theme, not to whatever is current when the job runs
+    const ctx = { text: themeText(), notePath: el.dataset.note || "" };
     const key = `${jobTheme}:${hash}`;
     el.dataset.theme = jobTheme;
     const hit = cache.get(key);
@@ -205,7 +209,7 @@ export function hydrateDiagrams(root, onChange, scopes = null) {
       try {
         const render = own(RENDERERS, kind);
         if (!render) throw new Error(`Unknown diagram kind: ${kind}`);
-        const html = await render(src, jobTheme);
+        const html = await render(src, jobTheme, ctx);
         entry = { html };
       } catch (e) {
         stats.errors++;

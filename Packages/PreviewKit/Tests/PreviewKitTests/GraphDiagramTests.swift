@@ -115,4 +115,32 @@ import Testing
         #expect(result?["scripts"] as? Int == 0 && result?["zoom"] as? Int == 0)
         #expect(harness.controller.consoleMessages.isEmpty, "\(harness.controller.consoleMessages)")
     }
+
+    @Test func markmapKeepsLabelWrappingAndLinksWork() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        try await harness.render(
+            "```markmap\n# Map\n- [Web](https://example.com)\n- [Note](Vlozena.md)\n```\n", note: "M.md")
+        await harness.diagramsIdle()
+        let result =
+            await harness.js(
+                """
+                const svg = document.querySelector('.diagram[data-kind=markmap] svg.markmap');
+                if (!svg) return null;
+                const web = svg.querySelector('a[data-external]');
+                const note = svg.querySelector('a.md-link');
+                return {
+                  style: svg.getAttribute('style') || '',
+                  web: web ? web.getAttribute('href') : null,
+                  note: note ? note.dataset.path : null
+                };
+                """) as? [String: Any]
+        #expect((result?["style"] as? String)?.contains("--markmap-max-width") == true, "\(String(describing: result))")
+        #expect(result?["web"] as? String == "https://example.com")
+        #expect(result?["note"] as? String == "Vlozena.md")
+        // a click on the external link reaches the host
+        _ = await harness.js("document.querySelector('.diagram svg a[data-external]').click(); return true")
+        await harness.sleep(0.3)
+        #expect(harness.urls.map(\.absoluteString) == ["https://example.com"])
+    }
 }

@@ -90,6 +90,34 @@ describe("Graphviz and Markmap blocks", () => {
   });
 });
 
+describe("job context", () => {
+  it("Graphviz colours follow the theme the job was scheduled in, not the one at render time", async () => {
+    document.documentElement.style.setProperty("--n62-text", "#111111");
+    setTheme("light", {});
+    const root = document.createElement("div");
+    const el = placeholder("graphviz", "t1-2", "digraph { a }");
+    root.append(el);
+    document.body.append(root);
+    const first = hydrateDiagrams(root);
+    document.documentElement.style.setProperty("--n62-text", "#eeeeee"); // the appearance flips while queued
+    setTheme("dark", {});
+    await first;
+    await whenIdle();
+    expect(dotCalls[0].colors.text).toBe("#111111");
+    document.documentElement.style.removeProperty("--n62-text");
+  });
+
+  it("a markmap placeholder carries its note, and the hash depends on it", () => {
+    const src = "```markmap\n# A\n- [x](B.md)\n```\n";
+    const a = renderMarkdown(src, { notePath: "a/N.md" });
+    const b = renderMarkdown(src, { notePath: "b/N.md" });
+    expect(a).toContain('data-note="a/N.md"');
+    expect(a.match(/data-hash="([^"]+)"/)[1]).not.toBe(b.match(/data-hash="([^"]+)"/)[1]);
+    const m = renderMarkdown("```mermaid\nA\n```\n", { notePath: "a/N.md" });
+    expect(m).not.toContain("data-note");
+  });
+});
+
 describe("empty mind map", () => {
   it("is an error block with the localised message", async () => {
     setTheme("light", { markmapEmpty: "Prázdná mapa" });
@@ -123,6 +151,30 @@ describe("outline to mind map tree", () => {
     expect(tree.children).toHaveLength(2);
     expect(tree.children[1].content).toContain("<strong>bold</strong>");
     expect(tree.children[1].content).toContain("&lt;b&gt;");
+  });
+
+  it("a nested list of another kind, or text after it, stays under its parent item", () => {
+    const tree = outlineToTree("- Parent\n  - Child\n\n  1. Other child\n\n  more text\n- Sibling\n");
+    expect(shape(tree)).toEqual({
+      t: "",
+      c: [
+        { t: "Parent", c: [{ t: "Child", c: [] }, { t: "Other child", c: [] }, { t: "more text", c: [] }] },
+        { t: "Sibling", c: [] },
+      ],
+    });
+  });
+
+  it("a heading inside a list item belongs to the item and does not break the list", () => {
+    const tree = outlineToTree("- # Heading\n- Sibling\n");
+    expect(shape(tree)).toEqual({ t: "", c: [{ t: "Heading", c: [] }, { t: "Sibling", c: [] }] });
+  });
+
+  it("links carry the page's link metadata (external marker, note path)", () => {
+    const tree = outlineToTree("# R\n- [Web](https://example.com)\n- [Note](../Other.md)\n", "a/b/N.md");
+    const [web, note] = tree.children.map((c) => c.content);
+    expect(web).toContain('data-external="1"');
+    expect(note).toContain('data-path="a/Other.md"');
+    expect(note).toContain("md-link");
   });
 
   it("an empty outline has no nodes", () => {

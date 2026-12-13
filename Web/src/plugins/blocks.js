@@ -65,8 +65,11 @@ export function fencesPlugin(md) {
     const kind = own(DIAGRAM_KINDS, lang);
     if (kind) {
       const src = tok.content;
+      // a map's links resolve against the note it is in, so the note is part of what the picture depends on
+      const noteKey = kind === "markmap" ? ((env && env.notePath) || "") + "\n" : undefined;
+      const noteAttr = noteKey === undefined ? "" : ` data-note="${esc(noteKey.slice(0, -1))}"`;
       return (
-        `<div class="diagram" data-kind="${kind}" data-hash="${hashString(kind + "\n" + src)}"${lineAttr}>` +
+        `<div class="diagram" data-kind="${kind}" data-hash="${hashString(kind + "\n" + (noteKey ?? "") + src)}"${noteAttr}${lineAttr}>` +
         `<div class="diagram-body"><pre class="diagram-pending"><code>${esc(src)}</code></pre></div></div>\n`
       );
     }
