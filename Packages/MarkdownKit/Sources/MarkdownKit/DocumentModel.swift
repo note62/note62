@@ -51,7 +51,7 @@ public struct BlockID: Sendable, Hashable {
     /// Location including the `^`.
     public var location: SourceSpan
     /// The lines of the block the ID belongs to: from the first line of its paragraph or list item to the line
-    /// of the ID. (Quotes, lazy continuation and tables are not told apart further than the tokenizer does.)
+    /// of the ID. (Quotes and tables are not told apart further than the tokenizer does; a lazy continuation line is part of the paragraph.)
     public var blockLines: ClosedRange<Int>
 }
 

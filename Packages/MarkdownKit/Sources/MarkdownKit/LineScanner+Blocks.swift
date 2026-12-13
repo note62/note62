@@ -15,6 +15,23 @@ extension LineScanner {
         return (s[i] == "=" ? 1 : 2, end)
     }
 
+    /// Whether a line that does not continue all open containers is a lazy continuation line of the paragraph
+    /// before it (`cursor` is behind the containers that it does continue): it is plain text, so it starts no block.
+    /// A list item starts a block here even when it is empty or does not start with 1, because the paragraph is
+    /// inside a container that this line does not continue and so it is not the paragraph that the item interrupts.
+    func continuesParagraphLazily(_ cursor: Cursor) -> Bool {
+        let first = skipSpaces(s, cursor)
+        guard first.index < s.count else { return false }
+        if first.column - cursor.column >= 4 { return true }
+        let i = first.index
+        if s[i] == ">" || isThematicBreak(s, from: i) || headingLine(at: i) != nil || opensFence(s, from: i) != nil {
+            return false
+        }
+        if let end = scanBulletEnd(s, from: i), end == s.count || isSpace(s[end]) { return false }
+        if !overrides.ignoredMath.contains(number), mathOpening(at: i) != nil { return false }
+        return LinkReferences.footnoteDefinition(s, from: i) == nil
+    }
+
     /// A `$$` at `i` (not followed by another `$`) that opens a display math block: returns whether the block is
     /// closed on the same line (`$$x$$`), nil when the line is not the start of a block (a `$$` that is followed by
     /// text after the second one is inline math). A block that is never closed is plain text (docs/02), which the
