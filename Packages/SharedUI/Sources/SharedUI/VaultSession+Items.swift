@@ -88,6 +88,14 @@ final class ItemTracking {
     var pathChange = PathChange()
     /// How long the undo of the trash is offered.
     var undoDuration = Duration.seconds(10)
+    /// Orders the changes that can be taken back: which one was made last (`VaultSession.latestUndo`).
+    private var stamps = 0
+    var trashStamp = 0
+    var refactorStamp = 0
+    func nextStamp() -> Int {
+        stamps += 1
+        return stamps
+    }
     @ObservationIgnored var undoExpiry: Task<Void, Never>?
     /// The emptying of the old items of the trash that runs after the vault was opened.
     @ObservationIgnored var sweepTask: Task<Void, Never>?
@@ -143,6 +151,7 @@ extension VaultSession {
     private func offerUndo(of trashed: TrashedItem) {
         items.undoExpiry?.cancel()
         items.lastTrashed = trashed
+        items.trashStamp = items.nextStamp()
         let duration = items.undoDuration
         items.undoExpiry = Task { [weak self] in
             try? await Task.sleep(for: duration)
@@ -159,26 +168,17 @@ extension VaultSession {
     }
 
     /// Moves a note or a folder to the trash of the vault (`.trash/` in the vault; what lies there longer than 30 days is emptied, see `VaultSession+Trash.swift`). What is
-    /// typed in the open note is written first, and the note is closed when it is the item or lies in it.
+    /// typed in the open note is written first (in this window and in the other windows of the vault), the editors
+    /// of the item are closed, and so are the tabs that show it.
     @discardableResult
     public func moveToTrash(_ path: String) async throws -> TrashedItem {
         guard let item = root.item(at: path), !path.isEmpty else { throw ItemError.notFound(path) }
         try refuseLocked(path)
-        try settleClosedNotes(under: path)
-        let shown = openNotePath.flatMap { VaultPath.isDescendant($0, of: path) ? $0 : nil }
-        if let open = openNote, shown != nil {
-            if open.conflict != nil { throw ItemError.unsavedConflict }
-            open.flushNow()
-            if open.conflict != nil { throw ItemError.unsavedConflict }
-            if open.isDirty { throw ItemError.unsavedChanges }
-        }
-        // The editor goes first: a late autosave must not write the note back to where it was.
-        if shown != nil {
-            noteTask?.cancel()
-            pendingReveal = nil
-            closeOpenNote()
-            note = .none
-        }
+        let windows = [self] + siblingSessions()
+        // Nothing is closed or moved until every window has written what was typed in it.
+        for window in windows { try window.settleNotes(under: path) }
+        // The editors go first: a late autosave must not write the note back to where it was.
+        let detached = windows.map { (window: $0, shown: $0.detachEditor(under: path)) }
         let vault = vault
         let rolesBelow = Dictionary(
             vault.folderRoles.assigned.filter { VaultPath.isDescendant($0.path, of: path) }.map {
@@ -188,13 +188,14 @@ extension VaultSession {
         do {
             trashPath = try await OffMain.job { try vault.moveToTrash(path) }.value
         } catch {
-            if let shown { startOpening(shown) }
+            for (window, shown) in detached { if let shown { window.startOpening(shown) } }
             if let failure = error as? VaultError, case .notFound = failure { throw ItemError.notFound(path) }
             throw ItemError.other((error as NSError).localizedDescription)
         }
         let trashed = TrashedItem(
             path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
             pinned: items.pinned.filter { VaultPath.isDescendant($0, of: path) }, roles: rolesBelow)
+        for window in windows.dropFirst() { await window.itemWasTrashed(path) }
         forget(path)
         await reload()
         await handle([
@@ -204,6 +205,36 @@ extension VaultSession {
         recordPathChange(removed: [path])
         persistWorkspace()
         return trashed
+    }
+
+    /// The note of another window of the vault went to the trash: this window lets go of it.
+    private func itemWasTrashed(_ path: String) async {
+        forget(path)
+        await reload()
+        recordPathChange(removed: [path])
+        persistWorkspace()
+    }
+
+    /// Writes what is typed under `path` (in the open note and in notes that were closed with a failed write), or
+    /// refuses: a trash that would lose it, or whose note a late save would write back, does not happen.
+    private func settleNotes(under path: String) throws {
+        try settleClosedNotes(under: path)
+        guard let shown = openNotePath, VaultPath.isDescendant(shown, of: path), let open = openNote else { return }
+        if open.conflict != nil { throw ItemError.unsavedConflict }
+        open.flushNow()
+        if open.conflict != nil { throw ItemError.unsavedConflict }
+        if open.isDirty { throw ItemError.unsavedChanges }
+    }
+
+    /// Closes the editor when it shows a note at or under `path`; returns that note, to open it again when the
+    /// move fails.
+    private func detachEditor(under path: String) -> String? {
+        guard let shown = openNotePath, VaultPath.isDescendant(shown, of: path) else { return nil }
+        noteTask?.cancel()
+        pendingReveal = nil
+        closeOpenNote()
+        note = .none
+        return shown
     }
 
     /// Takes the last trashed item back to where it was; refuses when something is there now.
@@ -285,7 +316,7 @@ extension VaultSession {
 
     /// Locked notes are encrypted files that the trash would keep as they are, but their folders carry marks and
     /// keys that this move does not follow: they stay where they are for now.
-    private func refuseLocked(_ path: String) throws {
+    func refuseLocked(_ path: String) throws {
         refreshLockedFolders()
         let holdsLockedFolder = lockedFolders.contains { VaultPath.isDescendant($0, of: path) }
         if isLockedPath(path) || isInLockedFolder(path) || holdsLockedFolder || containsLockedNote(path) {
@@ -299,9 +330,11 @@ extension VaultSession {
         return item.isLocked || any(item)
     }
 
-    /// Everything that remembers the item or what lies in it lets go of it.
+    /// Everything that remembers the item or what lies in it lets go of it. The tabs that show a note of it are
+    /// closed; the other tabs only lose the entries of their history that point into it.
     private func forget(_ path: String) {
         let below = { (other: String) in VaultPath.isDescendant(other, of: path) }
+        let showing = tabs.filter { tab in tab.path.map(below) ?? false }.map(\.id)
         items.pinned.removeAll(where: below)
         expanded = expanded.filter { !below($0) }
         recentPaths.removeAll(where: below)
@@ -309,5 +342,6 @@ extension VaultSession {
         for index in tabs.indices { tabs[index].history.removeNotes(under: path) }
         if let selected = selection, below(selected) { selection = nil }
         if let shown = openAttachmentPath, below(shown) { openAttachmentPath = nil }
+        closeTabs(Set(showing))
     }
 }

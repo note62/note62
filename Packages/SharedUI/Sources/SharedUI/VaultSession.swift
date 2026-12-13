@@ -227,7 +227,9 @@ public final class VaultSession {
     /// Opens an attachment that a link points to (the app knows how: preview or the system).
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
-    public internal(set) var lastRefactor: RefactorOutcome?
+    public internal(set) var lastRefactor: RefactorOutcome? {
+        didSet { if lastRefactor != nil { items.refactorStamp = items.nextStamp() } }
+    }
     /// Pinned notes, the last note put into the trash and the last paths that changed (``VaultSession/pinnedNotes``).
     let items = ItemTracking()
     /// A line to show once the note at `path` is in the editor.

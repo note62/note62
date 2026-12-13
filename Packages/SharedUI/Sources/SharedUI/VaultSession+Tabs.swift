@@ -275,6 +275,27 @@ extension VaultSession {
         persistWorkspace()
     }
 
+    /// Closes the tabs `ids` at once (their note went to the trash). When the active tab is among them, the tab that
+    /// took its place is shown, or the empty window when no tab is left.
+    func closeTabs(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        let activeIsClosed = activeTabID.map(ids.contains) ?? false
+        let position = activeTabIndex.map { index in tabs[..<index].filter { !ids.contains($0.id) }.count } ?? 0
+        tabs.removeAll { ids.contains($0.id) }
+        pruneDrafts()
+        if activeIsClosed {
+            if tabs.isEmpty {
+                activeTabID = nil
+                showEmpty()
+            } else {
+                let next = tabs[min(position, tabs.count - 1)]
+                activeTabID = next.id
+                if let location = next.history.current { showLocation(location) } else { showEmpty() }
+            }
+        }
+        persistWorkspace()
+    }
+
     /// Closes every tab but `id`, which becomes the active one.
     public func closeOtherTabs(keeping id: UUID) {
         guard let kept = tabs.first(where: { $0.id == id }) else { return }

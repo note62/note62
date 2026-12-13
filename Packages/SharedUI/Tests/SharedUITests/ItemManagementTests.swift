@@ -340,7 +340,8 @@ import VaultKit
         #expect(await eventually { session.openNote?.path == "B.md" })
         _ = try await session.moveToTrash("B.md")
         #expect(!session.recentPaths.contains("B.md"))
-        #expect(session.activeTab?.history.entries.map(\.path) == ["A.md"])
+        // The tab that showed it is closed (docs/09); the notes of the other tabs stay.
+        #expect(session.tabs.isEmpty)
     }
 
     // MARK: Folders

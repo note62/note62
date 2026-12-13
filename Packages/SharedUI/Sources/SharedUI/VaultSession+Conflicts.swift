@@ -83,6 +83,15 @@ extension VaultSession {
     /// dropped when it is gone.
     private static var liveSessions: [UUID: [WeakSession]] = [:]
 
+    /// The other windows that have this vault open (live sessions on the same folder).
+    func siblingSessions() -> [VaultSession] {
+        let root = vault.rootURL.standardizedFileURL
+        Self.liveSessions[vault.id] = Self.liveSessions[vault.id]?.filter { $0.session != nil }
+        return (Self.liveSessions[vault.id] ?? []).compactMap(\.session).filter {
+            $0 !== self && !$0.isStopped && $0.vault.rootURL.standardizedFileURL == root
+        }
+    }
+
     func registerAsLive() {
         Self.liveSessions[vault.id, default: []].append(WeakSession(self))
     }
