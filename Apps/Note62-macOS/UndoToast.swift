@@ -1,4 +1,6 @@
+import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The look of the small notices with Undo (a move to the trash, a rename with rewritten links).
 ///
