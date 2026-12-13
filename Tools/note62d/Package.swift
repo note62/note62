@@ -24,9 +24,12 @@ let package = Package(
     ],
     targets: [
         // Everything but `main`, so the tests can drive the server without a socket.
+        // A few calls that Swift cannot reach on Linux (`pipe2`, closing every descriptor in a spawned process).
+        .target(name: "CNote62d"),
         .target(
             name: "Note62dKit",
             dependencies: [
+                "CNote62d",
                 .product(name: "Hummingbird", package: "hummingbird"),
                 .product(name: "HummingbirdWebSocket", package: "hummingbird-websocket"),
                 .product(name: "GRDB", package: "GRDB.swift"),

@@ -90,7 +90,8 @@ token = "change-me-read-token-from-openssl"   # or a digest: "sha256:<printf %s 
 permission = "read"           # read: read-only tools, WebDAV read; write: all tools, WebDAV write;
                               # propose: (no dav scope allowed) write tools only leave a proposal with a diff in Inbox/
 # vaults = ["main"]           # the vaults the token opens (required with several vaults)
-# scopes = ["mcp"]            # mcp (default) or dav; give the sync token of the app its own token with ["dav"]
+# scopes = ["mcp"]            # mcp (default), dav or acp; give the sync token of the app its own token with ["dav"],
+                              # and a remote agent its own with ["acp"] (never with propose)
 
 # Calendar feeds: GET /ical/<token>/tasks.ics (events) and /ical/<token>/tasks-vtodo.ics (to-dos).
 # The token is in the URL, so it must differ from the MCP tokens. NOTE62D_ICAL_FEEDS="name:<secret>,…"
@@ -108,3 +109,35 @@ folder = "Work"               # only notes in this folder
 event_minutes = 30            # length of an event with a time (default 15)
 alarm_minutes = 10            # reminder before an event with a time (default: none)
 completed_days = 7            # keep tasks done in the last 7 days (default: leave them out)
+
+# Remote ACP agent for the iOS app (docs/13). OFF unless at least one agent is listed here and a token has the "acp"
+# scope. The agent runs with the rights of this server, on a copy of the vault without the excluded folders; run it in
+# a wrapper or a container that cannot see the vault, the configuration or the state of the server; run the container
+# of note62d itself with "init: true" (--init) so processes the agent leaves behind are reaped.
+# [acp]
+# work_dir = "/var/lib/note62d/acp"   # working copies of the sessions; outside every vault
+# connections = 4                     # sessions in all
+# connections_per_token = 2
+# configure_timeout_seconds = 10
+# terminate_grace_seconds = 5         # SIGTERM, then SIGKILL, to the whole process group of the agent
+# max_snapshot_files = 50000
+# max_snapshot_bytes = 536870912
+# max_file_bytes = 8388608
+# max_changes_per_sync = 500         # notes applied after a turn; the end of the session applies all of them
+# max_changes_per_session = 5000     # notes applied in a whole session (a tree of tools must not fill the vault)
+# max_deletes_per_sync = 50           # deletions applied in one go (a deletion reaches every device)
+#
+# [[acp.agents]]
+# name = "coder"                      # what the app sends in X-Note62-Agent
+# command = "/usr/local/bin/my-acp-agent"
+# args = ["--acp"]                    # {cwd} is the working folder of the session
+# pass_env = ["API_KEY"]              # variables of the server given to the agent (NOTE62D_* never)
+# vaults = ["main"]                   # default: all vaults
+# default = true
+# isolated = false                    # true only if YOU guarantee the agent cannot reach the vault, the configuration and
+#                                     # the state of the server except through its working copy (a wrapper in "command"
+#                                     # that restricts its files, or a process or container of its own). The app refuses
+#                                     # an agent that is not isolated: the server cannot enforce the permission level and
+#                                     # the excluded folders against an agent that has a shell.
+# [acp.agents.env]
+# MODE = "headless"

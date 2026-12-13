@@ -80,7 +80,8 @@ extension ServerConfiguration {
         }
     }
 
-    /// WebDAV writes the vault directly, so a token that may only propose cannot have the `dav` scope.
+    /// WebDAV writes the vault directly, so a token that may only propose cannot have the `dav` scope. An ACP agent
+    /// writes a working copy that is applied to the vault, and has no proposals either: no `acp` scope.
     static func rejectProposalsWithDAV(
         _ mode: AccessToken.WriteMode, _ scopes: Set<AccessToken.Scope>, _ name: String
     ) throws {
@@ -88,6 +89,11 @@ extension ServerConfiguration {
             throw ConfigurationError(
                 "Token '\(name)': permission \"propose\" cannot have the dav scope, WebDAV changes the vault directly. "
                     + "Give the sync client a token of its own with permission write.")
+        }
+        if mode == .proposals && scopes.contains(.acp) {
+            throw ConfigurationError(
+                "Token '\(name)': permission \"propose\" cannot have the acp scope, a remote agent has no proposals. "
+                    + "Give the agent a token of its own with permission read or write.")
         }
     }
 

@@ -55,7 +55,7 @@ extension ServerConfiguration {
         var result = Set<AccessToken.Scope>()
         for name in names {
             guard let scope = AccessToken.Scope(rawValue: name) else {
-                throw ConfigurationError("Token '\(token)': unknown scope '\(name)' (use mcp or dav).")
+                throw ConfigurationError("Token '\(token)': unknown scope '\(name)' (use mcp, dav or acp).")
             }
             result.insert(scope)
         }
