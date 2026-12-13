@@ -8,6 +8,32 @@ private func isGone(_ pid: Int32) -> Bool {
     kill(pid, 0) != 0 && errno == ESRCH
 }
 
+/// The state letter of a process (`R`, `S`, `Z` for a zombie…), or nil when it does not exist. On Linux it comes from
+/// `/proc`; elsewhere only existence is known.
+private func processState(_ pid: Int32) -> String? {
+    #if os(Linux)
+    guard let stat = try? String(contentsOfFile: "/proc/\(pid)/stat", encoding: .utf8),
+        let close = stat.lastIndex(of: ")")
+    else { return nil }
+    return stat[stat.index(after: close)...].split(separator: " ").first.map(String.init)
+    #else
+    return isGone(pid) ? nil : "?"
+    #endif
+}
+
+/// Whether a helper process of the agent no longer runs. A zombie does not run: when its parent is gone, a container
+/// without an init that waits for orphans leaves it in the table for good, which the server cannot change. A process
+/// that is still running (or sleeping) does count.
+private func hasEnded(_ pid: Int32) -> Bool {
+    guard let state = processState(pid) else { return true }
+    return state == "Z" || state == "X"
+}
+
+private func describe(_ pids: [String: Int32]) -> String {
+    pids.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value): \(processState($0.value) ?? "gone")" }
+        .joined(separator: ", ")
+}
+
 private func readPID(_ url: URL) throws -> Int32 {
     let text = try String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
     guard let pid = Int32(text) else { throw TestFailure("no pid in \(url.lastPathComponent)") }
@@ -33,12 +59,15 @@ struct ACPProcessTests {
                 let agent = try readPID(agentFile)
                 let child = try readPID(childFile)
                 #expect(!isGone(agent))
-                #expect(!isGone(child))
+                #expect(!hasEnded(child))
             }
         }
         let agent = try readPID(agentFile)
         let child = try readPID(childFile)
-        try await eventually(seconds: 20, "the processes were not ended") { isGone(agent) && isGone(child) }
+        // The agent is our own child and must be waited for; its helper may be a zombie that nobody collects.
+        try await eventually(
+            seconds: 20, "the processes were not ended (\(describe(["agent": agent, "child": child])))"
+        ) { isGone(agent) && hasEnded(child) }
         try await env.sessionsEnded()
     }
 

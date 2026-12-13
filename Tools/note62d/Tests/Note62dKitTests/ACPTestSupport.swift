@@ -14,7 +14,7 @@ let acpReadSecret = "acp-read-secret-0123456789abcdef"
 
 // swiftlint:disable line_length
 /// A small agent for the tests: a shell script that answers the few messages of ACP the tests use and does what a prompt
-/// says (`list`, `cat`, `write`, `delete`, `link`, `env`, `pid`, `spawn`). Written for a plain POSIX shell, which every
+/// says (`list`, `cat`, `has`, `write`, `delete`, `link`, `env`, `pid`, `spawn`). Written for a plain POSIX shell, which every
 /// system has, and for the compact JSON with sorted keys that the server writes.
 enum FakeAgent {
     static let script = #"""
@@ -43,6 +43,7 @@ enum FakeAgent {
             case "$cmd" in
               list) out=$(find . -type f | sed 's|^\./||' | sort | tr '\n' ',') ;;
               cat) out=$(cat "$1" 2>&1 | tr '\n' '~') ;;
+              has) if [ -e "$1" ] || [ -L "$1" ]; then out=present; else out=absent; fi ;;
               write) path=$1; shift; mkdir -p "$(dirname "$path")"; printf '%s\n' "$*" > "$path"; out=done ;;
               delete) rm -f "$1"; out=done ;;
               link) ln -s "$1" "$2"; out=done ;;

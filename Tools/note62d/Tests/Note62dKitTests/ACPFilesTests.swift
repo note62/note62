@@ -42,10 +42,16 @@ struct ACPViewTests {
                 let listed = try await link.prompt("list")
                 let files = Set(listed.split(separator: ",").map(String.init))
                 #expect(files == ["Ostatní.md", "Plán.md", "Work/Notes.md", "Image.png"])
-                let hidden = try await link.prompt("cat Private/Tajné.md")
-                #expect(hidden.contains("No such file"))
-                let metadata = try await link.prompt("cat .note62/vault.json")
-                #expect(metadata.contains("No such file"))
+                // Existence, not the wording of an error (it differs between systems). The patterns spare the shell
+                // the non-ASCII name, and the visible file proves that the command runs at all.
+                let visible = try await link.prompt("has Work/Notes.md")
+                let hidden = try await link.prompt("has Priv*/Taj*.md")
+                let metadata = try await link.prompt("has .note62/*")
+                let server = try await link.prompt("has .note62d")
+                let excluded = try await link.prompt("has Secret")
+                let locked = try await link.prompt("has Locked.md.n62lock")
+                #expect(visible == "present")
+                #expect([hidden, metadata, server, excluded, locked] == Array(repeating: "absent", count: 5))
             }
         }
         try await env.sessionsEnded()
