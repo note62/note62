@@ -32,7 +32,10 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     }
 
     /// The store and the vault together: another vault in the same place is another remote for the sync state.
-    public var identifier: String { "\(inner.identifier)#n62enc:\(vaultID)" }
+    public var identifier: String { "\(inner.identifier)\(Self.identifierMarker)\(vaultID)" }
+
+    /// What follows the identifier of the store in the identifier of the vault in it.
+    static let identifierMarker = "#n62enc:"
 
     public var capabilities: SyncCapabilities {
         inner.capabilities.subtracting([.contentHash, .serverSideMove])
