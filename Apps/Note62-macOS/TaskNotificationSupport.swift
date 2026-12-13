@@ -80,14 +80,14 @@ private struct TaskNotificationsModifier: ViewModifier {
 
     /// A notification of a vault that is not open: the window opens it from the remembered vaults, one at a time.
     private func openRequestedVault() async {
-        guard let id = service.vaultToOpen(current: model.session, isOpening: model.isOpening) else { return }
+        guard let id = service.claimVaultToOpen(current: model.session, isOpening: model.isOpening) else { return }
         guard let recent = model.recents.first(where: { $0.id == id }) else {
-            service.discardWaiting(forVault: id)
+            service.finishOpening(id, opened: false)
             return
         }
         await model.open(recent: recent)
         // A vault that did not open is not asked for again (the window shows the failure).
-        if model.session?.vault.id != id { service.discardWaiting(forVault: id) }
+        service.finishOpening(id, opened: model.session?.vault.id == id)
     }
 }
 

@@ -228,10 +228,60 @@ import VaultKit
         service.handle(response(vault: first))
         service.handle(response(vault: second))
         #expect(service.vaultToOpen(current: nil, isOpening: false) == first)
-        service.discardWaiting(forVault: first)
+        service.finishOpening(first, opened: false)
         #expect(service.vaultToOpen(current: nil, isOpening: false) == second)
-        service.discardWaiting(forVault: second)
+        service.finishOpening(second, opened: false)
         #expect(service.vaultToOpen(current: nil, isOpening: false) == nil)
+    }
+
+    @Test func aResponseForAClosedVaultChangesTheRevisionSoAStableWindowAsksAgain() async throws {
+        let service = try await Harness(["A.md": "x\n"]).service
+        let before = service.revision
+        service.handle(response(vault: UUID()))
+        #expect(service.revision != before)
+    }
+
+    @Test func onlyOneWindowTakesARequestUntilItIsFinished() async throws {
+        let service = try await Harness(["A.md": "x\n"]).service
+        let wanted = UUID()
+        service.handle(response(vault: wanted))
+        #expect(service.claimVaultToOpen(current: nil, isOpening: false) == wanted)
+        // A second window asks before the first one has finished opening.
+        #expect(service.claimVaultToOpen(current: nil, isOpening: false) == nil)
+        #expect(service.vaultToOpen(current: nil, isOpening: false) == nil)
+        service.finishOpening(wanted, opened: false)
+        #expect(service.claimVaultToOpen(current: nil, isOpening: false) == nil)
+    }
+
+    @Test func aVaultThatOpenedIsReleasedAndTheNextOneIsClaimed() async throws {
+        let service = try await Harness(["A.md": "x\n"]).service
+        let first = UUID()
+        let second = UUID()
+        service.handle(response(vault: first))
+        service.handle(response(vault: second))
+        #expect(service.claimVaultToOpen(current: nil, isOpening: false) == first)
+        service.finishOpening(first, opened: false)
+        #expect(service.claimVaultToOpen(current: nil, isOpening: false) == second)
+    }
+
+    @Test func theWindowKeepsItsVaultUntilTheFailureOfItsActionIsConfirmed() async throws {
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        let mine = harness.session
+        harness.service.attach(mine)
+        let next = UUID()
+        harness.service.handle(response(vault: next))
+        // The action fails (the task is not in the note): the error waits for the user.
+        let failing = TaskNotificationResponse(
+            kind: .action(.done), vaultID: mine.vault.id, taskID: "none", notePath: "Gone.md", line: 0,
+            source: "- [ ] gone")
+        await harness.service.perform(failing, in: mine)
+        let failure = try #require(harness.service.failureToShow(in: mine))
+        #expect(harness.service.vaultToOpen(current: mine, isOpening: false) == nil)
+        let before = harness.service.revision
+        harness.service.dismissActionFailure(failure.id)
+        #expect(harness.service.revision != before)
+        #expect(harness.service.vaultToOpen(current: mine, isOpening: false) == next)
     }
 
     @Test func theRequestedVaultIsReplayedWhenItIsAttached() async throws {
