@@ -45,7 +45,7 @@ struct NewViewMenu: View {
                 Button {
                     session.openNewView(kind)
                 } label: {
-                    Label(ViewText.title(of: kind), systemImage: ViewText.symbol(of: kind))
+                    Label(ViewTypeName.name(of: kind), systemImage: ViewText.symbol(of: kind))
                 }
             }
         } label: {

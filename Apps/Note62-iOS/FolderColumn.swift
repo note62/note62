@@ -31,6 +31,9 @@ struct FolderColumn: View {
         .navigationTitle(session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { vaultMenu }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
+        }
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
         }
