@@ -52,11 +52,14 @@ public struct NoteWorkspace: View {
                 }
                 #endif
                 ZStack(alignment: .leading) {
-                    EditorView(session: note.editor, configuration: configuration(theme))
-                        .frame(width: split ? half : geometry.size.width)
-                        .opacity(shown == .preview ? 0 : 1)
-                        .allowsHitTesting(shown != .preview)
-                        .accessibilityHidden(shown == .preview)
+                    EditorView(
+                        session: note.editor,
+                        configuration: Self.visibleConfiguration(configuration(theme), shown: shown)
+                    )
+                    .frame(width: split ? half : geometry.size.width)
+                    .opacity(shown == .preview ? 0 : 1)
+                    .allowsHitTesting(shown != .preview)
+                    .accessibilityHidden(shown == .preview)
                     if shown != .editor {
                         HStack(spacing: 0) {
                             if split { Divider() }
@@ -110,6 +113,7 @@ public struct NoteWorkspace: View {
         find.previewSearch = { [weak host] query, caseSensitive, backwards in
             await host?.controller.find(query, caseSensitive: caseSensitive, backwards: backwards) ?? false
         }
+        find.focusPreview = { [weak host] in host?.controller.focus() }
         find.target = preview ? .preview : .editor
     }
 
@@ -118,6 +122,14 @@ public struct NoteWorkspace: View {
         theme.theme.resolved(theme.appearance, accent: theme.accent).map { DatePanelPalette(tokens: $0) }
     }
     #endif
+
+    /// The editor that is only hidden (the preview mode) stays mounted, but it must not take any edit: it is
+    /// read-only while it is not on screen, whoever gives it the keyboard.
+    static func visibleConfiguration(_ configuration: EditorConfiguration, shown: ViewMode) -> EditorConfiguration {
+        var result = configuration
+        if shown == .preview { result.isEditable = false }
+        return result
+    }
 
     /// What is on screen: "side by side" needs `minimumSplitWidth`, otherwise only the editor is shown.
     static func layout(_ mode: ViewMode, width: CGFloat, minimumSplitWidth: CGFloat) -> ViewMode {

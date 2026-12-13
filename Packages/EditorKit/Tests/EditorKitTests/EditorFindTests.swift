@@ -211,4 +211,34 @@ private struct PreviewCall {
         #expect(calls.map(\.query) == ["zz", "zz"])
         #expect(calls.map(\.backwards) == [false, true])
     }
+
+    @Test func closingTheBarOfThePreviewFocusesThePreviewNotTheHiddenEditor() {
+        let (find, buffer) = makeFind("a")
+        var previewFocused = 0
+        find.focusPreview = { previewFocused += 1 }
+        find.target = .preview
+        find.open()
+        find.close()
+        #expect(previewFocused == 1)
+        #expect(buffer.focused == 0)
+    }
+
+    @Test func aQueryCarriedToThePreviewIsSearchedThere() async {
+        let (find, _) = makeFind("a")
+        var queries: [String] = []
+        find.previewSearch = { query, _, _ in
+            queries.append(query)
+            return true
+        }
+        find.open()
+        find.query = "word"
+        find.target = .preview
+        await Task.yield()
+        #expect(queries == ["word"])
+        find.close()
+        find.open()
+        await Task.yield()
+        #expect(queries == ["word", "word"])
+        #expect(find.previewFound == true)
+    }
 }

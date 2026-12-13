@@ -45,6 +45,8 @@ public final class EditorFind {
     }
     /// Searches the rendered preview: the query, whether the case matters, whether to go backward; returns whether
     /// something was found. The app sets it where there is a preview.
+    /// Gives the keyboard to the preview (the bar was closed while only the preview is on screen).
+    @ObservationIgnored public var focusPreview: (@MainActor () -> Void)?
     @ObservationIgnored public var previewSearch: (@MainActor (String, Bool, Bool) async -> Bool)?
 
     @ObservationIgnored weak var session: EditorSession?
@@ -72,7 +74,8 @@ public final class EditorFind {
         guard isVisible else { return }
         isVisible = false
         buffer?.showSearchMatches([], current: nil)
-        buffer?.focusEditor()
+        // With only the preview on screen the editor is hidden: the keyboard must not go to it.
+        if target == .preview { focusPreview?() } else { buffer?.focusEditor() }
     }
 
     // MARK: Going through the matches
@@ -159,6 +162,8 @@ public final class EditorFind {
             matches = []
             current = nil
             isInvalid = false
+            // The query that came with the bar is searched in the preview now.
+            if target == .preview, isVisible { searchPreview(backwards: false) }
             return
         }
         switch TextSearch.search(query, in: session.text, options: options) {

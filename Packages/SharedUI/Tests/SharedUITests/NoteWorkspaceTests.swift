@@ -1,3 +1,4 @@
+import EditorKit
 import SwiftUI
 import Testing
 import ThemeKit
@@ -15,6 +16,15 @@ import ThemeKit
     @Test func otherModesDoNotDependOnWidth() {
         #expect(NoteWorkspace.layout(.editor, width: 100, minimumSplitWidth: 640) == .editor)
         #expect(NoteWorkspace.layout(.preview, width: 100, minimumSplitWidth: 640) == .preview)
+    }
+
+    @MainActor @Test func theHiddenEditorOfThePreviewModeTakesNoEdits() {
+        let editable = EditorConfiguration(isEditable: true)
+        #expect(!NoteWorkspace.visibleConfiguration(editable, shown: .preview).isEditable)
+        #expect(NoteWorkspace.visibleConfiguration(editable, shown: .editor).isEditable)
+        #expect(NoteWorkspace.visibleConfiguration(editable, shown: .split).isEditable)
+        let readOnly = EditorConfiguration(isEditable: false)
+        #expect(!NoteWorkspace.visibleConfiguration(readOnly, shown: .editor).isEditable)
     }
 }
 
