@@ -85,6 +85,17 @@ import Testing
             ("‹```\ncode\n```›\n\ntail", true), ("```\nx\n```\n‸\n\ntail", true),
             ("```\nx\n```\n\ntext‸\n\ntail", true), ("‹a\n```\nb›\n\ntail", false),
         ]
+        // A selection that halves a block construct of the tokenizer (an opening delimiter without the closing one)
+        // would change how the lines after it are read (a comment becomes text): no edit. A whole construct is fine.
+        table += [
+            ("‹intro\n%%›\nsecret\n%%\ntail", false), ("‹intro\n$$›\nx\n$$\ntail", false),
+            ("‹---›\ntitle: x\n---\ntail", false), ("‹title: x\n---›\ntail", true),
+            ("‹a\n> [!note]›\n> body\n\ntail", false), ("‹a\n| h |\n|---|›\n| c |\n\ntail", false),
+            ("‹%%\nc\n%%›\n\ntail", true), ("‹$$\nx\n$$›\n\ntail", true), ("‹> [!note]\n> body›\n\ntail", true),
+            ("‹| h |\n|---|\n| c |›\n\ntail", true), ("‹%% one line %%›\n\ntail", true),
+            ("%%\nc\n‸\n%%\ntail", false), ("$$\nx‸\n$$\n\ntail", false),
+            ("‹a\n%%\nb›\n%%\ntail", false), ("‹a %% b›\nc %%\ntail", false),
+        ]
         // The caret inside the line, a line at the start of the note, and an empty note.
         table += [("ab‸cd\n\ntail", true), ("‸ab\n\ntail", true), ("‸", true), ("tail\n‸", true)]
         // Windows line ends.

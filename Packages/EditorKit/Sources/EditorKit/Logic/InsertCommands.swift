@@ -1,4 +1,5 @@
 import Foundation
+import MarkdownKit
 
 /// The commands behind the buttons of the bar above the iOS keyboard (docs/03, docs/09). They only insert
 /// text; what follows (completion after `[[`, `#`, `@`) is the job of the completion UI.
@@ -18,12 +19,8 @@ extension EditorCommands {
         }
     }
 
-    /// Characters after which a trigger (`#`, `@`) starts a word without a space in front of it: whitespace is
-    /// handled apart; these are brackets, quotes and the markers of inline formatting.
-    private static let openers: Set<UInt16> = Set("([{\"'*_~=`".utf16)
-
     /// Inserts `trigger` at the start of the selection; the selected text stays. A space is put in front of it
-    /// when it would otherwise stick to a word (a tag or a date starts a word). Only in plain text.
+    /// when the parser would not read it as a tag or a date there (`TriggerBoundary`). Only in plain text.
     static func insertTrigger(
         _ trigger: String, in text: NSString, selection: NSRange, context: EditorContext
     ) -> TextEdit? {
@@ -31,10 +28,11 @@ extension EditorCommands {
         var insert = trigger
         if selection.location > 0 {
             let previous = text.character(at: selection.location - 1)
-            let isSpace = previous == 0x20 || previous == 0x09 || previous == 0x0A || previous == 0x0D
-            if !isSpace, !openers.contains(previous), !continuesHeading(trigger, in: text, at: selection.location) {
-                insert = " " + trigger
-            }
+            // The parser takes a tag or a date after a space or a tab, or at the start of the line, and nowhere
+            // else (not after a bracket, a quote or a mark of formatting): then a space is put in front.
+            let startsLine = previous == 0x0A || previous == 0x0D
+            let attached = !startsLine && !TriggerBoundary.allows(after: previous)
+            if attached && !continuesHeading(trigger, in: text, at: selection.location) { insert = " " + trigger }
         }
         return TextEdit(
             range: NSRange(location: selection.location, length: 0), replacement: insert,

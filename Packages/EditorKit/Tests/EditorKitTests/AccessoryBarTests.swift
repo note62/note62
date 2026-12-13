@@ -51,7 +51,7 @@ import Testing
         ("‸", "#‸"),
         ("text ‸", "text #‸"),
         ("text‸", "text #‸"),
-        ("(‸)", "(#‸)"),
+        ("(‸)", "( #‸)"),
         ("a\n‸", "a\n#‸"),
         ("a ‹b›", "a #‸b"),
         ("a‹b›", "a #‸b"),
@@ -60,11 +60,11 @@ import Testing
         ("> #‸", "> ##‸"),
         ("  #‸", "  ##‸"),
         ("a#‸", "a# #‸"),
-        ("**‸", "**#‸"),
-        ("_‸", "_#‸"),
-        ("~~‸", "~~#‸"),
-        ("==‸", "==#‸"),
-        ("`‸", "`#‸"),
+        ("**‸", "** #‸"),
+        ("_‸", "_ #‸"),
+        ("~~‸", "~~ #‸"),
+        ("==‸", "== #‸"),
+        ("`‸", "` #‸"),
     ])
     func insertsATag(input: String, expected: String) {
         #expect(run(.insertTag, input) == expected)
@@ -75,8 +75,40 @@ import Testing
         #expect(run(.insertDate, input) == expected)
     }
 
+    /// What the parser reads after the button and some typing (a space ends the word): a tag or a date wherever the
+    /// button puts it. Not in code (`` `‸` ``), where nothing is read.
+    @Test(arguments: [
+        "‸", "text ‸", "text‸", "(‸)", "\"‸\"", "**‸**", "_‸_", "~~‸~~", "==‸==", "a\n‸", "> ‸", "#‸",
+    ])
+    func theInsertedTriggerIsReadByTheParser(marked: String) throws {
+        let caret = Marked(marked)
+        for (command, typed, isRead) in [
+            (EditorCommand.insertTag, "project", { (kind: TokenKind) in kind == .tag }),
+            (.insertDate, "2026-12-11", { (kind: TokenKind) in kind == .date }),
+        ] {
+            let edit = try #require(
+                EditorCommands.edit(command, in: caret.text as NSString, selection: caret.selection))
+            var text = edit.applying(to: caret.text)
+            let offset = edit.selection.location
+            text = (text as NSString).replacingCharacters(in: NSRange(location: offset, length: 0), with: typed + " ")
+            let tokens = MarkdownTokenizer(text).tokens
+            // The heading `#` is no tag: `##` and a space in front make the other kinds of the line.
+            if marked == "#‸", command == .insertTag { continue }
+            #expect(
+                tokens.contains { isRead($0.kind) },
+                "\(command) in \(marked.debugDescription): \(text.debugDescription)")
+        }
+    }
+
     @Test func aDateAfterAHashGetsASpace() {
         #expect(run(.insertDate, "#‸") == "# @‸")
+    }
+
+    @Test func theBoundaryIsTheOneOfTheParser() {
+        #expect(TriggerBoundary.allows(after: 0x20))
+        #expect(TriggerBoundary.allows(after: 0x09))
+        #expect(!TriggerBoundary.allows(after: 0x28))
+        #expect(!TriggerBoundary.allows(after: 0xD800))
     }
 
     @Test func triggersAreNotInsertedInCode() {

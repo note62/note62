@@ -7,6 +7,18 @@ typealias Scalars = [Unicode.Scalar]
 
 @inline(__always) func isSpace(_ c: Unicode.Scalar) -> Bool { c == " " || c == "\t" }
 
+/// Where a tag (`#tag`), a date (`@2026-12-11`) or a priority may start inside a line: at the start of its
+/// content or after a space or a tab (the parser, `InlineScanner`, and the editor use this one rule).
+public enum TriggerBoundary {
+    /// Whether a trigger may follow the character `scalar` of the same line.
+    @inline(__always) public static func allows(after scalar: Unicode.Scalar) -> Bool { isSpace(scalar) }
+
+    /// The same for a UTF-16 unit (a surrogate is never a space).
+    public static func allows(after unit: UInt16) -> Bool {
+        Unicode.Scalar(unit).map(allows(after:)) ?? false
+    }
+}
+
 @inline(__always) func isASCIIDigit(_ c: Unicode.Scalar) -> Bool { c.value >= 48 && c.value <= 57 }
 
 @inline(__always) func isASCIILetter(_ c: Unicode.Scalar) -> Bool {

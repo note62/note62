@@ -38,6 +38,10 @@ extension EditorCommands {
     struct CodeBlockPlan {
         var candidates: [String]
         var build: (String) -> CodeBlockBuild
+        /// How many lines in front of the first changed line stay as they were.
+        var keptBefore = 0
+        /// Lines after the block that are not compared: the rest of a split line gets a prefix.
+        var tailSkip = 0
         /// The first line of the old text that the block does not replace or split, in the old text.
         var oldFirstLineAfter: Int
     }
@@ -64,7 +68,8 @@ extension EditorCommands {
                 closeOffset: close + (prefix as NSString).length)
         }
         let firstIndex = CodeLines.lineIndex(of: start, in: text)
-        return CodeBlockPlan(candidates: candidates, build: build, oldFirstLineAfter: firstIndex + lines.count)
+        return CodeBlockPlan(
+            candidates: candidates, build: build, keptBefore: firstIndex, oldFirstLineAfter: firstIndex + lines.count)
     }
 
     private static func caretPlan(in text: NSString, _ caret: Int) -> CodeBlockPlan? {
@@ -185,12 +190,23 @@ extension EditorCommands {
         guard open < close, close < new.isCode.count, new.fenceLines.contains(open), new.fenceLines.contains(close),
             (open...close).allSatisfy({ new.isCode[$0] })
         else { return false }
-        for index in 0..<open where index >= old.isCode.count || old.isCode[index] != new.isCode[index] {
+        // Every line outside the block is read as before: the block-level constructs (comment, math, frontmatter,
+        // quote, table, heading, code, ...) that cover it are the same, not only the code. A selection that holds
+        // the opening `%%` of a comment without the closing one would turn the comment into text.
+        for index in 0..<min(plan.keptBefore, open) where !same(old, index, new, index) { return false }
+        let oldStart = plan.oldFirstLineAfter + plan.tailSkip
+        let newStart = close + 1 + plan.tailSkip
+        guard old.blocks.count - oldStart == new.blocks.count - newStart else { return false }
+        for offset in 0..<max(0, new.blocks.count - newStart)
+        where !same(old, oldStart + offset, new, newStart + offset) {
             return false
         }
-        let newTail = Array(new.isCode[(close + 1)...])
-        let oldTail = plan.oldFirstLineAfter <= old.isCode.count ? Array(old.isCode[plan.oldFirstLineAfter...]) : []
-        return newTail == oldTail
+        return true
+    }
+
+    private static func same(_ old: CodeLines, _ oldIndex: Int, _ new: CodeLines, _ newIndex: Int) -> Bool {
+        guard oldIndex < old.blocks.count, newIndex < new.blocks.count else { return false }
+        return old.blocks[oldIndex] == new.blocks[newIndex]
     }
 }
 
@@ -199,6 +215,9 @@ struct CodeLines {
     private(set) var starts: [Int] = []
     private(set) var isCode: [Bool] = []
     private(set) var fenceLines: Set<Int> = []
+    /// The block-level kinds of tokens that cover each line (a comment or a math block over several lines
+    /// covers all of them).
+    private(set) var blocks: [Set<TokenKind>] = []
 
     init(_ text: NSString, tokenize: Bool = true) {
         var location = 0
@@ -210,6 +229,7 @@ struct CodeLines {
         let last = text.length > 0 ? text.character(at: text.length - 1) : 0x0A
         if last == 0x0A || last == 0x0D { starts.append(text.length) }
         isCode = Array(repeating: false, count: starts.count)
+        blocks = Array(repeating: [], count: starts.count)
         guard tokenize else { return }
         for token in MarkdownTokenizer(text as String).tokens {
             switch token.kind {
@@ -217,6 +237,20 @@ struct CodeLines {
             case .codeFence: fenceLines.insert(lineIndex(ofOffset: token.range.lowerBound))
             default: break
             }
+            guard CodeLines.isBlockLevel(token.kind) else { continue }
+            let first = lineIndex(ofOffset: token.range.lowerBound)
+            let last = lineIndex(ofOffset: max(token.range.lowerBound, token.range.upperBound - 1))
+            for line in first...last { blocks[line].insert(token.kind) }
+        }
+    }
+
+    /// The tokens that say how whole lines are read (not the inline ones inside a line).
+    private static func isBlockLevel(_ kind: TokenKind) -> Bool {
+        switch kind {
+        case .frontmatter, .frontmatterDelimiter, .heading, .codeBlock, .codeFence, .indentedCode, .quote,
+            .callout, .tableHeader, .tableDelimiter, .tableRow, .mathBlock, .thematicBreak, .toc, .comment:
+            true
+        default: false
         }
     }
 
