@@ -147,8 +147,23 @@ Pro uživatele, kteří nechtějí žádný vlastní server. Implementuje se až
 - **Nechráněno:** vrácení hlavičky nebo souboru na starší platnou verzi a smazání souborů serverem se nepozná (starší verze přijde jako vzdálená změna a přepsaná lokální verze jde do historie; mazání hlídá pojistka výše). Ochrana by vyžadovala podepsaný čítač verzí (verze 2 formátu).
 - U CloudKitu je obsah šifrovaný už v `encryptedValues` a CKAsset. Vlastní šifrování navíc chrání i proti přístupu Applu bez zapnuté Advanced Data Protection.
 - Zapomenuté heslo bez klíče pro obnovení = data na serveru jsou ztracená (lokální kopie zůstávají). Aplikace to při zapnutí jasně řekne a nabídne klíč pro obnovení.
-- Šifrovaný vault a headless `note62d` se vylučují ([13](13-headless.md)).
+- Plně šifrovaný vault a serverové funkce `note62d` se vylučují ([13](13-headless.md)); pro nedůvěryhodnou cestu k vlastnímu serveru je režim **šifrovaný přenos** (viz níže).
 - **Stav:** jádro v `SyncKit` hotové (část 1 issue #198); nastavení v aplikaci, Keychain a varování o ztrátě hesla (část 2) zbývají.
+
+### Tři režimy šifrování
+
+| Režim | Po síti | Co vidí server | Serverové funkce `note62d` (MCP, index, iCal, agenti) |
+| --- | --- | --- | --- |
+| **Bez šifrování** | čitelné, jen TLS | všechno | ano |
+| **Šifrovaný přenos** (`note62d encryption init`, [ADR 0008](adr/0008-sifrovany-prenos-note62d.md)) | šifrované klíčem vaultu | všechno: server drží klíč a ukládá čitelně | ano (ale jen přes TLS) |
+| **Plné šifrování** (výše, [ADR 0007](adr/0007-sifrovani-vaultu.md)) | šifrované klíčem vaultu | jen šifrovaný obsah a metadata | ne |
+
+Šifrovaný přenos je pro případ, kdy uživatel serveru věří, ale cestě k němu ne: mezi klientem a serverem stojí prostředník, který TLS ukončuje a obsah vidí (TLS inspekce v síti, reverzní proxy cizího provozovatele). Server se klientům jeví jako šifrované úložiště podle ADR 0007 (hlavička `n62-vault.json`, zašifrované názvy a obsah), při zápisu obsah dešifruje a ukládá čitelně; klient se připojí stejnou cestou jako k šifrovanému úložišti a jeho kód se nemění. Klíč a hlavičku nastavuje majitel u serveru (`note62d encryption init`, heslo nikdy nejde po síti); změna hesla z aplikace mění jen hlavičku, kterou server přijme, jen když patří k témuž vaultu.
+
+- **Chrání** obsah a názvy synchronizovaných souborů před prostředníkem na cestě.
+- **Nechrání** data na serveru (ukradený disk, záloha, kompromitovaný server: drží klíč i čitelná data), **MCP, iCal a vzdálené agenty** (jdou jen přes TLS; z nedůvěryhodné sítě je nepoužívat; aplikace by na to měla u vzdáleného agenta upozornit), přístupový token (prostředník ho vidí a může mazat soubory nebo vracet staré verze, obsah ale číst ani podvrhnout nemůže; zmírňuje koš a historie verzí na serveru) a zařízení v nedůvěryhodné síti (má čitelnou kopii vaultu a klíč).
+- Klient bez šifrování (`PlaintextGuardAdapter`) takový server odmítne jako šifrovaný; zařízení, která se synchronizovala bez šifrování, je po zapnutí režimu nutné nastavit znovu s heslem.
+- **Stav:** server (`Tools/note62d`) hotový; upozornění u vzdáleného agenta v aplikaci a postup přechodu zařízení jsou úkol aplikace (část 2 ADR 0007).
 
 ## Historie verzí
 

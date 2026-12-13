@@ -115,7 +115,7 @@ Vše označeno **K POTVRZENÍ**; do potvrzení platí zvolená konzervativní va
 
 ## Důsledky
 
-- Šifrovaný vault se **nedá číst serverem**: headless `note62d` (index, MCP, iCal nad vaultem; [13](../13-headless.md)) s ním nepracuje, protože obsah nepřečte. To je jediné, co se vylučuje. Jako úložiště pro synchronizaci `note62d` funguje dál: vrstva je nad adaptérem, změnový kurzor adaptéru se předává a engine ho používá, jen server o obsahu nic neví.
+- Šifrovaný vault se **nedá číst serverem**, když je šifrovaný celý (plné šifrování); režim, kdy server klíč drží a serverové funkce fungují, je [ADR 0008](0008-sifrovany-prenos-note62d.md). Headless `note62d` (index, MCP, iCal nad vaultem; [13](../13-headless.md)) s ním nepracuje, protože obsah nepřečte. To je jediné, co se vylučuje. Jako úložiště pro synchronizaci `note62d` funguje dál: vrstva je nad adaptérem, změnový kurzor adaptéru se předává a engine ho používá, jen server o obsahu nic neví.
 - Každý zápis i přesun jsou o 53 B větší, přesun přenáší obsah. Při přejmenování velké složky se přenese všechno, co je v ní.
 - Názvy souborů delší než 175 B (UTF-8) se na šifrovaném úložišti nesynchronizují (`failed` u cesty).
 - Hesla ani klíče se nikdy nevypisují: `VaultKey` má pevný popis, chyby nenesou tajemství, v hlavičce je jen zabalený klíč.
