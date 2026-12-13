@@ -146,3 +146,14 @@ private func piece(_ text: String, _ range: Range<Int>?) -> String? {
         }
     }
 }
+
+@Test func aTableBeforeTheLabelDoesNotHideTheDestination() {
+    // `- [foo]:` ends the table, so the destination is a line of the paragraph and not a row of the table.
+    for text in [
+        "| a | b |\n| - | - |\n- [foo]:\n  /url\n\n[foo]\n",
+        "| a | b |\n| - | - |\n> [foo]:\n> /url\n\n[foo]\n",
+    ] {
+        #expect(texts(text, .linkReference) == ["[foo]"], "\(text.debugDescription)")
+        #expect(link(text)?.target == "/url", "\(text.debugDescription)")
+    }
+}

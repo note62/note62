@@ -130,8 +130,11 @@ extension LineScanner {
     /// make of it with `state.definition == .destination`.
     private func nextLineIsDestination() -> Bool {
         guard let next = nextLine() else { return false }
+        // The state the line leaves behind: the definition ends a table (`textLine` does it after this call).
         var probe = state
         probe.definition = .destination
+        probe.paragraph = false
+        probe.table = false
         var scanner = LineScanner(next, number: number + 1, state: probe, overrides: overrides, isPrimary: false) {
             nil
         }

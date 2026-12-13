@@ -14,7 +14,7 @@ struct LineScanner {
     let s: Scalars
     let number: Int
     let overrides: Overrides
-    /// Text of the next line, for tables and block IDs.
+    /// Text of the next line, for tables, block IDs, setext underlines and the destination of a definition.
     let nextLine: () -> Scalars?
     /// The last character of the next line that is not a space (UTF-16), nil when it has none: a line can only be
     /// a setext underline when it ends in `=` or `-`.

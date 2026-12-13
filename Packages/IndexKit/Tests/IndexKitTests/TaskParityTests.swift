@@ -147,6 +147,9 @@ private let definitionLineTexts = [
     "[a]:\n  /u\n  'title'\n2. [ ] t [a]\n",
     "[a]: /u\n'title'\n2. [ ] t\n",
     "[a]: /u\n\"t\" x\n2. [ ] t\n",
+    "| h | i |\n| - | - |\n- [a]:\n  /u\n- [ ] x [a]\n",
+    "| h | i |\n| - | - |\n> [a]:\n> /u\n> - [ ] x [a]\n",
+    "| h | i |\n| - | - |\n| c | d |\n[a]:\n/u\n- [ ] x [a]\n",
     "[a]: /u \"t\"\n\"more\"\n2. [ ] t\n",
     "[a]:\n/u \"t\"\n\"more\"\n2. [ ] t\n",
     "[a]:\n/u\n'one'\n'two'\n2. [ ] t\n",
@@ -197,7 +200,8 @@ private let definitionLineTexts = [
     // The first ones are definitions of `a`, the one with a `[[Note]]` is not.
     #expect(labels[0] == ["a"])
     #expect(labels[1] == ["a"])
-    #expect(labels[22].isEmpty)
+    let wiki = definitionLineTexts.firstIndex { $0.hasPrefix("[a]:\n[[Note]]") }
+    #expect(wiki.map { labels[$0].isEmpty } == true)
     #expect(TaskItem.parseAllWithLabels(in: definitionLineTexts[1]).labels == ["a"])
 }
 
