@@ -28,6 +28,8 @@ enum BridgeMessage {
     case openNoteAtLine(path: String, line: Int)
     case openURL(URL)
     case scrolled(line: Double)
+    /// The reader opened the context menu: what is under the pointer.
+    case contextMenu(PreviewMenuContext, stamp: DocumentStamp)
 
     static let maxLine = 100_000_000
     static let maxPathLength = 4096
@@ -50,7 +52,7 @@ enum BridgeMessage {
         case "toggleTask", "editLine":
             guard let line = integer(body["line"], in: 0...maxLine), let stamp = stamp(body) else { return nil }
             return type == "editLine" ? .editLine(line: line, stamp: stamp) : .toggleTask(line: line, stamp: stamp)
-        case "toggleViewTask", "openViewBlock":
+        case "toggleViewTask", "openViewBlock", "contextMenu":
             return parseViewMessage(type, body)
         case "openNote":
             return openNote(body)
@@ -71,9 +73,10 @@ enum BridgeMessage {
         }
     }
 
-    /// The messages of the ```` ```tasks ```` and ```` ```view ```` blocks.
+    /// The messages of the ```` ```tasks ```` and ```` ```view ```` blocks, and the one of the context menu.
     private static func parseViewMessage(_ type: String, _ body: [String: Any]) -> BridgeMessage? {
         guard let stamp = stamp(body) else { return nil }
+        if type == "contextMenu" { return menuContext(body).map { .contextMenu($0, stamp: stamp) } }
         if type == "openViewBlock" {
             guard let key = text(body["key"], maxLength: maxSourceLength) else { return nil }
             return .openViewBlock(key: key, stamp: stamp)
@@ -98,6 +101,55 @@ enum BridgeMessage {
             return .rendered(body["timings"] as? [String: Any] ?? [:])
         default:
             return .diagramsDone(body["stats"] as? [String: Any] ?? [:])
+        }
+    }
+
+    // MARK: context menu
+
+    /// The description of the spot of the context menu. A part that is not valid is dropped, the menu then simply
+    /// does not offer it (a forged message can make the page ask for a menu, nothing more).
+    private static func menuContext(_ body: [String: Any]) -> PreviewMenuContext? {
+        guard let selection = body["selection"] as? Bool else { return nil }
+        var context = PreviewMenuContext(hasSelection: selection)
+        if let line = body["line"] { context.line = integer(line, in: 0...maxLine) }
+        if let task = body["task"] as? [String: Any] { context.task = menuTask(task) }
+        if let link = body["link"] as? [String: Any] { context.link = menuLink(link) }
+        if let source = body["image"] as? String { context.image = imageURL(source) }
+        return context
+    }
+
+    private static func menuTask(_ body: [String: Any]) -> PreviewMenuContext.Task? {
+        guard let name = body["state"] as? String, let state = PreviewTaskState(rawValue: name),
+            let line = integer(body["line"], in: 0...maxLine)
+        else { return nil }
+        guard let path = body["path"] else { return .init(state: state, target: .line(line)) }
+        guard let path = path as? String, isVaultRelativePath(path),
+            let source = text(body["source"] ?? "", maxLength: maxSourceLength)
+        else { return nil }
+        return .init(state: state, target: .viewTask(path: path, line: line, source: source))
+    }
+
+    private static func menuLink(_ body: [String: Any]) -> PreviewMenuLink? {
+        if let address = body["url"] as? String { return openableURL(address).map(PreviewMenuLink.web) }
+        guard case .openNote(let path, let target, let fragment)? = openNote(body) else { return nil }
+        var atLine: Int?
+        if let line = body["atLine"] {
+            guard let line = integer(line, in: 0...maxLine) else { return nil }
+            atLine = line
+        }
+        return .note(path: path, target: target, fragment: fragment, atLine: atLine)
+    }
+
+    /// An image of the page: from the vault (`note62://vault/…`) or from the web.
+    static func imageURL(_ text: String) -> URL? {
+        guard text.utf16.count <= maxURLLength,
+            !text.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }),
+            let url = URL(string: text), let scheme = url.scheme?.lowercased(), !(url.host ?? "").isEmpty
+        else { return nil }
+        switch scheme {
+        case "http", "https": return url
+        case PreviewSchemeHandler.scheme: return url.host == "vault" ? url : nil
+        default: return nil
         }
     }
 
