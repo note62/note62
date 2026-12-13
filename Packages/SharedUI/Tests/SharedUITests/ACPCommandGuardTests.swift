@@ -171,4 +171,25 @@ import VaultKit
         #expect(try detail(["paths": ["c.md"], "dest": "Old/c.md"]) == "Old/c.md\nc.md")
         #expect(try detail(["new_path": "n.md"], locations: [["path": "/v/o.md"]]) == "/v/o.md\nn.md")
     }
+
+    @Test func aFolderThatAnOptionChangesIsCarriedToTheOperands() {
+        // The operands are relative to the folder the program works in, not to the one the command stands in.
+        expect(
+            [
+                "git -C Projects rm ../Deník/a.md", "git -C Projects -C .. rm Deník/a.md",
+                "make -C Projects ../Deník/x", "make --directory=Projects ../Deník/x",
+                "tar -C Projects -xf a.tar ../Deník",
+                "cd Projects && rm ../Deník/a.md", "pushd Projects && rm ../Deník/a.md",
+            ], .deny(.protected))
+        expect(["git -C Projects status", "make -C Projects build", "tar -C Plans -xf a.tar"], .ask)
+    }
+
+    @Test func aWorkingFolderThatCannotBeToldIsNotChecked() {
+        expect(
+            [
+                "git --git-dir=Plans/.git status", "git --work-tree Plans status", "GIT_DIR=Plans/.git git status",
+                "GIT_WORK_TREE=Plans git add .", "env GIT_DIR=x git status", "export GIT_DIR=x",
+                "git -C \"$DIR\" status", "make -C \"$DIR\" all", "tar -xCf Plans a.tar", "env -C Plans ls", "popd",
+            ], .deny(.unverifiable))
+    }
 }

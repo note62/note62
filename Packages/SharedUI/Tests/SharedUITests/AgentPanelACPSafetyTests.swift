@@ -1,8 +1,8 @@
-import AgentKit
 import Foundation
 import Testing
 import VaultKit
 
+@testable import AgentKit
 @testable import SharedUI
 
 /// An ACP agent that writes with its own tools: what the permission level refuses, how the agent is restricted, and
@@ -158,6 +158,34 @@ import VaultKit
         #expect(changes(setup.panel).first?.state == .undone)
         let text = try String(contentsOf: setup.folder.url.appendingPathComponent("Garden.md"), encoding: .utf8)
         #expect(text == "# Garden\n\n- [ ] Water the plants\n- [ ] Buy seeds\n")
+    }
+
+    @Test func aSecondClickOnTheUndoOfTheSameCardDoesNothing() async throws {
+        let setup = try await base.setup(
+            [[.ownWrite(path: "Garden.md", content: "# Garden\n\nreplaced\n")]], permission: .drafts)
+        defer { base.finish(setup) }
+        #expect(await base.ask(setup, "Go"))
+        #expect(await eventually { !changes(setup.panel).isEmpty })
+        let panel = setup.panel
+        let first = Task { await panel.undoChange(path: "Garden.md") }
+        let second = Task { await panel.undoChange(path: "Garden.md") }
+        await first.value
+        await second.value
+        #expect(changes(panel).first?.state == .undone)
+    }
+
+    @Test func theDiffOfANoteLockedMeanwhileIsNotShown() async throws {
+        let setup = try await base.setup([[.text("Hi")]], permission: .drafts)
+        defer { base.finish(setup) }
+        #expect(await base.ask(setup, "Go"))
+        let change = ACPFileChange(path: "Garden.md", kind: .modified, before: "a\n", after: "b\n")
+        let locked = setup.folder.url.appendingPathComponent("Garden.md" + Vault.lockedSuffix)
+        try Data("N62LOCK 1\nx\n".utf8).write(to: locked)
+        setup.panel.noteSettledChanges([change])
+        #expect(changes(setup.panel).isEmpty)
+        try FileManager.default.removeItem(at: locked)
+        setup.panel.noteSettledChanges([change])
+        #expect(changes(setup.panel).count == 1)
     }
 
     @Test func theResultOfAnUndoDoesNotLandInAnotherConversation() async throws {

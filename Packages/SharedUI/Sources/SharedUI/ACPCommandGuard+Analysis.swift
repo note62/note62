@@ -36,7 +36,9 @@ extension ACPCommandGuard {
         "am", "apply", "read-tree", "checkout-index", "worktree", "submodule", "sparse-checkout",
     ]
     /// Options of `git` itself that run or choose a program.
-    private static let gitProgramOptions = ["--exec-path", "--upload-pack", "--receive-pack"]
+    private static let gitProgramOptions = [
+        "--exec-path", "--upload-pack", "--receive-pack", "--git-dir", "--work-tree", "--namespace", "--super-prefix",
+    ]
     /// Programs that work on a whole folder at once: a folder operand reaches what is in it.
     private static let bulkPrograms: Set<String> = [
         "rm", "rmdir", "mv", "cp", "rsync", "chmod", "chown", "chgrp", "tar", "zip", "unzip", "ditto", "trash", "shred",
@@ -77,6 +79,8 @@ extension ACPCommandGuard {
             for inner in word.substitutions { outcome = merge(outcome, check(inner, depth: depth + 1)) }
         }
         for redirect in simple.redirects { outcome = merge(outcome, operand(redirect, folder: folder)) }
+        // Variables that move where git works (`GIT_DIR=x git …`, `export GIT_WORK_TREE=x`, `env GIT_DIR=x git …`).
+        if simple.words.contains(where: { Self.movesGit($0.text) }) { return .unverifiable }
         var words = simple.words[...]
         while let first = words.first, Self.isAssignment(first.text) { words = words.dropFirst() }
         while let first = words.first, !first.dynamic {
@@ -86,6 +90,8 @@ extension ACPCommandGuard {
             } else if let valued = Self.wrappers[Self.basename(name)] {
                 words = words.dropFirst()
                 while let next = words.first, Self.isWrapperArgument(next.text) {
+                    // `env -C dir cmd` and `sudo -D dir cmd` run the command in another folder.
+                    if Self.changesFolder(next.text) { return .unverifiable }
                     words = words.dropFirst()
                     if valued.contains(next.text) { words = words.dropFirst() }
                 }
@@ -100,7 +106,11 @@ extension ACPCommandGuard {
         if head.text.contains("/"), !head.text.hasPrefix("/") { return .unverifiable }
         let program = Self.basename(head.text)
         let rest = Array(words.dropFirst())
-        if program == "cd" { return merge(outcome, changeDirectory(rest, folder: &folder)) }
+        if program == "cd" || program == "pushd" {
+            return merge(
+                outcome, changeDirectory(rest.filter { !($0.text.hasPrefix("-") && $0.text != "-") }, folder: &folder))
+        }
+        if program == "popd" { return .unverifiable }
         if Self.opaquePrograms.contains(program) { return .unverifiable }
         if Self.shells.contains(program) {
             // Only a script given on the command line can be read; stdin, `-s`, `-` and a file cannot.
@@ -121,14 +131,18 @@ extension ACPCommandGuard {
         let reads = Self.readingPrograms.contains(program)
         let operands = rest.filter { !$0.text.hasPrefix("-") }
         let bulk = Self.bulkPrograms.contains(program)
+        // `make -C dir`, `tar -C dir`: what follows is relative to that folder (all the folders met are looked at).
+        guard let folders = directoryFolders(program, rest, folder: folder) else { return .unverifiable }
         for word in rest {
             let isDestination =
                 Self.destinationLast.contains(program) && operands.count > 1
                 && word.text == operands.last?.text
-            let result =
-                reads && word.glob && !word.expands && word.substitutions.isEmpty
-                ? globs(word, folder: folder) : operand(word, folder: folder, descend: bulk && !isDestination)
-            outcome = merge(outcome, result)
+            for place in folders {
+                let result =
+                    reads && word.glob && !word.expands && word.substitutions.isEmpty
+                    ? globs(word, folder: place) : operand(word, folder: place, descend: bulk && !isDestination)
+                outcome = merge(outcome, result)
+            }
         }
         return outcome
     }
@@ -142,8 +156,10 @@ extension ACPCommandGuard {
 
     // MARK: git
 
-    private func git(_ rest: [Word], folder: String) -> ACPWriteCheck {
+    private func git(_ rest: [Word], folder start: String) -> ACPWriteCheck {
         var outcome = ACPWriteCheck.fine
+        // `-C dir` moves where git works, one after another; what follows is relative to the last of them.
+        var folder = start
         // Options that run a program may come after the command too (`git fetch --upload-pack=x`).
         if rest.contains(where: { word in Self.gitProgramOptions.contains { word.text.hasPrefix($0) } }) {
             return .unverifiable
@@ -154,8 +170,12 @@ extension ACPCommandGuard {
             let text = rest[index].text
             if text == "-c" || text.hasPrefix("-c") && text.count > 2 && !text.hasPrefix("--") { return .unverifiable }
             if Self.gitProgramOptions.contains(where: { text.hasPrefix($0) }) { return .unverifiable }
-            if text == "-C", index + 1 < rest.count {
-                outcome = merge(outcome, operand(rest[index + 1], folder: folder))
+            if text == "-C" {
+                guard index + 1 < rest.count, !rest[index + 1].dynamic else { return .unverifiable }
+                let target = rest[index + 1].text
+                outcome = merge(outcome, operand(rest[index + 1], folder: folder, descend: false))
+                folder =
+                    target.hasPrefix("/") || target.hasPrefix("~") ? target : AgentStepDescriber.join(folder, target)
                 index += 2
                 continue
             }
@@ -268,6 +288,49 @@ extension ACPCommandGuard {
 
     private static func isWrapperArgument(_ word: String) -> Bool {
         word.hasPrefix("-") || isAssignment(word) || Double(word) != nil
+    }
+
+    /// The variables of git that choose the repository or the working tree.
+    private static func movesGit(_ word: String) -> Bool {
+        ["GIT_DIR=", "GIT_WORK_TREE=", "GIT_COMMON_DIR=", "GIT_INDEX_FILE=", "GIT_EXEC_PATH=", "GIT_OBJECT_DIRECTORY="]
+            .contains { word.hasPrefix($0) }
+    }
+
+    /// An option of a wrapper that runs the command in another folder.
+    private static func changesFolder(_ word: String) -> Bool {
+        word == "-C" || word == "-D" || word.hasPrefix("--chdir") || word.hasPrefix("--directory")
+    }
+
+    /// The folders a program works in: where the command stands, and every folder its `-C`/`--directory` options name
+    /// one after another (`nil`: one that cannot be told). The operands are looked at in each of them.
+    private func directoryFolders(_ program: String, _ rest: [Word], folder: String) -> [String]? {
+        guard ["make", "gmake", "tar", "gtar", "bsdtar"].contains(program) else { return [folder] }
+        var folders = [folder]
+        var current = folder
+        var index = 0
+        while index < rest.count {
+            let text = rest[index].text
+            var value: String?
+            if text == "-C" || text == "--directory" {
+                guard index + 1 < rest.count, !rest[index + 1].dynamic else { return nil }
+                value = rest[index + 1].text
+                index += 1
+            } else if text.hasPrefix("--directory=") {
+                value = String(text.dropFirst(12))
+            } else if text.hasPrefix("-C"), text.count > 2, program == "make" || program == "gmake" {
+                value = String(text.dropFirst(2))
+            } else if text.hasPrefix("-"), !text.hasPrefix("--"), text.dropFirst().contains("C"), program != "make" {
+                // `-xCf dir a.tar`: the option letters are mixed, the folder cannot be matched to the letter.
+                return nil
+            }
+            if let value {
+                if rest[index].dynamic { return nil }
+                current = value.hasPrefix("/") || value.hasPrefix("~") ? value : AgentStepDescriber.join(current, value)
+                folders.append(current)
+            }
+            index += 1
+        }
+        return folders
     }
 
     private static func isRsyncDeletion(_ word: String) -> Bool {

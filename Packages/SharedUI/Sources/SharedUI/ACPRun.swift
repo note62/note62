@@ -57,6 +57,8 @@ final class ACPState {
     var agentWrites: Set<UUID> = []
     /// The client of the last run, kept after the agent is gone: it still holds what the agent changed and can undo it.
     var changeClient: ACPClient?
+    /// The undos that wait for the client, by card: a second click on the same card does nothing.
+    var undoing: Set<UndoKey> = []
 }
 
 /// Hands the permission requests of the client to the panel: a card with the agent's choices, answered by the user.

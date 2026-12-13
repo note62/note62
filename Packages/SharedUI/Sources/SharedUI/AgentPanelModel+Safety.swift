@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import VaultKit
 
 // What the panel does about an ACP agent that writes with its own tools (docs/08, "Zápis mimo Note62"): the requests
 // the permission level refuses, the warning when the agent could not be restricted, and the diffs with the way back.
@@ -58,7 +59,10 @@ extension AgentPanelModel {
     /// The notes the agent changed with its own tools: one entry each, with the diff.
     func noteSettledChanges(_ changes: [ACPFileChange]) {
         flushText()
-        for change in changes {
+        // A note may have been locked after the comparison read it: its diff is not shown, a card in place of it
+        // included (the protection of the conversation cannot know it, the note was not in the evidence yet).
+        let shown = changes.filter { !isProtectedNow($0.path) }
+        for change in shown {
             if let index = entries.indices.last(where: { index in
                 if case .fileChange(let known) = entries[index].kind { known.path == change.path } else { false }
             }), case .fileChange(let known) = entries[index].kind, known.state == .pending {
@@ -72,6 +76,20 @@ extension AgentPanelModel {
         noteExternalPaths(changes.map(\.path))
     }
 
+    /// Whether the note is protected now (locked, or in a protected folder), by what the vault session says and by the
+    /// locked file on the disk.
+    func isProtectedNow(_ path: String) -> Bool {
+        let twin = vault.rootURL.appendingPathComponent(ConversationEvidence.plain(path) + Vault.lockedSuffix)
+        if FileManager.default.fileExists(atPath: twin.path) { return true }
+        let protected = protectedPaths()
+        guard !protected.isEmpty else { return false }
+        var evidence = ConversationEvidence()
+        evidence.add(path)
+        // Only the notes and folders named: what is new to the conversation is not the question here.
+        return evidence.isAffected(
+            protected: protected, started: ProtectionDigest.set(protected), exists: { _ in true })
+    }
+
     /// Puts a note the agent changed back as it was before the turn. The note must still be what the diff shows.
     public func undoChange(path: String) async {
         guard let client = acp.changeClient,
@@ -83,6 +101,10 @@ extension AgentPanelModel {
         // The person may open another conversation while the undo runs: the result belongs to this card only.
         let epoch = transcriptEpoch
         let entryID = entries[index].id
+        // A second click while the first undo waits for the client is refused (the first sets the state).
+        let key = UndoKey(epoch: epoch, entryID: entryID)
+        guard acp.undoing.insert(key).inserted else { return }
+        defer { acp.undoing.remove(key) }
         do {
             try await client.revert(path: path)
             change.state = .undone
@@ -100,6 +122,12 @@ extension AgentPanelModel {
         else { return }
         entries[current].kind = .fileChange(change)
     }
+}
+
+/// An undo that is running: the card of one conversation.
+struct UndoKey: Hashable {
+    let epoch: Int
+    let entryID: Int
 }
 
 /// What goes wrong before a conversation with an ACP agent starts.
