@@ -126,6 +126,7 @@ Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteV
 | ⌥⌘B | zpětné odkazy v pravém panelu |
 | ⌘-klik / ⌘⌥-klik na odkaz v editoru | otevře cíl / otevře cíl v nové kartě |
 | ⌘Z v levém panelu | vrátí poslední přesun do koše, přejmenování nebo přesun s úpravou odkazů (podle toho, co bylo naposledy) |
+| ⌃⌘A | archivuje vybranou položku ve stromu, jinak otevřenou poznámku (Soubor › Archivovat; viz [Archivovat](#archivovat-298)) |
 | ⌘⌫ ve stromu souborů | přesune vybranou poznámku nebo složku do koše (Soubor › Přesunout do koše) |
 | ⌘1–⌘6 | úroveň nadpisu (v editoru) |
 | ⌘P | tisk (export do HTML a PDF je v menu Soubor) |
@@ -178,6 +179,15 @@ Akce se jmenuje **Přesunout do koše** všude; trvale se maže jen v prohlíže
 - **Karty:** karta, která poznámku ukazovala (u složky karty jejích poznámek), se zavře a na její místo nastoupí sousední; zavřou se všechny karty téže poznámky. Historie ostatních karet (⌘[ / ⌘]) o poznámce zapomene. Karta se po vrácení z koše sama neotevře.
 - **Víc oken téhož vaultu:** ostatní okna vaultu před přesunem také zapíšou, co je v nich rozepsané (jinak by pozdější autosave poznámku vrátil na původní místo), zavřou její editor a karty a načtou strom znovu. Okno, které rozepsané nezapíše, přesun zablokuje pro všechna okna.
 - **Vrácení:** ⌘Z ve stromu a tlačítko Zpět v liště vrací `restoreLastTrashed`; ⌘Z vrací to, co se stalo naposledy (přesun do koše, nebo přejmenování a přesun), `VaultSession.latestUndo`, a vrátit jde vždy jen poslední změna: přesun do koše a přejmenování či přesun se navzájem nahrazují (starší nabídka vrácení zanikne s novou, takže se po zmizení lišty nevrací; z koše jde položka vždy vrátit přes Soubor › Koš…). Příkaz „Vrátit přesun do koše“ je v paletě. Do systémového Úpravy › Zpět (undo editoru) se vrácení záměrně nezapojuje: editor při každém načtení poznámky undo zásobník maže a ⌘Z v editoru patří psaní. Obnova z koše je i v Soubor › Koš….
+
+### Archivovat (#298)
+
+Archivovat je přesun poznámky nebo složky do **kořene** složky s rolí Archiv (`FolderRoles`, [01](01-architektura.md)); struktura, kterou položka měla, se nezachovává (jednodušší varianta). Jde o obyčejný přesun přes `RefactorModel` (`VaultSession.archiveModel(for:)`, `moveModel` s cílem `archiveFolder`): bez dialogu s cílem, odkazy na položku se přepíšou (náhled se ukáže, jen když se mění další poznámky), kolizi názvu v archivu hlásí stejně jako přesun (nic se nepřepíše) a vrací se stejně (lišta Zpět, ⌘Z ve stromu, palety; jednou změnou, viz [Vrácení](#přesunout-do-koše-na-macu-297)).
+
+- **Kdy se nabízí** (`VaultSession.archiveOffer(for:)`): nenabízí se přílohám, položce, která už v archivu je (i hlouběji), samotné složce archivu a složce, která archiv obsahuje. Bez složky role (nepřiřazená, nebo složka už neexistuje; „Nepoužívat“ smí být jen Deník) akce zůstane a vysvětlí, jak roli nastavit (Mac: okno s tlačítkem Otevřít nastavení, iOS: hláška, že roli nastavuje vault na Macu). Složka, která má roli (Inbox, Projekty, …) nebo obsahuje složku s rolí, se nearchivuje, akce vysvětlí, že se má role nejdřív přiřadit jiné složce. Zamčená poznámka se archivovat nedá, stejně jako se nedá přesunout (tato hláška má přednost před chybějící složkou archivu); složka se zamčenými poznámkami se přesouvá jako dosud (zamčené složky a jejich značky přesun sleduje). Položka, která se právě zamyká (v kterémkoli okně vaultu) nebo přesouvá do koše, se odmítne, stejně jako archiv, který se právě přesouvá do koše; plán přesunu to hlídá i pro přejmenování a přesun a potvrzení náhledu to znovu ověří těsně před zápisem, takže zámek nebo koš v jiném okně po otevření náhledu nic nepřepíše. Dialog archivace nemá výběr cíle ani tlačítko Zpět (cíl je dán rolí) a plán se spustí hned po otevření.
+- **Mac:** položka Archivovat je ve sdíleném seznamu akcí (`NoteActionList`) vedle Přejmenovat a Přesunout, takže je v nabídce „…“, v kontextové nabídce stromu a karty, v menu Soubor (cíl je vybraná položka stromu, jinak otevřená poznámka) a v paletě příkazů. Zkratka ⌃⌘A (nekoliduje s žádnou zkratkou aplikace ani editoru) patří jen položce v menu Soubor, jako ⌘⌫ u koše; ostatní nabídky ji neuvádějí, aby ji žádná klávesa neměla dvakrát. Tlačítko Otevřít nastavení v okně bez složky archivu otevře kartu Vault.
+- **iOS:** swipe doleva u poznámky (vedle Přesunout do koše a Přesunout…), nabídka dlouhého stisku u poznámky i složky.
+
 ### Synchronizace (Mac, F4-5)
 
 Logika je ve `SharedUI` (`SyncService`, `SyncSettingsModel`, `SyncServices`), v aplikaci je jen UI (`SyncViews.swift`). Podrobnosti chování služby jsou v [06](06-sync.md#napojení-v-aplikaci).

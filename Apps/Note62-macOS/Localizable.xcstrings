@@ -129,6 +129,22 @@
         }
       }
     },
+    "Archive “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivovat „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive “%@”"
+          }
+        }
+      }
+    },
     "Ascending": {
       "localizations": {
         "cs": {
@@ -337,6 +353,22 @@
         }
       }
     },
+    "Move to Archive": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Archive"
+          }
+        }
+      }
+    },
     "Move to Trash": {
       "localizations": {
         "cs": {
@@ -369,6 +401,22 @@
         }
       }
     },
+    "No folder has the role Archive. Choose one in Settings › Vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná složka nemá roli Archiv. Vyberte ji v Nastavení › Vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folder has the role Archive. Choose one in Settings › Vault."
+          }
+        }
+      }
+    },
     "Note Actions": {
       "localizations": {
         "cs": {
@@ -381,6 +429,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note Actions"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít nastavení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
           }
         }
       }
@@ -481,6 +545,22 @@
         }
       }
     },
+    "The folder has a role, or contains a folder that has one. Assign the role to another folder first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka má roli, nebo obsahuje složku s rolí. Nejdřív roli přiřaďte jiné složce."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder has a role, or contains a folder that has one. Assign the role to another folder first."
+          }
+        }
+      }
+    },
     "The item is already being moved to the trash.": {
       "localizations": {
         "cs": {
@@ -493,6 +573,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The item is already being moved to the trash."
+          }
+        }
+      }
+    },
+    "The item is being moved to the trash, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položka se přesouvá do koše, takže se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The item is being moved to the trash, so nothing was written."
           }
         }
       }
@@ -589,6 +685,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The trash is empty"
+          }
+        }
+      }
+    },
+    "There is no folder for the archive": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chybí složka pro archiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no folder for the archive"
           }
         }
       }
