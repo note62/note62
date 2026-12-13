@@ -27,6 +27,16 @@ public enum AgentFailure: Equatable, Sendable {
     case noteNotAvailable
     case other(String)
 
+    /// Whether sending the same message again can help: not for what only a change of the settings or of the
+    /// message fixes, and not for the failures of quick actions (they have no message to send again).
+    var allowsRetry: Bool {
+        switch self {
+        case .missingAPIKey, .network, .api, .acpLaunch, .acpDisconnected, .onDevice, .other: true
+        case .contextTooLarge, .toolRoundLimit, .acpSandboxed, .acpAgentMissing, .quickAction, .noteNotAvailable:
+            false
+        }
+    }
+
     init(_ error: any Error) {
         if let error = error as? QuickActionError {
             self = .quickAction(error)
@@ -134,10 +144,14 @@ public struct AgentChatEntry: Identifiable, Equatable, Sendable {
 public struct AgentComposerContext: Equatable, Sendable {
     public var note: String?
     public var selection: AgentContext.Selection?
+    /// Identifies the editor that shows `note` (a note opened again is a new one), so that a chip the user took off
+    /// does not stay off for a note that was closed and opened since.
+    public var noteToken: ObjectIdentifier?
 
-    public init(note: String? = nil, selection: AgentContext.Selection? = nil) {
+    public init(note: String? = nil, selection: AgentContext.Selection? = nil, noteToken: ObjectIdentifier? = nil) {
         self.note = note
         self.selection = selection
+        self.noteToken = noteToken
     }
 }
 

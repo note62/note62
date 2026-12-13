@@ -138,6 +138,7 @@ struct MainWindowView: View {
         .task { await debugExport() }
         #endif
         .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, themes: themes))
+        .environment(\.windowNoteActions, NoteExport.actions(session: session, host: host, themes: themes))
         .focusedSceneValue(\.lockFlow, $lockFlow)
         .lockDialogs(session: session, flow: $lockFlow)
         .environment(\.lockFlowBinding, $lockFlow)

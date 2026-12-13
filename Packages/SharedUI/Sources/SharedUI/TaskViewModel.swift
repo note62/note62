@@ -398,6 +398,11 @@ public final class TaskViewModel {
 
     public func setPriority(_ priority: TaskPriority?, of row: TaskViewRow) { apply(.setPriority(priority), to: row) }
 
+    /// Sets, changes or (nil) removes the repeat of the task (`every week`).
+    public func setRecurrence(_ recurrence: TaskRecurrence?, of row: TaskViewRow) {
+        apply(.setRecurrence(recurrence), to: row)
+    }
+
     /// Replaces the text of the task (its tags stay, a `#tag` in the new text adds one).
     public func setText(_ text: String, of row: TaskViewRow) { apply(.setText(text), to: row) }
 

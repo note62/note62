@@ -61,6 +61,8 @@ public enum AgentEvent: Sendable, Equatable {
     case contentEntered(paths: [String])
     /// The tokens used so far in this conversation.
     case usage(TokenUsage)
+    /// The rate limits the provider reported with an answer (only when it reported any).
+    case quota(AgentQuotaUpdate)
     /// The turn ended (always the last event of a successful turn).
     case finished(StopReason)
 }
@@ -243,6 +245,7 @@ public actor AgentSession {
 
             if epoch == startEpoch { usage += response.usage }
             emit(.usage(usage))
+            if !response.quota.isEmpty { emit(.quota(response.quota)) }
             let calls = response.message.toolUses
             if !response.message.content.isEmpty { history.append(response.message) }
 

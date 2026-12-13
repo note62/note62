@@ -24,6 +24,7 @@ struct TaskRowView: View {
                         .foregroundStyle(isClosed ? palette.muted : palette.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     details
+                    noteLink
                 }
                 .padding(.vertical, 10)
                 .contentShape(Rectangle())
@@ -82,13 +83,24 @@ struct TaskRowView: View {
                     .foregroundStyle(palette.muted)
                     .monospacedDigit()
             }
-            Spacer(minLength: 0)
-            Text(verbatim: row.noteName)
-                .font(.footnote)
-                .foregroundStyle(palette.muted)
-                .lineLimit(1)
-                .truncationMode(.middle)
         }
+    }
+
+    /// `Folder/Name` of the note on a line of its own, so that tags and the date never squeeze it out; when there is
+    /// no room the folder gives way, the name stays.
+    private var noteLink: some View {
+        let link = row.noteLink
+        return HStack(spacing: 0) {
+            Image(systemName: "doc.text").padding(.trailing, 4)
+            if let prefix = link.folderPrefix {
+                Text(verbatim: prefix).lineLimit(1).truncationMode(.head).layoutPriority(-1)
+            }
+            Text(verbatim: link.name).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+            Spacer(minLength: 0)
+        }
+        .font(.footnote)
+        .foregroundStyle(palette.muted)
+        .accessibilityHidden(true)
     }
 
     /// What VoiceOver reads after the text: the due date, the priority and the note.
@@ -96,7 +108,7 @@ struct TaskRowView: View {
         var parts: [String] = []
         if let due = task.due { parts.append(TaskDueText.text(due)) }
         if let priority = task.priority { parts.append(priority.token) }
-        parts.append(row.noteName)
+        parts.append(row.noteLink.fullPath)
         return parts.joined(separator: ", ")
     }
 }

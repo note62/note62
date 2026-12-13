@@ -28,6 +28,9 @@ public enum NoteLockFailure: Error, Equatable, Sendable {
     case unreadable(String)
     /// The vault uses the hybrid post-quantum protection and this device or system cannot do it. Nothing was changed.
     case hybridUnsupported
+    /// The person chose not to protect the notes when asked what to do with the conversations that cannot be encrypted
+    /// (`VaultSession.confirmHistoryLoss`). Nothing was changed.
+    case cancelled
     case failed(String)
 }
 
@@ -295,12 +298,7 @@ extension VaultSession {
         let notes = Self.plainNotePaths(in: folder)
         // Before anything changes: the keys must be readable and their suite usable on this device.
         _ = try requireUsableKey()
-        // The mark first: from now on a new note in the folder is locked, even when the folder was empty.
-        do { try LockedFolderStorage(vaultRoot: vault.rootURL).mark(path) } catch {
-            throw NoteLockFailure.failed("the folder cannot be marked as locked")
-        }
-        refreshLockedFolders()
-        return try await lockNotes(at: notes)
+        return try await markAndLock(folder: path, notes: notes)
     }
 
     private static func plainNotePaths(in item: TreeItem) -> [String] {
@@ -347,7 +345,7 @@ extension VaultSession {
 
     /// `lockSession`: the whole session locks afterwards (docs/16): the text of the note that was just locked must
     /// not stay on the screen because the session happened to be unlocked.
-    private func lockNotes(at paths: [String], lockSession: Bool = true) async throws -> FolderLockResult {
+    func lockNotes(at paths: [String], lockSession: Bool = true) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.kind == .note, !item.isLocked else {
                 throw NoteLockFailure.notAvailable(path)
@@ -361,7 +359,9 @@ extension VaultSession {
         try settleClosedNotes(in: paths)
         let reopened = try closeOpenNote(in: paths)
         // What other places keep of these notes (the agent history) is protected before the first file is encrypted,
-        // and only once nothing can refuse the locking any more.
+        // and only once nothing can refuse the locking any more but the person (who may be asked about the
+        // conversations that cannot be encrypted).
+        try await protectHistory(of: paths, reopening: reopened)
         for observer in observers.protection.values { observer(paths) }
         // Until the plain files are gone nothing may open or write them (a late autosave would bring one back).
         let locking = Set(paths.map(VaultPath.normalized))
