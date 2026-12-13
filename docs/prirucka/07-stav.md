@@ -1,0 +1,77 @@
+# 07 – Stav
+
+Stav k `main` po sloučení PR #300 (commit `1f95b671`), otevřené PR a issue podle GitHubu ke dni vzniku této příručky. Aktuální seznam vždy na GitHubu (`gh pr list`, `gh issue list`).
+
+## Hotovo (na `main`)
+
+### Mac
+
+| Oblast | Co funguje | Hlavní kód |
+| --- | --- | --- |
+| Vault | výběr nebo založení vaultu (volitelně struktura PARA), víc vaultů v oknech, nedávné vaulty, role složek, sledování změn na disku | `VaultKit`, `SharedUI/VaultLibrary.swift`, `Apps/Note62-macOS/WelcomeView.swift` |
+| Okno | ribbon, postranní panel, karty, pravý panel (Agent, Zpětné odkazy, Osnova, Tagy, Vlastnosti, Informace), stavový pruh, paleta příkazů, rychlé otevření | `Apps/Note62-macOS/MainWindowView.swift` a sousední |
+| Poznámky | vytvoření, přejmenování a přesun s přepisem odkazů a vrácením, přílohy (vložení, přetažení), šablony, denní poznámky | `SharedUI/VaultSession+Refactor.swift`, `+Attachments`, `+Daily`, `IndexKit/Links/` |
+| Editor | zvýraznění, chipy, našeptávání `[[`, `#`, `@`, `/`, `every`, klávesové příkazy, automatické ukládání, řešení změn na disku | `EditorKit` |
+| Náhled | markdown-it, callouty, úkoly, pohledy, KaTeX, Mermaid, PlantUML, vložení poznámek, synchronizace posunu, export HTML a PDF, tisk | `PreviewKit`, `Web/` |
+| Hledání | fulltext s operátory `tag:`, `path:`, frází; sémantické hledání a OCR obrázků a PDF v zařízení | `IndexKit`, `SharedUI/SearchQuery.swift` |
+| Úkoly | gramatika, pevné pohledy, bloky `tasks`, opakování, seskupení podle oblasti a projektu, notifikace s akcemi | `TasksKit`, `SharedUI/Task*.swift` |
+| Pohledy | tabulka, kanban, kalendář, uložené pohledy, vizuální editor definice, bloky `view` | `ViewsKit`, `Apps/Note62-macOS/View*.swift` |
+| Zamčené poznámky | zamčení poznámky a složky, Touch ID, klíč pro obnovení, automatické zamčení | `LockKit`, `Apps/Note62-macOS/Lock*.swift` |
+| Synchronizace | WebDAV a S3, rozšíření `note62d`, konflikty s oknem řešení, historie verzí, šifrování vaultu | `SyncKit`, `SharedUI/Sync/` |
+| Koš | vysypání po 30 dnech, prohlížeč koše s obnovou (Soubor › Koš…) | `VaultKit/TrashLedger.swift`, `SyncKit/History/VaultTrash.swift`, `Apps/Note62-macOS/TrashViews.swift` |
+| Agent | panel s historií konverzací, přímé API (Anthropic, OpenAI, Gemini, Ollama), model v zařízení, lokální ACP agenti (jen přímá verze), návrhy úprav ke schválení, rychlé akce AI | `AgentKit`, `IntelligenceKit`, `SharedUI/AgentPanelModel*.swift` |
+| MCP | server MCP jen pro čtení na `127.0.0.1` s tokenem, konfigurace pro klienty | `MCPKit`, `Apps/Note62-macOS/McpSettingsView.swift` |
+| Vzhled | témata Note62, Papír, Vysoký kontrast, akcentní barva, volby témat, vlastní témata ze složky | `ThemeKit`, `SharedUI/AppearanceModel.swift` |
+| Distribuce | App Store build (sandbox) a přímá verze s aktualizacemi Sparkle (notarizovaný DMG) | `project.yml`, `Makefile` (`release-direct`) |
+
+### Server a nástroje
+
+- `note62d`: MCP (čtení i zápis s audit logem a historií), iCal kanály, WebDAV server s logem změn a oznámeními, víc vaultů v jedné instanci, tokeny s oprávněními a rozsahy, správa tokenů s otisky, metriky, omezení požadavků, šifrovaný přenos, image pro `amd64` a `arm64` s vlastní SQLite, měření paměti v CI.
+- `n62`, `note62-mcp`, `gen-vault`.
+
+### iOS a iPadOS – **rozpracováno**
+
+Na `main` existuje základ aplikace (`Apps/Note62-iOS/`): úvodní obrazovka (otevřít nebo vytvořit vault), iPad se třemi sloupci, iPhone se spodní lištou (Poznámky, Úkoly, Hledat, Dnes), editor s lištou nad klávesnicí, náhled, hledání, úkoly, nová poznámka a složka, přejmenování a přesun, smazání do koše s vrácením a koš, připnutí. **Chybí:** synchronizace (#315, #312), šifrování vaultu (#304), agent a MCP (iOS cíl nemá `MCPKit` a aplikace nepoužívá AgentKit), otevření zamčených poznámek („Locked notes can be opened on the Mac for now.“, `Apps/Note62-iOS/NoteColumn.swift`), hardwarová klávesnice a víc oken na iPadu (#316, #313). Přehled zbytku fáze 5 je v #69.
+
+## Rozpracováno (otevřené PR)
+
+| PR | Název | Issue | Co přinese |
+| --- | --- | --- | --- |
+| #317 | Mac: Přesunout do koše pro poznámky a složky | #297 | Smazání z Macu (dnes na Macu akce Smazat není) |
+| #316 | F5-7 iPad: hardwarová klávesnice, více oken, editor vedle náhledu | #313 | iPad |
+| #315 | F5-6 iOS: nastavení a běh synchronizace včetně šifrování vaultu | #312, #304 | synchronizace na iOS |
+| #314 | Šifrovaný přenos note62d: převod zařízení bez konfliktů, upozornění u vzdáleného agenta, návod | #311 | aplikační část ADR 0008 |
+| #303 | F7-2b Vzdálení ACP agenti: server v note62d (část 2) | #201 | server vzdálených agentů |
+| #281 | Agent: zabezpečení zápisu u ACP agentů a úrovně Čtení / Koncepty / Zápis | #180 | rozlišení Koncepty / Zápis, zabezpečení zápisu agenta mimo schválení |
+| #235 | Zamčené poznámky: šifrování příloh a žurnál přechodů | #195 | šifrované přílohy, žurnál zámků |
+| #319 | note62d: neblokující otevření souboru z vaultu s kontrolou typu | #309 | oprava visícího testu |
+
+## Otevřená issue bez PR
+
+| Issue | Téma |
+| --- | --- |
+| #298 | Archivovat: přesun do složky s rolí Archiv (role existuje, akce ne) |
+| #302 | Vzdálení ACP agenti v panelu agenta (výběr, stavy spojení) |
+| #307 | Zamčené poznámky: hybridní postkvantové zabalení klíčů |
+| #306 | Šifrování vaultu: volitelné sdílení klíče přes iCloud Keychain |
+| #304 | Šifrování vaultu: iOS, potíže výpisu (`listingIssues`), převod existujících dat |
+| #230, #231, #260, #261, #268, #258 | navazující práce na zamčených poznámkách (synchronizace zámků, odložené přepisy odkazů, okrajové případy) |
+| #242 | nevyřízené nálezy review ze sloučených PR |
+| #135, #132 | připomínky vlastníka k vzhledu a chování Macu |
+| #69 | přehled zbytku fáze 5 (iOS a iPadOS) |
+
+## Jen v návrhu (v kódu nic)
+
+Podle číslovaných dokumentů `docs/`, ověřeno hledáním v kódu:
+
+- **Synchronizace:** adaptér CloudKit (`docs/06`, zmíněný jen v komentářích `SyncAdapter.swift`); `note62d` jako klient jiného serveru (`docs/13`); nastavitelný limit velikosti souboru a průběh nebo pozastavení velkého nahrávání (`docs/06`); synchronizace na pozadí na iOS (`BGAppRefreshTask`).
+- **Systémové integrace** (`docs/10`): rozšíření pro sdílení a web clipper, widgety, Zkratky (App Intents), Spotlight, Připomínky a Kalendář (EventKit). `Apps/` žádné rozšíření nemá a kód tyto frameworky nepoužívá.
+- **Editor** (`docs/03`): barvení kódových bloků podle jazyka, sbalování sekcí, hledání v poznámce s nahrazením (⌘F), vložení HTML jako Markdown, vložení URL nad výběrem jako odkaz.
+- **Náhled a export** (`docs/04`): export „Markdown pro sdílení“, záložní PlantUML server, volba vzdálených obrázků (výchozí je vypnuto a nastavení v UI není), export na iOS.
+- **Témata** (`docs/14`): editor témat, použití vlastního `preview.css` a `.note62/snippets/*.css`, `cssclasses` v náhledu, import `.note62theme` z aplikace (API v ThemeKit existuje), téma pro vault, alternativní ikona.
+- **AI** (`docs/17`): přeformulování textu, hlasové poznámky a jejich přepis, kresby Apple Pencil.
+- **Agent** (`docs/08`): úprava návrhu před schválením v UI (API `ProposalStore.approve(id:editedText:)` existuje), obecný OpenAI-kompatibilní poskytovatel s vlastní adresou, `session/resume`, `terminal/*` v ACP.
+- **MCP** (`docs/13`): zdroje `note62://note/<cesta>`.
+- **Zamčené poznámky** (`docs/16`): QR kód klíče pro obnovení, vypršení schránky u textu, hledání v odemčených poznámkách přes dočasný index, odstranění nebo zašifrování starých verzí v historii při zamčení, ověření otisku veřejného klíče.
+- **Provoz `note62d`** (`docs/13`): noční snímek zálohy do S3.
+- **Nápady** z `docs/19-napady.md` (sdílený vault, import, publikace) – mimo plán.
