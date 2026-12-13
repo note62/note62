@@ -37,6 +37,19 @@ import VaultKit
             ])
     }
 
+    @Test func anEmbedByTheExactPathReadsTheFile() throws {
+        let folder = try vaultFolder()
+        try folder.write("Other/Docs/flow.mermaid", "flowchart LR\n  X --> Y\n")
+        let vault = try Vault.open(at: folder.url)
+        let index = try tree(vault)
+        for target in ["Docs/flow.mermaid", "docs/FLOW.mermaid", "/Docs/flow.mermaid"] {
+            let texts = DiagramEmbeds.texts(in: "![[\(target)]]", from: "Deep/N.md", index: index, vault: vault)
+            #expect(texts == ["Docs/flow.mermaid.n62diagram.md": "```mermaid\n\(flow)```\n"], "\(target)")
+        }
+        let suffix = DiagramEmbeds.texts(in: "![[Other/Docs/flow.mermaid]]", from: "N.md", index: index, vault: vault)
+        #expect(suffix.keys.sorted() == ["Other/Docs/flow.mermaid.n62diagram.md"])
+    }
+
     @Test func aNoteWithoutDiagramsReadsNothing() throws {
         let folder = try vaultFolder()
         let vault = try Vault.open(at: folder.url)
