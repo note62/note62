@@ -69,6 +69,9 @@ extension SyncService {
     public func save(_ new: SyncAccount, secret: SyncSecret?, headerValues: [String: String] = [:]) async throws {
         try await exclusive {
             var updated = new
+            // Encryption is a property of the server, set only by the operations of ``SyncService/enableEncryption``
+            // and its siblings: a form never switches it on or off.
+            updated.isEncrypted = account.isEncrypted
             // Without the result of a test of this connection the synchronization cannot run.
             if !updated.isTested { updated.isEnabled = false }
             // The run that is going works with the old server: it has to be over before the secrets change, or it
@@ -104,6 +107,10 @@ extension SyncService {
                 throw error
             }
             if secret != nil { secretsUntrusted = false }
+            // Another server is another vault: the key of the old one is of no use there (and nobody's business).
+            if account.isEncrypted && !updated.sameConnection(as: account) {
+                try? await keys.removeKey(account: AdapterPreparation.keyAccount(vault.id))
+            }
             account = updated
             // What the popover would show belongs to the old connection.
             clearState()
@@ -159,9 +166,16 @@ extension SyncService {
             do { try await credentials.removeSecret(for: vault.id) } catch { throw Self.keychain(error) }
             // The values of the extra headers are secrets as well, and a name without a value is of no use.
             do { try await credentials.setHeaderValues([:], for: vault.id) } catch { throw Self.keychain(error) }
-            if !account.customHeaderNames.isEmpty {
+            // Forgetting the account forgets the key: encrypted data on the server stay encrypted, and an account set up
+            // again starts from what the server holds. This is also the only way to stop encrypting (nothing is
+            // converted: the server is not touched).
+            do { try await keys.removeKey(account: AdapterPreparation.keyAccount(vault.id)) } catch {
+                throw Self.keychain(error)
+            }
+            if !account.customHeaderNames.isEmpty || account.isEncrypted {
                 var updated = account
                 updated.customHeaderNames = []
+                updated.isEncrypted = false
                 updated.forgetProbe()
                 try accounts.save(updated, vault: vault.id)
                 account = updated

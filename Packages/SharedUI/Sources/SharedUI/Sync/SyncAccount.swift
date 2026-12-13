@@ -40,11 +40,16 @@ public struct SyncAccount: Codable, Equatable, Sendable {
     /// before it lets a request through). The values are secrets and live in the Keychain
     /// (``SyncCredentialStore/headerValues(for:)``), never here.
     public var customHeaderNames: [String]
+    /// The data on the server are encrypted by this client (`docs/adr/0007-sifrovani-vaultu.md`). It says what the
+    /// server holds, not a secret: the key lives in the Keychain (``KeychainVaultKeyStore``), never here. It is switched on
+    /// when the server is set up (or joined) as an encrypted vault and never off for the same account: turning
+    /// encryption off means setting the account up again.
+    public var isEncrypted: Bool
 
     public init(
         kind: SyncAdapterKind = .webDAV, isEnabled: Bool = false, webDAVURL: String = "", s3Endpoint: String = "",
         s3Region: String = "", s3Bucket: String = "", s3Prefix: String = "", s3PathStyle: Bool = true,
-        customHeaderNames: [String] = []
+        customHeaderNames: [String] = [], isEncrypted: Bool = false
     ) {
         self.kind = kind
         self.isEnabled = isEnabled
@@ -55,14 +60,15 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         self.s3Prefix = s3Prefix
         self.s3PathStyle = s3PathStyle
         self.customHeaderNames = customHeaderNames
+        self.isEncrypted = isEncrypted
     }
 
     private enum CodingKeys: String, CodingKey {
         case kind, isEnabled, webDAVURL, s3Endpoint, s3Region, s3Bucket, s3Prefix, s3PathStyle
-        case webDAVProfile, s3Profile, protection, testedAt, customHeaderNames
+        case webDAVProfile, s3Profile, protection, testedAt, customHeaderNames, isEncrypted
     }
 
-    // An account saved before the headers existed has no `customHeaderNames`: none, not an unreadable file.
+    // An account saved before the headers or the encryption existed lacks those fields: none, not an unreadable file.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         kind = try container.decode(SyncAdapterKind.self, forKey: .kind)
@@ -78,6 +84,7 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         protection = try container.decodeIfPresent(SyncProtection.self, forKey: .protection)
         testedAt = try container.decodeIfPresent(Date.self, forKey: .testedAt)
         customHeaderNames = try container.decodeIfPresent([String].self, forKey: .customHeaderNames) ?? []
+        isEncrypted = try container.decodeIfPresent(Bool.self, forKey: .isEncrypted) ?? false
     }
 
     /// True when the fields that decide where the files go are the same (the probe result is still valid).
