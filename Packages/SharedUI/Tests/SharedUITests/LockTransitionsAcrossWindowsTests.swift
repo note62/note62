@@ -9,7 +9,13 @@ import VaultKit
 /// that runs in one is never taken for an interrupted one by the recovery of the other.
 @MainActor
 @Suite struct LockTransitionsAcrossWindowsTests {
-    private func vaultInTwoWindows() async throws -> (TempFolder, VaultSession, VaultSession) {
+    struct Windows {
+        let folder: TempFolder
+        let first: VaultSession
+        let second: VaultSession
+    }
+
+    private func vaultInTwoWindows() async throws -> Windows {
         let folder = try TempFolder()
         try folder.write("Secret.md", "# Secret\n\n![](attachments/pic.png)\n")
         try folder.writeBytes("attachments/pic.png", imageBytes("a"))
@@ -18,7 +24,7 @@ import VaultKit
         _ = try await first.locks.setUp(password: "pw", withRecovery: false)
         let second = try await makeLockSession(folder, services: lockServices())
         second.lockDeviceID = "mac-test"
-        return (folder, first, second)
+        return Windows(folder: folder, first: first, second: second)
     }
 
     private func mark(_ journal: LockJournalStorage, _ direction: LockJournalRecord.Direction) throws {
@@ -32,7 +38,8 @@ import VaultKit
     }
 
     @Test func aTransitionRunningInAnotherWindowIsNotRecovered() async throws {
-        let (folder, first, second) = try await vaultInTwoWindows()
+        let windows = try await vaultInTwoWindows()
+        let (folder, first, second) = (windows.folder, windows.first, windows.second)
         defer {
             first.stop()
             second.stop()
@@ -51,7 +58,8 @@ import VaultKit
     }
 
     @Test func aRecoveryInAnotherWindowBlocksANewTransitionUntilItIsDone() async throws {
-        let (folder, first, second) = try await vaultInTwoWindows()
+        let windows = try await vaultInTwoWindows()
+        let (folder, first, second) = (windows.folder, windows.first, windows.second)
         defer {
             first.stop()
             second.stop()
