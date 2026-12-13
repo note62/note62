@@ -136,3 +136,16 @@ private func depths(_ text: String) -> [Int] { MarkdownTokenizer(text).lineInfos
         #expect(tokenizer.lineInfos.map(\.stackDepth) == fresh.lineInfos.map(\.stackDepth), "\(context)")
     }
 }
+
+@Test func aLazyLineNeverStartsATable() {
+    // The delimiter row is lazy text, so the line before it is no header either.
+    #expect(texts("> a | b\n| - | - |\n", .tableHeader).isEmpty)
+    #expect(texts("> a | b\n| - | - |\n", .tableDelimiter).isEmpty)
+    #expect(depths("> a | b\n| - | - |\n") == [1, 1])
+    // With the marker it is a table of the quote.
+    #expect(texts("> a | b\n> | - | - |\n", .tableHeader).count == 1)
+    // A lazy line cannot be a header of a table that follows it either.
+    #expect(texts("> a\nb | c\n> | - | - |\n", .tableHeader).isEmpty)
+    // A table body is no paragraph a line without a marker can continue.
+    #expect(depths("> | a | b |\n> | - | - |\nx\n") == [1, 1, 0])
+}

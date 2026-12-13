@@ -36,12 +36,34 @@ private func editorTaskLines(_ text: String) -> [Int] {
     }
 }
 
+/// The parent of each task of the editor: the nearest earlier task whose list item is still open on the line of the
+/// task (every line between continues at least as many containers as the item of that task has).
+private func editorParents(_ text: String) -> [Int?] {
+    let infos = MarkdownTokenizer(text).lineInfos
+    let lines = editorTaskLines(text)
+    return lines.indices.map { index in
+        let line = lines[index]
+        return lines[..<index].indices.last { candidate in
+            let depth = infos[lines[candidate]].stackDepth
+            return ((lines[candidate] + 1)...line).allSatisfy { infos[$0].matched >= depth }
+        }
+    }
+}
+
 private func listTaskLines(_ text: String) -> [Int] { TaskItem.parseAll(in: text).map(\.lineNumber) }
 
 private func expectSameTasks(_ text: String, _ name: String) {
     let editor = editorTaskLines(text)
     let list = listTaskLines(text)
+    let context = "\(name) in \(text.debugDescription.prefix(200))"
     #expect(editor == list, "\(name): editor \(editor), list \(list) in \(text.debugDescription.prefix(200))")
+    // The same tasks sit in the same list items (a subtask of the editor is a subtask in the list).
+    let editorStructure = editorParents(text)
+    let listStructure = TaskItem.parseAll(in: text).map(\.parentIndex)
+    if editor == list {
+        #expect(
+            editorStructure == listStructure, "\(context): parents editor \(editorStructure), list \(listStructure)")
+    }
 }
 
 /// The link labels a text defines: the editor and the task parser must agree, or a reference link is a link in one
@@ -97,6 +119,13 @@ private func specExamples() -> [(String, String)] {
         expectSameTasks(text + "\n- [ ] after #t\n", name + " (task after)")
         expectSameTasks(text + "\n\n- [x] after\n- [ ] more\n", name + " (tasks after a blank line)")
         expectSameTasks("> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n- [ ] out\n", name + " (quoted)")
+        // Only the first line has a marker: the lines after it are lazy continuation lines or end the container.
+        expectSameTasks("> " + text + "\n- [ ] out\n  - [ ] sub\n", name + " (lazy quote)")
+        expectSameTasks("- [ ] a\n" + text + "\n  - [ ] sub\n", name + " (lazy item)")
+        expectSameTasks("- a\n" + text + "\n- [ ] out\n    - [ ] deep\n", name + " (lazy item without a task)")
+        // Numbers other than 1, `)` and a task right after the text.
+        expectSameTasks(text + "\n2. [ ] two\n1) [ ] one\n   - [ ] sub\n", name + " (numbered)")
+        expectSameTasks("> " + text + "\n2) [ ] two\n> 3. [ ] three\n", name + " (numbered after a quote)")
     }
 }
 
@@ -132,6 +161,21 @@ private func specExamples() -> [(String, String)] {
         "text\n2. [ ] a\n\n2. [ ] b\n- x\n3) [ ] c\n1) [ ] d\n",
         "   > > 1.  one\n>>\n>>     - [ ] two\n>>         - [ ] code\n",
         "- [ ] a\n[^1]: note\n- [ ] b\n> a\n[^2]: note\n- [ ] c\n",
+        // A thematic break and a setext underline end the paragraph, so a numbered item may start a list again.
+        "Text\n\n***\n2. [ ] a\n",
+        "Nadpis\n=====\n2. [ ] a\n",
+        "x\n\n---\n3. [ ] a\n",
+        "- [ ] a\n  ***\nx\n    - [ ] b\n",
+        "- [ ] a\n  ***\nx\n  - [ ] b\n",
+        "- [ ] a\n  ---\nlazy\n  - [ ] b\n* * *\n2. [ ] c\n",
+        // A table is no paragraph a line can continue lazily.
+        "- [ ] a\n  | h | i |\n  | - | - |\nx\n    - [ ] b\n",
+        "- [ ] a\n  | h | i |\n  | - | - |\nx\n  - [ ] b\n",
+        "> | h | i |\n> | - | - |\n> | 1 | 2 |\nx\n    - [ ] b\n",
+        "> a | b\n| - | - |\n  - [ ] c\n",
+        "- a | b\n  | - | - |\n  | 1 | 2 |\nx\n  - [ ] c\n",
+        "- [ ] a\n  | h |\n  | - | - |\nx\n  - [ ] b\n",
+        "${toc}\n---\n2. [ ] a\n[^1]: n\n---\n3. [ ] b\n",
     ]
     for (index, text) in edges.enumerated() {
         expectSameTasks(text, "edge \(index)")

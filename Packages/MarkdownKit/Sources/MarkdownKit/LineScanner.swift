@@ -81,7 +81,7 @@ struct LineScanner {
         if matched < openCount, state.paragraph, !state.table, !state.comment, continuesParagraphLazily(cursor) {
             out.matchedAll = true
             out.matched = openCount
-            textLine(cursor, skipSpaces(s, cursor), NewItems(), pendingHeader: pendingHeader)
+            textLine(cursor, skipSpaces(s, cursor), NewItems(), pendingHeader: pendingHeader, lazy: true)
             return finish()
         }
         if matched < openCount { state.table = false }
@@ -254,7 +254,9 @@ struct LineScanner {
     }
 
     /// A paragraph line, a list item line, or a table row.
-    private mutating func textLine(_ cursor: Cursor, _ first: Cursor, _ items: NewItems, pendingHeader: Int) {
+    private mutating func textLine(
+        _ cursor: Cursor, _ first: Cursor, _ items: NewItems, pendingHeader: Int, lazy: Bool = false
+    ) {
         var textStart = cursor.index
         var task: TaskMarkerState?
         if items.lists == 1, let bullet = items.bullet {
@@ -287,7 +289,7 @@ struct LineScanner {
         }
         // Table delimiter row, body row.
         if task == nil {
-            let isDelimiter = pendingHeader > 0 && delimiterCellCount(s, from: first.index) == pendingHeader
+            let isDelimiter = !lazy && pendingHeader > 0 && delimiterCellCount(s, from: first.index) == pendingHeader
             if isDelimiter, out.matchedAll, !out.openedContainer {
                 state.table = true
                 state.paragraph = true
@@ -306,7 +308,8 @@ struct LineScanner {
         }
         state.table = false
         out.kind = .text
-        let candidate = task == nil && isPrimary ? tableCellCount(s, from: textStart) : nil
+        // A lazy line is paragraph text: no table starts in it.
+        let candidate = task == nil && isPrimary && !lazy ? tableCellCount(s, from: textStart) : nil
         // The probe of the next line (block ID, table header) has to see this line as a paragraph.
         state.paragraph = true
         emitText(from: textStart, isTask: task != nil, allowBlockID: true)

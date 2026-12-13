@@ -240,3 +240,25 @@ private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
     let indented = "   > > 1.  one\n>>\n>>         - [ ] code\n"
     #expect(TaskItem.parseAll(in: indented).isEmpty)
 }
+
+@Test func blocksThatEndAParagraphEndItForLazyLinesAndNumbers() {
+    // A thematic break and a setext underline are not paragraph text: a numbered item may start a list after them.
+    #expect(TaskItem.parseAll(in: "Text\n\n***\n2. [ ] a\n").count == 1)
+    #expect(TaskItem.parseAll(in: "Nadpis\n=====\n2. [ ] a\n").count == 1)
+    #expect(TaskItem.parseAll(in: "x\n\n---\n3. [ ] a\n").count == 1)
+    #expect(TaskItem.parseAll(in: "x\n2. [ ] a\n").isEmpty)
+    // Nor can a line without indentation continue them lazily: it ends the item.
+    #expect(TaskItem.parseAll(in: "- [ ] a\n  ***\nx\n    - [ ] b\n").count == 1)
+    #expect(TaskItem.parseAll(in: "- [ ] a\n  ***\nx\n  - [ ] b\n").map(\.parentIndex) == [nil, nil])
+}
+
+@Test func tablesAreNotContinuedLazily() {
+    let table = "- [ ] a\n  | h | i |\n  | - | - |\nx\n"
+    #expect(TaskItem.parseAll(in: table + "    - [ ] b\n").count == 1)
+    #expect(TaskItem.parseAll(in: table + "  - [ ] b\n").map(\.parentIndex) == [nil, nil])
+    // Without a delimiter row the line is text of the item and the line after it a subtask.
+    let text = "- [ ] a\n  | h | i |\nx\n  - [ ] b\n"
+    #expect(TaskItem.parseAll(in: text).map(\.parentIndex) == [nil, 0])
+    // A lazy delimiter row makes no table.
+    #expect(TaskItem.parseAll(in: "> a | b\n| - | - |\n- [ ] c\n").count == 1)
+}
