@@ -30,6 +30,30 @@ public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
         return path
     }
 
+    /// What choosing a tab does with its remembered note.
+    public enum Restoration: Equatable, Sendable {
+        /// The tab shows no note, or the open one is its note already.
+        case nothing
+        /// The note is to be opened again.
+        case open(String)
+        /// The note is gone from the vault (deleted or moved from outside): the tab forgot it and goes back to its
+        /// list instead of showing the note of another tab.
+        case unavailable
+    }
+
+    /// Decides what to do when `tab` is chosen; `exists` tells whether a note is in the vault. A note that is not
+    /// there is forgotten.
+    public mutating func restoration(
+        whenChoosing tab: Tab, current: String?, exists: (String) -> Bool
+    ) -> Restoration {
+        guard let path = paths[tab] else { return .nothing }
+        guard exists(path) else {
+            paths[tab] = nil
+            return .unavailable
+        }
+        return noteToOpen(whenChoosing: tab, current: current).map(Restoration.open) ?? .nothing
+    }
+
     /// A note was deleted or moved away: no tab shows it any more.
     public mutating func forget(_ path: String) {
         let key = VaultPath.normalized(path)

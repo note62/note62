@@ -55,4 +55,22 @@ import Testing
         memory.noteChanged(to: nil, in: .search)
         #expect(memory.path(for: .search) == "A.md")
     }
+
+    @Test func aNoteThatIsGoneIsForgottenAndTheTabGoesBackToItsList() {
+        var memory = NoteTabMemory<Tab>()
+        memory.record("B.md", for: .tasks)
+        let result = memory.restoration(whenChoosing: .tasks, current: "A.md", exists: { $0 != "B.md" })
+        #expect(result == .unavailable)
+        #expect(memory.path(for: .tasks) == nil)
+        // Choosing it again has nothing to restore.
+        #expect(memory.restoration(whenChoosing: .tasks, current: "A.md", exists: { _ in false }) == .nothing)
+    }
+
+    @Test func aNoteThatIsThereIsOpenedAgain() {
+        var memory = NoteTabMemory<Tab>()
+        memory.record("B.md", for: .search)
+        #expect(memory.restoration(whenChoosing: .search, current: "A.md", exists: { _ in true }) == .open("B.md"))
+        #expect(memory.restoration(whenChoosing: .search, current: "B.md", exists: { _ in true }) == .nothing)
+        #expect(memory.restoration(whenChoosing: .notes, current: "A.md", exists: { _ in true }) == .nothing)
+    }
 }

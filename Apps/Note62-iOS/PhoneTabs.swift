@@ -73,9 +73,17 @@ struct PhoneTabs: View {
 }
 
 extension PhoneTabs {
-    /// Opens the note that the tab showed last.
+    /// Opens the note that the tab showed last; a note that is gone sends the tab back to its list.
     func restoreNote(for tab: PhoneTab) {
-        if let path = memory.noteToOpen(whenChoosing: tab, current: session.openNotePath) { session.open(path) }
+        let result = memory.restoration(
+            whenChoosing: tab, current: session.openNotePath,
+            exists: { session.root.item(at: $0)?.kind == .note })
+        switch result {
+        case .open(let path): session.open(path)
+        case .unavailable where tab == .notes: column = .content
+        // The Tasks and Search tabs see their memory empty and pop their stack.
+        case .unavailable, .nothing: break
+        }
     }
 
     /// Opens the note of the tab on screen again (a slow job of another tab has replaced it meanwhile).
@@ -125,6 +133,8 @@ struct PhoneTasksTab: View {
             }
         }
         .onChange(of: path.isEmpty) { if path.isEmpty { memory.record(nil, for: .tasks) } }
+        // The note of the tab is gone: back to the list.
+        .onChange(of: memory.path(for: .tasks)) { if memory.path(for: .tasks) == nil { path = [] } }
         .alert("The note no longer exists.", isPresented: $missing) { Button("OK", role: .cancel) {} }
     }
 }
@@ -192,6 +202,8 @@ struct PhoneSearchTab: View {
             }
         }
         .onChange(of: path.isEmpty) { if path.isEmpty { memory.record(nil, for: .search) } }
+        // The note of the tab is gone: back to the results.
+        .onChange(of: memory.path(for: .search)) { if memory.path(for: .search) == nil { path = [] } }
         .alert("The note no longer exists.", isPresented: $missing) { Button("OK", role: .cancel) {} }
     }
 }
