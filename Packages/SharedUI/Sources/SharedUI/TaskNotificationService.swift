@@ -345,7 +345,7 @@ public final class TaskNotificationService {
 
     /// A note that is being encrypted is replaced by its locked file, so a change written now would be lost.
     private func refusesWhileLocking(_ path: String, in session: VaultSession) -> Bool {
-        guard session.pathsBeingLocked.contains(VaultPath.normalized(path)) else { return false }
+        guard session.isHeldByMove(path) else { return false }
         fail(String(localized: "The note is being locked, so nothing was written."), in: session.vault.id)
         return true
     }

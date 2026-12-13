@@ -296,7 +296,7 @@ final class DAVStore: Sendable {
                     throw Failure.notFound
                 }
                 guard !entry.isDirectory else { throw Failure.notAllowed }
-                guard let handle = try? FileHandle(forReadingFrom: url) else { throw Failure.io("open") }
+                guard let handle = Self.openRegular(url) else { throw Failure.io("open") }
                 if let again = try attributes(url, path: entry.path), again.etag == entry.etag {
                     return Reader(entry: entry, handle: handle, queue: reads)
                 }
@@ -304,6 +304,21 @@ final class DAVStore: Sendable {
             }
             throw Failure.io("changed while opening")
         }
+    }
+
+    /// Opens a regular file for reading, nil for anything else. The type seen by ``attributes(_:path:)`` is only a
+    /// first look: a pipe put in the place of the file since then must not hold the thread (a blocking open of a
+    /// pipe waits for a writer for ever), and a link must not be followed. So the file is opened without blocking
+    /// and the type is checked on the open descriptor.
+    static func openRegular(_ url: URL) -> FileHandle? {
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            close(descriptor)
+            return nil
+        }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
     // MARK: Writing
@@ -336,7 +351,7 @@ final class DAVStore: Sendable {
             if let existing = try attributes(url, path: ""), existing.isDirectory { throw Failure.notAllowed }
             let temporary = parent.appendingPathComponent(Self.temporaryPrefix + UUID().uuidString)
             // Only the owner may read what is being received, whatever the target's permissions will be.
-            let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+            let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
             guard descriptor >= 0 else { throw Failure.io("write") }
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             return Upload(temporary: temporary, handle: handle, path: parts)
@@ -367,10 +382,15 @@ final class DAVStore: Sendable {
     }
 
     /// Replaces the target with the upload if the condition holds. Returns the new entry and whether it was created.
-    func commit(_ upload: Upload, condition: Condition) async throws -> (entry: Entry, created: Bool) {
+    /// `allowed` is asked inside the serialized operation, right before the rename: a rule of the caller that can
+    /// change while the upload is made (a note locked by another client) is not checked on a stale answer.
+    func commit(
+        _ upload: Upload, condition: Condition, allowed: (@Sendable () -> Bool)? = nil
+    ) async throws -> (entry: Entry, created: Bool) {
         do {
             return try await run(on: changes) { [self] in
                 guard !isHidden(upload.path) else { throw Failure.forbidden }
+                if let allowed, !allowed() { throw Failure.forbidden }
                 let url = try resolve(upload.path)
                 let existing = try attributes(url, path: upload.path.joined(separator: "/"))
                 if let existing, existing.isDirectory { throw Failure.notAllowed }
@@ -403,10 +423,11 @@ final class DAVStore: Sendable {
     }
 
     /// Creates a folder (not its parents).
-    func makeFolder(_ path: String) async throws {
+    func makeFolder(_ path: String, allowed: (@Sendable () -> Bool)? = nil) async throws {
         try await run(on: changes) { [self] in
             guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.notAllowed }
             if isHidden(parts) { throw Failure.forbidden }
+            if let allowed, !allowed() { throw Failure.forbidden }
             let url = try resolve(parts)
             guard let folder = try attributes(try resolve(Array(parts.dropLast())), path: ""), folder.isDirectory else {
                 throw Failure.conflict
@@ -423,10 +444,11 @@ final class DAVStore: Sendable {
 
     /// Deletes a file or a folder with everything in it. The root cannot be deleted, and neither can a folder that
     /// has a hidden folder in it (the client does not know it is there).
-    func delete(_ path: String, condition: Condition) async throws {
+    func delete(_ path: String, condition: Condition, allowed: (@Sendable () -> Bool)? = nil) async throws {
         try await run(on: changes) { [self] in
             guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.forbidden }
             if isHidden(parts) { throw Failure.notFound }
+            if let allowed, !allowed() { throw Failure.forbidden }
             let url = try resolve(parts)
             guard let existing = try attributes(url, path: parts.joined(separator: "/")) else { throw Failure.notFound }
             try check(condition, existing: existing)
@@ -538,7 +560,7 @@ extension DAVStore {
 
     /// Writes the entry of the folder itself to disk (the rename is only durable after this).
     fileprivate func syncFolder(_ url: URL) {
-        let descriptor = open(url.path, O_RDONLY)
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else { return }
         _ = fsync(descriptor)
         close(descriptor)

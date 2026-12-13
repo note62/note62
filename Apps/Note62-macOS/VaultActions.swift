@@ -65,6 +65,8 @@ struct Note62Commands: Commands {
     @FocusedValue(\.inspectorTab) private var inspectorTab
     @FocusedValue(\.noteActions) private var noteActions
     @FocusedValue(\.lockFlow) private var lockFlow
+    @FocusedValue(\.treeItemActions) private var treeActions
+    @FocusedValue(\.openNoteActions) private var openNoteActions
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     @Environment(\.openWindow) private var openWindow
 
@@ -156,6 +158,13 @@ struct Note62Commands: Commands {
             .disabled(model?.session?.sync?.isEnabled != true)
             Button("Trash…") { showTrash?.wrappedValue = true }
                 .disabled(showTrash == nil)
+            // The item selected in the tree (⌘⌫), otherwise the open note (no shortcut: in the editor ⌘⌫ deletes text).
+            let trashActions = (treeActions ?? openNoteActions ?? []).filter { $0.places.contains(.fileMenu) }
+            if trashActions.isEmpty {
+                Button("Move to Trash") {}.disabled(true)
+            } else {
+                NoteActionButtons(actions: trashActions, place: .fileMenu)
+            }
             Button("Export as HTML…") { noteActions?.exportHTML() }
                 .disabled(noteActions == nil)
             Button("Export as PDF…") { noteActions?.exportPDF() }

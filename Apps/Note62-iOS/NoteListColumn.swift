@@ -117,7 +117,7 @@ struct NoteListColumn: View {
             Button(role: .destructive) {
                 actions.trash(note.id)
             } label: {
-                Label("Delete", systemImage: "trash")
+                Label("Move to Trash", systemImage: "trash")
             }
             .tint(palette.danger)
             Button {
@@ -166,7 +166,7 @@ struct NoteListColumn: View {
         Button(role: .destructive) {
             actions.trash(note.id)
         } label: {
-            Label("Delete", systemImage: "trash")
+            Label("Move to Trash", systemImage: "trash")
         }
     }
 }
