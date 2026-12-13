@@ -104,10 +104,7 @@ struct MainWindowView: View {
             connectLinks()
         }
         .onChange(of: ObjectIdentifier(session), initial: true) { makeAgent() }
-        .onDisappear {
-            agent?.shutdown()
-            mcp.revokeScope(for: session)
-        }
+        .onDisappear { mcp.revokeScope(for: session) }
         .modifier(ShutdownOnQuit(agent: agent))
         .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
         .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
@@ -518,13 +515,16 @@ struct BreadcrumbView: View {
     }
 }
 
-/// Quitting does not close the windows first: the history of the conversation is written before the app ends.
+/// The agent ends with the window, and also when the app quits (quitting does not close the windows first): the
+/// history of the conversation is written before the app ends.
 private struct ShutdownOnQuit: ViewModifier {
     let agent: AgentPanelModel?
 
     func body(content: Content) -> some View {
-        content.onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            agent?.shutdown()
-        }
+        content
+            .onDisappear { agent?.shutdown() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                agent?.shutdown()
+            }
     }
 }
