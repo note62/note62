@@ -107,7 +107,7 @@ private func fenceRun(_ s: Scalars, from: Int) -> (char: Unicode.Scalar, length:
     return n >= 3 ? (s[from], n) : nil
 }
 
-private func opensFence(_ s: Scalars, from: Int) -> (char: Unicode.Scalar, length: Int)? {
+func opensFence(_ s: Scalars, from: Int) -> (char: Unicode.Scalar, length: Int)? {
     guard let run = fenceRun(s, from: from) else { return nil }
     // The info string of a backtick fence cannot contain backticks (otherwise it is inline code).
     if run.char == "`", s[(from + run.length)...].contains("`") { return nil }
@@ -119,22 +119,22 @@ private func closesFence(_ s: Scalars, from: Int, _ open: (char: Unicode.Scalar,
     return s[(from + run.length)...].allSatisfy(isSpace)
 }
 
-private struct Cursor {
+struct Cursor {
     var index = 0
     var column = 0
 }
 
-private func step(_ s: Scalars, _ cursor: Cursor) -> Cursor {
+func step(_ s: Scalars, _ cursor: Cursor) -> Cursor {
     Cursor(index: cursor.index + 1, column: cursor.column + (s[cursor.index] == "\t" ? 4 - cursor.column % 4 : 1))
 }
 
-private func skipSpaces(_ s: Scalars, _ cursor: Cursor) -> Cursor {
+func skipSpaces(_ s: Scalars, _ cursor: Cursor) -> Cursor {
     var result = cursor
     while result.index < s.count, isSpace(s[result.index]) { result = step(s, result) }
     return result
 }
 
-private func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Cursor {
+func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Cursor {
     var result = cursor
     while result.index < s.count, isSpace(s[result.index]), result.column < target { result = step(s, result) }
     return result
@@ -143,7 +143,7 @@ private func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Curso
 /// A `$$` at `i` (not followed by another `$`) that opens a display math block: whether the block is closed on the
 /// same line (`$$x$$`), nil when the line is not the start of a block (text after a closing `$$` makes it inline
 /// math). Mirrors `MarkdownKit`.
-private func mathOpening(_ s: Scalars, at i: Int) -> Bool? {
+func mathOpening(_ s: Scalars, at i: Int) -> Bool? {
     guard i + 1 < s.count, s[i] == "$", s[i + 1] == "$" else { return nil }
     if i + 2 < s.count, s[i + 2] == "$" { return nil }
     var count = 0
@@ -174,7 +174,7 @@ private func closesMath(_ s: Scalars, from: Int) -> Bool {
 /// Container blocks (blockquote, list item) are kept on a stack, as in CommonMark: every line first has to match
 /// the open containers from the outside in; the unmatched ones end, then new ones may start. Leaf blocks are
 /// fenced code (which ends together with its container), indented code, comments and paragraphs.
-private struct DocumentScan {
+struct DocumentScan {
     struct Container {
         var isQuote: Bool
         /// Width of the marker and the spaces after it of a list item (relative to where the content of the
@@ -196,7 +196,7 @@ private struct DocumentScan {
     /// Lines of a `$$` that opens a display math block that does not get closed.
     var unclosedMath = Set<Int>()
 
-    private var stack: [Container] = []
+    var stack: [Container] = []
     private struct Fence {
         var char: Unicode.Scalar
         var length: Int
@@ -210,7 +210,9 @@ private struct DocumentScan {
     private var mathOpener: Int?
     private var inComment = false
     private var opener: [Int]?
-    private var previousParagraph = false
+    var previousParagraph = false
+    /// What the next line may add to the definition that this line is (`PendingDefinition`).
+    var pendingDefinition = PendingDefinition.closed
     /// The previous line is plain paragraph text (not a task, a table line, a heading, `${toc}`...): an underline
     /// of `=` or `-` below it makes a setext heading.
     private var plainText = false
@@ -240,10 +242,13 @@ private struct DocumentScan {
         var cursor = Cursor()
         let pendingText = plainText
         let pendingHeader = headerCells
+        let pendingPart = pendingDefinition
+        pendingDefinition = .closed
         plainText = false
         headerCells = 0
         let openCount = stack.count
         let matched = matchContainers(s, &cursor)
+        if pendingPart != .closed, matched == openCount, continuesDefinition(number, cursor, pendingPart) { return }
 
         // 2. Inside fenced code: the fence ends with its container or with a closing fence.
         if continuesFence(number, cursor, matched: matched) { return }
@@ -457,27 +462,6 @@ private struct DocumentScan {
         return true
     }
 
-    /// How many of the open containers this line continues; moves `cursor` past their markers and indentation.
-    private func matchContainers(_ s: Scalars, _ cursor: inout Cursor) -> Int {
-        var matched = 0
-        for container in stack {
-            let next = skipSpaces(s, cursor)
-            if container.isQuote {
-                guard next.index < s.count, s[next.index] == ">", next.column - cursor.column <= 3 else { break }
-                cursor = step(s, next)
-                if cursor.index < s.count, isSpace(s[cursor.index]) { cursor = step(s, cursor) }
-            } else if next.index >= s.count {
-                // a blank line continues list items
-            } else if next.column >= cursor.column + container.content {
-                cursor = move(s, cursor, toColumn: cursor.column + container.content)
-            } else {
-                break
-            }
-            matched += 1
-        }
-        return matched
-    }
-
     /// Processes the `%%` markers of the line; `openCommentColumn` is the offset of a comment still open at its end.
     private mutating func toggleComments(_ number: Int) {
         var column: Int?
@@ -525,11 +509,8 @@ private struct DocumentScan {
         } else {
             attach(number)
         }
-        let key =
-            previousParagraph || text.lists > 1
-            ? nil : referenceDefinitionKey(s, from: text.textAt, startsItem: itemBullet != nil)
-        if let key {
-            definedLabels.insert(key)
+        let startsItem = itemBullet != nil
+        if !previousParagraph, text.lists <= 1, startsDefinition(number, from: text.textAt, startsItem: startsItem) {
             inTable = false
             previousParagraph = false
             return
@@ -559,26 +540,8 @@ private struct DocumentScan {
         plainText = true
     }
 
-    /// The next line is the delimiter row of a table whose header (this line) has `cells` cells: it continues all
-    /// containers that are open after this line, opens none and has the same number of cells.
-    private func delimiterFollows(_ number: Int, _ cells: Int) -> Bool {
-        guard number + 1 < lines.count else { return false }
-        let next = lines[number + 1].content
-        var cursor = Cursor()
-        guard matchContainers(next, &cursor) == stack.count else { return false }
-        let first = skipSpaces(next, cursor)
-        guard first.index < next.count else { return false }
-        if first.column - cursor.column < 4, !isThematicBreak(next, from: first.index) {
-            if next[first.index] == ">" { return false }
-            if let end = scanBulletEnd(next, from: first.index), end == next.count || isSpace(next[end]) {
-                return false
-            }
-        }
-        return delimiterCellCount(next, from: first.index) == cells
-    }
-
     /// Adds a non-blank line to the nearest enclosing task.
-    private mutating func attach(_ number: Int) {
+    mutating func attach(_ number: Int) {
         let s = lines[number].content
         guard s.contains(where: { !isSpace($0) }), let owner = stack.last(where: { $0.task != nil })?.task else {
             return

@@ -48,6 +48,17 @@ struct BlockState: Equatable, Sendable {
     var table = false
     /// The previous line is a table header with this many cells, waiting for its delimiter row.
     var headerCells = 0
+    /// The previous line is a link reference definition that the next line may continue.
+    var definition = DefinitionStage.none
+}
+
+/// What the line after a link reference definition may add to it (`[foo]:` / `/url` / `"title"`).
+enum DefinitionStage: Equatable, Sendable {
+    case none
+    /// `[label]:` ended its line: the destination is on this line.
+    case destination
+    /// The definition is complete without a title: a line that is only a title adds it.
+    case title
 }
 
 /// Decisions that depend on the end of the document and so cannot be local: a `%%` that is never closed is
@@ -74,6 +85,8 @@ enum LineKind {
     case setextUnderline
     /// A link reference definition or the first line of a footnote.
     case definition
+    /// The destination or the title of a definition on a line after `[label]:` (`DefinitionStage`).
+    case definitionPart
     case thematic
     case tableHeader
     case tableDelimiter

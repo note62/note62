@@ -241,3 +241,16 @@ import Testing
         #expect(accepted == [suggestion])
     }
 }
+
+@Suite struct EditorLinksDefinitionTests {
+    @Test func aDefinitionOverLinesIsMarkedAtItsDestination() {
+        let text = "[a][ref]\n\n[ref]:\n  Note.md\n  'title'\n"
+        let links = EditorLinks.links(in: text)
+        #expect(links.count == 1)
+        #expect(links.first.map { (text as NSString).substring(with: $0.range) } == "Note.md")
+        // On one line the whole definition is the link, as before.
+        let single = "[ref]: Note.md 't'\n"
+        let one = EditorLinks.links(in: single)
+        #expect(one.first.map { (single as NSString).substring(with: $0.range) } == "[ref]: Note.md 't'")
+    }
+}
