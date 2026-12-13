@@ -181,10 +181,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 directory = params["cwd"]?.stringValue ?? ""
                 servers = params["mcpServers"]?.arrayValue ?? []
             }
-            let options = lock.withLock { configOptions }
-            var result: [String: JSONValue] = ["sessionId": "scripted-1"]
-            if !options.isEmpty { result["configOptions"] = .array(options.map(\.json)) }
-            Task { await reply(id, .object(result)) }
+            Task { await replyNewSession(id) }
         case "session/load":
             let known = loadableSessions?.contains(params["sessionId"]?.stringValue ?? "") ?? false
             lock.withLock { recorded.append("load:" + (params["sessionId"]?.stringValue ?? "")) }
@@ -210,16 +207,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 await reply(id, .null)
             }
         case "session/set_config_option" where !lock.withLock({ configOptions.isEmpty }):
-            let target = params["configId"]?.stringValue
-            let value = params["value"]?.stringValue ?? ""
-            let list: [ConfigOption] = lock.withLock {
-                if let index = configOptions.firstIndex(where: { $0.id == target }) {
-                    configOptions[index].current = value
-                    recorded.append("config:\(configOptions[index].id)=\(value)")
-                }
-                return configOptions
-            }
-            Task { await reply(id, ["configOptions": .array(list.map(\.json))]) }
+            Task { await replySetConfig(id, params) }
         case "session/prompt":
             let steps: [Step] = lock.withLock {
                 cancelled = false
@@ -231,6 +219,27 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         default:
             Task { await replyError(id, code: -32601, "Method not found: \(method)") }
         }
+    }
+
+    private func replyNewSession(_ id: JSONValue?) async {
+        let options = lock.withLock { configOptions }
+        var result: [String: JSONValue] = ["sessionId": "scripted-1"]
+        if !options.isEmpty { result["configOptions"] = .array(options.map(\.json)) }
+        await reply(id, .object(result))
+    }
+
+    /// `session/set_config_option`: takes the value and answers with the whole list.
+    private func replySetConfig(_ id: JSONValue?, _ params: JSONValue) async {
+        let target = params["configId"]?.stringValue
+        let value = params["value"]?.stringValue ?? ""
+        let list: [ConfigOption] = lock.withLock {
+            if let index = configOptions.firstIndex(where: { $0.id == target }) {
+                configOptions[index].current = value
+                recorded.append("config:\(configOptions[index].id)=\(value)")
+            }
+            return configOptions
+        }
+        await reply(id, ["configOptions": .array(list.map(\.json))])
     }
 
     private func send(_ value: JSONValue) async {

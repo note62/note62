@@ -6,6 +6,12 @@ import Foundation
 /// one value, sends the change with `session/set_config_option` and remembers it per agent and vault, so a new session
 /// of the same agent starts with it. An agent that announces nothing has nothing to choose from: the panel shows its name.
 extension AgentPanelModel {
+    /// The options the agent announced for the session, with their current values.
+    public internal(set) var acpOptions: [ACPConfigOption] {
+        get { acp.options }
+        set { acp.options = newValue }
+    }
+
     /// The option of the model, if the agent announced one.
     public var acpModelOption: ACPConfigOption? {
         acpOptions.first { $0.category == ACPConfigOption.modelCategory }
@@ -47,9 +53,9 @@ extension AgentPanelModel {
 
     /// The options of a session that was just made or loaded. A new session gets the choices remembered for the agent
     /// (what the agent does not list any more is skipped); a loaded one keeps what it had.
-    func prepareACPOptions(client: ACPClient, session: ACPSessionID, agent: String, isRestored: Bool) async
-        -> [ACPConfigOption]
-    {
+    func prepareACPOptions(
+        client: ACPClient, session: ACPSessionID, agent: String, isRestored: Bool
+    ) async -> [ACPConfigOption] {
         var options = await client.configOptions(session: session)
         guard !isRestored, let stored = effective.acpChoices[agent] else { return options }
         // In the order of the agent: a model can change what the effort offers.

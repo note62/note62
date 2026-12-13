@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import Observation
 import VaultKit
 
 // The state the panel keeps about an ACP agent (docs/08, "ACP klient"); the use of it is in `AgentPanelModel+ACP`.
@@ -41,8 +42,10 @@ final class ACPRun {
 }
 
 /// What the panel keeps about the ACP conversation.
-@MainActor
+@MainActor @Observable
 final class ACPState {
+    /// The model and the effort the agent announced (`AgentPanelModel+ACPModel`); the panel shows them.
+    var options: [ACPConfigOption] = []
     var run: ACPRun?
     /// The store of an agent that is gone: its proposals can still be shown as rejected.
     var lastProposals: ProposalStore?

@@ -9,6 +9,23 @@ import Testing
 @Suite struct AgentPanelACPModelTests {
     private let helper = AgentPanelACPTests()
 
+    private func setup(
+        _ prompts: [[ScriptedACPAgent.Step]], configOptions: [ScriptedACPAgent.ConfigOption] = []
+    ) async throws -> AgentPanelACPTests.Setup {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "# Garden\n")
+        let session = try await makeIndexedSession(folder)
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore([:]))
+        settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
+        settings.setDefaultAgent("fake")
+        let agent = ScriptedACPAgent(prompts, configOptions: configOptions)
+        let panel = AgentPanelModel(
+            session: session, settings: settings, acpLauncher: agent.launcher, mcpServers: { _ in [] })
+        return AgentPanelACPTests.Setup(
+            folder: folder, session: session, settings: settings, agent: agent, panel: panel,
+            launches: AgentPanelACPTests.Launches())
+    }
+
     private var options: [ScriptedACPAgent.ConfigOption] {
         [
             .init("model", "Model", category: "model", values: [("fast", "Fast"), ("deep", "Deep")], current: "fast"),
@@ -19,7 +36,7 @@ import Testing
     }
 
     @Test func anAgentWithoutOptionsShowsOnlyItsName() async throws {
-        let setup = try await helper.setup([[.text("Hi")]])
+        let setup = try await setup([[.text("Hi")]])
         defer { helper.finish(setup) }
         #expect(await helper.ask(setup, "Hello"))
         #expect(setup.panel.acpOptions.isEmpty)
@@ -31,7 +48,7 @@ import Testing
     }
 
     @Test func theOptionsAppearWhenTheSessionStartsAndAChoiceIsSentAndRemembered() async throws {
-        let setup = try await helper.setup([[.text("One")], [.text("Two")]], configOptions: options)
+        let setup = try await setup([[.text("One")], [.text("Two")]], configOptions: options)
         defer { helper.finish(setup) }
         #expect(setup.panel.acpModelTitle == "Fake Agent")  // before the agent starts there is nothing to choose from
         #expect(await helper.ask(setup, "Hello"))
@@ -46,7 +63,7 @@ import Testing
     }
 
     @Test func aNewConversationStartsWithTheRememberedChoice() async throws {
-        let setup = try await helper.setup([[.text("One")], [.text("Two")]], configOptions: options)
+        let setup = try await setup([[.text("One")], [.text("Two")]], configOptions: options)
         defer { helper.finish(setup) }
         setup.settings.updateSettings(for: setup.session.vault.id) {
             $0.acpChoices["fake"] = ["model": "deep", "effort": "high", "gone": "x"]
@@ -57,7 +74,7 @@ import Testing
     }
 
     @Test func aRememberedValueTheAgentDoesNotOfferIsSkipped() async throws {
-        let setup = try await helper.setup([[.text("One")]], configOptions: options)
+        let setup = try await setup([[.text("One")]], configOptions: options)
         defer { helper.finish(setup) }
         setup.settings.updateSettings(for: setup.session.vault.id) { $0.acpChoices["fake"] = ["model": "retired"] }
         #expect(await helper.ask(setup, "Hello"))
@@ -66,7 +83,7 @@ import Testing
     }
 
     @Test func theOptionsGoWithTheConversation() async throws {
-        let setup = try await helper.setup([[.text("One")]], configOptions: options)
+        let setup = try await setup([[.text("One")]], configOptions: options)
         defer { helper.finish(setup) }
         #expect(await helper.ask(setup, "Hello"))
         #expect(!setup.panel.acpOptions.isEmpty)
@@ -79,7 +96,7 @@ import Testing
             ScriptedACPAgent.ConfigOption(
                 "model", "Model", category: "model", values: [("only", "Only")], current: "only")
         ]
-        let setup = try await helper.setup([[.text("One")]], configOptions: single)
+        let setup = try await setup([[.text("One")]], configOptions: single)
         defer { helper.finish(setup) }
         #expect(await helper.ask(setup, "Hello"))
         #expect(!setup.panel.offersACPModelChoice)
