@@ -1,6 +1,7 @@
 "theme.name.note62" = "Note62";
 "theme.name.paper" = "Paper";
 "theme.name.high-contrast" = "High contrast";
+"theme.name.studio" = "Studio";
 "theme.option.tintedChrome" = "Tinted chrome";
 "theme.option.tintedChrome.hint" = "Tints the sidebar and the bars with the accent color.";
 "theme.option.chromeAmount" = "Tint strength";

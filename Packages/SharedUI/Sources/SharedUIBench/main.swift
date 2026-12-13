@@ -49,13 +49,45 @@ func record(_ name: String, _ value: Double, _ unit: String) {
 func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
 
 /// Waits until `condition` holds; it is asked again each time something it reads changes (no polling interval in
-/// the measured time).
+/// the measured time). A cancelled task stops waiting (the condition may still not hold then).
 @MainActor
 func waitUntil(watching watch: @MainActor @escaping () -> Void, _ condition: @MainActor () -> Bool) async {
     while !condition() {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            withObservationTracking(watch) { continuation.resume() }
+        if Task.isCancelled { return }
+        let gate = WakeUpGate()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                gate.install(continuation)
+                withObservationTracking(watch) { gate.fire() }
+            }
+        } onCancel: {
+            gate.fire()
         }
+    }
+}
+
+/// Resumes one continuation, once, whichever of a change or the cancellation comes first.
+private final class WakeUpGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var fired = false
+
+    func install(_ continuation: CheckedContinuation<Void, Never>) {
+        let resumeNow = lock.withLock { () -> Bool in
+            if fired { return true }
+            self.continuation = continuation
+            return false
+        }
+        if resumeNow { continuation.resume() }
+    }
+
+    func fire() {
+        let pending = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            fired = true
+            defer { continuation = nil }
+            return continuation
+        }
+        pending?.resume()
     }
 }
 
