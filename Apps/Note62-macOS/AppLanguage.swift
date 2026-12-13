@@ -63,10 +63,12 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 }
 
-/// Settings › General: the language of the app.
+/// Settings › General: the language of the app, the mode notes open in and what the app does at the start.
 struct GeneralSettingsView: View {
     @Environment(\.chrome) private var chrome
     @State private var language = AppLanguage.stored
+    @AppStorage(DefaultViewMode.storageKey) private var defaultMode = DefaultViewMode.lastUsed
+    @AppStorage(StartupBehavior.storageKey) private var startup = StartupBehavior.restore
     /// The language the running app started with, to tell whether the choice differs from it.
     @State private var running = Bundle.main.preferredLocalizations.first ?? "en"
 
@@ -95,8 +97,45 @@ struct GeneralSettingsView: View {
                 Text("Note62 follows the language of the system when it has it, otherwise it is in English.")
                     .foregroundStyle(.secondary)
             }
+            Section {
+                LabeledContent("Open Notes In") {
+                    AppPopup(options: DefaultViewMode.allCases.map { ($0, $0.title) }, selection: $defaultMode)
+                }
+            } footer: {
+                Text("The mode a note opens in. “Last Used” keeps the mode you chose most recently.")
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("When Note62 Starts") {
+                    AppPopup(options: StartupBehavior.allCases.map { ($0, $0.title) }, selection: $startup)
+                }
+            } footer: {
+                Text("Reopening brings back the vault you used last with its tabs. An empty window shows your vaults.")
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
+    }
+}
+
+extension DefaultViewMode {
+    /// "Last used" is the app's own wording; the other names are those of the mode switch.
+    var title: Text {
+        switch self {
+        case .lastUsed: Text("Last Used")
+        case .editor: Text("Editor")
+        case .split: Text("Side by Side")
+        case .preview: Text("Preview")
+        }
+    }
+}
+
+extension StartupBehavior {
+    var title: Text {
+        switch self {
+        case .restore: Text("Reopen Last Vault and Tabs")
+        case .empty: Text("Start With an Empty Window")
+        }
     }
 }
