@@ -20,7 +20,7 @@ struct SettingsView: View {
     }
 
     /// Wide enough for the row of tabs in every language of the app.
-    static let width: CGFloat = 640
+    static let width: CGFloat = 740
     static let minHeight: CGFloat = 420
 
     private static let tabs = [
@@ -48,7 +48,8 @@ struct SettingsView: View {
                         }
                         // As wide as its title: equal widths cut the long ones (“Synchronization”).
                         .frame(minWidth: 56)
-                        .padding(.horizontal, 8)
+                        // Room around the title, so that the tint of the selected tab does not end at the text.
+                        .padding(.horizontal, 14)
                     }
                     .buttonStyle(SettingsTabStyle(isSelected: tab == item.id, colors: AppButtonColors(chrome)))
                     .accessibilityAddTraits(tab == item.id ? .isSelected : [])
@@ -417,7 +418,7 @@ private struct SettingsTabStyle: ButtonStyle {
             configuration.label
                 .font(colors.font(11, .medium))
                 .foregroundStyle(isSelected ? colors.accentText : colors.muted)
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
                 .background(shape.fill(isSelected ? colors.accentSoft : (hovering ? colors.hover : .clear)))
                 .contentShape(shape)
                 .opacity(configuration.isPressed ? 0.8 : 1)
