@@ -236,6 +236,44 @@ import VaultKit
         #expect(folder.exists("B.md"))
     }
 
+    @Test func aFolderOnItsWayToTheTrashHoldsWhatLiesInIt() async throws {
+        let folder = try vaultFolder()
+        try folder.write("Workshop/F.md", "# F\n")
+        let first = try await session(folder)
+        let second = try await session(folder)
+        defer {
+            first.stop()
+            second.stop()
+        }
+        first.items.beingTrashed.insert("Work")
+        second.items.beingTrashed.insert("Work")
+        #expect(second.isHeldByMove("Work/D.md"))
+        #expect(second.isHeldByMove("Work"))
+        #expect(!second.isHeldByMove("Workshop/F.md"))
+        #expect(!second.isHeldByMove("A.md"))
+        second.open("Work/D.md")
+        second.navigate(to: "Work/D.md")
+        #expect(second.openNotePath == nil)
+        #expect(second.tabs.isEmpty)
+        // Nothing is created in it either.
+        #expect(await second.createNote(named: "New", in: "Work") == nil)
+        await #expect(throws: ItemError.beingMoved) { try await second.makeFolder(named: "Sub", in: "Work") }
+        #expect(!folder.exists("Work/New.md"))
+        // A folder whose name only starts the same is free.
+        second.open("Workshop/F.md")
+        #expect(await eventually { second.openNote?.path == "Workshop/F.md" })
+    }
+
+    @Test func aNoteBeingLockedHoldsItselfOnly() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        session.pathsBeingLocked.insert("Work/D.md")
+        #expect(session.isHeldByMove("Work/D.md"))
+        #expect(!session.isHeldByMove("Work/E.md"))
+        #expect(!session.isHeldByMove("Work"))
+    }
+
     @Test func theItemIsFreeAgainAfterTheMove() async throws {
         let folder = try vaultFolder()
         let first = try await session(folder)

@@ -50,6 +50,7 @@ extension VaultSession {
     /// note cannot be written.
     @discardableResult
     public func createNote(fromTemplate template: String, named name: String, in folder: String = "") async -> String? {
+        guard !isHeldByMove(folder) else { return nil }
         let vault = vault
         let settings = settings
         let moment = now()
@@ -136,6 +137,7 @@ extension VaultSession {
             open(lockedPath)
             return lockedPath
         }
+        guard !isHeldByMove(path) else { return nil }
         let vault = vault
         let settings = settings
         let template = settings.dailyTemplate.flatMap { resolveTemplate($0)?.path }
