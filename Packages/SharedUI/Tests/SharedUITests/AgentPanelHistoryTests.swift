@@ -53,7 +53,8 @@ private struct FixedAnswerModel: OnDeviceModel {
 
     func setup(
         _ answers: [[ScriptedAgentProvider.Step]], lock: Bool = false, hooks: Bool = true,
-        history reusedHistory: URL? = nil, folder reusedFolder: TempFolder? = nil, onDevice: String? = nil
+        history reusedHistory: URL? = nil, folder reusedFolder: TempFolder? = nil, onDevice: String? = nil,
+        withoutKey: Bool = false
     ) async throws -> Setup {
         let folder = try reusedFolder ?? lockNotesFolder()
         let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
@@ -71,6 +72,8 @@ private struct FixedAnswerModel: OnDeviceModel {
         var configuration = AgentHistoryConfiguration(session: session, directory: history, now: { clock.now })
         // Without the hook the history learns about protected notes only by looking (a synchronization, the command line).
         if !hooks { configuration.observeProtection = { _ in {} } }
+        // The history cannot encrypt anything (the lock of the notes itself works).
+        if withoutKey { configuration.publicKey = { nil } }
         let panel = AgentPanelModel(
             vault: session.vault, settings: settings, indexProvider: { [weak session] in session?.index },
             context: {
